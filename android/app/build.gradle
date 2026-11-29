@@ -1,5 +1,9 @@
 apply plugin: 'com.android.application'
 
+// The release workflow passes the tag as -PappVersion (0.1.1) and the run number as -PappCode.
+def appVersionName = (project.findProperty("appVersion") ?: "0.1.1").toString()
+def appVersionCode = (project.findProperty("appCode") ?: "1").toString().toInteger()
+
 android {
     namespace "net.nodo.panel"
     compileSdk rootProject.ext.compileSdkVersion
@@ -7,8 +11,8 @@ android {
         applicationId "net.nodo.panel"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode appVersionCode
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

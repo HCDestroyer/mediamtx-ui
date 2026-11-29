@@ -43,14 +43,17 @@ jobs:
       # The runner image already has the Android SDK; this accepts its licenses and adds what the build needs.
       - name: Android SDK packages
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          # The runner image ships the SDK but not sdkmanager on PATH.
+          SDKM="$(ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)"
+          echo "using $SDKM"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-35" "build-tools;35.0.0"
       - run: npm ci
       - run: npm test
       - run: npm run android:sync
-      - name: Debug APK
+      - name: Debug APK (version taken from the tag)
         working-directory: android
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleDebug -PappVersion="${GITHUB_REF_NAME#v}" -PappCode="${GITHUB_RUN_NUMBER}"
       - name: Name the APK after the version
         run: cp android/app/build/outputs/apk/debug/app-debug.apk "nodo-${GITHUB_REF_NAME}-debug.apk"
       - uses: actions/upload-artifact@v4
