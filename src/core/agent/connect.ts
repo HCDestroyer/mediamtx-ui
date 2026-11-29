@@ -1,0 +1,92 @@
+import { getInfo, createApiClient } from "../mediamtx/api";
+import { isMixedContentBlocked, normalizeApiUrl, type Transport } from "../http";
+import { SERVER_COLORS, type ServerDraft } from "../types";
+import { AgentError, createAgentClient, MIXED_CONTENT } from "./api";
+
+/** Path the agent forwards to MediaMTX's Control API. */
+export const GATEWAY_PATH = "/mediamtx";
+
+export interface ConnectInput {
+  name: string;
+  url: string;
+  username: string;
+  password: string;
+}
+
+/** Host part of a URL for naming a server; "" when it is not a URL. */
+export function hostLabel(url: string): string {
+  try {
+    return new URL(normalizeApiUrl(url)).hostname;
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * The server record for an agent: MediaMTX is reached through the agent's gateway, so the panel needs one address
+ * and one login. The MediaMTX credentials fields carry the agent's (the gateway accepts them as HTTP Basic).
+ */
+export function buildAgentServer(input: ConnectInput): ServerDraft {
+  const url = normalizeApiUrl(input.url);
+  const username = input.username.trim();
+  return {
+    name: input.name.trim() || hostLabel(url) || url,
+    color: SERVER_COLORS[0],
+    endpoints: [{ type: "lan", apiUrl: `${url}${GATEWAY_PATH}` }],
+    username,
+    password: input.password,
+    agent: { url, token: "", username, password: input.password },
+    viaAgent: true,
+  };
+}
+
+export type ConnectFailure = "unauthorized" | "unreachable" | "limited" | "mixed" | "not-an-agent";
+
+export type ConnectResult =
+  | { ok: true; agentVersion: string; mediamtx: { state: "up"; version: string } | { state: "down" } }
+  | { ok: false; reason: ConnectFailure };
+
+/** Looks at an address: is it a Nodo agent, does it accept this login, and is MediaMTX behind it answering? */
+export async function checkAgent(input: ConnectInput, transport?: Transport, pageProtocol?: string): Promise<ConnectResult> {
+  const url = normalizeApiUrl(input.url);
+  if (isMixedContentBlocked(url, pageProtocol)) return { ok: false, reason: "mixed" };
+  const credentials = { username: input.username.trim(), password: input.password };
+  const agent = createAgentClient({ baseUrl: url, credentials, transport, pageProtocol });
+  try {
+    const status = await agent.authStatus().catch((error) => {
+      if (error instanceof AgentError && error.status === 404) throw new AgentError(-2, "not an agent", null);
+      throw error;
+    });
+    if (!status.accounts) return { ok: false, reason: "not-an-agent" };
+    await agent.login();
+    const info = await agent.info();
+    let mediamtx: { state: "up"; version: string } | { state: "down" } = { state: "down" };
+    try {
+      const mtx = createApiClient({ baseUrl: `${url}${GATEWAY_PATH}`, ...credentials, transport });
+      const version = await getInfo(mtx);
+      mediamtx = { state: "up", version: version?.version ?? "" };
+    } catch {
+      // The agent is fine; MediaMTX just is not running (yet).
+    }
+    return { ok: true, agentVersion: info.version, mediamtx };
+  } catch (error) {
+    if (error instanceof AgentError) {
+      if (error.status === 401 || error.status === 403) return { ok: false, reason: "unauthorized" };
+      if (error.status === 429) return { ok: false, reason: "limited" };
+      if (error.status === MIXED_CONTENT) return { ok: false, reason: "mixed" };
+      if (error.status === -2) return { ok: false, reason: "not-an-agent" };
+    }
+    return { ok: false, reason: "unreachable" };
+  }
+}
+
+/** When the panel is served by an agent (same origin), tells its address so "connect this machine" can offer it. */
+export async function detectLocalAgent(origin: string = typeof location === "undefined" ? "" : location.origin, transport?: Transport): Promise<string | null> {
+  if (!origin || !/^https?:/.test(origin)) return null;
+  try {
+    const status = await createAgentClient({ baseUrl: origin, transport, timeoutMs: 2500 }).authStatus();
+    return status.agent === true && status.accounts ? origin : null;
+  } catch {
+    return null;
+  }
+}

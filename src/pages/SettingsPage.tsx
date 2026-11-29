@@ -85,7 +85,8 @@ export default function SettingsPage() {
               // The stored credentials must match the agent's, or the next request logs in with the old password.
               await client.changePassword(current, next);
               const { id: _id, ...draft } = server;
-              updateServer(server.id, { ...draft, agent: { ...agent, password: next } });
+              // With the gateway the agent password is also the one the panel sends to MediaMTX.
+              updateServer(server.id, { ...draft, ...(draft.viaAgent ? { password: next } : {}), agent: { ...agent, password: next } });
               toast.success(t.agentAccount.changed);
             }}
           />

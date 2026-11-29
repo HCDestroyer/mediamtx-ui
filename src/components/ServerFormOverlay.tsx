@@ -29,6 +29,8 @@ interface Fields {
   agentToken: string;
   agentUser: string;
   agentPassword: string;
+  /** Kept as is: whether MediaMTX is reached through the agent. */
+  viaAgent: boolean;
 }
 
 function fieldsFrom(server?: Server): Fields {
@@ -43,6 +45,7 @@ function fieldsFrom(server?: Server): Fields {
     agentToken: server?.agent?.token ?? "",
     agentUser: server?.agent?.username ?? "",
     agentPassword: server?.agent?.password ?? "",
+    viaAgent: server?.viaAgent === true,
   };
 }
 
@@ -52,6 +55,7 @@ function draftFrom(fields: Fields): ServerDraft {
     color: fields.color,
     username: fields.username,
     password: fields.password,
+    ...(fields.agentUrl.trim() && fields.viaAgent ? { viaAgent: true } : {}),
     ...(fields.agentUrl.trim() ? { agent: { url: fields.agentUrl, token: fields.agentToken, username: fields.agentUser, password: fields.agentPassword } } : {}),
     endpoints: ENDPOINT_ORDER.map((type) => ({ type, apiUrl: fields.urls[type] })).filter(
       (e) => e.apiUrl.trim() !== "",

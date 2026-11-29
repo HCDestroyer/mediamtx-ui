@@ -1,14 +1,39 @@
 # Nodo
 
-Control panel for one or more [MediaMTX](https://mediamtx.org) servers, plus a host
-agent that edits `mediamtx.yml`, manages binaries and hardware, and runs routes
-(ingest, UDP/RTP/SRT/RTMP outputs, stable PIDs). One React codebase builds the static
-web app and, later, the Android APK (Capacitor).
+Control panel for one or more [MediaMTX](https://mediamtx.org) servers, plus an agent (one binary with the panel
+built in) that runs stable transport-stream services, manages the MediaMTX configuration and versions, and reports on the
+machine. One React codebase builds the web panel and the Android APK (Capacitor).
 
 The project was first called "MediaMTX Panel"; the repository name still reflects that.
 
 Target MediaMTX version: **v1.21.4** (the panel reads `GET /v3/info` and adapts
 route and field names to older servers).
+
+## Quick start (Linux server)
+
+One line installs the agent (the panel is inside it), downloads MediaMTX, creates an `admin` account and starts the service:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/HCDestroyer/mediamtx-ui/main/scripts/get.sh | sudo bash
+```
+
+It downloads the latest release for your machine (amd64 or arm64), **checks its SHA-256 and installs nothing if it does not match**,
+and prints the address, the username and a random password (shown once). Then:
+
+1. Open `http://<server>:9980`.
+2. Choose **Conectar este equipo** and sign in with that account. MediaMTX is reached *through the agent*: one address and one
+   login, and MediaMTX's own API stays on `127.0.0.1`.
+3. Create services (stabilized MPEG-TS with failover), channels, play lists, and manage MediaMTX versions from the panel.
+
+| | |
+| --- | --- |
+| Upgrade | run the same command again; it keeps your accounts, services and configuration |
+| Pick a version / port / name | `... \| sudo NODO_VERSION=v0.1.1 bash -s -- 9980 nodo` |
+| Forgot the password | `sudo nodo-agent passwd admin` |
+| Status and logs | `systemctl status nodo` and `journalctl -u nodo -f` |
+| Uninstall | `sudo nodo-agent uninstall` (add `-purge` to delete your data too) |
+
+You can also download a release tarball and run its `install.sh`. See [agent/README.md](agent/README.md) for every option.
 
 ## Status
 

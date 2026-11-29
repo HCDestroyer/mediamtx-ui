@@ -21,6 +21,8 @@ export interface Server {
   demo?: boolean;
   /** Optional nodo-agent on the MediaMTX host: services, binaries and hardware. */
   agent?: AgentConfig;
+  /** MediaMTX is reached through the agent's gateway (`<agent>/mediamtx`) with the agent's credentials. */
+  viaAgent?: boolean;
 }
 
 export interface AgentConfig {

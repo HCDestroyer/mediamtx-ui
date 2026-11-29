@@ -99,6 +99,7 @@ export function parseImport(text: string, existingIds: ReadonlySet<string> = new
       username: asString(entry.username),
       password: asString(entry.password),
       ...(agentUrl ? { agent: readAgent(entry.agent as Record<string, unknown>, agentUrl) } : {}),
+      ...(agentUrl && entry.viaAgent === true ? { viaAgent: true } : {}),
     });
   });
 

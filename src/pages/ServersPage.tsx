@@ -2,7 +2,9 @@ import { useState } from "react";
 import { AlertDialog, Button, Card, Chip, EmptyState, useOverlayState } from "@heroui/react";
 import { Pencil, Plus, Server as ServerIcon, Trash2 } from "lucide-react";
 import { EndpointProbeList } from "../components/EndpointProbeList";
+import { ConnectAgentOverlay } from "../components/ConnectAgentOverlay";
 import { ServerFormOverlay } from "../components/ServerFormOverlay";
+import { useLocalAgent } from "../hooks/useLocalAgent";
 import type { Server, ServerDraft } from "../core/types";
 import { fmt, t } from "../i18n/es";
 import { connectionOf, useConnection } from "../store/connection";
@@ -14,6 +16,8 @@ export default function ServersPage() {
   const { addServer, updateServer, removeServer, setActiveServer, addDemoServer } = useServers.getState();
 
   const form = useOverlayState();
+  const connect = useOverlayState();
+  const localAgent = useLocalAgent();
   const confirm = useOverlayState();
   const [editing, setEditing] = useState<Server | undefined>();
   const [deleting, setDeleting] = useState<Server | undefined>();
@@ -39,6 +43,9 @@ export default function ServersPage() {
           <p className="mt-1 text-sm text-[var(--muted)]">{t.servers.subtitle}</p>
         </div>
         <div className="flex gap-2 max-lg:hidden">
+          <Button variant={servers.length === 0 && !localAgent ? "primary" : "secondary"} onPress={connect.open}>
+            {t.connect.connectOther}
+          </Button>
           {servers.some((s) => s.demo) ? null : (
             <Button variant="secondary" onPress={() => addDemoServer()}>
               {t.servers.addDemo}
@@ -50,6 +57,20 @@ export default function ServersPage() {
           </Button>
         </div>
       </div>
+
+      {localAgent ? (
+        <Card data-testid="local-agent">
+          <Card.Content className="flex flex-wrap items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{t.connect.local}</p>
+              <p className="text-sm text-[var(--muted)]">{t.connect.localBody}</p>
+            </div>
+            <Button variant="primary" onPress={connect.open}>
+              {t.connect.connectThis}
+            </Button>
+          </Card.Content>
+        </Card>
+      ) : null}
 
       {servers.length === 0 ? (
         <EmptyState className="flex flex-col items-center gap-2 py-16 text-center">
@@ -87,6 +108,7 @@ export default function ServersPage() {
       </Button>
 
       <ServerFormOverlay state={form} server={editing} onSave={save} />
+      <ConnectAgentOverlay state={connect} initialUrl={localAgent ?? ""} />
 
       <AlertDialog isOpen={confirm.isOpen} onOpenChange={confirm.setOpen}>
         <AlertDialog.Backdrop>
@@ -147,6 +169,11 @@ function ServerCard({ server, isActive, onUse, onEdit, onDelete }: ServerCardPro
         {server.demo ? (
           <Chip size="sm" color="accent" variant="soft">
             {t.servers.demo}
+          </Chip>
+        ) : null}
+        {server.viaAgent ? (
+          <Chip size="sm" variant="soft">
+            {t.servers.viaAgent}
           </Chip>
         ) : null}
         {isActive ? (

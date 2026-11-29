@@ -17,6 +17,9 @@ import { fmt, t } from "../i18n/es";
 import { DESKTOP_QUERY, useMediaQuery } from "../hooks/useMediaQuery";
 import { usePrefs } from "../store/prefs";
 
+import { ConnectAgentOverlay } from "../components/ConnectAgentOverlay";
+import { useLocalAgent } from "../hooks/useLocalAgent";
+
 const ExportDialog = lazy(() => import("../components/ExportDialog"));
 
 type Filter = "all" | "live" | "offline";
@@ -41,19 +44,27 @@ function useNow(): number {
 }
 
 function NoServer() {
+  const connect = useOverlayState();
+  const localAgent = useLocalAgent();
   return (
     <EmptyState className="flex flex-col items-center gap-3 py-20 text-center">
       <Radio size={36} aria-hidden className="text-[var(--muted)]" />
       <h1 className="text-xl font-bold">{t.channels.noServerTitle}</h1>
       <p className="max-w-sm text-sm text-[var(--muted)]">{t.channels.noServerBody}</p>
       <div className="flex flex-wrap justify-center gap-2">
-        <Button variant="primary" onPress={() => (window.location.hash = "#/servers")}>
+        {localAgent ? (
+          <Button variant="primary" onPress={connect.open}>
+            {t.connect.connectThis}
+          </Button>
+        ) : null}
+        <Button variant={localAgent ? "secondary" : "primary"} onPress={() => (window.location.hash = "#/servers")}>
           {t.servers.add}
         </Button>
         <Button variant="secondary" onPress={() => useServers.getState().addDemoServer()}>
           {t.channels.tryDemo}
         </Button>
       </div>
+      <ConnectAgentOverlay state={connect} initialUrl={localAgent ?? ""} />
     </EmptyState>
   );
 }
