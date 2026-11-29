@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"nodo/agent/internal/addr"
@@ -80,6 +82,8 @@ type Runtime struct {
 	outputs []*outputRun
 	stab    *stabilizer.Stabilizer
 	hub     *Hub
+	// crashed is set when an internal error stopped the service by itself (not Stop): the manager restarts it.
+	crashed atomic.Bool
 
 	chunks    chan chunk
 	errs      chan inputErr
@@ -147,6 +151,22 @@ func Start(parent context.Context, svc Service, cfg media.Config, log *slog.Logg
 	return r, nil
 }
 
+// testHook runs at the start of every loop iteration. It is nil outside tests, where it injects faults.
+var testHook atomic.Pointer[func(service string)]
+
+// guard turns a panic in one of the service's goroutines into a stopped service instead of a dead agent.
+// It must be deferred directly: recover only works when called by the deferred function itself.
+func (r *Runtime) guard(where string) {
+	if rec := recover(); rec != nil {
+		r.log.Error("internal error: the service was stopped", "where", where, "panic", fmt.Sprint(rec), "stack", string(debug.Stack()))
+		r.crashed.Store(true)
+		r.cancel()
+	}
+}
+
+// Done is closed when the service has stopped, whatever the reason.
+func (r *Runtime) Done() <-chan struct{} { return r.done }
+
 // Stop ends the service and waits for the loop to finish.
 func (r *Runtime) Stop() {
 	r.cancel()
@@ -194,6 +214,7 @@ func (r *Runtime) command(c command) error {
 // ---- goroutines that touch the network ----
 
 func (r *Runtime) readInput(ctx context.Context, idx int) {
+	defer r.guard("input")
 	in := r.inputs[idx]
 	for ctx.Err() == nil {
 		err := in.source.Run(ctx, func(data []byte) {
@@ -222,6 +243,7 @@ func (r *Runtime) readInput(ctx context.Context, idx int) {
 }
 
 func (r *Runtime) writeOutput(ctx context.Context, idx int) {
+	defer r.guard("output")
 	out := r.outputs[idx]
 	for ctx.Err() == nil {
 		out.mu.Lock()
@@ -249,6 +271,7 @@ func (r *Runtime) writeOutput(ctx context.Context, idx int) {
 
 func (r *Runtime) loop(ctx context.Context) {
 	defer close(r.done)
+	defer r.guard("loop")
 	defer r.hub.Shutdown() // ends the HTTP viewers when the service stops
 	tick := time.NewTicker(loopTick)
 	health := time.NewTicker(healthTick)
@@ -256,6 +279,9 @@ func (r *Runtime) loop(ctx context.Context) {
 	defer health.Stop()
 	r.rateAt = time.Now()
 	for {
+		if h := testHook.Load(); h != nil {
+			(*h)(r.svc.ID)
+		}
 		select {
 		case <-ctx.Done():
 			r.flush(time.Now(), true)

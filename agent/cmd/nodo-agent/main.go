@@ -202,6 +202,9 @@ func run(log *slog.Logger, o runOptions) error {
 		Addr:              listen,
 		Handler:           api.New(api.Config{Token: token, AllowOrigins: splitList(origins), Info: info, Panel: web.Handler(), Accounts: accounts, MediaMTX: mtx, Binaries: bins, Supervisor: sup, FFmpeg: ffmpeg, Host: monitor, Play: playHandler, PlayStore: playStore}, mgr),
 		ReadHeaderTimeout: 10 * time.Second,
+		// No WriteTimeout: /play streams for hours (it sets a deadline per write instead).
+		IdleTimeout:    2 * time.Minute,
+		MaxHeaderBytes: 1 << 16,
 	}
 	errc := make(chan error, 1)
 	go func() {

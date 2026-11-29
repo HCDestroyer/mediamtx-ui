@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"sort"
 	"sync"
+	"time"
 
 	"nodo/agent/internal/media"
 )
@@ -25,7 +26,13 @@ type View struct {
 type item struct {
 	svc Service
 	rt  *Runtime
+	// Crash bookkeeping, so a service that keeps failing is retried more and more slowly.
+	crashes   int
+	startedAt time.Time
 }
+
+// crashBackoff is the first wait before a crashed service is restarted; it doubles up to a minute.
+var crashBackoff = 2 * time.Second
 
 // Manager owns every service of the agent: definitions, persistence and running instances.
 type Manager struct {
@@ -237,7 +244,45 @@ func (m *Manager) startLocked(it *item) error {
 		return err
 	}
 	it.rt = rt
+	it.startedAt = time.Now()
+	go m.watch(it.svc.ID, rt)
 	return nil
+}
+
+// watch restarts a service that stopped by itself because of an internal error. A service stopped on purpose
+// (Stop, Update, Delete, shutdown) is left alone.
+func (m *Manager) watch(id string, rt *Runtime) {
+	<-rt.Done()
+	if !rt.crashed.Load() {
+		return
+	}
+	m.mu.Lock()
+	it, ok := m.items[id]
+	if !ok || it.rt != rt {
+		m.mu.Unlock()
+		return
+	}
+	if time.Since(it.startedAt) > time.Minute {
+		it.crashes = 0 // it had been healthy: this is a new problem
+	}
+	delay := min(crashBackoff<<min(it.crashes, 6), time.Minute)
+	it.crashes++
+	m.mu.Unlock()
+
+	m.log.Warn("restarting a service after an internal error", "service", id, "in", delay)
+	select {
+	case <-m.ctx.Done():
+		return
+	case <-time.After(delay):
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if it, ok := m.items[id]; ok && it.rt == rt && it.svc.Enabled {
+		it.rt = nil
+		if err := m.startLocked(it); err != nil {
+			m.log.Error("could not restart the service", "service", id, "error", err)
+		}
+	}
 }
 
 // persistLocked saves the list as it would be after replacing (svc != nil) or removing (svc == nil) one entry.
