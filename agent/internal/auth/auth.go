@@ -244,6 +244,19 @@ func (s *Store) Set(name, pw string) error {
 	return s.save()
 }
 
+// Epoch returns the current session epoch of an account without hashing anything, so callers that cache
+// a successful login can tell cheaply whether the password changed since.
+func (s *Store) Epoch(name string) (int, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refresh()
+	i := s.find(name)
+	if i < 0 {
+		return 0, false
+	}
+	return s.accounts[i].Epoch, true
+}
+
 // Verify checks a login and returns the account's session epoch.
 func (s *Store) Verify(name, pw string) (epoch int, err error) {
 	s.mu.Lock()

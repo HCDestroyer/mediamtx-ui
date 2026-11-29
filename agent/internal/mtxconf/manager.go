@@ -26,7 +26,9 @@ type Paths struct {
 type Manager struct {
 	paths    Paths
 	validate Validator // nil: only the structural checks
-	mu       sync.Mutex
+	// available tells whether validate can really run right now (a binary may be installed later); nil means yes.
+	available func() bool
+	mu        sync.Mutex
 }
 
 // New creates the manager and its directory.
@@ -40,6 +42,25 @@ func New(p Paths, v Validator) (*Manager, error) {
 		}
 	}
 	return &Manager{paths: p, validate: v}, nil
+}
+
+// SetAvailability tells the manager when its validator can actually run, for the panel to show the truth.
+func (m *Manager) SetAvailability(fn func() bool) { m.available = fn }
+
+// Seed writes the initial additional file on a fresh install: only when there is none and the operator has
+// no mediamtx.yml of their own, so nothing existing is ever replaced.
+func (m *Manager) Seed(text string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, err := os.Stat(m.paths.Overlay); err == nil {
+		return nil
+	}
+	if m.paths.Base != "" {
+		if _, err := os.Stat(m.paths.Base); err == nil {
+			return nil
+		}
+	}
+	return writeAtomic(m.paths.Overlay, []byte(text))
 }
 
 // MediaMTXValidator runs `<bin> --validate-conf <file>` and returns MediaMTX's own message on failure.
@@ -114,7 +135,7 @@ func (m *Manager) State() (State, error) {
 	return State{
 		BasePath: m.paths.Base, BaseFound: m.paths.Base != "" && baseErr == nil,
 		OutPath: m.paths.Out, OutFound: outErr == nil,
-		Overlay: string(overlay), Validator: m.validate != nil, CanUndo: undoErr == nil,
+		Overlay: string(overlay), Validator: m.validate != nil && (m.available == nil || m.available()), CanUndo: undoErr == nil,
 	}, nil
 }
 

@@ -21,6 +21,7 @@ func runInit(args []string, out io.Writer) error {
 	listen := fs.String("listen", "", "bind address instead of all interfaces, e.g. 10.8.0.2:9980")
 	mtxConf := fs.String("mediamtx-conf", "", "path of your mediamtx.yml, to manage an additional configuration file")
 	mtxBin := fs.String("mediamtx-bin", "", "mediamtx binary used to validate configurations before applying them")
+	root := fs.String("root", "/", "installation root (for packaging and tests)")
 	dry := fs.Bool("print", false, "print the systemd unit and change nothing (works without root)")
 	fs.Usage = func() {
 		fmt.Fprintln(out, "Usage: nodo-agent init [flags] [port] [name]\n\nRegisters the agent as a systemd service. Run it again with another port and name\nto add a second instance (each has its own services and token).\n\nFlags:")
@@ -57,10 +58,10 @@ func runInit(args []string, out io.Writer) error {
 		fmt.Fprintf(out, "# %s\n%s", opts.UnitPath(), initcmd.Unit(opts))
 		return nil
 	}
-	if os.Geteuid() != 0 {
+	if *root == "/" && os.Geteuid() != 0 {
 		return fmt.Errorf("run it as root (or use -print to only see the unit)")
 	}
-	unit, dataDir, err := initcmd.Install(opts, "/")
+	unit, dataDir, err := initcmd.Install(opts, *root)
 	if err != nil {
 		return err
 	}

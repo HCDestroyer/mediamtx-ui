@@ -1,0 +1,150 @@
+package api
+
+import (
+	"crypto/sha256"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"nodo/agent/internal/auth"
+)
+
+// The gateway lets the panel reach MediaMTX's Control API through the agent: one address and one login,
+// and MediaMTX's API can stay bound to localhost. Only /v3/ is forwarded (not /metrics or pprof).
+
+const (
+	gatewayPrefix  = "/mediamtx"
+	basicCacheTTL  = 10 * time.Minute
+	basicCacheSize = 1000
+)
+
+// basicCache remembers successful user:password logins so a panel polling every two seconds does not pay
+// for a password hash each time. An entry stops working the moment the password changes (the epoch moves).
+type basicCache struct {
+	mu      sync.Mutex
+	entries map[[32]byte]basicEntry
+	now     func() time.Time
+}
+
+type basicEntry struct {
+	user    string
+	epoch   int
+	expires time.Time
+}
+
+func newBasicCache() *basicCache {
+	return &basicCache{entries: map[[32]byte]basicEntry{}, now: time.Now}
+}
+
+func cacheKey(user, pass string) [32]byte { return sha256.Sum256([]byte(user + "\x00" + pass)) }
+
+func (c *basicCache) hit(accounts *auth.Store, user, pass string) bool {
+	c.mu.Lock()
+	e, ok := c.entries[cacheKey(user, pass)]
+	c.mu.Unlock()
+	if !ok || c.now().After(e.expires) || e.user != user {
+		return false
+	}
+	epoch, exists := accounts.Epoch(user)
+	return exists && epoch == e.epoch
+}
+
+func (c *basicCache) store(user, pass string, epoch int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.entries) >= basicCacheSize {
+		c.entries = map[[32]byte]basicEntry{} // bounded memory under a flood of distinct logins
+	}
+	c.entries[cacheKey(user, pass)] = basicEntry{user: user, epoch: epoch, expires: c.now().Add(basicCacheTTL)}
+}
+
+// gatewayAllowed accepts a session or API token as Bearer, or HTTP Basic (what the panel already sends to
+// MediaMTX): the password may be the API token, or the account's password.
+func (s *Server) gatewayAllowed(r *http.Request) bool {
+	if got := bearer(r); got != "" {
+		if _, ok := s.sessionUser(got); ok || s.isAPIToken(got) {
+			return true
+		}
+	}
+	user, pass, ok := r.BasicAuth()
+	if !ok {
+		return false
+	}
+	if s.isAPIToken(pass) {
+		return true
+	}
+	if s.cfg.Accounts == nil {
+		return false
+	}
+	if s.basic.hit(s.cfg.Accounts, user, pass) {
+		return true
+	}
+	key := clientKey(r)
+	if s.cfg.Limiter.Wait(key) > 0 {
+		return false
+	}
+	epoch, err := s.cfg.Accounts.Verify(user, pass)
+	if err != nil {
+		s.cfg.Limiter.Fail(key)
+		return false
+	}
+	s.cfg.Limiter.Succeed(key)
+	s.basic.store(user, pass, epoch)
+	return true
+}
+
+// gateway builds the handler, or nil when no upstream is configured.
+func (s *Server) gateway() http.Handler {
+	up := s.cfg.MediaMTXAPI
+	if up == nil {
+		return nil
+	}
+	proxy := &httputil.ReverseProxy{
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.SetURL(up)
+			pr.Out.URL.Path = strings.TrimPrefix(pr.In.URL.Path, gatewayPrefix)
+			pr.Out.URL.RawPath = ""
+			// The caller's credentials are for the agent; MediaMTX gets its own, if it needs any.
+			pr.Out.Header.Del("Authorization")
+			pr.Out.Header.Del("Cookie")
+			if s.cfg.MediaMTXAPIUser != "" {
+				pr.Out.SetBasicAuth(s.cfg.MediaMTXAPIUser, s.cfg.MediaMTXAPIPass)
+			}
+			pr.Out.Header.Set("X-Forwarded-For", clientKey(pr.In))
+		},
+		Transport: &http.Transport{
+			DialContext:           (&net.Dialer{Timeout: 3 * time.Second}).DialContext,
+			ResponseHeaderTimeout: 15 * time.Second,
+			MaxIdleConns:          4,
+			IdleConnTimeout:       30 * time.Second,
+		},
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
+			writeError(w, http.StatusBadGateway, "MediaMTX no responde: ¿está en marcha y con la API activada?")
+		},
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.gatewayAllowed(r) {
+			time.Sleep(200 * time.Millisecond) // slows down guessing
+			w.Header().Set("WWW-Authenticate", `Basic realm="Nodo"`)
+			writeError(w, http.StatusUnauthorized, "missing or wrong credentials")
+			return
+		}
+		if !strings.HasPrefix(strings.TrimPrefix(r.URL.Path, gatewayPrefix), "/v3/") {
+			writeError(w, http.StatusNotFound, "only the /v3/ API is available through the gateway")
+			return
+		}
+		proxy.ServeHTTP(w, r)
+	})
+}
+
+// NewGatewayURL parses the MediaMTX API address ("http://127.0.0.1:9997"); empty disables the gateway.
+func NewGatewayURL(raw string) (*url.URL, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	return url.Parse(strings.TrimRight(strings.TrimSpace(raw), "/"))
+}

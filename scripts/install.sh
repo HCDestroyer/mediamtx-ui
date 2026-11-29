@@ -1,17 +1,101 @@
 #!/usr/bin/env bash
-# Installs nodo-agent (panel included) as a systemd service. Run as root from the unpacked folder.
-# Usage: ./install.sh [port] [name]      defaults: 9980 nodo
+# Installs (or upgrades) nodo-agent, panel included, as a systemd service.
+#
+#   sudo ./install.sh [port] [name]        defaults: 9980 nodo
+#
+# First install: registers the service, downloads MediaMTX, creates the "admin" account with a random password
+# (printed once at the end) and starts everything. Running it again upgrades the binary and keeps your data.
+#
+# Environment (all optional):
+#   NODO_ADMIN_PASSWORD        password for the first "admin" account instead of a random one
+#   NODO_SKIP_MEDIAMTX=1       do not download MediaMTX
+#   NODO_MEDIAMTX_RELEASE_URL  MediaMTX release mirror
+#   NODO_NO_START=1            install without starting the service
+#   NODO_PREFIX=DIR            install under DIR instead of / (packaging and tests; no systemd is touched)
 set -euo pipefail
 
-[ "$(id -u)" = 0 ] || { echo "run as root (sudo ./install.sh)"; exit 1; }
-here="$(cd "$(dirname "$0")" && pwd)"
+die() { echo "error: $*" >&2; exit 1; }
+say() { printf '%s\n' "$*"; }
+
+PREFIX="${NODO_PREFIX:-}"
 port="${1:-9980}"
 name="${2:-nodo}"
+case "$port" in ''|*[!0-9]*) die "the port must be a number, got '$port'";; esac
+case "$name" in [a-z]*) ;; *) die "the service name must start with a lowercase letter";; esac
 
-install -m 0755 "$here/nodo-agent" /usr/bin/nodo-agent
-/usr/bin/nodo-agent init "$port" "$name"
-systemctl daemon-reload
-systemctl enable --now "$name"
-echo
-echo "Panel: http://<this-server>:$port"
-echo "API token: $(cat "/etc/nodo/$name/token")"
+[ -n "$PREFIX" ] || [ "$(id -u)" = 0 ] || die "run it as root: sudo ./install.sh"
+here="$(cd "$(dirname "$0")" && pwd)"
+[ -x "$here/nodo-agent" ] || die "nodo-agent not found next to this script"
+
+bin="$PREFIX/usr/bin/nodo-agent"
+data="$PREFIX/etc/nodo/$name"
+unit="$PREFIX/etc/systemd/system/$name.service"
+systemd=0
+if [ -z "$PREFIX" ] && command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then systemd=1; fi
+
+upgrade=0
+[ -f "$unit" ] && upgrade=1
+
+if [ "$upgrade" = 1 ] && [ "$systemd" = 1 ]; then
+  say "Existing installation found: upgrading (your data stays in /etc/nodo/$name)."
+  systemctl stop "$name" 2>/dev/null || true
+fi
+
+# Replace the binary atomically so a failed copy never leaves a half-written file.
+install -d "$(dirname "$bin")"
+install -m 0755 "$here/nodo-agent" "$bin.new"
+mv -f "$bin.new" "$bin"
+say "Installed $("$bin" -version) to ${bin#"$PREFIX"}"
+
+if [ "$upgrade" = 0 ]; then
+  "$bin" init -root "${PREFIX:-/}" "$port" "$name" >/dev/null
+  if [ "${NODO_SKIP_MEDIAMTX:-0}" != 1 ]; then
+    mirror=()
+    [ -z "${NODO_MEDIAMTX_RELEASE_URL:-}" ] || mirror=(-release-url "$NODO_MEDIAMTX_RELEASE_URL")
+    if "$bin" mediamtx -data "$data" "${mirror[@]}" install latest; then
+      "$bin" mediamtx -data "$data" enable >/dev/null
+    else
+      say "warning: could not download MediaMTX now. Install it later from the panel (Binarios) or with: nodo-agent mediamtx install"
+    fi
+  fi
+fi
+
+# First account: only when there is none, so an upgrade never resets a password.
+password=""
+if [ ! -s "$data/users.json" ]; then
+  password="${NODO_ADMIN_PASSWORD:-$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 14)}"
+  NODO_PASSWORD="$password" "$bin" passwd -data "$data" admin >/dev/null
+fi
+
+if [ "$systemd" = 1 ] && [ "${NODO_NO_START:-0}" != 1 ]; then
+  systemctl daemon-reload
+  systemctl enable "$name" >/dev/null 2>&1
+  systemctl restart "$name"
+  ok=0
+  for _ in $(seq 1 30); do
+    if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then ok=1; break; fi
+    sleep 0.5
+  done
+  [ "$ok" = 1 ] || { say "warning: the service did not answer on port $port yet; see: journalctl -u $name -e"; }
+fi
+
+# What the user needs next, in the order they need it.
+ips="$(hostname -I 2>/dev/null || true)"
+say ""
+say "Nodo is installed."
+if [ -n "$ips" ]; then
+  for ip in $ips; do say "  Open in your browser:  http://$ip:$port"; done
+else
+  say "  Open in your browser:  http://<this-server>:$port"
+fi
+if [ -n "$password" ]; then
+  say "  Username: admin"
+  say "  Password: $password      (shown only now; change it in Ajustes, or reset it with: nodo-agent passwd admin)"
+else
+  say "  Sign in with your existing account (forgot it? sudo nodo-agent passwd admin)"
+fi
+say "  In the panel choose \"Conectar este equipo\" and sign in with those credentials."
+if [ "$systemd" = 1 ]; then
+  say "  Status:  systemctl status $name      Logs: journalctl -u $name -f"
+fi
+say "  Uninstall:  sudo nodo-agent uninstall $name   (add -purge to delete your data too)"

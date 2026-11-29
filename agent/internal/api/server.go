@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -53,15 +54,21 @@ type Config struct {
 	// Play is HTTP play (/play/<id>, /play/playlist.m3u); PlayStore holds its access configuration.
 	Play      *play.Handler
 	PlayStore *play.Store
+	// MediaMTXAPI is where MediaMTX's Control API listens (normally http://127.0.0.1:9997); the agent forwards
+	// /mediamtx/v3/... to it for authenticated callers. Nil disables the gateway.
+	MediaMTXAPI     *url.URL
+	MediaMTXAPIUser string
+	MediaMTXAPIPass string
 	// FFmpeg is the FFmpeg binary (or name) reported by /binaries.
 	FFmpeg string
 }
 
 // Server holds the routes.
 type Server struct {
-	cfg Config
-	mgr *service.Manager
-	mux *http.ServeMux
+	basic *basicCache
+	cfg   Config
+	mgr   *service.Manager
+	mux   *http.ServeMux
 }
 
 const maxBody = 1 << 20
@@ -71,7 +78,10 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 	if cfg.Limiter == nil {
 		cfg.Limiter = auth.NewLimiter(5, 2*time.Second, 10*time.Minute)
 	}
-	s := &Server{cfg: cfg, mgr: mgr, mux: http.NewServeMux()}
+	s := &Server{cfg: cfg, mgr: mgr, mux: http.NewServeMux(), basic: newBasicCache()}
+	if gw := s.gateway(); gw != nil {
+		s.mux.Handle(gatewayPrefix+"/", gw)
+	}
 	s.mux.HandleFunc("GET /api/v1/mediamtx/config", s.auth(s.mtxState))
 	s.mux.HandleFunc("PUT /api/v1/mediamtx/config", s.auth(s.mtxApply))
 	s.mux.HandleFunc("POST /api/v1/mediamtx/validate", s.auth(s.mtxValidate))

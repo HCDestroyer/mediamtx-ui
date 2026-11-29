@@ -33,6 +33,12 @@ import (
 	"nodo/agent/internal/web"
 )
 
+// mtxSeed is the additional MediaMTX configuration of a fresh install.
+const mtxSeed = `# Managed by Nodo: edit it from the panel (Configuración). Your own mediamtx.yml is optional.
+api: yes
+apiAddress: 127.0.0.1:9997
+`
+
 // version is overridden at build time: go build -ldflags "-X main.version=1.2.3".
 var version = "0.1.0-dev"
 
@@ -40,6 +46,20 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "init" {
 		if err := runInit(os.Args[2:], os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "init:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "uninstall" {
+		if err := runUninstall(os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "uninstall:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "mediamtx" {
+		if err := runMediaMTX(os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "mediamtx:", err)
 			os.Exit(1)
 		}
 		return
@@ -60,13 +80,14 @@ func main() {
 		origins   = flag.String("allow-origin", "*", "comma-separated origins allowed by CORS")
 		certFile  = flag.String("tls-cert", "", "TLS certificate for the API (with -tls-key)")
 		keyFile   = flag.String("tls-key", "", "TLS key for the API")
-		mtxConf   = flag.String("mediamtx-conf", "", "path of your mediamtx.yml (read only); enables the additional configuration file")
+		mtxConf   = flag.String("mediamtx-conf", "", "path of your own mediamtx.yml (optional, read only); the agent merges its additional file on top of it")
 		mtxBin    = flag.String("mediamtx-bin", "", "mediamtx binary used to validate configurations before applying them (--validate-conf)")
+		mtxAPI    = flag.String("mediamtx-api", "http://127.0.0.1:9997", "where MediaMTX's Control API listens; the agent forwards /mediamtx/v3/... to it for the panel (empty disables the gateway)")
 		mtxMirror = flag.String("mediamtx-release-url", "", "base URL that serves MediaMTX releases (default: the official GitHub project); for a mirror or an offline network")
 		showVer   = flag.Bool("version", false, "print the version and exit")
 	)
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Usage:\n  nodo-agent [flags]            run the agent\n  nodo-agent init [port] [name] register it as a systemd service (see init -h)\n  nodo-agent passwd <user>      create a panel account or reset its password\n\nFlags:\n")
+		fmt.Fprintf(os.Stderr, "Usage:\n  nodo-agent [flags]            run the agent\n  nodo-agent init [port] [name] register it as a systemd service (see init -h)\n  nodo-agent passwd <user>      create a panel account or reset its password\n  nodo-agent mediamtx ...       install and select MediaMTX versions (see mediamtx -h)\n  nodo-agent uninstall [name]   remove the systemd service (keeps your data)\n\nFlags:\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -76,7 +97,7 @@ func main() {
 	}
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	if err := run(log, runOptions{listen: *listen, dataDir: *dataDir, ffmpeg: *ffmpeg, rtsp: *rtsp, mtxUser: *mtxUser, origins: *origins, certFile: *certFile, keyFile: *keyFile, mtxConf: *mtxConf, mtxBin: *mtxBin, mtxMirror: *mtxMirror}); err != nil {
+	if err := run(log, runOptions{listen: *listen, dataDir: *dataDir, ffmpeg: *ffmpeg, rtsp: *rtsp, mtxUser: *mtxUser, origins: *origins, certFile: *certFile, keyFile: *keyFile, mtxConf: *mtxConf, mtxBin: *mtxBin, mtxMirror: *mtxMirror, mtxAPI: *mtxAPI}); err != nil {
 		log.Error("agent stopped", "error", err)
 		os.Exit(1)
 	}
@@ -84,7 +105,7 @@ func main() {
 
 type runOptions struct {
 	listen, dataDir, ffmpeg, rtsp, mtxUser, origins, certFile, keyFile string
-	mtxConf, mtxBin, mtxMirror                                         string
+	mtxConf, mtxBin, mtxMirror, mtxAPI                                 string
 }
 
 func run(log *slog.Logger, o runOptions) error {
@@ -105,45 +126,59 @@ func run(log *slog.Logger, o runOptions) error {
 		log.Warn("no panel account yet: open the panel and create it with the API token, or run: nodo-agent passwd <user>", "data", dataDir)
 	}
 
-	var mtx *mtxconf.Manager
-	if o.mtxConf != "" {
-		var validate mtxconf.Validator
+	// MediaMTX versions managed by the agent.
+	bins := binaries.New(filepath.Join(dataDir, "bin", "mediamtx"), binaries.Options{BaseURL: o.mtxMirror})
+
+	// The additional MediaMTX configuration is always on: the operator's own mediamtx.yml is optional. Changes are
+	// validated with `mediamtx --validate-conf` when a binary is known (the -mediamtx-bin flag, else the installed one).
+	validatorBin := func() string {
 		if o.mtxBin != "" {
-			validate = mtxconf.MediaMTXValidator(o.mtxBin)
+			return o.mtxBin
 		}
-		mtx, err = mtxconf.New(mtxconf.Paths{
-			Base:    o.mtxConf,
-			Overlay: filepath.Join(dataDir, "mediamtx", "overlay.yml"),
-			Out:     filepath.Join(dataDir, "mediamtx", "mediamtx.yml"),
-		}, validate)
-		if err != nil {
-			return err
+		return bins.CurrentBinary()
+	}
+	mtx, err := mtxconf.New(mtxconf.Paths{
+		Base:    o.mtxConf,
+		Overlay: filepath.Join(dataDir, "mediamtx", "overlay.yml"),
+		Out:     filepath.Join(dataDir, "mediamtx", "mediamtx.yml"),
+	}, func(path string) error {
+		bin := validatorBin()
+		if bin == "" {
+			return nil // nothing to validate with yet: the structural checks already ran
 		}
-		if err := mtx.Regenerate(); err != nil {
-			// A broken base must not stop the agent: the previous generated file stays in place.
-			log.Warn("could not regenerate the MediaMTX configuration", "error", err)
-		} else {
-			log.Info("MediaMTX configuration generated", "file", filepath.Join(dataDir, "mediamtx", "mediamtx.yml"), "validated", o.mtxBin != "")
-		}
+		return mtxconf.MediaMTXValidator(bin)(path)
+	})
+	if err != nil {
+		return err
+	}
+	mtx.SetAvailability(func() bool { return validatorBin() != "" })
+	// A fresh install gets an API that only listens on localhost: the agent's gateway is how the panel reaches it.
+	if err := mtx.Seed(mtxSeed); err != nil {
+		return err
+	}
+	if err := mtx.Regenerate(); err != nil {
+		// A broken base must not stop the agent: the previous generated file stays in place.
+		log.Warn("could not regenerate the MediaMTX configuration", "error", err)
+	} else {
+		log.Info("MediaMTX configuration generated", "file", mtx.OutPath())
 	}
 
-	// MediaMTX versions and, when there is a generated configuration, an optional supervised process.
-	bins := binaries.New(filepath.Join(dataDir, "bin", "mediamtx"), binaries.Options{BaseURL: o.mtxMirror})
-	var sup *supervisor.Supervisor
 	supCtx, stopSup := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stopSup()
-	if mtx != nil {
-		sup = supervisor.New(supCtx, supervisor.Config{
-			Binary:    bins.CurrentBinary,
-			Args:      func() []string { return []string{mtx.OutPath()} },
-			Dir:       filepath.Join(dataDir, "mediamtx"),
-			StatePath: filepath.Join(dataDir, "mediamtx", "supervisor.json"),
-			Log:       log,
-		})
-		sup.Restore()
-		defer sup.Close()
-	}
+	sup := supervisor.New(supCtx, supervisor.Config{
+		Binary:    bins.CurrentBinary,
+		Args:      func() []string { return []string{mtx.OutPath()} },
+		Dir:       filepath.Join(dataDir, "mediamtx"),
+		StatePath: filepath.Join(dataDir, "mediamtx", "supervisor.json"),
+		Log:       log,
+	})
+	sup.Restore()
+	defer sup.Close()
 
+	gatewayURL, err := api.NewGatewayURL(o.mtxAPI)
+	if err != nil {
+		return fmt.Errorf("-mediamtx-api: %w", err)
+	}
 	playStore, err := play.OpenStore(dataDir)
 	if err != nil {
 		return err
@@ -199,8 +234,9 @@ func run(log *slog.Logger, o runOptions) error {
 		log.Warn("FFmpeg not found: only udp://, rtp://, http:// MPEG-TS and file:// addresses will work", "ffmpeg", ffmpeg)
 	}
 	srv := &http.Server{
-		Addr:              listen,
-		Handler:           api.New(api.Config{Token: token, AllowOrigins: splitList(origins), Info: info, Panel: web.Handler(), Accounts: accounts, MediaMTX: mtx, Binaries: bins, Supervisor: sup, FFmpeg: ffmpeg, Host: monitor, Play: playHandler, PlayStore: playStore}, mgr),
+		Addr: listen,
+		Handler: api.New(api.Config{Token: token, AllowOrigins: splitList(origins), Info: info, Panel: web.Handler(), Accounts: accounts, MediaMTX: mtx, Binaries: bins, Supervisor: sup, FFmpeg: ffmpeg, Host: monitor, Play: playHandler, PlayStore: playStore,
+			MediaMTXAPI: gatewayURL, MediaMTXAPIUser: os.Getenv("NODO_MEDIAMTX_API_USER"), MediaMTXAPIPass: os.Getenv("NODO_MEDIAMTX_API_PASS")}, mgr),
 		ReadHeaderTimeout: 10 * time.Second,
 		// No WriteTimeout: /play streams for hours (it sets a deadline per write instead).
 		IdleTimeout:    2 * time.Minute,

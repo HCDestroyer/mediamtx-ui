@@ -97,6 +97,30 @@ WantedBy=multi-user.target
 `, o.Name, o.Exe, o.listen(), o.DataDir(), o.extraFlags())
 }
 
+// Uninstall removes the unit file and, only with purge, the data directory (accounts, services, tokens,
+// downloaded MediaMTX versions). It reports what it removed and never touches anything else.
+func Uninstall(o Options, root string, purge bool) (removed []string, err error) {
+	if !namePattern.MatchString(o.Name) {
+		return nil, fmt.Errorf("service name %q is not valid", o.Name)
+	}
+	unit := filepath.Join(root, o.UnitPath())
+	if err := os.Remove(unit); err == nil {
+		removed = append(removed, unit)
+	} else if !os.IsNotExist(err) {
+		return nil, err
+	}
+	if purge {
+		dir := filepath.Join(root, o.DataDir())
+		if _, err := os.Stat(dir); err == nil {
+			if err := os.RemoveAll(dir); err != nil {
+				return removed, err
+			}
+			removed = append(removed, dir)
+		}
+	}
+	return removed, nil
+}
+
 // Install writes the unit and creates the data directory under root ("/" in production; a temporary
 // directory in tests). It never starts the service.
 func Install(o Options, root string) (unitFile, dataDir string, err error) {
