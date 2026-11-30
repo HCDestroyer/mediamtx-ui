@@ -34,6 +34,7 @@ func newMTXServer(t *testing.T) (*httptest.Server, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	mgr.SetMinGap(0)
 	ctx, cancel := context.WithCancel(context.Background())
 	svc := service.NewManager(ctx, media.Config{}, slog.New(slog.NewTextHandler(io.Discard, nil)), nopStore{})
 	srv := httptest.NewServer(New(Config{Token: token, Info: Info{Version: "test"}, MediaMTX: mgr}, svc))

@@ -152,7 +152,7 @@ export const es = {
     nameHelp: "Letras, números, guion, punto y barras. Con ~ al inicio es una expresión regular.",
     nameLocked: "El nombre no se puede cambiar.",
     dynamicNotice:
-      "Este canal lo creó MediaMTX al recibir una publicación. Al guardar se crea su configuración y el publicador actual puede tener que reconectarse.",
+      "Este canal lo creó MediaMTX al recibir una publicación. Al guardar se crea su configuración y MediaMTX cierra la conexión de quien publica: tiene que volver a conectarse (una cámara o OBS suelen hacerlo solos).",
     secSource: "Fuente",
     sourceType: "Origen",
     sourcePublisher: "Alguien publica en este canal",
@@ -220,7 +220,7 @@ export const es = {
     needsFfmpeg: "FFmpeg debe estar instalado en el servidor MediaMTX.",
     warnings: {
       "origin-dynamic":
-        "El origen es un canal dinámico. Se crea su configuración como canal de publicación y el publicador actual puede tener que reconectarse.",
+        "El origen es un canal dinámico. Se crea su configuración y MediaMTX cierra la conexión de quien publica: la salida arranca cuando vuelva a conectarse.",
       "replaces-hook": "El canal ya tiene otro comando; se reemplaza.",
       "destination-exists": "El destino ya existe.",
     },

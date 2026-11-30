@@ -37,6 +37,10 @@ import (
 const mtxSeed = `# Managed by Nodo: edit it from the panel (Configuración). Your own mediamtx.yml is optional.
 api: yes
 apiAddress: 127.0.0.1:9997
+
+# Like MediaMTX's own default: any path name may be published to or read from.
+paths:
+  all_others:
 `
 
 // version is overridden at build time: go build -ldflags "-X main.version=1.2.3".
@@ -75,7 +79,8 @@ func main() {
 		listen    = flag.String("listen", "127.0.0.1:9980", "address of the web panel and API; bind to a LAN or VPN address only behind a firewall")
 		dataDir   = flag.String("data", "./data", "directory for services.json and the token")
 		ffmpeg    = flag.String("ffmpeg", "ffmpeg", "FFmpeg binary used as protocol adapter")
-		rtsp      = flag.String("mediamtx-rtsp", "", "RTSP base URL of the local MediaMTX, e.g. rtsp://127.0.0.1:8554 (enables mediamtx:// addresses)")
+		rtsp      = flag.String("mediamtx-rtsp", "rtsp://127.0.0.1:8554", "RTSP base URL of the local MediaMTX; mediamtx:// addresses of services read and publish through it (empty disables them)")
+		mtxSRT    = flag.Int("mediamtx-srt-port", 8890, "MediaMTX's SRT port: services publish into MediaMTX over SRT")
 		mtxUser   = flag.String("mediamtx-user", "", "MediaMTX user with publish and read permissions")
 		origins   = flag.String("allow-origin", "*", "comma-separated origins allowed by CORS")
 		certFile  = flag.String("tls-cert", "", "TLS certificate for the API (with -tls-key)")
@@ -97,7 +102,7 @@ func main() {
 	}
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	if err := run(log, runOptions{listen: *listen, dataDir: *dataDir, ffmpeg: *ffmpeg, rtsp: *rtsp, mtxUser: *mtxUser, origins: *origins, certFile: *certFile, keyFile: *keyFile, mtxConf: *mtxConf, mtxBin: *mtxBin, mtxMirror: *mtxMirror, mtxAPI: *mtxAPI}); err != nil {
+	if err := run(log, runOptions{listen: *listen, dataDir: *dataDir, ffmpeg: *ffmpeg, rtsp: *rtsp, mtxUser: *mtxUser, origins: *origins, certFile: *certFile, keyFile: *keyFile, mtxConf: *mtxConf, mtxBin: *mtxBin, mtxMirror: *mtxMirror, mtxAPI: *mtxAPI, mtxSRT: *mtxSRT}); err != nil {
 		log.Error("agent stopped", "error", err)
 		os.Exit(1)
 	}
@@ -106,6 +111,7 @@ func main() {
 type runOptions struct {
 	listen, dataDir, ffmpeg, rtsp, mtxUser, origins, certFile, keyFile string
 	mtxConf, mtxBin, mtxMirror, mtxAPI                                 string
+	mtxSRT                                                             int
 }
 
 func run(log *slog.Logger, o runOptions) error {
@@ -152,6 +158,7 @@ func run(log *slog.Logger, o runOptions) error {
 		return err
 	}
 	mtx.SetAvailability(func() bool { return validatorBin() != "" })
+	defer mtx.Flush() // a change still waiting for its turn must not be lost on shutdown
 	// A fresh install gets an API that only listens on localhost: the agent's gateway is how the panel reaches it.
 	if err := mtx.Seed(mtxSeed); err != nil {
 		return err
@@ -216,7 +223,7 @@ func run(log *slog.Logger, o runOptions) error {
 	}()
 	go monitor.Run(supCtx)
 
-	cfg := media.Config{FFmpeg: ffmpeg, MediaMTXRTSP: rtsp, MediaMTXUser: mtxUser, MediaMTXPass: os.Getenv("NODO_MEDIAMTX_PASS")}
+	cfg := media.Config{FFmpeg: ffmpeg, MediaMTXRTSP: rtsp, MediaMTXSRTPort: o.mtxSRT, MediaMTXUser: mtxUser, MediaMTXPass: os.Getenv("NODO_MEDIAMTX_PASS")}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 

@@ -3,7 +3,9 @@ package media
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"nodo/agent/internal/addr"
@@ -15,6 +17,9 @@ type Config struct {
 	FFmpeg string
 	// MediaMTXRTSP is the RTSP base URL of the local MediaMTX, e.g. rtsp://127.0.0.1:8554.
 	MediaMTXRTSP string
+	// MediaMTXSRTPort is MediaMTX's SRT port (default 8890). The agent publishes into MediaMTX over SRT: FFmpeg cannot
+	// publish AAC taken from MPEG-TS over RTSP ("AAC with no global headers"), while SRT carries the transport stream as is.
+	MediaMTXSRTPort int
 	// MediaMTXUser and MediaMTXPass authenticate against MediaMTX when it asks for credentials.
 	MediaMTXUser, MediaMTXPass string
 }
@@ -44,6 +49,32 @@ func (c Config) mediaMTXURL(path string) (string, error) {
 	}
 	u.Path = "/" + strings.TrimPrefix(path, "/")
 	return u.String(), nil
+}
+
+// mediaMTXPublishURL turns mediamtx://path into the SRT URL that publishes into the local MediaMTX.
+func (c Config) mediaMTXPublishURL(path string) (string, error) {
+	if c.MediaMTXRTSP == "" {
+		return "", fmt.Errorf("mediamtx:// needs the agent to know where MediaMTX listens (-mediamtx-rtsp)")
+	}
+	u, err := url.Parse(c.MediaMTXRTSP)
+	if err != nil || u.Hostname() == "" {
+		return "", fmt.Errorf("invalid MediaMTX RTSP address %q", c.MediaMTXRTSP)
+	}
+	port := c.MediaMTXSRTPort
+	if port == 0 {
+		port = 8890
+	}
+	streamID := "publish:" + strings.TrimPrefix(path, "/")
+	if c.MediaMTXUser != "" {
+		streamID += ":" + c.MediaMTXUser + ":" + c.MediaMTXPass
+	}
+	// FFmpeg hands the query value to the SRT library as is: it does not decode percent escapes, so the stream id
+	// must be written raw, and characters that would end the value cannot be used in it.
+	if strings.ContainsAny(streamID, "&#?% \t\r\n") {
+		return "", fmt.Errorf("the MediaMTX path or credentials contain characters that cannot go in an SRT stream id (& # ? %% or spaces)")
+	}
+	// pkt_size is 7 transport-stream packets: the size of the batches the agent produces.
+	return fmt.Sprintf("srt://%s?pkt_size=1316&streamid=%s", net.JoinHostPort(u.Hostname(), strconv.Itoa(port)), streamID), nil
 }
 
 // NewInput builds the input for an address. The scheme decides how it is read:
@@ -80,7 +111,7 @@ func NewInput(a addr.Address, cfg Config) (Input, error) {
 //
 //	udp://, rtp://     sockets, handled natively (options: ttl, pkt)
 //	file://            writes the stream to a file (diagnostics)
-//	mediamtx://<path>  publishes into a MediaMTX path through FFmpeg; MediaMTX then offers it as
+//	mediamtx://<path>  publishes into a MediaMTX path over SRT through FFmpeg; MediaMTX then offers it as
 //	                   RTSP, RTMP, SRT, HLS and WebRTC, and can forward it to other servers
 //	rtmp://, rtmps://, srt://, rtsp://  published through FFmpeg
 func NewOutput(a addr.Address, cfg Config) (Output, error) {
@@ -90,11 +121,11 @@ func NewOutput(a addr.Address, cfg Config) (Output, error) {
 	case "file":
 		return newFileOutput(a)
 	case "mediamtx":
-		u, err := cfg.mediaMTXURL(a.Rest)
+		u, err := cfg.mediaMTXPublishURL(a.Rest)
 		if err != nil {
 			return nil, err
 		}
-		return newFFmpegOutput(u, "rtsp", cfg)
+		return newFFmpegOutput(u, "mpegts", cfg)
 	case "rtmp", "rtmps":
 		return newFFmpegOutput(a.WithoutOptions(), "flv", cfg)
 	case "srt":

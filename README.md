@@ -109,9 +109,8 @@ scripts/         development helpers
   (`0:a:0?`) so channels without audio still work.
 - Multistream uses MediaMTX's native `forward` list (stream copy, no re-encode).
   Stream keys are written as `rtmps://host/app#KEY` and shown masked.
-- Not verified against a real MediaMTX binary yet: the API semantics (PATCH of arrays,
-  duplicate/missing path status codes) follow the OpenAPI file and the demo simulator.
-  The demo server is writable too, so every flow can be tried without a server.
+- Verified against a real MediaMTX v1.21.4 (see "Tested against a real MediaMTX" below). The demo server is writable
+  too, so every flow can be tried without a server.
 
 ## Security
 
@@ -177,3 +176,25 @@ Not verified on a device or emulator: the native paths are covered by unit tests
 Pushing a tag `v*` runs `.github/workflows/release.yml`: it tests the agent, builds the Linux amd64/arm64 tarballs (with
 `SHA256SUMS`) and the debug APK, and attaches them to a **draft** release for you to review and publish. The agent tarballs
 include `install.sh`; the APK is signed with the debug key (a store release needs your own keystore).
+
+## Tested against a real MediaMTX
+
+`scripts/real-e2e.sh` downloads the official MediaMTX v1.21.4 through the agent's own manager (SHA-256 verified), runs it
+supervised, publishes a test stream with FFmpeg and drives the panel with Playwright (~25 s). It checks, with real traffic:
+connect through the gateway; live channel list with bitrates and tracks; dynamic channels; a real reader and the connections
+screen with **kick** (the reader's FFmpeg exits); creating a channel that pulls from another one; the WebRTC (WHEP) preview;
+the transcode wizard (the hook really runs FFmpeg inside MediaMTX and `humo_480` comes out at 480p); multistream
+destinations; that channels, hook and destinations **survive a MediaMTX restart**; deletion; and a stabilized MPEG-TS service
+publishing into MediaMTX. What testing against the real thing taught (all fixed):
+
+- **MediaMTX ignores a file change that arrives less than a second after its previous reload**, and never retries it, and every
+  reload restarts each path whose settings differ from what is running (closing its publisher). The agent therefore writes
+  the generated file only after changes stop (1.5 s quiet, 8 s at most) so just the final state, which already matches what runs
+  live, is loaded.
+- **Giving a dynamic channel its configuration (editing it, or the transcode wizard) closes the publisher's connection**; it must
+  reconnect. The panel now says so plainly.
+- **FFmpeg cannot publish AAC taken from MPEG-TS over RTSP** (`AAC with no global headers`, even with `aac_adtstoasc`). Services
+  publish into MediaMTX over SRT instead, which carries the transport stream as is. A direct `rtsp://` output of a service has
+  the same FFmpeg limitation; use SRT or RTMP.
+- In `mediamtx.yml`, `name:` with nothing after the colon is a path with default settings (`all_others:`); only an explicit
+  `null` removes something in the additional file. A fresh install seeds `all_others` so any path name can be published.

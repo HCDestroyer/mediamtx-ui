@@ -88,6 +88,12 @@ func Merge(base, overlay []byte) ([]byte, error) {
 
 func isNull(n *yaml.Node) bool { return n.Kind == yaml.ScalarNode && n.Tag == "!!null" }
 
+// isEmptyValue is a key with nothing after the colon. MediaMTX's own files use that for a path with default
+// settings (`all_others:`), so under `paths` it means "this path, with defaults", never "remove it".
+func isEmptyValue(n *yaml.Node) bool { return isNull(n) && strings.TrimSpace(n.Value) == "" }
+
+func emptyMapping() *yaml.Node { return &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"} }
+
 func keyIndex(m *yaml.Node, key string) int {
 	for i := 0; i+1 < len(m.Content); i += 2 {
 		if m.Content[i].Value == key {
@@ -98,19 +104,29 @@ func keyIndex(m *yaml.Node, key string) int {
 }
 
 // mergeNodes merges overlay (a mapping) into base (a mapping), in place.
-func mergeNodes(base, overlay *yaml.Node) {
+func mergeNodes(base, overlay *yaml.Node) { mergeScoped(base, overlay, false) }
+
+// mergeScoped is mergeNodes; inPaths is true while merging the entries of the `paths` mapping.
+func mergeScoped(base, overlay *yaml.Node, inPaths bool) {
 	for i := 0; i+1 < len(overlay.Content); i += 2 {
 		key, val := overlay.Content[i], overlay.Content[i+1]
 		at := keyIndex(base, key.Value)
+		if inPaths && isEmptyValue(val) {
+			// `name:` under paths is a path with defaults: add it if missing, leave an existing one alone.
+			if at < 0 {
+				setKey(base, at, key, emptyMapping())
+			}
+			continue
+		}
 		switch {
 		case isNull(val):
 			if at >= 0 {
 				base.Content = append(base.Content[:at], base.Content[at+2:]...)
 			}
 		case val.Kind == yaml.MappingNode && at >= 0 && base.Content[at+1].Kind == yaml.MappingNode:
-			mergeNodes(base.Content[at+1], val)
+			mergeScoped(base.Content[at+1], val, key.Value == "paths" && !inPaths)
 		case val.Kind == yaml.MappingNode:
-			prune(val)
+			pruneScoped(val, key.Value == "paths" && !inPaths)
 			setKey(base, at, key, val)
 		default:
 			setKey(base, at, key, val)
@@ -127,16 +143,21 @@ func setKey(base *yaml.Node, at int, key, val *yaml.Node) {
 }
 
 // prune drops null entries of an overlay mapping that has nothing to merge into.
-func prune(m *yaml.Node) {
+func prune(m *yaml.Node) { pruneScoped(m, false) }
+
+func pruneScoped(m *yaml.Node, inPaths bool) {
 	kept := m.Content[:0]
 	for i := 0; i+1 < len(m.Content); i += 2 {
-		if isNull(m.Content[i+1]) {
+		val := m.Content[i+1]
+		if inPaths && isEmptyValue(val) {
+			val = emptyMapping() // a path with defaults stays
+		} else if isNull(val) {
 			continue
 		}
-		if m.Content[i+1].Kind == yaml.MappingNode {
-			prune(m.Content[i+1])
+		if val.Kind == yaml.MappingNode {
+			pruneScoped(val, m.Content[i].Value == "paths" && !inPaths)
 		}
-		kept = append(kept, m.Content[i], m.Content[i+1])
+		kept = append(kept, m.Content[i], val)
 	}
 	m.Content = kept
 }

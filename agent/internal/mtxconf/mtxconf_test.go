@@ -2,10 +2,12 @@ package mtxconf
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -160,6 +162,7 @@ func newManager(t *testing.T, baseText string, v Validator) (*Manager, Paths) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	m.SetMinGap(0) // the spacing has its own tests
 	return m, p
 }
 
@@ -421,4 +424,186 @@ func TestPathNamesWithSlashes(t *testing.T) {
 	if pathsOf(t, p.Out)["cams/patio"] == nil {
 		t.Fatalf("%v", pathsOf(t, p.Out))
 	}
+}
+
+// MediaMTX drops file changes that arrive within a second of its last reload, so rapid changes must be spaced out
+// and the last one must still be written.
+func TestRapidChangesAreSpacedOutAndTheLastOneLands(t *testing.T) {
+	m, p := newManager(t, "", nil)
+	m.SetMinGap(150 * time.Millisecond)
+	if err := m.Apply("logLevel: info\n"); err != nil {
+		t.Fatal(err)
+	}
+	first, err := os.Stat(p.Out)
+	if err != nil {
+		t.Fatal("the first change is written at once")
+	}
+	for i := 2; i <= 6; i++ {
+		if err := m.Apply(fmt.Sprintf("logLevel: debug\nreadTimeout: %ds\n", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Immediately after, the file still holds the first content: the rest is waiting for its turn.
+	if data, _ := os.ReadFile(p.Out); strings.Contains(string(data), "readTimeout") {
+		t.Fatalf("a change was written inside the quiet period:\n%s", data)
+	}
+	// The overlay (the source of truth) is always current.
+	if ov, _ := os.ReadFile(p.Overlay); !strings.Contains(string(ov), "readTimeout: 6s") {
+		t.Fatalf("overlay not current:\n%s", ov)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if data, _ := os.ReadFile(p.Out); strings.Contains(string(data), "readTimeout: 6s") {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	data, _ := os.ReadFile(p.Out)
+	if !strings.Contains(string(data), "readTimeout: 6s") {
+		t.Fatalf("the last change never landed:\n%s", data)
+	}
+	if strings.Contains(string(data), "readTimeout: 3s") {
+		t.Fatal("intermediate contents must be coalesced away")
+	}
+	second, _ := os.Stat(p.Out)
+	if gap := second.ModTime().Sub(first.ModTime()); gap < 100*time.Millisecond {
+		t.Fatalf("writes were only %v apart", gap)
+	}
+}
+
+func TestFlushWritesWhatIsWaiting(t *testing.T) {
+	m, p := newManager(t, "", nil)
+	m.SetMinGap(time.Hour)
+	_ = m.Apply("logLevel: info\n")
+	_ = m.Apply("logLevel: debug\n")
+	if data, _ := os.ReadFile(p.Out); strings.Contains(string(data), "debug") {
+		t.Fatal("should still be waiting")
+	}
+	m.Flush()
+	if data, _ := os.ReadFile(p.Out); !strings.Contains(string(data), "logLevel: debug") {
+		t.Fatalf("flush did not write:\n%s", data)
+	}
+}
+
+func TestAWriteAfterTheQuietPeriodIsImmediate(t *testing.T) {
+	m, p := newManager(t, "", nil)
+	m.SetMinGap(60 * time.Millisecond)
+	_ = m.Apply("logLevel: info\n")
+	time.Sleep(100 * time.Millisecond)
+	_ = m.Apply("logLevel: debug\n")
+	if data, _ := os.ReadFile(p.Out); !strings.Contains(string(data), "logLevel: debug") {
+		t.Fatalf("a change after the quiet period should not wait:\n%s", data)
+	}
+}
+
+// MediaMTX's own files write a path with default settings as `name:` with nothing after the colon.
+func TestAnEmptyPathEntryIsAPathWithDefaultsNotARemoval(t *testing.T) {
+	out, err := Merge(nil, []byte("paths:\n  all_others:\n  canal:\n    source: publisher\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := decode(t, out)["paths"].(map[string]any)
+	if _, ok := paths["all_others"]; !ok {
+		t.Fatalf("all_others was dropped:\n%s", out)
+	}
+	if paths["canal"] == nil {
+		t.Fatalf("%s", out)
+	}
+	// Merging onto a base that already configures it leaves the base's settings alone.
+	out, _ = Merge([]byte("paths:\n  all_others:\n    maxReaders: 4\n"), []byte("paths:\n  all_others:\n"))
+	if got := decode(t, out)["paths"].(map[string]any)["all_others"].(map[string]any)["maxReaders"]; got != 4 {
+		t.Fatalf("an empty entry must not wipe the base's settings: %v", got)
+	}
+}
+
+func TestOnlyAnExplicitNullRemoves(t *testing.T) {
+	for _, explicit := range []string{"null", "~", "Null"} {
+		out, _ := Merge([]byte(base), []byte("paths:\n  canal63: "+explicit+"\n"))
+		if _, ok := decode(t, out)["paths"].(map[string]any)["canal63"]; ok {
+			t.Errorf("%q should remove the path", explicit)
+		}
+	}
+	out, _ := Merge([]byte(base), []byte("paths:\n  canal63:\n"))
+	if p, ok := decode(t, out)["paths"].(map[string]any)["canal63"].(map[string]any); !ok || p["source"] != "rtsp://cam/stream" {
+		t.Fatalf("an empty entry must keep the existing path:\n%s", out)
+	}
+}
+
+// A panel operation (the transcode wizard) changes the configuration several times in a row. Only the final state
+// may be written, so MediaMTX is not made to restart a path for every intermediate one.
+func TestOnlyTheFinalStateOfABurstIsWritten(t *testing.T) {
+	m, p := newManager(t, "", nil)
+	m.SetTiming(20*time.Millisecond, 150*time.Millisecond, 3*time.Second)
+	var writes []string
+	snapshot := func() { data, _ := os.ReadFile(p.Out); writes = append(writes, string(data)) }
+
+	for i := 1; i <= 5; i++ {
+		if err := m.Apply(fmt.Sprintf("logLevel: debug\nreadTimeout: %ds\n", i)); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(40 * time.Millisecond) // closer together than the debounce
+		snapshot()
+	}
+	for i, w := range writes {
+		if strings.Contains(w, "readTimeout") {
+			t.Fatalf("intermediate state %d reached the file while changes were still coming:\n%s", i+1, w)
+		}
+	}
+	waitForFile(t, p.Out, "readTimeout: 5s")
+	data, _ := os.ReadFile(p.Out)
+	for i := 1; i <= 4; i++ {
+		if strings.Contains(string(data), fmt.Sprintf("readTimeout: %ds", i)) {
+			t.Fatalf("an intermediate state was written:\n%s", data)
+		}
+	}
+}
+
+func TestAContinuousStreamOfChangesIsNotStarvedForever(t *testing.T) {
+	m, p := newManager(t, "", nil)
+	m.SetTiming(10*time.Millisecond, 120*time.Millisecond, 400*time.Millisecond)
+	stop := time.After(1200 * time.Millisecond)
+	tick := time.NewTicker(30 * time.Millisecond)
+	defer tick.Stop()
+	for i := 0; ; i++ {
+		select {
+		case <-stop:
+			goto done
+		case <-tick.C:
+			if err := m.Apply(fmt.Sprintf("readTimeout: %ds\n", i+1)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(p.Out); err == nil {
+				goto done // it was written even though changes never paused for the debounce
+			}
+		}
+	}
+done:
+	if _, err := os.Stat(p.Out); err != nil {
+		t.Fatal("changes that never stop must still be written after the maximum wait")
+	}
+}
+
+func TestRegenerateWritesImmediatelyBecauseMediaMTXReadsTheFileNext(t *testing.T) {
+	m, p := newManager(t, "logLevel: warn\n", nil)
+	m.SetTiming(time.Hour, time.Hour, time.Hour)
+	if err := m.Regenerate(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(p.Out)
+	if err != nil || !strings.Contains(string(data), "logLevel: warn") {
+		t.Fatalf("start-up must not wait: %v %s", err, data)
+	}
+}
+
+func waitForFile(t *testing.T, path, want string) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if data, _ := os.ReadFile(path); strings.Contains(string(data), want) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	data, _ := os.ReadFile(path)
+	t.Fatalf("%q never appeared in %s:\n%s", want, path, data)
 }

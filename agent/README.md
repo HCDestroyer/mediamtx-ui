@@ -46,11 +46,11 @@ inputs ──► [active input] ──► stabilizer ──► outputs
 | --- | --- |
 | `udp://[iface@]group:port#ttl=32&pkt=7` | Multicast TTL and packets per datagram |
 | `rtp://…` | RTP payload type 33 |
-| `mediamtx://<path>` | Publishes into MediaMTX, which then serves RTSP, RTMP, SRT, HLS and WebRTC and can forward to other servers |
+| `mediamtx://<path>` | Publishes into MediaMTX **over SRT** (FFmpeg cannot publish AAC from MPEG-TS over RTSP), which then serves RTSP, RTMP, SRT, HLS and WebRTC and can forward to other servers |
 | `rtmp://`, `rtmps://`, `srt://`, `rtsp://` | Published through FFmpeg |
 | `file:///path.ts` | Diagnostics |
 
-`mediamtx://` needs `-mediamtx-rtsp`, plus `-mediamtx-user` and `NODO_MEDIAMTX_PASS` when MediaMTX asks
+`mediamtx://` uses `-mediamtx-rtsp` (default `rtsp://127.0.0.1:8554`, for reading) and `-mediamtx-srt-port` (default 8890, for publishing), plus `-mediamtx-user` and `NODO_MEDIAMTX_PASS` when MediaMTX asks
 for credentials. Credentials appear in the FFmpeg command line, so use a MediaMTX user that can only
 publish and read.
 
@@ -123,7 +123,9 @@ sudo nodo-agent init -mediamtx-conf /etc/mediamtx/mediamtx.yml -mediamtx-bin /us
   `mediamtx --validate-conf`. If it fails, the API answers 422 with MediaMTX's message and the running
   file is not touched. One step of undo is kept; regenerating (start-up, after editing your file) never erases it.
 - Channels created, edited or deleted from the panel are also written to the additional file (`PUT/PATCH/DELETE /api/v1/mediamtx/paths/<name>`), so they survive a MediaMTX restart. The live change goes first through MediaMTX's own API; a path that only exists in the additional file is dropped on delete, one defined in your file gets a `null` that removes it from the generated file.
-- Not verified against a real MediaMTX binary yet: the tests use a stand-in that implements `--validate-conf`.
+- Verified against a real MediaMTX: its `--validate-conf` messages are what the API returns on 422, and a change of the generated file is
+  picked up by MediaMTX's hot reload. Writes are spaced and coalesced because MediaMTX drops file changes that arrive within a second
+  of its previous reload and restarts (closing the publisher of) any path whose settings differ from what is running.
 
 ## HTTP play (like Astra's "HTTP Play")
 
@@ -170,8 +172,8 @@ The agent can install MediaMTX itself and, optionally, run it (needs `-mediamtx-
 - **Trade-off.** MediaMTX is a child of the agent, so restarting the agent restarts MediaMTX. If you prefer to keep
   your own systemd unit for MediaMTX, simply never press start: the manager and the additional file work without it.
 - `GET /api/v1/binaries` also reports FFmpeg, TSDuck (`tsp`) and dvblast: found, path and version.
-- Not verified here against GitHub or a real MediaMTX (this environment blocks both); the tests use a stand-in release server
-  and scripts that behave like `mediamtx --version`.
+- Verified against the real GitHub release and MediaMTX v1.21.4 (`scripts/real-e2e.sh`); the unit tests use a stand-in release server.
+  `latest` follows GitHub's `/releases/latest` redirect, which some proxies block (403): give an explicit version then.
 
 ## API
 

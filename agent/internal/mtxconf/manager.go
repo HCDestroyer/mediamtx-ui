@@ -12,6 +12,93 @@ import (
 	"time"
 )
 
+// Timing defaults. MediaMTX's own limit is one second; the rest is margin for its 10 ms settle delay.
+const (
+	DefaultMinGap   = 1200 * time.Millisecond
+	DefaultDebounce = 1500 * time.Millisecond
+	DefaultMaxWait  = 8 * time.Second
+)
+
+// SetTiming changes how writes of the generated file are spaced. With debounce zero a change is written at once
+// unless another was written less than minGap ago (tests use all zeros).
+func (m *Manager) SetTiming(minGap, debounce, maxWait time.Duration) {
+	m.mu.Lock()
+	m.minGap, m.debounce, m.maxWait = minGap, debounce, maxWait
+	m.mu.Unlock()
+}
+
+// SetMinGap is SetTiming with no debounce.
+func (m *Manager) SetMinGap(d time.Duration) { m.SetTiming(d, 0, DefaultMaxWait) }
+
+// writeOut replaces the generated file now, or schedules it. immediate skips the timing (start-up: MediaMTX reads
+// the file right after). Caller holds m.mu.
+func (m *Manager) writeOut(content []byte, immediate bool) error {
+	now := time.Now()
+	if immediate {
+		return m.writeNowLocked(content)
+	}
+	if m.timer == nil && m.debounce == 0 && now.Sub(m.lastOut) >= m.minGap {
+		return m.writeNowLocked(content)
+	}
+	if m.pending == nil {
+		m.firstAt = now
+	}
+	m.pending, m.lastAt = content, now // a newer content replaces one that has not been written yet
+	if m.timer == nil {
+		m.timer = time.AfterFunc(m.nextDelayLocked(now), m.flushPending)
+	}
+	return nil
+}
+
+func (m *Manager) writeNowLocked(content []byte) error {
+	if m.timer != nil {
+		m.timer.Stop()
+		m.timer = nil
+	}
+	m.pending = nil
+	if err := writeAtomic(m.paths.Out, content); err != nil {
+		return err
+	}
+	m.lastOut = time.Now()
+	return nil
+}
+
+// nextDelayLocked is how long to wait before looking at the pending content again: until the changes have been
+// quiet for `debounce`, but never past `maxWait` since the first one, and never inside `minGap` of the last write.
+func (m *Manager) nextDelayLocked(now time.Time) time.Duration {
+	due := m.lastAt.Add(m.debounce)
+	if limit := m.firstAt.Add(m.maxWait); due.After(limit) {
+		due = limit
+	}
+	if floor := m.lastOut.Add(m.minGap); due.Before(floor) {
+		due = floor
+	}
+	return max(due.Sub(now), 0)
+}
+
+func (m *Manager) flushPending() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.timer = nil
+	if m.pending == nil {
+		return
+	}
+	if d := m.nextDelayLocked(time.Now()); d > 5*time.Millisecond {
+		m.timer = time.AfterFunc(d, m.flushPending) // more changes arrived meanwhile: keep waiting
+		return
+	}
+	_ = m.writeNowLocked(m.pending)
+}
+
+// Flush writes any content still waiting for its turn (on shutdown, and in tests).
+func (m *Manager) Flush() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.pending != nil {
+		_ = m.writeNowLocked(m.pending)
+	}
+}
+
 // Validator checks a candidate configuration file; the real one runs `mediamtx --validate-conf`.
 type Validator func(path string) error
 
@@ -28,7 +115,22 @@ type Manager struct {
 	validate Validator // nil: only the structural checks
 	// available tells whether validate can really run right now (a binary may be installed later); nil means yes.
 	available func() bool
-	mu        sync.Mutex
+
+	// Writes of the generated file are timed for two reasons, both learned from a real MediaMTX:
+	//  - it ignores (and never retries) a change that comes less than a second after its previous reload (minGap);
+	//  - every reload restarts each path whose settings differ from what is running, and that closes the
+	//    publisher's connection. A panel operation such as the transcode wizard makes several changes in a row, and
+	//    writing each intermediate state would restart the same path several times. So the file waits until the
+	//    changes stop (debounce) and only the final state is written, which matches what already runs live.
+	minGap   time.Duration
+	debounce time.Duration
+	maxWait  time.Duration
+	lastOut  time.Time
+	pending  []byte
+	firstAt  time.Time // when the oldest unwritten change arrived
+	lastAt   time.Time // when the newest one arrived
+	timer    *time.Timer
+	mu       sync.Mutex
 }
 
 // New creates the manager and its directory.
@@ -41,7 +143,7 @@ func New(p Paths, v Validator) (*Manager, error) {
 			return nil, err
 		}
 	}
-	return &Manager{paths: p, validate: v}, nil
+	return &Manager{paths: p, validate: v, minGap: DefaultMinGap, debounce: DefaultDebounce, maxWait: DefaultMaxWait}, nil
 }
 
 // SetAvailability tells the manager when its validator can actually run, for the panel to show the truth.
@@ -181,7 +283,9 @@ func (m *Manager) build(overlay []byte) ([]byte, error) {
 
 // Apply validates the overlay and, only if it is valid, replaces Out (MediaMTX hot-reloads it) and
 // stores the overlay. The previous overlay and output are kept so Undo can return to them.
-func (m *Manager) Apply(overlay string) error {
+func (m *Manager) Apply(overlay string) error { return m.apply(overlay, false) }
+
+func (m *Manager) apply(overlay string, immediate bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	merged, err := m.build([]byte(overlay))
@@ -196,7 +300,7 @@ func (m *Manager) Apply(overlay string) error {
 			_ = writeAtomic(m.paths.Out+".prev", out)
 		}
 	}
-	if err := writeAtomic(m.paths.Out, merged); err != nil {
+	if err := m.writeOut(merged, immediate); err != nil {
 		return err
 	}
 	return writeAtomic(m.paths.Overlay, []byte(overlay))
@@ -211,7 +315,7 @@ func (m *Manager) Regenerate() error {
 	if err != nil {
 		return err
 	}
-	return m.Apply(string(overlay))
+	return m.apply(string(overlay), true) // start-up and base changes: MediaMTX reads the file next, so no waiting
 }
 
 // Undo restores the previous overlay and output.
@@ -226,7 +330,7 @@ func (m *Manager) Undo() error {
 	if err != nil {
 		return fmt.Errorf("the previous configuration is no longer valid: %w", err)
 	}
-	if err := writeAtomic(m.paths.Out, merged); err != nil {
+	if err := m.writeOut(merged, false); err != nil {
 		return err
 	}
 	if err := writeAtomic(m.paths.Overlay, prev); err != nil {

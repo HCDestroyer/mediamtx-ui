@@ -247,3 +247,32 @@ func TestFileInputPlaysInALoopAtARate(t *testing.T) {
 		t.Fatalf("playback ran faster than the configured rate: %d bytes in 400 ms", total)
 	}
 }
+
+func TestMediaMTXOutputPublishesOverSRTBecauseFFmpegCannotDoAACOverRTSP(t *testing.T) {
+	cfg := Config{MediaMTXRTSP: "rtsp://127.0.0.1:8554"}
+	got, err := cfg.mediaMTXPublishURL("canal63")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "srt://127.0.0.1:8890?pkt_size=1316&streamid=publish:canal63" {
+		t.Fatalf("%s", got)
+	}
+	if got, _ := (Config{MediaMTXRTSP: "rtsp://10.0.0.2:8554", MediaMTXSRTPort: 9999}).mediaMTXPublishURL("/cams/patio"); got != "srt://10.0.0.2:9999?pkt_size=1316&streamid=publish:cams/patio" {
+		t.Fatalf("custom host, port and a path with a slash: %s", got)
+	}
+	withAuth, _ := (Config{MediaMTXRTSP: "rtsp://127.0.0.1:8554", MediaMTXUser: "agent", MediaMTXPass: "p@ss"}).mediaMTXPublishURL("x")
+	if !strings.HasSuffix(withAuth, "streamid=publish:x:agent:p@ss") {
+		t.Fatalf("credentials go in the stream id, written raw (FFmpeg does not decode escapes): %s", withAuth)
+	}
+	for _, bad := range []string{"p&ss", "p#ss", "p?ss", "p%ss", "p ss"} {
+		if _, err := (Config{MediaMTXRTSP: "rtsp://127.0.0.1:8554", MediaMTXUser: "agent", MediaMTXPass: bad}).mediaMTXPublishURL("x"); err == nil {
+			t.Errorf("password %q would break the URL and must be refused", bad)
+		}
+	}
+	if _, err := (Config{}).mediaMTXPublishURL("x"); err == nil {
+		t.Fatal("without a MediaMTX address it must fail with an explanation")
+	}
+	if _, err := (Config{MediaMTXRTSP: "::bad"}).mediaMTXPublishURL("x"); err == nil {
+		t.Fatal("garbage address accepted")
+	}
+}
