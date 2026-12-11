@@ -85,3 +85,27 @@ func TestAstraConfigWithoutReceiversAnswersEmptyLists(t *testing.T) {
 		t.Fatalf("lists must be [] and not null (the panel iterates them): %s", out)
 	}
 }
+
+func TestCPUProfileAnswersATextReport(t *testing.T) {
+	hist, _ := audit.Open("")
+	ctx, cancel := context.WithCancel(context.Background())
+	mgr := service.NewManager(ctx, media.Config{}, slog.New(slog.NewTextHandler(io.Discard, nil)), nopStore{})
+	srv := httptest.NewServer(New(Config{Token: token, Audit: hist}, mgr))
+	t.Cleanup(func() { srv.Close(); mgr.StopAll(); cancel() })
+	stop := make(chan struct{})
+	go func() { // something to sample
+		for x := 0; ; x++ {
+			select {
+			case <-stop:
+				return
+			default:
+				_ = strings.Repeat("x", 100+x%7)
+			}
+		}
+	}()
+	defer close(stop)
+	resp, out := do(t, srv, "GET", "/api/v1/debug/cpu?seconds=1", "Bearer "+token, "")
+	if resp.StatusCode != 200 || !strings.Contains(out, "== flat") {
+		t.Fatalf("%d %s", resp.StatusCode, out)
+	}
+}

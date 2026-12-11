@@ -142,6 +142,7 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 	s.mux.HandleFunc("POST /api/v1/services", s.auth(s.create))
 	s.mux.HandleFunc("POST /api/v1/services/import/astra", s.auth(s.importAstra))
 	s.mux.HandleFunc("POST /api/v1/import/astra-config", s.admin(s.importAstraConfig))
+	s.mux.HandleFunc("GET /api/v1/debug/cpu", s.admin(s.cpuProfile))
 	s.mux.HandleFunc("GET /api/v1/services/{id}", s.auth(s.get))
 	s.mux.HandleFunc("PUT /api/v1/services/{id}", s.auth(s.update))
 	s.mux.HandleFunc("DELETE /api/v1/services/{id}", s.auth(s.remove))
