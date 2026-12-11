@@ -8,6 +8,8 @@ What it does:
     stream and that has a dvb:// input as a backup (listed in "input" or parked in "_input"). Use --swap all to do
     the same for the second file too, --swap none to skip it.
   * Gives every service its own set_pnr and its own PMT / video / audio PIDs (nobody shares an id).
+  * With --udp-only keeps only the udp:// outputs of every service (HTTP play and SRT are served by Nodo from the
+    multicast). A service that would be left without any gets a new address udp://eno2@239.255.2.N:1234, listed in the report.
   * Merges softcam servers, dvb_tune receivers, users and settings, and reports every clash (same stream id, same
     channel number, same output address or port, dvb:// receiver missing or disabled, unknown cam).
 
@@ -245,7 +247,32 @@ def check_conflicts(streams, tunes, softcams, notes):
             notes.append("salida repetida %s en: %s" % (k, ", ".join(sorted(set(ids)))))
 
 
-def merge(first, second, swap="first"):
+def udp_only(streams, notes, iface="eno2", base="239.255.2"):
+    """Drop every output that is not udp://. Returns the number of removed outputs."""
+    taken = set()
+    for s in streams:
+        for u in as_list(s.get("output")):
+            m = re.match(r"udp://(?:[^@/]*@)?([\d.]+):\d+", url_of(u))
+            if m:
+                taken.add(m.group(1))
+    removed, n = 0, 0
+    for s in streams:
+        outs = as_list(s.get("output"))
+        keep = [u for u in outs if url_of(u).lower().startswith("udp://")]
+        removed += len(outs) - len(keep)
+        if not keep:
+            n += 1
+            while "%s.%d" % (base, n) in taken:
+                n += 1
+            addr = "%s.%d" % (base, n)
+            taken.add(addr)
+            keep = ["udp://%s@%s:1234" % (iface, addr)]
+            notes.append("%s: no tenia salida udp; se le asigno NUEVA udp://%s@%s:1234 (cambiala si ya usas ese rango)." % (s["id"], iface, addr))
+        s["output"] = keep
+    return removed
+
+
+def merge(first, second, swap="first", only_udp=False):
     notes, swapped, renamed = [], [], []
     f_streams = copy.deepcopy(first.get("make_stream", []))
     s_streams = copy.deepcopy(second.get("make_stream", []))
@@ -273,6 +300,9 @@ def merge(first, second, swap="first"):
         ids.add(s["id"])
         streams.append(s)
     streams.sort(key=lcn_key)
+    if only_udp:
+        n = udp_only(streams, notes)
+        notes.append("salidas http y srt quitadas: %d (solo queda udp)." % n)
     table = []
     for k, s in enumerate(streams, 1):
         row = renumber(s, k)
@@ -316,12 +346,13 @@ def main(argv=None):
     ap.add_argument("-o", "--out", default="astra_unido.json")
     ap.add_argument("-r", "--report", default="informe_union.md")
     ap.add_argument("--swap", choices=SWAP_CHOICES, default="first")
+    ap.add_argument("--udp-only", action="store_true", help="keep only the udp:// outputs of every service")
     a = ap.parse_args(argv)
     with open(a.first, encoding="utf-8") as f:
         first = json.load(f)
     with open(a.second, encoding="utf-8") as f:
         second = json.load(f)
-    out, table, swapped, notes = merge(first, second, a.swap)
+    out, table, swapped, notes = merge(first, second, a.swap, a.udp_only)
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=4, ensure_ascii=False)
         f.write("\n")

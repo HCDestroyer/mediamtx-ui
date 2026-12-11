@@ -13,7 +13,7 @@ FIRST = {
     "make_stream": [
         stream("a", ["http://h/a.m3u8", "dvb://11170#pnr=5&cam=iks"], lcn="20", map="audio=257, video=256", set_pnr="4096",
                output=["udp://eno2@239.255.1.20:1234"]),
-        stream("b", ["http://h/b.m3u8"], _input=["dvb://10970#pnr=7&cam=iks", "srt://x:1#passphrase=abcdefghij"], lcn="21",
+        stream("b", ["http://h/b.m3u8"], output=["http://1.2.3.4:8000/play.m3u8", "srt://@:9000#passphrase=abcdefghij"], _input=["dvb://10970#pnr=7&cam=iks", "srt://x:1#passphrase=abcdefghij"], lcn="21",
                map="257=1641, audio=257, 256=1649, video=256", filter="256", **{"filter~": "256, 257"}, set_pnr="4096"),
         stream("c", ["srt://x:2#passphrase=abcdefghij"], _input=["dvb://11170#pnr=8&cam=iks"], lcn="22"),
         stream("ch67", ["http://h/c.m3u8"], lcn="67", output=["udp://eno2@239.255.1.67:1234"]),
@@ -89,6 +89,14 @@ class MergeTest(unittest.TestCase):
         before = copy.deepcopy(FIRST)
         self.run_merge()
         self.assertEqual(before, FIRST)
+
+    def test_udp_only(self):
+        out, _, _, notes = m.merge(FIRST, SECOND, "first", True)
+        for s in out["make_stream"]:
+            self.assertTrue(s["output"] and all(u.startswith("udp://") for u in s["output"]), s["id"])
+        by = {s["id"]: s for s in out["make_stream"]}
+        self.assertEqual(by["b"]["output"], ["udp://eno2@239.255.2.1:1234"])
+        self.assertTrue(any("NUEVA" in n for n in notes))
 
     def test_conflict_notes(self):
         _, _, _, notes = self.run_merge()
