@@ -278,3 +278,19 @@ export interface PlayClient {
   since: number;
   bytes: number;
 }
+
+/** One Astra stream as converted by the agent. */
+export interface AstraImportItem {
+  sourceId: string;
+  name: string;
+  status: "ok" | "skipped" | "error";
+  error?: string;
+  warnings?: string[];
+  service?: AgentService;
+}
+
+export interface AstraImportReport {
+  dryRun: boolean;
+  created: number;
+  items: AstraImportItem[];
+}

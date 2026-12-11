@@ -225,6 +225,16 @@ Several tests generate real transport streams with FFmpeg (skipped when it is mi
 with different PIDs and language order, failing and returning, while a downstream analyzer checks
 that the output structure and continuity never change.
 
+## Importing from Astra
+
+`POST /api/v1/services/import/astra?dryRun=1&enable=0` takes an Astra JSON export (the `make_stream` list) and converts
+every single-program stream: inputs and outputs keep their `udp://…#options` address, `set_pnr`/`pnr`, the provider and
+service name, the `map` PIDs, `cbr` (Mbit/s, moved to the profile) and the backup type and return delay. MPTS streams,
+addresses this agent cannot run (DVB, for example) and options with no equivalent are reported per stream, and a
+service whose id exists is skipped, never overwritten. `dryRun=1` only reports. Imported services are created
+**stopped** unless `enable=1` (and the stream is enabled in Astra), because two senders on one multicast address
+corrupt each other. The panel has the same flow under *Servicios → Importar de Astra*.
+
 ## Not done yet
 
 Several roles/users with different permissions, a change-password screen in the panel (the API route exists), passive backup mode, DVB input (TBS cards), SDT/NIT for multi-service output, a slate (screensaver)

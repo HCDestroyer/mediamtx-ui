@@ -110,6 +110,17 @@ func (m *Manager) Get(id string) (View, error) {
 	return m.viewLocked(it), nil
 }
 
+// MediaConfig is the media configuration services are validated against.
+func (m *Manager) MediaConfig() media.Config { return m.cfg }
+
+// Exists reports whether a service id is in use.
+func (m *Manager) Exists(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.items[id]
+	return ok
+}
+
 // Create adds a new service.
 func (m *Manager) Create(svc Service) (View, error) {
 	svc.Normalize()

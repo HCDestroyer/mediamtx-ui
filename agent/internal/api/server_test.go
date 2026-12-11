@@ -240,3 +240,41 @@ func TestWithoutPanelRootIs404(t *testing.T) {
 		t.Fatalf("got %d", resp.StatusCode)
 	}
 }
+
+func TestAstraImport(t *testing.T) {
+	srv := newServer(t)
+	auth := "Bearer " + token
+	doc := `{"make_stream":[
+	  {"id":"a1","name":"Deportes","input":["udp://127.0.0.1:41011#pnr=5"],"output":["udp://127.0.0.1:41012"]},
+	  {"id":"m1","name":"Paquete","type":"mpts","input":["udp://127.0.0.1:41013"]}]}`
+
+	// Dry run: reports, creates nothing.
+	resp, body := do(t, srv, "POST", "/api/v1/services/import/astra?dryRun=1", auth, doc)
+	if resp.StatusCode != 200 || !strings.Contains(body, `"dryRun":true`) || !strings.Contains(body, `"status":"skipped"`) {
+		t.Fatalf("dry run: %d %s", resp.StatusCode, body)
+	}
+	if _, list := do(t, srv, "GET", "/api/v1/services", auth, ""); strings.Contains(list, "a1") {
+		t.Fatalf("a dry run created a service: %s", list)
+	}
+
+	// Real import: created disabled, a second run skips what exists.
+	resp, body = do(t, srv, "POST", "/api/v1/services/import/astra?dryRun=0", auth, doc)
+	if resp.StatusCode != 200 || !strings.Contains(body, `"created":1`) {
+		t.Fatalf("import: %d %s", resp.StatusCode, body)
+	}
+	_, one := do(t, srv, "GET", "/api/v1/services/a1", auth, "")
+	if !strings.Contains(one, `"enabled":false`) {
+		t.Fatalf("imported services must start disabled: %s", one)
+	}
+	_, again := do(t, srv, "POST", "/api/v1/services/import/astra", auth, doc)
+	if !strings.Contains(again, `"created":0`) || !strings.Contains(again, "already exists") {
+		t.Fatalf("second import: %s", again)
+	}
+
+	if resp, _ := do(t, srv, "POST", "/api/v1/services/import/astra", auth, `{"settings":{}}`); resp.StatusCode != 400 {
+		t.Fatalf("a file without streams: %d", resp.StatusCode)
+	}
+	if resp, _ := do(t, srv, "POST", "/api/v1/services/import/astra", "", doc); resp.StatusCode != 401 {
+		t.Fatalf("import must require auth: %d", resp.StatusCode)
+	}
+}

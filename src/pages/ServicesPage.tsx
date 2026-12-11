@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertDialog, Alert, Button, Card, Chip, EmptyState, Spinner, toast, useOverlayState } from "@heroui/react";
-import { ArrowRight, Pencil, Play, Plus, Square, Trash2, Waypoints } from "lucide-react";
+import { ArrowRight, FileUp, Pencil, Play, Plus, Square, Trash2, Waypoints } from "lucide-react";
 import { AgentError, MIXED_CONTENT, type AgentClient } from "../core/agent/api";
 import type { AgentMapEntry, AgentView, MapState } from "../core/agent/types";
+import { AstraImportOverlay } from "../components/AstraImportOverlay";
 import { ServiceEditor } from "../components/ServiceEditor";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
@@ -82,6 +83,7 @@ function ServicesList({ client }: { client: AgentClient }) {
   const [deleting, setDeleting] = useState<AgentView | null>(null);
   const editor = useOverlayState();
   const confirm = useOverlayState();
+  const astra = useOverlayState();
   const alive = useRef(true);
 
   const refresh = useCallback(async () => {
@@ -123,10 +125,16 @@ function ServicesList({ client }: { client: AgentClient }) {
   return (
     <Shell
       action={
-        <Button variant="primary" onPress={() => openEditor(null)} isDisabled={views === null}>
-          <Plus size={16} aria-hidden />
-          {t.services.add}
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="secondary" onPress={astra.open} isDisabled={views === null}>
+            <FileUp size={16} aria-hidden />
+            {t.astraImport.button}
+          </Button>
+          <Button variant="primary" onPress={() => openEditor(null)} isDisabled={views === null}>
+            <Plus size={16} aria-hidden />
+            {t.services.add}
+          </Button>
+        </div>
       }
     >
       {problem ? (
@@ -166,6 +174,15 @@ function ServicesList({ client }: { client: AgentClient }) {
           ))}
         </div>
       )}
+
+      <AstraImportOverlay
+        state={astra}
+        client={client}
+        onImported={(created) => {
+          toast.success(fmt(t.astraImport.done, { n: created }));
+          void refresh();
+        }}
+      />
 
       <ServiceEditor
         state={editor}

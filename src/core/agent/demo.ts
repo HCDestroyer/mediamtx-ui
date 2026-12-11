@@ -288,6 +288,12 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
       mtxPaths.push(`${method} ${decodeURIComponent(path.slice("/api/v1/mediamtx/paths/".length))}`);
       return ok(null, 204);
     }
+    if (path.startsWith("/api/v1/services/import/astra") && method === "POST") {
+      const raw = request.body as { make_stream?: Array<{ id?: string; name?: string }> } | undefined;
+      const items = (raw?.make_stream ?? []).map((s) => ({ sourceId: s.id ?? "", name: s.name ?? s.id ?? "", status: "ok" as const }));
+      if (items.length === 0) return fail(400, "no streams found: expected a \"make_stream\" list in the file");
+      return ok({ dryRun: path.includes("dryRun=1"), created: path.includes("dryRun=1") ? 0 : items.length, items });
+    }
     if (path === "/api/v1/services" && method === "GET") return ok([...sims.values()].map(view));
     if (path === "/api/v1/services" && method === "POST") {
       const body = request.body as Partial<AgentService>;

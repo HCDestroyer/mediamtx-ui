@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"nodo/agent/internal/astra"
 	"regexp"
 	"strconv"
 	"strings"
@@ -114,6 +115,7 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 	s.mux.HandleFunc("GET /api/v1/info", s.auth(s.info))
 	s.mux.HandleFunc("GET /api/v1/services", s.auth(s.list))
 	s.mux.HandleFunc("POST /api/v1/services", s.auth(s.create))
+	s.mux.HandleFunc("POST /api/v1/services/import/astra", s.auth(s.importAstra))
 	s.mux.HandleFunc("GET /api/v1/services/{id}", s.auth(s.get))
 	s.mux.HandleFunc("PUT /api/v1/services/{id}", s.auth(s.update))
 	s.mux.HandleFunc("DELETE /api/v1/services/{id}", s.auth(s.remove))
@@ -271,6 +273,42 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, v)
+}
+
+// importAstra converts an Astra JSON export. With dryRun=1 it only reports what would happen; otherwise it
+// creates the services that can run. enable=1 keeps the streams enabled in Astra enabled (off by default).
+func (s *Server) importAstra(w http.ResponseWriter, r *http.Request) {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<20))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "could not read the file: "+err.Error())
+		return
+	}
+	q := r.URL.Query()
+	res, err := astra.Convert(data, astra.Options{
+		Media:  s.mgr.MediaConfig(),
+		Taken:  s.mgr.Exists,
+		Enable: q.Get("enable") == "1",
+	})
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	dry := q.Get("dryRun") == "1"
+	created := 0
+	if !dry {
+		for i := range res.Items {
+			it := &res.Items[i]
+			if it.Status != astra.StatusOK || it.Service == nil {
+				continue
+			}
+			if _, err := s.mgr.Create(*it.Service); err != nil {
+				it.Status, it.Error = astra.StatusError, err.Error()
+				continue
+			}
+			created++
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"dryRun": dry, "created": created, "items": res.Items})
 }
 
 func (s *Server) update(w http.ResponseWriter, r *http.Request) {
