@@ -77,6 +77,8 @@ func Redact(s string) string {
 
 type ffmpegInput struct {
 	bin, url string
+	// userAgent is sent to HTTP(S) sources that refuse FFmpeg's own (Astra's #ua= option).
+	userAgent string
 }
 
 func newFFmpegInput(url string, cfg Config) (Input, error) {
@@ -91,7 +93,16 @@ func ffmpegBin(cfg Config) string {
 }
 
 func (in *ffmpegInput) Run(ctx context.Context, emit func([]byte)) error {
-	cmd := exec.CommandContext(ctx, in.bin, ffmpegInputArgs(in.url)...)
+	args := ffmpegInputArgs(in.url)
+	if in.userAgent != "" {
+		for i, a := range args {
+			if a == "-i" {
+				args = append(args[:i:i], append([]string{"-user_agent", in.userAgent}, args[i:]...)...)
+				break
+			}
+		}
+	}
+	cmd := exec.CommandContext(ctx, in.bin, args...)
 	stderr := &tailBuffer{}
 	cmd.Stderr = stderr
 	out, err := cmd.StdoutPipe()

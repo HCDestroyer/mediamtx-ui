@@ -276,3 +276,14 @@ func TestMediaMTXOutputPublishesOverSRTBecauseFFmpegCannotDoAACOverRTSP(t *testi
 		t.Fatal("garbage address accepted")
 	}
 }
+
+func TestHLSInputPassesTheUserAgent(t *testing.T) {
+	in, err := NewInput(mustAddr(t, "https://h/x/index.m3u8#ua=Lavf54.33.100&bandwidth=4096"), Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fi, ok := in.(*ffmpegInput)
+	if !ok || fi.userAgent != "Lavf54.33.100" || strings.Contains(fi.url, "#") {
+		t.Fatalf("got %#v", in)
+	}
+}

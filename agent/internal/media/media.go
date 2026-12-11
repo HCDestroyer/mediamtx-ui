@@ -99,7 +99,11 @@ func NewInput(a addr.Address, cfg Config) (Input, error) {
 		return newUDPInput(a)
 	case "http", "https":
 		if strings.Contains(strings.ToLower(a.Rest), ".m3u8") {
-			return newFFmpegInput(a.WithoutOptions(), cfg)
+			in, err := newFFmpegInput(a.WithoutOptions(), cfg)
+			if fi, ok := in.(*ffmpegInput); ok {
+				fi.userAgent = a.Options["ua"]
+			}
+			return in, err
 		}
 		return newHTTPInput(a)
 	case "file":
