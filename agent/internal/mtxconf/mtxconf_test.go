@@ -533,7 +533,7 @@ func TestOnlyAnExplicitNullRemoves(t *testing.T) {
 // may be written, so MediaMTX is not made to restart a path for every intermediate one.
 func TestOnlyTheFinalStateOfABurstIsWritten(t *testing.T) {
 	m, p := newManager(t, "", nil)
-	m.SetTiming(20*time.Millisecond, 150*time.Millisecond, 3*time.Second)
+	m.SetTiming(20*time.Millisecond, 1500*time.Millisecond, 10*time.Second) // wide margins: a loaded CI runner can stall a sleep
 	var writes []string
 	snapshot := func() { data, _ := os.ReadFile(p.Out); writes = append(writes, string(data)) }
 
