@@ -68,6 +68,8 @@ type Config struct {
 	FFmpeg string
 	// Audit records changes and events; nil keeps no history.
 	Audit *audit.Log
+	// DataDir is where the agent keeps its files; the benchmark measures the disk there.
+	DataDir string
 }
 
 // Server holds the routes.
@@ -113,6 +115,7 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 		s.mux.HandleFunc("PUT /api/v1/play/config", s.auth(s.playSetConfig))
 	}
 	s.mux.HandleFunc("GET /api/v1/host", s.auth(s.hostView))
+	s.mux.HandleFunc("POST /api/v1/host/benchmark", s.auth(s.hostBenchmark))
 	s.mux.HandleFunc("GET /api/v1/binaries", s.auth(s.binList))
 	s.mux.HandleFunc("GET /api/v1/binaries/mediamtx/latest", s.auth(s.binLatest))
 	s.mux.HandleFunc("POST /api/v1/binaries/mediamtx/install", s.auth(s.binInstall))
@@ -833,6 +836,27 @@ func (s *Server) hostView(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.cfg.Host.View())
+}
+
+// hostBenchmark stresses the machine for a few seconds (CPU, disk of the data directory, UDP loopback).
+// Running it next to live channels takes resources from them, so the panel asks first.
+func (s *Server) hostBenchmark(w http.ResponseWriter, r *http.Request) {
+	secs, _ := strconv.Atoi(r.URL.Query().Get("seconds"))
+	if secs == 0 {
+		secs = 9
+	}
+	res, err := host.Benchmark(r.Context(), s.cfg.DataDir, secs)
+	switch {
+	case errors.Is(err, host.ErrBenchBusy):
+		writeError(w, http.StatusConflict, err.Error())
+	case err != nil && r.Context().Err() == nil:
+		writeError(w, http.StatusInternalServerError, err.Error())
+	default:
+		if res.Notes == nil {
+			res.Notes = []string{}
+		}
+		writeJSON(w, http.StatusOK, res)
+	}
 }
 
 // ---- HTTP play ----

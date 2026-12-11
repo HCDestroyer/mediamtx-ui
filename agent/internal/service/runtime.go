@@ -461,13 +461,21 @@ func (r *Runtime) snapshot(now time.Time) Status {
 	for i, in := range r.inputs {
 		st.Inputs = append(st.Inputs, InputStatus{
 			Index: i, URL: redactURL(in.cfg.URL), Up: in.up, Active: i == r.active, Kbps: in.kbps,
-			CCErrors: in.an.Stats.CCErrors, LastDataMs: sinceMs(in.lastData, now), LastError: in.lastErr, Program: in.an.Current(),
+			CCErrors: in.an.Stats.CCErrors, LastDataMs: sinceMs(in.lastData, now), LastError: in.lastErr, Program: in.an.Current(), Link: linkOf(in.source),
 		})
 	}
 	for i, out := range r.outputs {
 		out.mu.Lock()
-		st.Outputs = append(st.Outputs, OutputStatus{Index: i, URL: redactURL(out.cfg.URL), Up: out.up, Dropped: out.dropped, LastError: out.lastErr})
+		st.Outputs = append(st.Outputs, OutputStatus{Index: i, URL: redactURL(out.cfg.URL), Up: out.up, Dropped: out.dropped, LastError: out.lastErr, Link: linkOf(out.sink)})
 		out.mu.Unlock()
 	}
 	return st
+}
+
+// linkOf reports the network link of an input or output that can describe it.
+func linkOf(v any) *media.LinkStats {
+	if l, ok := v.(media.LinkReporter); ok {
+		return l.LinkStats()
+	}
+	return nil
 }

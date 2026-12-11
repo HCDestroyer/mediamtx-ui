@@ -146,14 +146,17 @@ func (s srtSettings) accept(req srt.ConnRequest, needID bool) (srt.Conn, error) 
 
 // ---- input ----
 
-type srtInput struct{ s srtSettings }
+type srtInput struct {
+	s     srtSettings
+	peers peerSet
+}
 
 func newSRTInput(a addr.Address) (Input, error) {
 	s, err := parseSRT(a)
 	if err != nil {
 		return nil, err
 	}
-	return &srtInput{s}, nil
+	return &srtInput{s: s}, nil
 }
 
 func (in *srtInput) Run(ctx context.Context, emit func([]byte)) error {
@@ -167,7 +170,7 @@ func (in *srtInput) Run(ctx context.Context, emit func([]byte)) error {
 		}
 		return err
 	}
-	return readSRT(ctx, conn, emit)
+	return readSRT(ctx, conn, emit, &in.peers)
 }
 
 // serve waits for a sender. One sender at a time: a second one is refused until the first leaves.
@@ -199,7 +202,7 @@ func (in *srtInput) serve(ctx context.Context, emit func([]byte)) error {
 		}
 		busy.Store(true)
 		go func() {
-			err := readSRT(ctx, conn, emit)
+			err := readSRT(ctx, conn, emit, &in.peers)
 			busy.Store(false)
 			if err != nil {
 				select {
@@ -219,7 +222,9 @@ func (in *srtInput) serve(ctx context.Context, emit func([]byte)) error {
 	}
 }
 
-func readSRT(ctx context.Context, conn srt.Conn, emit func([]byte)) error {
+func readSRT(ctx context.Context, conn srt.Conn, emit func([]byte), peers *peerSet) error {
+	peers.add(conn)
+	defer peers.remove(conn)
 	defer conn.Close()
 	go func() { <-ctx.Done(); conn.Close() }()
 	buf := make([]byte, 2048)
@@ -238,14 +243,17 @@ func readSRT(ctx context.Context, conn srt.Conn, emit func([]byte)) error {
 
 // ---- output ----
 
-type srtOutput struct{ s srtSettings }
+type srtOutput struct {
+	s     srtSettings
+	peers peerSet
+}
 
 func newSRTOutput(a addr.Address) (Output, error) {
 	s, err := parseSRT(a)
 	if err != nil {
 		return nil, err
 	}
-	return &srtOutput{s}, nil
+	return &srtOutput{s: s}, nil
 }
 
 func (o *srtOutput) Run(ctx context.Context, in <-chan []byte) error {
@@ -259,6 +267,8 @@ func (o *srtOutput) Run(ctx context.Context, in <-chan []byte) error {
 		}
 		return err
 	}
+	o.peers.add(conn)
+	defer o.peers.remove(conn)
 	defer conn.Close()
 	go func() { <-ctx.Done(); conn.Close() }()
 	for {
@@ -315,11 +325,13 @@ func (o *srtOutput) serve(ctx context.Context, in <-chan []byte) error {
 				continue
 			}
 			p := &srtPeer{conn: conn, q: make(chan []byte, 512)}
+			o.peers.add(conn)
 			mu.Lock()
 			peers[p] = struct{}{}
 			mu.Unlock()
 			go func() {
 				p.run(ctx)
+				o.peers.remove(conn)
 				mu.Lock()
 				delete(peers, p)
 				mu.Unlock()
@@ -374,3 +386,83 @@ func (p *srtPeer) run(ctx context.Context) {
 		}
 	}
 }
+
+// ---- link statistics ----
+
+// LinkStats is the health of a network link (today: SRT), summed over its connected peers.
+type LinkStats struct {
+	Peers      int     `json:"peers"`
+	RTTMs      float64 `json:"rttMs"`
+	Mbps       float64 `json:"mbps"`
+	CapacityMb float64 `json:"capacityMbps,omitempty"`
+	// Lost and Retransmitted are totals since the connection began; LossPct is the share of resent packets.
+	Lost          uint64  `json:"lost"`
+	Retransmitted uint64  `json:"retransmitted"`
+	Dropped       uint64  `json:"dropped"`
+	LossPct       float64 `json:"lossPct"`
+}
+
+// LinkReporter is implemented by inputs and outputs that can describe their link.
+type LinkReporter interface {
+	LinkStats() *LinkStats
+}
+
+// peerSet tracks the live SRT connections of one input or output.
+type peerSet struct {
+	mu    sync.Mutex
+	conns map[srt.Conn]struct{}
+}
+
+func (p *peerSet) add(c srt.Conn) {
+	p.mu.Lock()
+	if p.conns == nil {
+		p.conns = map[srt.Conn]struct{}{}
+	}
+	p.conns[c] = struct{}{}
+	p.mu.Unlock()
+}
+
+func (p *peerSet) remove(c srt.Conn) {
+	p.mu.Lock()
+	delete(p.conns, c)
+	p.mu.Unlock()
+}
+
+func (p *peerSet) stats(send bool) *LinkStats {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.conns) == 0 {
+		return nil
+	}
+	out := &LinkStats{Peers: len(p.conns)}
+	var rtt, sent, resent float64
+	for c := range p.conns {
+		var st srt.Statistics
+		c.Stats(&st)
+		rtt += st.Instantaneous.MsRTT
+		if send {
+			out.Mbps += st.Instantaneous.MbpsSentRate
+			out.Lost += st.Accumulated.PktSendLoss
+			out.Retransmitted += st.Accumulated.PktRetrans
+			out.Dropped += st.Accumulated.PktSendDrop
+			sent += float64(st.Accumulated.PktSent)
+			resent += float64(st.Accumulated.PktRetrans)
+		} else {
+			out.Mbps += st.Instantaneous.MbpsRecvRate
+			out.Lost += st.Accumulated.PktRecvLoss
+			out.Retransmitted += st.Accumulated.PktRecvRetrans
+			out.Dropped += st.Accumulated.PktRecvDrop
+			sent += float64(st.Accumulated.PktRecv)
+			resent += float64(st.Accumulated.PktRecvLoss)
+		}
+		out.CapacityMb += st.Instantaneous.MbpsLinkCapacity
+	}
+	out.RTTMs = rtt / float64(len(p.conns))
+	if sent > 0 {
+		out.LossPct = 100 * resent / sent
+	}
+	return out
+}
+
+func (in *srtInput) LinkStats() *LinkStats { return in.peers.stats(false) }
+func (o *srtOutput) LinkStats() *LinkStats { return o.peers.stats(true) }

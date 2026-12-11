@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { Alert, Card, Chip, EmptyState, Spinner } from "@heroui/react";
+import { Alert, Button, Card, Chip, EmptyState, Spinner } from "@heroui/react";
 import { Cpu } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import { gigabytes, linkSpeed, mbps, memoryUsed, sortFindings, splitInterfaces } from "../core/agent/hostFormat";
-import type { HostFinding, HostInterface, HostView } from "../core/agent/types";
+import type { BenchResult, HostFinding, HostInterface, HostView } from "../core/agent/types";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
 import { hrefFor } from "../router";
@@ -106,6 +106,7 @@ export default function SystemPage() {
       ) : null}
       <Recommendations findings={view.findings} />
       <Resources view={view} />
+      <Benchmark />
       <Network view={view} />
       <Hardware view={view} />
     </Frame>
@@ -301,6 +302,72 @@ function Hardware({ view }: { view: HostView }) {
               </p>
             ))}
         </section>
+      </Card.Content>
+    </Card>
+  );
+}
+
+function Benchmark() {
+  const { client } = useActiveAgent();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<BenchResult | null>(null);
+  const [error, setError] = useState("");
+  const b = t.system.bench;
+
+  const run = async () => {
+    if (!client) return;
+    setBusy(true);
+    setError("");
+    try {
+      setResult(await client.benchmark());
+    } catch (e) {
+      setError(fmt(b.failed, { error: e instanceof Error ? e.message : String(e) }));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const rows: Array<[string, string]> = result
+    ? [
+        [fmt(b.cpu, { cores: result.cores }), fmt(b.cpuValue, { value: Math.round(result.cpuMBps) })],
+        [b.diskWrite, result.diskWriteMBps ? fmt(b.cpuValue, { value: Math.round(result.diskWriteMBps) }) : "—"],
+        [b.diskRead, result.diskReadMBps ? fmt(b.cpuValue, { value: Math.round(result.diskReadMBps) }) : "—"],
+        [b.loopback, fmt(b.loopbackValue, { mbps: Math.round(result.loopbackMbps), pps: Math.round(result.loopbackPps), loss: result.loopbackLossPct.toFixed(2) })],
+      ]
+    : [];
+
+  return (
+    <Card data-testid="benchmark">
+      <Card.Header>
+        <Card.Title>{b.title}</Card.Title>
+        <Card.Description>{b.body}</Card.Description>
+      </Card.Header>
+      <Card.Content className="flex flex-col gap-3">
+        <div className="flex items-center gap-3">
+          <Button onPress={() => void run()} isDisabled={busy || !client}>
+            {busy ? b.running : b.run}
+          </Button>
+          {busy && <Spinner size="sm" />}
+        </div>
+        {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
+        {result && (
+          <>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+              {rows.map(([k, v]) => (
+                <div key={k} className="contents">
+                  <dt className="text-[var(--muted)]">{k}</dt>
+                  <dd className="tabular-nums">{v}</dd>
+                </div>
+              ))}
+              <dt className="font-medium">{b.capacity}</dt>
+              <dd className="font-medium" data-testid="bench-capacity">
+                {fmt(b.capacityValue, { n: result.channels8Mbps })} · {b.limits[result.limit]}
+              </dd>
+            </dl>
+            {result.notes.map((n) => <p key={n} className="text-xs text-[var(--warning)]">{n}</p>)}
+            <p className="text-xs text-[var(--muted)]">{b.caveat}</p>
+          </>
+        )}
       </Card.Content>
     </Card>
   );

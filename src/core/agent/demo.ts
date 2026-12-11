@@ -229,6 +229,9 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
     }
     if (path === "/api/v1/play/clients" && method === "GET") return ok(playClients());
     if (path === "/api/v1/host" && method === "GET") return ok(hostView());
+    if (path === "/api/v1/host/benchmark" && method === "POST") {
+      return ok({ cores: 8, seconds: 9, cpuMBps: 2400, diskWriteMBps: 420, diskReadMBps: 1800, loopbackPps: 410000, loopbackMbps: 4300, loopbackLossPct: 0, channels8Mbps: 168, limit: "cpu", notes: [] });
+    }
     if (path.startsWith("/api/v1/audit") && method === "GET") {
       const q = new URL(request.url).searchParams;
       const svc = q.get("service");

@@ -3,6 +3,7 @@ package service
 import (
 	"time"
 
+	"nodo/agent/internal/media"
 	"nodo/agent/internal/stabilizer"
 	"nodo/agent/internal/ts"
 )
@@ -19,6 +20,8 @@ type InputStatus struct {
 	LastDataMs int64       `json:"lastDataMs"`
 	LastError  string      `json:"lastError,omitempty"`
 	Program    *ts.Program `json:"program,omitempty"`
+	// Link describes the network link of an SRT input (loss, round-trip time, rate).
+	Link *media.LinkStats `json:"link,omitempty"`
 }
 
 // OutputStatus describes one output.
@@ -28,6 +31,8 @@ type OutputStatus struct {
 	Up        bool   `json:"up"`
 	Dropped   uint64 `json:"dropped"`
 	LastError string `json:"lastError,omitempty"`
+	// Link describes the network link of an SRT output, summed over its receivers.
+	Link *media.LinkStats `json:"link,omitempty"`
 }
 
 // Status is a snapshot of a service.

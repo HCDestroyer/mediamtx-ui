@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertDialog, Alert, Button, Card, Chip, EmptyState, Spinner, toast, useOverlayState } from "@heroui/react";
-import { ArrowRight, FileUp, Pencil, Play, Plus, Square, Trash2, Waypoints } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertDialog, Alert, Button, Chip, EmptyState, Input, Spinner, TextField, toast, useOverlayState } from "@heroui/react";
+import { ArrowRight, ChevronDown, ChevronRight, FileUp, History, Pencil, Play, Plus, Search, Square, Trash2, Waypoints } from "lucide-react";
 import { AgentError, MIXED_CONTENT, type AgentClient } from "../core/agent/api";
+import { hasProblem, matches, type Filter } from "../core/agent/servicesView";
 import type { AgentMapEntry, AgentView, MapState } from "../core/agent/types";
 import { AstraImportOverlay } from "../components/AstraImportOverlay";
 import { ServiceEditor } from "../components/ServiceEditor";
@@ -95,6 +96,10 @@ function ServicesList({ client }: { client: AgentClient }) {
   const confirm = useOverlayState();
   const astra = useOverlayState();
   const alive = useRef(true);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const refresh = useCallback(async () => {
     try {
@@ -125,6 +130,34 @@ function ServicesList({ client }: { client: AgentClient }) {
     } catch (error) {
       toast.danger(t.services.failed, { description: failureText(error) });
     }
+  };
+
+  const shown = useMemo(() => (views ?? []).filter((v) => matches(v, filter, query)), [views, filter, query]);
+  const counts = useMemo(() => {
+    const list = views ?? [];
+    return {
+      all: list.length,
+      running: list.filter((v) => v.status.state === "running").length,
+      stopped: list.filter((v) => v.status.state !== "running").length,
+      problems: list.filter(hasProblem).length,
+    };
+  }, [views]);
+
+  /** Starts or stops every selected service, a few at a time so 100 of them do not flood the agent. */
+  const bulk = async (on: boolean) => {
+    const ids = [...selected].filter((id) => {
+      const v = views?.find((x) => x.service.id === id);
+      return v && (v.status.state === "running") !== on;
+    });
+    let failed = 0;
+    for (let i = 0; i < ids.length; i += 4) {
+      const results = await Promise.allSettled(ids.slice(i, i + 4).map((id) => client.setEnabled(id, on)));
+      failed += results.filter((r) => r.status === "rejected").length;
+    }
+    if (failed) toast.danger(t.services.failed, { description: fmt(t.services.bulkFailed, { n: failed }) });
+    else toast.success(fmt(on ? t.services.bulkStarted : t.services.bulkStopped, { n: ids.length }));
+    setSelected(new Set());
+    await refresh();
   };
 
   const openEditor = (view: AgentView | null) => {
@@ -168,21 +201,44 @@ function ServicesList({ client }: { client: AgentClient }) {
           <p className="max-w-sm text-sm text-[var(--muted)]">{t.services.emptyBody}</p>
         </EmptyState>
       ) : (
-        <div className="grid gap-4 xl:grid-cols-2">
-          {views.map((view) => (
-            <ServiceCard
-              key={view.service.id}
-              view={view}
-              onToggle={() => void act(() => client.setEnabled(view.service.id, view.status.state !== "running"))}
-              onSwitch={(input) => void act(() => client.switchInput(view.service.id, input), t.services.switched)}
-              onEdit={() => openEditor(view)}
-              onDelete={() => {
-                setDeleting(view);
-                confirm.open();
-              }}
-            />
-          ))}
-        </div>
+        <>
+          <Toolbar
+            filter={filter}
+            onFilter={setFilter}
+            query={query}
+            onQuery={setQuery}
+            counts={counts}
+            shown={shown.length}
+            total={views.length}
+            selected={selected.size}
+            onAll={() => setSelected(selected.size === shown.length ? new Set() : new Set(shown.map((v) => v.service.id)))}
+            onBulk={(on) => void bulk(on)}
+            onClearSelection={() => setSelected(new Set())}
+          />
+          {shown.length === 0 ? (
+            <p className="py-10 text-center text-sm text-[var(--muted)]">{t.services.noMatches}</p>
+          ) : (
+            <ul className="flex flex-col divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]" data-testid="service-list">
+              {shown.map((view) => (
+                <ServiceRow
+                  key={view.service.id}
+                  view={view}
+                  open={open.has(view.service.id)}
+                  selected={selected.has(view.service.id)}
+                  onOpen={() => setOpen(toggled(open, view.service.id))}
+                  onSelect={() => setSelected(toggled(selected, view.service.id))}
+                  onToggle={() => void act(() => client.setEnabled(view.service.id, view.status.state !== "running"))}
+                  onSwitch={(input) => void act(() => client.switchInput(view.service.id, input), t.services.switched)}
+                  onEdit={() => openEditor(view)}
+                  onDelete={() => {
+                    setDeleting(view);
+                    confirm.open();
+                  }}
+                />
+              ))}
+            </ul>
+          )}
+        </>
       )}
 
       <AstraImportOverlay
@@ -239,109 +295,211 @@ function ServicesList({ client }: { client: AgentClient }) {
   );
 }
 
-interface ServiceCardProps {
+function toggled(set: Set<string>, id: string): Set<string> {
+  const next = new Set(set);
+  if (!next.delete(id)) next.add(id);
+  return next;
+}
+
+const FILTERS: Filter[] = ["all", "running", "stopped", "problems"];
+
+interface ToolbarProps {
+  filter: Filter;
+  onFilter: (f: Filter) => void;
+  query: string;
+  onQuery: (q: string) => void;
+  counts: Record<Filter, number>;
+  shown: number;
+  total: number;
+  selected: number;
+  onAll: () => void;
+  onBulk: (on: boolean) => void;
+  onClearSelection: () => void;
+}
+
+function Toolbar({ filter, onFilter, query, onQuery, counts, shown, total, selected, onAll, onBulk, onClearSelection }: ToolbarProps) {
+  return (
+    <div className="sticky top-0 z-10 flex flex-col gap-2 bg-[var(--background)] py-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <TextField className="min-w-52 flex-1" aria-label={t.services.search}>
+          <div className="relative">
+            <Search size={14} aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
+            <Input value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t.services.searchPlaceholder} aria-label={t.services.search} className="w-full pl-8" />
+          </div>
+        </TextField>
+        <div className="flex flex-wrap gap-1" role="group" aria-label={t.services.filters}>
+          {FILTERS.map((f) => (
+            <Button key={f} size="sm" variant={filter === f ? "primary" : "secondary"} onPress={() => onFilter(f)} data-testid={`filter-${f}`}>
+              {t.services.filter[f]} <span className="tabular-nums opacity-70">{counts[f]}</span>
+            </Button>
+          ))}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
+        <label className="flex cursor-pointer items-center gap-1.5">
+          <input type="checkbox" checked={shown > 0 && selected === shown} onChange={onAll} aria-label={t.services.selectAll} />
+          {selected > 0 ? fmt(t.services.selected, { n: selected }) : fmt(t.services.showing, { shown, total })}
+        </label>
+        {selected > 0 && (
+          <>
+            <Button size="sm" variant="secondary" onPress={() => onBulk(true)}>
+              <Play size={14} aria-hidden /> {t.services.start}
+            </Button>
+            <Button size="sm" variant="secondary" onPress={() => onBulk(false)}>
+              <Square size={14} aria-hidden /> {t.services.stop}
+            </Button>
+            <Button size="sm" variant="ghost" onPress={onClearSelection}>
+              {t.services.clearSelection}
+            </Button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface ServiceRowProps {
   view: AgentView;
+  open: boolean;
+  selected: boolean;
+  onOpen: () => void;
+  onSelect: () => void;
   onToggle: () => void;
   onSwitch: (input: number) => void;
   onEdit: () => void;
   onDelete: () => void;
 }
 
-function ServiceCard({ view, onToggle, onSwitch, onEdit, onDelete }: ServiceCardProps) {
+function ServiceRow({ view, open, selected, onOpen, onSelect, onToggle, onSwitch, onEdit, onDelete }: ServiceRowProps) {
   const { service, status } = view;
   const running = status.state === "running";
+  const problem = hasProblem(view);
+  const active = status.inputs.find((i) => i.active);
+  const down = status.outputs.filter((o) => !o.up).length;
+  const worstLoss = Math.max(0, ...[...status.inputs, ...status.outputs].map((x) => x.link?.lossPct ?? 0));
+  const dot = !running ? (service.enabled ? "bg-[var(--danger)]" : "bg-[var(--muted)]") : problem ? "bg-[var(--warning)]" : "bg-[var(--success)]";
   return (
-    <Card data-testid={`service-${service.id}`}>
-      <Card.Header className="flex flex-row items-center gap-2">
-        <Card.Title className="min-w-0 flex-1 truncate">
-          {service.number ? <span className="mr-2 rounded-md bg-[var(--surface-secondary)] px-1.5 py-0.5 font-mono text-xs text-[var(--muted)]" data-testid="channel-number">{service.number}</span> : null}
+    // content-visibility keeps a list of hundreds of rows cheap: the browser skips layout of the ones off screen.
+    <li data-testid={`service-${service.id}`} className="[content-visibility:auto] [contain-intrinsic-size:auto_44px]">
+      <div className="flex items-center gap-2 px-2 py-1.5 text-sm hover:bg-[var(--surface-secondary)]">
+        <input type="checkbox" checked={selected} onChange={onSelect} aria-label={fmt(t.services.select, { name: service.name })} className="shrink-0" />
+        <button type="button" onClick={onOpen} aria-expanded={open} aria-label={fmt(t.services.details, { name: service.name })} className="shrink-0 text-[var(--muted)]">
+          {open ? <ChevronDown size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden />}
+        </button>
+        <span className="w-12 shrink-0 text-right font-mono text-xs text-[var(--muted)]" data-testid="channel-number">{service.number ?? ""}</span>
+        <span className={`size-2.5 shrink-0 rounded-full ${dot}`} role="img" aria-label={running ? (problem ? t.services.withProblem : t.services.running) : t.services.stopped} />
+        <button type="button" onClick={onOpen} className="min-w-0 flex-1 truncate text-left font-medium">
           {service.name}
-        </Card.Title>
-        <Chip size="sm" color={running ? "success" : "default"} variant="soft">
-          {running ? t.services.running : t.services.stopped}
-        </Chip>
-      </Card.Header>
-      <Card.Content className="flex flex-col gap-4">
-        {running ? (
-          <p className="text-xs text-[var(--muted)]">
-            {fmt(t.services.uptime, { time: duration(status.uptimeSec) })} · {fmt(t.services.outKbps, { n: Math.round(status.outKbps) })}
-            {status.viewers ? ` · ${fmt(t.services.viewers, { n: status.viewers })}` : ""}
-          </p>
-        ) : null}
-
-        <Section title={t.services.inputs}>
-          {status.inputs.map((input) => {
-            const active = running && input.active;
-            return (
-              <div key={input.index} className="flex flex-wrap items-center gap-2 rounded-lg bg-[var(--surface-secondary)] px-3 py-2 text-sm">
-                <span className="min-w-0 flex-1 truncate font-mono text-xs" title={input.url}>
-                  {input.index + 1}. {input.url}
-                </span>
-                <Chip size="sm" variant="soft" color={active ? "success" : input.up ? "default" : "danger"}>
-                  {active ? t.services.active : input.up ? t.services.standby : t.services.down}
-                </Chip>
-                {running && input.up ? <span className="text-xs text-[var(--muted)]">{Math.round(input.kbps)} kb/s</span> : null}
-                {input.ccErrors > 0 ? <span className="text-xs text-[var(--warning)]">{fmt(t.services.ccErrors, { n: input.ccErrors })}</span> : null}
-                {running && !active ? (
-                  <Button size="sm" variant="tertiary" onPress={() => onSwitch(input.index)}>
-                    {t.services.useInput}
-                  </Button>
-                ) : null}
-              </div>
-            );
-          })}
-        </Section>
-
-        <Section title={t.services.mapping}>
-          <div className="flex flex-col gap-1">
-            {status.mapping.map((entry) => (
-              <MapRow key={entry.outPid} entry={entry} />
-            ))}
-          </div>
-        </Section>
-
-        <Section title={t.services.outputs}>
-          {status.outputs.map((output) => (
-            <div key={output.index} className="flex items-center gap-2 text-xs">
-              <span className={`size-2 rounded-full ${running && output.up ? "bg-[var(--success)]" : "bg-[var(--muted)]"}`} aria-hidden />
-              <span className="min-w-0 flex-1 truncate font-mono" title={output.url}>
-                {output.url}
-              </span>
-            </div>
-          ))}
-        </Section>
-
-        <Section title={t.services.events}>
-          {status.events.length === 0 ? (
-            <p className="text-xs text-[var(--muted)]">{t.services.noEvents}</p>
-          ) : (
-            <ul className="flex flex-col gap-0.5 text-xs text-[var(--muted)]">
-              {status.events.slice(0, 3).map((event, i) => (
-                <li key={`${event.at}${i}`}>
-                  <time dateTime={event.at}>{new Date(event.at).toLocaleTimeString()}</time> · {event.message}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant={running ? "secondary" : "primary"} onPress={onToggle}>
+        </button>
+        <span className="hidden w-44 shrink-0 truncate font-mono text-xs text-[var(--muted)] md:block" title={active?.url}>
+          {running ? (active ? `${active.index + 1}. ${active.url}` : t.services.noActive) : ""}
+        </span>
+        <span className="hidden w-20 shrink-0 text-right text-xs tabular-nums sm:block">{running ? fmt(t.services.outKbps, { n: Math.round(status.outKbps) }) : ""}</span>
+        <span className="hidden w-14 shrink-0 text-right text-xs tabular-nums lg:block" title={t.services.outputs}>
+          {service.outputs.length > 0 ? (down > 0 ? <span className="text-[var(--warning)]">{status.outputs.length - down}/{status.outputs.length}</span> : status.outputs.length) : ""}
+        </span>
+        <span className="hidden w-14 shrink-0 text-right text-xs tabular-nums lg:block" title={t.services.srtLoss}>
+          {worstLoss >= 0.05 ? <span className={worstLoss >= 1 ? "text-[var(--warning)]" : ""}>{worstLoss.toFixed(1)}%</span> : ""}
+        </span>
+        <div className="flex shrink-0 items-center">
+          <Button size="sm" variant="ghost" isIconOnly aria-label={running ? t.services.stop : t.services.start} onPress={onToggle}>
             {running ? <Square size={14} aria-hidden /> : <Play size={14} aria-hidden />}
-            {running ? t.services.stop : t.services.start}
           </Button>
-          <div className="ml-auto flex items-center gap-1">
-            <Button size="sm" variant="ghost" onPress={onEdit}>
-              <Pencil size={14} aria-hidden />
-              {t.services.edit}
-            </Button>
-            <Button size="sm" variant="danger-soft" isIconOnly aria-label={t.services.delete} onPress={onDelete}>
-              <Trash2 size={14} aria-hidden />
-            </Button>
-          </div>
+          <Button size="sm" variant="ghost" isIconOnly aria-label={t.services.edit} onPress={onEdit}>
+            <Pencil size={14} aria-hidden />
+          </Button>
+          <a href={`#/audit?service=${encodeURIComponent(service.id)}`} aria-label={fmt(t.services.history, { name: service.name })} className="grid size-8 place-items-center rounded-lg text-[var(--muted)] hover:text-[var(--foreground)]">
+            <History size={14} aria-hidden />
+          </a>
+          <Button size="sm" variant="ghost" isIconOnly aria-label={t.services.delete} onPress={onDelete}>
+            <Trash2 size={14} aria-hidden />
+          </Button>
         </div>
-      </Card.Content>
-    </Card>
+      </div>
+      {open && <ServiceDetails view={view} onSwitch={onSwitch} />}
+    </li>
+  );
+}
+
+function LinkLine({ link }: { link: NonNullable<AgentView["status"]["inputs"][number]["link"]> }) {
+  return (
+    <span className="text-xs text-[var(--muted)]" title={t.services.linkTitle}>
+      {fmt(t.services.link, { rtt: link.rttMs.toFixed(0), mbps: link.mbps.toFixed(1), loss: link.lossPct.toFixed(2), peers: link.peers })}
+    </span>
+  );
+}
+
+function ServiceDetails({ view, onSwitch }: { view: AgentView; onSwitch: (input: number) => void }) {
+  const { status } = view;
+  const running = status.state === "running";
+  return (
+    <div className="grid gap-4 border-t border-[var(--border)] bg-[var(--surface-secondary)]/40 px-4 py-3 lg:grid-cols-2">
+      {running ? (
+        <p className="text-xs text-[var(--muted)] lg:col-span-2">
+          {fmt(t.services.uptime, { time: duration(status.uptimeSec) })} · {fmt(t.services.outKbps, { n: Math.round(status.outKbps) })}
+          {status.viewers ? ` · ${fmt(t.services.viewers, { n: status.viewers })}` : ""}
+        </p>
+      ) : null}
+
+      <Section title={t.services.inputs}>
+        {status.inputs.map((input) => {
+          const active = running && input.active;
+          return (
+            <div key={input.index} className="flex flex-wrap items-center gap-2 rounded-lg bg-[var(--surface-secondary)] px-3 py-2 text-sm">
+              <span className="min-w-0 flex-1 truncate font-mono text-xs" title={input.url}>
+                {input.index + 1}. {input.url}
+              </span>
+              <Chip size="sm" variant="soft" color={active ? "success" : input.up ? "default" : "danger"}>
+                {active ? t.services.active : input.up ? t.services.standby : t.services.down}
+              </Chip>
+              {running && input.up ? <span className="text-xs text-[var(--muted)]">{Math.round(input.kbps)} kb/s</span> : null}
+              {input.ccErrors > 0 ? <span className="text-xs text-[var(--warning)]">{fmt(t.services.ccErrors, { n: input.ccErrors })}</span> : null}
+              {running && !active ? (
+                <Button size="sm" variant="tertiary" onPress={() => onSwitch(input.index)}>
+                  {t.services.useInput}
+                </Button>
+              ) : null}
+              {input.link ? <LinkLine link={input.link} /> : null}
+            </div>
+          );
+        })}
+      </Section>
+
+      <Section title={t.services.outputs}>
+        {status.outputs.map((output) => (
+          <div key={output.index} className="flex flex-wrap items-center gap-2 text-xs">
+            <span className={`size-2 rounded-full ${running && output.up ? "bg-[var(--success)]" : "bg-[var(--muted)]"}`} aria-hidden />
+            <span className="min-w-0 flex-1 truncate font-mono" title={output.url}>
+              {output.url}
+            </span>
+            {output.link ? <LinkLine link={output.link} /> : null}
+            {output.lastError ? <span className="w-full text-[var(--warning)]">{output.lastError}</span> : null}
+          </div>
+        ))}
+      </Section>
+
+      <Section title={t.services.mapping}>
+        <div className="flex flex-col gap-1">
+          {status.mapping.map((entry) => (
+            <MapRow key={entry.outPid} entry={entry} />
+          ))}
+        </div>
+      </Section>
+
+      <Section title={t.services.events}>
+        {status.events.length === 0 ? (
+          <p className="text-xs text-[var(--muted)]">{t.services.noEvents}</p>
+        ) : (
+          <ul className="flex flex-col gap-0.5 text-xs text-[var(--muted)]">
+            {status.events.slice(0, 5).map((event, i) => (
+              <li key={`${event.at}${i}`}>
+                <time dateTime={event.at}>{new Date(event.at).toLocaleTimeString()}</time> · {event.message}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+    </div>
   );
 }
 

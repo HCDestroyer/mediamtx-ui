@@ -146,3 +146,22 @@ func TestDVBAdvice(t *testing.T) {
 		t.Fatalf("adapters without tsp or dvblast: %v", f)
 	}
 }
+
+func TestSaturationCPUAndDiskAreFlagged(t *testing.T) {
+	v := healthy()
+	v.Rates[0].TxBps = 9_000_000_000 / 8 * 1 // 9 Gbit/s on a 10G port
+	v.CPUUsage = 92
+	v.CPU.Cores = 8
+	v.Load = [3]float64{20, 10, 5}
+	v.Disks = []Disk{{Path: "/var/lib/nodo", TotalMB: 100_000, FreeMB: 1000}}
+	got := ids(Advise(v, allTools, nil))
+	for _, id := range []string{"net-saturated", "cpu-high", "load-high", "disk-low"} {
+		if got[id] != "warn" {
+			t.Errorf("%s missing: %v", id, got)
+		}
+	}
+	v.Rates[0].TxBps = 1_000_000_000 / 8 // 1 Gbit/s: 10 %
+	if _, bad := ids(Advise(v, allTools, nil))["net-saturated"]; bad {
+		t.Error("a quiet 10G port is not saturated")
+	}
+}

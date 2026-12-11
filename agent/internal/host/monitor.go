@@ -25,6 +25,22 @@ type View struct {
 	// RecentUDPDrops counts UDP receive-buffer overflows over the last minute.
 	RecentUDPDrops uint64    `json:"recentUdpDrops"`
 	Findings       []Finding `json:"findings"`
+	// Disks are the filesystems the agent cares about (data directory, recordings).
+	Disks []Disk `json:"disks"`
+}
+
+// Disk is the free space of one watched path.
+type Disk struct {
+	Path    string `json:"path"`
+	TotalMB uint64 `json:"totalMB"`
+	FreeMB  uint64 `json:"freeMB"`
+}
+
+// WatchDisk adds a path whose free space is reported and checked.
+func (m *Monitor) WatchDisk(path string) {
+	m.mu.Lock()
+	m.disks = append(m.disks, path)
+	m.mu.Unlock()
 }
 
 type sample struct {
@@ -40,6 +56,7 @@ type Monitor struct {
 	encoders func() []string
 
 	mu      sync.Mutex
+	disks   []string
 	samples []sample
 	view    View
 }
@@ -90,7 +107,14 @@ func (m *Monitor) Sample(now time.Time) {
 		m.samples = m.samples[1:]
 	}
 	view := buildView(m.samples)
+	disks := append([]string(nil), m.disks...)
 	m.mu.Unlock()
+	view.Disks = []Disk{}
+	for _, p := range disks {
+		if total, free, ok := statDisk(p); ok {
+			view.Disks = append(view.Disks, Disk{Path: p, TotalMB: total, FreeMB: free})
+		}
+	}
 
 	var present []ToolPresence
 	if m.tools != nil {

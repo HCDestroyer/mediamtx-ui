@@ -19,7 +19,8 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.getByRole('link', { name: 'Servicios' }).first().click();
   const card = page.getByTestId('service-deportes-hd');
   await card.waitFor();
-  check('service card renders running', (await card.innerText()).includes('En marcha'));
+  check('row shows the service as running', await card.getByRole('img', { name: 'En marcha' }).count() === 1);
+  await card.getByRole('button', { name: /^Detalles de/ }).first().click();
   const text = await card.innerText();
   check('mapping shows output PIDs', ['256', '257', '258'].every((p) => text.includes(p)));
   await page.screenshot({ path: `${SHOTS}/services-list.png` });
@@ -29,6 +30,17 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.waitForSelector('text=Entrada cambiada');
   await page.waitForFunction(() => document.querySelector('[data-testid="service-deportes-hd"]')?.textContent?.includes('2000'));
   check('switch changes the input side of the map', true);
+
+  // search and filters keep a long list practical
+  await page.getByLabel('Buscar servicios').first().fill('zzz-no-existe');
+  await page.waitForSelector('text=Ningún servicio coincide');
+  await page.getByLabel('Buscar servicios').first().fill('deportes');
+  await card.waitFor();
+  check('search narrows the list', (await page.getByTestId('service-list').locator('> li').count()) === 1);
+  await page.getByLabel('Buscar servicios').first().fill('');
+  await page.getByTestId('filter-stopped').click();
+  check('stopped filter hides running services', (await card.count()) === 0);
+  await page.getByTestId('filter-all').click();
 
   // create: validation then success
   await page.getByRole('button', { name: 'Nuevo servicio' }).click();
@@ -56,13 +68,13 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   // stop and start
   const patio = page.getByTestId('service-camara-patio');
   await patio.getByRole('button', { name: 'Detener' }).click();
-  await patio.getByText('Detenido', { exact: true }).waitFor();
+  await patio.getByRole('img', { name: 'Detenido' }).waitFor();
   await patio.getByRole('button', { name: 'Iniciar' }).click();
-  await patio.getByText('En marcha', { exact: true }).waitFor();
+  await patio.getByRole('img', { name: 'En marcha' }).waitFor();
   check('stop and start', true);
 
   // delete with confirmation
-  await patio.getByRole('button', { name: 'Eliminar' }).click();
+  await patio.getByRole('button', { name: 'Eliminar', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Eliminar' }).click();
   await page.waitForSelector('text=Servicio eliminado');
   await patio.waitFor({ state: 'detached' });

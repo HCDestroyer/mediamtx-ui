@@ -69,6 +69,8 @@ export interface AgentInputStatus {
   lastDataMs: number;
   lastError?: string;
   program?: AgentProgram;
+  /** Network link of an SRT input. */
+  link?: LinkStats;
 }
 
 export interface AgentOutputStatus {
@@ -77,6 +79,8 @@ export interface AgentOutputStatus {
   up: boolean;
   dropped: number;
   lastError?: string;
+  /** Network link of an SRT output, summed over its receivers. */
+  link?: LinkStats;
 }
 
 export type MapState = "ok" | "fallback" | "missing";
@@ -244,6 +248,7 @@ export interface HostView {
   dvb: HostDvbAdapter[];
   pciCards: HostPciCard[];
   findings: HostFinding[];
+  disks?: Array<{ path: string; totalMB: number; freeMB: number }>;
 }
 
 export type PlayAction = "allow" | "deny";
@@ -327,4 +332,31 @@ export interface AuditQuery {
   q?: string;
   before?: number;
   limit?: number;
+}
+
+/** Result of the on-demand self-test of the machine. */
+export interface BenchResult {
+  cores: number;
+  seconds: number;
+  cpuMBps: number;
+  diskWriteMBps: number;
+  diskReadMBps: number;
+  loopbackPps: number;
+  loopbackMbps: number;
+  loopbackLossPct: number;
+  channels8Mbps: number;
+  limit: "cpu" | "disk" | "network";
+  notes: string[];
+}
+
+/** Network link of an SRT input or output. */
+export interface LinkStats {
+  peers: number;
+  rttMs: number;
+  mbps: number;
+  capacityMbps?: number;
+  lost: number;
+  retransmitted: number;
+  dropped: number;
+  lossPct: number;
 }

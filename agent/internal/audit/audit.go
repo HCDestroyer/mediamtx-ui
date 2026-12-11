@@ -35,10 +35,10 @@ type Entry struct {
 	Detail  []string  `json:"detail,omitempty"` // for a change: the fields that changed
 }
 
-const (
-	memoryKept = 5000
-	maxFile    = 8 << 20 // bytes before the file is rotated to <name>.1
-)
+const memoryKept = 5000
+
+// maxFile is the size in bytes before the file is rotated to <name>.1 (a variable so tests can shrink it).
+var maxFile int64 = 8 << 20
 
 // Log is safe for concurrent use. A nil *Log discards everything, so callers need no checks.
 type Log struct {

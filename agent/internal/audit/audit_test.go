@@ -46,14 +46,14 @@ func TestPersistsAndFilters(t *testing.T) {
 }
 
 func TestRotationAndCorruptLine(t *testing.T) {
+	old := maxFile
+	maxFile = 64 << 10
+	defer func() { maxFile = old }()
 	dir := t.TempDir()
 	l, _ := Open(dir)
 	big := strings.Repeat("x", 400)
-	for i := 0; i < 25000; i++ {
+	for i := 0; i < 400; i++ {
 		l.Add(Entry{Message: big})
-		if i > 20000 {
-			break
-		}
 	}
 	_ = l.Close()
 	if _, err := os.Stat(filepath.Join(dir, "audit.jsonl.1")); err != nil {

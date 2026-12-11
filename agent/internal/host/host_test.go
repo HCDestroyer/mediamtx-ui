@@ -1,6 +1,7 @@
 package host
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -213,5 +214,24 @@ func TestListsAreNeverNil(t *testing.T) {
 	m := NewMonitor(t.TempDir(), time.Second, nil, nil)
 	if v := m.View(); v.Rates == nil || v.Findings == nil {
 		t.Fatalf("nil list in view %+v", v)
+	}
+}
+
+func TestBenchmarkRunsAndIsExclusive(t *testing.T) {
+	dir := t.TempDir()
+	r, err := Benchmark(context.Background(), dir, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.CPUMBps <= 0 || r.LoopbackPPS <= 0 || r.DiskWriteMBps <= 0 || r.Channels8Mbps <= 0 || r.Limit == "" {
+		t.Fatalf("%+v", r)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("the test file must be removed: %v", entries)
+	}
+	benchBusy.Store(true)
+	defer benchBusy.Store(false)
+	if _, err := Benchmark(context.Background(), "", 3); err != ErrBenchBusy {
+		t.Fatalf("two at once: %v", err)
 	}
 }

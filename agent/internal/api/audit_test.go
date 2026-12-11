@@ -51,3 +51,17 @@ func TestHistoryRecordsChangesWithWhatChanged(t *testing.T) {
 		t.Fatalf("the history needs credentials: %d", resp.StatusCode)
 	}
 }
+
+func TestBenchmarkEndpoint(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	mgr := service.NewManager(ctx, media.Config{}, slog.New(slog.NewTextHandler(io.Discard, nil)), nopStore{})
+	srv := httptest.NewServer(New(Config{Token: token, DataDir: t.TempDir()}, mgr))
+	t.Cleanup(func() { srv.Close(); mgr.StopAll(); cancel() })
+	if resp, _ := do(t, srv, "POST", "/api/v1/host/benchmark?seconds=3", "", ""); resp.StatusCode != 401 {
+		t.Fatalf("needs credentials: %d", resp.StatusCode)
+	}
+	resp, body := do(t, srv, "POST", "/api/v1/host/benchmark?seconds=3", "Bearer "+token, "")
+	if resp.StatusCode != 200 || !strings.Contains(body, `"channels8Mbps"`) {
+		t.Fatalf("%d %s", resp.StatusCode, body)
+	}
+}

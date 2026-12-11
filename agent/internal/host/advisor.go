@@ -42,6 +42,21 @@ func Advise(v View, tools []ToolPresence, encoders []string) []Finding {
 		add("mem-low", "warn", map[string]any{"availableMB": v.Memory.AvailableKB / 1024, "totalMB": v.Memory.TotalKB / 1024})
 	}
 
+	if v.CPUUsage >= 85 {
+		add("cpu-high", "warn", map[string]any{"usage": int(v.CPUUsage)})
+	}
+	if v.CPU.Cores > 0 && v.Load[0] > 1.5*float64(v.CPU.Cores) {
+		add("load-high", "warn", map[string]any{"load": v.Load[0], "cores": v.CPU.Cores})
+	}
+	for _, d := range v.Disks {
+		if d.TotalMB == 0 {
+			continue
+		}
+		if d.FreeMB < 2048 || float64(d.FreeMB)/float64(d.TotalMB) < 0.08 {
+			add("disk-low", "warn", map[string]any{"path": d.Path, "freeMB": d.FreeMB, "totalMB": d.TotalMB})
+		}
+	}
+
 	// Network.
 	physicalUp := 0
 	for _, r := range v.Rates {
@@ -51,6 +66,12 @@ func Advise(v View, tools []ToolPresence, encoders []string) []Finding {
 		physicalUp++
 		if r.RecentErrors > 0 {
 			add("net-errors", "warn", map[string]any{"interface": r.Name, "count": r.RecentErrors})
+		}
+		if r.SpeedMbps > 0 {
+			use := float64(max(r.RxBps, r.TxBps)) * 8 / (float64(r.SpeedMbps) * 1e6)
+			if use >= 0.8 {
+				add("net-saturated", "warn", map[string]any{"interface": r.Name, "percent": int(use * 100), "speedMbps": r.SpeedMbps})
+			}
 		}
 		if r.SpeedMbps > 0 && r.SpeedMbps < 1000 {
 			add("nic-slow", "info", map[string]any{"interface": r.Name, "speedMbps": r.SpeedMbps})
