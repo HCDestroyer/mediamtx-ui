@@ -102,5 +102,10 @@ class T(unittest.TestCase):
         self.assertEqual(head["make_stream"][0]["input"][0], "srt://172.27.2.3:8916#mode=caller&latency=2000")
         self.assertEqual(head["make_stream"][0]["input"][1], "udp://e@235.1.1.1:1234")
 
+    def test_srt_pull_udp_interface(self):
+        doc = {"make_stream": [{"id": "ch16", "output": ["udp://enp3s0@239.255.1.16:1234", "udp://239.255.1.17:1234"]}]}
+        pull, _, _ = m.srt_pull(doc, "h", 20000, 2000, "", None, "eno2")
+        self.assertEqual(pull["make_stream"][0]["output"], ["udp://eno2@239.255.1.16:1234", "udp://eno2@239.255.1.17:1234"])
+
 
 unittest.main() if __name__ == "__main__" else None

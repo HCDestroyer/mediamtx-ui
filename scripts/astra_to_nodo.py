@@ -165,7 +165,7 @@ def srt_ingest(doc, srt_host, http_hosts, latency, passphrase, fix_short=False, 
     return {"make_stream": streams, "dvb_tune": doc.get("dvb_tune", []), "softcam": doc.get("softcam", [])}, notes, changed
 
 
-def srt_pull(doc, host, base, latency, passphrase, http_out=None):
+def srt_pull(doc, host, base, latency, passphrase, http_out=None, udp_iface=""):
     """The receiving Nodo: reads each channel over SRT from another Nodo (the one running --udp-in with --listen-base
     BASE) and puts it back on the local network. The port is base + channel number on both ends, so the channel 16 here
     pulls srt://host:base+16, which is the port the headend listens on. The outputs are the udp:// ones the stream had
@@ -180,7 +180,7 @@ def srt_pull(doc, host, base, latency, passphrase, http_out=None):
             continue
         k = numbers[s.get("id")]
         opts = "mode=caller&latency=%d" % latency + ("&passphrase=" + passphrase if passphrase else "")
-        outputs = list(udp)
+        outputs = [re.sub(r"^udp://(?:[^@/]*@)?", "udp://%s@" % udp_iface, u) if udp_iface else u for u in udp]
         if http_out:
             outputs.append("http://%s:%d/play.m3u8" % (http_out[0], http_out[1] + k))
         n = {key: s[key] for key in ("id", "name", "lcn", "type") if key in s}
@@ -204,6 +204,7 @@ def main(argv=None):
     ap.add_argument("--no-key", action="store_true", help="the SRT source (the --srt-ingest host) listens without a passphrase: remove it from the SRT inputs that point at that host")
     ap.add_argument("--fix-short-passphrases", action="store_true", help="with NODO_SRT_PASSPHRASE: replace SRT input passphrases shorter than 10 characters (change them at the source too)")
     ap.add_argument("--srt-pull", metavar="HOST:BASEPORT", help="receiving Nodo: read channel N over SRT from HOST:BASEPORT+N (the headend's --listen-base) and output the udp:// outputs it had in Astra")
+    ap.add_argument("--udp-iface", default="", help="with --srt-pull: network interface of the udp:// outputs at the receiving site (the headend's name may not exist there)")
     ap.add_argument("--no-softcam-secrets", action="store_true", help="remove softcam passwords and keys (enter them in the panel)")
     a = ap.parse_args(argv)
     with open(a.input, encoding="utf-8") as f:
@@ -222,7 +223,7 @@ def main(argv=None):
         phrase = os.environ.get("NODO_SRT_PASSPHRASE", "")
         if phrase and not 10 <= len(phrase) <= 79:
             ap.error("NODO_SRT_PASSPHRASE must be 10 to 79 characters")
-        out, notes, table = srt_pull(doc, h, int(p), a.latency, phrase, http_out)
+        out, notes, table = srt_pull(doc, h, int(p), a.latency, phrase, http_out, a.udp_iface)
         with open(a.out, "w", encoding="utf-8") as f:
             json.dump(out, f, indent=2, ensure_ascii=False)
             f.write("\n")
