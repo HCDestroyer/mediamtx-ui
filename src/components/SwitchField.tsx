@@ -35,20 +35,21 @@ export function SwitchField({ label, help, isSelected, onChange, isDisabled, dis
         isDisabled={locked}
         aria-label={ariaLabel ?? (typeof label === "string" ? label : undefined)}
         aria-describedby={described}
-        className={`flex-row items-center gap-3 ${locked ? "opacity-60" : ""}`}
+        className={`w-full flex-row items-center gap-3 ${locked ? "opacity-60" : ""}`}
       >
-        <Switch.Control>
-          <Switch.Thumb />
-        </Switch.Control>
-        <Switch.Content className="flex flex-col">
+        {/* Everything lives inside the content label so a click anywhere on the row (track, thumb, text, state) toggles. */}
+        <Switch.Content className="flex w-full flex-row items-center gap-3">
+          <Switch.Control>
+            <Switch.Thumb />
+          </Switch.Control>
           <span className="flex items-center gap-2 text-sm font-medium">
             {label}
             {isPending ? <Spinner size="sm" aria-label={t.common.applying} /> : null}
           </span>
+          <span className={`ml-auto text-xs ${isSelected ? "text-[var(--success)]" : "text-[var(--muted)]"}`} aria-hidden>
+            {isSelected ? t.common.on : t.common.off}
+          </span>
         </Switch.Content>
-        <span className={`ml-auto text-xs ${isSelected ? "text-[var(--success)]" : "text-[var(--muted)]"}`} aria-hidden>
-          {isSelected ? t.common.on : t.common.off}
-        </span>
       </Switch>
       {help ? (
         <p id={`${id}-help`} className="text-xs text-[var(--muted)]">
