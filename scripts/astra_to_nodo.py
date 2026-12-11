@@ -207,6 +207,7 @@ def main(argv=None):
     ap.add_argument("--fix-short-passphrases", action="store_true", help="with NODO_SRT_PASSPHRASE: replace SRT input passphrases shorter than 10 characters (change them at the source too)")
     ap.add_argument("--srt-pull", metavar="HOST:BASEPORT", help="receiving Nodo: read channel N over SRT from HOST:BASEPORT+N (the headend's --listen-base) and output the udp:// outputs it had in Astra")
     ap.add_argument("--udp-iface", default="", help="with --srt-pull: network interface of the udp:// outputs at the receiving site (the headend's name may not exist there)")
+    ap.add_argument("--keep-config", action="store_true", help="with --srt-ingest: keep every other top-level key (settings, users, interface, ...) so the result is a complete Astra config to load back into Astra")
     ap.add_argument("--slate", default="", metavar="FILE.ts", help="with --srt-ingest: add this MPEG-TS file (looped at a constant rate) as the last input of every channel, played when all the others are down")
     ap.add_argument("--slate-rate", type=int, default=2000, metavar="KBPS", help="bitrate the slate file is played at (default 2000)")
     ap.add_argument("--no-softcam-secrets", action="store_true", help="remove softcam passwords and keys (enter them in the panel)")
@@ -243,6 +244,10 @@ def main(argv=None):
         if phrase and not 10 <= len(phrase) <= 79:
             ap.error("NODO_SRT_PASSPHRASE must be 10 to 79 characters")
         out, notes, changed = srt_ingest(doc, a.srt_ingest, {h.strip() for h in a.from_http.split(",") if h.strip()}, a.latency, phrase, a.fix_short_passphrases, a.no_key, a.listen_base, a.slate, a.slate_rate)
+        if a.keep_config:
+            full = dict(doc)
+            full["make_stream"] = out["make_stream"]
+            out = full
         with open(a.out, "w", encoding="utf-8") as f:
             json.dump(out, f, indent=2, ensure_ascii=False)
             f.write("\n")
