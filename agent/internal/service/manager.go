@@ -88,14 +88,33 @@ func (m *Manager) viewLocked(it *item) View {
 	return View{Service: it.svc, Status: st}
 }
 
-// List returns every service, ordered by name.
+// List returns every service, ordered by name. The statuses are asked outside the manager's lock and all at once: a
+// busy service answers late (up to a second) and must neither hold up the others nor block every other operation.
 func (m *Manager) List() []View {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	out := make([]View, 0, len(m.items))
-	for _, it := range m.items {
-		out = append(out, m.viewLocked(it))
+	type snap struct {
+		svc Service
+		rt  *Runtime
 	}
+	m.mu.Lock()
+	snaps := make([]snap, 0, len(m.items))
+	for _, it := range m.items {
+		snaps = append(snaps, snap{it.svc, it.rt})
+	}
+	m.mu.Unlock()
+	out := make([]View, len(snaps))
+	var wg sync.WaitGroup
+	for i, sn := range snaps {
+		out[i] = View{Service: sn.svc, Status: stoppedStatus(sn.svc)}
+		if sn.rt == nil {
+			continue
+		}
+		wg.Add(1)
+		go func(i int, rt *Runtime) {
+			defer wg.Done()
+			out[i].Status = rt.Status()
+		}(i, sn.rt)
+	}
+	wg.Wait()
 	sort.Slice(out, func(i, j int) bool { return out[i].Service.Name < out[j].Service.Name })
 	return out
 }

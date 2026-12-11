@@ -61,6 +61,10 @@ type inputRun struct {
 	kbps     float64
 	lastErr  string
 	desc     *descramble.Descrambler
+	// Structure-change notices are rare for a healthy source. A source that flips between layouts many times a second
+	// (two senders on one multicast group) would flood the history, so they are summed up.
+	changeAt    time.Time
+	changeCount int
 }
 
 type outputRun struct {
@@ -342,7 +346,15 @@ func (r *Runtime) onChunk(c chunk) {
 		if in.an.Feed(p) && c.idx == r.active {
 			// The source changed its PIDs or languages: follow it. The output does not change.
 			r.stab.SetProgram(in.an.Current(), false)
-			r.note("info", fmt.Sprintf("La entrada %d cambió su estructura; la salida sigue igual", c.idx+1))
+			in.changeCount++
+			if now := time.Now(); now.Sub(in.changeAt) >= 10*time.Second {
+				msg := fmt.Sprintf("La entrada %d cambió su estructura; la salida sigue igual", c.idx+1)
+				if in.changeCount > 1 {
+					msg = fmt.Sprintf("La entrada %d cambió su estructura %d veces en los últimos segundos; la salida sigue igual. Si se repite, hay dos emisores distintos en la misma dirección.", c.idx+1, in.changeCount)
+				}
+				r.note("info", msg)
+				in.changeAt, in.changeCount = now, 0
+			}
 		}
 		if c.idx == r.active {
 			r.stab.Process(p, c.at, r.emit)
