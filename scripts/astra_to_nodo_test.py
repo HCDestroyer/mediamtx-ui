@@ -107,5 +107,15 @@ class T(unittest.TestCase):
         pull, _, _ = m.srt_pull(doc, "h", 20000, 2000, "", None, "eno2")
         self.assertEqual(pull["make_stream"][0]["output"], ["udp://eno2@239.255.1.16:1234", "udp://eno2@239.255.1.17:1234"])
 
+    def test_slate_is_the_last_input(self):
+        doc = {"make_stream": [{"id": "a", "input": ["udp://e@239.1.1.1:1234", "srt://h:1"], "output": []},
+                               {"id": "b", "input": ["file:///x/own.ts#loop"], "output": []}, {"id": "c", "output": []}]}
+        out, _, _ = m.srt_ingest(doc, "172.27.2.3", set(), 2000, "", slate="/var/lib/nodo/slate.ts", slate_kbps=1500)
+        a, b, c = out["make_stream"]
+        self.assertEqual(a["input"][-1], "file:///var/lib/nodo/slate.ts#rate=1500")
+        self.assertEqual(len(a["input"]), 3)
+        self.assertEqual(b["input"], ["file:///x/own.ts#loop"])  # already has a file input
+        self.assertEqual(c["input"], [])
+
 
 unittest.main() if __name__ == "__main__" else None

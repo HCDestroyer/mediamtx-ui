@@ -121,7 +121,7 @@ def _passphrase_of(url):
     return None
 
 
-def srt_ingest(doc, srt_host, http_hosts, latency, passphrase, fix_short=False, strip_key=False, listen_base=0):
+def srt_ingest(doc, srt_host, http_hosts, latency, passphrase, fix_short=False, strip_key=False, listen_base=0, slate="", slate_kbps=2000):
     """Keep the whole Astra configuration, but take the channels Astra pulled over HTTP from a relay ("http://HOST:PORT/
     play.m3u8") through SRT from srt_host instead, on the same port. Every other input (multicast, MediaMTX, internet
     sources, backups) and every output stay as they are.
@@ -150,6 +150,8 @@ def srt_ingest(doc, srt_host, http_hosts, latency, passphrase, fix_short=False, 
                     else:
                         notes.append("%s: la clave SRT de %s tiene menos de 10 caracteres y Nodo la rechaza; cámbiala en los dos extremos" % (s.get("id"), url.split("#")[0]))
             new_inputs.append(url)
+        if slate and new_inputs and not any(u.startswith("file://") for u in new_inputs):
+            new_inputs.append("file://%s#rate=%d" % (slate, slate_kbps))  # last resort: plays when every real input is down
         s["input"] = new_inputs
         for k in [k for k in s if k.startswith("_") or k.endswith("~")]:
             s.pop(k)  # Astra's disabled alternatives ("_input", "filter~")
@@ -205,6 +207,8 @@ def main(argv=None):
     ap.add_argument("--fix-short-passphrases", action="store_true", help="with NODO_SRT_PASSPHRASE: replace SRT input passphrases shorter than 10 characters (change them at the source too)")
     ap.add_argument("--srt-pull", metavar="HOST:BASEPORT", help="receiving Nodo: read channel N over SRT from HOST:BASEPORT+N (the headend's --listen-base) and output the udp:// outputs it had in Astra")
     ap.add_argument("--udp-iface", default="", help="with --srt-pull: network interface of the udp:// outputs at the receiving site (the headend's name may not exist there)")
+    ap.add_argument("--slate", default="", metavar="FILE.ts", help="with --srt-ingest: add this MPEG-TS file (looped at a constant rate) as the last input of every channel, played when all the others are down")
+    ap.add_argument("--slate-rate", type=int, default=2000, metavar="KBPS", help="bitrate the slate file is played at (default 2000)")
     ap.add_argument("--no-softcam-secrets", action="store_true", help="remove softcam passwords and keys (enter them in the panel)")
     a = ap.parse_args(argv)
     with open(a.input, encoding="utf-8") as f:
@@ -238,7 +242,7 @@ def main(argv=None):
         phrase = os.environ.get("NODO_SRT_PASSPHRASE", "")
         if phrase and not 10 <= len(phrase) <= 79:
             ap.error("NODO_SRT_PASSPHRASE must be 10 to 79 characters")
-        out, notes, changed = srt_ingest(doc, a.srt_ingest, {h.strip() for h in a.from_http.split(",") if h.strip()}, a.latency, phrase, a.fix_short_passphrases, a.no_key, a.listen_base)
+        out, notes, changed = srt_ingest(doc, a.srt_ingest, {h.strip() for h in a.from_http.split(",") if h.strip()}, a.latency, phrase, a.fix_short_passphrases, a.no_key, a.listen_base, a.slate, a.slate_rate)
         with open(a.out, "w", encoding="utf-8") as f:
             json.dump(out, f, indent=2, ensure_ascii=False)
             f.write("\n")
