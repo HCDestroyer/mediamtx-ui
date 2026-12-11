@@ -97,7 +97,7 @@ func ConvertReceivers(data []byte) ([]ReceiverItem, error) {
 		if t.Pol == "" {
 			t.Pol = str(m["pol"])
 		}
-		t.Modulation, t.FEC, t.Rolloff = str(m["modulation"]), str(m["fec"]), str(m["rolloff"])
+		t.Modulation, t.FEC, t.Rolloff = modulation(str(m["modulation"])), str(m["fec"]), str(m["rolloff"])
 		if l := strings.Split(str(m["lnb"]), ":"); len(l) >= 1 && l[0] != "" {
 			v := make([]int, 3)
 			for i := 0; i < len(l) && i < 3; i++ {
@@ -159,4 +159,19 @@ func ConvertSoftcams(data []byte) ([]CardItem, error) {
 		out = append(out, it)
 	}
 	return out, nil
+}
+
+// modulation turns Astra's names (PSK8, APSK16, QPSK, 8PSK...) into Nodo's.
+func modulation(v string) string {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "psk8", "8psk":
+		return "8psk"
+	case "apsk16", "16apsk":
+		return "16apsk"
+	case "apsk32", "32apsk":
+		return "32apsk"
+	case "qpsk", "psk4", "4psk":
+		return "qpsk"
+	}
+	return strings.ToLower(strings.TrimSpace(v))
 }

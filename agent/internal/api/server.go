@@ -13,6 +13,7 @@ import (
 	"nodo/agent/internal/astra"
 	"nodo/agent/internal/audit"
 	"nodo/agent/internal/dvb"
+	"nodo/agent/internal/media"
 	"regexp"
 	"strconv"
 	"strings"
@@ -348,8 +349,19 @@ func (s *Server) importAstra(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	mediaCfg := s.mgr.MediaConfig()
+	// The receivers of the same file are created first when it is imported, so dvb:// inputs that point at them are valid.
+	if recv, err := astra.ConvertReceivers(data); err == nil && len(recv) > 0 && mediaCfg.DVB != nil {
+		extra := map[string]bool{}
+		for _, it := range recv {
+			if it.Adapter != nil && it.Status == astra.StatusOK {
+				extra[it.Adapter.ID] = true
+			}
+		}
+		mediaCfg.DVB = withReceivers{mediaCfg.DVB, extra}
+	}
 	res, err := astra.Convert(data, astra.Options{
-		Media: s.mgr.MediaConfig(),
+		Media: mediaCfg,
 		Taken: s.mgr.Exists,
 		NumberTaken: func(n int) bool {
 			for _, v := range s.mgr.List() {
@@ -1021,3 +1033,11 @@ func (s *Server) dvbDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// withReceivers is a DVB source that also knows receivers about to be created (an Astra import).
+type withReceivers struct {
+	media.DVBSource
+	extra map[string]bool
+}
+
+func (w withReceivers) Has(id string) bool { return w.extra[id] || w.DVBSource.Has(id) }

@@ -53,3 +53,23 @@ func TestImportAstraConfigReceiversAndServers(t *testing.T) {
 		t.Fatal("the saved server lost its password")
 	}
 }
+
+func TestServicesImportKnowsTheReceiversOfTheSameFile(t *testing.T) {
+	hist, _ := audit.Open("")
+	ctx, cancel := context.WithCancel(context.Background())
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	reg := dvb.NewRegistry(ctx, nil, log, func([]dvb.Adapter) error { return nil })
+	mgr := service.NewManager(ctx, media.Config{DVB: reg}, log, nopStore{})
+	srv := httptest.NewServer(New(Config{Token: token, Audit: hist, DVB: reg}, mgr))
+	t.Cleanup(func() { srv.Close(); mgr.StopAll(); cancel() })
+	doc := `{"dvb_tune":[{"id":"11050","adapter":7,"type":"S2","frequency":"11050","polarization":"V","symbolrate":"27900","modulation":"PSK8","fec":"2/3"}],
+	 "make_stream":[{"id":"a","name":"A","type":"spts","input":["dvb://11050#pnr=100"],"output":["udp://239.255.9.9:1234"],"map":"pmt=1000, audio=1001, video=1009","set_pnr":"100"}]}`
+	_, out := do(t, srv, "POST", "/api/v1/services/import/astra?dryRun=1", "Bearer "+token, doc)
+	if !strings.Contains(out, `"status":"ok"`) || strings.Contains(out, "unknown DVB receiver") {
+		t.Fatalf("the service should be importable: %s", out)
+	}
+	_, out = do(t, srv, "POST", "/api/v1/import/astra-config?dryRun=1", "Bearer "+token, doc)
+	if !strings.Contains(out, `"receiversCreated":0`) || strings.Contains(out, `"status":"error"`) {
+		t.Fatalf("PSK8 must be understood: %s", out)
+	}
+}
