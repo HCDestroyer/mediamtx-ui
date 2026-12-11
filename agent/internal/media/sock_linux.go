@@ -61,6 +61,11 @@ func listenMulticast(ifi *net.Interface, local *net.UDPAddr) (*net.UDPConn, erro
 	}
 	var jerr error
 	if err := raw.Control(func(fd uintptr) {
+		// By default Linux hands a socket the datagrams of EVERY group any socket on the host has joined (when the
+		// port matches). With a hundred services on the same port that multiplies the traffic by the number of
+		// services. IP_MULTICAST_ALL=0 limits each socket to the groups it joined itself.
+		const ipMulticastAll = 49
+		_ = syscall.SetsockoptInt(int(fd), syscall.IPPROTO_IP, ipMulticastAll, 0)
 		var mreq syscall.IPMreqn
 		copy(mreq.Multiaddr[:], local.IP.To4())
 		if ifi != nil {
