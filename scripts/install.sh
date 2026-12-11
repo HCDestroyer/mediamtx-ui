@@ -10,6 +10,7 @@
 #   NODO_ADMIN_PASSWORD        password for the first "admin" account instead of a random one
 #   NODO_SKIP_MEDIAMTX=1       do not download MediaMTX
 #   NODO_MEDIAMTX_RELEASE_URL  MediaMTX release mirror
+#   NODO_SKIP_FFMPEG=1         do not install FFmpeg with the system package manager
 #   NODO_NO_START=1            install without starting the service
 #   NODO_PREFIX=DIR            install under DIR instead of / (packaging and tests; no systemd is touched)
 set -euo pipefail
@@ -59,6 +60,21 @@ if [ "$upgrade" = 0 ]; then
     else
       say "warning: could not download MediaMTX now. Install it later from the panel (Binarios) or with: nodo-agent mediamtx install"
     fi
+  fi
+fi
+
+# FFmpeg adapts RTMP, RTSP and HLS inputs and transcodes; UDP, SRT, DVB and softcam work without it. It comes from the
+# distribution (security updates included), only when it is missing and the installer really runs on the machine.
+if [ -z "$PREFIX" ] && [ "${NODO_SKIP_FFMPEG:-0}" != 1 ] && ! command -v ffmpeg >/dev/null 2>&1; then
+  if command -v apt-get >/dev/null 2>&1; then pm=(apt-get install -y ffmpeg)
+  elif command -v dnf >/dev/null 2>&1; then pm=(dnf install -y ffmpeg-free)
+  elif command -v pacman >/dev/null 2>&1; then pm=(pacman -S --noconfirm ffmpeg)
+  elif command -v apk >/dev/null 2>&1; then pm=(apk add ffmpeg)
+  else pm=(); fi
+  if [ "${#pm[@]}" -gt 0 ] && "${pm[@]}" >/dev/null 2>&1; then
+    say "FFmpeg installed."
+  else
+    say "note: FFmpeg could not be installed. Only udp://, rtp://, http:// MPEG-TS, srt://, dvb:// and file:// services will run; install ffmpeg yourself for the rest."
   fi
 fi
 
