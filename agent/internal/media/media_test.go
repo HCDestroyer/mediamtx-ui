@@ -296,3 +296,12 @@ func TestHLSInputDoesNotMapSubtitles(t *testing.T) {
 		t.Fatal("other sources keep their subtitles")
 	}
 }
+
+func TestHLSInputIsReadAtItsOwnPace(t *testing.T) {
+	if !strings.Contains(strings.Join(ffmpegInputArgs("https://h/x/index.m3u8"), " "), "-re -i") {
+		t.Fatal("an HLS input needs -re")
+	}
+	if strings.Contains(strings.Join(ffmpegInputArgs("rtsp://h/x"), " "), "-re ") {
+		t.Fatal("a live protocol is already paced")
+	}
+}

@@ -20,6 +20,11 @@ func ffmpegInputArgs(url string) []string {
 	if strings.HasPrefix(url, "rtsp://") || strings.HasPrefix(url, "rtsps://") {
 		args = append(args, "-rtsp_transport", "tcp")
 	}
+	if strings.Contains(strings.ToLower(url), ".m3u8") {
+		// FFmpeg downloads HLS segments as fast as the network allows, which hands the agent six seconds of video at
+		// once; -re reads them at the stream's own pace so the output is steady.
+		args = append(args, "-re")
+	}
 	args = append(args, "-i", url, "-map", "0:v?", "-map", "0:a?")
 	// HLS carries its subtitles as WebVTT, which MPEG-TS cannot hold: asking for them only made old FFmpeg builds
 	// (3.4 crashes with a segmentation fault) fail on those playlists.

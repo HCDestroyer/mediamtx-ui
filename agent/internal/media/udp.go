@@ -119,6 +119,9 @@ type udpOutput struct {
 	ifi     *net.Interface
 	ttl     int
 	perPack int
+	// delay > 0 turns on the pacer (Astra's "sync"): the output leaves at the rate of the stream's own clock, delayed
+	// by this much so a bursty source comes out even. 0 sends packets as they arrive.
+	delay time.Duration
 }
 
 func newUDPOutput(a addr.Address) (Output, error) {
@@ -141,10 +144,21 @@ func newUDPOutput(a addr.Address) (Output, error) {
 	if per < 1 || per > 7 || ttl < 1 || ttl > 255 {
 		return nil, fmt.Errorf("pkt must be 1-7 (packets per datagram) and ttl 1-255")
 	}
+	var delay time.Duration
+	if _, off := a.Options["no_sync"]; !off {
+		ms, err := a.Int("delay", 400)
+		if err != nil {
+			return nil, err
+		}
+		if ms < 50 || ms > 5000 {
+			return nil, fmt.Errorf("delay must be 50-5000 ms")
+		}
+		delay = time.Duration(ms) * time.Millisecond
+	}
 	if _, bad := a.Options["cbr"]; bad {
 		return nil, fmt.Errorf("cbr is a property of the service profile (cbrKbps), not of one output")
 	}
-	return &udpOutput{udp: u, rtp: a.Scheme == "rtp", ifi: ifi, ttl: ttl, perPack: per}, nil
+	return &udpOutput{udp: u, rtp: a.Scheme == "rtp", ifi: ifi, ttl: ttl, perPack: per, delay: delay}, nil
 }
 
 func (o *udpOutput) Run(ctx context.Context, in <-chan []byte) error {
@@ -164,6 +178,49 @@ func (o *udpOutput) Run(ctx context.Context, in <-chan []byte) error {
 	var seq uint16
 	ssrc := rand.Uint32()
 	start := time.Now()
+	// write sends whole packets as datagrams of up to perPack packets.
+	write := func(batch []byte) error {
+		for len(batch) > 0 {
+			n := min(len(batch), o.perPack*ts.PacketSize)
+			datagram := batch[:n]
+			if o.rtp {
+				h := make([]byte, 12, 12+n)
+				h[0], h[1] = 0x80, 33 // version 2, payload type 33 = MPEG-2 TS
+				binary.BigEndian.PutUint16(h[2:], seq)
+				binary.BigEndian.PutUint32(h[4:], uint32(time.Since(start).Seconds()*90000))
+				binary.BigEndian.PutUint32(h[8:], ssrc)
+				seq++
+				datagram = append(h, datagram...)
+			}
+			if _, err := conn.WriteToUDP(datagram, dest); err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
+				return err
+			}
+			batch = batch[n:]
+		}
+		return nil
+	}
+	if o.delay == 0 {
+		for {
+			select {
+			case <-ctx.Done():
+				return nil
+			case batch, ok := <-in:
+				if !ok {
+					return nil
+				}
+				if err := write(batch); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	// Paced: packets are queued by their position on the stream's clock and leave on a 5 ms beat.
+	pz := newPacer(o.delay)
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	var due []byte
+	lastSent := time.Now()
+	full := o.perPack * ts.PacketSize
 	for {
 		select {
 		case <-ctx.Done():
@@ -172,22 +229,22 @@ func (o *udpOutput) Run(ctx context.Context, in <-chan []byte) error {
 			if !ok {
 				return nil
 			}
-			for len(batch) > 0 {
-				n := min(len(batch), o.perPack*ts.PacketSize)
-				datagram := batch[:n]
-				if o.rtp {
-					h := make([]byte, 12, 12+n)
-					h[0], h[1] = 0x80, 33 // version 2, payload type 33 = MPEG-2 TS
-					binary.BigEndian.PutUint16(h[2:], seq)
-					binary.BigEndian.PutUint32(h[4:], uint32(time.Since(start).Seconds()*90000))
-					binary.BigEndian.PutUint32(h[8:], ssrc)
-					seq++
-					datagram = append(h, datagram...)
-				}
-				if _, err := conn.WriteToUDP(datagram, dest); err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
+			pz.push(batch, time.Now())
+		case now := <-tick.C:
+			due = pz.pop(due, now)
+			if n := len(due) / full * full; n > 0 {
+				if err := write(due[:n]); err != nil {
 					return err
 				}
-				batch = batch[n:]
+				due = append(due[:0], due[n:]...)
+				lastSent = now
+			}
+			// A partial datagram waits for company, but not for long.
+			if len(due) > 0 && now.Sub(lastSent) > 10*time.Millisecond {
+				if err := write(due); err != nil {
+					return err
+				}
+				due, lastSent = due[:0], now
 			}
 		}
 	}

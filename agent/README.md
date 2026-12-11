@@ -46,6 +46,7 @@ inputs ──► [active input] ──► stabilizer ──► outputs
 | Output | Notes |
 | --- | --- |
 | `udp://[iface@]group:port#ttl=32&pkt=7` | Multicast TTL and packets per datagram |
+| `udp://…#delay=400` / `#no_sync` | The UDP output is paced by the stream's own clock (PCR) and delayed by `delay` ms (default 400, 50-5000), so a bursty source leaves at an even rate, like Astra's `sync`. `no_sync` sends packets as they arrive. A stream with no PCR is never held back |
 | `rtp://…` | RTP payload type 33 |
 | `mediamtx://<path>` | Publishes into MediaMTX **over SRT** (FFmpeg cannot publish AAC from MPEG-TS over RTSP), which then serves RTSP, RTMP, SRT, HLS and WebRTC and can forward to other servers |
 | `srt://host:port#latency=200&passphrase=…` | **Native SRT**. As a listener (`srt://@:port`) it serves any number of receivers, each with its own copy |
