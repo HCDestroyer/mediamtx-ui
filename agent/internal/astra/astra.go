@@ -197,7 +197,6 @@ var ignored = map[string]string{
 	"transcode":        "transcoding is not supported",
 	"filter":           "PID filters are not supported: the output profile defines the PIDs",
 	"filter~":          "PID filters are not supported: the output profile defines the PIDs",
-	"cam":              "CAM / descrambling is not supported",
 	"no_eit":           "EIT is never forwarded",
 	"pass_nit":         "NIT is not forwarded; the modulator or the receiver builds it",
 	"pass_sdt":         "SDT is always regenerated",
@@ -242,12 +241,31 @@ func convertOne(raw map[string]any, opt Options, used map[string]bool) Item {
 	pnr := num(raw["pnr"])
 	setPNR := num(raw["set_pnr"])
 
+	if c := str(raw["cam"]); c != "" {
+		s.Descramble, s.Cam = true, c
+	}
+
 	// Inputs: keep the ones that can run here.
 	for _, u := range list(raw["input"]) {
 		a, err := addr.Parse(u)
 		if err != nil {
 			warn = append(warn, fmt.Sprintf("input %q dropped: %v", redact(u), err))
 			continue
+		}
+		// Astra picks the card server per input with #cam=<id>; here it is a property of the service.
+		if c, ok := a.Options["cam"]; ok {
+			u = dropOption(u, "cam")
+			if a, err = addr.Parse(u); err != nil {
+				warn = append(warn, fmt.Sprintf("input %q dropped: %v", redact(u), err))
+				continue
+			}
+			s.Descramble = true
+			switch {
+			case s.Cam == "" && c != "":
+				s.Cam = c
+			case c != "" && s.Cam != c:
+				warn = append(warn, fmt.Sprintf("cam=%s: a service uses one card server, %s is kept", c, s.Cam))
+			}
 		}
 		if _, err := media.NewInput(a, opt.Media); err != nil {
 			warn = append(warn, fmt.Sprintf("input %q dropped: %v", redact(u), err))

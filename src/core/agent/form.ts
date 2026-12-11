@@ -21,6 +21,8 @@ export interface ServiceForm {
   noPlay: boolean;
   /** Remove the scrambling with a card server (softcam). */
   descramble: boolean;
+  /** Card server id for descrambling; empty tries every server. */
+  cam: string;
 }
 
 /** The structure the downstream device usually expects: one video and two audio languages. */
@@ -47,6 +49,7 @@ export const EMPTY_SERVICE_FORM: ServiceForm = {
   outputs: [],
   noPlay: false,
   descramble: false,
+  cam: "",
 };
 
 export function serviceToForm(s: AgentService): ServiceForm {
@@ -68,6 +71,7 @@ export function serviceToForm(s: AgentService): ServiceForm {
     outputs: s.outputs.map((o) => ({ url: o.url })),
     noPlay: s.noPlay === true,
     descramble: s.descramble === true,
+    cam: s.cam ?? "",
   };
 }
 
@@ -98,6 +102,7 @@ export function formToService(f: ServiceForm): Omit<AgentService, "id"> & { id?:
     outputs: f.outputs.map((o) => ({ url: o.url.trim() })),
     ...(f.noPlay ? { noPlay: true } : {}),
     ...(f.descramble ? { descramble: true } : {}),
+    ...(f.descramble && f.cam ? { cam: f.cam } : {}),
   };
 }
 

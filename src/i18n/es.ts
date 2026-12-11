@@ -531,6 +531,8 @@ export const es = {
       noOutputs: "Sin salidas: el servicio se mira por Play HTTP.",
       noPlay: "Ocultar de Play HTTP y de la lista de reproducción",
       descramble: "Descifrar con softcam",
+      cam: "Servidor de claves",
+      camAny: "Cualquiera (en orden)",
       descrambleHelp: "Pide las claves a los servidores configurados en Softcam. Hasta tener la primera clave, los paquetes cifrados no se envían.",
     },
     errors: {

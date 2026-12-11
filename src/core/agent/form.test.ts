@@ -136,3 +136,13 @@ describe("channel number", () => {
     expect(validateServiceForm(f).inputs[0]).toEqual({});
   });
 });
+
+describe("card server of a service", () => {
+  it("is sent only while descrambling is on and survives a round trip", () => {
+    expect(formToService(valid({ descramble: true, cam: "new" }))).toMatchObject({ descramble: true, cam: "new" });
+    expect("cam" in formToService(valid({ descramble: false, cam: "new" }))).toBe(false);
+    expect("cam" in formToService(valid({ descramble: true, cam: "" }))).toBe(false);
+    const svc = { id: "a", ...formToService(valid({ descramble: true, cam: "new" })) };
+    expect(serviceToForm(svc as never)).toMatchObject({ descramble: true, cam: "new" });
+  });
+});

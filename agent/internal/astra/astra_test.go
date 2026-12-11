@@ -94,3 +94,24 @@ func TestFormats(t *testing.T) {
 		t.Fatal("invalid JSON must be rejected")
 	}
 }
+
+func TestCamOptionBecomesTheServiceCardServer(t *testing.T) {
+	js := `{"make_stream":[{"id":"c1","name":"Cifrado","type":"spts","enable":true,
+	  "input":["udp://239.1.1.1:1234#pnr=99&cam=new","udp://239.1.1.2:1234#cam=other"],"output":[]}]}`
+	res, err := Convert([]byte(js), Options{Media: media.Config{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := res.Items[0].Service
+	if s == nil || !s.Descramble || s.Cam != "new" {
+		t.Fatalf("service: %+v", s)
+	}
+	for _, in := range s.Inputs {
+		if strings.Contains(in.URL, "cam=") {
+			t.Fatalf("the cam option must leave the address: %s", in.URL)
+		}
+	}
+	if !strings.Contains(strings.Join(res.Items[0].Warnings, "|"), "one card server") {
+		t.Fatalf("warnings: %v", res.Items[0].Warnings)
+	}
+}

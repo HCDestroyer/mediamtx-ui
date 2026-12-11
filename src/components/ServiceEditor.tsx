@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Button, FieldError, Form, Input, Label, ListBox, Select, TextField, type UseOverlayStateReturn } from "@heroui/react";
 import { Plus, Trash2 } from "lucide-react";
 import { AgentError } from "../core/agent/api";
@@ -6,7 +6,8 @@ import {
   EMPTY_SERVICE_FORM, formToService, hasErrors, MAX_INPUTS, MAX_OUTPUTS, serviceToForm, validateServiceForm,
   type ServiceForm, type ServiceFormErrorCode, type ServiceFormErrors,
 } from "../core/agent/form";
-import type { AgentService, StreamKind } from "../core/agent/types";
+import type { AgentService, SoftcamServerPublic, StreamKind } from "../core/agent/types";
+import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
 import { FormTabs, type FormTab } from "./FormTabs";
 import { SwitchField, WhyDisabled } from "./SwitchField";
@@ -50,6 +51,15 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState("inputs");
   const [serverError, setServerError] = useState<string | null>(null);
+  const { client } = useActiveAgent();
+  const [cams, setCams] = useState<SoftcamServerPublic[]>([]);
+  useEffect(() => {
+    // Only administrators can read the card servers; for anyone else the list stays empty and every server is used.
+    if (!client) return;
+    let live = true;
+    client.softcam().then((r) => live && setCams(r.servers)).catch(() => undefined);
+    return () => { live = false; };
+  }, [client]);
   const errors = validateServiceForm(form, takenNumbers);
   const visible = shown ? errors : { inputs: [], outputs: [], streams: [] };
 
@@ -235,6 +245,23 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
 
         <SwitchField label={t.services.form.noPlay} isSelected={form.noPlay} onChange={(noPlay) => patch({ noPlay })} />
         <SwitchField label={t.services.form.descramble} help={t.services.form.descrambleHelp} isSelected={form.descramble} onChange={(descramble) => patch({ descramble })} />
+        {form.descramble && (cams.length > 0 || form.cam) ? (
+          <Select selectedKey={form.cam || "any"} onSelectionChange={(key) => patch({ cam: key === "any" ? "" : String(key) })} aria-label={t.services.form.cam}>
+            <Label>{t.services.form.cam}</Label>
+            <Select.Trigger>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                <ListBox.Item id="any" textValue={t.services.form.camAny}>{t.services.form.camAny}</ListBox.Item>
+                {[...cams.map((c) => ({ id: c.id, label: c.name || c.id })), ...(form.cam && !cams.some((c) => c.id === form.cam) ? [{ id: form.cam, label: form.cam }] : [])].map((c) => (
+                  <ListBox.Item key={c.id} id={c.id} textValue={c.label}>{c.label}</ListBox.Item>
+                ))}
+              </ListBox>
+            </Select.Popover>
+          </Select>
+        ) : null}
 
     </>) },
   ];

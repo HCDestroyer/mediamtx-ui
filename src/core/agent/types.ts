@@ -42,6 +42,8 @@ export interface AgentService {
   noPlay?: boolean;
   /** Removes the DVB-CSA scrambling with control words from the configured card servers. */
   descramble?: boolean;
+  /** Id of the card server that answers for this service; absent tries every server in order. */
+  cam?: string;
 }
 
 export interface AgentProgramStream {
