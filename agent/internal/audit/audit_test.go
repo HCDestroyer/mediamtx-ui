@@ -76,3 +76,31 @@ func TestNilLogIsSafe(t *testing.T) {
 		t.Fatal("nil log must be a no-op")
 	}
 }
+
+func TestKeepingTheRecentWindowIsCheapAndBounded(t *testing.T) {
+	l, _ := Open("")
+	for i := 0; i < 3*memoryKept; i++ {
+		l.Add(Entry{Message: "x"})
+	}
+	if n := len(l.recent); n > 2*memoryKept {
+		t.Fatalf("kept %d entries in memory", n)
+	}
+	got := l.List(Query{Limit: 500})
+	if len(got) > 500 {
+		t.Fatalf("a query sees %d entries, the window is %d", len(got), memoryKept)
+	}
+	if len(got) == 0 || got[0].ID != int64(3*memoryKept) {
+		t.Fatalf("newest first expected, got %+v", got[:1])
+	}
+}
+
+func BenchmarkAddWhenFull(b *testing.B) {
+	l, _ := Open("")
+	for i := 0; i < 2*memoryKept; i++ {
+		l.Add(Entry{Message: "x"})
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		l.Add(Entry{Message: "x"})
+	}
+}

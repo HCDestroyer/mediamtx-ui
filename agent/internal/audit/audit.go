@@ -94,7 +94,9 @@ func (l *Log) load(path string) {
 
 func (l *Log) keep(e Entry) {
 	l.recent = append(l.recent, e)
-	if len(l.recent) > memoryKept {
+	// Trim in batches: copying the newest memoryKept entries on every single event made each one cost thousands of
+	// copies (and the garbage that goes with them) under the lock, which hurts when many services log at once.
+	if len(l.recent) >= 2*memoryKept {
 		l.recent = append([]Entry(nil), l.recent[len(l.recent)-memoryKept:]...)
 	}
 }
@@ -200,7 +202,11 @@ func (l *Log) List(q Query) []Entry {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	out := []Entry{}
-	for i := len(l.recent) - 1; i >= 0 && len(out) < q.Limit; i-- {
+	oldest := 0
+	if len(l.recent) > memoryKept {
+		oldest = len(l.recent) - memoryKept
+	}
+	for i := len(l.recent) - 1; i >= oldest && len(out) < q.Limit; i-- {
 		e := l.recent[i]
 		switch {
 		case q.Before > 0 && e.ID >= q.Before,
