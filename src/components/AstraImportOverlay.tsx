@@ -37,7 +37,8 @@ function Body({ state, client, onImported }: Props) {
       setReport(await client.importAstra(doc, { dryRun: true, enable: keep }));
       setError(null);
       // Receivers and card servers need an admin; for anyone else (or an older agent) this is simply skipped.
-      setConfig(await client.importAstraConfig(doc, true).catch(() => null));
+      const found = await client.importAstraConfig(doc, true).catch(() => null);
+      setConfig(found ? { ...found, receivers: found.receivers ?? [], servers: found.servers ?? [] } : null);
     } catch (e) {
       setReport(null);
       setError((e instanceof AgentError && e.detail) || t.astraImport.failed);
@@ -82,7 +83,7 @@ function Body({ state, client, onImported }: Props) {
     }
   };
 
-  const count = (status: AstraImportItem["status"]) => report?.items.filter((i) => i.status === status).length ?? 0;
+  const count = (status: AstraImportItem["status"]) => report?.items?.filter((i) => i.status === status).length ?? 0;
   const ok = count("ok");
 
   return (
@@ -128,7 +129,7 @@ function Body({ state, client, onImported }: Props) {
             ) : null}
             <SwitchField label={t.astraImport.enable} help={t.astraImport.enableHelp} isSelected={enable} onChange={toggle} isPending={pending} />
             <ul className="flex max-h-80 flex-col gap-2 overflow-y-auto">
-              {report.items.map((item, i) => (
+              {(report.items ?? []).map((item, i) => (
                 <li key={`${item.sourceId}-${i}`} className="rounded-lg border border-[var(--border)] p-3">
                   <div className="flex items-center gap-2">
                     <span className="min-w-0 flex-1 truncate font-medium">{item.name || item.sourceId}</span>

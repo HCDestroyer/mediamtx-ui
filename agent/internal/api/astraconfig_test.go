@@ -73,3 +73,15 @@ func TestServicesImportKnowsTheReceiversOfTheSameFile(t *testing.T) {
 		t.Fatalf("PSK8 must be understood: %s", out)
 	}
 }
+
+func TestAstraConfigWithoutReceiversAnswersEmptyLists(t *testing.T) {
+	hist, _ := audit.Open("")
+	ctx, cancel := context.WithCancel(context.Background())
+	mgr := service.NewManager(ctx, media.Config{}, slog.New(slog.NewTextHandler(io.Discard, nil)), nopStore{})
+	srv := httptest.NewServer(New(Config{Token: token, Audit: hist}, mgr))
+	t.Cleanup(func() { srv.Close(); mgr.StopAll(); cancel() })
+	_, out := do(t, srv, "POST", "/api/v1/import/astra-config?dryRun=1", "Bearer "+token, `{"make_stream":[],"dvb_tune":[],"softcam":[]}`)
+	if strings.Contains(out, "null") {
+		t.Fatalf("lists must be [] and not null (the panel iterates them): %s", out)
+	}
+}

@@ -27,6 +27,12 @@ func (s *Server) importAstraConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if recv == nil {
+		recv = []astra.ReceiverItem{}
+	}
+	if cards == nil {
+		cards = []astra.CardItem{}
+	}
 	createdR, createdC := 0, 0
 	for i := range recv {
 		it := &recv[i]
