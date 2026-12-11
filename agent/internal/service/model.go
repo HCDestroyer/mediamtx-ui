@@ -83,6 +83,13 @@ func (s *Service) Normalize() {
 	if s.Profile.Name == "" {
 		s.Profile.Name = s.Name
 	}
+	// Empty lists are sent as [] and not null: the panel iterates them.
+	if s.Inputs == nil {
+		s.Inputs = []Input{}
+	}
+	if s.Outputs == nil {
+		s.Outputs = []Output{}
+	}
 }
 
 // InputTimeout is the time without data after which an input counts as down.

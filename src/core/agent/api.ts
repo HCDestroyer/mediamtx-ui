@@ -151,6 +151,13 @@ const tab = {
   },
 };
 
+/** The agent sends `null` for a list with nothing in it (a service with no outputs); the panel always works with arrays. */
+function withLists(v: AgentView): AgentView {
+  const svc = v?.service;
+  if (!svc) return v;
+  return { ...v, service: { ...svc, inputs: svc.inputs ?? [], outputs: svc.outputs ?? [], profile: { ...svc.profile, streams: svc.profile?.streams ?? [] } } };
+}
+
 export function createAgentClient(options: AgentClientOptions): AgentClient {
   const base = options.baseUrl.replace(/\/+$/, "");
 
@@ -331,11 +338,11 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
       call<AstraConfigReport>("POST", `/api/v1/import/astra-config?dryRun=${dryRun ? 1 : 0}`, document, 60000),
     importAstra: (document, { dryRun, enable, passthrough }) =>
       call<AstraImportReport>("POST", `/api/v1/services/import/astra?dryRun=${dryRun ? 1 : 0}&enable=${enable ? 1 : 0}${passthrough ? "&passthrough=1" : ""}`, document, 60000),
-    list: () => call<AgentView[]>("GET", "/api/v1/services"),
-    create: (service) => call<AgentView>("POST", "/api/v1/services", service),
-    update: (service) => call<AgentView>("PUT", `/api/v1/services/${enc(service.id)}`, service),
+    list: async () => (await call<AgentView[]>("GET", "/api/v1/services")).map(withLists),
+    create: async (service) => withLists(await call<AgentView>("POST", "/api/v1/services", service)),
+    update: async (service) => withLists(await call<AgentView>("PUT", `/api/v1/services/${enc(service.id)}`, service)),
     remove: async (id) => void (await call("DELETE", `/api/v1/services/${enc(id)}`)),
-    setEnabled: (id, enabled) => call<AgentView>("POST", `/api/v1/services/${enc(id)}/${enabled ? "enable" : "disable"}`),
-    switchInput: (id, input) => call<AgentView>("POST", `/api/v1/services/${enc(id)}/switch`, { input }),
+    setEnabled: async (id, enabled) => withLists(await call<AgentView>("POST", `/api/v1/services/${enc(id)}/${enabled ? "enable" : "disable"}`)),
+    switchInput: async (id, input) => withLists(await call<AgentView>("POST", `/api/v1/services/${enc(id)}/switch`, { input })),
   };
 }

@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -192,5 +194,20 @@ func TestPassthroughChangeRestartsARunningService(t *testing.T) {
 	}
 	if m.items["deportes"].rt == first {
 		t.Fatal("switching passthrough must restart the service so it takes effect")
+	}
+}
+
+func TestServiceWithoutOutputsSerializesEmptyLists(t *testing.T) {
+	m, _ := newManager(t)
+	svc := testService(freePort(t), freePort(t), freePort(t))
+	svc.Outputs = nil
+	svc.Enabled = false
+	v, err := m.Create(svc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(v)
+	if strings.Contains(string(raw), `"outputs":null`) || strings.Contains(string(raw), `"inputs":null`) {
+		t.Fatalf("a list is null in %s", raw)
 	}
 }
