@@ -244,6 +244,7 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
         </fieldset>
 
         <SwitchField label={t.services.form.noPlay} isSelected={form.noPlay} onChange={(noPlay) => patch({ noPlay })} />
+        <SwitchField label={t.services.form.passthrough} help={t.services.form.passthroughHelp} isSelected={form.passthrough} onChange={(passthrough) => patch({ passthrough })} />
         <SwitchField label={t.services.form.descramble} help={t.services.form.descrambleHelp} isSelected={form.descramble} onChange={(descramble) => patch({ descramble })} />
         {form.descramble && (cams.length > 0 || form.cam) ? (
           <Select selectedKey={form.cam || "any"} onSelectionChange={(key) => patch({ cam: key === "any" ? "" : String(key) })} aria-label={t.services.form.cam}>

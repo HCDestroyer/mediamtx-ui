@@ -146,3 +146,12 @@ describe("card server of a service", () => {
     expect(serviceToForm(svc as never)).toMatchObject({ descramble: true, cam: "new" });
   });
 });
+
+describe("passthrough", () => {
+  it("is sent only when on and survives a round trip", () => {
+    expect("passthrough" in formToService(valid({ passthrough: false }))).toBe(false);
+    const svc = { id: "a", ...formToService(valid({ passthrough: true })) };
+    expect(svc).toMatchObject({ passthrough: true });
+    expect(serviceToForm(svc as never)).toMatchObject({ passthrough: true });
+  });
+});

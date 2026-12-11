@@ -28,6 +28,7 @@ function Body({ state, client, onImported }: Props) {
   const [report, setReport] = useState<AstraImportReport | null>(null);
   const [config, setConfig] = useState<AstraConfigReport | null>(null);
   const [enable, setEnable] = useState(false);
+  const [passthrough, setPassthrough] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -74,7 +75,7 @@ function Body({ state, client, onImported }: Props) {
       if (config && (config.receivers.some((r) => r.status === "ok") || config.servers.some((r) => r.status === "ok"))) {
         await client.importAstraConfig(document, false).catch(() => null);
       }
-      const result = await client.importAstra(document, { dryRun: false, enable });
+      const result = await client.importAstra(document, { dryRun: false, enable, passthrough });
       onImported(result.created);
       state.close();
     } catch (e) {
@@ -127,6 +128,7 @@ function Body({ state, client, onImported }: Props) {
                 })}
               </p>
             ) : null}
+            <SwitchField label={t.astraImport.passthrough} help={t.astraImport.passthroughHelp} isSelected={passthrough} onChange={setPassthrough} />
             <SwitchField label={t.astraImport.enable} help={t.astraImport.enableHelp} isSelected={enable} onChange={toggle} isPending={pending} />
             <ul className="flex max-h-80 flex-col gap-2 overflow-y-auto">
               {(report.items ?? []).map((item, i) => (

@@ -83,7 +83,7 @@ export interface AgentClient {
   resetUserPassword(name: string, password: string): Promise<void>;
   resetUserTwoFactor(name: string): Promise<void>;
   /** Converts an Astra JSON export; with `dryRun` nothing is created. Streams stay disabled unless `enable`. */
-  importAstra(document: unknown, options: { dryRun: boolean; enable: boolean }): Promise<AstraImportReport>;
+  importAstra(document: unknown, options: { dryRun: boolean; enable: boolean; passthrough?: boolean }): Promise<AstraImportReport>;
   /** Receivers (dvb_tune) and card servers (softcam) of an Astra export; admin only. */
   importAstraConfig(document: unknown, dryRun: boolean): Promise<AstraConfigReport>;
   changePassword(current: string, next: string): Promise<void>;
@@ -329,8 +329,8 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     mtxPathRemove: async (name) => void (await call("DELETE", `/api/v1/mediamtx/paths/${encodePathName(name)}`)),
     importAstraConfig: (document, dryRun) =>
       call<AstraConfigReport>("POST", `/api/v1/import/astra-config?dryRun=${dryRun ? 1 : 0}`, document, 60000),
-    importAstra: (document, { dryRun, enable }) =>
-      call<AstraImportReport>("POST", `/api/v1/services/import/astra?dryRun=${dryRun ? 1 : 0}&enable=${enable ? 1 : 0}`, document, 60000),
+    importAstra: (document, { dryRun, enable, passthrough }) =>
+      call<AstraImportReport>("POST", `/api/v1/services/import/astra?dryRun=${dryRun ? 1 : 0}&enable=${enable ? 1 : 0}${passthrough ? "&passthrough=1" : ""}`, document, 60000),
     list: () => call<AgentView[]>("GET", "/api/v1/services"),
     create: (service) => call<AgentView>("POST", "/api/v1/services", service),
     update: (service) => call<AgentView>("PUT", `/api/v1/services/${enc(service.id)}`, service),

@@ -75,12 +75,18 @@ type collector struct {
 
 func startCollector(t *testing.T, ctx context.Context, port int) *collector {
 	t.Helper()
+	return startCollectorFor(t, ctx, port, 100)
+}
+
+// startCollectorFor follows the given program number (0 = the lowest one in the PAT).
+func startCollectorFor(t *testing.T, ctx context.Context, port int, program uint16) *collector {
+	t.Helper()
 	a, _ := addr.Parse("udp://127.0.0.1:" + strconv.Itoa(port))
 	in, err := media.NewInput(a, media.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &collector{analyzer: ts.NewAnalyzer(100), pids: map[uint16]uint64{}}
+	c := &collector{analyzer: ts.NewAnalyzer(program), pids: map[uint16]uint64{}}
 	go func() {
 		_ = in.Run(ctx, func(chunk []byte) {
 			c.mu.Lock()
@@ -442,4 +448,45 @@ func TestHubShutdownEndsViewersAndRefusesNewOnes(t *testing.T) {
 		t.Fatal("subscribing to a stopped hub must fail")
 	}
 	h.Publish([]byte("z")) // must not panic
+}
+
+// Passthrough forwards the source untouched: the downstream device sees the source's own PIDs, with no profile at all.
+func TestPassthroughKeepsTheSourceStructure(t *testing.T) {
+	src := testutil.MakeTS(t, 1331, []string{"eng", "spa"}, 2) // video 1331, eng 1332, spa 1333
+	in, out := freePort(t), freePort(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	col := startCollectorFor(t, ctx, out, 0)
+	svc := Service{
+		ID: "directo", Name: "Directo", Enabled: true, Passthrough: true,
+		Inputs:  []Input{{URL: "udp://127.0.0.1:" + strconv.Itoa(in), TimeoutSec: 1}},
+		Backup:  Backup{Mode: ModeActive, ReturnDelaySec: 1},
+		Outputs: []Output{{URL: "udp://127.0.0.1:" + strconv.Itoa(out)}},
+	}
+	svc.Normalize()
+	if err := svc.Validate(media.Config{}); err != nil {
+		t.Fatalf("a passthrough service needs no profile: %v", err)
+	}
+	rt, err := Start(ctx, svc, media.Config{}, quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rt.Stop()
+	time.Sleep(200 * time.Millisecond)
+	s := startSender(t, src, in, 1500)
+	defer s.Stop()
+	waitFor(t, "the output carries the source's own PIDs", 10*time.Second, func() bool {
+		p, _, _ := col.snapshot()
+		if p == nil {
+			return false
+		}
+		pids := map[uint16]bool{}
+		for _, st := range p.Streams {
+			pids[st.PID] = true
+		}
+		return pids[1331] && pids[1332] && pids[1333]
+	})
+	waitFor(t, "the output rate is reported", 5*time.Second, func() bool { return rt.Status().OutKbps > 100 })
+	// Continuity counters are the source's own (the test sender loops a short file, so they jump at each loop): a
+	// passthrough service does not rewrite them, which is the point.
 }

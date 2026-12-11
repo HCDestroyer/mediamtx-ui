@@ -30,6 +30,8 @@ type Options struct {
 	// Enable keeps the streams that are enabled in Astra enabled. Off by default: importing next to a running
 	// Astra would make two senders write to the same multicast address.
 	Enable bool
+	// Passthrough marks every imported service as pass-through (no restructuring).
+	Passthrough bool
 }
 
 // Status of one converted service.
@@ -235,7 +237,7 @@ func convertOne(raw map[string]any, opt Options, used map[string]bool, usedNumbe
 		}
 	}
 
-	s := &service.Service{Enabled: opt.Enable}
+	s := &service.Service{Enabled: opt.Enable, Passthrough: opt.Passthrough}
 	if e, ok := raw["enable"].(bool); ok && !e {
 		s.Enabled = false
 	}

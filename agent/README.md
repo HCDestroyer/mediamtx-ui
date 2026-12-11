@@ -263,3 +263,11 @@ the block cipher decrypts four blocks side by side. Measured with `go test -benc
 Xeon: about 365 Mbps per CPU core in batches of 64 packets (the scalar path is about 60 Mbps and is only used for
 packets with an adaptation field). Small chunks (a UDP datagram carries 7 packets) batch less well, so expect roughly
 150-250 Mbps per core in practice. Every service runs on its own goroutine, so scrambled services spread over the cores.
+
+## Passthrough (no restructuring)
+
+A service with `"passthrough": true` forwards the stream as it arrives: no PID mapping, no regenerated PAT/PMT, no
+continuity counters, no constant bitrate, so it needs no profile and uses a fraction of the CPU. Use it for sources that
+are already stable, such as the UDP output of another stabilizer (Astra) that goes to SRT or HTTP. Backup inputs still
+work, but the switch is not seamless. In the panel: service editor, or the "Pasar tal cual" switch of the Astra import.
+

@@ -372,7 +372,8 @@ func (s *Server) importAstra(w http.ResponseWriter, r *http.Request) {
 			}
 			return false
 		},
-		Enable: q.Get("enable") == "1",
+		Enable:      q.Get("enable") == "1",
+		Passthrough: q.Get("passthrough") == "1",
 	})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())

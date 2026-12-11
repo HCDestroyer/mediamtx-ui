@@ -51,6 +51,10 @@ type Service struct {
 	// Cam picks the card server (its id in the softcam settings) that answers for this service; empty tries every
 	// server in order.
 	Cam string `json:"cam,omitempty"`
+	// Passthrough forwards the stream as it arrives, without rebuilding its structure: no PID mapping, no regenerated
+	// PAT/PMT, no continuity counters, no constant bitrate. Meant for a source that is already stable (another
+	// stabilizer sits upstream). It costs a fraction of the CPU; switching between inputs is not seamless.
+	Passthrough bool `json:"passthrough,omitempty"`
 }
 
 const (
@@ -149,8 +153,10 @@ func (s Service) Validate(cfg media.Config) error {
 	if s.Backup.ReturnDelaySec < 0 {
 		return fmt.Errorf("returnDelaySec cannot be negative")
 	}
-	if err := s.Profile.Validate(); err != nil {
-		return fmt.Errorf("profile: %w", err)
+	if !s.Passthrough {
+		if err := s.Profile.Validate(); err != nil {
+			return fmt.Errorf("profile: %w", err)
+		}
 	}
 	return nil
 }

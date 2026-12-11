@@ -107,11 +107,18 @@ type Runtime struct {
 	outMark   uint64
 	outKbps   float64
 	rateAt    time.Time
+	// passPackets counts what a passthrough service forwarded (the stabilizer counts its own output otherwise).
+	passPackets uint64
 }
 
 // Start launches a service. The context bounds its life; Stop also ends it.
 func Start(parent context.Context, svc Service, cfg media.Config, log *slog.Logger) (*Runtime, error) {
-	stab, err := stabilizer.New(svc.Profile)
+	profile := svc.Profile
+	if svc.Passthrough && profile.Validate() != nil {
+		// The stabilizer is not used in passthrough; give it something valid so it can exist.
+		profile = stabilizer.Profile{ServiceID: 1, PMTPID: 4096, Streams: []stabilizer.OutStream{{PID: 256, Selector: stabilizer.Selector{Kind: ts.KindVideo}}}}
+	}
+	stab, err := stabilizer.New(profile)
 	if err != nil {
 		return nil, err
 	}
@@ -317,7 +324,9 @@ func (r *Runtime) loop(ctx context.Context) {
 		case c := <-r.chunks:
 			r.onChunk(c)
 		case now := <-tick.C:
-			r.stab.Tick(now, r.emit)
+			if !r.svc.Passthrough {
+				r.stab.Tick(now, r.emit)
+			}
 			r.flush(now, false)
 		case now := <-health.C:
 			r.checkHealth(now)
@@ -341,9 +350,10 @@ func (r *Runtime) onChunk(c chunk) {
 	if in.desc != nil {
 		data = in.desc.ProcessChunk(data)
 	}
+	pass := r.svc.Passthrough
 	for off := 0; off+ts.PacketSize <= len(data); off += ts.PacketSize {
 		p := data[off : off+ts.PacketSize]
-		if in.an.Feed(p) && c.idx == r.active {
+		if in.an.Feed(p) && c.idx == r.active && !pass {
 			// The source changed its PIDs or languages: follow it. The output does not change.
 			r.stab.SetProgram(in.an.Current(), false)
 			in.changeCount++
@@ -356,8 +366,16 @@ func (r *Runtime) onChunk(c chunk) {
 				in.changeAt, in.changeCount = now, 0
 			}
 		}
-		if c.idx == r.active {
+		if c.idx == r.active && !pass {
 			r.stab.Process(p, c.at, r.emit)
+		}
+	}
+	if pass && c.idx == r.active {
+		n := len(data) / ts.PacketSize * ts.PacketSize
+		r.batch = append(r.batch, data[:n]...)
+		r.passPackets += uint64(n / ts.PacketSize)
+		if len(r.batch) >= batchPackets*ts.PacketSize {
+			r.dispatch()
 		}
 	}
 }
@@ -448,7 +466,9 @@ func (r *Runtime) firstUsable() int {
 func (r *Runtime) switchTo(idx int, why string) {
 	first := r.active < 0
 	r.active = idx
-	r.stab.SetProgram(r.inputs[idx].an.Current(), !first)
+	if !r.svc.Passthrough {
+		r.stab.SetProgram(r.inputs[idx].an.Current(), !first)
+	}
 	r.note("info", fmt.Sprintf("Entrada activa: %d (%s). La salida mantiene sus PIDs.", idx+1, why))
 }
 
@@ -486,8 +506,12 @@ func (r *Runtime) updateRates(now time.Time) {
 		in.kbps = float64(in.bytes-in.rateMark) * 8 / 1000 / secs
 		in.rateMark = in.bytes
 	}
-	r.outKbps = float64(r.stab.OutPackets-r.outMark) * ts.PacketSize * 8 / 1000 / secs
-	r.outMark = r.stab.OutPackets
+	outPackets := r.stab.OutPackets
+	if r.svc.Passthrough {
+		outPackets = r.passPackets
+	}
+	r.outKbps = float64(outPackets-r.outMark) * ts.PacketSize * 8 / 1000 / secs
+	r.outMark = outPackets
 	r.rateAt = now
 }
 
