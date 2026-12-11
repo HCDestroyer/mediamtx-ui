@@ -29,6 +29,22 @@ const (
 	eventsKept     = 100
 )
 
+// chunkPool recycles the buffers that carry input chunks from the reader to the loop: one allocation per datagram
+// otherwise, which with a hundred services is most of the garbage collector's work.
+var chunkPool = sync.Pool{New: func() any { b := make([]byte, 0, ts.PacketSize*64); return &b }}
+
+func getChunk(data []byte) []byte {
+	bp := chunkPool.Get().(*[]byte)
+	return append((*bp)[:0], data...)
+}
+
+func putChunk(b []byte) {
+	if cap(b) == ts.PacketSize*64 {
+		b = b[:0]
+		chunkPool.Put(&b)
+	}
+}
+
 type chunk struct {
 	idx  int
 	data []byte
@@ -252,10 +268,11 @@ func (r *Runtime) readInput(ctx context.Context, idx int) {
 	in := r.inputs[idx]
 	for ctx.Err() == nil {
 		err := in.source.Run(ctx, func(data []byte) {
-			c := chunk{idx: idx, data: append([]byte(nil), data...), at: time.Now()}
+			c := chunk{idx: idx, data: getChunk(data), at: time.Now()}
 			select {
 			case r.chunks <- c:
 			default: // the loop is behind: drop rather than grow without bound
+				putChunk(c.data)
 			}
 		})
 		if ctx.Err() != nil {
@@ -323,6 +340,9 @@ func (r *Runtime) loop(ctx context.Context) {
 			return
 		case c := <-r.chunks:
 			r.onChunk(c)
+			if r.inputs[c.idx].desc == nil { // a descrambler may keep the data while it waits for a key
+				putChunk(c.data)
+			}
 		case now := <-tick.C:
 			if !r.svc.Passthrough {
 				r.stab.Tick(now, r.emit)

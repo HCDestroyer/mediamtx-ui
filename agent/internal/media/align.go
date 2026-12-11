@@ -15,7 +15,25 @@ const maxChunk = ts.PacketSize * 64
 // Write feeds bytes and calls emit with chunks that are multiples of 188 bytes and start on a
 // sync byte. The slice passed to emit is only valid during the call.
 func (a *Aligner) Write(data []byte, emit func([]byte)) {
+	// Fast path, the usual case for UDP: the datagram is already whole packets and nothing is pending.
+	if len(a.buf) == 0 && len(data) >= ts.PacketSize*3 && len(data)%ts.PacketSize == 0 &&
+		data[0] == ts.SyncByte && data[ts.PacketSize] == ts.SyncByte && data[ts.PacketSize*2] == ts.SyncByte {
+		for len(data) > 0 {
+			n := min(len(data), maxChunk)
+			emit(data[:n])
+			data = data[n:]
+		}
+		return
+	}
 	a.buf = append(a.buf, data...)
+	base := a.buf[:cap(a.buf)] // buf starts at the array's start between calls
+	a.write(emit)
+	// Move what is left back to the start of the array so its capacity is reused.
+	n := copy(base, a.buf)
+	a.buf = base[:n]
+}
+
+func (a *Aligner) write(emit func([]byte)) {
 	for {
 		if len(a.buf) < ts.PacketSize*3 {
 			return

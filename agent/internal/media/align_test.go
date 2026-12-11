@@ -73,3 +73,27 @@ func TestAlignerSurvivesSingleByteWrites(t *testing.T) {
 		t.Fatalf("got %d bytes", len(out))
 	}
 }
+
+func BenchmarkAlignerDatagrams(b *testing.B) {
+	d := make([]byte, 1316)
+	for i := 0; i < len(d); i += 188 {
+		d[i] = 0x47
+	}
+	var a Aligner
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		a.Write(d, func([]byte) {})
+	}
+}
+
+func BenchmarkAlignerMisaligned(b *testing.B) {
+	d := make([]byte, 1316+5)
+	for i := 5; i+188 <= len(d); i += 188 {
+		d[i] = 0x47
+	}
+	var a Aligner
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		a.Write(d, func([]byte) {})
+	}
+}
