@@ -121,13 +121,13 @@ def _passphrase_of(url):
     return None
 
 
-def srt_ingest(doc, srt_host, http_hosts, latency, passphrase, fix_short=False, strip_key=False, listen_base=0, slate="", slate_kbps=2000):
+def srt_ingest(doc, srt_host, http_hosts, latency, passphrase, fix_short=False, strip_key=False, listen_base=0, slate="", slate_kbps=2000, port_base=0):
     """Keep the whole Astra configuration, but take the channels Astra pulled over HTTP from a relay ("http://HOST:PORT/
     play.m3u8") through SRT from srt_host instead, on the same port. Every other input (multicast, MediaMTX, internet
     sources, backups) and every output stay as they are.
     """
     streams, changed = [], 0
-    numbers, notes = number_map(doc) if listen_base else ({}, [])
+    numbers, notes = number_map(doc) if (listen_base or port_base) else ({}, [])
     for s in doc.get("make_stream", []):
         s = dict(s)
         new_inputs = []
@@ -135,7 +135,8 @@ def srt_ingest(doc, srt_host, http_hosts, latency, passphrase, fix_short=False, 
             url = url_of(raw)
             m = HTTP_RELAY.match(url)
             if m and m.group(1) in http_hosts:
-                url = "srt://%s:%s#mode=caller&latency=%d" % (srt_host, m.group(2), latency) + ("&passphrase=" + passphrase if passphrase else "")
+                port = str(port_base + numbers[s["id"]]) if port_base and s.get("id") in numbers else m.group(2)
+                url = "srt://%s:%s#mode=caller&latency=%d" % (srt_host, port, latency) + ("&passphrase=" + passphrase if passphrase else "")
                 changed += 1
             elif url.startswith("srt://%s:" % srt_host) and strip_key and _passphrase_of(url) is not None:
                 base, _, opts = url.partition("#")  # the source listens without a key
@@ -207,6 +208,7 @@ def main(argv=None):
     ap.add_argument("--fix-short-passphrases", action="store_true", help="with NODO_SRT_PASSPHRASE: replace SRT input passphrases shorter than 10 characters (change them at the source too)")
     ap.add_argument("--srt-pull", metavar="HOST:BASEPORT", help="receiving Nodo: read channel N over SRT from HOST:BASEPORT+N (the headend's --listen-base) and output the udp:// outputs it had in Astra")
     ap.add_argument("--udp-iface", default="", help="with --srt-pull: network interface of the udp:// outputs at the receiving site (the headend's name may not exist there)")
+    ap.add_argument("--srt-port-base", type=int, default=0, metavar="PORT", help="with --srt-ingest: SRT port of each channel = PORT + channel number (e.g. 20000) instead of the relay's HTTP port")
     ap.add_argument("--keep-config", action="store_true", help="with --srt-ingest: keep every other top-level key (settings, users, interface, ...) so the result is a complete Astra config to load back into Astra")
     ap.add_argument("--slate", default="", metavar="FILE.ts", help="with --srt-ingest: add this MPEG-TS file (looped at a constant rate) as the last input of every channel, played when all the others are down")
     ap.add_argument("--slate-rate", type=int, default=2000, metavar="KBPS", help="bitrate the slate file is played at (default 2000)")
@@ -243,7 +245,7 @@ def main(argv=None):
         phrase = os.environ.get("NODO_SRT_PASSPHRASE", "")
         if phrase and not 10 <= len(phrase) <= 79:
             ap.error("NODO_SRT_PASSPHRASE must be 10 to 79 characters")
-        out, notes, changed = srt_ingest(doc, a.srt_ingest, {h.strip() for h in a.from_http.split(",") if h.strip()}, a.latency, phrase, a.fix_short_passphrases, a.no_key, a.listen_base, a.slate, a.slate_rate)
+        out, notes, changed = srt_ingest(doc, a.srt_ingest, {h.strip() for h in a.from_http.split(",") if h.strip()}, a.latency, phrase, a.fix_short_passphrases, a.no_key, a.listen_base, a.slate, a.slate_rate, a.srt_port_base)
         if a.keep_config:
             full = dict(doc)
             full["make_stream"] = out["make_stream"]
