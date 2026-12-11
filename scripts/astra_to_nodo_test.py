@@ -15,4 +15,19 @@ class T(unittest.TestCase):
         self.assertIn("pass", DOC["softcam"][0])
 
 
+    def test_udp_in_srt_out(self):
+        doc = {"make_stream": [
+            {"id": "b", "lcn": "2", "map": "pmt=1020", "set_pnr": "102", "input": ["dvb://1"], "output": ["udp://eno2@239.255.1.2:1234#cbr=6000"]},
+            {"id": "a", "lcn": "1", "input": ["x"], "output": ["udp://eno2@239.255.1.1:1234"]},
+            {"id": "z", "input": ["x"], "output": ["http://h"]}]}
+        out, notes, table = m.udp_in_srt_out(doc, [("10.0.0.1", 9000)], 20000, 2000, "")
+        by = [s["id"] for s in out["make_stream"]]
+        self.assertEqual(by, ["a", "b"])
+        b = out["make_stream"][1]
+        self.assertEqual(b["input"], ["udp://eno2@239.255.1.2:1234"])
+        self.assertEqual(b["output"], ["srt://0.0.0.0:20002#mode=listener&latency=2000", "srt://10.0.0.1:9002#mode=caller&latency=2000"])
+        self.assertEqual(b["map"], "pmt=1020")
+        self.assertEqual(len(notes), 1)
+
+
 unittest.main() if __name__ == "__main__" else None

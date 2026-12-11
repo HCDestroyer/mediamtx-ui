@@ -31,14 +31,83 @@ def reduce_doc(doc):
     return {"make_stream": streams, "dvb_tune": doc.get("dvb_tune", []), "softcam": doc.get("softcam", [])}, notes
 
 
+def base_udp(u):
+    """udp://eno2@239.255.1.5:1234#cbr=6000 -> udp://eno2@239.255.1.5:1234"""
+    return url_of(u).split("#")[0]
+
+
+def lcn_key(s):
+    try:
+        return (int(str(s.get("lcn", "")).strip() or 10**6), s.get("id", ""))
+    except ValueError:
+        return (10**6, s.get("id", ""))
+
+
+def udp_in_srt_out(doc, sites, listen_base, latency, passphrase):
+    """Nodo receives the multicast Astra already produces and sends SRT. Every service keeps its PIDs (map, set_pnr).
+
+    sites: list of (host, base_port): Nodo calls host:base_port+k. listen_base: Nodo listens on listen_base+k.
+    k is the position (1..N) of the service ordered by lcn, so every channel has its own port.
+    """
+    out, notes, table = [], [], []
+    streams = sorted(doc.get("make_stream", []), key=lcn_key)
+    k = 0
+    for s in streams:
+        udp = [base_udp(o) for o in (s.get("output") or []) if url_of(o).startswith("udp://")]
+        if not udp:
+            notes.append("%s: no tiene salida udp en Astra; se omite" % s.get("id"))
+            continue
+        k += 1
+        opts = "latency=%d" % latency + ("&passphrase=" + passphrase if passphrase else "")
+        outputs = []
+        if listen_base:
+            outputs.append("srt://0.0.0.0:%d#mode=listener&%s" % (listen_base + k, opts))
+        for host, base in sites:
+            outputs.append("srt://%s:%d#mode=caller&%s" % (host, base + k, opts))
+        n = {key: s[key] for key in ("id", "name", "lcn", "type", "map", "set_pnr", "set_tsid") if key in s}
+        n.update(input=[udp[0]], output=outputs, enable=bool(s.get("enable", True)))
+        if len(udp) > 1:
+            notes.append("%s: tiene %d salidas udp; se usa la primera (%s)" % (s.get("id"), len(udp), udp[0]))
+        out.append(n)
+        table.append((k, s.get("id"), udp[0]))
+    return {"make_stream": out, "dvb_tune": [], "softcam": []}, notes, table
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("input")
     ap.add_argument("-o", "--out", default="para_nodo.json")
+    ap.add_argument("--udp-in", action="store_true", help="Nodo takes Astra's UDP multicast as input and sends SRT")
+    ap.add_argument("--site", action="append", default=[], metavar="HOST:BASEPORT", help="SRT site Nodo calls (repeatable); channel k uses BASEPORT+k")
+    ap.add_argument("--listen-base", type=int, default=0, metavar="PORT", help="Nodo also listens for SRT callers on PORT+k")
+    ap.add_argument("--latency", type=int, default=2000, help="SRT latency in ms (default 2000)")
     ap.add_argument("--no-softcam-secrets", action="store_true", help="remove softcam passwords and keys (enter them in the panel)")
     a = ap.parse_args(argv)
     with open(a.input, encoding="utf-8") as f:
         doc = json.load(f)
+    if a.udp_in:
+        import os
+        sites = []
+        for v in a.site:
+            host, _, port = v.rpartition(":")
+            if not host or not port.isdigit():
+                ap.error("--site must look like HOST:BASEPORT, got %r" % v)
+            sites.append((host, int(port)))
+        if not sites and not a.listen_base:
+            ap.error("with --udp-in give at least one --site HOST:BASEPORT or --listen-base PORT")
+        phrase = os.environ.get("NODO_SRT_PASSPHRASE", "")  # from the environment so it never shows in the process list
+        if phrase and not 10 <= len(phrase) <= 79:
+            ap.error("NODO_SRT_PASSPHRASE must be 10 to 79 characters")
+        out, notes, table = udp_in_srt_out(doc, sites, a.listen_base, a.latency, phrase)
+        with open(a.out, "w", encoding="utf-8") as f:
+            json.dump(out, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        with open(a.out.rsplit(".", 1)[0] + "_puertos.txt", "w", encoding="utf-8") as f:
+            f.write("k  id  entrada\n" + "\n".join("%d  %s  %s" % r for r in table) + "\n")
+        print("servicios: %d -> %s (puertos en %s_puertos.txt)" % (len(out["make_stream"]), a.out, a.out.rsplit(".", 1)[0]))
+        for n in notes:
+            print("- " + n)
+        return 0
     out, notes = reduce_doc(doc)
     if a.no_softcam_secrets:
         for c in out["softcam"]:
