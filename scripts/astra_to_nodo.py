@@ -43,7 +43,7 @@ def lcn_key(s):
         return (10**6, s.get("id", ""))
 
 
-def udp_in_srt_out(doc, sites, listen_base, latency, passphrase):
+def udp_in_srt_out(doc, sites, listen_base, latency, passphrase, http_out=None):
     """Nodo receives the multicast Astra already produces and sends SRT. Every service keeps its PIDs (map, set_pnr).
 
     sites: list of (host, base_port): Nodo calls host:base_port+k. listen_base: Nodo listens on listen_base+k.
@@ -64,6 +64,8 @@ def udp_in_srt_out(doc, sites, listen_base, latency, passphrase):
             outputs.append("srt://0.0.0.0:%d#mode=listener&%s" % (listen_base + k, opts))
         for host, base in sites:
             outputs.append("srt://%s:%d#mode=caller&%s" % (host, base + k, opts))
+        if http_out:
+            outputs.append("http://%s:%d/play.m3u8" % (http_out[0], http_out[1] + k))
         n = {key: s[key] for key in ("id", "name", "lcn", "type", "map", "set_pnr", "set_tsid") if key in s}
         n.update(input=[udp[0]], output=outputs, enable=bool(s.get("enable", True)))
         if len(udp) > 1:
@@ -80,6 +82,7 @@ def main(argv=None):
     ap.add_argument("--udp-in", action="store_true", help="Nodo takes Astra's UDP multicast as input and sends SRT")
     ap.add_argument("--site", action="append", default=[], metavar="HOST:BASEPORT", help="SRT site Nodo calls (repeatable); channel k uses BASEPORT+k")
     ap.add_argument("--listen-base", type=int, default=0, metavar="PORT", help="Nodo also listens for SRT callers on PORT+k")
+    ap.add_argument("--http-out", metavar="IP:BASEPORT", help="also serve each channel as MPEG-TS over HTTP on IP:BASEPORT+k/play.m3u8 (for an IPTV server)")
     ap.add_argument("--latency", type=int, default=2000, help="SRT latency in ms (default 2000)")
     ap.add_argument("--no-softcam-secrets", action="store_true", help="remove softcam passwords and keys (enter them in the panel)")
     a = ap.parse_args(argv)
@@ -93,12 +96,18 @@ def main(argv=None):
             if not host or not port.isdigit():
                 ap.error("--site must look like HOST:BASEPORT, got %r" % v)
             sites.append((host, int(port)))
-        if not sites and not a.listen_base:
-            ap.error("with --udp-in give at least one --site HOST:BASEPORT or --listen-base PORT")
+        http_out = None
+        if a.http_out:
+            h, _, p = a.http_out.rpartition(":")
+            if not h or not p.isdigit():
+                ap.error("--http-out must look like IP:BASEPORT, got %r" % a.http_out)
+            http_out = (h, int(p))
+        if not sites and not a.listen_base and not http_out:
+            ap.error("with --udp-in give at least one of --site HOST:BASEPORT, --listen-base PORT or --http-out IP:BASEPORT")
         phrase = os.environ.get("NODO_SRT_PASSPHRASE", "")  # from the environment so it never shows in the process list
         if phrase and not 10 <= len(phrase) <= 79:
             ap.error("NODO_SRT_PASSPHRASE must be 10 to 79 characters")
-        out, notes, table = udp_in_srt_out(doc, sites, a.listen_base, a.latency, phrase)
+        out, notes, table = udp_in_srt_out(doc, sites, a.listen_base, a.latency, phrase, http_out)
         with open(a.out, "w", encoding="utf-8") as f:
             json.dump(out, f, indent=2, ensure_ascii=False)
             f.write("\n")

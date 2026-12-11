@@ -27,6 +27,8 @@ class T(unittest.TestCase):
         self.assertEqual(b["input"], ["udp://eno2@239.255.1.2:1234"])
         self.assertEqual(b["output"], ["srt://0.0.0.0:20002#mode=listener&latency=2000", "srt://10.0.0.1:9002#mode=caller&latency=2000"])
         self.assertEqual(b["map"], "pmt=1020")
+        out2, _, _ = m.udp_in_srt_out(doc, [], 0, 2000, "", ("192.168.250.2", 8800))
+        self.assertEqual(out2["make_stream"][1]["output"], ["http://192.168.250.2:8802/play.m3u8"])
         self.assertEqual(len(notes), 1)
 
 
