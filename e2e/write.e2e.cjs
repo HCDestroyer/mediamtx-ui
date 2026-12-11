@@ -80,13 +80,17 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.getByRole('button', { name: 'Editar', exact: true }).click();
   await dialog().getByLabel('Nombre').waitFor();
   check('edit: name locked', await dialog().getByLabel('Nombre').isDisabled());
+  await dialog().getByRole('tab', { name: 'Comandos' }).click();
   const hookValue = await dialog().getByLabel('Comando al iniciar el canal').inputValue();
   check('edit: hook command loaded from server (runOnOnline)', /scale=-2:720/.test(hookValue));
+  await dialog().getByRole('tab', { name: 'Fuente' }).click();
   check('edit: SRT passphrase split out of the source URL', (await dialog().getByLabel('Dirección', { exact: true }).inputValue()) === 'srt://127.0.0.1:3333');
+  await dialog().getByRole('tab', { name: 'Seguridad SRT' }).click();
   await dialog().getByLabel('Passphrase para leer').fill('lectura-1234567');
   await dialog().getByRole('button', { name: 'Guardar' }).click();
   await page.waitForSelector('text=Canal guardado');
   await page.getByRole('button', { name: 'Editar', exact: true }).click();
+  await dialog().getByRole('tab', { name: 'Seguridad SRT' }).click();
   check('edit: saved value persisted', (await dialog().getByLabel('Passphrase para leer').inputValue()) === 'lectura-1234567');
   await dialog().getByRole('button', { name: 'Cancelar' }).click();
 
@@ -141,7 +145,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   check('delete asks for confirmation', (await del.innerText()).includes('prueba_hls'));
   await del.getByRole('button', { name: 'Eliminar' }).click();
   await page.waitForSelector('text=Canal eliminado');
-  await page.waitForSelector('h1:has-text("Canales")');
+  await page.waitForSelector('h1:has-text("Rutas")');
   await page.waitForTimeout(600);
   check('deleted channel is gone from the list', !(await list()).includes('prueba_hls'));
 

@@ -17,6 +17,8 @@ function initialStatus(): AuthStatus {
 
 interface AuthState {
   status: AuthStatus;
+  /** A reload is reopening the vault with the key kept for this tab; the lock screen waits for it. */
+  restoring: boolean;
   username: string;
   /** Wrong username or password on the last attempt. */
   failed: boolean;
@@ -35,6 +37,7 @@ const emptyServers = () => useServers.setState({ servers: [], activeServerId: nu
 
 export const useAuth = create<AuthState>()((set) => ({
   status: initialStatus(),
+  restoring: secureStore.enabled && !secureStore.unlocked,
   username: secureStore.meta?.username ?? "",
   failed: false,
 
@@ -94,6 +97,16 @@ export const useAuth = create<AuthState>()((set) => ({
     set({ status: "setup", username: "", failed: false });
   },
 }));
+
+// After a reload the key kept for this tab reopens the vault, so refreshing the page does not log out.
+void secureStore.restoreSession().then(async (ok) => {
+  if (ok) {
+    await useServers.persist.rehydrate();
+    useAuth.setState({ status: "unlocked", failed: false, restoring: false, username: secureStore.meta?.username ?? "" });
+  } else {
+    useAuth.setState({ restoring: false });
+  }
+});
 
 /** Seconds the user still has to wait before the next attempt. */
 export const waitSeconds = (): number => Math.ceil(secureStore.waitMs() / 1000);

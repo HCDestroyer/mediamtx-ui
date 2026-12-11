@@ -18,6 +18,7 @@ export interface BackingStorage {
 const META_KEY = "nodo:auth";
 const SKIPPED_KEY = "nodo:auth-skipped";
 const ATTEMPTS_KEY = "nodo:auth-attempts";
+const SESSION_KEY = "nodo:session-key";
 
 /** Wait after the Nth consecutive failure: 1 s, 2 s, 4 s … capped at 30 s. */
 export function backoffMs(failures: number): number {
@@ -31,7 +32,8 @@ export function backoffMs(failures: number): number {
  *   while locked, reads return null and writes are dropped, so an empty
  *   in-memory state can never overwrite the encrypted data.
  * - Implements zustand's `StateStorage`, so it plugs into `persist`.
- * - The key lives in memory only: a reload locks the panel again.
+ * - The key lives in memory. With a `session` backing (sessionStorage) a copy also survives a reload of the same
+ *   tab and disappears when the tab closes or the panel is locked, so refreshing the page does not ask again.
  */
 export class SecureStore {
   private key: Uint8Array | null = null;
@@ -43,6 +45,8 @@ export class SecureStore {
     private readonly protectedNames: readonly string[],
     private readonly kdf?: KdfParams,
     private readonly now: () => number = Date.now,
+    /** Per-tab storage for the key; omit to keep it in memory only. */
+    private readonly session?: BackingStorage,
   ) {}
 
   // ---- state ----
@@ -106,6 +110,7 @@ export class SecureStore {
     const { meta, key } = await vault.createVault(username, password, this.kdf ?? vault.DEFAULT_KDF);
     this.backing.setItem(META_KEY, JSON.stringify(meta));
     this.key = key;
+    this.remember();
     this.writeAll(plain);
     this.setSkipped(false);
     this.clearFailures();
@@ -123,12 +128,65 @@ export class SecureStore {
     }
     this.vault = vault;
     this.key = key;
+    this.remember();
     this.clearFailures();
     return true;
   }
 
   lock(): void {
     this.key = null;
+    this.forget();
+  }
+
+  /** Takes the key back from this tab's session after a reload. True when the vault is open again. */
+  async restoreSession(): Promise<boolean> {
+    if (this.key || !this.session || !this.enabled) return this.key !== null;
+    const saved = this.session.getItem(SESSION_KEY);
+    if (!saved) return false;
+    try {
+      const key = Uint8Array.from(atob(saved), (c) => c.charCodeAt(0));
+      const vault = await loadVault();
+      // A stale key (password changed in another tab) must not open the panel: prove it against the stored data.
+      if (!this.keyWorks(vault, key)) throw new Error("stale");
+      this.vault = vault;
+      this.key = key;
+      return true;
+    } catch {
+      this.forget();
+      return false;
+    }
+  }
+
+  private keyWorks(vault: VaultModule, key: Uint8Array): boolean {
+    for (const name of this.protectedNames) {
+      const raw = this.backing.getItem(name);
+      if (raw && isEncrypted(raw)) {
+        try {
+          vault.decryptValue(key, name, raw);
+          return true;
+        } catch {
+          return false;
+        }
+      }
+    }
+    return false;
+  }
+
+  private remember(): void {
+    if (!this.key || !this.session) return;
+    try {
+      this.session.setItem(SESSION_KEY, btoa(String.fromCharCode(...this.key)));
+    } catch {
+      /* private window: the key stays in memory */
+    }
+  }
+
+  private forget(): void {
+    try {
+      this.session?.removeItem(SESSION_KEY);
+    } catch {
+      /* ignore */
+    }
   }
 
   /** Whether the password is the right one, without changing anything. */
@@ -144,6 +202,7 @@ export class SecureStore {
     const plain = this.readAllPlain();
     this.backing.removeItem(META_KEY);
     this.key = null;
+    this.forget();
     this.writeAllPlain(plain);
     this.setSkipped(true);
     this.clearFailures();
@@ -164,6 +223,7 @@ export class SecureStore {
     this.backing.removeItem(META_KEY);
     this.backing.removeItem(SKIPPED_KEY);
     this.key = null;
+    this.forget();
     this.clearFailures();
   }
 

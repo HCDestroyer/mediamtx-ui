@@ -176,3 +176,42 @@ describe("first run", () => {
     expect(make().enabled).toBe(false);
   });
 });
+
+describe("reloading the page", () => {
+  const tab = () => new SecureStore(backing, [NAME], fast, () => time, session);
+  let session: ReturnType<typeof memory>;
+  beforeEach(() => {
+    session = memory();
+  });
+
+  it("reopens the vault in the same tab without asking again", async () => {
+    const first = tab();
+    await first.enable("admin", "correct horse battery");
+    first.setItem(NAME, SECRET);
+    const reloaded = tab(); // a fresh page: nothing in memory
+    expect(reloaded.unlocked).toBe(false);
+    expect(await reloaded.restoreSession()).toBe(true);
+    expect(reloaded.getItem(NAME)).toBe(SECRET);
+  });
+
+  it("asks again after locking, or in a tab without the key", async () => {
+    const first = tab();
+    await first.enable("admin", "correct horse battery");
+    first.setItem(NAME, SECRET);
+    first.lock();
+    expect(await tab().restoreSession()).toBe(false);
+    session = memory(); // a new tab
+    expect(await tab().restoreSession()).toBe(false);
+  });
+
+  it("refuses a stale key after the password changed", async () => {
+    const first = tab();
+    await first.enable("admin", "correct horse battery");
+    first.setItem(NAME, SECRET);
+    const stale = session.data.get("nodo:session-key")!;
+    await first.change("correct horse battery", "admin", "another long password");
+    session.data.set("nodo:session-key", stale);
+    expect(await tab().restoreSession()).toBe(false);
+    expect(session.data.has("nodo:session-key")).toBe(false);
+  });
+});

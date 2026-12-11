@@ -1,7 +1,7 @@
 import type { HttpRequest, HttpResponse, Transport } from "../http";
 import { DEFAULT_PLAY_CONFIG, validatePlayConfig } from "./play";
 import type {
-  BinariesState, HostView, MtxConfigState, PlayClient, PlayConfig, ProcessStatus, AgentEvent, AgentInputStatus, AgentMapEntry, AgentProfile, AgentProgram, AgentService, AgentStatus, AgentView,
+  AuditEntry, BinariesState, HostView, MtxConfigState, PlayClient, PlayConfig, ProcessStatus, AgentEvent, AgentInputStatus, AgentMapEntry, AgentProfile, AgentProgram, AgentService, AgentStatus, AgentView,
 } from "./types";
 
 /** Agent URL of the demo server; the demo transport answers by path and ignores the host. */
@@ -83,6 +83,14 @@ const INITIAL: AgentService = {
 /** In-memory stand-in for nodo-agent, used by demo mode. */
 export function createDemoAgentTransport(now: () => number = Date.now): Transport {
   const sims = new Map<string, Sim>();
+  let auditSeq = 3;
+  const auditLog: AuditEntry[] = [
+    { id: 3, at: new Date(now() - 60_000).toISOString(), kind: "service", level: "warn", service: "canal63", message: "Entrada 1 sin datos: se pasa a la entrada 2" },
+    { id: 2, at: new Date(now() - 3_600_000).toISOString(), kind: "change", level: "info", actor: "admin", ip: "172.27.2.10", service: "canal63", action: "service.update", message: "service edited", detail: ["outputs", "profile"] },
+    { id: 1, at: new Date(now() - 7_200_000).toISOString(), kind: "system", level: "info", action: "agent.start", message: "agent started" },
+  ];
+  const record = (e: Omit<AuditEntry, "id" | "at" | "level"> & { level?: AuditEntry["level"] }) =>
+    auditLog.unshift({ id: ++auditSeq, at: new Date(now()).toISOString(), level: "info", ...e });
   const start = (service: AgentService): Sim => ({
     service, startedAt: now(), active: 0,
     events: [{ at: new Date(now()).toISOString(), level: "info", message: "Servicio iniciado" }],
@@ -221,6 +229,15 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
     }
     if (path === "/api/v1/play/clients" && method === "GET") return ok(playClients());
     if (path === "/api/v1/host" && method === "GET") return ok(hostView());
+    if (path.startsWith("/api/v1/audit") && method === "GET") {
+      const q = new URL(request.url).searchParams;
+      const svc = q.get("service");
+      const text = (q.get("q") ?? "").toLowerCase();
+      const entries = auditLog.filter(
+        (e) => (!svc || e.service === svc) && (!q.get("kind") || e.kind === q.get("kind")) && (!q.get("level") || e.level !== "info") && (!text || `${e.message} ${e.actor ?? ""} ${e.service ?? ""}`.toLowerCase().includes(text)),
+      );
+      return ok({ entries: entries.slice(0, Number(q.get("limit") ?? 100)) });
+    }
     if (path === "/api/v1/binaries" && method === "GET") return ok(binState());
     if (path === "/api/v1/binaries/mediamtx/latest") return ok({ version: newest() });
     if (path === "/api/v1/binaries/mediamtx/install" && method === "POST") {
@@ -303,6 +320,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
       const service = { ...(body as AgentService), id, enabled: body.enabled ?? true };
       const sim = start(service);
       sims.set(id, sim);
+      record({ kind: "change", actor: "admin", service: id, action: "service.create", message: "service created" });
       return ok(view(sim), 201);
     }
     const match = /^\/api\/v1\/services\/([^/]+)(?:\/(enable|disable|switch))?$/.exec(path);
@@ -315,11 +333,14 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
     if (!action && method === "GET") return ok(view(sim));
     if (!action && method === "DELETE") {
       sims.delete(id);
+      record({ kind: "change", actor: "admin", service: id, action: "service.delete", message: "service deleted" });
       return ok(null, 204);
     }
     if (!action && method === "PUT") {
       const body = request.body as AgentService;
       if (!body.name?.trim()) return fail(400, "name is required");
+      const changed = (Object.keys(body) as Array<keyof AgentService>).filter((k) => JSON.stringify(body[k]) !== JSON.stringify(sim.service[k]));
+      record({ kind: "change", actor: "admin", service: id, action: "service.update", message: "service edited", detail: changed.map(String) });
       sim.service = { ...body, id };
       sim.active = Math.min(sim.active, sim.service.inputs.length - 1);
       return ok(view(sim));

@@ -17,6 +17,7 @@ const ConfigPage = lazy(() => import("./pages/ConfigPage"));
 const BinariesPage = lazy(() => import("./pages/BinariesPage"));
 const SystemPage = lazy(() => import("./pages/SystemPage"));
 const PlayPage = lazy(() => import("./pages/PlayPage"));
+const AuditPage = lazy(() => import("./pages/AuditPage"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 const SetupScreen = lazy(() => import("./components/auth/SetupScreen"));
 const LockScreen = lazy(() => import("./components/auth/LockScreen"));
@@ -44,6 +45,8 @@ function Page() {
       return <BinariesPage />;
     case "system":
       return <SystemPage />;
+    case "audit":
+      return <AuditPage />;
     case "play":
       return <PlayPage />;
     case "servers":
@@ -58,6 +61,8 @@ function Page() {
 /** Nothing behind the gate runs (no connections, no polling) until the panel is open. */
 function Gate({ children }: { children: ReactNode }) {
   const status = useAuth((s) => s.status);
+  const restoring = useAuth((s) => s.restoring);
+  if (restoring) return <Loading />;
   if (status === "setup") return <Suspense fallback={<Loading />}><SetupScreen /></Suspense>;
   if (status === "locked") return <Suspense fallback={<Loading />}><LockScreen /></Suspense>;
   return <>{children}</>;

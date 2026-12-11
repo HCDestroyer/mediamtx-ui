@@ -1,7 +1,7 @@
 import { encodePathName } from "../mediamtx/api";
 import { getTransport, isMixedContentBlocked, type Transport } from "../http";
 import type {
-  AgentInfo, AstraImportReport, AgentService, AgentView, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
+  AgentInfo, AuditEntry, AuditQuery, AstraImportReport, AgentService, AgentView, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
 } from "./types";
 
 export class AgentError extends Error {
@@ -64,6 +64,7 @@ export interface AgentClient {
   setPlayConfig(config: PlayConfig): Promise<PlayConfig>;
   playClients(): Promise<PlayClient[]>;
   host(): Promise<HostView>;
+  audit(query?: AuditQuery): Promise<AuditEntry[]>;
   binaries(): Promise<BinariesState>;
   /** Asks the release server for the newest MediaMTX version. */
   latestMediaMtx(): Promise<string>;
@@ -176,6 +177,12 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     setPlayConfig: (config) => call<PlayConfig>("PUT", "/api/v1/play/config", config),
     playClients: () => call<PlayClient[]>("GET", "/api/v1/play/clients"),
     host: () => call<HostView>("GET", "/api/v1/host"),
+    audit: async (query = {}) => {
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== "") qs.set(k, String(v));
+      const text = qs.toString();
+      return (await call<{ entries: AuditEntry[] }>("GET", `/api/v1/audit${text ? `?${text}` : ""}`)).entries;
+    },
     binaries: () => call<BinariesState>("GET", "/api/v1/binaries"),
     latestMediaMtx: async () => (await call<{ version: string }>("GET", "/api/v1/binaries/mediamtx/latest")).version,
     // Installing downloads tens of MB and verifies them: give it far more than the usual timeout.

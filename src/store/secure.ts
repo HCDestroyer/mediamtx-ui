@@ -18,4 +18,10 @@ const backing: BackingStorage = {
 };
 
 /** The single vault of this browser profile. */
-export const secureStore = new SecureStore(backing, [SERVERS_STORAGE_NAME]);
+const tab: BackingStorage = {
+  getItem: (k) => sessionStorage.getItem(k),
+  setItem: (k, v) => sessionStorage.setItem(k, v),
+  removeItem: (k) => sessionStorage.removeItem(k),
+};
+
+export const secureStore = new SecureStore(backing, [SERVERS_STORAGE_NAME], undefined, Date.now, typeof sessionStorage === "undefined" ? undefined : tab);

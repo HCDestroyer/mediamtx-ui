@@ -43,14 +43,19 @@ const log = [];
   const meta = await page.evaluate(() => JSON.parse(localStorage.getItem('nodo:auth')));
   check('account record has no password', meta.username === 'admin' && !JSON.stringify(meta).includes('correct horse') && meta.kdf === 'argon2id');
 
-  // ---- reload -> locked ----
+  // ---- reload keeps the session of this tab; locking asks again ----
+  await page.reload();
+  await page.waitForSelector('a[href="#/settings"]');
+  check('reload keeps the panel open', !(await page.locator('body').innerText()).includes('Panel bloqueado'));
+  await page.goto(URL + '#/settings');
+  await page.getByRole('button', { name: 'Bloquear ahora' }).click();
   await page.reload();
   await page.waitForSelector('text=Panel bloqueado');
   await page.screenshot({ path: (process.env.NODO_SHOTS || '/tmp') + '/p2-lock-desktop.png' });
-  check('reload locks the panel', true);
+  check('locking then reloading asks for the password', true);
   check('username prefilled', (await page.inputValue('input[name=username]')) === 'admin');
   const visible = await page.locator('body').innerText();
-  check('no server data while locked', !visible.includes('Casa') && !visible.includes('Canales'));
+  check('no server data while locked', !visible.includes('Casa') && !visible.includes('Rutas'));
 
   // wrong password
   await page.fill('input[name=password]', 'nope nope nope');

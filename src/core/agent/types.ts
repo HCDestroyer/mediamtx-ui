@@ -303,3 +303,28 @@ export interface AstraImportReport {
   created: number;
   items: AstraImportItem[];
 }
+
+export type AuditKind = "change" | "service" | "auth" | "system";
+
+/** One line of the agent's history. */
+export interface AuditEntry {
+  id: number;
+  at: string;
+  kind: AuditKind;
+  level: "info" | "warn" | "error";
+  actor?: string;
+  ip?: string;
+  service?: string;
+  action?: string;
+  message: string;
+  detail?: string[];
+}
+
+export interface AuditQuery {
+  service?: string;
+  kind?: AuditKind;
+  level?: "warn" | "error";
+  q?: string;
+  before?: number;
+  limit?: number;
+}
