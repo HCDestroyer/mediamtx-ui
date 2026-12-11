@@ -90,7 +90,7 @@ func (s *Store) Servers() []Server {
 		if name == "" {
 			name = v.ID
 		}
-		out = append(out, Server{Name: name, Host: v.Host, Port: v.Port, User: v.User, Password: v.Password, Key: key})
+		out = append(out, Server{ID: v.ID, Name: name, Host: v.Host, Port: v.Port, User: v.User, Password: v.Password, Key: key})
 	}
 	return out
 }

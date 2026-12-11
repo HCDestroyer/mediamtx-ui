@@ -48,6 +48,9 @@ type Service struct {
 	NoPlay bool `json:"noPlay,omitempty"`
 	// Descramble removes the DVB-CSA scrambling with control words from the configured card servers (softcam).
 	Descramble bool `json:"descramble,omitempty"`
+	// Cam picks the card server (its id in the softcam settings) that answers for this service; empty tries every
+	// server in order.
+	Cam string `json:"cam,omitempty"`
 }
 
 const (
@@ -66,6 +69,7 @@ var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,39}$`)
 func (s *Service) Normalize() {
 	s.ID = strings.TrimSpace(s.ID)
 	s.Name = strings.TrimSpace(s.Name)
+	s.Cam = strings.TrimSpace(s.Cam)
 	if s.Backup.Mode == "" {
 		s.Backup.Mode = ModeActive
 	}
@@ -99,6 +103,9 @@ func (s Service) Validate(cfg media.Config) error {
 	}
 	if s.Name == "" {
 		return fmt.Errorf("name is required")
+	}
+	if s.Cam != "" && !idPattern.MatchString(s.Cam) {
+		return fmt.Errorf("the card server id is not valid")
 	}
 	if s.Number < 0 || s.Number > MaxNumber {
 		return fmt.Errorf("the channel number must be between 1 and %d", MaxNumber)

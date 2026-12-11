@@ -214,3 +214,40 @@ func TestSealOpenRoundTripAndTamper(t *testing.T) {
 	}
 	_ = strconv.Itoa
 }
+
+func TestOnlyAsksTheChosenServer(t *testing.T) {
+	a, b := newFake(t), newFake(t)
+	a.cw[0], b.cw[0] = 0x11, 0x22
+	srv := func(id string, f *fakeServer) Server {
+		return Server{ID: id, Name: id, Host: "127.0.0.1", Port: f.port(), User: "u", Password: "p", Key: f.key}
+	}
+	var h Holder
+	h.Set(NewPool([]Server{srv("one", a), srv("two", b)}, slog.New(slog.NewTextHandler(io.Discard, nil))))
+	waitFor(t, "online", h.Online)
+	waitFor(t, "both cards", func() bool { return h.Only("one").Supports(0x0604) && h.Only("two").Supports(0x0604) })
+	ask := func(r Requester) CW {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		cw, err := r.Request(ctx, ecm())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cw
+	}
+	if got := ask(h.Only("two")); got[0] != 0x22 {
+		t.Fatalf("server two answered %x", got)
+	}
+	if got := ask(h.Only("one")); got[0] != 0x11 {
+		t.Fatalf("server one answered %x (the cache must not mix servers)", got)
+	}
+	if got := ask(&h); got[0] != 0x11 {
+		t.Fatalf("no choice should use the first server, got %x", got)
+	}
+	if h.Only("missing").Supports(0x0604) {
+		t.Fatal("an unknown server supports nothing")
+	}
+}
+
+type Requester interface {
+	Request(ctx context.Context, r Request) (CW, error)
+}

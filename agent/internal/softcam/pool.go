@@ -84,20 +84,25 @@ func (p *Pool) Online() bool {
 }
 
 // Supports tells whether any server could answer for this CAID.
-func (p *Pool) Supports(caid uint16) bool {
+func (p *Pool) Supports(caid uint16) bool { return p.supports(caid, "") }
+
+// supports is Supports limited to one server id ("" means any).
+func (p *Pool) supports(caid uint16, only string) bool {
 	if p == nil {
 		return false
 	}
 	for _, c := range p.clients {
-		if c.Supports(caid) {
+		if (only == "" || c.srv.ID == only) && c.Supports(caid) {
 			return true
 		}
 	}
 	return false
 }
 
-func keyOf(r Request) [20]byte {
+func keyOf(r Request, only string) [20]byte {
 	h := sha1.New()
+	h.Write([]byte(only))
+	h.Write([]byte{0})
 	h.Write([]byte{byte(r.SID >> 8), byte(r.SID), byte(r.CAID >> 8), byte(r.CAID)})
 	h.Write(r.Section)
 	var k [20]byte
@@ -107,11 +112,14 @@ func keyOf(r Request) [20]byte {
 
 // Request returns the control words for an ECM, from a recent answer, from an identical request already in flight, or
 // from the first server that answers.
-func (p *Pool) Request(ctx context.Context, r Request) (CW, error) {
+func (p *Pool) Request(ctx context.Context, r Request) (CW, error) { return p.request(ctx, r, "") }
+
+// request is Request limited to one server id ("" means every server in order).
+func (p *Pool) request(ctx context.Context, r Request, only string) (CW, error) {
 	if p == nil || len(p.clients) == 0 {
 		return CW{}, ErrNoServers
 	}
-	key := keyOf(r)
+	key := keyOf(r, only)
 	p.mu.Lock()
 	if c, ok := p.cache[key]; ok && time.Since(c.at) < p.ttl {
 		p.mu.Unlock()
@@ -130,7 +138,7 @@ func (p *Pool) Request(ctx context.Context, r Request) (CW, error) {
 	p.inflight[key] = f
 	p.mu.Unlock()
 
-	f.cw, f.err = p.ask(ctx, r)
+	f.cw, f.err = p.ask(ctx, r, only)
 
 	p.mu.Lock()
 	delete(p.inflight, key)
@@ -149,9 +157,12 @@ func (p *Pool) Request(ctx context.Context, r Request) (CW, error) {
 	return f.cw, f.err
 }
 
-func (p *Pool) ask(ctx context.Context, r Request) (CW, error) {
+func (p *Pool) ask(ctx context.Context, r Request, only string) (CW, error) {
 	last := ErrNoServers
 	for _, c := range p.clients {
+		if only != "" && c.srv.ID != only {
+			continue
+		}
 		if !c.Online() || !c.Supports(r.CAID) {
 			continue
 		}
@@ -209,3 +220,20 @@ func (h *Holder) Online() bool { return h.current().Online() }
 
 // Status lists the servers.
 func (h *Holder) Status() []Status { return h.current().Status() }
+
+// Only returns a view of the holder that talks to a single server, by id. This is how a service picks "its" server.
+func (h *Holder) Only(id string) Selection { return Selection{h: h, id: id} }
+
+// Selection satisfies the same Request/Supports calls as the holder, restricted to one server.
+type Selection struct {
+	h  *Holder
+	id string
+}
+
+// Request asks only the chosen server.
+func (s Selection) Request(ctx context.Context, r Request) (CW, error) {
+	return s.h.current().request(ctx, r, s.id)
+}
+
+// Supports tells whether the chosen server may hold the CAID.
+func (s Selection) Supports(caid uint16) bool { return s.h.current().supports(caid, s.id) }

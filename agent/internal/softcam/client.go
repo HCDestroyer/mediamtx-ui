@@ -16,6 +16,8 @@ import (
 
 // Server is one card server to connect to.
 type Server struct {
+	// ID is the stable identifier a service refers to; Name is only for display.
+	ID       string
 	Name     string
 	Host     string
 	Port     int

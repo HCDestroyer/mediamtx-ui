@@ -12,6 +12,7 @@ import (
 
 	"nodo/agent/internal/addr"
 	"nodo/agent/internal/media"
+	"nodo/agent/internal/softcam"
 	"nodo/agent/internal/stabilizer"
 	"nodo/agent/internal/ts"
 )
@@ -128,7 +129,13 @@ func Start(parent context.Context, svc Service, cfg media.Config, log *slog.Logg
 		pnr, _ := a.Int("pnr", 0)
 		run := &inputRun{cfg: in, addr: a, source: src, an: ts.NewAnalyzer(uint16(pnr)), timeout: in.InputTimeout(a)}
 		if svc.Descramble && cfg.Softcam != nil {
-			run.desc = descramble.New(uint16(pnr), cfg.Softcam)
+			req := cfg.Softcam
+			if only, ok := cfg.Softcam.(interface {
+				Only(id string) softcam.Selection
+			}); ok && svc.Cam != "" {
+				req = only.Only(svc.Cam)
+			}
+			run.desc = descramble.New(uint16(pnr), req)
 		}
 		r.inputs = append(r.inputs, run)
 	}
