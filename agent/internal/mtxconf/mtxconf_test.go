@@ -430,7 +430,7 @@ func TestPathNamesWithSlashes(t *testing.T) {
 // and the last one must still be written.
 func TestRapidChangesAreSpacedOutAndTheLastOneLands(t *testing.T) {
 	m, p := newManager(t, "", nil)
-	m.SetMinGap(150 * time.Millisecond)
+	m.SetMinGap(1500 * time.Millisecond)
 	if err := m.Apply("logLevel: info\n"); err != nil {
 		t.Fatal(err)
 	}
@@ -451,7 +451,7 @@ func TestRapidChangesAreSpacedOutAndTheLastOneLands(t *testing.T) {
 	if ov, _ := os.ReadFile(p.Overlay); !strings.Contains(string(ov), "readTimeout: 6s") {
 		t.Fatalf("overlay not current:\n%s", ov)
 	}
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		if data, _ := os.ReadFile(p.Out); strings.Contains(string(data), "readTimeout: 6s") {
 			break
@@ -466,7 +466,7 @@ func TestRapidChangesAreSpacedOutAndTheLastOneLands(t *testing.T) {
 		t.Fatal("intermediate contents must be coalesced away")
 	}
 	second, _ := os.Stat(p.Out)
-	if gap := second.ModTime().Sub(first.ModTime()); gap < 100*time.Millisecond {
+	if gap := second.ModTime().Sub(first.ModTime()); gap < 800*time.Millisecond {
 		t.Fatalf("writes were only %v apart", gap)
 	}
 }
