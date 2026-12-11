@@ -206,6 +206,7 @@ function Network({ view }: { view: HostView }) {
   const row = (i: HostInterface) => (
     <tr key={i.name} data-testid={`iface-${i.name}`} className="border-t border-[var(--border)]">
       <td className="py-2 pr-3 font-mono text-xs">{i.name}</td>
+      <td className="py-2 pr-3 font-mono text-xs text-[var(--muted)]">{i.addrs?.length ? i.addrs.join(", ") : "—"}</td>
       <td className="py-2 pr-3">
         <Chip size="sm" variant="soft" color={i.up ? "success" : "default"}>
           {i.up ? t.system.linkUp : t.system.linkDown}
@@ -219,10 +220,11 @@ function Network({ view }: { view: HostView }) {
   );
   const table = (rows: HostInterface[]) => (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[34rem] text-sm">
+      <table className="w-full min-w-[44rem] text-sm">
         <thead className="text-left text-xs text-[var(--muted)]">
           <tr>
             <th className="pb-2 pr-3 font-medium">{t.system.iface}</th>
+            <th className="pb-2 pr-3 font-medium">{t.system.addresses}</th>
             <th className="pb-2 pr-3 font-medium">{t.system.state}</th>
             <th className="pb-2 pr-3 text-right font-medium">{t.system.speed}</th>
             <th className="pb-2 pr-3 text-right font-medium">{t.system.down} Mbps</th>

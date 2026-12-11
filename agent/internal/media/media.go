@@ -22,6 +22,8 @@ type Config struct {
 	MediaMTXSRTPort int
 	// MediaMTXUser and MediaMTXPass authenticate against MediaMTX when it asks for credentials.
 	MediaMTXUser, MediaMTXPass string
+	// DVB gives access to satellite receivers (dvb://); nil when the agent has none.
+	DVB DVBSource
 }
 
 // Input produces transport-stream chunks until the context ends or it fails.
@@ -82,6 +84,7 @@ func (c Config) mediaMTXPublishURL(path string) (string, error) {
 //	udp://, rtp://      sockets, handled natively
 //	http://…, https://  MPEG-TS over HTTP, natively (an .m3u8 playlist goes through FFmpeg)
 //	file://             a .ts file played in a loop at a given rate (tests and demos)
+//	dvb://<receiver>    a satellite receiver configured under Satélite (the whole transponder; use #pnr= to pick a program)
 //	mediamtx://<path>   a MediaMTX path, read over RTSP through FFmpeg: MediaMTX pulls any protocol
 //	rtsp://, rtmp://, srt://, rtsps://…  read through FFmpeg
 func NewInput(a addr.Address, cfg Config) (Input, error) {
@@ -95,6 +98,8 @@ func NewInput(a addr.Address, cfg Config) (Input, error) {
 		return newHTTPInput(a)
 	case "file":
 		return newFileInput(a)
+	case "dvb":
+		return newDVBInput(a, cfg)
 	case "mediamtx":
 		u, err := cfg.mediaMTXURL(a.Rest)
 		if err != nil {

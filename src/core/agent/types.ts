@@ -185,6 +185,9 @@ export interface HostInterface {
   speedMbps: number;
   /** Loopback, bridges, veth, tunnels: no physical device behind them. */
   virtual: boolean;
+  /** IP addresses as CIDR, IPv4 first. */
+  addrs?: string[];
+  mac?: string;
   rxBytes: number;
   txBytes: number;
   rxBps: number;

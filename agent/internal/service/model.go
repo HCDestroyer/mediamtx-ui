@@ -79,6 +79,8 @@ func (in Input) InputTimeout(a addr.Address) time.Duration {
 	switch a.Scheme {
 	case "udp", "rtp", "file":
 		return 5 * time.Second
+	case "dvb":
+		return 15 * time.Second // the card may have to tune first
 	}
 	return 10 * time.Second
 }

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"nodo/agent/internal/astra"
+	"nodo/agent/internal/dvb"
 	"regexp"
 	"strconv"
 	"strings"
@@ -55,6 +56,8 @@ type Config struct {
 	// Play is HTTP play (/play/<id>, /play/playlist.m3u); PlayStore holds its access configuration.
 	Play      *play.Handler
 	PlayStore *play.Store
+	// DVB manages the satellite receivers; nil disables /api/v1/dvb.
+	DVB *dvb.Registry
 	// MediaMTXAPI is where MediaMTX's Control API listens (normally http://127.0.0.1:9997); the agent forwards
 	// /mediamtx/v3/... to it for authenticated callers. Nil disables the gateway.
 	MediaMTXAPI     *url.URL
@@ -90,6 +93,13 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 	s.mux.HandleFunc("PUT /api/v1/mediamtx/paths/{name...}", s.auth(s.mtxPath("set")))
 	s.mux.HandleFunc("PATCH /api/v1/mediamtx/paths/{name...}", s.auth(s.mtxPath("patch")))
 	s.mux.HandleFunc("DELETE /api/v1/mediamtx/paths/{name...}", s.auth(s.mtxPath("remove")))
+	if cfg.DVB != nil {
+		s.mux.HandleFunc("GET /api/v1/dvb/devices", s.auth(s.dvbDevices))
+		s.mux.HandleFunc("GET /api/v1/dvb/adapters", s.auth(s.dvbList))
+		s.mux.HandleFunc("POST /api/v1/dvb/adapters", s.auth(s.dvbCreate))
+		s.mux.HandleFunc("PUT /api/v1/dvb/adapters/{id}", s.auth(s.dvbUpdate))
+		s.mux.HandleFunc("DELETE /api/v1/dvb/adapters/{id}", s.auth(s.dvbDelete))
+	}
 	if cfg.Play != nil {
 		// Not behind s.auth: viewers are not panel users. The handler applies address rules and tokens itself.
 		s.mux.Handle("/play/", cfg.Play)
@@ -830,4 +840,82 @@ func (s *Server) playSetConfig(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) playClients(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, s.cfg.Play.Clients())
+}
+
+// ---- DVB receivers ----
+
+func dvbFailure(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, dvb.ErrNotFound):
+		writeError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, dvb.ErrExists):
+		writeError(w, http.StatusConflict, err.Error())
+	default:
+		writeError(w, http.StatusBadRequest, err.Error())
+	}
+}
+
+func (s *Server) dvbDevices(w http.ResponseWriter, _ *http.Request) {
+	found := dvb.Detect()
+	if found == nil {
+		found = []dvb.Found{}
+	}
+	writeJSON(w, http.StatusOK, found)
+}
+
+func (s *Server) dvbList(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.cfg.DVB.List())
+}
+
+func decodeAdapter(w http.ResponseWriter, r *http.Request) (dvb.Adapter, bool) {
+	var a dvb.Adapter
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&a); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+		return a, false
+	}
+	return a, true
+}
+
+func (s *Server) dvbCreate(w http.ResponseWriter, r *http.Request) {
+	a, ok := decodeAdapter(w, r)
+	if !ok {
+		return
+	}
+	if a.ID == "" {
+		a.ID = slug(a.Name)
+	}
+	v, err := s.cfg.DVB.Create(a)
+	if err != nil {
+		dvbFailure(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, v)
+}
+
+func (s *Server) dvbUpdate(w http.ResponseWriter, r *http.Request) {
+	a, ok := decodeAdapter(w, r)
+	if !ok {
+		return
+	}
+	if a.ID != "" && a.ID != r.PathValue("id") {
+		writeError(w, http.StatusBadRequest, "the id of a receiver cannot change")
+		return
+	}
+	a.ID = r.PathValue("id")
+	v, err := s.cfg.DVB.Update(a)
+	if err != nil {
+		dvbFailure(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+func (s *Server) dvbDelete(w http.ResponseWriter, r *http.Request) {
+	if err := s.cfg.DVB.Delete(r.PathValue("id")); err != nil {
+		dvbFailure(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

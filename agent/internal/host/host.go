@@ -6,6 +6,7 @@ package host
 
 import (
 	"bufio"
+	"net"
 	"os"
 	"path/filepath"
 	"sort"
@@ -30,6 +31,9 @@ type Interface struct {
 	Name      string `json:"name"`
 	Up        bool   `json:"up"`
 	SpeedMbps int    `json:"speedMbps"` // 0 when unknown
+	// Addrs are the IP addresses of the interface (IPv4 first), as CIDR; MAC is its hardware address.
+	Addrs []string `json:"addrs"`
+	MAC   string   `json:"mac,omitempty"`
 	// Virtual interfaces (loopback, bridges, veth, tunnels) have no physical device behind them.
 	Virtual   bool   `json:"virtual"`
 	RxBytes   uint64 `json:"rxBytes"`
@@ -237,6 +241,11 @@ func readInterfaces(root string) []Interface {
 		}
 		_, err := os.Stat(filepath.Join(root, base, "device"))
 		ifc.Virtual = err != nil
+		ifc.MAC = trim(readFile(root, base+"/address"))
+		ifc.Addrs = []string{}
+		if root == "/" { // addresses come from the running system, not from a test tree
+			ifc.Addrs = addresses(name)
+		}
 		out = append(out, ifc)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -377,4 +386,26 @@ func readTuning(root string) Tuning {
 		}
 	}
 	return t
+}
+
+// addresses lists the IPs of an interface, IPv4 before IPv6, without link-local noise when a routable one exists.
+func addresses(name string) []string {
+	ifi, err := net.InterfaceByName(name)
+	if err != nil {
+		return []string{}
+	}
+	addrs, _ := ifi.Addrs()
+	var v4, v6 []string
+	for _, a := range addrs {
+		n, ok := a.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		if n.IP.To4() != nil {
+			v4 = append(v4, n.String())
+		} else {
+			v6 = append(v6, n.String())
+		}
+	}
+	return append(v4, v6...)
 }

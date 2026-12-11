@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"nodo/agent/internal/dvb"
 	"nodo/agent/internal/media"
 	"nodo/agent/internal/service"
 )
@@ -276,5 +277,40 @@ func TestAstraImport(t *testing.T) {
 	}
 	if resp, _ := do(t, srv, "POST", "/api/v1/services/import/astra", "", doc); resp.StatusCode != 401 {
 		t.Fatalf("import must require auth: %d", resp.StatusCode)
+	}
+}
+
+func TestDVBAdaptersAPI(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	reg := dvb.NewRegistry(ctx, func(dvb.Adapter) (dvb.Device, error) { return nil, io.EOF }, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+	mgr := service.NewManager(ctx, media.Config{DVB: reg}, slog.New(slog.NewTextHandler(io.Discard, nil)), nopStore{})
+	srv := httptest.NewServer(New(Config{Token: token, DVB: reg, Info: Info{Version: "test"}}, mgr))
+	t.Cleanup(func() { srv.Close(); mgr.StopAll(); cancel() })
+	auth := "Bearer " + token
+
+	body := `{"name":"Hispasat","adapter":0,"tune":{"freqMhz":11880,"pol":"V","symbolRateKsps":27500}}`
+	if resp, out := do(t, srv, "POST", "/api/v1/dvb/adapters", auth, body); resp.StatusCode != 201 || !strings.Contains(out, `"id":"hispasat"`) {
+		t.Fatalf("create: %d %s", resp.StatusCode, out)
+	}
+	if resp, _ := do(t, srv, "POST", "/api/v1/dvb/adapters", auth, body); resp.StatusCode != 409 {
+		t.Fatalf("duplicate: %d", resp.StatusCode)
+	}
+	if resp, out := do(t, srv, "POST", "/api/v1/dvb/adapters", auth, `{"name":"Mala","tune":{"freqMhz":50,"pol":"V","symbolRateKsps":27500}}`); resp.StatusCode != 400 || !strings.Contains(out, "frequency") {
+		t.Fatalf("bad frequency: %d %s", resp.StatusCode, out)
+	}
+	// A service can read the receiver; an unknown one is refused at validation.
+	svc := `{"name":"Canal Sat","enabled":false,"inputs":[{"url":"dvb://hispasat#pnr=100"}],"outputs":[],
+	  "profile":{"serviceId":100,"pmtPid":4096,"streams":[{"pid":256,"kind":"video"}]}}`
+	if resp, out := do(t, srv, "POST", "/api/v1/services", auth, svc); resp.StatusCode != 201 {
+		t.Fatalf("service on dvb: %d %s", resp.StatusCode, out)
+	}
+	if resp, out := do(t, srv, "POST", "/api/v1/services", auth, strings.ReplaceAll(strings.ReplaceAll(svc, "hispasat", "nope"), "Canal Sat", "Otro")); resp.StatusCode != 400 || !strings.Contains(out, "unknown DVB receiver") {
+		t.Fatalf("unknown receiver: %d %s", resp.StatusCode, out)
+	}
+	if resp, _ := do(t, srv, "GET", "/api/v1/dvb/devices", auth, ""); resp.StatusCode != 200 {
+		t.Fatalf("devices: %d", resp.StatusCode)
+	}
+	if resp, _ := do(t, srv, "DELETE", "/api/v1/dvb/adapters/hispasat", auth, ""); resp.StatusCode != 204 {
+		t.Fatalf("delete: %d", resp.StatusCode)
 	}
 }

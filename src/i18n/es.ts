@@ -650,6 +650,7 @@ export const es = {
     memoryOf: "{used} de {total} GB en uso",
     network: "Red",
     iface: "Interfaz",
+    addresses: "Direcciones",
     state: "Estado",
     speed: "Velocidad",
     down: "Bajada",
