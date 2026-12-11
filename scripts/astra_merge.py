@@ -339,10 +339,34 @@ def report(table, swapped, notes):
     return "\n".join(lines) + "\n"
 
 
+def check_file(doc):
+    """Conflict checks on one Astra JSON, as it is (nothing is changed or written). Returns the notes."""
+    notes = []
+    streams = doc.get("make_stream", [])
+    if isinstance(streams, dict):
+        streams = [dict(v, id=v.get("id", k)) for k, v in streams.items()]
+    check_conflicts(streams, doc.get("dvb_tune", []), doc.get("softcam", []), notes)
+    ids = defaultdict(int)
+    pnrs = defaultdict(list)
+    for s in streams:
+        ids[s["id"]] += 1
+        if str(s.get("set_pnr", "")).strip():
+            pnrs[str(s["set_pnr"]).strip()].append(s["id"])
+    notes += ["id repetido: %s" % i for i, n in sorted(ids.items()) if n > 1]
+    notes += ["set_pnr %s repetido en: %s" % (p, ", ".join(v)) for p, v in sorted(pnrs.items()) if len(v) > 1]
+    active = defaultdict(list)
+    for t in doc.get("dvb_tune", []):
+        if t.get("enable", True):
+            active[t.get("adapter")].append(t["id"])
+    notes += ["adaptador %s usado por varios receptores habilitados: %s" % (a, ", ".join(v)) for a, v in sorted(active.items(), key=str) if len(v) > 1]
+    return notes
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("first")
-    ap.add_argument("second")
+    ap.add_argument("second", nargs="?")
+    ap.add_argument("--check", action="store_true", help="only look for conflicts in the first file; writes nothing")
     ap.add_argument("-o", "--out", default="astra_unido.json")
     ap.add_argument("-r", "--report", default="informe_union.md")
     ap.add_argument("--swap", choices=SWAP_CHOICES, default="first")
@@ -350,6 +374,12 @@ def main(argv=None):
     a = ap.parse_args(argv)
     with open(a.first, encoding="utf-8") as f:
         first = json.load(f)
+    if a.check:
+        notes = check_file(first)
+        print("\n".join("- " + n for n in notes) if notes else "sin conflictos")
+        return 1 if notes else 0
+    if not a.second:
+        ap.error("the second file is required (or use --check)")
     with open(a.second, encoding="utf-8") as f:
         second = json.load(f)
     out, table, swapped, notes = merge(first, second, a.swap, a.udp_only)

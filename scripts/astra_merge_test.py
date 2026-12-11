@@ -41,6 +41,20 @@ SECOND = {
 }
 
 
+class CheckTest(unittest.TestCase):
+    def test_check_reports_without_changing(self):
+        import copy
+        before = copy.deepcopy(FIRST)
+        notes = m.check_file(FIRST)
+        self.assertEqual(before, FIRST)
+        doc = {"make_stream": [stream("z", ["dvb://10970#pnr=1&cam=nope"], output=["udp://eno2@239.255.1.1:1234"])],
+               "dvb_tune": FIRST["dvb_tune"], "softcam": []}
+        text = "\n".join(m.check_file(doc))
+        self.assertIn("DESHABILITADO", text)
+        self.assertIn("cam=nope", text)
+        self.assertEqual(m.check_file({"make_stream": [], "dvb_tune": [], "softcam": []}), [])
+
+
 class MergeTest(unittest.TestCase):
     def run_merge(self, swap="first"):
         return m.merge(FIRST, SECOND, swap)
