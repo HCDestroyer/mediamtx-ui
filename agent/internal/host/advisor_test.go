@@ -141,7 +141,8 @@ func TestDVBAdvice(t *testing.T) {
 	if f := ids(Advise(v, allTools, nil)); f["dvb-ready"] != "ok" || f["dvb-driver-missing"] != "" {
 		t.Fatalf("%v", f)
 	}
-	if f := ids(Advise(v, []ToolPresence{{"ffmpeg", true}}, nil)); f["dvb-tools-missing"] != "warn" {
+	// Nodo reads the cards itself: no external tool is needed.
+	if f := ids(Advise(v, []ToolPresence{{"ffmpeg", true}}, nil)); f["dvb-ready"] != "ok" || f["dvb-tools-missing"] != "" {
 		t.Fatalf("adapters without tsp or dvblast: %v", f)
 	}
 }

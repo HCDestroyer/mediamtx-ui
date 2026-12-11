@@ -66,12 +66,17 @@ type DVBAdapter struct {
 	Frontends int    `json:"frontends"`
 	Vendor    string `json:"vendor,omitempty"` // tbs, digital-devices, other
 	Device    string `json:"device,omitempty"`
+	Address   string `json:"address,omitempty"` // PCI address of the card behind it
+	Driver    string `json:"driver,omitempty"`  // kernel module, for example tbsecp3
 }
 
 // PCICard is a multimedia PCI device that looks like a DVB card, whether or not it has a driver.
 type PCICard struct {
-	Vendor string `json:"vendor"`
-	Device string `json:"device"`
+	Address string `json:"address,omitempty"` // PCI address, for example 0000:04:00.0
+	Vendor  string `json:"vendor"`
+	Device  string `json:"device"`
+	// Driver is the kernel module bound to the card. It also comes from the DVB adapters the card registered, so a
+	// card that works is never reported as missing its driver.
 	Driver string `json:"driver,omitempty"`
 }
 
@@ -112,6 +117,7 @@ func Read(root string) Snapshot {
 	s.UDP = readUDP(root)
 	s.GPUs, s.PCICards = readPCI(root)
 	s.DVB = readDVB(root)
+	linkDrivers(s.PCICards, s.DVB)
 	s.Tuning = readTuning(root)
 	// Empty lists are sent as [] rather than null.
 	if s.Interfaces == nil {
@@ -318,7 +324,7 @@ func readPCI(root string) (gpus []GPU, cards []PCICard) {
 		case strings.HasPrefix(class, "0x04"):
 			v := vendorName(vendor)
 			if v == "tbs" || v == "digital-devices" || strings.HasPrefix(class, "0x0480") {
-				c := PCICard{Vendor: v, Device: strings.TrimPrefix(vendor, "0x") + ":" + strings.TrimPrefix(device, "0x")}
+				c := PCICard{Address: e.Name(), Vendor: v, Device: strings.TrimPrefix(vendor, "0x") + ":" + strings.TrimPrefix(device, "0x")}
 				if target, err := os.Readlink(filepath.Join(root, base, "driver")); err == nil {
 					c.Driver = filepath.Base(target)
 				}
@@ -355,10 +361,36 @@ func readDVB(root string) []DVBAdapter {
 			a.Vendor = vendorName(v)
 			a.Device = strings.TrimPrefix(v, "0x") + ":" + strings.TrimPrefix(trim(readFile(root, dev+"/device")), "0x")
 		}
+		// The PCI device behind the adapter and the module that drives it.
+		if real, err := filepath.EvalSymlinks(filepath.Join(root, dev)); err == nil {
+			a.Address = filepath.Base(real)
+			if target, err := os.Readlink(filepath.Join(real, "driver")); err == nil {
+				a.Driver = filepath.Base(target)
+			}
+		}
 		out = append(out, a)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Index < out[j].Index })
 	return out
+}
+
+// linkDrivers gives a card the driver of the DVB adapters it registered: that is proof the driver works, even when
+// the card's own "driver" link could not be read.
+func linkDrivers(cards []PCICard, adapters []DVBAdapter) {
+	for i := range cards {
+		if cards[i].Driver != "" {
+			continue
+		}
+		for _, a := range adapters {
+			if a.Address != "" && a.Address == cards[i].Address {
+				cards[i].Driver = a.Driver
+				if cards[i].Driver == "" {
+					cards[i].Driver = "dvb"
+				}
+				break
+			}
+		}
+	}
 }
 
 func intOr(s string, def int64) int64 {

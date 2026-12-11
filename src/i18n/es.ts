@@ -728,14 +728,9 @@ export const es = {
         why: "El sistema ve la tarjeta, pero sin controlador no aparece como adaptador DVB y no se puede sintonizar ningún canal.",
         action: "Instala el controlador del fabricante (TBS: github.com/tbsdtv/linux_media) y reinicia.",
       },
-      "dvb-tools-missing": {
-        title: "{adapters} adaptador(es) DVB sin herramienta de recepción",
-        why: "Nodo necesita TSDuck o dvblast para leer la señal de la tarjeta y convertirla en un servicio.",
-        action: "Instala TSDuck (tsduck.io) o dvblast: sudo apt install dvblast",
-      },
       "dvb-ready": {
         title: "{adapters} adaptador(es) DVB listos",
-        why: "Hay tarjeta, controlador y herramienta de recepción.",
+        why: "Hay tarjeta y controlador. Nodo lee la tarjeta directamente: no necesita TSDuck ni dvblast.",
         action: "Ya puedes usar una tarjeta DVB como entrada de un servicio.",
       },
     },

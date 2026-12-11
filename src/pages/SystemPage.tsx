@@ -287,6 +287,7 @@ function Hardware({ view }: { view: HostView }) {
             <p key={a.index} className="text-sm">
               {fmt(t.system.adapter, { n: a.index, frontends: a.frontends })}
               {a.vendor ? <span className="text-[var(--muted)]"> · {vendor(a.vendor)}</span> : null}
+              {a.driver ? <span className="font-mono text-xs text-[var(--muted)]"> · {a.driver}</span> : null}
             </p>
           ))}
           {view.pciCards

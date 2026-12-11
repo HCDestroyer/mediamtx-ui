@@ -207,9 +207,13 @@ export interface HostDvbAdapter {
   frontends: number;
   vendor?: string;
   device?: string;
+  address?: string;
+  /** Kernel module, for example tbsecp3. */
+  driver?: string;
 }
 
 export interface HostPciCard {
+  address?: string;
   vendor: string;
   device: string;
   /** Empty when no driver is bound to the card. */

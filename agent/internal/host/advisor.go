@@ -99,11 +99,8 @@ func Advise(v View, tools []ToolPresence, encoders []string) []Finding {
 		}
 	}
 	if len(v.DVB) > 0 {
-		if found["tsduck"] || found["dvblast"] {
-			add("dvb-ready", "ok", map[string]any{"adapters": len(v.DVB)})
-		} else {
-			add("dvb-tools-missing", "warn", map[string]any{"adapters": len(v.DVB)})
-		}
+		// Nodo reads the cards itself through the Linux DVB API: no TSDuck or dvblast needed.
+		add("dvb-ready", "ok", map[string]any{"adapters": len(v.DVB)})
 	}
 	return out
 }
