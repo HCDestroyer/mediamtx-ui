@@ -2,6 +2,9 @@ import type { HttpRequest, HttpResponse, Transport } from "../http";
 import { DEFAULT_PLAY_CONFIG, validatePlayConfig } from "./play";
 import type {
   AgentUser,
+  SoftcamServerInput,
+  SoftcamServerPublic,
+  SoftcamState,
   DvbAdapter,
   DvbView,
   AuditEntry, BinariesState, HostView, MtxConfigState, PlayClient, PlayConfig, ProcessStatus, AgentEvent, AgentInputStatus, AgentMapEntry, AgentProfile, AgentProgram, AgentService, AgentStatus, AgentView,
@@ -212,6 +215,19 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
       events: [...sim.events].reverse(),
     };
   };
+  let softcamServers: SoftcamServerPublic[] = [{ id: "principal", name: "Principal", host: "servidor.ejemplo.net", port: 59002, user: "cliente", hasPassword: true, hasKey: true }];
+  const softcamState = (): SoftcamState => ({
+    servers: softcamServers,
+    status: softcamServers.map((s) => ({ name: s.name || s.id, addr: `${s.host}:${s.port}`, state: "online", cards: [{ caid: 0x0604 }], requests: 120, answers: 118, notFound: 2, timeouts: 0, lastMs: 85 })),
+  });
+  const softcamRoute = (method: string, body: unknown): HttpResponse => {
+    if (method === "GET") return ok(softcamState());
+    const list = (body as { servers: SoftcamServerInput[] }).servers;
+    const problem = list.find((s) => !s.host || !s.user || !(s.port > 0));
+    if (problem) return fail(422, `server ${problem.id}: the host, port and user are required`);
+    softcamServers = list.map((s) => ({ id: s.id, ...(s.name ? { name: s.name } : {}), host: s.host, port: s.port, user: s.user, hasPassword: true, hasKey: true }));
+    return ok(softcamState());
+  };
   const dvbCards: DvbView[] = [
     { adapter: { id: "hispasat", name: "Hispasat 30W", adapter: 0, tune: { system: "dvbs2", freqMhz: 11880, pol: "H", symbolRateKsps: 27500, modulation: "auto", fec: "auto", rolloff: "auto", pilot: "auto", inversion: "auto", lnb: { type: "universal" }, diseqc: { port: 1 } } }, state: "locked", status: { lock: true, signal: 82, quality: 74 }, subscribers: 2, bitrateKbps: 38200 },
   ];
@@ -319,6 +335,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
       return ok(play);
     }
     if (path === "/api/v1/play/clients" && method === "GET") return ok(playClients());
+    if (path === "/api/v1/softcam") return softcamRoute(method, request.body);
     if (path.startsWith("/api/v1/dvb/")) return dvbRoutes(method, path, request.body);
     if (path.startsWith("/api/v1/auth/")) return accountRoutes(method, path, request.body);
     if (path === "/api/v1/host" && method === "GET") return ok(hostView());

@@ -19,6 +19,8 @@ export interface ServiceForm {
   outputs: Array<{ url: string }>;
   /** Hide the service from HTTP play. */
   noPlay: boolean;
+  /** Remove the scrambling with a card server (softcam). */
+  descramble: boolean;
 }
 
 /** The structure the downstream device usually expects: one video and two audio languages. */
@@ -44,6 +46,7 @@ export const EMPTY_SERVICE_FORM: ServiceForm = {
   // No output by default: the service can be watched through HTTP play right away.
   outputs: [],
   noPlay: false,
+  descramble: false,
 };
 
 export function serviceToForm(s: AgentService): ServiceForm {
@@ -64,6 +67,7 @@ export function serviceToForm(s: AgentService): ServiceForm {
     })),
     outputs: s.outputs.map((o) => ({ url: o.url })),
     noPlay: s.noPlay === true,
+    descramble: s.descramble === true,
   };
 }
 
@@ -93,6 +97,7 @@ export function formToService(f: ServiceForm): Omit<AgentService, "id"> & { id?:
     },
     outputs: f.outputs.map((o) => ({ url: o.url.trim() })),
     ...(f.noPlay ? { noPlay: true } : {}),
+    ...(f.descramble ? { descramble: true } : {}),
   };
 }
 

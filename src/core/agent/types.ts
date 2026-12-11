@@ -40,6 +40,8 @@ export interface AgentService {
   outputs: Array<{ url: string }>;
   /** Keeps the service out of HTTP play and its playlist. */
   noPlay?: boolean;
+  /** Removes the DVB-CSA scrambling with control words from the configured card servers. */
+  descramble?: boolean;
 }
 
 export interface AgentProgramStream {
@@ -71,6 +73,20 @@ export interface AgentInputStatus {
   program?: AgentProgram;
   /** Network link of an SRT input. */
   link?: LinkStats;
+  /** Softcam work, present when the service asked to be descrambled. */
+  descramble?: DescrambleStatus;
+}
+
+export interface DescrambleStatus {
+  scrambled: boolean;
+  caid?: number;
+  descrambled: number;
+  dropped: number;
+  ecms: number;
+  ecmFailed: number;
+  /** Milliseconds since the last control word, -1 when none arrived. */
+  keyAgeMs: number;
+  lastError?: string;
 }
 
 export interface AgentOutputStatus {
@@ -411,4 +427,44 @@ export interface DvbView {
   subscribers: number;
   bitrateKbps: number;
   error?: string;
+}
+
+export interface SoftcamServerPublic {
+  id: string;
+  name?: string;
+  host: string;
+  port: number;
+  user: string;
+  hasPassword: boolean;
+  hasKey: boolean;
+}
+
+/** What the panel sends: an empty password or key keeps the saved one. */
+export interface SoftcamServerInput {
+  id: string;
+  name?: string;
+  host: string;
+  port: number;
+  user: string;
+  password?: string;
+  key?: string;
+}
+
+export interface SoftcamServerStatus {
+  name: string;
+  addr: string;
+  state: "connecting" | "online" | "offline" | "denied";
+  error?: string;
+  cards?: Array<{ caid: number; providers?: number[] }>;
+  requests: number;
+  answers: number;
+  notFound: number;
+  timeouts: number;
+  lastMs: number;
+  since?: number;
+}
+
+export interface SoftcamState {
+  servers: SoftcamServerPublic[];
+  status: SoftcamServerStatus[];
 }

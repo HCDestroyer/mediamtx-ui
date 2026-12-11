@@ -421,6 +421,22 @@ function ServiceRow({ view, open, selected, onOpen, onSelect, onToggle, onSwitch
   );
 }
 
+function DescrambleLine({ d }: { d: NonNullable<AgentView["status"]["inputs"][number]["descramble"]> }) {
+  const bad = d.scrambled && (d.keyAgeMs < 0 || d.ecmFailed > 0 && d.keyAgeMs > 60000);
+  const text = !d.scrambled
+    ? t.softcam.scrambledNo
+    : d.keyAgeMs < 0
+      ? t.softcam.waitingKey
+      : fmt(t.softcam.keyAge, { n: Math.round(d.keyAgeMs / 1000) });
+  return (
+    <span className={`text-xs ${bad ? "text-[var(--warning)]" : "text-[var(--muted)]"}`} title={d.lastError} data-testid="descramble-line">
+      {t.softcam.descrambling}: {text}
+      {d.caid ? ` · CAID ${d.caid.toString(16).padStart(4, "0").toUpperCase()}` : ""}
+      {d.dropped > 0 ? ` · ${fmt(t.softcam.dropped, { n: d.dropped })}` : ""}
+    </span>
+  );
+}
+
 function LinkLine({ link }: { link: NonNullable<AgentView["status"]["inputs"][number]["link"]> }) {
   return (
     <span className="text-xs text-[var(--muted)]" title={t.services.linkTitle}>
@@ -460,6 +476,7 @@ function ServiceDetails({ view, onSwitch }: { view: AgentView; onSwitch: (input:
                 </Button>
               ) : null}
               {input.link ? <LinkLine link={input.link} /> : null}
+              {input.descramble ? <DescrambleLine d={input.descramble} /> : null}
             </div>
           );
         })}

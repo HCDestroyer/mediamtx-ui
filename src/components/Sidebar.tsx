@@ -1,4 +1,4 @@
-import { Cpu, PlayCircle, FileCog, Package, Radio, Link2, Server, Waypoints, ScrollText, Users, SlidersHorizontal, Satellite, type LucideIcon } from "lucide-react";
+import { Cpu, PlayCircle, FileCog, Package, Radio, Link2, Server, Waypoints, ScrollText, Users, SlidersHorizontal, Satellite, KeyRound, type LucideIcon } from "lucide-react";
 import { t } from "../i18n/es";
 import { useAccount } from "../store/account";
 import { hrefFor, useRoute, type Route } from "../router";
@@ -20,6 +20,7 @@ export const NAV_ITEMS: NavItem[] = [
   { route: "play", label: t.nav.play, icon: PlayCircle, mobile: false },
   { route: "system", label: t.nav.system, icon: Cpu, mobile: false },
   { route: "satellite", label: t.nav.satellite, icon: Satellite, mobile: false },
+  { route: "softcam", label: t.nav.softcam, icon: KeyRound, mobile: false },
   { route: "audit", label: t.nav.audit, icon: ScrollText, mobile: false },
   { route: "users", label: t.nav.users, icon: Users, mobile: false },
   { route: "config", label: t.nav.config, icon: FileCog, mobile: false },
@@ -34,7 +35,7 @@ export function isActive(item: NavItem, route: Route): boolean {
 }
 
 const GROUPS: Array<{ title: string; items: NavItem["route"][] }> = [
-  { title: t.nav.groupOperation, items: ["channels", "services", "play", "connections", "satellite", "system", "audit"] },
+  { title: t.nav.groupOperation, items: ["channels", "services", "play", "connections", "satellite", "softcam", "system", "audit"] },
   { title: t.nav.groupManagement, items: ["users", "config", "binaries", "servers", "settings"] },
 ];
 
@@ -43,7 +44,7 @@ export function Sidebar() {
   const route = useRoute();
   const account = useAccount();
   // Only administrators manage users; the API token counts as one (it has no account to ask).
-  const items = NAV_ITEMS.filter((item) => item.route !== "users" || account.status !== "ready" || account.user?.role === "admin");
+  const items = NAV_ITEMS.filter((item) => (item.route !== "users" && item.route !== "softcam") || account.status !== "ready" || account.user?.role === "admin");
   return (
     <aside className="hidden w-60 shrink-0 flex-col gap-5 border-r border-[var(--border)] bg-[var(--surface)] p-4 pt-[calc(env(safe-area-inset-top,0px)+1rem)] lg:flex">
       <div className="flex items-center gap-2 px-1 font-bold">

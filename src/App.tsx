@@ -21,6 +21,7 @@ import { TwoFactorPrompt } from "./components/TwoFactorPrompt";
 import { useAccountLoader } from "./store/account";
 const AuditPage = lazy(() => import("./pages/AuditPage"));
 const SatellitePage = lazy(() => import("./pages/SatellitePage"));
+const SoftcamPage = lazy(() => import("./pages/SoftcamPage"));
 const UsersPage = lazy(() => import("./pages/UsersPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
@@ -52,6 +53,8 @@ function Page() {
       return <SystemPage />;
     case "audit":
       return <AuditPage />;
+    case "softcam":
+      return <SoftcamPage />;
     case "satellite":
       return <SatellitePage />;
     case "users":

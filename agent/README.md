@@ -246,3 +246,14 @@ corrupt each other. The panel has the same flow under *Servicios → Importar de
 
 Several roles/users with different permissions, a change-password screen in the panel (the API route exists), passive backup mode, DVB input (TBS cards), SDT/NIT for multi-service output, a slate (screensaver)
 for missing streams, SRT without FFmpeg.
+
+## Softcam (descrambling)
+
+Services marked "Descifrar con softcam" read the CA descriptors of their program, send every new ECM to the card
+servers configured in the panel (Softcam page, admin only) over **newcamd** and remove the DVB-CSA scrambling with the
+control words that come back. Several servers can be listed: they are tried in order. The password and the 14-byte DES
+key are stored only in `<data>/softcam.json` (mode 0600) and the API never returns them. Until the first control word
+arrives, scrambled packets are dropped instead of being forwarded.
+
+`internal/csa` is a Go port of libdvbcsa (GPL-2.0-or-later) and is checked against its output; keep that in mind when
+distributing binaries.

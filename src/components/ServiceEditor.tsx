@@ -234,6 +234,7 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
         </fieldset>
 
         <SwitchField label={t.services.form.noPlay} isSelected={form.noPlay} onChange={(noPlay) => patch({ noPlay })} />
+        <SwitchField label={t.services.form.descramble} help={t.services.form.descrambleHelp} isSelected={form.descramble} onChange={(descramble) => patch({ descramble })} />
 
     </>) },
   ];

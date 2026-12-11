@@ -1,7 +1,7 @@
 import { encodePathName } from "../mediamtx/api";
 import { getTransport, isMixedContentBlocked, type Transport } from "../http";
 import type {
-  AgentInfo, AgentRole, DvbAdapter, DvbDetected, DvbView, AgentUser, AuditEntry, BenchResult, AuditQuery, AstraImportReport, AgentService, AgentView, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
+  AgentInfo, AgentRole, DvbAdapter, DvbDetected, DvbView, SoftcamServerInput, SoftcamState, AgentUser, AuditEntry, BenchResult, AuditQuery, AstraImportReport, AgentService, AgentView, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
 } from "./types";
 
 export class AgentError extends Error {
@@ -69,6 +69,9 @@ export interface AgentClient {
   twoFactorEnable(code: string): Promise<string[]>;
   twoFactorDisable(password: string, code: string): Promise<void>;
   twoFactorRecovery(password: string, code: string): Promise<string[]>;
+  softcam(): Promise<SoftcamState>;
+  /** Replaces the card servers. An empty password or key keeps the saved one. */
+  softcamSave(servers: SoftcamServerInput[]): Promise<SoftcamState>;
   dvbDevices(): Promise<DvbDetected[]>;
   dvbList(): Promise<DvbView[]>;
   dvbSave(adapter: DvbAdapter, isNew: boolean): Promise<DvbView>;
@@ -278,6 +281,8 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
       remember(reply.token);
     },
     twoFactorRecovery: async (password, code) => (await call<{ recoveryCodes: string[] }>("POST", "/api/v1/auth/2fa/recovery", { password, code })).recoveryCodes,
+    softcam: () => call<SoftcamState>("GET", "/api/v1/softcam"),
+    softcamSave: (servers) => call<SoftcamState>("PUT", "/api/v1/softcam", { servers }),
     dvbDevices: () => call<DvbDetected[]>("GET", "/api/v1/dvb/devices"),
     dvbList: () => call<DvbView[]>("GET", "/api/v1/dvb/adapters"),
     dvbSave: (a, isNew) => (isNew ? call<DvbView>("POST", "/api/v1/dvb/adapters", a) : call<DvbView>("PUT", `/api/v1/dvb/adapters/${enc(a.id)}`, a)),
