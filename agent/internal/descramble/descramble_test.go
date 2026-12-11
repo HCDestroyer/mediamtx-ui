@@ -142,3 +142,72 @@ func TestAnEvenAnswerWithAValidOddHalfSetsBothKeys(t *testing.T) {
 		t.Fatal("an odd ECM with an empty even half must set only the odd key")
 	}
 }
+
+func TestProcessChunkMatchesProcess(t *testing.T) {
+	var cw softcam.CW
+	e, o := goodCW(3), goodCW(0x70)
+	copy(cw[:8], e[:])
+	copy(cw[8:], o[:])
+	mk := func() *Descrambler {
+		d := New(1, nil)
+		d.apply(0x80, cw)
+		return d
+	}
+	ek, ok := csa.NewKey(e), csa.NewKey(o)
+	// 150 scrambled packets of mixed parity, some with an adaptation field, plus clear ones; the last pair has no key
+	var in []byte
+	for i := 0; i < 150; i++ {
+		pl := make([]byte, 184)
+		for j := range pl {
+			pl[j] = byte(i*7 + j)
+		}
+		sc := byte(2)
+		key := ek
+		if i%3 == 0 {
+			sc, key = 3, ok
+		}
+		p := packet(0x100, byte(i&15), pl, false, sc)
+		if i%11 == 5 {
+			p[3] |= 0x20
+			p[4] = 10
+			key.Encrypt(p[15:])
+		} else {
+			key.Encrypt(p[4:])
+		}
+		in = append(in, p...)
+		if i%9 == 0 {
+			in = append(in, packet(0x100, 0, []byte{1, 2, 3}, false, 0)...)
+		}
+	}
+	a := append([]byte(nil), in...)
+	d1 := mk()
+	var want []byte
+	for off := 0; off+ts.PacketSize <= len(a); off += ts.PacketSize {
+		if d1.Process(a[off : off+ts.PacketSize]) {
+			want = append(want, a[off:off+ts.PacketSize]...)
+		}
+	}
+	got := mk().ProcessChunk(append([]byte(nil), in...))
+	if !bytes.Equal(got, want) {
+		t.Fatal("ProcessChunk output differs from Process")
+	}
+	// Without the odd key the odd packets are dropped by both.
+	d3 := New(1, nil)
+	var evenOnly softcam.CW
+	copy(evenOnly[:8], e[:])
+	d3.apply(0x80, evenOnly)
+	d3.odd.Store(nil)
+	b := append([]byte(nil), in...)
+	d4 := New(1, nil)
+	d4.apply(0x80, evenOnly)
+	d4.odd.Store(nil)
+	var want2 []byte
+	for off := 0; off+ts.PacketSize <= len(b); off += ts.PacketSize {
+		if d4.Process(b[off : off+ts.PacketSize]) {
+			want2 = append(want2, b[off:off+ts.PacketSize]...)
+		}
+	}
+	if got2 := d3.ProcessChunk(append([]byte(nil), in...)); !bytes.Equal(got2, want2) {
+		t.Fatal("dropping differs")
+	}
+}

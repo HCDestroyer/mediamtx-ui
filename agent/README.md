@@ -258,7 +258,8 @@ arrives, scrambled packets are dropped instead of being forwarded.
 `internal/csa` is a Go port of libdvbcsa (GPL-2.0-or-later) and is checked against its output; keep that in mind when
 distributing binaries.
 
-Performance: the descrambler is the plain (one packet at a time) variant, about 60 Mbps per CPU core measured with
-`go test -bench Decrypt ./internal/csa`. Every service runs on its own goroutine, so scrambled services spread over the
-cores (8 cores are roughly 450 Mbps of scrambled streams). A bit-sliced version (64 packets at once, as libdvbcsa's
-`bs` code) would be about ten times faster and is the next step if many scrambled services must run on few cores.
+Performance: the stream cipher is bit-sliced (64 packets at once, the same technique as libdvbcsa's `bs` code) and
+the block cipher decrypts four blocks side by side. Measured with `go test -bench Decrypt ./internal/csa` on a 2.1 GHz
+Xeon: about 365 Mbps per CPU core in batches of 64 packets (the scalar path is about 60 Mbps and is only used for
+packets with an adaptation field). Small chunks (a UDP datagram carries 7 packets) batch less well, so expect roughly
+150-250 Mbps per core in practice. Every service runs on its own goroutine, so scrambled services spread over the cores.

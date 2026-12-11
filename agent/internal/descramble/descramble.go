@@ -58,6 +58,8 @@ type Descrambler struct {
 	service uint16
 
 	even, odd            atomic.Pointer[csa.Key]
+	bEven, bOdd          batch
+	dropMask             []bool
 	descrambled, dropped atomic.Uint64
 	st                   Stats
 	stMu                 sync.Mutex
@@ -89,28 +91,36 @@ func (d *Descrambler) update(f func(*Stats)) {
 	d.stMu.Unlock()
 }
 
-// Process handles one packet in place. It returns false when the packet must not be forwarded (scrambled and no key
-// yet, or an ECM the stream does not need downstream).
-func (d *Descrambler) Process(p []byte) bool {
+// action says what to do with a packet once the control logic has looked at it.
+type action int
+
+const (
+	keep    action = iota // forward as is
+	drop                  // scrambled and no key yet
+	decrypt               // scrambled with a key: decrypt the payload, then forward
+)
+
+// classify follows PSI and ECMs and decides what happens to the packet. For decrypt it also returns the key.
+func (d *Descrambler) classify(p []byte) (action, *csa.Key) {
 	pid := ts.PID(p)
 	switch {
 	case pid == ts.PIDPAT:
 		d.onPAT(p)
-		return true
+		return keep, nil
 	case d.pmtPID != 0 && pid == d.pmtPID:
 		d.onPMT(p)
-		return true
+		return keep, nil
 	}
 	d.mu.Lock()
 	st, isECM := d.ecm[pid]
 	d.mu.Unlock()
 	if isECM {
 		d.onECM(pid, st, p)
-		return true
+		return keep, nil
 	}
 	sc := p[3] >> 6
 	if sc < 2 {
-		return true
+		return keep, nil
 	}
 	key := d.even.Load()
 	if sc == 3 {
@@ -118,14 +128,104 @@ func (d *Descrambler) Process(p []byte) bool {
 	}
 	if key == nil {
 		d.dropped.Add(1)
+		return drop, nil
+	}
+	return decrypt, key
+}
+
+// Process handles one packet in place. It returns false when the packet must not be forwarded (scrambled and no key
+// yet, or an ECM the stream does not need downstream).
+func (d *Descrambler) Process(p []byte) bool {
+	act, key := d.classify(p)
+	switch act {
+	case drop:
 		return false
+	case decrypt:
+		if off := ts.PayloadOffset(p); off > 0 {
+			key.Decrypt(p[off:])
+		}
+		p[3] &= 0x3f
+		d.descrambled.Add(1)
 	}
-	if off := ts.PayloadOffset(p); off > 0 {
-		key.Decrypt(p[off:])
-	}
-	p[3] &= 0x3f
-	d.descrambled.Add(1)
 	return true
+}
+
+// batch collects payloads that share one key, to be decrypted together by the bitsliced cipher.
+type batch struct {
+	key *csa.Key
+	pkt [][]byte
+}
+
+func (d *Descrambler) flushBatch(b *batch) {
+	if len(b.pkt) > 0 {
+		b.key.DecryptBatch(b.pkt)
+		b.pkt = b.pkt[:0]
+	}
+}
+
+// ProcessChunk handles a whole run of packets in place and returns the packets to forward, compacted at the start
+// of data. Scrambled packets with a full 184-byte payload are decrypted 64 at a time, which is several times
+// faster than one by one.
+func (d *Descrambler) ProcessChunk(data []byte) []byte {
+	n := len(data) / ts.PacketSize
+	if n == 0 {
+		return data[:0]
+	}
+	if cap(d.dropMask) < n {
+		d.dropMask = make([]bool, n)
+	}
+	mask := d.dropMask[:n]
+	dropped := false
+	for i := 0; i < n; i++ {
+		p := data[i*ts.PacketSize : (i+1)*ts.PacketSize]
+		act, key := d.classify(p)
+		mask[i] = act == drop
+		if act == drop {
+			dropped = true
+			continue
+		}
+		if act != decrypt {
+			continue
+		}
+		d.descrambled.Add(1)
+		off := ts.PayloadOffset(p)
+		isOdd := p[3]>>6 == 3
+		p[3] &= 0x3f
+		switch {
+		case off < 0 || off >= ts.PacketSize:
+		case ts.PacketSize-off == csa.BatchPayload:
+			b := &d.bEven
+			if isOdd {
+				b = &d.bOdd
+			}
+			if b.key != key {
+				d.flushBatch(b)
+				b.key = key
+			}
+			b.pkt = append(b.pkt, p[off:])
+			if len(b.pkt) == csa.BatchSize {
+				d.flushBatch(b)
+			}
+		default:
+			key.Decrypt(p[off:])
+		}
+	}
+	d.flushBatch(&d.bEven)
+	d.flushBatch(&d.bOdd)
+	if !dropped {
+		return data[:n*ts.PacketSize]
+	}
+	w := 0
+	for i := 0; i < n; i++ {
+		if mask[i] {
+			continue
+		}
+		if w != i {
+			copy(data[w*ts.PacketSize:], data[i*ts.PacketSize:(i+1)*ts.PacketSize])
+		}
+		w++
+	}
+	return data[:w*ts.PacketSize]
 }
 
 func (d *Descrambler) onPAT(p []byte) {

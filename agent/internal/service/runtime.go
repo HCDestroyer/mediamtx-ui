@@ -326,11 +326,12 @@ func (r *Runtime) onChunk(c chunk) {
 	in := r.inputs[c.idx]
 	in.lastData = c.at
 	in.bytes += uint64(len(c.data))
-	for off := 0; off+ts.PacketSize <= len(c.data); off += ts.PacketSize {
-		p := c.data[off : off+ts.PacketSize]
-		if in.desc != nil && !in.desc.Process(p) {
-			continue
-		}
+	data := c.data
+	if in.desc != nil {
+		data = in.desc.ProcessChunk(data)
+	}
+	for off := 0; off+ts.PacketSize <= len(data); off += ts.PacketSize {
+		p := data[off : off+ts.PacketSize]
 		if in.an.Feed(p) && c.idx == r.active {
 			// The source changed its PIDs or languages: follow it. The output does not change.
 			r.stab.SetProgram(in.an.Current(), false)

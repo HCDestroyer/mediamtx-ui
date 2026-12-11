@@ -88,6 +88,10 @@ func (k *Key) Decrypt(data []byte) {
 	var iv [8]byte
 	copy(iv[:], data)
 	k.streamXor(&iv, data[8:])
+	if len(data) <= BatchPayload+8 {
+		k.decryptBlocks(data)
+		return
+	}
 	whole := len(data) &^ 7
 	var w [8]byte
 	copy(w[:], data[:8])
