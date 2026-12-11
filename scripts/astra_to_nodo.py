@@ -9,6 +9,7 @@ kept (Nodo still serves them over HTTP play) and listed. Nothing is changed in t
 """
 import argparse
 import json
+import re
 import sys
 
 
@@ -75,6 +76,52 @@ def udp_in_srt_out(doc, sites, listen_base, latency, passphrase, http_out=None):
     return {"make_stream": out, "dvb_tune": [], "softcam": []}, notes, table
 
 
+HTTP_RELAY = re.compile(r"^http://([^:/]+):(\d+)/play\.m3u8$")
+
+
+def _passphrase_of(url):
+    for part in url.partition("#")[2].split("&"):
+        if part.startswith("passphrase="):
+            return part[len("passphrase="):]
+    return None
+
+
+def srt_ingest(doc, srt_host, http_hosts, latency, passphrase, fix_short=False):
+    """Keep the whole Astra configuration, but take the channels Astra pulled over HTTP from a relay ("http://HOST:PORT/
+    play.m3u8") through SRT from srt_host instead, on the same port. Every other input (multicast, MediaMTX, internet
+    sources, backups) and every output stay as they are.
+    """
+    streams, notes, changed = [], [], 0
+    for s in doc.get("make_stream", []):
+        s = dict(s)
+        new_inputs = []
+        for raw in s.get("input") or []:
+            url = url_of(raw)
+            m = HTTP_RELAY.match(url)
+            if m and m.group(1) in http_hosts:
+                url = "srt://%s:%s#mode=caller&latency=%d" % (srt_host, m.group(2), latency) + ("&passphrase=" + passphrase if passphrase else "")
+                changed += 1
+            elif url.startswith("srt://"):
+                p = _passphrase_of(url)
+                if p is not None and not 10 <= len(p) <= 79:
+                    if fix_short and passphrase:
+                        url = re.sub(r"passphrase=[^&]*", "passphrase=" + passphrase, url)
+                        notes.append("%s: la clave SRT de %s era demasiado corta (menos de 10); se cambió y debe cambiarse también en el origen" % (s.get("id"), url.split("#")[0]))
+                    else:
+                        notes.append("%s: la clave SRT de %s tiene menos de 10 caracteres y Nodo la rechaza; cámbiala en los dos extremos" % (s.get("id"), url.split("#")[0]))
+            new_inputs.append(url)
+        s["input"] = new_inputs
+        for k in [k for k in s if k.startswith("_") or k.endswith("~")]:
+            s.pop(k)  # Astra's disabled alternatives ("_input", "filter~")
+        for o in s.get("output") or []:
+            u = url_of(o)
+            p = _passphrase_of(u) if u.startswith("srt://") else None
+            if p is not None and not 10 <= len(p) <= 79:
+                notes.append("%s: la clave de la salida %s tiene menos de 10 caracteres y Nodo la rechaza" % (s.get("id"), u.split("#")[0]))
+        streams.append(s)
+    return {"make_stream": streams, "dvb_tune": doc.get("dvb_tune", []), "softcam": doc.get("softcam", [])}, notes, changed
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("input")
@@ -84,10 +131,26 @@ def main(argv=None):
     ap.add_argument("--listen-base", type=int, default=0, metavar="PORT", help="Nodo also listens for SRT callers on PORT+k")
     ap.add_argument("--http-out", metavar="IP:BASEPORT", help="also serve each channel as MPEG-TS over HTTP on IP:BASEPORT+k/play.m3u8 (for an IPTV server)")
     ap.add_argument("--latency", type=int, default=2000, help="SRT latency in ms (default 2000)")
+    ap.add_argument("--srt-ingest", metavar="HOST", help="keep every service; channels Astra reads over http://RELAY:PORT/play.m3u8 are read over SRT from HOST on the same port")
+    ap.add_argument("--from-http", default="172.31.254.2,172.31.254.3", help="relay addresses whose http inputs become SRT (comma separated)")
+    ap.add_argument("--fix-short-passphrases", action="store_true", help="with NODO_SRT_PASSPHRASE: replace SRT input passphrases shorter than 10 characters (change them at the source too)")
     ap.add_argument("--no-softcam-secrets", action="store_true", help="remove softcam passwords and keys (enter them in the panel)")
     a = ap.parse_args(argv)
     with open(a.input, encoding="utf-8") as f:
         doc = json.load(f)
+    if a.srt_ingest:
+        import os
+        phrase = os.environ.get("NODO_SRT_PASSPHRASE", "")
+        if phrase and not 10 <= len(phrase) <= 79:
+            ap.error("NODO_SRT_PASSPHRASE must be 10 to 79 characters")
+        out, notes, changed = srt_ingest(doc, a.srt_ingest, {h.strip() for h in a.from_http.split(",") if h.strip()}, a.latency, phrase, a.fix_short_passphrases)
+        with open(a.out, "w", encoding="utf-8") as f:
+            json.dump(out, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        print("servicios: %d, entradas http pasadas a SRT: %d -> %s" % (len(out["make_stream"]), changed, a.out))
+        for n in notes:
+            print("- " + n)
+        return 0
     if a.udp_in:
         import os
         sites = []

@@ -31,5 +31,27 @@ class T(unittest.TestCase):
         self.assertEqual(out2["make_stream"][1]["output"], ["http://192.168.250.2:8802/play.m3u8"])
         self.assertEqual(len(notes), 1)
 
+    def test_srt_ingest(self):
+        doc = {"make_stream": [
+            {"id": "a", "input": ["http://172.31.254.2:8916/play.m3u8", "srt://127.0.0.1:8890#streamid=read:x"], "output": ["udp://e@239.1.1.1:1234", "http://172.31.1.9:8916/play.m3u8"], "_input": ["x"], "filter~": "1"},
+            {"id": "b", "input": ["srt://172.27.2.3:8948#passphrase=ch48", "http://10.10.2.4:8000/play/ch1/index.m3u8"], "output": ["srt://@:8959#passphrase=ch59"]},
+            {"id": "c", "input": ["http://172.31.254.3:8993/play.m3u8"], "output": []}],
+            "users": {"admin": {"cipher": "x"}}, "settings": {"tsdb_token": "T"}}
+        out, notes, changed = m.srt_ingest(doc, "172.27.2.3", {"172.31.254.2", "172.31.254.3"}, 2000, "")
+        self.assertEqual(changed, 2)
+        a, b, c = out["make_stream"]
+        self.assertEqual(a["input"], ["srt://172.27.2.3:8916#mode=caller&latency=2000", "srt://127.0.0.1:8890#streamid=read:x"])
+        self.assertEqual(c["input"], ["srt://172.27.2.3:8993#mode=caller&latency=2000"])
+        self.assertEqual(a["output"], doc["make_stream"][0]["output"])
+        self.assertNotIn("_input", a)
+        self.assertNotIn("filter~", a)
+        self.assertEqual(b["input"][1], "http://10.10.2.4:8000/play/ch1/index.m3u8")
+        self.assertEqual(set(out), {"make_stream", "dvb_tune", "softcam"})
+        self.assertEqual(len(notes), 2)  # short passphrase on b's input and output
+        out2, notes2, _ = m.srt_ingest(doc, "172.27.2.3", {"172.31.254.2"}, 2000, "0123456789ab", True)
+        self.assertIn("passphrase=0123456789ab", out2["make_stream"][0]["input"][0])
+        self.assertIn("passphrase=0123456789ab", out2["make_stream"][1]["input"][0])
+        self.assertEqual(out2["make_stream"][2]["input"], ["http://172.31.254.3:8993/play.m3u8"])
+
 
 unittest.main() if __name__ == "__main__" else None
