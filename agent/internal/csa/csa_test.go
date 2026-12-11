@@ -1,0 +1,44 @@
+package csa
+
+import (
+	"bytes"
+	"encoding/hex"
+	"testing"
+)
+
+// Vectors produced with libdvbcsa 1.1.0 (dvbcsa_encrypt) so this port is checked against the reference, not itself.
+var vectors = [][3]string{
+	{"dc0465aa1fad1d5a", "dae5ac1b1e5f1370796cfd10ff19af601d04acb41d022b4678733af2df5faeb70859d1ee3910cb4895b5cc892911ff06b6622edf3cf935fd4b9428ca097c44b3025e965fb3ea6dacd42d816e69afe0e6874c9c04e7d2365d2c60c9eaf479f686a0eb9326e46212d50dcbb377156a6a3a68ba8edb7408469ef3ceb30af8d0dd68bbf85ffa24f2d2fc1887fb5c87bab43832a59b1b3d107cf778d67fe26df81191297e9395cb12c557ce5af1d41618d719bc045b7e9965f1a2", "f32633c7cda485c62e18935adc831725ed15c1e1efd17f789f8f92936fda8ddc20bd34b643856b09122c5ead3c64c380c09a540be3f3c7b38c37cb1e98c23e2e5e25e31d48bef8654b7c7b45823c566aee7f585ea533310b336a292ab86864af121f786a874a0ba00f0648878b59774175616e5a73cf449753b3ca0d710edc7691e58042d67f821d8d83ce66073b7687eb513a891affeb89aa8777598d61a65855f5164e4baeedfa52cb34e3bbca9d1f56bd7d15a66af00e"},
+	{"30eae59f28b2a0a3", "1275218b9f023679050c96e532b87904cde8f3f6f14514b2a80fc1b229a4515dd2d1e739e4dc92cd004d25576580d733e7ec9b06ae313eadb4e342e8fc197cc693b46fd0486f67f52aab5539c6f86e1c1d6382cb67821c088a405fdb59699bf68df4b2e984142d0abbfd1d220d76b3d8a9239fded49029dd64fd1021f8ec2504f86ba71c50215d24eb1b76abf154207ec106ead6adb3da4278f24e5291fa93090cf0470064f06f5af2dd576b2ce92d279fe35c4caa44aa", "547df9999588f54525041dcc4b1b49608e194a3102a617b0e6e68e41fc6774ff9bb28f41738550f54cafb83533b08496a91bd165716a2e1994fc24d8a0fc41a9088df951f20ed226af4eed62003ee19f1149a824d506cf508d04bab74897742841e1732e411add8ecf415e43de43de58ac7afb2149bf3f1678aa49bb40bfcbde8f867926306938dd8223260ea31f67a486d237b786abb4b6278be73e6af2286829c7353914c62cedbba2b15324287b68a8d7950b042d6f"},
+	{"84d1659332b823ed", "490595fb20a5598392ab2fbb655842a87dcb3938c588fd1ed8ab497173e8f3049c4afc838ea759526be57e25a0f0b05f1777082c2069465d1d325b06efb6b4d9240a4841ddf5603e812929032341fb51b37a6791e83103b4e920f5cbbe5840657afed1ac", "5755f251f920064baefa7ebe5e119a67e6bc405c134a48804a01a3297c9b10c0086aea6de8be2cf6542c02d0dbf6f2d9e707a8195b10dc692eb4ff3bc1f40613026f41e5ef2ca43ddac247371931926bab2df2df621a49222a488dc5000c16c2682926c1"},
+	{"d8b7e6883bbda736", "8196096aa2477c8c", "2da7420fd097ee7b"},
+	{"2c9d667d45c22a7f", "b8267eda23ea9f95aa", "9088ccd22b1d9f8ecd"},
+	{"8084e7714fc7adc8", "f0b6f24aa48dc29e378af83cfd37a0938e760dfd4051b963697fdfb051b5daf6f9b23b638f09ade2acad8a90533e39e5aa164e9f76125f6d5820a761c98d5d13", "05b343de76695f22b44a2903c8e942b97c161da2bfa197fc640c381eb7319d6042c331a432e4fcd70616aa00e1863364f54630bc246c60723475cf2c0759d202"},
+}
+
+func unhex(t *testing.T, s string) []byte {
+	b, err := hex.DecodeString(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestMatchesLibdvbcsa(t *testing.T) {
+	for i, v := range vectors {
+		var cw [8]byte
+		copy(cw[:], unhex(t, v[0]))
+		plain, scrambled := unhex(t, v[1]), unhex(t, v[2])
+		k := NewKey(cw)
+		got := append([]byte(nil), plain...)
+		k.Encrypt(got)
+		if !bytes.Equal(got, scrambled) {
+			t.Errorf("vector %d: encrypt differs from libdvbcsa", i)
+		}
+		got = append([]byte(nil), scrambled...)
+		k.Decrypt(got)
+		if !bytes.Equal(got, plain) {
+			t.Errorf("vector %d: decrypt does not give the plain data", i)
+		}
+	}
+}
