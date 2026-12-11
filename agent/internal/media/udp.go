@@ -62,7 +62,7 @@ func (in *udpInput) Run(ctx context.Context, emit func([]byte)) error {
 	var conn *net.UDPConn
 	var err error
 	if in.udp.Multicast() {
-		conn, err = net.ListenMulticastUDP("udp4", in.ifi, local)
+		conn, err = listenMulticast(in.ifi, local)
 	} else {
 		conn, err = net.ListenUDP("udp4", local)
 	}

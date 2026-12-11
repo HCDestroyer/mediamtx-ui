@@ -3,6 +3,7 @@
 package media
 
 import (
+	"context"
 	"net"
 	"syscall"
 )
@@ -33,4 +34,46 @@ func setMulticast(conn *net.UDPConn, ttl int, ifi *net.Interface) error {
 		return err
 	}
 	return serr
+}
+
+// listenMulticast joins a multicast group on an interface and returns the socket. The join is made by interface index
+// (ip_mreqn), so the interface does not need an IPv4 address: a capture port with no IP works. Several readers may
+// share the same group and port (SO_REUSEADDR).
+func listenMulticast(ifi *net.Interface, local *net.UDPAddr) (*net.UDPConn, error) {
+	var serr error
+	lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
+		if err := c.Control(func(fd uintptr) {
+			serr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_REUSEADDR, 1)
+		}); err != nil {
+			return err
+		}
+		return serr
+	}}
+	pc, err := lc.ListenPacket(context.Background(), "udp4", local.String())
+	if err != nil {
+		return nil, err
+	}
+	conn := pc.(*net.UDPConn)
+	raw, err := conn.SyscallConn()
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	var jerr error
+	if err := raw.Control(func(fd uintptr) {
+		var mreq syscall.IPMreqn
+		copy(mreq.Multiaddr[:], local.IP.To4())
+		if ifi != nil {
+			mreq.Ifindex = int32(ifi.Index)
+		}
+		jerr = syscall.SetsockoptIPMreqn(int(fd), syscall.IPPROTO_IP, syscall.IP_ADD_MEMBERSHIP, &mreq)
+	}); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	if jerr != nil {
+		conn.Close()
+		return nil, jerr
+	}
+	return conn, nil
 }
