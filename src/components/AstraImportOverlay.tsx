@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Button, Chip, type UseOverlayStateReturn } from "@heroui/react";
 import { Upload } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
-import type { AstraImportItem, AstraImportReport } from "../core/agent/types";
+import type { AstraConfigReport, AstraImportItem, AstraImportReport } from "../core/agent/types";
 import { fmt, t } from "../i18n/es";
 import { ResponsiveOverlay } from "./ResponsiveOverlay";
 import { SwitchField, WhyDisabled } from "./SwitchField";
@@ -26,6 +26,7 @@ function Body({ state, client, onImported }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [document, setDocument] = useState<unknown>(null);
   const [report, setReport] = useState<AstraImportReport | null>(null);
+  const [config, setConfig] = useState<AstraConfigReport | null>(null);
   const [enable, setEnable] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -35,6 +36,8 @@ function Body({ state, client, onImported }: Props) {
     try {
       setReport(await client.importAstra(doc, { dryRun: true, enable: keep }));
       setError(null);
+      // Receivers and card servers need an admin; for anyone else (or an older agent) this is simply skipped.
+      setConfig(await client.importAstraConfig(doc, true).catch(() => null));
     } catch (e) {
       setReport(null);
       setError((e instanceof AgentError && e.detail) || t.astraImport.failed);
@@ -66,6 +69,10 @@ function Body({ state, client, onImported }: Props) {
   const run = async () => {
     setPending(true);
     try {
+      // First the receivers and card servers, so the services find them when they start.
+      if (config && (config.receivers.some((r) => r.status === "ok") || config.servers.some((r) => r.status === "ok"))) {
+        await client.importAstraConfig(document, false).catch(() => null);
+      }
       const result = await client.importAstra(document, { dryRun: false, enable });
       onImported(result.created);
       state.close();
@@ -111,6 +118,14 @@ function Body({ state, client, onImported }: Props) {
         {report ? (
           <>
             <p className="text-sm font-medium">{fmt(t.astraImport.summary, { ok, skipped: count("skipped"), error: count("error") })}</p>
+            {config && (config.receivers.length > 0 || config.servers.length > 0) ? (
+              <p className="text-sm text-[var(--muted)]">
+                {fmt(t.astraImport.config, {
+                  receivers: config.receivers.filter((r) => r.status === "ok").length,
+                  servers: config.servers.filter((r) => r.status === "ok").length,
+                })}
+              </p>
+            ) : null}
             <SwitchField label={t.astraImport.enable} help={t.astraImport.enableHelp} isSelected={enable} onChange={toggle} isPending={pending} />
             <ul className="flex max-h-80 flex-col gap-2 overflow-y-auto">
               {report.items.map((item, i) => (

@@ -78,7 +78,7 @@ describe("validateServiceForm", () => {
     const f = valid({
       name: " ", serviceId: "0", pmtPid: "5", cbrKbps: "abc", returnDelaySec: "x",
       inputs: [{ url: "nonsense", timeoutSec: "0" }],
-      outputs: [{ url: "http://x" }],
+      outputs: [{ url: "ftp://x" }],
       streams: [
         { pid: "256", kind: "video", lang: "", fallbackAny: false },
         { pid: "256", kind: "audio", lang: "es", fallbackAny: false },

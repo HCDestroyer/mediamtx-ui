@@ -95,13 +95,19 @@ func (s *Store) Servers() []Server {
 	return out
 }
 
-// Replace validates and saves the list. A server that already exists keeps its password or key when the new entry
+// Validate checks a list the way Replace would, without saving it.
+func (s *Store) Validate(next []Setting) error {
+	_, err := s.prepare(next)
+	return err
+}
+
+// prepare validates the list and returns it with the kept secrets and defaults filled in. A server that already exists keeps its password or key when the new entry
 // leaves them empty; a new server without a key gets the common default key.
-func (s *Store) Replace(next []Setting) error {
+func (s *Store) prepare(next []Setting) ([]Setting, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(next) > maxServers {
-		return fmt.Errorf("at most %d servers", maxServers)
+		return nil, fmt.Errorf("at most %d servers", maxServers)
 	}
 	old := map[string]Setting{}
 	for _, v := range s.list {
@@ -115,27 +121,27 @@ func (s *Store) Replace(next []Setting) error {
 		v.User = strings.TrimSpace(v.User)
 		v.Key = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(v.Key), " ", ""))
 		if !idRe.MatchString(v.ID) {
-			return fmt.Errorf("server id %q: use lowercase letters, digits, - and _", v.ID)
+			return nil, fmt.Errorf("server id %q: use lowercase letters, digits, - and _", v.ID)
 		}
 		if seen[v.ID] {
-			return fmt.Errorf("server id %q is repeated", v.ID)
+			return nil, fmt.Errorf("server id %q is repeated", v.ID)
 		}
 		seen[v.ID] = true
 		if v.Host == "" || strings.ContainsAny(v.Host, " /\\") {
-			return fmt.Errorf("server %s: the host is empty or invalid", v.ID)
+			return nil, fmt.Errorf("server %s: the host is empty or invalid", v.ID)
 		}
 		if v.Port < 1 || v.Port > 65535 {
-			return fmt.Errorf("server %s: the port must be between 1 and 65535", v.ID)
+			return nil, fmt.Errorf("server %s: the port must be between 1 and 65535", v.ID)
 		}
 		if v.User == "" {
-			return fmt.Errorf("server %s: the user is empty", v.ID)
+			return nil, fmt.Errorf("server %s: the user is empty", v.ID)
 		}
 		prev, had := old[v.ID]
 		if v.Password == "" && had {
 			v.Password = prev.Password
 		}
 		if v.Password == "" {
-			return fmt.Errorf("server %s: the password is empty", v.ID)
+			return nil, fmt.Errorf("server %s: the password is empty", v.ID)
 		}
 		if v.Key == "" && had {
 			v.Key = prev.Key
@@ -144,10 +150,22 @@ func (s *Store) Replace(next []Setting) error {
 			v.Key = defaultKeyHex
 		}
 		if b, err := hex.DecodeString(v.Key); err != nil || len(b) != 14 {
-			return fmt.Errorf("server %s: the DES key must be 28 hexadecimal characters", v.ID)
+			return nil, fmt.Errorf("server %s: the DES key must be 28 hexadecimal characters", v.ID)
 		}
 		out = append(out, v)
 	}
+	return out, nil
+}
+
+// Replace validates and saves the list. A server that already exists keeps its password or key when the new entry
+// leaves them empty; a new server without a key gets the common default key.
+func (s *Store) Replace(next []Setting) error {
+	out, err := s.prepare(next)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	b, err := json.MarshalIndent(struct {
 		Servers []Setting `json:"servers"`
 	}{out}, "", "  ")

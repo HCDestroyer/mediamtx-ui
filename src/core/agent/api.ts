@@ -1,7 +1,7 @@
 import { encodePathName } from "../mediamtx/api";
 import { getTransport, isMixedContentBlocked, type Transport } from "../http";
 import type {
-  AgentInfo, AgentRole, DvbAdapter, DvbDetected, DvbView, SoftcamServerInput, SoftcamState, AgentUser, AuditEntry, BenchResult, AuditQuery, AstraImportReport, AgentService, AgentView, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
+  AgentInfo, AgentRole, DvbAdapter, DvbDetected, DvbView, SoftcamServerInput, SoftcamState, AgentUser, AuditEntry, BenchResult, AuditQuery, AstraConfigReport, AstraImportReport, AgentService, AgentView, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
 } from "./types";
 
 export class AgentError extends Error {
@@ -84,6 +84,8 @@ export interface AgentClient {
   resetUserTwoFactor(name: string): Promise<void>;
   /** Converts an Astra JSON export; with `dryRun` nothing is created. Streams stay disabled unless `enable`. */
   importAstra(document: unknown, options: { dryRun: boolean; enable: boolean }): Promise<AstraImportReport>;
+  /** Receivers (dvb_tune) and card servers (softcam) of an Astra export; admin only. */
+  importAstraConfig(document: unknown, dryRun: boolean): Promise<AstraConfigReport>;
   changePassword(current: string, next: string): Promise<void>;
   info(): Promise<AgentInfo>;
   mtxState(): Promise<MtxConfigState>;
@@ -325,6 +327,8 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     mtxPathSet: async (name, conf) => void (await call("PUT", `/api/v1/mediamtx/paths/${encodePathName(name)}`, { conf })),
     mtxPathPatch: async (name, conf) => void (await call("PATCH", `/api/v1/mediamtx/paths/${encodePathName(name)}`, { conf })),
     mtxPathRemove: async (name) => void (await call("DELETE", `/api/v1/mediamtx/paths/${encodePathName(name)}`)),
+    importAstraConfig: (document, dryRun) =>
+      call<AstraConfigReport>("POST", `/api/v1/import/astra-config?dryRun=${dryRun ? 1 : 0}`, document, 60000),
     importAstra: (document, { dryRun, enable }) =>
       call<AstraImportReport>("POST", `/api/v1/services/import/astra?dryRun=${dryRun ? 1 : 0}&enable=${enable ? 1 : 0}`, document, 60000),
     list: () => call<AgentView[]>("GET", "/api/v1/services"),

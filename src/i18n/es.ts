@@ -568,6 +568,7 @@ export const es = {
     statusError: "No funciona",
     enable: "Mantener encendidos los que lo están en Astra",
     enableHelp: "Déjalo apagado mientras Astra siga emitiendo: dos emisores a la misma dirección se pisan. Se crean detenidos y los enciendes uno a uno.",
+    config: "También se traerán {receivers} receptores satelitales y {servers} servidores de tarjeta. Las claves del softcam se guardan solo en el agente.",
     run: "Importar {n}",
     done: "Servicios importados: {n}.",
     warningsTitle: "Avisos",

@@ -327,6 +327,15 @@ export interface AstraImportReport {
   items: AstraImportItem[];
 }
 
+/** Receivers and card servers found in an Astra export (never carries passwords or keys). */
+export interface AstraConfigReport {
+  dryRun: boolean;
+  receiversCreated: number;
+  serversCreated: number;
+  receivers: { sourceId: string; status: "ok" | "skipped" | "error"; error?: string }[];
+  servers: { sourceId: string; status: "ok" | "skipped" | "error"; error?: string }[];
+}
+
 export type AuditKind = "change" | "service" | "auth" | "system";
 
 /** One line of the agent's history. */
