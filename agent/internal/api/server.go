@@ -66,6 +66,8 @@ type Config struct {
 	MediaMTXAPIPass string
 	// FFmpeg is the FFmpeg binary (or name) reported by /binaries.
 	FFmpeg string
+	// Softcam holds the card servers' settings and their live connections; nil disables /api/v1/softcam.
+	Softcam *SoftcamBackend
 	// Audit records changes and events; nil keeps no history.
 	Audit *audit.Log
 	// DataDir is where the agent keeps its files; the benchmark measures the disk there.
@@ -104,6 +106,10 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 		s.mux.HandleFunc("POST /api/v1/dvb/adapters", s.auth(s.dvbCreate))
 		s.mux.HandleFunc("PUT /api/v1/dvb/adapters/{id}", s.auth(s.dvbUpdate))
 		s.mux.HandleFunc("DELETE /api/v1/dvb/adapters/{id}", s.auth(s.dvbDelete))
+	}
+	if cfg.Softcam != nil {
+		s.mux.HandleFunc("GET /api/v1/softcam", s.admin(s.softcamGet))
+		s.mux.HandleFunc("PUT /api/v1/softcam", s.admin(s.softcamPut))
 	}
 	if cfg.Play != nil {
 		// Not behind s.auth: viewers are not panel users. The handler applies address rules and tokens itself.

@@ -46,6 +46,8 @@ type Service struct {
 	Number int `json:"number,omitempty"`
 	// NoPlay keeps the service out of HTTP play (/play/<id>), which is otherwise open to every service.
 	NoPlay bool `json:"noPlay,omitempty"`
+	// Descramble removes the DVB-CSA scrambling with control words from the configured card servers (softcam).
+	Descramble bool `json:"descramble,omitempty"`
 }
 
 const (

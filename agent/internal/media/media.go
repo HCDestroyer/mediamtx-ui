@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"nodo/agent/internal/descramble"
 	"strconv"
 	"strings"
 
@@ -24,6 +25,8 @@ type Config struct {
 	MediaMTXUser, MediaMTXPass string
 	// DVB gives access to satellite receivers (dvb://); nil when the agent has none.
 	DVB DVBSource
+	// Softcam answers ECMs for services that ask to be descrambled; nil when no card server is configured.
+	Softcam descramble.Requester
 	// Notify receives what happens to each service (input lost, switched, ...) for the history; may be nil.
 	Notify func(service, level, msg string)
 }

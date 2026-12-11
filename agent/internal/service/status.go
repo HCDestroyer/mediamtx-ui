@@ -22,6 +22,20 @@ type InputStatus struct {
 	Program    *ts.Program `json:"program,omitempty"`
 	// Link describes the network link of an SRT input (loss, round-trip time, rate).
 	Link *media.LinkStats `json:"link,omitempty"`
+	// Descramble reports the softcam work for a service that asked for it.
+	Descramble *DescrambleStatus `json:"descramble,omitempty"`
+}
+
+// DescrambleStatus summarizes descrambling of one input.
+type DescrambleStatus struct {
+	Scrambled   bool   `json:"scrambled"`
+	CAID        uint16 `json:"caid,omitempty"`
+	Descrambled uint64 `json:"descrambled"`
+	Dropped     uint64 `json:"dropped"`
+	ECMs        uint64 `json:"ecms"`
+	ECMFailed   uint64 `json:"ecmFailed"`
+	KeyAgeMs    int64  `json:"keyAgeMs"`
+	LastError   string `json:"lastError,omitempty"`
 }
 
 // OutputStatus describes one output.

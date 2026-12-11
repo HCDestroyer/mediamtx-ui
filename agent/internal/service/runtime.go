@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"nodo/agent/internal/descramble"
 	"runtime/debug"
 	"sync"
 	"sync/atomic"
@@ -58,6 +59,7 @@ type inputRun struct {
 	rateMark uint64
 	kbps     float64
 	lastErr  string
+	desc     *descramble.Descrambler
 }
 
 type outputRun struct {
@@ -124,7 +126,11 @@ func Start(parent context.Context, svc Service, cfg media.Config, log *slog.Logg
 			return nil, err
 		}
 		pnr, _ := a.Int("pnr", 0)
-		r.inputs = append(r.inputs, &inputRun{cfg: in, addr: a, source: src, an: ts.NewAnalyzer(uint16(pnr)), timeout: in.InputTimeout(a)})
+		run := &inputRun{cfg: in, addr: a, source: src, an: ts.NewAnalyzer(uint16(pnr)), timeout: in.InputTimeout(a)}
+		if svc.Descramble && cfg.Softcam != nil {
+			run.desc = descramble.New(uint16(pnr), cfg.Softcam)
+		}
+		r.inputs = append(r.inputs, run)
 	}
 	for _, out := range svc.Outputs {
 		a, err := addr.Parse(out.URL)
@@ -172,6 +178,15 @@ func (r *Runtime) Done() <-chan struct{} { return r.done }
 func (r *Runtime) Stop() {
 	r.cancel()
 	<-r.done
+}
+
+// closeDescramblers ends the pending ECM requests of every input.
+func (r *Runtime) closeDescramblers() {
+	for _, in := range r.inputs {
+		if in.desc != nil {
+			in.desc.Close()
+		}
+	}
 }
 
 // Status returns a snapshot; it is answered by the loop so it never races with processing.
@@ -272,6 +287,7 @@ func (r *Runtime) writeOutput(ctx context.Context, idx int) {
 
 func (r *Runtime) loop(ctx context.Context) {
 	defer close(r.done)
+	defer r.closeDescramblers()
 	defer r.guard("loop")
 	defer r.hub.Shutdown() // ends the HTTP viewers when the service stops
 	tick := time.NewTicker(loopTick)
@@ -312,6 +328,9 @@ func (r *Runtime) onChunk(c chunk) {
 	in.bytes += uint64(len(c.data))
 	for off := 0; off+ts.PacketSize <= len(c.data); off += ts.PacketSize {
 		p := c.data[off : off+ts.PacketSize]
+		if in.desc != nil && !in.desc.Process(p) {
+			continue
+		}
 		if in.an.Feed(p) && c.idx == r.active {
 			// The source changed its PIDs or languages: follow it. The output does not change.
 			r.stab.SetProgram(in.an.Current(), false)
@@ -461,7 +480,7 @@ func (r *Runtime) snapshot(now time.Time) Status {
 	for i, in := range r.inputs {
 		st.Inputs = append(st.Inputs, InputStatus{
 			Index: i, URL: redactURL(in.cfg.URL), Up: in.up, Active: i == r.active, Kbps: in.kbps,
-			CCErrors: in.an.Stats.CCErrors, LastDataMs: sinceMs(in.lastData, now), LastError: in.lastErr, Program: in.an.Current(), Link: linkOf(in.source),
+			CCErrors: in.an.Stats.CCErrors, LastDataMs: sinceMs(in.lastData, now), LastError: in.lastErr, Program: in.an.Current(), Link: linkOf(in.source), Descramble: descrambleOf(in.desc, now),
 		})
 	}
 	for i, out := range r.outputs {
@@ -473,6 +492,18 @@ func (r *Runtime) snapshot(now time.Time) Status {
 }
 
 // linkOf reports the network link of an input or output that can describe it.
+func descrambleOf(d *descramble.Descrambler, now time.Time) *DescrambleStatus {
+	if d == nil {
+		return nil
+	}
+	s := d.Stats()
+	age := int64(-1)
+	if !s.LastKeyAt.IsZero() {
+		age = now.Sub(s.LastKeyAt).Milliseconds()
+	}
+	return &DescrambleStatus{Scrambled: s.Scrambled, CAID: s.CAID, Descrambled: s.Descrambled, Dropped: s.Dropped, ECMs: s.ECMs, ECMFailed: s.ECMFailed, KeyAgeMs: age, LastError: s.LastError}
+}
+
 func linkOf(v any) *media.LinkStats {
 	if l, ok := v.(media.LinkReporter); ok {
 		return l.LinkStats()

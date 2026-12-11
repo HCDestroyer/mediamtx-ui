@@ -125,6 +125,8 @@ func describe(method, path string) (action, service, msg string) {
 		return "binaries." + strings.ToLower(method), "", "MediaMTX versions: " + strings.Join(parts[1:], "/")
 	case parts[0] == "play" && len(parts) >= 2 && parts[1] == "config":
 		return "play.config", "", "HTTP Play settings saved"
+	case parts[0] == "softcam":
+		return "softcam.config", "", "softcam servers saved"
 	case parts[0] == "dvb":
 		return "dvb." + strings.ToLower(method), "", "satellite adapter: " + strings.Join(parts[1:], "/")
 	case parts[0] == "auth" && len(parts) == 2 && parts[1] == "password":

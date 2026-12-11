@@ -171,3 +171,41 @@ func (p *Pool) ask(ctx context.Context, r Request) (CW, error) {
 	}
 	return CW{}, last
 }
+
+// Holder lets the rest of the agent keep one reference while the servers behind it change (settings edited in the
+// panel). It satisfies the same Request/Supports/Online calls as a Pool.
+type Holder struct {
+	mu   sync.RWMutex
+	pool *Pool
+}
+
+// Set swaps the pool and stops the previous one.
+func (h *Holder) Set(p *Pool) {
+	h.mu.Lock()
+	old := h.pool
+	h.pool = p
+	h.mu.Unlock()
+	if old != nil {
+		old.Close()
+	}
+}
+
+func (h *Holder) current() *Pool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.pool
+}
+
+// Request implements the pool call.
+func (h *Holder) Request(ctx context.Context, r Request) (CW, error) {
+	return h.current().Request(ctx, r)
+}
+
+// Supports tells whether a connected server may hold the CAID.
+func (h *Holder) Supports(caid uint16) bool { return h.current().Supports(caid) }
+
+// Online reports whether a server is connected.
+func (h *Holder) Online() bool { return h.current().Online() }
+
+// Status lists the servers.
+func (h *Holder) Status() []Status { return h.current().Status() }

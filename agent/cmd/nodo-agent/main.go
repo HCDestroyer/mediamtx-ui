@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"nodo/agent/internal/dvb"
+	"nodo/agent/internal/softcam"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -238,6 +239,15 @@ func run(log *slog.Logger, o runOptions) error {
 	defer stop()
 
 	dvbFile := dvb.OpenFile(dataDir)
+	softHolder := &softcam.Holder{}
+	softStore, err := softcam.OpenStore(dataDir)
+	if err != nil {
+		log.Error("softcam settings", "error", err)
+		os.Exit(1)
+	}
+	softBackend := &api.SoftcamBackend{Store: softStore, Holder: softHolder}
+	softBackend.Apply(nil)
+	cfg.Softcam = softHolder
 	dvbReg := dvb.NewRegistry(ctx, dvb.OpenDevice, log, dvbFile.Save)
 	savedDVB, err := dvbFile.Load()
 	if err != nil {
@@ -270,7 +280,7 @@ func run(log *slog.Logger, o runOptions) error {
 	}
 	srv := &http.Server{
 		Addr: listen,
-		Handler: api.New(api.Config{Token: token, AllowOrigins: splitList(origins), Info: info, Panel: web.Handler(), Accounts: accounts, MediaMTX: mtx, Binaries: bins, Supervisor: sup, FFmpeg: ffmpeg, Host: monitor, Play: playHandler, PlayStore: playStore, DVB: dvbReg, Audit: history, DataDir: dataDir,
+		Handler: api.New(api.Config{Token: token, AllowOrigins: splitList(origins), Info: info, Panel: web.Handler(), Accounts: accounts, MediaMTX: mtx, Binaries: bins, Supervisor: sup, FFmpeg: ffmpeg, Host: monitor, Play: playHandler, PlayStore: playStore, DVB: dvbReg, Softcam: softBackend, Audit: history, DataDir: dataDir,
 			MediaMTXAPI: gatewayURL, MediaMTXAPIUser: os.Getenv("NODO_MEDIAMTX_API_USER"), MediaMTXAPIPass: os.Getenv("NODO_MEDIAMTX_API_PASS")}, mgr),
 		ReadHeaderTimeout: 10 * time.Second,
 		// No WriteTimeout: /play streams for hours (it sets a deadline per write instead).
