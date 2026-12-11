@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Button, FieldError, Form, Input, Label, TextField, toast, type UseOverlayStateReturn } from "@heroui/react";
-import { buildAgentServer, checkAgent, hostLabel, type ConnectFailure } from "../core/agent/connect";
+import { buildAgentServer, checkAgent, hostLabel, loopbackMismatch, type ConnectFailure } from "../core/agent/connect";
+import { isNative } from "../core/native";
 import { isValidApiUrl } from "../core/http";
 import { fmt, t } from "../i18n/es";
 import { useServers } from "../store/servers";
@@ -69,6 +70,12 @@ function Body({ state, initialUrl = "" }: Props) {
           <Input inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="192.168.1.20:9980" />
           <FieldError>{urlError}</FieldError>
         </TextField>
+        <p className="-mt-2 text-xs text-[var(--muted)]">{t.connect.urlHelp}</p>
+        {loopbackMismatch(url, window.location.hostname, isNative()) ? (
+          <p role="status" className="-mt-2 text-sm text-[var(--warning)]">
+            {t.connect.loopbackWarning}
+          </p>
+        ) : null}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <TextField value={username} onChange={setUsername} autoComplete="username">
             <Label>{t.connect.username}</Label>

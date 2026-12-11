@@ -321,6 +321,8 @@ export const es = {
     connectThis: "Conectar este equipo",
     connectOther: "Conectar un agente",
     url: "Dirección del agente",
+    urlHelp: "La dirección con la que este navegador o teléfono llega al servidor, por ejemplo 172.27.2.3:9980. Es la IP del servidor en tu red, no la de MediaMTX.",
+    loopbackWarning: "127.0.0.1 y localhost significan «este mismo equipo», no el servidor. Desde otro equipo o desde el celular escribe la IP del servidor. Solo vale 127.0.0.1 si abriste el panel dentro del propio servidor o por un túnel SSH.",
     username: "Usuario",
     password: "Contraseña",
     name: "Nombre (opcional)",
@@ -335,7 +337,7 @@ export const es = {
     mediamtxHint: "Instálalo o inícialo en Binarios (Gestión).",
     failures: {
       unauthorized: "Usuario o contraseña incorrectos.",
-      unreachable: "No se pudo conectar. Revisa la dirección y el puerto, y que el agente esté en marcha.",
+      unreachable: "No se pudo conectar. Revisa la dirección y el puerto, y que el agente esté en marcha. Si escribiste 127.0.0.1, usa la IP del servidor.",
       limited: "Demasiados intentos. Espera un momento.",
       mixed: "El navegador bloquea http desde una página https. Abre el panel por http o pon el agente detrás de HTTPS.",
       "not-an-agent": "Esa dirección no es un agente de Nodo con cuentas (¿es una versión antigua?).",

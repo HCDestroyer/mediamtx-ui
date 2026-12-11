@@ -1,0 +1,1 @@
+import{x as e}from"./useTextField-D2Z0whPD.js";import{_ as t}from"./es-CtcN9FXd.js";var n=t(),r=({...t})=>(0,n.jsx)(e,{...t});r.displayName=`HeroUI.Form`;var i=Object.assign(r,{Root:r});export{i as t};

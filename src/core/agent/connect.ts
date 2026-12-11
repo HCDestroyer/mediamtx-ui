@@ -22,6 +22,24 @@ export function hostLabel(url: string): string {
   }
 }
 
+const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[?::1\]?)$/i;
+
+/** True for 127.0.0.1, localhost and ::1: addresses that always mean "this very device". */
+export function isLoopbackHost(host: string): boolean {
+  return LOOPBACK.test(host.trim());
+}
+
+/**
+ * The address typed points to the device the panel runs on, but the panel is not running on the server: the browser
+ * (or the phone) would look for the agent on itself and never find it. Never true when the panel itself was opened
+ * from a loopback address, because then the browser really is on the server (or behind an SSH tunnel to it).
+ */
+export function loopbackMismatch(url: string, pageHostname: string, native: boolean): boolean {
+  const host = hostLabel(url);
+  if (!host || !isLoopbackHost(host)) return false;
+  return native || !isLoopbackHost(pageHostname);
+}
+
 /**
  * The server record for an agent: MediaMTX is reached through the agent's gateway, so the panel needs one address
  * and one login. The MediaMTX credentials fields carry the agent's (the gateway accepts them as HTTP Basic).
