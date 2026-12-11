@@ -178,3 +178,19 @@ func TestSwitchNeedsARunningService(t *testing.T) {
 		t.Fatal("unknown id")
 	}
 }
+
+func TestPassthroughChangeRestartsARunningService(t *testing.T) {
+	m, _ := newManager(t)
+	svc := testService(freePort(t), freePort(t), freePort(t))
+	if _, err := m.Create(svc); err != nil {
+		t.Fatal(err)
+	}
+	first := m.items["deportes"].rt
+	svc.Passthrough = true
+	if _, err := m.Update(svc); err != nil {
+		t.Fatal(err)
+	}
+	if m.items["deportes"].rt == first {
+		t.Fatal("switching passthrough must restart the service so it takes effect")
+	}
+}

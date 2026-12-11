@@ -203,7 +203,8 @@ func (m *Manager) Update(svc Service) (View, error) {
 	it.svc = svc
 
 	structural := !reflect.DeepEqual(old.Inputs, svc.Inputs) || !reflect.DeepEqual(old.Outputs, svc.Outputs) ||
-		old.Backup != svc.Backup || old.Enabled != svc.Enabled
+		old.Backup != svc.Backup || old.Enabled != svc.Enabled ||
+		old.Passthrough != svc.Passthrough || old.Descramble != svc.Descramble || old.Cam != svc.Cam
 	switch {
 	case it.rt != nil && !structural:
 		if !reflect.DeepEqual(old.Profile, svc.Profile) {
