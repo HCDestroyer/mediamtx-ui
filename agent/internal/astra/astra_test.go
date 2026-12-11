@@ -115,3 +115,34 @@ func TestCamOptionBecomesTheServiceCardServer(t *testing.T) {
 		t.Fatalf("warnings: %v", res.Items[0].Warnings)
 	}
 }
+
+func TestMapWrittenAsOneStringAndLCN(t *testing.T) {
+	js := `{"make_stream":[
+	 {"id":"a","name":"A","type":"spts","lcn":"13","map":"pmt=1250, audio=1251, video=1259, pcr=1259","input":["udp://239.1.1.1:1234"],"output":[]},
+	 {"id":"b","name":"B","type":"spts","lcn":"13","map":"257=2071, audio=257, 256=2079, video=256","input":["udp://239.1.1.2:1234"],"output":[]}]}`
+	res, err := Convert([]byte(js), Options{Media: media.Config{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := res.Items[0].Service, res.Items[1].Service
+	if a == nil || b == nil {
+		t.Fatalf("%+v", res.Items)
+	}
+	if a.Profile.PMTPID != 1250 || len(a.Profile.Streams) != 2 || a.Profile.Streams[0].PID != 1251 && a.Profile.Streams[1].PID != 1251 {
+		t.Fatalf("profile: %+v", a.Profile)
+	}
+	for _, w := range res.Items[0].Warnings {
+		if strings.Contains(w, "map entry") {
+			t.Fatalf("unexpected warning %q", w)
+		}
+	}
+	if len(b.Profile.Streams) != 2 || b.Profile.PMTPID != 4096 {
+		t.Fatalf("profile b: %+v", b.Profile)
+	}
+	if a.Number != 13 || b.Number != 0 {
+		t.Fatalf("numbers a=%d b=%d (a repeated lcn must be dropped with a warning)", a.Number, b.Number)
+	}
+	if !strings.Contains(strings.Join(res.Items[1].Warnings, "|"), "lcn 13") {
+		t.Fatalf("warnings: %v", res.Items[1].Warnings)
+	}
+}

@@ -25,6 +25,8 @@ type Options struct {
 	Media media.Config
 	// Taken reports ids that already exist; such services are skipped, never overwritten.
 	Taken func(id string) bool
+	// NumberTaken reports channel numbers that existing services already use; the imported service then goes without one.
+	NumberTaken func(n int) bool
 	// Enable keeps the streams that are enabled in Astra enabled. Off by default: importing next to a running
 	// Astra would make two senders write to the same multicast address.
 	Enable bool
@@ -75,8 +77,9 @@ func Convert(data []byte, opt Options) (Result, error) {
 	}
 	var res Result
 	used := map[string]bool{}
+	nums := map[int]bool{}
 	for _, raw := range raws {
-		res.Items = append(res.Items, convertOne(raw, opt, used))
+		res.Items = append(res.Items, convertOne(raw, opt, used, nums))
 	}
 	return res, nil
 }
@@ -205,7 +208,7 @@ var ignored = map[string]string{
 	"http_keep_active": "HTTP keep-active is not supported",
 }
 
-func convertOne(raw map[string]any, opt Options, used map[string]bool) Item {
+func convertOne(raw map[string]any, opt Options, used map[string]bool, usedNumbers map[int]bool) Item {
 	name := str(raw["name"])
 	srcID := str(raw["id"])
 	if name == "" {
@@ -332,9 +335,12 @@ func convertOne(raw map[string]any, opt Options, used map[string]bool) Item {
 	if n := str(raw["service_name"]); n != "" {
 		prof.Name = n
 	}
-	streams, mapWarn := profileStreams(list(raw["map"]))
+	streams, pmtPID, mapWarn := profileStreams(splitList(raw["map"]))
 	warn = append(warn, mapWarn...)
 	prof.Streams = streams
+	if pmtPID != 0 {
+		prof.PMTPID = pmtPID
+	}
 	s.Profile = prof
 
 	// Backup.
@@ -349,6 +355,16 @@ func convertOne(raw map[string]any, opt Options, used map[string]bool) Item {
 	}
 	if d := num(raw["backup_return_delay"]); d > 0 {
 		s.Backup.ReturnDelaySec = d
+	}
+
+	if n := num(raw["lcn"]); n > 0 && n <= service.MaxNumber {
+		switch {
+		case usedNumbers[n] || (opt.NumberTaken != nil && opt.NumberTaken(n)):
+			warn = append(warn, fmt.Sprintf("lcn %d is already used by another service: imported without a channel number", n))
+		default:
+			s.Number = n
+			usedNumbers[n] = true
+		}
 	}
 
 	s.ID = makeID(srcID, name, used)
@@ -373,9 +389,10 @@ func convertOne(raw map[string]any, opt Options, used map[string]bool) Item {
 
 // profileStreams reads Astra's "map" entries ("video=256", "audio=257", "256=300"). Without any, the
 // output gets one video on PID 256 and one audio on PID 257, which is what most receivers expect.
-func profileStreams(maps []string) ([]stabilizer.OutStream, []string) {
+func profileStreams(maps []string) ([]stabilizer.OutStream, uint16, []string) {
 	var out []stabilizer.OutStream
 	var warn []string
+	var pmtPID uint16
 	seen := map[uint16]bool{}
 	for _, m := range maps {
 		key, val, ok := strings.Cut(m, "=")
@@ -383,12 +400,19 @@ func profileStreams(maps []string) ([]stabilizer.OutStream, []string) {
 			key, val, ok = strings.Cut(m, ".")
 		}
 		pid, err := strconv.ParseUint(strings.TrimSpace(val), 0, 16)
+		if k := strings.ToLower(strings.TrimSpace(key)); ok && err == nil && (k == "pcr" || isNumber(k)) {
+			// The PCR rides on the video PID here, and "in=out" pairs repeat what the kind entries already say.
+			continue
+		}
 		if !ok || err != nil || pid < 0x20 || pid > 0x1FFE || seen[uint16(pid)] {
 			warn = append(warn, fmt.Sprintf("map entry %q not understood and ignored", m))
 			continue
 		}
 		var sel stabilizer.Selector
 		switch k := strings.ToLower(strings.TrimSpace(key)); {
+		case k == "pmt":
+			pmtPID = uint16(pid)
+			continue
 		case strings.HasPrefix(k, "video"):
 			sel = stabilizer.Selector{Kind: ts.KindVideo}
 		case strings.HasPrefix(k, "audio"):
@@ -411,7 +435,25 @@ func profileStreams(maps []string) ([]stabilizer.OutStream, []string) {
 			warn = append(warn, "default output structure used: video on PID 256 and audio on PID 257")
 		}
 	}
-	return out, warn
+	return out, pmtPID, warn
+}
+
+func isNumber(s string) bool {
+	_, err := strconv.ParseUint(s, 0, 16)
+	return err == nil
+}
+
+// splitList reads a list that Astra may write as one comma separated string.
+func splitList(v any) []string {
+	var out []string
+	for _, e := range list(v) {
+		for _, p := range strings.Split(e, ",") {
+			if p = strings.TrimSpace(p); p != "" {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
 }
 
 // cbrKbps reads Astra's cbr option, which is in Mbit/s (4 or 4.5). A value of 1000 or more is taken as kbps.

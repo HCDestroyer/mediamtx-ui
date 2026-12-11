@@ -348,8 +348,16 @@ func (s *Server) importAstra(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	res, err := astra.Convert(data, astra.Options{
-		Media:  s.mgr.MediaConfig(),
-		Taken:  s.mgr.Exists,
+		Media: s.mgr.MediaConfig(),
+		Taken: s.mgr.Exists,
+		NumberTaken: func(n int) bool {
+			for _, v := range s.mgr.List() {
+				if v.Service.Number == n {
+					return true
+				}
+			}
+			return false
+		},
 		Enable: q.Get("enable") == "1",
 	})
 	if err != nil {
