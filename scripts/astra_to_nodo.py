@@ -86,7 +86,7 @@ def _passphrase_of(url):
     return None
 
 
-def srt_ingest(doc, srt_host, http_hosts, latency, passphrase, fix_short=False):
+def srt_ingest(doc, srt_host, http_hosts, latency, passphrase, fix_short=False, strip_key=False):
     """Keep the whole Astra configuration, but take the channels Astra pulled over HTTP from a relay ("http://HOST:PORT/
     play.m3u8") through SRT from srt_host instead, on the same port. Every other input (multicast, MediaMTX, internet
     sources, backups) and every output stay as they are.
@@ -101,6 +101,10 @@ def srt_ingest(doc, srt_host, http_hosts, latency, passphrase, fix_short=False):
             if m and m.group(1) in http_hosts:
                 url = "srt://%s:%s#mode=caller&latency=%d" % (srt_host, m.group(2), latency) + ("&passphrase=" + passphrase if passphrase else "")
                 changed += 1
+            elif url.startswith("srt://%s:" % srt_host) and strip_key and _passphrase_of(url) is not None:
+                base, _, opts = url.partition("#")  # the source listens without a key
+                kept = [o for o in opts.split("&") if o and not o.startswith("passphrase=")]
+                url = base + ("#" + "&".join(kept) if kept else "")
             elif url.startswith("srt://"):
                 p = _passphrase_of(url)
                 if p is not None and not 10 <= len(p) <= 79:
@@ -133,6 +137,7 @@ def main(argv=None):
     ap.add_argument("--latency", type=int, default=2000, help="SRT latency in ms (default 2000)")
     ap.add_argument("--srt-ingest", metavar="HOST", help="keep every service; channels Astra reads over http://RELAY:PORT/play.m3u8 are read over SRT from HOST on the same port")
     ap.add_argument("--from-http", default="172.31.254.2,172.31.254.3", help="relay addresses whose http inputs become SRT (comma separated)")
+    ap.add_argument("--no-key", action="store_true", help="the SRT source (the --srt-ingest host) listens without a passphrase: remove it from the SRT inputs that point at that host")
     ap.add_argument("--fix-short-passphrases", action="store_true", help="with NODO_SRT_PASSPHRASE: replace SRT input passphrases shorter than 10 characters (change them at the source too)")
     ap.add_argument("--no-softcam-secrets", action="store_true", help="remove softcam passwords and keys (enter them in the panel)")
     a = ap.parse_args(argv)
@@ -143,7 +148,7 @@ def main(argv=None):
         phrase = os.environ.get("NODO_SRT_PASSPHRASE", "")
         if phrase and not 10 <= len(phrase) <= 79:
             ap.error("NODO_SRT_PASSPHRASE must be 10 to 79 characters")
-        out, notes, changed = srt_ingest(doc, a.srt_ingest, {h.strip() for h in a.from_http.split(",") if h.strip()}, a.latency, phrase, a.fix_short_passphrases)
+        out, notes, changed = srt_ingest(doc, a.srt_ingest, {h.strip() for h in a.from_http.split(",") if h.strip()}, a.latency, phrase, a.fix_short_passphrases, a.no_key)
         with open(a.out, "w", encoding="utf-8") as f:
             json.dump(out, f, indent=2, ensure_ascii=False)
             f.write("\n")

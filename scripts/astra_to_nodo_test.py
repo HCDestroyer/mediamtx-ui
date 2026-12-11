@@ -53,5 +53,11 @@ class T(unittest.TestCase):
         self.assertIn("passphrase=0123456789ab", out2["make_stream"][1]["input"][0])
         self.assertEqual(out2["make_stream"][2]["input"], ["http://172.31.254.3:8993/play.m3u8"])
 
+    def test_srt_ingest_without_key(self):
+        doc = {"make_stream": [{"id": "b", "input": ["srt://172.27.2.3:8948#passphrase=ch48", "srt://172.27.2.3:8949#passphrase=ch49&latency=500", "srt://1.2.3.4:5#passphrase=zz"]}]}
+        out, notes, _ = m.srt_ingest(doc, "172.27.2.3", set(), 2000, "", False, True)
+        self.assertEqual(out["make_stream"][0]["input"], ["srt://172.27.2.3:8948", "srt://172.27.2.3:8949#latency=500", "srt://1.2.3.4:5#passphrase=zz"])
+        self.assertEqual(len(notes), 1)  # only the other host's short key is reported
+
 
 unittest.main() if __name__ == "__main__" else None
