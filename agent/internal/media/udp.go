@@ -149,7 +149,9 @@ func newUDPOutput(a addr.Address) (Output, error) {
 
 func (o *udpOutput) Run(ctx context.Context, in <-chan []byte) error {
 	dest := &net.UDPAddr{IP: o.udp.IP, Port: o.udp.Port}
-	conn, err := net.DialUDP("udp4", nil, dest)
+	// Not connected: the outgoing interface must be set before the first route lookup, and a connected socket would
+	// have fixed its route (and its source address) at Dial time, before setMulticast.
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{})
 	if err != nil {
 		return err
 	}
@@ -182,7 +184,7 @@ func (o *udpOutput) Run(ctx context.Context, in <-chan []byte) error {
 					seq++
 					datagram = append(h, datagram...)
 				}
-				if _, err := conn.Write(datagram); err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
+				if _, err := conn.WriteToUDP(datagram, dest); err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
 					return err
 				}
 				batch = batch[n:]

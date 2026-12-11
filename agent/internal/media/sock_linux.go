@@ -20,15 +20,9 @@ func setMulticast(conn *net.UDPConn, ttl int, ifi *net.Interface) error {
 		if serr != nil || ifi == nil {
 			return
 		}
-		addrs, _ := ifi.Addrs()
-		for _, a := range addrs {
-			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil {
-				var ip [4]byte
-				copy(ip[:], n.IP.To4())
-				serr = syscall.SetsockoptInet4Addr(int(fd), syscall.IPPROTO_IP, syscall.IP_MULTICAST_IF, ip)
-				return
-			}
-		}
+		// By interface index (ip_mreqn), not by one of its addresses: an interface with no IPv4 address (a capture or
+		// distribution port) would otherwise be ignored and the stream would leave through the default route.
+		serr = syscall.SetsockoptIPMreqn(int(fd), syscall.IPPROTO_IP, syscall.IP_MULTICAST_IF, &syscall.IPMreqn{Ifindex: int32(ifi.Index)})
 	})
 	if err != nil {
 		return err
