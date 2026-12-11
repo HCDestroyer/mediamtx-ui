@@ -144,7 +144,7 @@ export const MAX_INPUTS = 8;
 export const MAX_OUTPUTS = 8;
 
 const INPUT_SCHEMES = ["udp", "rtp", "http", "https", "mediamtx", "rtsp", "rtsps", "rtmp", "rtmps", "srt", "file", "dvb"];
-const OUTPUT_SCHEMES = ["udp", "rtp", "mediamtx", "rtmp", "rtmps", "srt", "rtsp", "rtsps", "file"];
+const OUTPUT_SCHEMES = ["udp", "rtp", "http", "mediamtx", "rtmp", "rtmps", "srt", "rtsp", "rtsps", "file"];
 
 /** Checks `type://address#options`; returns the problem or null. */
 export function checkAddress(text: string, schemes: readonly string[], kind: "input" | "output"): ServiceFormErrorCode | null {

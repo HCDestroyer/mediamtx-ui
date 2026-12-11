@@ -126,6 +126,7 @@ func NewInput(a addr.Address, cfg Config) (Input, error) {
 // NewOutput builds the output for an address:
 //
 //	udp://, rtp://     sockets, handled natively (options: ttl, pkt)
+//	http://ip:port/path serves the stream as video/mp2t to every GET (Astra-style HTTP output; no authentication)
 //	file://            writes the stream to a file (diagnostics)
 //	mediamtx://<path>  publishes into a MediaMTX path over SRT through FFmpeg; MediaMTX then offers it as
 //	                   RTSP, RTMP, SRT, HLS and WebRTC, and can forward it to other servers
@@ -135,6 +136,8 @@ func NewOutput(a addr.Address, cfg Config) (Output, error) {
 	switch a.Scheme {
 	case "udp", "rtp":
 		return newUDPOutput(a)
+	case "http":
+		return newHTTPOutput(a)
 	case "file":
 		return newFileOutput(a)
 	case "mediamtx":
