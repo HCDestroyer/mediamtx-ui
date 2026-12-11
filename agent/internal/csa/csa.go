@@ -48,18 +48,20 @@ func permuteKey(k uint64) uint64 {
 }
 
 func (k *Key) blockDecrypt(w *[8]byte) {
+	w0, w1, w2, w3, w4, w5, w6, w7 := w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]
 	for i := keySchedule - 1; i >= 0; i-- {
-		s := blockSbox[k.sch[i]^w[6]]
-		l := w[7] ^ s
-		w[7] = w[6]
-		w[6] = w[5] ^ blockPerm[s]
-		w[5] = w[4]
-		w[4] = w[3] ^ l
-		w[3] = w[2] ^ l
-		w[2] = w[1] ^ l
-		w[1] = w[0]
-		w[0] = l
+		s := blockSbox[k.sch[i]^w6]
+		l := w7 ^ s
+		w7 = w6
+		w6 = w5 ^ blockPerm[s]
+		w5 = w4
+		w4 = w3 ^ l
+		w3 = w2 ^ l
+		w2 = w1 ^ l
+		w1 = w0
+		w0 = l
 	}
+	w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7] = w0, w1, w2, w3, w4, w5, w6, w7
 }
 
 func (k *Key) blockEncrypt(w *[8]byte) {
@@ -195,24 +197,51 @@ func (s *streamState) round() {
 }
 
 func (k *Key) streamXor(iv *[8]byte, data []byte) {
-	s := streamState{
-		a: uint64(binary.LittleEndian.Uint32(k.cws[:4])),
-		b: uint64(binary.LittleEndian.Uint32(k.cws[4:])),
+	a := uint64(binary.LittleEndian.Uint32(k.cws[:4]))
+	b := uint64(binary.LittleEndian.Uint32(k.cws[4:]))
+	var pqzyx, cfed uint32
+
+	// The registers stay in local variables so they live in CPU registers. initStep also mixes a byte of the IV in.
+	initStep := func(v uint32) {
+		a = a<<4 | (a>>36^uint64(pqzyx)^uint64(cfed)^uint64(v>>4))&0x0f
+		tmp := (uint32(b>>24) ^ uint32(b>>36) ^ pqzyx>>4 ^ v) & 0x0f
+		if pqzyx&0x1000 != 0 {
+			tmp = (tmp<<1 | (tmp>>3)&1) & 0xf
+		}
+		b = b<<4 | uint64(tmp)
+		cfed = (cfed&0x0f00)>>4 | uint32(streamCdef[((cfed&0x10ff)|(pqzyx&0x2f00))>>4])
+		cfed ^= streamBSel(b)
+		pqzyx = streamSboxes(a)
+	}
+	runStep := func() {
+		a = a<<4 | (a>>36^uint64(pqzyx))&0x0f
+		tmp := (uint32(b>>24) ^ uint32(b>>36) ^ pqzyx>>4) & 0x0f
+		if pqzyx&0x1000 != 0 {
+			tmp = (tmp<<1 | (tmp>>3)&1) & 0xf
+		}
+		b = b<<4 | uint64(tmp)
+		cfed = (cfed&0x0f00)>>4 | uint32(streamCdef[((cfed&0x10ff)|(pqzyx&0x2f00))>>4])
+		cfed ^= streamBSel(b)
+		pqzyx = streamSboxes(a)
 	}
 	for i := 0; i < 8; i++ {
-		s.initRound(uint32(iv[i]))
-		s.initRound(uint32(swapNibbles(iv[i])))
-		s.initRound(uint32(iv[i]))
-		s.initRound(uint32(swapNibbles(iv[i])))
+		v := uint32(iv[i])
+		n := uint32(swapNibbles(iv[i]))
+		initStep(v)
+		initStep(n)
+		initStep(v)
+		initStep(n)
 	}
 	for i := range data {
-		s.round()
-		data[i] ^= streamOut[s.cfed&0xf] & 0xc0
-		s.round()
-		data[i] ^= streamOut[s.cfed&0xf] & 0x30
-		s.round()
-		data[i] ^= streamOut[s.cfed&0xf] & 0x0c
-		s.round()
-		data[i] ^= streamOut[s.cfed&0xf] & 0x03
+		var out byte
+		runStep()
+		out |= streamOut[cfed&0xf] & 0xc0
+		runStep()
+		out |= streamOut[cfed&0xf] & 0x30
+		runStep()
+		out |= streamOut[cfed&0xf] & 0x0c
+		runStep()
+		out |= streamOut[cfed&0xf] & 0x03
+		data[i] ^= out
 	}
 }
