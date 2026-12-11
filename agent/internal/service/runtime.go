@@ -93,6 +93,7 @@ type Runtime struct {
 	// owned by the loop
 	active    int
 	events    *ring
+	notify    func(service, level, msg string)
 	batch     []byte
 	lastFlush time.Time
 	startedAt time.Time
@@ -111,7 +112,7 @@ func Start(parent context.Context, svc Service, cfg media.Config, log *slog.Logg
 		svc: svc, log: log.With("service", svc.ID), stab: stab, hub: newHub(), done: make(chan struct{}),
 		chunks: make(chan chunk, chunkQueue), errs: make(chan inputErr, 16),
 		cmds: make(chan command), statusReq: make(chan chan Status),
-		active: -1, events: newRing(eventsKept),
+		active: -1, events: newRing(eventsKept), notify: cfg.Notify,
 	}
 	for _, in := range svc.Inputs {
 		a, err := addr.Parse(in.URL)
@@ -355,6 +356,9 @@ func (r *Runtime) dispatch() {
 func (r *Runtime) note(level, msg string) {
 	r.events.add(Event{At: time.Now(), Level: level, Message: msg})
 	r.log.Info(msg, "level", level)
+	if r.notify != nil {
+		r.notify(r.svc.ID, level, msg)
+	}
 }
 
 // checkHealth marks inputs up or down and applies the backup policy.

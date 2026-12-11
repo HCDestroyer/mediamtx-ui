@@ -1,0 +1,168 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"reflect"
+	"sort"
+	"strconv"
+	"strings"
+
+	"nodo/agent/internal/audit"
+)
+
+type detailKey struct{}
+
+type extra struct {
+	service string
+	detail  []string
+}
+
+// setDetail lets a handler attach the changed fields to the entry the middleware writes.
+func setDetail(r *http.Request, d []string) {
+	if p, ok := r.Context().Value(detailKey{}).(*extra); ok {
+		p.detail = d
+	}
+}
+
+// setService names the service of a request whose path does not carry it (creation).
+func setService(r *http.Request, id string) {
+	if p, ok := r.Context().Value(detailKey{}).(*extra); ok {
+		p.service = id
+	}
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	if w.status == 0 {
+		w.status = code
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *statusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// recorded runs a mutating request and writes it to the history with who did it and whether it worked.
+func (s *Server) recorded(user string, next http.HandlerFunc, w http.ResponseWriter, r *http.Request) {
+	ex := &extra{}
+	r = r.WithContext(context.WithValue(r.Context(), detailKey{}, ex))
+	sw := &statusWriter{ResponseWriter: w}
+	next(sw, r)
+	if sw.status == 0 {
+		sw.status = http.StatusOK
+	}
+	action, svc, msg := describe(r.Method, r.URL.Path)
+	if action == "" {
+		return
+	}
+	if svc == "" {
+		svc = ex.service
+	}
+	e := audit.Entry{Kind: audit.KindChange, Actor: user, IP: clientKey(r), Service: svc, Action: action, Message: msg, Detail: ex.detail}
+	if sw.status >= 400 {
+		e.Level = "warn"
+		e.Message += " (failed: HTTP " + strconv.Itoa(sw.status) + ")"
+		e.Action += ".failed"
+	}
+	s.cfg.Audit.Add(e)
+}
+
+// describe turns a mutating request into an action code, the service it concerns and a readable line.
+// Passwords and the like never reach it: only the method and path are used.
+func describe(method, path string) (action, service, msg string) {
+	p := strings.Trim(strings.TrimPrefix(path, "/api/v1/"), "/")
+	parts := strings.Split(p, "/")
+	switch {
+	case p == "services" && method == http.MethodPost:
+		return "service.create", "", "service created"
+	case p == "services/import/astra":
+		return "service.import", "", "Astra import"
+	case parts[0] == "services" && len(parts) >= 2:
+		id := parts[1]
+		switch {
+		case len(parts) == 2 && method == http.MethodPut:
+			return "service.update", id, "service edited"
+		case len(parts) == 2 && method == http.MethodDelete:
+			return "service.delete", id, "service deleted"
+		case len(parts) == 3 && parts[2] == "enable":
+			return "service.enable", id, "service enabled"
+		case len(parts) == 3 && parts[2] == "disable":
+			return "service.disable", id, "service disabled"
+		case len(parts) == 3 && parts[2] == "switch":
+			return "service.switch", id, "input switched by hand"
+		}
+	case parts[0] == "mediamtx" && len(parts) >= 2:
+		switch parts[1] {
+		case "config":
+			return "mediamtx.apply", "", "MediaMTX configuration applied"
+		case "validate":
+			return "", "", ""
+		case "undo":
+			return "mediamtx.undo", "", "MediaMTX configuration reverted"
+		case "paths":
+			name := strings.Join(parts[2:], "/")
+			return "mediamtx.path." + map[string]string{"PUT": "set", "PATCH": "patch", "DELETE": "remove"}[method], "", "MediaMTX path " + name
+		case "process":
+			return "mediamtx.process", "", "MediaMTX " + parts[len(parts)-1]
+		}
+	case parts[0] == "binaries":
+		return "binaries." + strings.ToLower(method), "", "MediaMTX versions: " + strings.Join(parts[1:], "/")
+	case parts[0] == "play" && len(parts) >= 2 && parts[1] == "config":
+		return "play.config", "", "HTTP Play settings saved"
+	case parts[0] == "dvb":
+		return "dvb." + strings.ToLower(method), "", "satellite adapter: " + strings.Join(parts[1:], "/")
+	case parts[0] == "auth" && len(parts) == 2 && parts[1] == "password":
+		return "auth.password", "", "password changed"
+	}
+	return "", "", ""
+}
+
+// changedFields lists the top-level fields that differ, so a history line says what an edit touched.
+func changedFields(before, after any) []string {
+	a, b := toMap(before), toMap(after)
+	var out []string
+	for k, v := range b {
+		if !reflect.DeepEqual(a[k], v) {
+			out = append(out, k)
+		}
+	}
+	for k := range a {
+		if _, ok := b[k]; !ok {
+			out = append(out, k)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func toMap(v any) map[string]any {
+	raw, _ := json.Marshal(v)
+	m := map[string]any{}
+	_ = json.Unmarshal(raw, &m)
+	return m
+}
+
+func (s *Server) auditList(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	lim, _ := strconv.Atoi(q.Get("limit"))
+	before, _ := strconv.ParseInt(q.Get("before"), 10, 64)
+	writeJSON(w, http.StatusOK, map[string]any{"entries": s.cfg.Audit.List(audit.Query{
+		Service: q.Get("service"), Kind: q.Get("kind"), Level: q.Get("level"), Search: q.Get("q"), Before: before, Limit: lim,
+	})})
+}

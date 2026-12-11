@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"nodo/agent/internal/api"
+	"nodo/agent/internal/audit"
 	"nodo/agent/internal/auth"
 	"nodo/agent/internal/binaries"
 	"nodo/agent/internal/host"
@@ -237,6 +238,15 @@ func run(log *slog.Logger, o runOptions) error {
 	dvbReg.Restore(savedDVB)
 	cfg.DVB = dvbReg
 
+	history, err := audit.Open(dataDir)
+	if err != nil {
+		return err
+	}
+	defer history.Close()
+	history.Add(audit.Entry{Kind: audit.KindSystem, Action: "agent.start", Message: "agent started, version " + version})
+	cfg.Notify = func(id, level, msg string) {
+		history.Add(audit.Entry{Kind: audit.KindService, Level: level, Service: id, Message: msg})
+	}
 	mgr := service.NewManager(ctx, cfg, log, st)
 	playHandler := play.NewHandler(playStore, mgr)
 	saved, err := st.Load()
@@ -252,7 +262,7 @@ func run(log *slog.Logger, o runOptions) error {
 	}
 	srv := &http.Server{
 		Addr: listen,
-		Handler: api.New(api.Config{Token: token, AllowOrigins: splitList(origins), Info: info, Panel: web.Handler(), Accounts: accounts, MediaMTX: mtx, Binaries: bins, Supervisor: sup, FFmpeg: ffmpeg, Host: monitor, Play: playHandler, PlayStore: playStore, DVB: dvbReg,
+		Handler: api.New(api.Config{Token: token, AllowOrigins: splitList(origins), Info: info, Panel: web.Handler(), Accounts: accounts, MediaMTX: mtx, Binaries: bins, Supervisor: sup, FFmpeg: ffmpeg, Host: monitor, Play: playHandler, PlayStore: playStore, DVB: dvbReg, Audit: history,
 			MediaMTXAPI: gatewayURL, MediaMTXAPIUser: os.Getenv("NODO_MEDIAMTX_API_USER"), MediaMTXAPIPass: os.Getenv("NODO_MEDIAMTX_API_PASS")}, mgr),
 		ReadHeaderTimeout: 10 * time.Second,
 		// No WriteTimeout: /play streams for hours (it sets a deadline per write instead).

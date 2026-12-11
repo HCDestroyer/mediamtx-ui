@@ -1,0 +1,53 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"nodo/agent/internal/audit"
+	"nodo/agent/internal/media"
+	"nodo/agent/internal/service"
+)
+
+func TestHistoryRecordsChangesWithWhatChanged(t *testing.T) {
+	hist, _ := audit.Open("")
+	ctx, cancel := context.WithCancel(context.Background())
+	mgr := service.NewManager(ctx, media.Config{}, slog.New(slog.NewTextHandler(io.Discard, nil)), nopStore{})
+	srv := httptest.NewServer(New(Config{Token: token, Audit: hist}, mgr))
+	t.Cleanup(func() { srv.Close(); mgr.StopAll(); cancel() })
+	auth := "Bearer " + token
+
+	do(t, srv, "POST", "/api/v1/services", auth, goodService)
+	renamed := strings.Replace(goodService, `"Deportes HD"`, `"Deportes 4K"`, 1)
+	if resp, body := do(t, srv, "PUT", "/api/v1/services/deportes-hd", auth, renamed); resp.StatusCode != 200 {
+		t.Fatalf("update: %d %s", resp.StatusCode, body)
+	}
+	do(t, srv, "PUT", "/api/v1/services/missing", auth, renamed) // fails: must be recorded as such
+
+	_, body := do(t, srv, "GET", "/api/v1/audit?service=deportes-hd", auth, "")
+	var out struct{ Entries []audit.Entry }
+	if err := json.Unmarshal([]byte(body), &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Entries) != 2 || out.Entries[0].Action != "service.update" || out.Entries[1].Action != "service.create" {
+		t.Fatalf("entries: %s", body)
+	}
+	if d := out.Entries[0].Detail; len(d) == 0 || d[0] != "name" {
+		t.Fatalf("an edit must list what it touched: %v", d)
+	}
+	if out.Entries[0].Actor != "api-token" {
+		t.Fatalf("actor: %q", out.Entries[0].Actor)
+	}
+	_, body = do(t, srv, "GET", "/api/v1/audit?level=warn", auth, "")
+	if !strings.Contains(body, "service.update.failed") {
+		t.Fatalf("failed changes must be kept: %s", body)
+	}
+	if resp, _ := do(t, srv, "GET", "/api/v1/audit", "", ""); resp.StatusCode != 401 {
+		t.Fatalf("the history needs credentials: %d", resp.StatusCode)
+	}
+}

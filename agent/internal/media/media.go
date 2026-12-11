@@ -24,6 +24,8 @@ type Config struct {
 	MediaMTXUser, MediaMTXPass string
 	// DVB gives access to satellite receivers (dvb://); nil when the agent has none.
 	DVB DVBSource
+	// Notify receives what happens to each service (input lost, switched, ...) for the history; may be nil.
+	Notify func(service, level, msg string)
 }
 
 // Input produces transport-stream chunks until the context ends or it fails.

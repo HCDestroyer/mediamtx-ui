@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"nodo/agent/internal/astra"
+	"nodo/agent/internal/audit"
 	"nodo/agent/internal/dvb"
 	"regexp"
 	"strconv"
@@ -65,6 +66,8 @@ type Config struct {
 	MediaMTXAPIPass string
 	// FFmpeg is the FFmpeg binary (or name) reported by /binaries.
 	FFmpeg string
+	// Audit records changes and events; nil keeps no history.
+	Audit *audit.Log
 }
 
 // Server holds the routes.
@@ -121,6 +124,7 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 	s.mux.HandleFunc("POST /api/v1/auth/setup", s.authSetup)
 	s.mux.HandleFunc("POST /api/v1/auth/login", s.authLogin)
 	s.mux.HandleFunc("POST /api/v1/auth/password", s.authPassword)
+	s.mux.HandleFunc("GET /api/v1/audit", s.auth(s.auditList))
 	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
 	s.mux.HandleFunc("GET /api/v1/info", s.auth(s.info))
 	s.mux.HandleFunc("GET /api/v1/services", s.auth(s.list))
@@ -196,12 +200,20 @@ func (s *Server) sessionUser(got string) (string, bool) {
 func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		got := bearer(r)
-		if _, ok := s.sessionUser(got); !ok && !s.isAPIToken(got) {
+		user, ok := s.sessionUser(got)
+		if !ok && !s.isAPIToken(got) {
 			time.Sleep(200 * time.Millisecond) // slows down guessing
 			writeError(w, http.StatusUnauthorized, "missing or wrong credentials")
 			return
 		}
-		next(w, r)
+		if user == "" {
+			user = "api-token"
+		}
+		if r.Method == http.MethodGet || r.Method == http.MethodHead || s.cfg.Audit == nil {
+			next(w, r)
+			return
+		}
+		s.recorded(user, next, w, r)
 	}
 }
 
@@ -282,6 +294,7 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request) {
 		failure(w, err)
 		return
 	}
+	setService(r, v.Service.ID)
 	writeJSON(w, http.StatusCreated, v)
 }
 
@@ -331,11 +344,13 @@ func (s *Server) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	svc.ID = r.PathValue("id")
+	before, _ := s.mgr.Get(svc.ID)
 	v, err := s.mgr.Update(svc)
 	if err != nil {
 		failure(w, err)
 		return
 	}
+	setDetail(r, changedFields(before.Service, v.Service))
 	writeJSON(w, http.StatusOK, v)
 }
 
@@ -482,10 +497,12 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 	epoch, err := s.cfg.Accounts.Verify(c.Username, c.Password)
 	if err != nil {
 		s.cfg.Limiter.Fail(key)
+		s.cfg.Audit.Add(audit.Entry{Kind: audit.KindAuth, Level: "warn", Actor: c.Username, IP: key, Action: "auth.login.failed", Message: "failed login"})
 		writeError(w, http.StatusUnauthorized, "wrong username or password")
 		return
 	}
 	s.cfg.Limiter.Succeed(key)
+	s.cfg.Audit.Add(audit.Entry{Kind: audit.KindAuth, Actor: c.Username, IP: key, Action: "auth.login", Message: "login"})
 	s.newSession(w, http.StatusOK, c.Username, epoch)
 }
 
