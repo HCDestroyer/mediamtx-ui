@@ -287,3 +287,12 @@ func TestHLSInputPassesTheUserAgent(t *testing.T) {
 		t.Fatalf("got %#v", in)
 	}
 }
+
+func TestHLSInputDoesNotMapSubtitles(t *testing.T) {
+	if strings.Contains(strings.Join(ffmpegInputArgs("https://h/x/index.m3u8"), " "), "0:s?") {
+		t.Fatal("an HLS playlist must not map subtitles")
+	}
+	if !strings.Contains(strings.Join(ffmpegInputArgs("rtsp://h/x"), " "), "0:s?") {
+		t.Fatal("other sources keep their subtitles")
+	}
+}

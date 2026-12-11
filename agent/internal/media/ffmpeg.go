@@ -20,9 +20,13 @@ func ffmpegInputArgs(url string) []string {
 	if strings.HasPrefix(url, "rtsp://") || strings.HasPrefix(url, "rtsps://") {
 		args = append(args, "-rtsp_transport", "tcp")
 	}
+	args = append(args, "-i", url, "-map", "0:v?", "-map", "0:a?")
+	// HLS carries its subtitles as WebVTT, which MPEG-TS cannot hold: asking for them only made old FFmpeg builds
+	// (3.4 crashes with a segmentation fault) fail on those playlists.
+	if !strings.Contains(strings.ToLower(url), ".m3u8") {
+		args = append(args, "-map", "0:s?")
+	}
 	return append(args,
-		"-i", url,
-		"-map", "0:v?", "-map", "0:a?", "-map", "0:s?",
 		"-c", "copy",
 		"-flush_packets", "1", "-muxdelay", "0", "-muxpreload", "0",
 		"-f", "mpegts", "pipe:1")
