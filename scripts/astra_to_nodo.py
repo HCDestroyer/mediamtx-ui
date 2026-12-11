@@ -168,16 +168,21 @@ def srt_ingest(doc, srt_host, http_hosts, latency, passphrase, fix_short=False, 
     return {"make_stream": streams, "dvb_tune": doc.get("dvb_tune", []), "softcam": doc.get("softcam", [])}, notes, changed
 
 
-def srt_pull(doc, host, base, latency, passphrase, http_out=None, udp_iface=""):
+def srt_pull(doc, host, base, latency, passphrase, http_out=None, udp_iface="", only=""):
     """The receiving Nodo: reads each channel over SRT from another Nodo (the one running --udp-in with --listen-base
     BASE) and puts it back on the local network. The port is base + channel number on both ends, so the channel 16 here
     pulls srt://host:base+16, which is the port the headend listens on. The outputs are the udp:// ones the stream had
     in Astra (plus an optional http one on its own base).
     """
     out, table = [], []
+    if only:  # keep just the channels whose udp output is inside this multicast prefix, e.g. "239.255.1."
+        doc = dict(doc)
+        doc["make_stream"] = [x for x in doc.get("make_stream", []) if any(re.match(r"^udp://(?:[^@/]*@)?" + re.escape(only), url_of(o)) for o in (x.get("output") or []))]
     numbers, notes = number_map(doc)
     for s in sorted(doc.get("make_stream", []), key=lcn_key):
         udp = [url_of(o) for o in (s.get("output") or []) if url_of(o).startswith("udp://")]
+        if only:
+            udp = [u for u in udp if re.match(r"^udp://(?:[^@/]*@)?" + re.escape(only), u)]
         if not udp:
             notes.append("%s: no tiene salida udp en Astra; se omite" % s.get("id"))
             continue
@@ -209,6 +214,7 @@ def main(argv=None):
     ap.add_argument("--srt-pull", metavar="HOST:BASEPORT", help="receiving Nodo: read channel N over SRT from HOST:BASEPORT+N (the headend's --listen-base) and output the udp:// outputs it had in Astra")
     ap.add_argument("--udp-iface", default="", help="with --srt-pull: network interface of the udp:// outputs at the receiving site (the headend's name may not exist there)")
     ap.add_argument("--srt-port-base", type=int, default=0, metavar="PORT", help="with --srt-ingest: SRT port of each channel = PORT + channel number (e.g. 20000) instead of the relay's HTTP port")
+    ap.add_argument("--only-range", default="", metavar="PREFIX", help="with --srt-pull: only channels with a udp output starting with this multicast prefix (e.g. 239.255.1.)")
     ap.add_argument("--keep-config", action="store_true", help="with --srt-ingest: keep every other top-level key (settings, users, interface, ...) so the result is a complete Astra config to load back into Astra")
     ap.add_argument("--slate", default="", metavar="FILE.ts", help="with --srt-ingest: add this MPEG-TS file (looped at a constant rate) as the last input of every channel, played when all the others are down")
     ap.add_argument("--slate-rate", type=int, default=2000, metavar="KBPS", help="bitrate the slate file is played at (default 2000)")
@@ -230,7 +236,11 @@ def main(argv=None):
         phrase = os.environ.get("NODO_SRT_PASSPHRASE", "")
         if phrase and not 10 <= len(phrase) <= 79:
             ap.error("NODO_SRT_PASSPHRASE must be 10 to 79 characters")
-        out, notes, table = srt_pull(doc, h, int(p), a.latency, phrase, http_out, a.udp_iface)
+        out, notes, table = srt_pull(doc, h, int(p), a.latency, phrase, http_out, a.udp_iface, a.only_range)
+        if a.keep_config:
+            full = {k: v for k, v in doc.items() if k not in ("dvb_tune", "softcam")}
+            full["make_stream"] = out["make_stream"]
+            out = full
         with open(a.out, "w", encoding="utf-8") as f:
             json.dump(out, f, indent=2, ensure_ascii=False)
             f.write("\n")
