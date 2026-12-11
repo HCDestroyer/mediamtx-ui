@@ -57,6 +57,27 @@ def channel_number(s, udp):
     return int(m.group(1)) if m and int(m.group(1)) > 0 else 0
 
 
+def number_map(doc):
+    """One number per channel that has a udp:// output, the same on every machine that reads the same Astra file: the
+    headend's SRT listener and each site's SRT caller must agree on it. Returns ({id: number}, notes)."""
+    streams = sorted(doc.get("make_stream", []), key=lcn_key)
+    udps = {s.get("id"): [url_of(o) for o in (s.get("output") or []) if url_of(o).startswith("udp://")] for s in streams}
+    top = max([channel_number(s, base_udp(udps[s.get("id")][0])) for s in streams if udps[s.get("id")]] + [0])
+    numbers, notes, used = {}, [], set()
+    for s in streams:
+        udp = udps[s.get("id")]
+        if not udp:
+            continue
+        k = channel_number(s, base_udp(udp[0]))
+        if k == 0 or k in used:
+            top += 1
+            notes.append("%s: número de canal %s; usa el %d" % (s.get("id"), "repetido (%d)" % k if k else "sin número", top))
+            k = top
+        used.add(k)
+        numbers[s.get("id")] = k
+    return numbers, notes
+
+
 def udp_in_srt_out(doc, sites, listen_base, latency, passphrase, http_out=None):
     """Nodo receives the multicast Astra already produces and sends SRT. Every service keeps its PIDs (map, set_pnr).
 
@@ -65,21 +86,14 @@ def udp_in_srt_out(doc, sites, listen_base, latency, passphrase, http_out=None):
     (channel 16 -> listen_base+16, like 239.255.1.16). A missing or repeated number gets the next free one above the
     highest and is reported.
     """
-    out, notes, table = [], [], []
-    streams = sorted(doc.get("make_stream", []), key=lcn_key)
-    used = set()
-    top = max([channel_number(s, base_udp(o)) for s in streams for o in (s.get("output") or []) if url_of(o).startswith("udp://")] + [0])
-    for s in streams:
+    out, table = [], []
+    numbers, notes = number_map(doc)
+    for s in sorted(doc.get("make_stream", []), key=lcn_key):
         udp = [base_udp(o) for o in (s.get("output") or []) if url_of(o).startswith("udp://")]
         if not udp:
             notes.append("%s: no tiene salida udp en Astra; se omite" % s.get("id"))
             continue
-        k = channel_number(s, udp[0])
-        if k == 0 or k in used:
-            top += 1
-            notes.append("%s: número de canal %s; usa el %d" % (s.get("id"), "repetido (%d)" % k if k else "sin número", top))
-            k = top
-        used.add(k)
+        k = numbers[s.get("id")]
         opts = "latency=%d" % latency + ("&passphrase=" + passphrase if passphrase else "")
         outputs = []
         if listen_base:
@@ -107,12 +121,13 @@ def _passphrase_of(url):
     return None
 
 
-def srt_ingest(doc, srt_host, http_hosts, latency, passphrase, fix_short=False, strip_key=False):
+def srt_ingest(doc, srt_host, http_hosts, latency, passphrase, fix_short=False, strip_key=False, listen_base=0):
     """Keep the whole Astra configuration, but take the channels Astra pulled over HTTP from a relay ("http://HOST:PORT/
     play.m3u8") through SRT from srt_host instead, on the same port. Every other input (multicast, MediaMTX, internet
     sources, backups) and every output stay as they are.
     """
-    streams, notes, changed = [], [], 0
+    streams, changed = [], 0
+    numbers, notes = number_map(doc) if listen_base else ({}, [])
     for s in doc.get("make_stream", []):
         s = dict(s)
         new_inputs = []
@@ -143,6 +158,9 @@ def srt_ingest(doc, srt_host, http_hosts, latency, passphrase, fix_short=False, 
             p = _passphrase_of(u) if u.startswith("srt://") else None
             if p is not None and not 10 <= len(p) <= 79:
                 notes.append("%s: la clave de la salida %s tiene menos de 10 caracteres y Nodo la rechaza" % (s.get("id"), u.split("#")[0]))
+        if listen_base and s.get("id") in numbers:
+            opts = "latency=%d" % latency + ("&passphrase=" + passphrase if passphrase else "")
+            s["output"] = list(s.get("output") or []) + ["srt://0.0.0.0:%d#mode=listener&%s" % (listen_base + numbers[s["id"]], opts)]
         streams.append(s)
     return {"make_stream": streams, "dvb_tune": doc.get("dvb_tune", []), "softcam": doc.get("softcam", [])}, notes, changed
 
@@ -153,20 +171,14 @@ def srt_pull(doc, host, base, latency, passphrase, http_out=None):
     pulls srt://host:base+16, which is the port the headend listens on. The outputs are the udp:// ones the stream had
     in Astra (plus an optional http one on its own base).
     """
-    out, notes, table, used = [], [], [], set()
-    streams = sorted(doc.get("make_stream", []), key=lcn_key)
-    top = max([channel_number(s, base_udp(o)) for s in streams for o in (s.get("output") or []) if url_of(o).startswith("udp://")] + [0])
-    for s in streams:
+    out, table = [], []
+    numbers, notes = number_map(doc)
+    for s in sorted(doc.get("make_stream", []), key=lcn_key):
         udp = [url_of(o) for o in (s.get("output") or []) if url_of(o).startswith("udp://")]
         if not udp:
             notes.append("%s: no tiene salida udp en Astra; se omite" % s.get("id"))
             continue
-        k = channel_number(s, base_udp(udp[0]))
-        if k == 0 or k in used:
-            top += 1
-            notes.append("%s: número de canal %s; usa el %d (debe ser el mismo en el headend)" % (s.get("id"), "repetido (%d)" % k if k else "sin número", top))
-            k = top
-        used.add(k)
+        k = numbers[s.get("id")]
         opts = "mode=caller&latency=%d" % latency + ("&passphrase=" + passphrase if passphrase else "")
         outputs = list(udp)
         if http_out:
@@ -184,7 +196,7 @@ def main(argv=None):
     ap.add_argument("-o", "--out", default="para_nodo.json")
     ap.add_argument("--udp-in", action="store_true", help="Nodo takes Astra's UDP multicast as input and sends SRT")
     ap.add_argument("--site", action="append", default=[], metavar="HOST:BASEPORT", help="SRT site Nodo calls (repeatable); channel k uses BASEPORT+k")
-    ap.add_argument("--listen-base", type=int, default=0, metavar="PORT", help="Nodo also listens for SRT callers on PORT+k")
+    ap.add_argument("--listen-base", type=int, default=0, metavar="PORT", help="Nodo also listens for SRT callers on PORT+N (N = channel number); with --srt-ingest it adds that listener to every channel")
     ap.add_argument("--http-out", metavar="IP:BASEPORT", help="also serve each channel as MPEG-TS over HTTP on IP:BASEPORT+k/play.m3u8 (for an IPTV server)")
     ap.add_argument("--latency", type=int, default=2000, help="SRT latency in ms (default 2000)")
     ap.add_argument("--srt-ingest", metavar="HOST", help="keep every service; channels Astra reads over http://RELAY:PORT/play.m3u8 are read over SRT from HOST on the same port")
@@ -225,7 +237,7 @@ def main(argv=None):
         phrase = os.environ.get("NODO_SRT_PASSPHRASE", "")
         if phrase and not 10 <= len(phrase) <= 79:
             ap.error("NODO_SRT_PASSPHRASE must be 10 to 79 characters")
-        out, notes, changed = srt_ingest(doc, a.srt_ingest, {h.strip() for h in a.from_http.split(",") if h.strip()}, a.latency, phrase, a.fix_short_passphrases, a.no_key)
+        out, notes, changed = srt_ingest(doc, a.srt_ingest, {h.strip() for h in a.from_http.split(",") if h.strip()}, a.latency, phrase, a.fix_short_passphrases, a.no_key, a.listen_base)
         with open(a.out, "w", encoding="utf-8") as f:
             json.dump(out, f, indent=2, ensure_ascii=False)
             f.write("\n")

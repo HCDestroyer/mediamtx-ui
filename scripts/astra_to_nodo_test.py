@@ -88,5 +88,19 @@ class T(unittest.TestCase):
         self.assertNotIn("map", a)
         self.assertEqual(len(notes), 1)
 
+    def test_headend_and_sites_agree(self):
+        doc = {"make_stream": [
+            {"id": "ch16", "lcn": "16", "input": ["http://172.31.254.2:8916/play.m3u8", "udp://e@235.1.1.1:1234"], "output": ["udp://enp3s0@239.255.1.16:1234"]},
+            {"id": "dup", "lcn": "16", "input": ["https://x/y.m3u8"], "output": ["udp://enp3s0@239.255.3.5:1234"]},
+            {"id": "ch40", "input": ["srt://1.2.3.4:5"], "output": ["udp://enp3s0@239.255.1.40:1234"]}]}
+        head, hn, _ = m.srt_ingest(doc, "172.27.2.3", {"172.31.254.2"}, 2000, "", False, True, 20000)
+        pull, _, _ = m.srt_pull(doc, "9.9.9.9", 20000, 2000, "")
+        ports = {s["id"]: s["output"][-1].split(":")[2].split("#")[0] for s in head["make_stream"]}
+        for s in pull["make_stream"]:
+            self.assertTrue(s["input"][0].startswith("srt://9.9.9.9:%s#" % ports[s["id"]]), (s["id"], s["input"], ports))
+        self.assertEqual(ports["ch16"], "20016")
+        self.assertEqual(head["make_stream"][0]["input"][0], "srt://172.27.2.3:8916#mode=caller&latency=2000")
+        self.assertEqual(head["make_stream"][0]["input"][1], "udp://e@235.1.1.1:1234")
+
 
 unittest.main() if __name__ == "__main__" else None
