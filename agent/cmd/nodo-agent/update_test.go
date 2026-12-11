@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func tarball(t *testing.T, content string) []byte {
@@ -86,5 +87,28 @@ func TestChecksumFor(t *testing.T) {
 	}
 	if _, err := checksumFor(list, "missing.tar.gz"); err == nil {
 		t.Fatal("expected error")
+	}
+}
+
+func TestBackupAndRestoreData(t *testing.T) {
+	d := t.TempDir()
+	os.WriteFile(filepath.Join(d, "services.json"), []byte("one"), 0o600)
+	os.WriteFile(filepath.Join(d, "softcam.json"), []byte("cam"), 0o600)
+	for i := 0; i < 5; i++ {
+		if _, err := backupData(d, "v0.0."+string(rune('0'+i))); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(1100 * time.Millisecond)
+	}
+	all, _ := filepath.Glob(filepath.Join(d, "backups", "*"))
+	if len(all) != keepBackups {
+		t.Fatalf("kept %d backups, want %d", len(all), keepBackups)
+	}
+	os.WriteFile(filepath.Join(d, "services.json"), []byte("broken"), 0o600)
+	if err := restoreData(latestBackup(d), d); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(d, "services.json")); string(b) != "one" {
+		t.Fatalf("restored %q", b)
 	}
 }

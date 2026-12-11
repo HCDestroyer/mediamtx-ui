@@ -71,6 +71,13 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "rollback" {
+		if err := runRollback(os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "rollback:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "mediamtx" {
 		if err := runMediaMTX(os.Args[2:], os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "mediamtx:", err)

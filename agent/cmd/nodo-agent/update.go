@@ -77,6 +77,17 @@ func runUpdate(args []string, out io.Writer) error {
 		return err
 	}
 	defer os.Remove(bin)
+	// Safety net: keep the running binary and a copy of the data so a bad release can be undone.
+	if err := copyFile(exe, exe+".prev", 0o755); err != nil {
+		return fmt.Errorf("could not save the current version (run it as root): %w", err)
+	}
+	if d := dataDirOf(name); d != "" {
+		if dir, err := backupData(d, version); err != nil {
+			fmt.Fprintf(out, "Warning: no data backup (%v).\n", err)
+		} else {
+			fmt.Fprintf(out, "Data backup: %s\n", dir)
+		}
+	}
 	if err := replaceFile(exe, bin); err != nil {
 		return fmt.Errorf("replace %s (run it as root): %w", exe, err)
 	}
@@ -89,7 +100,15 @@ func runUpdate(args []string, out io.Writer) error {
 		fmt.Fprintf(out, "The binary is updated but the service did not restart (%v). Run: sudo systemctl restart %s\n", err, name)
 		return nil
 	}
-	fmt.Fprintf(out, "Service %s restarted.\n", name)
+	fmt.Fprintf(out, "Service %s restarted. Checking that it stays up…\n", name)
+	if !healthy(name, 30*time.Second) {
+		fmt.Fprintf(out, "The new version does not stay running: going back to %s.\n", version)
+		if err := rollback(exe, name, out); err != nil {
+			return err
+		}
+		return fmt.Errorf("update to %s failed and was rolled back", target)
+	}
+	fmt.Fprintf(out, "OK. To undo: sudo nodo-agent rollback\n")
 	return nil
 }
 
