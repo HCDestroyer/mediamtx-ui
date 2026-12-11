@@ -147,6 +147,37 @@ def srt_ingest(doc, srt_host, http_hosts, latency, passphrase, fix_short=False, 
     return {"make_stream": streams, "dvb_tune": doc.get("dvb_tune", []), "softcam": doc.get("softcam", [])}, notes, changed
 
 
+def srt_pull(doc, host, base, latency, passphrase, http_out=None):
+    """The receiving Nodo: reads each channel over SRT from another Nodo (the one running --udp-in with --listen-base
+    BASE) and puts it back on the local network. The port is base + channel number on both ends, so the channel 16 here
+    pulls srt://host:base+16, which is the port the headend listens on. The outputs are the udp:// ones the stream had
+    in Astra (plus an optional http one on its own base).
+    """
+    out, notes, table, used = [], [], [], set()
+    streams = sorted(doc.get("make_stream", []), key=lcn_key)
+    top = max([channel_number(s, base_udp(o)) for s in streams for o in (s.get("output") or []) if url_of(o).startswith("udp://")] + [0])
+    for s in streams:
+        udp = [url_of(o) for o in (s.get("output") or []) if url_of(o).startswith("udp://")]
+        if not udp:
+            notes.append("%s: no tiene salida udp en Astra; se omite" % s.get("id"))
+            continue
+        k = channel_number(s, base_udp(udp[0]))
+        if k == 0 or k in used:
+            top += 1
+            notes.append("%s: número de canal %s; usa el %d (debe ser el mismo en el headend)" % (s.get("id"), "repetido (%d)" % k if k else "sin número", top))
+            k = top
+        used.add(k)
+        opts = "mode=caller&latency=%d" % latency + ("&passphrase=" + passphrase if passphrase else "")
+        outputs = list(udp)
+        if http_out:
+            outputs.append("http://%s:%d/play.m3u8" % (http_out[0], http_out[1] + k))
+        n = {key: s[key] for key in ("id", "name", "lcn", "type") if key in s}
+        n.update(input=["srt://%s:%d#%s" % (host, base + k, opts)], output=outputs, enable=bool(s.get("enable", True)))
+        out.append(n)
+        table.append((k, s.get("id"), "srt://%s:%d" % (host, base + k)))
+    return {"make_stream": out, "dvb_tune": [], "softcam": []}, notes, table
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("input")
@@ -160,10 +191,35 @@ def main(argv=None):
     ap.add_argument("--from-http", default="172.31.254.2,172.31.254.3", help="relay addresses whose http inputs become SRT (comma separated)")
     ap.add_argument("--no-key", action="store_true", help="the SRT source (the --srt-ingest host) listens without a passphrase: remove it from the SRT inputs that point at that host")
     ap.add_argument("--fix-short-passphrases", action="store_true", help="with NODO_SRT_PASSPHRASE: replace SRT input passphrases shorter than 10 characters (change them at the source too)")
+    ap.add_argument("--srt-pull", metavar="HOST:BASEPORT", help="receiving Nodo: read channel N over SRT from HOST:BASEPORT+N (the headend's --listen-base) and output the udp:// outputs it had in Astra")
     ap.add_argument("--no-softcam-secrets", action="store_true", help="remove softcam passwords and keys (enter them in the panel)")
     a = ap.parse_args(argv)
     with open(a.input, encoding="utf-8") as f:
         doc = json.load(f)
+    if a.srt_pull:
+        import os
+        h, _, p = a.srt_pull.rpartition(":")
+        if not h or not p.isdigit():
+            ap.error("--srt-pull must look like HOST:BASEPORT, got %r" % a.srt_pull)
+        http_out = None
+        if a.http_out:
+            hh, _, pp = a.http_out.rpartition(":")
+            if not hh or not pp.isdigit():
+                ap.error("--http-out must look like IP:BASEPORT, got %r" % a.http_out)
+            http_out = (hh, int(pp))
+        phrase = os.environ.get("NODO_SRT_PASSPHRASE", "")
+        if phrase and not 10 <= len(phrase) <= 79:
+            ap.error("NODO_SRT_PASSPHRASE must be 10 to 79 characters")
+        out, notes, table = srt_pull(doc, h, int(p), a.latency, phrase, http_out)
+        with open(a.out, "w", encoding="utf-8") as f:
+            json.dump(out, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        with open(a.out.rsplit(".", 1)[0] + "_puertos.txt", "w", encoding="utf-8") as f:
+            f.write("canal  id  entrada\n" + "\n".join("%d  %s  %s" % r for r in table) + "\n")
+        print("servicios: %d -> %s (puertos en %s_puertos.txt)" % (len(out["make_stream"]), a.out, a.out.rsplit(".", 1)[0]))
+        for n in notes:
+            print("- " + n)
+        return 0
     if a.srt_ingest:
         import os
         phrase = os.environ.get("NODO_SRT_PASSPHRASE", "")

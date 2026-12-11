@@ -73,5 +73,20 @@ class T(unittest.TestCase):
         self.assertEqual(sorted(r[0] for r in table), [9, 16, 50, 51])
         self.assertEqual(len(notes), 1)
 
+    def test_srt_pull_matches_the_headend_ports(self):
+        doc = {"make_stream": [
+            {"id": "ch16", "lcn": "16", "name": "A", "input": ["x"], "map": "pmt=1", "output": ["udp://enp3s0@239.255.1.16:1234", "http://h:1/p"]},
+            {"id": "ch105", "lcn": "105", "input": ["x"], "output": ["udp://enp3s0@239.255.1.105:1234"]},
+            {"id": "z", "input": ["x"], "output": ["http://h"]}]}
+        head, _, _ = m.udp_in_srt_out(doc, [], 20000, 2000, "")
+        pull, notes, table = m.srt_pull(doc, "10.0.0.1", 20000, 2000, "", ("1.1.1.1", 8800))
+        for h, p in zip(head["make_stream"], pull["make_stream"]):
+            port = h["output"][0].split(":")[2].split("#")[0]
+            self.assertTrue(p["input"][0].startswith("srt://10.0.0.1:%s#mode=caller" % port), (h["output"], p["input"]))
+        a = pull["make_stream"][0]
+        self.assertEqual(a["output"], ["udp://enp3s0@239.255.1.16:1234", "http://1.1.1.1:8816/play.m3u8"])
+        self.assertNotIn("map", a)
+        self.assertEqual(len(notes), 1)
+
 
 unittest.main() if __name__ == "__main__" else None
