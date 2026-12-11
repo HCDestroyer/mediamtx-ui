@@ -4,6 +4,7 @@ import { DEMO_AGENT_TOKEN, DEMO_AGENT_URL } from "../core/agent/demo";
 import { agentTransportFor } from "../core/transport";
 import type { AgentConfig, Server } from "../core/types";
 import { selectActiveServer, useServers } from "../store/servers";
+import { requestTwoFactorCode } from "../store/twoFactor";
 
 /** Demo servers always use the built-in simulated agent. */
 export function agentOf(server: Server): AgentConfig | undefined {
@@ -17,8 +18,20 @@ export function clientFor(server: Server, agent: AgentConfig): AgentClient {
     ...(agent.username
       ? { credentials: { username: agent.username, password: agent.password ?? "" } }
       : { token: agent.token }),
+    promptCode: requestTwoFactorCode,
     transport: agentTransportFor(server),
   });
+}
+
+/**
+ * How to authenticate against the MediaMTX API of a server. Through an agent's gateway with an account the
+ * session token is used, so accounts with two-factor on work; anything else keeps its Basic credentials.
+ */
+export function mediaMtxBearer(server: Server, endpoint: string): { token: () => Promise<string>; drop: () => void } | undefined {
+  const agent = agentOf(server);
+  if (!agent?.username || !endpoint.startsWith(agent.url.replace(/\/+$/, "") + "/mediamtx")) return undefined;
+  const client = clientFor(server, agent);
+  return { token: () => client.sessionToken(), drop: () => client.dropSession() };
 }
 
 export interface ActiveAgent {

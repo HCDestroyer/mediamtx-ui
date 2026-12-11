@@ -129,6 +129,19 @@ func describe(method, path string) (action, service, msg string) {
 		return "dvb." + strings.ToLower(method), "", "satellite adapter: " + strings.Join(parts[1:], "/")
 	case parts[0] == "auth" && len(parts) == 2 && parts[1] == "password":
 		return "auth.password", "", "password changed"
+	case parts[0] == "auth" && len(parts) >= 2 && parts[1] == "users":
+		switch {
+		case len(parts) == 2:
+			return "users.create", "", "user created"
+		case len(parts) == 3 && method == http.MethodPut:
+			return "users.update", "", "user " + parts[2] + " changed"
+		case len(parts) == 3 && method == http.MethodDelete:
+			return "users.delete", "", "user " + parts[2] + " deleted"
+		case len(parts) == 4 && parts[3] == "password":
+			return "users.password", "", "password of " + parts[2] + " reset"
+		case len(parts) == 5 && parts[3] == "2fa":
+			return "users.2fa.reset", "", "two-factor of " + parts[2] + " reset"
+		}
 	}
 	return "", "", ""
 }

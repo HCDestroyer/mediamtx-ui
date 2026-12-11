@@ -1,7 +1,7 @@
 import { encodePathName } from "../mediamtx/api";
 import { getTransport, isMixedContentBlocked, type Transport } from "../http";
 import type {
-  AgentInfo, AuditEntry, BenchResult, AuditQuery, AstraImportReport, AgentService, AgentView, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
+  AgentInfo, AgentRole, AgentUser, AuditEntry, BenchResult, AuditQuery, AstraImportReport, AgentService, AgentView, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
 } from "./types";
 
 export class AgentError extends Error {
@@ -26,6 +26,11 @@ export interface AgentClientOptions {
   token?: string;
   /** Username and password of the agent: the client logs in when needed and renews the session on 401. */
   credentials?: { username: string; password: string };
+  /**
+   * Asked for the six-digit code (or a recovery code) when the account has two-factor on. `retry` is true when the
+   * previous code was wrong. Resolve with null to give up.
+   */
+  promptCode?: (retry: boolean) => Promise<string | null>;
   transport?: Transport;
   timeoutMs?: number;
   /** For tests; defaults to the protocol of the page. */
@@ -48,6 +53,28 @@ export interface AgentClient {
   setup(username: string, password: string): Promise<void>;
   /** Logs in and returns nothing; throws AgentError(401) on wrong credentials, 429 when rate limited. */
   login(): Promise<void>;
+  /** The session token (logging in if needed), for callers that talk to the agent's MediaMTX gateway. */
+  sessionToken(): Promise<string>;
+  /** Forgets the session so the next call logs in again (after a 401 elsewhere). */
+  dropSession(): void;
+  /** Ends this session on the agent and forgets it. */
+  logout(): Promise<void>;
+  /** Ends every session of the account. */
+  logoutAll(): Promise<void>;
+  /** The signed-in account; throws AgentError(404/401) when the client uses the API token. */
+  me(): Promise<AgentUser>;
+  /** Starts enrolling an authenticator app: the secret and the otpauth:// address for the QR code. */
+  twoFactorSetup(): Promise<{ secret: string; uri: string }>;
+  /** Confirms the first code; returns the recovery codes, shown once. */
+  twoFactorEnable(code: string): Promise<string[]>;
+  twoFactorDisable(password: string, code: string): Promise<void>;
+  twoFactorRecovery(password: string, code: string): Promise<string[]>;
+  users(): Promise<AgentUser[]>;
+  addUser(name: string, password: string, role: AgentRole): Promise<AgentUser>;
+  updateUser(name: string, change: { role?: AgentRole; disabled?: boolean }): Promise<AgentUser>;
+  removeUser(name: string): Promise<void>;
+  resetUserPassword(name: string, password: string): Promise<void>;
+  resetUserTwoFactor(name: string): Promise<void>;
   /** Converts an Astra JSON export; with `dryRun` nothing is created. Streams stay disabled unless `enable`. */
   importAstra(document: unknown, options: { dryRun: boolean; enable: boolean }): Promise<AstraImportReport>;
   changePassword(current: string, next: string): Promise<void>;
@@ -94,10 +121,43 @@ const enc = encodeURIComponent;
 const sessionCache = new Map<string, string>();
 const cacheKey = (base: string, creds?: { username: string; password: string }) => `${base}\n${creds?.username ?? ""}\n${creds?.password ?? ""}`;
 
+/**
+ * A session also survives a reload of the tab (sessionStorage), so two-factor is not asked again for every page
+ * refresh. The key is a hash of the address and the credentials, never the password itself.
+ */
+function tabKey(key: string): string {
+  let h = 5381;
+  for (let i = 0; i < key.length; i++) h = ((h << 5) + h + key.charCodeAt(i)) | 0;
+  return `nodo:agent-session:${(h >>> 0).toString(36)}`;
+}
+const tab = {
+  get(key: string): string {
+    try { return sessionStorage.getItem(tabKey(key)) ?? ""; } catch { return ""; }
+  },
+  set(key: string, value: string): void {
+    try { sessionStorage.setItem(tabKey(key), value); } catch { /* private window */ }
+  },
+  clear(key: string): void {
+    try { sessionStorage.removeItem(tabKey(key)); } catch { /* ignore */ }
+  },
+};
+
 export function createAgentClient(options: AgentClientOptions): AgentClient {
   const base = options.baseUrl.replace(/\/+$/, "");
 
-  let session = sessionCache.get(cacheKey(base, options.credentials)) ?? "";
+  const key = cacheKey(base, options.credentials);
+  let session = sessionCache.get(key) ?? (options.credentials ? tab.get(key) : "");
+  let starting: Promise<void> | null = null;
+  const remember = (token: string) => {
+    session = token;
+    sessionCache.set(key, token);
+    tab.set(key, token);
+  };
+  const forget = () => {
+    session = "";
+    sessionCache.delete(key);
+    tab.clear(key);
+  };
 
   async function send<T>(
     method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
@@ -130,12 +190,36 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     return response.data as T;
   }
 
-  async function startSession(): Promise<void> {
+  /** Logs in; concurrent callers share one attempt, so a page that polls does not ask for the code twice. */
+  function startSession(): Promise<void> {
+    starting ??= login().finally(() => {
+      starting = null;
+    });
+    return starting;
+  }
+
+  async function login(): Promise<void> {
     const creds = options.credentials;
     if (!creds) throw new AgentError(401, "no credentials", null);
-    const reply = await send<{ token: string }>("POST", "/api/v1/auth/login", creds, "");
-    session = reply.token;
-    sessionCache.set(cacheKey(base, creds), session);
+    const first = await send<{ token?: string; needs2fa?: boolean; challenge?: string }>("POST", "/api/v1/auth/login", creds, "");
+    if (!first.needs2fa) {
+      remember(first.token ?? "");
+      return;
+    }
+    if (!options.promptCode) throw new AgentError(401, "two-factor required", "A verification code is required.");
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const code = await options.promptCode(attempt > 0);
+      if (code === null) throw new AgentError(401, "two-factor cancelled", "A verification code is required.");
+      try {
+        const reply = await send<{ token: string }>("POST", "/api/v1/auth/login/2fa", { challenge: first.challenge, code }, "");
+        remember(reply.token);
+        return;
+      } catch (error) {
+        // A wrong code can be retried; an expired attempt or a rate limit cannot.
+        if (!(error instanceof AgentError) || error.status !== 401 || /expired/i.test(error.detail ?? "")) throw error;
+      }
+    }
+    throw new AgentError(401, "too many wrong codes", null);
   }
 
   /** Authenticated call: session first, the API token as the alternative; one re-login on 401. */
@@ -164,11 +248,42 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
       sessionCache.set(cacheKey(base, { username, password }), session);
     },
     login: startSession,
+    sessionToken: async () => {
+      if (!session) await startSession();
+      return session;
+    },
+    dropSession: forget,
+    logout: async () => {
+      const token = session;
+      forget();
+      if (token) await send<void>("POST", "/api/v1/auth/logout", undefined, token).catch(() => undefined);
+    },
+    logoutAll: async () => {
+      await call<void>("POST", "/api/v1/auth/logout-all");
+      forget();
+    },
+    me: () => call<AgentUser>("GET", "/api/v1/auth/me"),
+    twoFactorSetup: () => call<{ secret: string; uri: string }>("POST", "/api/v1/auth/2fa/setup"),
+    twoFactorEnable: async (code) => {
+      const reply = await call<{ recoveryCodes: string[]; token: string }>("POST", "/api/v1/auth/2fa/enable", { code });
+      remember(reply.token); // turning it on ended the other sessions; this one continues
+      return reply.recoveryCodes;
+    },
+    twoFactorDisable: async (password, code) => {
+      const reply = await call<{ token: string }>("POST", "/api/v1/auth/2fa/disable", { password, code });
+      remember(reply.token);
+    },
+    twoFactorRecovery: async (password, code) => (await call<{ recoveryCodes: string[] }>("POST", "/api/v1/auth/2fa/recovery", { password, code })).recoveryCodes,
+    users: async () => (await call<{ users: AgentUser[] }>("GET", "/api/v1/auth/users")).users,
+    addUser: (name, password, role) => call<AgentUser>("POST", "/api/v1/auth/users", { name, password, role }),
+    updateUser: (name, change) => call<AgentUser>("PUT", `/api/v1/auth/users/${enc(name)}`, change),
+    removeUser: async (name) => void (await call("DELETE", `/api/v1/auth/users/${enc(name)}`)),
+    resetUserPassword: async (name, password) => void (await call("POST", `/api/v1/auth/users/${enc(name)}/password`, { password })),
+    resetUserTwoFactor: async (name) => void (await call("POST", `/api/v1/auth/users/${enc(name)}/2fa/reset`)),
     changePassword: async (current, next) => {
       if (!session) await startSession();
       const reply = await send<{ token: string }>("POST", "/api/v1/auth/password", { current, new: next }, session);
-      session = reply.token;
-      if (options.credentials) sessionCache.set(cacheKey(base, options.credentials), session);
+      remember(reply.token);
     },
     info: () => call<AgentInfo>("GET", "/api/v1/info"),
     mtxState: () => call<MtxConfigState>("GET", "/api/v1/mediamtx/config"),

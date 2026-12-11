@@ -50,9 +50,9 @@ describe("checkAgent", () => {
     const { transport, calls } = fake();
     const r = await checkAgent(input, transport, "http:");
     expect(r).toEqual({ ok: true, agentVersion: "0.1.1", mediamtx: { state: "up", version: "v1.21.4" } });
-    // The MediaMTX probe goes through the gateway with Basic auth.
+    // The MediaMTX probe goes through the gateway with the session bearer (Basic would bypass 2FA).
     const probe = calls.find((c) => c.url.endsWith("/mediamtx/v3/info"))!;
-    expect(probe.headers?.Authorization).toMatch(/^Basic /);
+    expect(probe.headers?.Authorization).toMatch(/^Bearer /);
   });
   it("is still a success when MediaMTX is not running yet", async () => {
     expect(await checkAgent(input, fake({ mediamtx: "down" }).transport, "http:")).toMatchObject({ ok: true, mediamtx: { state: "down" } });

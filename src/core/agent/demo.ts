@@ -1,6 +1,7 @@
 import type { HttpRequest, HttpResponse, Transport } from "../http";
 import { DEFAULT_PLAY_CONFIG, validatePlayConfig } from "./play";
 import type {
+  AgentUser,
   AuditEntry, BinariesState, HostView, MtxConfigState, PlayClient, PlayConfig, ProcessStatus, AgentEvent, AgentInputStatus, AgentMapEntry, AgentProfile, AgentProgram, AgentService, AgentStatus, AgentView,
 } from "./types";
 
@@ -209,6 +210,69 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
       events: [...sim.events].reverse(),
     };
   };
+  // Accounts: a fixed demo code (123456) stands in for the authenticator app.
+  const DEMO_CODE = "123456";
+  const accounts: AgentUser[] = [
+    { name: "admin", role: "admin", disabled: false, twoFactor: false, recoveryLeft: 0, created: 1700000000, lastLogin: 1700500000 },
+    { name: "operador", role: "operator", disabled: false, twoFactor: false, recoveryLeft: 0, created: 1700000100 },
+  ];
+  let pendingSecret = false;
+  const demoCodes = () => Array.from({ length: 10 }, (_, i) => `DEMO${i}-ABCDE`);
+  const accountRoutes = (method: string, path: string, body: unknown): HttpResponse => {
+    const me = accounts[0]!;
+    const b = (body ?? {}) as Record<string, string>;
+    const sub = path.slice("/api/v1/auth/".length);
+    if (sub === "me") return ok(me);
+    if (sub === "logout" || sub === "logout-all") return ok({});
+    if (sub === "2fa/setup") {
+      pendingSecret = true;
+      return ok({ secret: "JBSWY3DPEHPK3PXP", uri: "otpauth://totp/Nodo:admin?secret=JBSWY3DPEHPK3PXP&issuer=Nodo" });
+    }
+    if (sub === "2fa/enable") {
+      if (!pendingSecret || b.code !== DEMO_CODE) return fail(401, "invalid code");
+      pendingSecret = false;
+      me.twoFactor = true;
+      me.recoveryLeft = 10;
+      return ok({ recoveryCodes: demoCodes() });
+    }
+    if (sub === "2fa/disable" || sub === "2fa/recovery") {
+      if (b.code !== DEMO_CODE) return fail(401, "invalid code");
+      if (sub === "2fa/disable") {
+        me.twoFactor = false;
+        me.recoveryLeft = 0;
+        return ok({});
+      }
+      me.recoveryLeft = 10;
+      return ok({ recoveryCodes: demoCodes() });
+    }
+    if (sub === "users" && method === "GET") return ok({ users: accounts });
+    if (sub === "users" && method === "POST") {
+      if (accounts.some((a) => a.name === b.name)) return fail(409, "that user already exists");
+      const user: AgentUser = { name: b.name ?? "", role: (b.role as AgentUser["role"]) || "viewer", disabled: false, twoFactor: false, recoveryLeft: 0, created: Math.floor(now() / 1000) };
+      accounts.push(user);
+      return ok(user, 201);
+    }
+    const match = /^users\/([^/]+)(?:\/(password|2fa\/reset))?$/.exec(sub);
+    const user = match ? accounts.find((a) => a.name === decodeURIComponent(match[1]!)) : undefined;
+    if (!match || !user) return fail(404, "no such user");
+    if (match[2] === "password") return ok({});
+    if (match[2] === "2fa/reset") {
+      user.twoFactor = false;
+      user.recoveryLeft = 0;
+      return ok({});
+    }
+    if (method === "PUT") {
+      const change = (body ?? {}) as Partial<AgentUser>;
+      if (change.role) user.role = change.role;
+      if (typeof change.disabled === "boolean") user.disabled = change.disabled;
+      return ok(user);
+    }
+    if (method === "DELETE") {
+      accounts.splice(accounts.indexOf(user), 1);
+      return ok({});
+    }
+    return fail(405, "method not allowed");
+  };
   const view = (sim: Sim): AgentView => ({ service: sim.service, status: status(sim) });
   const ok = (data: unknown, code = 200): HttpResponse => ({ status: code, ok: true, data });
   const fail = (code: number, error: string): HttpResponse => ({ status: code, ok: false, data: { error } });
@@ -228,6 +292,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
       return ok(play);
     }
     if (path === "/api/v1/play/clients" && method === "GET") return ok(playClients());
+    if (path.startsWith("/api/v1/auth/")) return accountRoutes(method, path, request.body);
     if (path === "/api/v1/host" && method === "GET") return ok(hostView());
     if (path === "/api/v1/host/benchmark" && method === "POST") {
       return ok({ cores: 8, seconds: 9, cpuMBps: 2400, diskWriteMBps: 420, diskReadMBps: 1800, loopbackPps: 410000, loopbackMbps: 4300, loopbackLossPct: 0, channels8Mbps: 168, limit: "cpu", notes: [] });

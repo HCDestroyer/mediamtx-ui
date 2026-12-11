@@ -14,6 +14,8 @@ export interface FeedTarget {
   baseUrl: string;
   username: string;
   password: string;
+  /** Session token source for an agent's gateway (see createApiClient). */
+  bearer?: { token: () => Promise<string>; drop: () => void };
   transport: Transport;
 }
 
@@ -125,7 +127,7 @@ export class ChannelFeed {
 
   private async tick(target: FeedTarget, generation: number): Promise<void> {
     const client: ApiClient = createApiClient({
-      baseUrl: target.baseUrl, username: target.username, password: target.password, transport: target.transport,
+      baseUrl: target.baseUrl, username: target.username, password: target.password, bearer: target.bearer, transport: target.transport,
     });
     const now = this.options.now ?? Date.now;
     try {

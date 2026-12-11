@@ -62,39 +62,46 @@ func (c *basicCache) store(user, pass string, epoch int) {
 	c.entries[cacheKey(user, pass)] = basicEntry{user: user, epoch: epoch, expires: c.now().Add(basicCacheTTL)}
 }
 
-// gatewayAllowed accepts a session or API token as Bearer, or HTTP Basic (what the panel already sends to
-// MediaMTX): the password may be the API token, or the account's password.
-func (s *Server) gatewayAllowed(r *http.Request) bool {
+// gatewayRole accepts a session or API token as Bearer, or HTTP Basic (what the panel already sends to
+// MediaMTX): the password may be the API token, or the account's password. It returns the caller's role, or "".
+// Basic with an account password is refused for accounts with two-factor on: it would skip the second factor.
+func (s *Server) gatewayRole(r *http.Request) string {
 	if got := bearer(r); got != "" {
-		if _, ok := s.sessionUser(got); ok || s.isAPIToken(got) {
-			return true
+		if user, ok := s.sessionUser(got); ok {
+			return s.cfg.Accounts.Role(user)
+		}
+		if s.isAPIToken(got) {
+			return auth.RoleAdmin
 		}
 	}
 	user, pass, ok := r.BasicAuth()
 	if !ok {
-		return false
+		return ""
 	}
 	if s.isAPIToken(pass) {
-		return true
+		return auth.RoleAdmin
 	}
 	if s.cfg.Accounts == nil {
-		return false
+		return ""
+	}
+	if u, found := s.cfg.Accounts.Get(user); !found || u.Disabled || u.TwoFactor {
+		return ""
 	}
 	if s.basic.hit(s.cfg.Accounts, user, pass) {
-		return true
+		return s.cfg.Accounts.Role(user)
 	}
 	key := clientKey(r)
 	if s.cfg.Limiter.Wait(key) > 0 {
-		return false
+		return ""
 	}
 	epoch, err := s.cfg.Accounts.Verify(user, pass)
 	if err != nil {
 		s.cfg.Limiter.Fail(key)
-		return false
+		return ""
 	}
 	s.cfg.Limiter.Succeed(key)
 	s.basic.store(user, pass, epoch)
-	return true
+	return s.cfg.Accounts.Role(user)
 }
 
 // gateway builds the handler, or nil when no upstream is configured.
@@ -127,10 +134,15 @@ func (s *Server) gateway() http.Handler {
 		},
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !s.gatewayAllowed(r) {
+		role := s.gatewayRole(r)
+		if role == "" {
 			time.Sleep(200 * time.Millisecond) // slows down guessing
 			w.Header().Set("WWW-Authenticate", `Basic realm="Nodo"`)
 			writeError(w, http.StatusUnauthorized, "missing or wrong credentials")
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && auth.RoleRank(role) < auth.RoleRank(auth.RoleOperator) {
+			writeError(w, http.StatusForbidden, "your role is read only")
 			return
 		}
 		if !strings.HasPrefix(strings.TrimPrefix(r.URL.Path, gatewayPrefix), "/v3/") {

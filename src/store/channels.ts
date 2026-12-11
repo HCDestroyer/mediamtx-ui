@@ -1,3 +1,4 @@
+import { mediaMtxBearer } from "../hooks/useAgentClient";
 import { useEffect } from "react";
 import { create } from "zustand";
 import { ChannelFeed, type FeedError, type ServerMeta, type Snapshot } from "../core/feed";
@@ -103,7 +104,7 @@ export function useChannelsFeed() {
     currentServerId = server.id;
     channelFeed.setTarget({
       serverId: server.id, baseUrl: endpoint, username: server.username, password: server.password,
-      transport: transportFor(server),
+      bearer: mediaMtxBearer(server, endpoint), transport: transportFor(server),
     });
   }, [server, endpoint]);
 

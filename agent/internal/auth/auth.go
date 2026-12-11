@@ -24,8 +24,9 @@ import (
 var Iterations = 600_000
 
 const (
-	usersFile  = "users.json"
-	secretFile = "secret"
+	usersFile   = "users.json"
+	secretFile  = "secret"
+	revokedFile = "revoked.json"
 	// MinPassword is the shortest accepted password, in characters.
 	MinPassword = 8
 	maxPassword = 256
@@ -48,6 +49,22 @@ type account struct {
 	Hash       []byte `json:"hash"`
 	// Epoch changes with every password change and invalidates the sessions issued before it.
 	Epoch int `json:"epoch"`
+	// Role is admin, operator or viewer; accounts created before roles existed are admins.
+	Role      string `json:"role,omitempty"`
+	Disabled  bool   `json:"disabled,omitempty"`
+	Created   int64  `json:"created,omitempty"`
+	LastLogin int64  `json:"lastLogin,omitempty"`
+	// Two-factor authentication (TOTP, RFC 6238). The secret is pending until the first code proves the
+	// authenticator app has it.
+	TOTPSecret   []byte         `json:"totpSecret,omitempty"`
+	TOTPEnabled  bool           `json:"totpEnabled,omitempty"`
+	TOTPLastStep int64          `json:"totpLastStep,omitempty"` // a code is valid once
+	Recovery     []recoveryCode `json:"recovery,omitempty"`
+}
+
+type recoveryCode struct {
+	Hash []byte `json:"hash"`
+	Used bool   `json:"used,omitempty"`
 }
 
 type usersDoc struct {
@@ -69,7 +86,8 @@ type Store struct {
 	accounts []account
 	loaded   fileStamp // users.json as last read, so `passwd` run while the agent is up takes effect
 	secret   []byte
-	dummy    account // verified against when the user does not exist, so timing does not reveal it
+	revoked  map[string]int64 // ended sessions (logout) until their natural expiry
+	dummy    account          // verified against when the user does not exist, so timing does not reveal it
 }
 
 // Open loads <dir>/users.json (a missing file means no accounts) and the signing secret, creating it.
@@ -90,6 +108,9 @@ func Open(dir string) (*Store, error) {
 		}
 		s.accounts = doc.Accounts
 		s.loaded = stampOf(filepath.Join(dir, usersFile))
+	}
+	if raw, err := os.ReadFile(filepath.Join(dir, revokedFile)); err == nil {
+		_ = json.Unmarshal(raw, &s.revoked)
 	}
 	if s.secret, err = loadSecret(filepath.Join(dir, secretFile)); err != nil {
 		return nil, err
@@ -236,8 +257,10 @@ func (s *Store) Set(name, pw string) error {
 		return err
 	}
 	if i := s.find(name); i >= 0 {
-		a.Epoch = s.accounts[i].Epoch + 1
-		s.accounts[i] = a
+		// Only the password changes: role, two-factor and the rest stay.
+		keep := s.accounts[i]
+		keep.Salt, keep.Iterations, keep.Hash, keep.Epoch = a.Salt, a.Iterations, a.Hash, keep.Epoch+1
+		s.accounts[i] = keep
 	} else {
 		s.accounts = append(s.accounts, a)
 	}
@@ -288,6 +311,8 @@ type claims struct {
 	User   string `json:"u"`
 	Epoch  int    `json:"e"`
 	Expiry int64  `json:"x"`
+	// ID names one session so it can be ended alone (log out) without touching the account's other devices.
+	ID string `json:"i,omitempty"`
 }
 
 func (s *Store) mac(payload string) string {
@@ -299,36 +324,80 @@ func (s *Store) mac(payload string) string {
 // Issue creates a session token for an account that just logged in.
 func (s *Store) Issue(name string, epoch int) (token string, expires time.Time) {
 	expires = s.now().Add(SessionTTL)
-	raw, _ := json.Marshal(claims{User: name, Epoch: epoch, Expiry: expires.Unix()})
+	id := make([]byte, 12)
+	_, _ = rand.Read(id)
+	raw, _ := json.Marshal(claims{User: name, Epoch: epoch, Expiry: expires.Unix(), ID: encode(id)})
 	payload := base64.RawURLEncoding.EncodeToString(raw)
 	return "v1." + payload + "." + s.mac(payload), expires
 }
 
-// Check validates a token: signature, expiry, and that the password has not changed since it was issued.
+// Check validates a token: signature, expiry, that it was not logged out, that the password has not changed
+// since it was issued and that the account is still active.
 func (s *Store) Check(token string) (user string, ok bool) {
+	u, _, ok := s.CheckSession(token)
+	return u, ok
+}
+
+// CheckSession is Check plus the id of the session.
+func (s *Store) CheckSession(token string) (user, id string, ok bool) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 || parts[0] != "v1" {
-		return "", false
+		return "", "", false
 	}
 	if !hmac.Equal([]byte(parts[2]), []byte(s.mac(parts[1]))) {
-		return "", false
+		return "", "", false
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
 	if err != nil {
-		return "", false
+		return "", "", false
 	}
 	var c claims
 	if json.Unmarshal(raw, &c) != nil || s.now().Unix() >= c.Expiry {
-		return "", false
+		return "", "", false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.refresh()
-	i := s.find(c.User)
-	if i < 0 || s.accounts[i].Epoch != c.Epoch {
-		return "", false
+	if c.ID != "" && s.revoked[c.ID] > 0 {
+		return "", "", false
 	}
-	return c.User, true
+	i := s.find(c.User)
+	if i < 0 || s.accounts[i].Epoch != c.Epoch || s.accounts[i].Disabled {
+		return "", "", false
+	}
+	return c.User, c.ID, true
+}
+
+// Revoke ends one session (logout). Unknown or invalid tokens are ignored. The list is kept until the token
+// would have expired anyway and survives restarts.
+func (s *Store) Revoke(token string) {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 || parts[0] != "v1" || !hmac.Equal([]byte(parts[2]), []byte(s.mac(parts[1]))) {
+		return
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return
+	}
+	var c claims
+	if json.Unmarshal(raw, &c) != nil || c.ID == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.revoked == nil {
+		s.revoked = map[string]int64{}
+	}
+	now := s.now().Unix()
+	for id, exp := range s.revoked {
+		if exp <= now {
+			delete(s.revoked, id)
+		}
+	}
+	s.revoked[c.ID] = c.Expiry
+	if data, err := json.Marshal(s.revoked); err == nil {
+		_ = writeFile(filepath.Join(s.dir, revokedFile), data)
+	}
 }
 
 // ---- rate limiter ----
@@ -394,3 +463,6 @@ func (l *Limiter) Succeed(key string) {
 	defer l.mu.Unlock()
 	delete(l.attempts, key)
 }
+
+func encode(b []byte) string          { return base64.RawURLEncoding.EncodeToString(b) }
+func decode(s string) ([]byte, error) { return base64.RawURLEncoding.DecodeString(s) }

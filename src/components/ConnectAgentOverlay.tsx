@@ -1,3 +1,4 @@
+import { requestTwoFactorCode } from "../store/twoFactor";
 import { useState, type FormEvent } from "react";
 import { Button, FieldError, Form, Input, Label, TextField, toast, type UseOverlayStateReturn } from "@heroui/react";
 import { buildAgentServer, checkAgent, hostLabel, loopbackMismatch, type ConnectFailure } from "../core/agent/connect";
@@ -38,7 +39,7 @@ function Body({ state, initialUrl = "" }: Props) {
     setUrlError(null);
     if (!username.trim() || !password) return setError(t.connect.credentialsRequired);
     setPending(true);
-    const result = await checkAgent({ name, url, username, password });
+    const result = await checkAgent({ name, url, username, password }, undefined, undefined, requestTwoFactorCode);
     setPending(false);
     if (!result.ok) return setError(failure(result.reason));
 

@@ -360,3 +360,16 @@ export interface LinkStats {
   dropped: number;
   lossPct: number;
 }
+
+export type AgentRole = "admin" | "operator" | "viewer";
+
+/** An account of the agent, as the panel may see it (no secrets). */
+export interface AgentUser {
+  name: string;
+  role: AgentRole;
+  disabled: boolean;
+  twoFactor: boolean;
+  recoveryLeft: number;
+  created?: number;
+  lastLogin?: number;
+}

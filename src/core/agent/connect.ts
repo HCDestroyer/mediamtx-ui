@@ -65,11 +65,16 @@ export type ConnectResult =
   | { ok: false; reason: ConnectFailure };
 
 /** Looks at an address: is it a Nodo agent, does it accept this login, and is MediaMTX behind it answering? */
-export async function checkAgent(input: ConnectInput, transport?: Transport, pageProtocol?: string): Promise<ConnectResult> {
+export async function checkAgent(
+  input: ConnectInput,
+  transport?: Transport,
+  pageProtocol?: string,
+  promptCode?: (retry: boolean) => Promise<string | null>,
+): Promise<ConnectResult> {
   const url = normalizeApiUrl(input.url);
   if (isMixedContentBlocked(url, pageProtocol)) return { ok: false, reason: "mixed" };
   const credentials = { username: input.username.trim(), password: input.password };
-  const agent = createAgentClient({ baseUrl: url, credentials, transport, pageProtocol });
+  const agent = createAgentClient({ baseUrl: url, credentials, promptCode, transport, pageProtocol });
   try {
     const status = await agent.authStatus().catch((error) => {
       if (error instanceof AgentError && error.status === 404) throw new AgentError(-2, "not an agent", null);
@@ -80,7 +85,10 @@ export async function checkAgent(input: ConnectInput, transport?: Transport, pag
     const info = await agent.info();
     let mediamtx: { state: "up"; version: string } | { state: "down" } = { state: "down" };
     try {
-      const mtx = createApiClient({ baseUrl: `${url}${GATEWAY_PATH}`, ...credentials, transport });
+      const mtx = createApiClient({
+        baseUrl: `${url}${GATEWAY_PATH}`, ...credentials, transport,
+        bearer: { token: () => agent.sessionToken(), drop: () => agent.dropSession() },
+      });
       const version = await getInfo(mtx);
       mediamtx = { state: "up", version: version?.version ?? "" };
     } catch {

@@ -20,11 +20,12 @@ func runPasswd(args []string, in *os.File, out io.Writer) error {
 	fs.SetOutput(out)
 	service := fs.String("service", "nodo", "service name given to init")
 	data := fs.String("data", "", "data directory (default /etc/nodo/<service>)")
+	no2fa := fs.Bool("no2fa", false, "turn two-factor authentication off for the account (lost device); keeps the password")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return fmt.Errorf("usage: nodo-agent passwd [-service name | -data dir] <user>")
+		return fmt.Errorf("usage: nodo-agent passwd [-service name | -data dir] [-no2fa] <user>")
 	}
 	dir := *data
 	if dir == "" {
@@ -33,6 +34,13 @@ func runPasswd(args []string, in *os.File, out io.Writer) error {
 	accounts, err := auth.Open(dir)
 	if err != nil {
 		return err
+	}
+	if *no2fa {
+		if err := accounts.ResetTOTP(fs.Arg(0)); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Two-factor authentication turned off for %q; its sessions were closed.\n", fs.Arg(0))
+		return nil
 	}
 	password := os.Getenv("NODO_PASSWORD")
 	if password == "" {

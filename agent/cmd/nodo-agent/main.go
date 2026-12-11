@@ -94,7 +94,7 @@ func main() {
 		showVer   = flag.Bool("version", false, "print the version and exit")
 	)
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Usage:\n  nodo-agent [flags]            run the agent\n  nodo-agent init [port] [name] register it as a systemd service (see init -h)\n  nodo-agent passwd <user>      create a panel account or reset its password\n  nodo-agent mediamtx ...       install and select MediaMTX versions (see mediamtx -h)\n  nodo-agent uninstall [name]   remove the systemd service (keeps your data)\n\nFlags:\n")
+		fmt.Fprintf(os.Stderr, "Usage:\n  nodo-agent [flags]            run the agent\n  nodo-agent init [port] [name] register it as a systemd service (see init -h)\n  nodo-agent passwd <user>      create a panel account or reset its password (-no2fa: turn two-factor off)\n  nodo-agent mediamtx ...       install and select MediaMTX versions (see mediamtx -h)\n  nodo-agent uninstall [name]   remove the systemd service (keeps your data)\n\nFlags:\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()

@@ -9,6 +9,8 @@ export type Route =
   | { name: "binaries" }
   | { name: "system" }
   | { name: "audit" }
+  | { name: "users" }
+  | { name: "profile" }
   | { name: "play" }
   | { name: "servers" }
   | { name: "settings" }
@@ -26,6 +28,8 @@ export function parseHash(hash: string): Route {
   if (parts.length === 1 && first === "play") return { name: "play" };
   if (parts.length === 1 && first === "system") return { name: "system" };
   if (parts.length === 1 && first === "audit") return { name: "audit" };
+  if (parts.length === 1 && first === "users") return { name: "users" };
+  if (parts.length === 1 && first === "profile") return { name: "profile" };
   if (parts.length === 1 && first === "binaries") return { name: "binaries" };
   if (parts.length === 1 && first === "config") return { name: "config" };
   if (parts.length === 1 && first === "services") return { name: "services" };
@@ -48,6 +52,10 @@ export function hrefFor(route: Exclude<Route, { name: "not-found" }>): string {
       return "#/system";
     case "audit":
       return "#/audit";
+    case "users":
+      return "#/users";
+    case "profile":
+      return "#/profile";
     case "binaries":
       return "#/binaries";
     case "config":

@@ -19,6 +19,11 @@ export interface ApiClientOptions {
   baseUrl: string;
   username: string;
   password: string;
+  /**
+   * When set, requests carry this session token instead of Basic credentials: the agent's MediaMTX gateway refuses
+   * a password alone for accounts with two-factor on. `drop` is called on a 401 so the next token is fresh.
+   */
+  bearer?: { token: () => Promise<string>; drop: () => void };
   transport?: Transport;
   timeoutMs?: number;
 }
@@ -34,16 +39,21 @@ function errorDetail(data: unknown): string | null {
 }
 
 export function createApiClient(options: ApiClientOptions): ApiClient {
-  const authorization = basicAuthHeader(options.username, options.password);
+  const basic = basicAuthHeader(options.username, options.password);
   const call = async <T>(method: "GET" | WriteMethod, path: string, body?: unknown): Promise<T> => {
     const transport = options.transport ?? getTransport();
-    const response = await transport({
-      url: `${options.baseUrl}${path}`,
-      method,
-      headers: { Authorization: authorization },
-      body,
-      timeoutMs: options.timeoutMs,
-    });
+    const attempt = async (authorization: string) =>
+      transport({ url: `${options.baseUrl}${path}`, method, headers: { Authorization: authorization }, body, timeoutMs: options.timeoutMs });
+    let response;
+    if (options.bearer) {
+      response = await attempt(`Bearer ${await options.bearer.token()}`);
+      if (response.status === 401) {
+        options.bearer.drop(); // expired or ended: log in again once
+        response = await attempt(`Bearer ${await options.bearer.token()}`);
+      }
+    } else {
+      response = await attempt(basic);
+    }
     if (!response.ok) {
       throw new ApiError(response.status, `HTTP ${response.status} on ${method} ${path}`, errorDetail(response.data));
     }

@@ -91,10 +91,10 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 	if gw := s.gateway(); gw != nil {
 		s.mux.Handle(gatewayPrefix+"/", gw)
 	}
-	s.mux.HandleFunc("GET /api/v1/mediamtx/config", s.auth(s.mtxState))
-	s.mux.HandleFunc("PUT /api/v1/mediamtx/config", s.auth(s.mtxApply))
-	s.mux.HandleFunc("POST /api/v1/mediamtx/validate", s.auth(s.mtxValidate))
-	s.mux.HandleFunc("POST /api/v1/mediamtx/undo", s.auth(s.mtxUndo))
+	s.mux.HandleFunc("GET /api/v1/mediamtx/config", s.operator(s.mtxState))
+	s.mux.HandleFunc("PUT /api/v1/mediamtx/config", s.admin(s.mtxApply))
+	s.mux.HandleFunc("POST /api/v1/mediamtx/validate", s.admin(s.mtxValidate))
+	s.mux.HandleFunc("POST /api/v1/mediamtx/undo", s.admin(s.mtxUndo))
 	s.mux.HandleFunc("PUT /api/v1/mediamtx/paths/{name...}", s.auth(s.mtxPath("set")))
 	s.mux.HandleFunc("PATCH /api/v1/mediamtx/paths/{name...}", s.auth(s.mtxPath("patch")))
 	s.mux.HandleFunc("DELETE /api/v1/mediamtx/paths/{name...}", s.auth(s.mtxPath("remove")))
@@ -111,23 +111,24 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 		s.mux.HandleFunc("GET /api/v1/play/clients", s.auth(s.playClients))
 	}
 	if cfg.PlayStore != nil {
-		s.mux.HandleFunc("GET /api/v1/play/config", s.auth(s.playConfig))
+		s.mux.HandleFunc("GET /api/v1/play/config", s.operator(s.playConfig))
 		s.mux.HandleFunc("PUT /api/v1/play/config", s.auth(s.playSetConfig))
 	}
 	s.mux.HandleFunc("GET /api/v1/host", s.auth(s.hostView))
 	s.mux.HandleFunc("POST /api/v1/host/benchmark", s.auth(s.hostBenchmark))
 	s.mux.HandleFunc("GET /api/v1/binaries", s.auth(s.binList))
 	s.mux.HandleFunc("GET /api/v1/binaries/mediamtx/latest", s.auth(s.binLatest))
-	s.mux.HandleFunc("POST /api/v1/binaries/mediamtx/install", s.auth(s.binInstall))
-	s.mux.HandleFunc("POST /api/v1/binaries/mediamtx/use", s.auth(s.binUse))
-	s.mux.HandleFunc("DELETE /api/v1/binaries/mediamtx/{version}", s.auth(s.binRemove))
+	s.mux.HandleFunc("POST /api/v1/binaries/mediamtx/install", s.admin(s.binInstall))
+	s.mux.HandleFunc("POST /api/v1/binaries/mediamtx/use", s.admin(s.binUse))
+	s.mux.HandleFunc("DELETE /api/v1/binaries/mediamtx/{version}", s.admin(s.binRemove))
 	s.mux.HandleFunc("GET /api/v1/mediamtx/process", s.auth(s.procStatus))
-	s.mux.HandleFunc("POST /api/v1/mediamtx/process/{action}", s.auth(s.procAction))
+	s.mux.HandleFunc("POST /api/v1/mediamtx/process/{action}", s.admin(s.procAction))
 	s.mux.HandleFunc("GET /api/v1/auth/status", s.authStatus)
 	s.mux.HandleFunc("POST /api/v1/auth/setup", s.authSetup)
 	s.mux.HandleFunc("POST /api/v1/auth/login", s.authLogin)
 	s.mux.HandleFunc("POST /api/v1/auth/password", s.authPassword)
-	s.mux.HandleFunc("GET /api/v1/audit", s.auth(s.auditList))
+	s.accountRoutes()
+	s.mux.HandleFunc("GET /api/v1/audit", s.operator(s.auditList))
 	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
 	s.mux.HandleFunc("GET /api/v1/info", s.auth(s.info))
 	s.mux.HandleFunc("GET /api/v1/services", s.auth(s.list))
@@ -199,18 +200,48 @@ func (s *Server) sessionUser(got string) (string, bool) {
 	return s.cfg.Accounts.Check(got)
 }
 
-// auth accepts the long-lived API token (integrations, first-run setup) or a session token from a login.
-func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
+// principal identifies the caller: the API token is an administrator; a session token belongs to an account
+// with a role. ok is false for anything else.
+func (s *Server) principal(r *http.Request) (user, role string, ok bool) {
+	got := bearer(r)
+	if u, found := s.sessionUser(got); found {
+		if role := s.cfg.Accounts.Role(u); role != "" {
+			return u, role, true
+		}
+		return "", "", false
+	}
+	if s.isAPIToken(got) {
+		return "api-token", auth.RoleAdmin, true
+	}
+	return "", "", false
+}
+
+// auth lets any signed-in caller read and operators change things; viewers are read only.
+func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc { return s.guard("", next) }
+
+// operator is auth for routes whose content is sensitive even to read (tokens, configuration, history).
+func (s *Server) operator(next http.HandlerFunc) http.HandlerFunc {
+	return s.guard(auth.RoleOperator, next)
+}
+
+// admin is for user management, MediaMTX configuration and process control, and binaries.
+func (s *Server) admin(next http.HandlerFunc) http.HandlerFunc { return s.guard(auth.RoleAdmin, next) }
+
+func (s *Server) guard(min string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		got := bearer(r)
-		user, ok := s.sessionUser(got)
-		if !ok && !s.isAPIToken(got) {
+		user, role, ok := s.principal(r)
+		if !ok {
 			time.Sleep(200 * time.Millisecond) // slows down guessing
 			writeError(w, http.StatusUnauthorized, "missing or wrong credentials")
 			return
 		}
-		if user == "" {
-			user = "api-token"
+		need := min
+		if need == "" && r.Method != http.MethodGet && r.Method != http.MethodHead {
+			need = auth.RoleOperator
+		}
+		if need != "" && auth.RoleRank(role) < auth.RoleRank(need) {
+			writeError(w, http.StatusForbidden, "your role ("+role+") cannot do this")
+			return
 		}
 		if r.Method == http.MethodGet || r.Method == http.MethodHead || s.cfg.Audit == nil {
 			next(w, r)
@@ -403,6 +434,7 @@ type sessionReply struct {
 	Token    string `json:"token"`
 	Expires  int64  `json:"expires"`
 	Username string `json:"username"`
+	Role     string `json:"role"`
 }
 
 func clientKey(r *http.Request) string {
@@ -447,15 +479,19 @@ func (s *Server) authStatus(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) newSession(w http.ResponseWriter, status int, name string, epoch int) {
 	token, exp := s.cfg.Accounts.Issue(name, epoch)
-	writeJSON(w, status, sessionReply{Token: token, Expires: exp.Unix(), Username: name})
+	writeJSON(w, status, sessionReply{Token: token, Expires: exp.Unix(), Username: name, Role: s.cfg.Accounts.Role(name)})
 }
 
 func accountError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, auth.ErrExists):
 		writeError(w, http.StatusConflict, err.Error())
-	case errors.Is(err, auth.ErrWeak), errors.Is(err, auth.ErrBadUsername):
+	case errors.Is(err, auth.ErrWeak), errors.Is(err, auth.ErrBadUsername), errors.Is(err, auth.ErrBadRole):
 		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, auth.ErrNoAccount):
+		writeError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, auth.ErrLastAdmin):
+		writeError(w, http.StatusConflict, err.Error())
 	default:
 		writeError(w, http.StatusInternalServerError, "could not save the account")
 	}
@@ -497,8 +533,17 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &c) {
 		return
 	}
-	epoch, err := s.cfg.Accounts.Verify(c.Username, c.Password)
-	if err != nil {
+	epoch, challenge, err := s.cfg.Accounts.Login(c.Username, c.Password)
+	switch {
+	case errors.Is(err, auth.ErrNeeds2FA):
+		// The password was right: the limiter is not charged, but the code will be.
+		writeJSON(w, http.StatusOK, map[string]any{"needs2fa": true, "challenge": challenge})
+		return
+	case errors.Is(err, auth.ErrDisabled):
+		s.cfg.Audit.Add(audit.Entry{Kind: audit.KindAuth, Level: "warn", Actor: c.Username, IP: key, Action: "auth.login.failed", Message: "login of a disabled account"})
+		writeError(w, http.StatusForbidden, err.Error())
+		return
+	case err != nil:
 		s.cfg.Limiter.Fail(key)
 		s.cfg.Audit.Add(audit.Entry{Kind: audit.KindAuth, Level: "warn", Actor: c.Username, IP: key, Action: "auth.login.failed", Message: "failed login"})
 		writeError(w, http.StatusUnauthorized, "wrong username or password")
@@ -541,7 +586,8 @@ func (s *Server) authPassword(w http.ResponseWriter, r *http.Request) {
 		accountError(w, err)
 		return
 	}
-	epoch, _ := s.cfg.Accounts.Verify(user, body.New)
+	s.record(r, user, "auth.password", "password changed", "info")
+	epoch, _ := s.cfg.Accounts.Epoch(user)
 	s.newSession(w, http.StatusOK, user, epoch)
 }
 

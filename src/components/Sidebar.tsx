@@ -1,11 +1,12 @@
-import { Cpu, PlayCircle, FileCog, Package, Radio, Link2, Server, Waypoints, ScrollText, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { Cpu, PlayCircle, FileCog, Package, Radio, Link2, Server, Waypoints, ScrollText, Users, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { t } from "../i18n/es";
+import { useAccount } from "../store/account";
 import { hrefFor, useRoute, type Route } from "../router";
 import { NavLink } from "./NavLink";
 import { ServerSelector } from "./ServerSelector";
 
 export interface NavItem {
-  route: Exclude<Route["name"], "channel" | "not-found">;
+  route: Exclude<Route["name"], "channel" | "not-found" | "profile">;
   label: string;
   icon: LucideIcon;
   /** Shown in the bottom tabs too (default); reached from Settings on mobile when false. */
@@ -19,6 +20,7 @@ export const NAV_ITEMS: NavItem[] = [
   { route: "play", label: t.nav.play, icon: PlayCircle, mobile: false },
   { route: "system", label: t.nav.system, icon: Cpu, mobile: false },
   { route: "audit", label: t.nav.audit, icon: ScrollText, mobile: false },
+  { route: "users", label: t.nav.users, icon: Users, mobile: false },
   { route: "config", label: t.nav.config, icon: FileCog, mobile: false },
   { route: "binaries", label: t.nav.binaries, icon: Package, mobile: false },
   { route: "servers", label: t.nav.servers, icon: Server },
@@ -32,12 +34,15 @@ export function isActive(item: NavItem, route: Route): boolean {
 
 const GROUPS: Array<{ title: string; items: NavItem["route"][] }> = [
   { title: t.nav.groupOperation, items: ["channels", "services", "play", "connections", "system", "audit"] },
-  { title: t.nav.groupManagement, items: ["config", "binaries", "servers", "settings"] },
+  { title: t.nav.groupManagement, items: ["users", "config", "binaries", "servers", "settings"] },
 ];
 
 /** Desktop navigation: server selector on top, then the sections. */
 export function Sidebar() {
   const route = useRoute();
+  const account = useAccount();
+  // Only administrators manage users; the API token counts as one (it has no account to ask).
+  const items = NAV_ITEMS.filter((item) => item.route !== "users" || account.status !== "ready" || account.user?.role === "admin");
   return (
     <aside className="hidden w-60 shrink-0 flex-col gap-5 border-r border-[var(--border)] bg-[var(--surface)] p-4 pt-[calc(env(safe-area-inset-top,0px)+1rem)] lg:flex">
       <div className="flex items-center gap-2 px-1 font-bold">
@@ -53,7 +58,7 @@ export function Sidebar() {
             <div className="px-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
               {group.title}
             </div>
-            {NAV_ITEMS.filter((item) => group.items.includes(item.route)).map((item) => {
+            {items.filter((item) => group.items.includes(item.route)).map((item) => {
               const active = isActive(item, route);
               return (
                 <NavLink

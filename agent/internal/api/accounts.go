@@ -1,0 +1,339 @@
+package api
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+	"time"
+
+	"nodo/agent/internal/audit"
+	"nodo/agent/internal/auth"
+)
+
+func (s *Server) accountRoutes() {
+	m := s.mux
+	m.HandleFunc("POST /api/v1/auth/login/2fa", s.authLogin2FA)
+	m.HandleFunc("POST /api/v1/auth/logout", s.authLogout)
+	m.HandleFunc("POST /api/v1/auth/logout-all", s.authLogoutAll)
+	m.HandleFunc("GET /api/v1/auth/me", s.authMe)
+	m.HandleFunc("POST /api/v1/auth/2fa/setup", s.twoFactorSetup)
+	m.HandleFunc("POST /api/v1/auth/2fa/enable", s.twoFactorEnable)
+	m.HandleFunc("POST /api/v1/auth/2fa/disable", s.twoFactorDisable)
+	m.HandleFunc("POST /api/v1/auth/2fa/recovery", s.twoFactorRecovery)
+	m.HandleFunc("GET /api/v1/auth/users", s.admin(s.usersList))
+	m.HandleFunc("POST /api/v1/auth/users", s.admin(s.usersAdd))
+	m.HandleFunc("PUT /api/v1/auth/users/{name}", s.admin(s.usersUpdate))
+	m.HandleFunc("DELETE /api/v1/auth/users/{name}", s.admin(s.usersRemove))
+	m.HandleFunc("POST /api/v1/auth/users/{name}/password", s.admin(s.usersPassword))
+	m.HandleFunc("POST /api/v1/auth/users/{name}/2fa/reset", s.admin(s.usersReset2FA))
+}
+
+// me returns the account of a session token. The API token has no account: it gets a 404 so the panel knows
+// there is no profile to show.
+func (s *Server) me(w http.ResponseWriter, r *http.Request) (string, bool) {
+	if !s.accountsEnabled(w) {
+		return "", false
+	}
+	user, ok := s.sessionUser(bearer(r))
+	if !ok {
+		time.Sleep(200 * time.Millisecond)
+		writeError(w, http.StatusUnauthorized, "log in first")
+		return "", false
+	}
+	return user, true
+}
+
+func (s *Server) record(r *http.Request, user, action, msg string, level string) {
+	s.cfg.Audit.Add(audit.Entry{Kind: audit.KindAuth, Level: level, Actor: user, IP: clientKey(r), Action: action, Message: msg})
+}
+
+// limited applies the shared guessing limiter to the second factor and the password checks.
+func (s *Server) limited(w http.ResponseWriter, r *http.Request) (string, bool) {
+	key := clientKey(r)
+	if wait := s.cfg.Limiter.Wait(key); wait > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		writeError(w, http.StatusTooManyRequests, "too many attempts, try again later")
+		return key, false
+	}
+	return key, true
+}
+
+func (s *Server) authLogin2FA(w http.ResponseWriter, r *http.Request) {
+	if !s.accountsEnabled(w) {
+		return
+	}
+	key, ok := s.limited(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Challenge string `json:"challenge"`
+		Code      string `json:"code"`
+	}
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	name, epoch, err := s.cfg.Accounts.Login2FA(body.Challenge, body.Code)
+	switch {
+	case errors.Is(err, auth.ErrBadChalleng):
+		writeError(w, http.StatusUnauthorized, err.Error())
+		return
+	case err != nil:
+		s.cfg.Limiter.Fail(key)
+		s.record(r, name, "auth.login.failed", "wrong verification code", "warn")
+		writeError(w, http.StatusUnauthorized, err.Error())
+		return
+	}
+	s.cfg.Limiter.Succeed(key)
+	s.record(r, name, "auth.login", "login with a verification code", "info")
+	s.newSession(w, http.StatusOK, name, epoch)
+}
+
+func (s *Server) authLogout(w http.ResponseWriter, r *http.Request) {
+	if !s.accountsEnabled(w) {
+		return
+	}
+	token := bearer(r)
+	if user, ok := s.sessionUser(token); ok {
+		s.cfg.Accounts.Revoke(token)
+		s.record(r, user, "auth.logout", "logout", "info")
+	}
+	w.WriteHeader(http.StatusNoContent) // logging out twice is not an error
+}
+
+func (s *Server) authLogoutAll(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.me(w, r)
+	if !ok {
+		return
+	}
+	if err := s.cfg.Accounts.EndSessions(user); err != nil {
+		accountError(w, err)
+		return
+	}
+	s.record(r, user, "auth.logout-all", "all sessions ended", "info")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) authMe(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.me(w, r)
+	if !ok {
+		return
+	}
+	u, found := s.cfg.Accounts.Get(user)
+	if !found {
+		writeError(w, http.StatusNotFound, "account not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, u)
+}
+
+func (s *Server) twoFactorSetup(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.me(w, r)
+	if !ok {
+		return
+	}
+	secret, uri, err := s.cfg.Accounts.SetupTOTP(user, "Nodo")
+	if err != nil {
+		twoFactorError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"secret": secret, "uri": uri})
+}
+
+func (s *Server) twoFactorEnable(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.me(w, r)
+	if !ok {
+		return
+	}
+	key, ok := s.limited(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Code string `json:"code"`
+	}
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	codes, err := s.cfg.Accounts.EnableTOTP(user, body.Code)
+	if err != nil {
+		if errors.Is(err, auth.ErrBad2FA) {
+			s.cfg.Limiter.Fail(key)
+		}
+		twoFactorError(w, err)
+		return
+	}
+	s.record(r, user, "auth.2fa.enable", "two-factor turned on", "info")
+	// Turning it on ends the other sessions; this one continues with a fresh token.
+	s.cfg.Accounts.Revoke(bearer(r))
+	epoch, _ := s.cfg.Accounts.Epoch(user)
+	token, exp := s.cfg.Accounts.Issue(user, epoch)
+	writeJSON(w, http.StatusOK, map[string]any{"recoveryCodes": codes, "token": token, "expires": exp.Unix(), "username": user})
+}
+
+type passwordCode struct {
+	Password string `json:"password"`
+	Code     string `json:"code"`
+}
+
+func (s *Server) twoFactorDisable(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.me(w, r)
+	if !ok {
+		return
+	}
+	key, ok := s.limited(w, r)
+	if !ok {
+		return
+	}
+	var body passwordCode
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	if err := s.cfg.Accounts.DisableTOTP(user, body.Password, body.Code); err != nil {
+		if errors.Is(err, auth.ErrBad2FA) || errors.Is(err, auth.ErrBadLogin) {
+			s.cfg.Limiter.Fail(key)
+		}
+		twoFactorError(w, err)
+		return
+	}
+	s.record(r, user, "auth.2fa.disable", "two-factor turned off", "warn")
+	s.cfg.Accounts.Revoke(bearer(r))
+	epoch, _ := s.cfg.Accounts.Epoch(user)
+	token, exp := s.cfg.Accounts.Issue(user, epoch)
+	writeJSON(w, http.StatusOK, map[string]any{"token": token, "expires": exp.Unix(), "username": user})
+}
+
+func (s *Server) twoFactorRecovery(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.me(w, r)
+	if !ok {
+		return
+	}
+	key, ok := s.limited(w, r)
+	if !ok {
+		return
+	}
+	var body passwordCode
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	codes, err := s.cfg.Accounts.NewRecoveryCodes(user, body.Password, body.Code)
+	if err != nil {
+		if errors.Is(err, auth.ErrBad2FA) || errors.Is(err, auth.ErrBadLogin) {
+			s.cfg.Limiter.Fail(key)
+		}
+		twoFactorError(w, err)
+		return
+	}
+	s.record(r, user, "auth.2fa.recovery", "recovery codes replaced", "info")
+	writeJSON(w, http.StatusOK, map[string]any{"recoveryCodes": codes})
+}
+
+func twoFactorError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, auth.ErrBad2FA), errors.Is(err, auth.ErrBadLogin):
+		writeError(w, http.StatusUnauthorized, err.Error())
+	case errors.Is(err, auth.ErrAlready2FA):
+		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, auth.ErrNo2FA):
+		writeError(w, http.StatusBadRequest, err.Error())
+	default:
+		accountError(w, err)
+	}
+}
+
+// ---- user management (administrators) ----
+
+func (s *Server) usersList(w http.ResponseWriter, _ *http.Request) {
+	if !s.accountsEnabled(w) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"users": s.cfg.Accounts.Users()})
+}
+
+func (s *Server) usersAdd(w http.ResponseWriter, r *http.Request) {
+	if !s.accountsEnabled(w) {
+		return
+	}
+	var body struct {
+		Name     string `json:"name"`
+		Password string `json:"password"`
+		Role     string `json:"role"`
+	}
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	if err := s.cfg.Accounts.Add(body.Name, body.Password, body.Role); err != nil {
+		accountError(w, err)
+		return
+	}
+	u, _ := s.cfg.Accounts.Get(body.Name)
+	writeJSON(w, http.StatusCreated, u)
+}
+
+func (s *Server) usersUpdate(w http.ResponseWriter, r *http.Request) {
+	if !s.accountsEnabled(w) {
+		return
+	}
+	var body struct {
+		Role     *string `json:"role"`
+		Disabled *bool   `json:"disabled"`
+	}
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	name := r.PathValue("name")
+	if self, _, _ := s.principal(r); self == name && body.Disabled != nil && *body.Disabled {
+		writeError(w, http.StatusBadRequest, "you cannot disable your own account")
+		return
+	}
+	if err := s.cfg.Accounts.Update(name, body.Role, body.Disabled); err != nil {
+		accountError(w, err)
+		return
+	}
+	u, _ := s.cfg.Accounts.Get(name)
+	writeJSON(w, http.StatusOK, u)
+}
+
+func (s *Server) usersRemove(w http.ResponseWriter, r *http.Request) {
+	if !s.accountsEnabled(w) {
+		return
+	}
+	name := r.PathValue("name")
+	if self, _, _ := s.principal(r); self == name {
+		writeError(w, http.StatusBadRequest, "you cannot delete your own account")
+		return
+	}
+	if err := s.cfg.Accounts.Remove(name); err != nil {
+		accountError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) usersPassword(w http.ResponseWriter, r *http.Request) {
+	if !s.accountsEnabled(w) {
+		return
+	}
+	var body struct {
+		Password string `json:"password"`
+	}
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	if err := s.cfg.Accounts.ResetPassword(r.PathValue("name"), body.Password); err != nil {
+		accountError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) usersReset2FA(w http.ResponseWriter, r *http.Request) {
+	if !s.accountsEnabled(w) {
+		return
+	}
+	if err := s.cfg.Accounts.ResetTOTP(r.PathValue("name")); err != nil {
+		accountError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

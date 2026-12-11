@@ -10,7 +10,7 @@ import { t } from "../i18n/es";
 import { channelFeed, useChannels } from "../store/channels";
 import { useUnsaved } from "../store/unsaved";
 import { useActiveServer } from "./useActiveConnection";
-import { useActiveAgent } from "./useAgentClient";
+import { mediaMtxBearer, useActiveAgent } from "./useAgentClient";
 
 export interface PathApi {
   /** Null while the server is not connected. */
@@ -36,7 +36,7 @@ export function usePathApi(): PathApi {
     const live =
       server && baseUrl
         ? createApiClient({
-            baseUrl, username: server.username, password: server.password, transport: transportFor(server),
+            baseUrl, username: server.username, password: server.password, bearer: mediaMtxBearer(server, baseUrl), transport: transportFor(server),
           })
         : null;
     // With an agent that manages the additional file, every path change is also kept there.

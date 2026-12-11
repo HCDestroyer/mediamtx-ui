@@ -17,7 +17,11 @@ const ConfigPage = lazy(() => import("./pages/ConfigPage"));
 const BinariesPage = lazy(() => import("./pages/BinariesPage"));
 const SystemPage = lazy(() => import("./pages/SystemPage"));
 const PlayPage = lazy(() => import("./pages/PlayPage"));
+import { TwoFactorPrompt } from "./components/TwoFactorPrompt";
+import { useAccountLoader } from "./store/account";
 const AuditPage = lazy(() => import("./pages/AuditPage"));
+const UsersPage = lazy(() => import("./pages/UsersPage"));
+const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 const SetupScreen = lazy(() => import("./components/auth/SetupScreen"));
 const LockScreen = lazy(() => import("./components/auth/LockScreen"));
@@ -47,6 +51,10 @@ function Page() {
       return <SystemPage />;
     case "audit":
       return <AuditPage />;
+    case "users":
+      return <UsersPage />;
+    case "profile":
+      return <ProfilePage />;
     case "play":
       return <PlayPage />;
     case "servers":
@@ -70,6 +78,7 @@ function Gate({ children }: { children: ReactNode }) {
 
 function Panel() {
   useConnectionManager();
+  useAccountLoader();
   useAutoLock();
   return (
     <AppShell>
@@ -86,6 +95,7 @@ export default function App() {
       <Gate>
         <Panel />
       </Gate>
+      <TwoFactorPrompt />
       <ToastProvider placement="bottom end" />
     </>
   );
