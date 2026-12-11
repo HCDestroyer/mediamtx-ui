@@ -246,6 +246,8 @@ func readSRT(ctx context.Context, conn srt.Conn, emit func([]byte), peers *peerS
 type srtOutput struct {
 	s     srtSettings
 	peers peerSet
+	// delay > 0 smooths the stream before it reaches SRT (see pacedBatches); 0 sends batches as they arrive.
+	delay time.Duration
 }
 
 func newSRTOutput(a addr.Address) (Output, error) {
@@ -253,10 +255,74 @@ func newSRTOutput(a addr.Address) (Output, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &srtOutput{s: s}, nil
+	var delay time.Duration
+	if _, off := a.Options["no_sync"]; !off {
+		ms, err := a.Int("delay", 400)
+		if err != nil {
+			return nil, err
+		}
+		if ms < 50 || ms > 5000 {
+			return nil, fmt.Errorf("delay must be 50-5000 ms")
+		}
+		delay = time.Duration(ms) * time.Millisecond
+	}
+	return &srtOutput{s: s, delay: delay}, nil
+}
+
+// pacedBatches puts the stream on its own clock before SRT sees it: a bursty source (an HLS download, a TCP
+// relay) would otherwise leave as bursts at line rate, which a receiver with a small socket buffer drops. The
+// returned channel closes when in does or ctx ends.
+func pacedBatches(ctx context.Context, in <-chan []byte, delay time.Duration) <-chan []byte {
+	out := make(chan []byte, 64)
+	go func() {
+		defer close(out)
+		pz := newPacer(delay)
+		tick := time.NewTicker(5 * time.Millisecond)
+		defer tick.Stop()
+		var due []byte
+		lastSent := time.Now()
+		send := func(b []byte) bool {
+			select {
+			case out <- append([]byte(nil), b...):
+				return true
+			case <-ctx.Done():
+				return false
+			}
+		}
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case batch, ok := <-in:
+				if !ok {
+					return
+				}
+				pz.push(batch, time.Now())
+			case now := <-tick.C:
+				due = pz.pop(due, now)
+				if n := len(due) / srtPayload * srtPayload; n > 0 {
+					if !send(due[:n]) {
+						return
+					}
+					due = append(due[:0], due[n:]...)
+					lastSent = now
+				}
+				if len(due) > 0 && now.Sub(lastSent) > 10*time.Millisecond { // a partial packet does not wait long
+					if !send(due) {
+						return
+					}
+					due, lastSent = due[:0], now
+				}
+			}
+		}
+	}()
+	return out
 }
 
 func (o *srtOutput) Run(ctx context.Context, in <-chan []byte) error {
+	if o.delay > 0 {
+		in = pacedBatches(ctx, in, o.delay)
+	}
 	if o.s.listen {
 		return o.serve(ctx, in)
 	}
