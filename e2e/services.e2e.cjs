@@ -36,14 +36,20 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await dialog().getByRole('button', { name: 'Guardar' }).click();
   await page.waitForSelector('text=Escribe un nombre.');
   await dialog().getByLabel('Nombre').fill('Cámara Patio');
+  check('three sections as tabs', (await dialog().getByRole('tab').allInnerTexts()).join('|').replace(/\s+/g, '') === 'Entradas|Estructura|Salidas');
   await dialog().getByLabel('Dirección 1').first().fill('ftp://nope');
   await dialog().getByRole('button', { name: 'Guardar' }).click();
   await page.waitForSelector('text=Ese tipo no se admite como entrada.');
   await dialog().getByLabel('Dirección 1').first().fill('udp://239.1.1.9:1234');
-  await dialog().getByLabel('Dirección 1').last().fill('udp://239.2.2.2:1234');
+  // outputs live in their own tab; the dialog keeps one size
+  await dialog().getByRole('tab', { name: 'Salidas' }).click();
+  await dialog().getByRole('button', { name: 'Agregar salida' }).click();
+  await dialog().getByLabel('Dirección 1').fill('udp://239.2.2.2:1234');
   await page.screenshot({ path: `${SHOTS}/services-editor.png` });
+  await dialog().getByLabel('Número de canal').fill('101');
   await dialog().getByRole('button', { name: 'Guardar' }).click();
   await page.waitForSelector('text=Servicio guardado');
+  check('channel number shown on the card', (await page.getByTestId('service-camara-patio').getByTestId('channel-number').innerText()) === '101');
   await page.getByTestId('service-camara-patio').waitFor();
   check('service created', true);
 

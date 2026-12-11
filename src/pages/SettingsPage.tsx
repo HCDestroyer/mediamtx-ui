@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
-import { Button, Card, Label, ListBox, Select, Switch, toast, useOverlayState } from "@heroui/react";
+import { Button, Card, Label, ListBox, Select, toast, useOverlayState } from "@heroui/react";
 import { Download, Upload } from "lucide-react";
 import { AgentPasswordOverlay } from "../components/AgentPasswordOverlay";
 import { SecuritySettings } from "../components/auth/SecuritySettings";
 import { downloadText } from "../core/download";
 import { shareText } from "../core/native";
 import { exportServers, parseImport } from "../core/serversIO";
+import { SwitchField } from "../components/SwitchField";
 import { fmt, t } from "../i18n/es";
 import { hrefFor } from "../router";
 import { POLL_INTERVALS_MS, usePrefs, type PollIntervalMs, type ThemePref } from "../store/prefs";
@@ -215,15 +216,7 @@ export default function SettingsPage() {
           <Card.Title>{t.settings.backup}</Card.Title>
         </Card.Header>
         <Card.Content className="flex flex-col gap-4">
-          <Switch isSelected={includePasswords} onChange={setIncludePasswords}>
-            <Switch.Control>
-              <Switch.Thumb />
-            </Switch.Control>
-            <Switch.Content>
-              <Label>{t.settings.includePasswords}</Label>
-              <p className="text-xs text-[var(--muted)]">{t.settings.includePasswordsHelp}</p>
-            </Switch.Content>
-          </Switch>
+          <SwitchField label={t.settings.includePasswords} help={t.settings.includePasswordsHelp} isSelected={includePasswords} onChange={setIncludePasswords} />
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onPress={doExport} isDisabled={servers.length === 0}>
               <Download size={16} aria-hidden />

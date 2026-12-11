@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from "react";
-import { Button, FieldError, Form, Input, Label, ListBox, Select, Switch, TextField, type UseOverlayStateReturn } from "@heroui/react";
+import { Button, FieldError, Form, Input, Label, ListBox, Select, TextField, type UseOverlayStateReturn } from "@heroui/react";
 import { Plus, Trash2 } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import {
   EMPTY_SERVICE_FORM, formToService, hasErrors, MAX_INPUTS, MAX_OUTPUTS, serviceToForm, validateServiceForm,
-  type ServiceForm, type ServiceFormErrorCode,
+  type ServiceForm, type ServiceFormErrorCode, type ServiceFormErrors,
 } from "../core/agent/form";
 import type { AgentService, StreamKind } from "../core/agent/types";
-import { t } from "../i18n/es";
+import { fmt, t } from "../i18n/es";
+import { FormTabs, type FormTab } from "./FormTabs";
+import { SwitchField, WhyDisabled } from "./SwitchField";
 import { ResponsiveOverlay } from "./ResponsiveOverlay";
 
 const FORM_ID = "service-form";
@@ -16,12 +18,23 @@ const KIND_LABEL: Record<StreamKind, string> = {
   video: t.services.video, audio: t.services.audio, subtitle: t.services.subtitles, data: t.services.data,
 };
 
+/** Which sections of the form hold a problem. */
+function sectionProblems(e: ServiceFormErrors) {
+  return {
+    inputs: e.general === "inputs-required" || !!e.returnDelaySec || e.inputs.some((i) => i.url || i.timeoutSec),
+    structure: !!e.serviceId || !!e.pmtPid || !!e.cbrKbps || e.general === "streams-required" || e.streams.some((i) => i.pid || i.lang),
+    outputs: e.outputs.some((i) => i.url),
+  };
+}
+
 const message = (code: ServiceFormErrorCode | undefined) => (code ? t.services.errors[code] : undefined);
 
 interface ServiceEditorProps {
   state: UseOverlayStateReturn;
   /** Service being edited, or undefined to create one. */
   service?: AgentService;
+  /** Channel numbers other services use, with their names, so a repeated number is caught while typing. */
+  takenNumbers?: Record<number, string>;
   /** Sends the service to the agent; rejects with the agent's error. */
   onSave: (service: ReturnType<typeof formToService>) => Promise<void>;
 }
@@ -31,12 +44,13 @@ export function ServiceEditor(props: ServiceEditorProps) {
   return props.state.isOpen ? <EditorBody key={props.service?.id ?? "new"} {...props} /> : null;
 }
 
-function EditorBody({ state, service, onSave }: ServiceEditorProps) {
+function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps) {
   const [form, setForm] = useState<ServiceForm>(() => (service ? serviceToForm(service) : structuredClone(EMPTY_SERVICE_FORM)));
   const [shown, setShown] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [tab, setTab] = useState("inputs");
   const [serverError, setServerError] = useState<string | null>(null);
-  const errors = validateServiceForm(form);
+  const errors = validateServiceForm(form, takenNumbers);
   const visible = shown ? errors : { inputs: [], outputs: [], streams: [] };
 
   const patch = (changes: Partial<ServiceForm>) => setForm((f) => ({ ...f, ...changes }));
@@ -48,7 +62,12 @@ function EditorBody({ state, service, onSave }: ServiceEditorProps) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setShown(true);
-    if (hasErrors(errors)) return;
+    if (hasErrors(errors)) {
+      // The problem may be in a section that is not on screen: take the person to it.
+      const flags = sectionProblems(errors);
+      if (!errors.name) setTab((Object.keys(flags) as Array<keyof typeof flags>).find((k) => flags[k]) ?? tab);
+      return;
+    }
     setSaving(true);
     setServerError(null);
     try {
@@ -66,15 +85,9 @@ function EditorBody({ state, service, onSave }: ServiceEditorProps) {
     </Button>
   );
 
-  return (
-    <ResponsiveOverlay state={state} title={service ? t.services.form.editTitle : t.services.form.addTitle} footer={footer} size="lg">
-      <Form id={FORM_ID} onSubmit={submit} className="flex flex-col gap-5" validationBehavior="aria">
-        <TextField name="name" value={form.name} onChange={(name) => patch({ name })} isInvalid={!!visible.name} autoFocus>
-          <Label>{t.services.form.name}</Label>
-          <Input placeholder={t.services.form.namePlaceholder} />
-          <FieldError>{message(visible.name)}</FieldError>
-        </TextField>
-
+  const problems = sectionProblems(visible);
+  const tabs: FormTab[] = [
+    { id: "inputs", label: t.services.form.tabs.inputs, invalid: problems.inputs, content: (<>
         <fieldset className="flex flex-col gap-2">
           <legend className="text-sm font-medium">{t.services.form.inputsTitle}</legend>
           <p className="text-xs text-[var(--muted)]">{t.services.form.inputsHelp}</p>
@@ -99,6 +112,7 @@ function EditorBody({ state, service, onSave }: ServiceEditorProps) {
               <Plus size={14} aria-hidden />
               {t.services.form.addInput}
             </Button>
+            <WhyDisabled reason={form.inputs.length >= MAX_INPUTS ? fmt(t.services.form.maxInputs, { n: MAX_INPUTS }) : null} className="mt-1" />
           </div>
         </fieldset>
 
@@ -125,6 +139,8 @@ function EditorBody({ state, service, onSave }: ServiceEditorProps) {
           ) : null}
         </fieldset>
 
+    </>) },
+    { id: "structure", label: t.services.form.tabs.structure, invalid: problems.structure, content: (<>
         <fieldset className="flex flex-col gap-3">
           <legend className="text-sm font-medium">{t.services.form.profile}</legend>
           <p className="text-xs text-[var(--muted)]">{t.services.form.profileHelp}</p>
@@ -175,14 +191,7 @@ function EditorBody({ state, service, onSave }: ServiceEditorProps) {
                   <Input autoCapitalize="none" maxLength={3} placeholder={t.services.form.langPlaceholder} />
                   <FieldError>{message(visible.streams[i]?.lang)}</FieldError>
                 </TextField>
-                <Switch isSelected={stream.fallbackAny} onChange={(fallbackAny) => updateAt("streams", i, { fallbackAny })} aria-label={t.services.form.fallbackAny}>
-                  <Switch.Control>
-                    <Switch.Thumb />
-                  </Switch.Control>
-                  <Switch.Content>
-                    <span className="text-xs">{t.services.form.fallbackAny}</span>
-                  </Switch.Content>
-                </Switch>
+                <SwitchField label={t.services.form.fallbackAny} isSelected={stream.fallbackAny} onChange={(fallbackAny) => updateAt("streams", i, { fallbackAny })} />
                 <Button isIconOnly size="sm" variant="ghost" className="ml-auto" aria-label={t.services.form.removeRow} onPress={() => removeAt("streams", i)}>
                   <Trash2 size={14} aria-hidden />
                 </Button>
@@ -198,6 +207,8 @@ function EditorBody({ state, service, onSave }: ServiceEditorProps) {
           </div>
         </fieldset>
 
+    </>) },
+    { id: "outputs", label: t.services.form.tabs.outputs, invalid: problems.outputs, content: (<>
         <fieldset className="flex flex-col gap-2">
           <legend className="text-sm font-medium">{t.services.form.outputsTitle}</legend>
           <p className="text-xs text-[var(--muted)]">{t.services.form.outputsHelp}</p>
@@ -218,17 +229,33 @@ function EditorBody({ state, service, onSave }: ServiceEditorProps) {
               <Plus size={14} aria-hidden />
               {t.services.form.addOutput}
             </Button>
+            <WhyDisabled reason={form.outputs.length >= MAX_OUTPUTS ? fmt(t.services.form.maxOutputs, { n: MAX_OUTPUTS }) : null} className="mt-1" />
           </div>
         </fieldset>
 
-        <Switch isSelected={form.noPlay} onChange={(noPlay) => patch({ noPlay })} aria-label={t.services.form.noPlay} className="flex-row items-center gap-3">
-          <Switch.Control>
-            <Switch.Thumb />
-          </Switch.Control>
-          <Switch.Content>
-            <span className="text-sm">{t.services.form.noPlay}</span>
-          </Switch.Content>
-        </Switch>
+        <SwitchField label={t.services.form.noPlay} isSelected={form.noPlay} onChange={(noPlay) => patch({ noPlay })} />
+
+    </>) },
+  ];
+
+  return (
+    <ResponsiveOverlay state={state} title={service ? t.services.form.editTitle : t.services.form.addTitle} footer={footer} size="lg">
+      <Form id={FORM_ID} onSubmit={submit} className="flex flex-col gap-5" validationBehavior="aria">
+        <div className="grid grid-cols-[1fr_8rem] gap-3">
+          <TextField name="name" value={form.name} onChange={(name) => patch({ name })} isInvalid={!!visible.name} autoFocus>
+            <Label>{t.services.form.name}</Label>
+            <Input placeholder={t.services.form.namePlaceholder} />
+            <FieldError>{message(visible.name)}</FieldError>
+          </TextField>
+          <TextField name="number" value={form.number} onChange={(number) => patch({ number })} isInvalid={!!visible.number}>
+            <Label>{t.services.form.number}</Label>
+            <Input inputMode="numeric" placeholder={t.services.form.numberPlaceholder} />
+            <FieldError>{visible.number === "number-taken" ? fmt(t.services.errors["number-taken"], { name: takenNumbers?.[Number(form.number.trim())] ?? "" }) : message(visible.number)}</FieldError>
+          </TextField>
+        </div>
+        <p className="-mt-3 text-xs text-[var(--muted)]">{t.services.form.numberHelp}</p>
+
+        <FormTabs tabs={tabs} selected={tab} onSelect={setTab} label={t.services.title} />
 
         {serverError ? <p role="alert" className="text-sm text-[var(--danger)]">{serverError}</p> : null}
       </Form>

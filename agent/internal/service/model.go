@@ -41,6 +41,9 @@ type Service struct {
 	Backup  Backup             `json:"backup"`
 	Profile stabilizer.Profile `json:"profile"`
 	Outputs []Output           `json:"outputs"`
+	// Number is the channel number shown to people (101, 102…). Optional; when set it is unique, orders the lists and
+	// goes into the playlist as tvg-chno. It never reaches the transport stream.
+	Number int `json:"number,omitempty"`
 	// NoPlay keeps the service out of HTTP play (/play/<id>), which is otherwise open to every service.
 	NoPlay bool `json:"noPlay,omitempty"`
 }
@@ -49,6 +52,7 @@ const (
 	ModeActive = "active"
 	ModeManual = "manual"
 
+	MaxNumber          = 9999
 	DefaultReturnDelay = 30
 	maxInputs          = 8
 	maxOutputs         = 8
@@ -93,6 +97,9 @@ func (s Service) Validate(cfg media.Config) error {
 	}
 	if s.Name == "" {
 		return fmt.Errorf("name is required")
+	}
+	if s.Number < 0 || s.Number > MaxNumber {
+		return fmt.Errorf("the channel number must be between 1 and %d", MaxNumber)
 	}
 	if len(s.Inputs) == 0 || len(s.Inputs) > maxInputs {
 		return fmt.Errorf("a service needs between 1 and %d inputs", maxInputs)

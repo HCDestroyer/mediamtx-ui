@@ -5,6 +5,8 @@ export interface ServiceForm {
   /** Present when editing; empty for a new service (the agent derives it from the name). */
   id: string;
   name: string;
+  /** Channel number, empty when none. */
+  number: string;
   enabled: boolean;
   inputs: Array<{ url: string; timeoutSec: string }>;
   backupMode: BackupMode;
@@ -29,6 +31,7 @@ export const DEFAULT_STREAMS: ServiceForm["streams"] = [
 export const EMPTY_SERVICE_FORM: ServiceForm = {
   id: "",
   name: "",
+  number: "",
   enabled: true,
   inputs: [{ url: "", timeoutSec: "" }],
   backupMode: "active",
@@ -47,6 +50,7 @@ export function serviceToForm(s: AgentService): ServiceForm {
   return {
     id: s.id,
     name: s.name,
+    number: s.number ? String(s.number) : "",
     enabled: s.enabled,
     inputs: s.inputs.map((i) => ({ url: i.url, timeoutSec: i.timeoutSec ? String(i.timeoutSec) : "" })),
     backupMode: s.backup.mode,
@@ -75,6 +79,7 @@ export function formToService(f: ServiceForm): Omit<AgentService, "id"> & { id?:
   return {
     ...(f.id ? { id: f.id } : {}),
     name: f.name.trim(),
+    ...(f.number.trim() ? { number: int(f.number) } : {}),
     enabled: f.enabled,
     inputs: f.inputs.map((i) => ({ url: i.url.trim(), ...(i.timeoutSec.trim() ? { timeoutSec: int(i.timeoutSec) } : {}) })),
     backup: { mode: f.backupMode, returnDelaySec: int(f.returnDelaySec) || 30 },
@@ -95,6 +100,8 @@ export function formToService(f: ServiceForm): Omit<AgentService, "id"> & { id?:
 
 export type ServiceFormErrorCode =
   | "name-required"
+  | "number-invalid"
+  | "number-taken"
   | "address-invalid"
   | "input-scheme"
   | "output-scheme"
@@ -111,6 +118,7 @@ export type ServiceFormErrorCode =
 
 export interface ServiceFormErrors {
   name?: ServiceFormErrorCode;
+  number?: ServiceFormErrorCode;
   serviceId?: ServiceFormErrorCode;
   pmtPid?: ServiceFormErrorCode;
   cbrKbps?: ServiceFormErrorCode;
@@ -125,7 +133,7 @@ export interface ServiceFormErrors {
 export const MAX_INPUTS = 8;
 export const MAX_OUTPUTS = 8;
 
-const INPUT_SCHEMES = ["udp", "rtp", "http", "https", "mediamtx", "rtsp", "rtsps", "rtmp", "rtmps", "srt", "file"];
+const INPUT_SCHEMES = ["udp", "rtp", "http", "https", "mediamtx", "rtsp", "rtsps", "rtmp", "rtmps", "srt", "file", "dvb"];
 const OUTPUT_SCHEMES = ["udp", "rtp", "mediamtx", "rtmp", "rtmps", "srt", "rtsp", "rtsps", "file"];
 
 /** Checks `type://address#options`; returns the problem or null. */
@@ -139,9 +147,17 @@ export function checkAddress(text: string, schemes: readonly string[], kind: "in
 
 const validPid = (n: number) => Number.isInteger(n) && n >= 0x20 && n <= 0x1ffe;
 
-export function validateServiceForm(f: ServiceForm): ServiceFormErrors {
+export const MAX_NUMBER = 9999;
+
+/** `taken` maps the channel numbers other services use to their names. */
+export function validateServiceForm(f: ServiceForm, taken: Record<number, string> = {}): ServiceFormErrors {
   const errors: ServiceFormErrors = { inputs: [], outputs: [], streams: [] };
   if (!f.name.trim()) errors.name = "name-required";
+  if (f.number.trim()) {
+    const n = int(f.number);
+    if (!(n >= 1 && n <= MAX_NUMBER)) errors.number = "number-invalid";
+    else if (taken[n] !== undefined) errors.number = "number-taken";
+  }
 
   if (f.inputs.length === 0) errors.general = "inputs-required";
   f.inputs.forEach((input, i) => {
@@ -181,7 +197,7 @@ export function validateServiceForm(f: ServiceForm): ServiceFormErrors {
 
 export function hasErrors(e: ServiceFormErrors): boolean {
   return Boolean(
-    e.name || e.serviceId || e.pmtPid || e.cbrKbps || e.returnDelaySec || e.general ||
+    e.name || e.number || e.serviceId || e.pmtPid || e.cbrKbps || e.returnDelaySec || e.general ||
       e.inputs.some((x) => x.url || x.timeoutSec) || e.outputs.some((x) => x.url) || e.streams.some((x) => x.pid || x.lang),
   );
 }

@@ -157,26 +157,45 @@ func (h *Handler) playlist(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
+	scheme, host := requestOrigin(r)
 	var b strings.Builder
 	b.WriteString("#EXTM3U\n")
 	for _, e := range h.streams.PlayEntries() {
 		if e.Hidden || !e.Running {
 			continue
 		}
-		link := fmt.Sprintf("%s://%s/play/%s", scheme, r.Host, url.PathEscape(e.ID))
+		link := fmt.Sprintf("%s://%s/play/%s", scheme, host, url.PathEscape(e.ID))
 		if token != "" {
 			link += "?token=" + token
 		}
-		fmt.Fprintf(&b, "#EXTINF:-1 tvg-id=%q group-title=\"Nodo\",%s\n%s\n", e.ID, cleanTitle(e.Name), link)
+		chno := ""
+		if e.Number > 0 {
+			chno = fmt.Sprintf(" tvg-chno=\"%d\"", e.Number)
+		}
+		fmt.Fprintf(&b, "#EXTINF:-1 tvg-id=%q%s group-title=\"Nodo\",%s\n%s\n", e.ID, chno, cleanTitle(e.Name), link)
 	}
 	w.Header().Set("Content-Type", "audio/x-mpegurl; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="nodo.m3u"`)
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write([]byte(b.String()))
+}
+
+// requestOrigin is the scheme and host the client used to reach us, so the
+// playlist links always point back where the request came from. Reverse
+// proxies are honoured through X-Forwarded-*; the values only shape the answer
+// sent to that same requester.
+func requestOrigin(r *http.Request) (scheme, host string) {
+	scheme, host = "http", r.Host
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	if v := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0]); v == "http" || v == "https" {
+		scheme = v
+	}
+	if v := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Host"), ",")[0]); v != "" && !strings.ContainsAny(v, " /\\\r\n") {
+		host = v
+	}
+	return scheme, host
 }
 
 // cleanTitle keeps a name on one line, the only thing an M3U entry cannot survive.

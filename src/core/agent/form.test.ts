@@ -114,3 +114,25 @@ describe("validateServiceForm", () => {
     expect(validateServiceForm(valid({ backupMode: "manual", returnDelaySec: "x" })).returnDelaySec).toBeUndefined();
   });
 });
+
+describe("channel number", () => {
+  const base = () => ({ ...structuredClone(EMPTY_SERVICE_FORM), name: "Canal", inputs: [{ url: "udp://239.1.1.1:1234", timeoutSec: "" }] });
+  it("is optional and travels as a number", () => {
+    expect(validateServiceForm(base()).number).toBeUndefined();
+    expect(formToService(base()).number).toBeUndefined();
+    expect(formToService({ ...base(), number: " 101 " }).number).toBe(101);
+  });
+  it("must be 1-9999 and unused", () => {
+    for (const bad of ["0", "10000", "abc", "-5", "1.5"]) expect(validateServiceForm({ ...base(), number: bad }).number).toBe("number-invalid");
+    expect(validateServiceForm({ ...base(), number: "101" }, { 101: "Cine" }).number).toBe("number-taken");
+    expect(validateServiceForm({ ...base(), number: "102" }, { 101: "Cine" }).number).toBeUndefined();
+  });
+  it("round-trips through the form", () => {
+    const svc = formToService({ ...base(), number: "250" });
+    expect(serviceToForm({ ...svc, id: "x" } as never).number).toBe("250");
+  });
+  it("accepts a satellite input", () => {
+    const f = { ...base(), inputs: [{ url: "dvb://hispasat#pnr=100", timeoutSec: "" }] };
+    expect(validateServiceForm(f).inputs[0]).toEqual({});
+  });
+});

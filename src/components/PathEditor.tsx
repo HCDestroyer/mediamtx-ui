@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  Alert, Button, FieldError, Input, Label, ListBox, Select, Spinner, Switch, TextArea, TextField, toast,
+  Alert, Button, FieldError, Input, Label, ListBox, Select, Spinner, TextArea, TextField, toast,
   type UseOverlayStateReturn,
 } from "@heroui/react";
 import { Eye, EyeOff } from "lucide-react";
@@ -15,7 +15,9 @@ import { pathToYaml } from "../core/yaml";
 import { apiErrorMessage, usePathApi } from "../hooks/usePathApi";
 import { fmt, t } from "../i18n/es";
 import { useChannels } from "../store/channels";
+import { FormTabs, type FormTab } from "./FormTabs";
 import { ResponsiveOverlay } from "./ResponsiveOverlay";
+import { SwitchField, WhyDisabled } from "./SwitchField";
 
 export type EditorTarget = { kind: "new" } | { kind: "edit"; name: string };
 
@@ -29,15 +31,6 @@ const FORM_ID = "path-editor-form";
 /** Mounted only while open so every opening starts from the server's current configuration. */
 export function PathEditor({ state, target }: PathEditorProps) {
   return state.isOpen ? <EditorBody key={target.kind === "edit" ? target.name : "new"} state={state} target={target} /> : null;
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="flex flex-col gap-3 border-t border-[var(--border)] pt-4 first:border-0 first:pt-0">
-      <h3 className="text-sm font-semibold">{title}</h3>
-      {children}
-    </section>
-  );
 }
 
 function Hint({ children }: { children: React.ReactNode }) {
@@ -61,7 +54,7 @@ function EditorBody({ state, target }: PathEditorProps) {
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [showYaml, setShowYaml] = useState(false);
+  const [tab, setTab] = useState("source");
   const [showSecrets, setShowSecrets] = useState(false);
 
   useEffect(() => {
@@ -104,7 +97,11 @@ function EditorBody({ state, target }: PathEditorProps) {
     // A dynamic channel already shows up in the list: giving it a configuration is not a duplicate.
     const found = validateForm(form, { creating, existingNames: converting ? [] : existingNames });
     setErrors(found);
-    if (Object.keys(found).length > 0) return;
+    if (Object.keys(found).length > 0) {
+      const at = (keys: Array<keyof PathForm>) => keys.some((k) => found[k]);
+      if (!found.name) setTab(at(["sourceUrl", "sourcePassphrase"]) ? "source" : at(["srtPublishPassphrase", "srtReadPassphrase"]) ? "srt" : at(["recordPath", "recordSegmentDuration", "recordDeleteAfter"]) ? "record" : tab);
+      return;
+    }
     setPending(true);
     setSubmitError(null);
     try {
@@ -136,10 +133,9 @@ function EditorBody({ state, target }: PathEditorProps) {
 
   const footer = (
     <>
-      <Button variant="tertiary" onPress={() => setShowYaml((v) => !v)} isDisabled={loading}>
-        {showYaml ? t.edit.hideYaml : t.edit.viewYaml}
-      </Button>
-      <div className="flex-1" />
+      <div className="min-w-0 flex-1">
+        <WhyDisabled reason={loading ? t.edit.whyLoading : loadError ? t.edit.whyLoadError : !api.client ? t.edit.whyNoServer : null} />
+      </div>
       <Button variant="secondary" onPress={state.close}>{t.edit.cancel}</Button>
       <Button variant="primary" onPress={submit} isPending={pending} isDisabled={loading || loadError || !api.client}>
         {t.edit.save}
@@ -160,29 +156,13 @@ function EditorBody({ state, target }: PathEditorProps) {
 
   const srtSource = form.sourceMode === "url" && /^srt:\/\//i.test(form.sourceUrl.trim());
 
-  return (
-    <ResponsiveOverlay state={state} title={creating && !converting ? t.edit.newTitle : t.edit.editTitle} footer={footer} size="lg">
-      {loading ? (
-        <div className="grid place-items-center py-16"><Spinner /></div>
-      ) : loadError ? (
-        <Alert status="danger"><Alert.Indicator /><Alert.Content><Alert.Description>{t.edit.loadFailed}</Alert.Description></Alert.Content></Alert>
-      ) : (
-        <form id={FORM_ID} onSubmit={(e) => { e.preventDefault(); void submit(); }} className="flex flex-col gap-5">
-          {converting ? (
-            <Alert status="warning"><Alert.Indicator /><Alert.Content><Alert.Description>{t.edit.dynamicNotice}</Alert.Description></Alert.Content></Alert>
-          ) : null}
-          {submitError ? (
-            <Alert status="danger"><Alert.Indicator /><Alert.Content><Alert.Title>{t.edit.saveFailed}</Alert.Title><Alert.Description>{submitError}</Alert.Description></Alert.Content></Alert>
-          ) : null}
-
-          <TextField value={form.name} onChange={(v) => set("name", v)} isDisabled={!creating || converting} isInvalid={!!errors.name} autoFocus={creating && !converting}>
-            <Label>{t.edit.name}</Label>
-            <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="canal63" />
-            <FieldError>{errorText("name")}</FieldError>
-          </TextField>
-          <Hint>{!creating || converting ? t.edit.nameLocked : t.edit.nameHelp}</Hint>
-
-          <Section title={t.edit.secSource}>
+  const problems = {
+    source: !!errors.sourceUrl || !!errors.sourcePassphrase,
+    srt: !!errors.srtPublishPassphrase || !!errors.srtReadPassphrase,
+    record: !!errors.recordPath || !!errors.recordSegmentDuration || !!errors.recordDeleteAfter,
+  };
+  const tabs: FormTab[] = [
+    { id: "source", label: t.edit.secSource, invalid: problems.source, content: (<>
             {form.sourceMode === "other" ? (
               <>
                 <code className="break-all rounded-lg bg-[var(--surface-secondary)] px-3 py-2 text-xs">{form.sourceUrl}</code>
@@ -208,39 +188,27 @@ function EditorBody({ state, target }: PathEditorProps) {
                       <FieldError>{errorText("sourceUrl")}</FieldError>
                     </TextField>
                     {srtSource ? passphraseField("sourcePassphrase", t.edit.sourcePassphrase) : null}
-                    <Switch isSelected={form.sourceOnDemand} onChange={(v) => set("sourceOnDemand", v)}>
-                      <Switch.Control><Switch.Thumb /></Switch.Control>
-                      <Switch.Content><Label>{t.edit.onDemand}</Label><Hint>{t.edit.onDemandHelp}</Hint></Switch.Content>
-                    </Switch>
+                    <SwitchField label={t.edit.onDemand} help={t.edit.onDemandHelp} isSelected={form.sourceOnDemand} onChange={(v) => set("sourceOnDemand", v)} />
                   </>
                 ) : null}
               </>
             )}
-          </Section>
-
-          <Section title={t.edit.secSrt}>
+    </>) },
+    { id: "srt", label: t.edit.secSrt, invalid: problems.srt, content: (<>
             {passphraseField("srtPublishPassphrase", t.edit.srtPublish)}
             {passphraseField("srtReadPassphrase", t.edit.srtRead)}
             <Hint>{t.edit.passphraseHelp}</Hint>
-          </Section>
-
-          <Section title={t.edit.secHooks}>
+    </>) },
+    { id: "hooks", label: t.edit.secHooks, content: (<>
             <TextField value={form.hookCommand} onChange={(v) => set("hookCommand", v)}>
               <Label>{t.edit.hookCommand}</Label>
               <TextArea rows={3} spellCheck={false} className="font-mono text-xs" />
             </TextField>
             <Hint>{fmt(t.edit.hookHelp, { key: api.hook.command })}</Hint>
-            <Switch isSelected={form.hookRestart} onChange={(v) => set("hookRestart", v)}>
-              <Switch.Control><Switch.Thumb /></Switch.Control>
-              <Switch.Content><Label>{t.edit.hookRestart}</Label></Switch.Content>
-            </Switch>
-          </Section>
-
-          <Section title={t.edit.secRecord}>
-            <Switch isSelected={form.record} onChange={(v) => set("record", v)}>
-              <Switch.Control><Switch.Thumb /></Switch.Control>
-              <Switch.Content><Label>{t.edit.record}</Label></Switch.Content>
-            </Switch>
+            <SwitchField label={t.edit.hookRestart} isSelected={form.hookRestart} onChange={(v) => set("hookRestart", v)} isDisabled={!form.hookCommand.trim()} disabledReason={t.edit.hookRestartNeedsCommand} />
+    </>) },
+    { id: "record", label: t.edit.secRecord, invalid: problems.record, content: (<>
+            <SwitchField label={t.edit.record} isSelected={form.record} onChange={(v) => set("record", v)} />
             {form.record ? (
               <div className="flex flex-col gap-3">
                 <TextField value={form.recordPath} onChange={(v) => set("recordPath", v)} isInvalid={!!errors.recordPath}>
@@ -273,10 +241,8 @@ function EditorBody({ state, target }: PathEditorProps) {
                 <Hint>{t.edit.durationHelp}</Hint>
               </div>
             ) : null}
-          </Section>
-
-          {showYaml ? (
-            <Section title={t.edit.viewYaml}>
+    </>) },
+    { id: "yaml", label: t.edit.yamlTab, content: (<>
               <Hint>{t.edit.yamlHelp}</Hint>
               <pre className="max-h-64 overflow-auto rounded-lg bg-[var(--surface-secondary)] p-3 text-xs leading-relaxed">{yaml}</pre>
               <div className="flex flex-wrap gap-2">
@@ -286,8 +252,37 @@ function EditorBody({ state, target }: PathEditorProps) {
                   {showSecrets ? t.edit.hide : t.edit.showSecrets}
                 </Button>
               </div>
-            </Section>
+                </>) },
+  ];
+
+
+  return (
+    <ResponsiveOverlay state={state} title={creating && !converting ? t.edit.newTitle : t.edit.editTitle} footer={footer} size="lg">
+      {loading ? (
+        <div className="grid place-items-center py-16"><Spinner /></div>
+      ) : loadError ? (
+        <Alert status="danger"><Alert.Indicator /><Alert.Content><Alert.Description>{t.edit.loadFailed}</Alert.Description></Alert.Content></Alert>
+      ) : (
+        <form id={FORM_ID} onSubmit={(e) => { e.preventDefault(); void submit(); }} className="flex flex-col gap-5">
+          {converting ? (
+            <Alert status="warning"><Alert.Indicator /><Alert.Content><Alert.Description>{t.edit.dynamicNotice}</Alert.Description></Alert.Content></Alert>
           ) : null}
+          {submitError ? (
+            <Alert status="danger"><Alert.Indicator /><Alert.Content><Alert.Title>{t.edit.saveFailed}</Alert.Title><Alert.Description>{submitError}</Alert.Description></Alert.Content></Alert>
+          ) : null}
+
+          <TextField value={form.name} onChange={(v) => set("name", v)} isDisabled={!creating || converting} isInvalid={!!errors.name} autoFocus={creating && !converting}>
+            <Label>{t.edit.name}</Label>
+            <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="canal63" />
+            <FieldError>{errorText("name")}</FieldError>
+          </TextField>
+          <Hint>{!creating || converting ? t.edit.nameLocked : t.edit.nameHelp}</Hint>
+
+          <FormTabs tabs={tabs} selected={tab} onSelect={setTab} label={t.edit.editTitle} />
+
+
+
+
         </form>
       )}
     </ResponsiveOverlay>

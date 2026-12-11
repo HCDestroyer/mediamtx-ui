@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Button, Card, Chip, EmptyState, Input, ListBox, Select, Spinner, Switch, TextField, toast } from "@heroui/react";
+import { Alert, Button, Card, Chip, EmptyState, Input, ListBox, Select, Spinner, TextField, toast } from "@heroui/react";
 import { ArrowDown, ArrowUp, Ban, Copy, Download, PlayCircle, Plus, Trash2 } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import {
@@ -12,6 +12,7 @@ import { downloadText } from "../core/download";
 import { formatBytes, formatSince } from "../core/format";
 import { hostOf, buildReadUrls } from "../core/mediamtx/urls";
 import { shareText } from "../core/native";
+import { SwitchField, WhyDisabled } from "../components/SwitchField";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { useActiveServer } from "../hooks/useActiveConnection";
 import { fmt, t } from "../i18n/es";
@@ -43,20 +44,8 @@ function problemText(p: PlayProblem): string {
 
 const same = (a: PlayConfig, b: PlayConfig) => JSON.stringify(a) === JSON.stringify(b);
 
-function Toggle({ label, help, checked, onChange }: { label: string; help?: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <Switch isSelected={checked} onChange={onChange} aria-label={label} className="flex-row items-center gap-3">
-        <Switch.Control>
-          <Switch.Thumb />
-        </Switch.Control>
-        <Switch.Content>
-          <span className="text-sm font-medium">{label}</span>
-        </Switch.Content>
-      </Switch>
-      {help ? <p className="text-xs text-[var(--muted)]">{help}</p> : null}
-    </div>
-  );
+function Toggle({ label, help, checked, onChange, disabledReason }: { label: string; help?: string; checked: boolean; onChange: (v: boolean) => void; disabledReason?: string }) {
+  return <SwitchField label={label} help={help} isSelected={checked} onChange={onChange} isDisabled={Boolean(disabledReason)} disabledReason={disabledReason} />;
 }
 
 function ActionSelect({ value, onChange, label }: { value: PlayAction; onChange: (v: PlayAction) => void; label: string }) {
@@ -414,6 +403,7 @@ export default function PlayPage() {
         <Button variant="primary" onPress={save} isPending={saving} isDisabled={!dirty || problems.length > 0}>
           {saving ? t.play.saving : t.play.save}
         </Button>
+        <WhyDisabled reason={saving ? null : !dirty ? t.common.noChanges : problems.length > 0 ? t.play.fixProblems : null} />
         {dirty ? (
           <Button variant="ghost" onPress={() => { setDraft(saved); setServerError(null); }}>
             {t.play.discard}
@@ -436,10 +426,13 @@ export default function PlayPage() {
               <code className="font-mono text-xs text-[var(--muted)]">{v.ip}</code>
               {v.user ? <Chip size="sm" variant="soft">{v.user}</Chip> : null}
               <span className="text-xs text-[var(--muted)]">{formatSince(new Date(v.since * 1000).toISOString(), now)} · {formatBytes(v.bytes)}</span>
-              <Button size="sm" variant="danger-soft" className="ml-auto" isDisabled={dirty} onPress={() => void block(v.ip)}>
-                <Ban size={14} aria-hidden />
-                {t.play.blockIp}
-              </Button>
+              <div className="ml-auto flex flex-col items-end gap-1">
+                <Button size="sm" variant="danger-soft" isDisabled={dirty} onPress={() => void block(v.ip)}>
+                  <Ban size={14} aria-hidden />
+                  {t.play.blockIp}
+                </Button>
+                <WhyDisabled reason={dirty ? t.play.blockNeedsSave : null} />
+              </div>
             </div>
           ))}
           {dirty && viewers.length > 0 ? <p className="text-xs text-[var(--muted)]">{t.play.saveFirst}</p> : null}

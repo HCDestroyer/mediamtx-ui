@@ -4,6 +4,7 @@ import { FileCog, RotateCcw } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import type { MtxConfigState } from "../core/agent/types";
 import { useActiveAgent } from "../hooks/useAgentClient";
+import { WhyDisabled } from "../components/SwitchField";
 import { fmt, t } from "../i18n/es";
 import { hrefFor } from "../router";
 
@@ -211,6 +212,10 @@ export default function ConfigPage() {
           <RotateCcw size={14} aria-hidden />
           {t.config.undo}
         </Button>
+      </div>
+      <div className="flex flex-col gap-1">
+        <WhyDisabled reason={busy !== null ? t.common.busy : !dirty ? `${t.config.apply}: ${t.common.noChanges}` : null} />
+        <WhyDisabled reason={busy === null && !state.canUndo ? `${t.config.undo}: ${t.config.nothingToUndo}` : null} />
       </div>
     </Frame>
   );

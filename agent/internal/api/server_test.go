@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -312,5 +313,30 @@ func TestDVBAdaptersAPI(t *testing.T) {
 	}
 	if resp, _ := do(t, srv, "DELETE", "/api/v1/dvb/adapters/hispasat", auth, ""); resp.StatusCode != 204 {
 		t.Fatalf("delete: %d", resp.StatusCode)
+	}
+}
+
+func TestChannelNumbersAreUnique(t *testing.T) {
+	srv := newServer(t)
+	auth := "Bearer " + token
+	with := func(name string, number int) string {
+		return strings.Replace(strings.Replace(goodService, `"Deportes HD"`, `"`+name+`"`, 1), `"enabled": false,`, `"enabled": false, "number": `+strconv.Itoa(number)+`,`, 1)
+	}
+	if resp, body := do(t, srv, "POST", "/api/v1/services", auth, with("Uno", 101)); resp.StatusCode != 201 {
+		t.Fatalf("first: %d %s", resp.StatusCode, body)
+	}
+	resp, body := do(t, srv, "POST", "/api/v1/services", auth, with("Dos", 101))
+	if resp.StatusCode != 400 || !strings.Contains(body, "already used by") {
+		t.Fatalf("a repeated number must be refused: %d %s", resp.StatusCode, body)
+	}
+	if resp, _ := do(t, srv, "POST", "/api/v1/services", auth, with("Dos", 102)); resp.StatusCode != 201 {
+		t.Fatalf("another number: %d", resp.StatusCode)
+	}
+	// Saving a service again with its own number is fine.
+	if resp, body := do(t, srv, "PUT", "/api/v1/services/uno", auth, with("Uno", 101)); resp.StatusCode != 200 {
+		t.Fatalf("update with its own number: %d %s", resp.StatusCode, body)
+	}
+	if resp, _ := do(t, srv, "POST", "/api/v1/services", auth, with("Tres", 10000)); resp.StatusCode != 400 {
+		t.Fatalf("out of range: %d", resp.StatusCode)
 	}
 }

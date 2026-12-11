@@ -412,3 +412,15 @@ func waitFor(t *testing.T, cond func() bool) {
 	}
 	t.Fatal("timed out")
 }
+
+func TestPlaylistCarriesTheChannelNumber(t *testing.T) {
+	srv, _, fs, _ := setup(t, Config{Enabled: true})
+	fs.entries[0].Number = 101
+	_, body := get(t, srv.URL+"/play/playlist.m3u")
+	if !strings.Contains(body, `tvg-id="deportes-hd" tvg-chno="101"`) {
+		t.Fatalf("a numbered channel must carry tvg-chno:\n%s", body)
+	}
+	if strings.Count(body, "tvg-chno") != 1 {
+		t.Fatalf("channels without a number must not carry one:\n%s", body)
+	}
+}

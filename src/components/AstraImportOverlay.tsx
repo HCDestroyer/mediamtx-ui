@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
-import { Button, Chip, Switch, type UseOverlayStateReturn } from "@heroui/react";
+import { Button, Chip, type UseOverlayStateReturn } from "@heroui/react";
 import { Upload } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
 import type { AstraImportItem, AstraImportReport } from "../core/agent/types";
 import { fmt, t } from "../i18n/es";
 import { ResponsiveOverlay } from "./ResponsiveOverlay";
+import { SwitchField, WhyDisabled } from "./SwitchField";
 
 interface Props {
   state: UseOverlayStateReturn;
@@ -83,9 +84,14 @@ function Body({ state, client, onImported }: Props) {
       title={t.astraImport.title}
       size="lg"
       footer={
-        <Button variant="primary" onPress={() => void run()} isPending={pending} isDisabled={ok === 0}>
-          {fmt(t.astraImport.run, { n: ok })}
-        </Button>
+        <>
+          <div className="min-w-0 flex-1">
+            <WhyDisabled reason={!pending && ok === 0 ? (report ? t.astraImport.nothingToImport : t.astraImport.pickFirst) : null} />
+          </div>
+          <Button variant="primary" onPress={() => void run()} isPending={pending} isDisabled={ok === 0}>
+            {fmt(t.astraImport.run, { n: ok })}
+          </Button>
+        </>
       }
     >
       <div className="flex flex-col gap-4">
@@ -105,13 +111,7 @@ function Body({ state, client, onImported }: Props) {
         {report ? (
           <>
             <p className="text-sm font-medium">{fmt(t.astraImport.summary, { ok, skipped: count("skipped"), error: count("error") })}</p>
-            <Switch isSelected={enable} onChange={toggle}>
-              <Switch.Control>
-                <Switch.Thumb />
-              </Switch.Control>
-              <Switch.Content>{t.astraImport.enable}</Switch.Content>
-            </Switch>
-            <p className="-mt-2 text-xs text-[var(--muted)]">{t.astraImport.enableHelp}</p>
+            <SwitchField label={t.astraImport.enable} help={t.astraImport.enableHelp} isSelected={enable} onChange={toggle} isPending={pending} />
             <ul className="flex max-h-80 flex-col gap-2 overflow-y-auto">
               {report.items.map((item, i) => (
                 <li key={`${item.sourceId}-${i}`} className="rounded-lg border border-[var(--border)] p-3">

@@ -51,7 +51,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   // reachable from Settings on mobile
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto(URL + '#/settings');
-  await page.getByRole('link', { name: 'Abrir' }).click();
+  await page.locator('a[href="#/config"]', { hasText: 'Abrir' }).click();
   await editor.waitFor();
   check('mobile: reachable from Settings, no horizontal scroll', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: `${SHOTS}/config-mobile.png` });

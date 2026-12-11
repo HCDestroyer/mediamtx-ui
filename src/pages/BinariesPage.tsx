@@ -5,6 +5,7 @@ import { AgentError } from "../core/agent/api";
 import type { BinariesState, ProcessStatus, ProcessView, ToolInfo } from "../core/agent/types";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { usePrefs } from "../store/prefs";
+import { WhyDisabled } from "../components/SwitchField";
 import { fmt, t } from "../i18n/es";
 import { hrefFor } from "../router";
 
@@ -336,6 +337,7 @@ function ProcessCard({
             </>
           )}
         </div>
+        <WhyDisabled reason={busy !== null ? t.common.busy : live.state === "stopped" && !hasVersion ? t.binaries.startNeedsVersion : null} />
         <p className="text-xs text-[var(--muted)]">{t.binaries.restartNote}</p>
         <details className="rounded-xl border border-[var(--border)] p-3 text-sm">
           <summary className="cursor-pointer font-medium">{t.binaries.logs}</summary>

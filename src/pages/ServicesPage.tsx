@@ -24,6 +24,16 @@ function failureText(error: unknown): string | undefined {
   return error instanceof AgentError ? (error.detail ?? undefined) : undefined;
 }
 
+/** Numbered services first by number, the rest by name. */
+function byNumber(list: AgentView[]): AgentView[] {
+  return [...list].sort((a, b) => {
+    const x = a.service.number ?? 0;
+    const y = b.service.number ?? 0;
+    if ((x > 0) !== (y > 0)) return x > 0 ? -1 : 1;
+    return x - y || a.service.name.localeCompare(b.service.name);
+  });
+}
+
 function duration(seconds: number): string {
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
@@ -90,7 +100,7 @@ function ServicesList({ client }: { client: AgentClient }) {
     try {
       const list = await client.list();
       if (!alive.current) return;
-      setViews(list);
+      setViews(byNumber(list));
       setProblem(null);
     } catch (error) {
       if (alive.current) setProblem(problemOf(error));
@@ -187,6 +197,7 @@ function ServicesList({ client }: { client: AgentClient }) {
       <ServiceEditor
         state={editor}
         service={editing?.service}
+        takenNumbers={Object.fromEntries((views ?? []).filter((v) => v.service.number && v.service.id !== editing?.service.id).map((v) => [v.service.number as number, v.service.name]))}
         onSave={async (service) => {
           if (editing) await client.update({ ...service, id: editing.service.id });
           else await client.create(service);
@@ -242,7 +253,10 @@ function ServiceCard({ view, onToggle, onSwitch, onEdit, onDelete }: ServiceCard
   return (
     <Card data-testid={`service-${service.id}`}>
       <Card.Header className="flex flex-row items-center gap-2">
-        <Card.Title className="min-w-0 flex-1 truncate">{service.name}</Card.Title>
+        <Card.Title className="min-w-0 flex-1 truncate">
+          {service.number ? <span className="mr-2 rounded-md bg-[var(--surface-secondary)] px-1.5 py-0.5 font-mono text-xs text-[var(--muted)]" data-testid="channel-number">{service.number}</span> : null}
+          {service.name}
+        </Card.Title>
         <Chip size="sm" color={running ? "success" : "default"} variant="soft">
           {running ? t.services.running : t.services.stopped}
         </Chip>

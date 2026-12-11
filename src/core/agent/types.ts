@@ -31,6 +31,8 @@ export interface AgentInputSpec {
 export interface AgentService {
   id: string;
   name: string;
+  /** Channel number (1-9999), unique among services. */
+  number?: number;
   enabled: boolean;
   inputs: AgentInputSpec[];
   backup: { mode: BackupMode; returnDelaySec?: number };

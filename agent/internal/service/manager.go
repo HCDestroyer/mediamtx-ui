@@ -121,6 +121,19 @@ func (m *Manager) Exists(id string) bool {
 	return ok
 }
 
+// numberTakenLocked returns the service that already uses a channel number, if any.
+func (m *Manager) numberTakenLocked(number int, except string) (string, bool) {
+	if number == 0 {
+		return "", false
+	}
+	for id, it := range m.items {
+		if id != except && it.svc.Number == number {
+			return it.svc.Name, true
+		}
+	}
+	return "", false
+}
+
 // Create adds a new service.
 func (m *Manager) Create(svc Service) (View, error) {
 	svc.Normalize()
@@ -131,6 +144,9 @@ func (m *Manager) Create(svc Service) (View, error) {
 	defer m.mu.Unlock()
 	if _, ok := m.items[svc.ID]; ok {
 		return View{}, ErrExists
+	}
+	if name, taken := m.numberTakenLocked(svc.Number, ""); taken {
+		return View{}, fmt.Errorf("channel number %d is already used by %q", svc.Number, name)
 	}
 	if err := m.persistLocked(svc.ID, &svc); err != nil {
 		return View{}, err
@@ -157,6 +173,9 @@ func (m *Manager) Update(svc Service) (View, error) {
 	it, ok := m.items[svc.ID]
 	if !ok {
 		return View{}, ErrNotFound
+	}
+	if name, taken := m.numberTakenLocked(svc.Number, svc.ID); taken {
+		return View{}, fmt.Errorf("channel number %d is already used by %q", svc.Number, name)
 	}
 	if err := m.persistLocked(svc.ID, &svc); err != nil {
 		return View{}, err
@@ -341,18 +360,29 @@ type PlayEntry struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
 	Running bool   `json:"running"`
+	// Number is the channel number, 0 when none.
+	Number int `json:"number,omitempty"`
 	// Hidden services are excluded from play and from playlists.
 	Hidden bool `json:"hidden"`
 }
 
-// PlayEntries lists the services, ordered by name.
+// PlayEntries lists the services: numbered ones first by number, then the rest by name.
 func (m *Manager) PlayEntries() []PlayEntry {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := make([]PlayEntry, 0, len(m.items))
 	for _, it := range m.items {
-		out = append(out, PlayEntry{ID: it.svc.ID, Name: it.svc.Name, Running: it.rt != nil, Hidden: it.svc.NoPlay})
+		out = append(out, PlayEntry{ID: it.svc.ID, Name: it.svc.Name, Number: it.svc.Number, Running: it.rt != nil, Hidden: it.svc.NoPlay})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if (a.Number > 0) != (b.Number > 0) {
+			return a.Number > 0
+		}
+		if a.Number != b.Number {
+			return a.Number < b.Number
+		}
+		return a.Name < b.Name
+	})
 	return out
 }

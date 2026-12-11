@@ -49,6 +49,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   check('generate passphrase', generated.length === 24 && !/[0O1lI]/.test(generated), generated.length + ' chars');
 
   // recording
+  await dialog().getByRole('tab', { name: 'Grabación' }).click();
   await dialog().getByText('Grabar el canal').click();
   await dialog().getByLabel('Duración de cada archivo').fill('soon');
   await dialog().getByRole('button', { name: 'Guardar' }).click();
@@ -57,7 +58,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   check('recording duration validation', true);
 
   // YAML view: masked, then revealed
-  await dialog().getByRole('button', { name: 'Vista YAML' }).click();
+  await dialog().getByRole('tab', { name: 'YAML' }).click();
   const yaml = await dialog().locator('pre').innerText();
   check('YAML view shows the channel with secrets masked', /camara_nueva:/.test(yaml) && /recordSegmentDuration: 30m/.test(yaml) && !yaml.includes(generated) && /••••/.test(yaml), yaml.replace(/\n/g, ' | ').slice(0, 160));
   await page.screenshot({ path: SHOTS + '/p3-editor-yaml-desktop.png' });
