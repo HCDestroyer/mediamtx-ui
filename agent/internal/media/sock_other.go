@@ -10,3 +10,5 @@ func setMulticast(*net.UDPConn, int, *net.Interface) error { return nil }
 func listenMulticast(ifi *net.Interface, local *net.UDPAddr) (*net.UDPConn, error) {
 	return net.ListenMulticastUDP("udp4", ifi, local)
 }
+
+func setReadBuffer(conn *net.UDPConn, size int) { _ = conn.SetReadBuffer(size) }

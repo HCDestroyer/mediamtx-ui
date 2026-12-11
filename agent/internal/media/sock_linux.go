@@ -77,3 +77,18 @@ func listenMulticast(ifi *net.Interface, local *net.UDPAddr) (*net.UDPConn, erro
 	}
 	return conn, nil
 }
+
+// setReadBuffer asks for a large receive buffer. SO_RCVBUFFORCE (needs root, which the agent normally has) ignores
+// net.core.rmem_max, which is only 208 KB by default and makes a busy host drop datagrams.
+func setReadBuffer(conn *net.UDPConn, size int) {
+	if raw, err := conn.SyscallConn(); err == nil {
+		forced := false
+		_ = raw.Control(func(fd uintptr) {
+			forced = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUFFORCE, size) == nil
+		})
+		if forced {
+			return
+		}
+	}
+	_ = conn.SetReadBuffer(size)
+}

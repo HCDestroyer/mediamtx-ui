@@ -149,7 +149,7 @@ func TestDVBAdvice(t *testing.T) {
 
 func TestSaturationCPUAndDiskAreFlagged(t *testing.T) {
 	v := healthy()
-	v.Rates[0].TxBps = 9_000_000_000 / 8 * 1 // 9 Gbit/s on a 10G port
+	v.Rates[0].TxBps = 9_000_000_000 // 9 Gbit/s on a 10G port
 	v.CPUUsage = 92
 	v.CPU.Cores = 8
 	v.Load = [3]float64{20, 10, 5}
@@ -160,7 +160,7 @@ func TestSaturationCPUAndDiskAreFlagged(t *testing.T) {
 			t.Errorf("%s missing: %v", id, got)
 		}
 	}
-	v.Rates[0].TxBps = 1_000_000_000 / 8 // 1 Gbit/s: 10 %
+	v.Rates[0].TxBps = 1_000_000_000 // 1 Gbit/s: 10 %
 	if _, bad := ids(Advise(v, allTools, nil))["net-saturated"]; bad {
 		t.Error("a quiet 10G port is not saturated")
 	}

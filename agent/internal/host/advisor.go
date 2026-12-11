@@ -68,7 +68,7 @@ func Advise(v View, tools []ToolPresence, encoders []string) []Finding {
 			add("net-errors", "warn", map[string]any{"interface": r.Name, "count": r.RecentErrors})
 		}
 		if r.SpeedMbps > 0 {
-			use := float64(max(r.RxBps, r.TxBps)) * 8 / (float64(r.SpeedMbps) * 1e6)
+			use := float64(max(r.RxBps, r.TxBps)) / (float64(r.SpeedMbps) * 1e6) // rates are already bits per second
 			if use >= 0.8 {
 				add("net-saturated", "warn", map[string]any{"interface": r.Name, "percent": int(use * 100), "speedMbps": r.SpeedMbps})
 			}
