@@ -95,6 +95,7 @@ function ServicesList({ client }: { client: AgentClient }) {
   const editor = useOverlayState();
   const confirm = useOverlayState();
   const astra = useOverlayState();
+  const bulkConfirm = useOverlayState();
   const alive = useRef(true);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -160,6 +161,20 @@ function ServicesList({ client }: { client: AgentClient }) {
     await refresh();
   };
 
+  /** Deletes every selected service, a few at a time. */
+  const bulkDelete = async () => {
+    const ids = [...selected];
+    let failed = 0;
+    for (let i = 0; i < ids.length; i += 4) {
+      const results = await Promise.allSettled(ids.slice(i, i + 4).map((id) => client.remove(id)));
+      failed += results.filter((r) => r.status === "rejected").length;
+    }
+    if (failed) toast.danger(t.services.failed, { description: fmt(t.services.bulkFailed, { n: failed }) });
+    else toast.success(fmt(t.services.bulkDeleted, { n: ids.length }));
+    setSelected(new Set());
+    await refresh();
+  };
+
   const openEditor = (view: AgentView | null) => {
     setEditing(view);
     editor.open();
@@ -213,6 +228,7 @@ function ServicesList({ client }: { client: AgentClient }) {
             selected={selected.size}
             onAll={() => setSelected(selected.size === shown.length ? new Set() : new Set(shown.map((v) => v.service.id)))}
             onBulk={(on) => void bulk(on)}
+            onBulkDelete={bulkConfirm.open}
             onClearSelection={() => setSelected(new Set())}
           />
           {shown.length === 0 ? (
@@ -291,6 +307,34 @@ function ServicesList({ client }: { client: AgentClient }) {
           </AlertDialog.Container>
         </AlertDialog.Backdrop>
       </AlertDialog>
+      <AlertDialog isOpen={bulkConfirm.isOpen} onOpenChange={bulkConfirm.setOpen}>
+        <AlertDialog.Backdrop>
+          <AlertDialog.Container>
+            <AlertDialog.Dialog>
+              <AlertDialog.Header>
+                <AlertDialog.Heading>{fmt(t.services.bulkDeleteTitle, { n: selected.size })}</AlertDialog.Heading>
+              </AlertDialog.Header>
+              <AlertDialog.Body>
+                <p>{t.services.bulkDeleteBody}</p>
+              </AlertDialog.Body>
+              <AlertDialog.Footer>
+                <Button variant="tertiary" onPress={bulkConfirm.close}>
+                  {t.services.cancel}
+                </Button>
+                <Button
+                  variant="danger"
+                  onPress={() => {
+                    bulkConfirm.close();
+                    void bulkDelete();
+                  }}
+                >
+                  {t.services.confirmDelete}
+                </Button>
+              </AlertDialog.Footer>
+            </AlertDialog.Dialog>
+          </AlertDialog.Container>
+        </AlertDialog.Backdrop>
+      </AlertDialog>
     </Shell>
   );
 }
@@ -314,10 +358,11 @@ interface ToolbarProps {
   selected: number;
   onAll: () => void;
   onBulk: (on: boolean) => void;
+  onBulkDelete: () => void;
   onClearSelection: () => void;
 }
 
-function Toolbar({ filter, onFilter, query, onQuery, counts, shown, total, selected, onAll, onBulk, onClearSelection }: ToolbarProps) {
+function Toolbar({ filter, onFilter, query, onQuery, counts, shown, total, selected, onAll, onBulk, onBulkDelete, onClearSelection }: ToolbarProps) {
   return (
     <div className="sticky top-0 z-10 flex flex-col gap-2 bg-[var(--background)] py-1">
       <div className="flex flex-wrap items-center gap-2">
@@ -347,6 +392,9 @@ function Toolbar({ filter, onFilter, query, onQuery, counts, shown, total, selec
             </Button>
             <Button size="sm" variant="secondary" onPress={() => onBulk(false)}>
               <Square size={14} aria-hidden /> {t.services.stop}
+            </Button>
+            <Button size="sm" variant="danger-soft" onPress={onBulkDelete}>
+              <Trash2 size={14} aria-hidden /> {t.services.delete}
             </Button>
             <Button size="sm" variant="ghost" onPress={onClearSelection}>
               {t.services.clearSelection}

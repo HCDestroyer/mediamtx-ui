@@ -488,6 +488,9 @@ export const es = {
     linkTitle: "Estado del enlace SRT",
     bulkStarted: "{n} servicios iniciados",
     bulkStopped: "{n} servicios detenidos",
+    bulkDeleted: "{n} servicios eliminados",
+    bulkDeleteTitle: "Eliminar {n} servicios",
+    bulkDeleteBody: "Se detienen y se borran del agente. Las salidas dejan de recibir señal. No se puede deshacer.",
     bulkFailed: "{n} no se pudieron cambiar",
     form: {
       addTitle: "Nuevo servicio",
