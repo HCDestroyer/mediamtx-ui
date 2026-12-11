@@ -132,7 +132,7 @@ type Analyzer struct {
 	pmtPIDs  map[uint16]uint16     // program -> PMT PID
 	selected uint16
 	current  *Program
-	lastCC   map[uint16]byte
+	lastCC   *[8192]byte // last continuity counter per PID, plus one; 0 means not seen yet (an array: no hashing per packet)
 	Stats    Stats
 }
 
@@ -142,7 +142,7 @@ func NewAnalyzer(program uint16) *Analyzer {
 		Program: program,
 		pmts:    map[uint16]*Assembler{},
 		pmtPIDs: map[uint16]uint16{},
-		lastCC:  map[uint16]byte{},
+		lastCC:  new([8192]byte),
 	}
 }
 
@@ -156,14 +156,14 @@ func (a *Analyzer) Feed(p []byte) bool {
 	a.Stats.Packets++
 	a.Stats.Bytes += PacketSize
 	if pid != PIDNull && HasPayload(p) {
-		if last, seen := a.lastCC[pid]; seen {
-			cc := CC(p)
+		if seen := a.lastCC[pid]; seen != 0 {
+			last, cc := seen-1, CC(p)
 			// A repeated counter is a legal duplicate; anything else but +1 is a loss.
 			if cc != last && cc != (last+1)&0x0F {
 				a.Stats.CCErrors++
 			}
 		}
-		a.lastCC[pid] = CC(p)
+		a.lastCC[pid] = CC(p) + 1
 	}
 	switch {
 	case pid == PIDPAT:
