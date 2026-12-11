@@ -97,7 +97,7 @@ missing or incomplete.
 
 Open `http://<server>:9980`, add this server and fill in "Agente (opcional)" with `<server>:9980` and the
 token. `nodo-agent init 9981 nodo2` adds a second, independent instance; `init -print` shows the unit
-without installing it. To update: replace the binary and `systemctl restart nodo`. To back up:
+without installing it. To update: `sudo nodo-agent update` (checks the SHA-256, replaces the binary, restarts the service; `-check` only reports) or re-run the installer. To back up:
 `tar -Pzcf nodo-backup.tar.gz /usr/bin/nodo-agent /etc/nodo`.
 
 ## Run by hand

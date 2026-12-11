@@ -2,6 +2,8 @@ import type { HttpRequest, HttpResponse, Transport } from "../http";
 import { DEFAULT_PLAY_CONFIG, validatePlayConfig } from "./play";
 import type {
   AgentUser,
+  DvbAdapter,
+  DvbView,
   AuditEntry, BinariesState, HostView, MtxConfigState, PlayClient, PlayConfig, ProcessStatus, AgentEvent, AgentInputStatus, AgentMapEntry, AgentProfile, AgentProgram, AgentService, AgentStatus, AgentView,
 } from "./types";
 
@@ -210,6 +212,31 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
       events: [...sim.events].reverse(),
     };
   };
+  const dvbCards: DvbView[] = [
+    { adapter: { id: "hispasat", name: "Hispasat 30W", adapter: 0, tune: { system: "dvbs2", freqMhz: 11880, pol: "H", symbolRateKsps: 27500, modulation: "auto", fec: "auto", rolloff: "auto", pilot: "auto", inversion: "auto", lnb: { type: "universal" }, diseqc: { port: 1 } } }, state: "locked", status: { lock: true, signal: 82, quality: 74 }, subscribers: 2, bitrateKbps: 38200 },
+  ];
+  const dvbRoutes = (method: string, path: string, body: unknown): HttpResponse => {
+    if (path === "/api/v1/dvb/devices") return ok([{ adapter: 0, frontend: 0, name: "TBS 6909X DVB-S/S2/S2X" }, { adapter: 1, frontend: 0, name: "TBS 6909X DVB-S/S2/S2X" }]);
+    if (path === "/api/v1/dvb/adapters" && method === "GET") return ok(dvbCards);
+    const adapter = body as DvbAdapter;
+    if (path === "/api/v1/dvb/adapters" && method === "POST") {
+      if (dvbCards.some((c) => c.adapter.id === adapter.id)) return fail(409, "a dvb adapter with that id already exists");
+      const card: DvbView = { adapter, state: "idle", status: { lock: false, signal: 0, quality: 0 }, subscribers: 0, bitrateKbps: 0 };
+      dvbCards.push(card);
+      return ok(card, 201);
+    }
+    const card = dvbCards.find((c) => path.endsWith(`/${c.adapter.id}`));
+    if (!card) return fail(404, "dvb adapter not found");
+    if (method === "PUT") {
+      card.adapter = adapter;
+      return ok(card);
+    }
+    if (method === "DELETE") {
+      dvbCards.splice(dvbCards.indexOf(card), 1);
+      return { status: 204, ok: true, data: null };
+    }
+    return fail(405, "method not allowed");
+  };
   // Accounts: a fixed demo code (123456) stands in for the authenticator app.
   const DEMO_CODE = "123456";
   const accounts: AgentUser[] = [
@@ -292,6 +319,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
       return ok(play);
     }
     if (path === "/api/v1/play/clients" && method === "GET") return ok(playClients());
+    if (path.startsWith("/api/v1/dvb/")) return dvbRoutes(method, path, request.body);
     if (path.startsWith("/api/v1/auth/")) return accountRoutes(method, path, request.body);
     if (path === "/api/v1/host" && method === "GET") return ok(hostView());
     if (path === "/api/v1/host/benchmark" && method === "POST") {

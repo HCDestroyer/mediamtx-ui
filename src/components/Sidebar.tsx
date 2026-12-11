@@ -1,4 +1,4 @@
-import { Cpu, PlayCircle, FileCog, Package, Radio, Link2, Server, Waypoints, ScrollText, Users, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { Cpu, PlayCircle, FileCog, Package, Radio, Link2, Server, Waypoints, ScrollText, Users, SlidersHorizontal, Satellite, type LucideIcon } from "lucide-react";
 import { t } from "../i18n/es";
 import { useAccount } from "../store/account";
 import { hrefFor, useRoute, type Route } from "../router";
@@ -19,6 +19,7 @@ export const NAV_ITEMS: NavItem[] = [
   { route: "services", label: t.nav.services, icon: Waypoints },
   { route: "play", label: t.nav.play, icon: PlayCircle, mobile: false },
   { route: "system", label: t.nav.system, icon: Cpu, mobile: false },
+  { route: "satellite", label: t.nav.satellite, icon: Satellite, mobile: false },
   { route: "audit", label: t.nav.audit, icon: ScrollText, mobile: false },
   { route: "users", label: t.nav.users, icon: Users, mobile: false },
   { route: "config", label: t.nav.config, icon: FileCog, mobile: false },
@@ -33,7 +34,7 @@ export function isActive(item: NavItem, route: Route): boolean {
 }
 
 const GROUPS: Array<{ title: string; items: NavItem["route"][] }> = [
-  { title: t.nav.groupOperation, items: ["channels", "services", "play", "connections", "system", "audit"] },
+  { title: t.nav.groupOperation, items: ["channels", "services", "play", "connections", "satellite", "system", "audit"] },
   { title: t.nav.groupManagement, items: ["users", "config", "binaries", "servers", "settings"] },
 ];
 
