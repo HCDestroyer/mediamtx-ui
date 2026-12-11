@@ -3,18 +3,32 @@
 
     python3 astra_add_http.py astra_unido.json --ip 192.168.250.2 --base-port 8800 -o astra_con_http.json
 
-Each stream gets http://IP:BASEPORT+lcn/play.m3u8, so channel 12 is on port 8812. A stream without an lcn, or with an
-lcn already used by another stream, gets the next free number after the highest lcn; they are listed. Streams that
+Each stream gets http://IP:BASEPORT+N/play.m3u8 where N is the channel number, the same one its multicast address
+carries (239.255.1.12 gives 12, so port 8812); without that, its lcn, then the digits of its id. A stream with no
+number, or one already used by another stream, gets the next free number after the highest; they are listed. Streams that
 already have an http:// output on that IP are left alone, so the script can be run again. The input file is not changed.
 """
 import argparse
 import copy
 import json
+import re
 import sys
 
 
 def url_of(o):
     return o.get("url", "") if isinstance(o, dict) else str(o)
+
+
+def channel_number(s):
+    for o in s.get("output") or []:
+        m = re.match(r"^udp://(?:[^@/]*@)?239\.255\.1\.(\d+):", url_of(o))
+        if m:
+            return int(m.group(1))
+    lcn = str(s.get("lcn", "")).strip()
+    if lcn.isdigit() and int(lcn) > 0:
+        return int(lcn)
+    m = re.search(r"(\d+)$", str(s.get("id", "")))
+    return int(m.group(1)) if m and int(m.group(1)) > 0 else None
 
 
 def add_http(doc, ip, base, path="play.m3u8"):
@@ -23,10 +37,9 @@ def add_http(doc, ip, base, path="play.m3u8"):
     notes, table, used = [], [], set()
     lcns = {}
     for s in streams:
-        try:
-            lcns[s["id"]] = int(str(s.get("lcn", "")).strip())
-        except ValueError:
-            pass
+        n = channel_number(s)
+        if n is not None:
+            lcns[s["id"]] = n
     nxt = max(lcns.values(), default=0) + 1
     for s in streams:
         outs = list(s.get("output") or [])
@@ -42,7 +55,7 @@ def add_http(doc, ip, base, path="play.m3u8"):
             continue
         n = lcns.get(s["id"])
         if n is None or n in used:
-            why = "sin lcn" if n is None else "lcn %d repetido" % n
+            why = "sin numero de canal" if n is None else "numero %d repetido" % n
             n = nxt
             nxt += 1
             notes.append("%s: %s; usa el numero %d" % (s["id"], why, n))
