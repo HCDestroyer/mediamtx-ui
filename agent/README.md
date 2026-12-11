@@ -39,7 +39,8 @@ inputs ──► [active input] ──► stabilizer ──► outputs
 | `rtp://…` | RTP-wrapped MPEG-TS |
 | `http://host/stream.ts` | MPEG-TS over HTTP (an `.m3u8` goes through FFmpeg) |
 | `mediamtx://<path>` | A MediaMTX path, read over RTSP: **MediaMTX pulls any protocol** (SRT, HLS, RTMP, WebRTC…) |
-| `rtsp://`, `rtmp://`, `srt://` | Read through FFmpeg |
+| `srt://host:port#latency=200&passphrase=…` | **Native SRT** (no FFmpeg). Caller when there is a host, listener for `srt://@:port`; see below |
+| `rtsp://`, `rtmp://` | Read through FFmpeg |
 | `file:///path.ts#rate=4000` | Looped file at a constant rate (tests and demos) |
 
 | Output | Notes |
@@ -47,8 +48,14 @@ inputs ──► [active input] ──► stabilizer ──► outputs
 | `udp://[iface@]group:port#ttl=32&pkt=7` | Multicast TTL and packets per datagram |
 | `rtp://…` | RTP payload type 33 |
 | `mediamtx://<path>` | Publishes into MediaMTX **over SRT** (FFmpeg cannot publish AAC from MPEG-TS over RTSP), which then serves RTSP, RTMP, SRT, HLS and WebRTC and can forward to other servers |
-| `rtmp://`, `rtmps://`, `srt://`, `rtsp://` | Published through FFmpeg |
+| `srt://host:port#latency=200&passphrase=…` | **Native SRT**. As a listener (`srt://@:port`) it serves any number of receivers, each with its own copy |
+| `rtmp://`, `rtmps://`, `rtsp://` | Published through FFmpeg |
 | `file:///path.ts` | Diagnostics |
+
+SRT options (after `#`, or FFmpeg-style `?query`): `mode` (`caller`/`listener`; default by host), `latency` in ms
+(default 120; about 4× the round-trip time), `passphrase` (10–79 characters, enables AES), `pbkeylen` (16/24/32),
+`streamid` (sent by a caller; a listener only accepts senders that present it), `timeout` in ms, and
+`engine=ffmpeg` to keep the old FFmpeg path for one address. A wrong passphrase or an unencrypted peer is refused.
 
 `mediamtx://` uses `-mediamtx-rtsp` (default `rtsp://127.0.0.1:8554`, for reading) and `-mediamtx-srt-port` (default 8890, for publishing), plus `-mediamtx-user` and `NODO_MEDIAMTX_PASS` when MediaMTX asks
 for credentials. Credentials appear in the FFmpeg command line, so use a MediaMTX user that can only

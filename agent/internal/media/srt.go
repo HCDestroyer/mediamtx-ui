@@ -1,0 +1,376 @@
+package media
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/datarhei/gosrt"
+
+	"nodo/agent/internal/addr"
+	"nodo/agent/internal/ts"
+)
+
+// Native SRT (no FFmpeg): srt://host:port#mode=caller&latency=200&passphrase=...&streamid=...
+//
+// Options (after #; FFmpeg-style ?query options are read too, # wins):
+//
+//	mode        caller (connect to host:port) or listener (wait for peers). Default: listener when the host is
+//	            empty, "@" or 0.0.0.0, caller otherwise.
+//	latency     milliseconds the receiver waits for retransmissions (default 120; use ~4x the round-trip time)
+//	passphrase  10-79 characters; turns on AES encryption
+//	pbkeylen    16, 24 or 32 (default 16)
+//	streamid    sent by a caller; a listener input only accepts peers that present the same one
+//	timeout     connection timeout in milliseconds (default 3000)
+//	engine      ffmpeg keeps the old FFmpeg-based path for this address
+const srtPayload = 7 * ts.PacketSize // 1316: what fits one SRT packet at the default MTU
+
+type srtSettings struct {
+	listen   bool
+	host     string // address to listen on, or to call
+	cfg      srt.Config
+	streamID string
+	pass     string
+}
+
+func parseSRT(a addr.Address) (srtSettings, error) {
+	var s srtSettings
+	body := a.Rest
+	opts := map[string]string{}
+	if b, q, ok := strings.Cut(body, "?"); ok {
+		body = b
+		vals, err := url.ParseQuery(q)
+		if err != nil {
+			return s, fmt.Errorf("invalid SRT options: %v", err)
+		}
+		for k := range vals {
+			opts[k] = vals.Get(k)
+		}
+	}
+	for k, v := range a.Options {
+		opts[k] = v
+	}
+	body = strings.TrimPrefix(body, "@")
+	host, port, err := net.SplitHostPort(body)
+	if err != nil {
+		return s, fmt.Errorf("SRT address must be host:port, got %q", a.Rest)
+	}
+	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+		return s, fmt.Errorf("invalid SRT port %q", port)
+	}
+	s.host = net.JoinHostPort(host, port)
+	switch opts["mode"] {
+	case "", "auto":
+		s.listen = host == "" || host == "0.0.0.0" || host == "::"
+	case "listener":
+		s.listen = true
+	case "caller":
+		s.listen = false
+	default:
+		return s, fmt.Errorf("mode must be caller or listener, got %q", opts["mode"])
+	}
+	num := func(key string, def, lo, hi int) (int, error) {
+		v, ok := opts[key]
+		if !ok || v == "" {
+			return def, nil
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil || n < lo || n > hi {
+			return 0, fmt.Errorf("%s must be a number between %d and %d", key, lo, hi)
+		}
+		return n, nil
+	}
+	latency, err := num("latency", 120, 20, 30000)
+	if err != nil {
+		return s, err
+	}
+	timeout, err := num("timeout", 3000, 500, 60000)
+	if err != nil {
+		return s, err
+	}
+	keylen, err := num("pbkeylen", 16, 16, 32)
+	if err != nil {
+		return s, err
+	}
+	if keylen != 16 && keylen != 24 && keylen != 32 {
+		return s, fmt.Errorf("pbkeylen must be 16, 24 or 32")
+	}
+	s.pass = opts["passphrase"]
+	if s.pass != "" && (len(s.pass) < 10 || len(s.pass) > 79) {
+		return s, fmt.Errorf("the SRT passphrase must have 10 to 79 characters")
+	}
+	s.streamID = opts["streamid"]
+	c := srt.DefaultConfig()
+	c.Latency = time.Duration(latency) * time.Millisecond
+	c.ConnectionTimeout = time.Duration(timeout) * time.Millisecond
+	c.PayloadSize = srtPayload
+	c.PBKeylen = keylen
+	c.StreamId = s.streamID
+	c.Passphrase = s.pass
+	c.PeerIdleTimeout = 6 * time.Second // a dead peer is noticed in seconds, then the retry logic takes over
+	c.ReceiverBufferSize = 16 << 20     // headroom for bursts at several hundred Mbit/s
+	c.SendBufferSize = 16 << 20
+	c.FC = 51200
+	s.cfg = c
+	return s, nil
+}
+
+// accept applies the access rules to an incoming request: encryption must match and, when the
+// listener has a stream id, the peer must present it.
+func (s srtSettings) accept(req srt.ConnRequest, needID bool) (srt.Conn, error) {
+	if needID && s.streamID != "" && req.StreamId() != s.streamID {
+		req.Reject(srt.REJ_PEER)
+		return nil, fmt.Errorf("stream id mismatch from %s", req.RemoteAddr())
+	}
+	switch {
+	case s.pass != "" && !req.IsEncrypted():
+		req.Reject(srt.REJ_UNSECURE)
+		return nil, fmt.Errorf("unencrypted peer %s refused", req.RemoteAddr())
+	case s.pass == "" && req.IsEncrypted():
+		req.Reject(srt.REJ_UNSECURE)
+		return nil, fmt.Errorf("encrypted peer %s refused: no passphrase configured", req.RemoteAddr())
+	case s.pass != "":
+		if err := req.SetPassphrase(s.pass); err != nil {
+			req.Reject(srt.REJ_BADSECRET)
+			return nil, fmt.Errorf("wrong passphrase from %s", req.RemoteAddr())
+		}
+	}
+	return req.Accept()
+}
+
+// ---- input ----
+
+type srtInput struct{ s srtSettings }
+
+func newSRTInput(a addr.Address) (Input, error) {
+	s, err := parseSRT(a)
+	if err != nil {
+		return nil, err
+	}
+	return &srtInput{s}, nil
+}
+
+func (in *srtInput) Run(ctx context.Context, emit func([]byte)) error {
+	if in.s.listen {
+		return in.serve(ctx, emit)
+	}
+	conn, err := srt.Dial("srt", in.s.host, in.s.cfg)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+		return err
+	}
+	return readSRT(ctx, conn, emit)
+}
+
+// serve waits for a sender. One sender at a time: a second one is refused until the first leaves.
+func (in *srtInput) serve(ctx context.Context, emit func([]byte)) error {
+	ln, err := srt.Listen("srt", in.s.host, in.s.cfg)
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
+	go func() { <-ctx.Done(); ln.Close() }()
+
+	var busy atomic.Bool
+	done := make(chan error, 1)
+	for {
+		req, err := ln.Accept2()
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		if busy.Load() {
+			req.Reject(srt.REJ_RESOURCE)
+			continue
+		}
+		conn, err := in.s.accept(req, true)
+		if err != nil {
+			continue
+		}
+		busy.Store(true)
+		go func() {
+			err := readSRT(ctx, conn, emit)
+			busy.Store(false)
+			if err != nil {
+				select {
+				case done <- err:
+				default:
+				}
+			}
+		}()
+		// Returning when the sender leaves hands control to the service's retry logic, which reports the
+		// loss of the input; the listener is reopened right after.
+		select {
+		case <-ctx.Done():
+			return nil
+		case err := <-done:
+			return err
+		}
+	}
+}
+
+func readSRT(ctx context.Context, conn srt.Conn, emit func([]byte)) error {
+	defer conn.Close()
+	go func() { <-ctx.Done(); conn.Close() }()
+	buf := make([]byte, 2048)
+	var align Aligner
+	for {
+		n, err := conn.Read(buf)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return fmt.Errorf("SRT: %w", err)
+		}
+		align.Write(buf[:n], emit)
+	}
+}
+
+// ---- output ----
+
+type srtOutput struct{ s srtSettings }
+
+func newSRTOutput(a addr.Address) (Output, error) {
+	s, err := parseSRT(a)
+	if err != nil {
+		return nil, err
+	}
+	return &srtOutput{s}, nil
+}
+
+func (o *srtOutput) Run(ctx context.Context, in <-chan []byte) error {
+	if o.s.listen {
+		return o.serve(ctx, in)
+	}
+	conn, err := srt.Dial("srt", o.s.host, o.s.cfg)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+		return err
+	}
+	defer conn.Close()
+	go func() { <-ctx.Done(); conn.Close() }()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case batch, ok := <-in:
+			if !ok {
+				return nil
+			}
+			if err := writeSRT(conn, batch); err != nil {
+				if ctx.Err() != nil {
+					return nil
+				}
+				return fmt.Errorf("SRT: %w", err)
+			}
+		}
+	}
+}
+
+func writeSRT(conn srt.Conn, batch []byte) error {
+	for len(batch) > 0 {
+		n := min(len(batch), srtPayload)
+		if _, err := conn.Write(batch[:n]); err != nil {
+			return err
+		}
+		batch = batch[n:]
+	}
+	return nil
+}
+
+// serve lets any number of receivers connect and sends each its own copy. A receiver that cannot keep up
+// loses batches instead of slowing the others (or the service) down.
+func (o *srtOutput) serve(ctx context.Context, in <-chan []byte) error {
+	ln, err := srt.Listen("srt", o.s.host, o.s.cfg)
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
+	go func() { <-ctx.Done(); ln.Close() }()
+
+	var (
+		mu    sync.Mutex
+		peers = map[*srtPeer]struct{}{}
+	)
+	go func() {
+		for {
+			req, err := ln.Accept2()
+			if err != nil {
+				return
+			}
+			conn, err := o.s.accept(req, true)
+			if err != nil {
+				continue
+			}
+			p := &srtPeer{conn: conn, q: make(chan []byte, 512)}
+			mu.Lock()
+			peers[p] = struct{}{}
+			mu.Unlock()
+			go func() {
+				p.run(ctx)
+				mu.Lock()
+				delete(peers, p)
+				mu.Unlock()
+			}()
+		}
+	}()
+	defer func() {
+		mu.Lock()
+		for p := range peers {
+			p.conn.Close()
+		}
+		mu.Unlock()
+	}()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case batch, ok := <-in:
+			if !ok {
+				return nil
+			}
+			mu.Lock()
+			for p := range peers {
+				select {
+				case p.q <- batch:
+				default:
+					p.dropped.Add(1)
+				}
+			}
+			mu.Unlock()
+		}
+	}
+}
+
+type srtPeer struct {
+	conn    srt.Conn
+	q       chan []byte
+	dropped atomic.Int64
+}
+
+func (p *srtPeer) run(ctx context.Context) {
+	defer p.conn.Close()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case batch := <-p.q:
+			if err := writeSRT(p.conn, batch); err != nil {
+				return
+			}
+		}
+	}
+}

@@ -88,7 +88,8 @@ func (c Config) mediaMTXPublishURL(path string) (string, error) {
 //	file://             a .ts file played in a loop at a given rate (tests and demos)
 //	dvb://<receiver>    a satellite receiver configured under Satélite (the whole transponder; use #pnr= to pick a program)
 //	mediamtx://<path>   a MediaMTX path, read over RTSP through FFmpeg: MediaMTX pulls any protocol
-//	rtsp://, rtmp://, srt://, rtsps://…  read through FFmpeg
+//	srt://             native SRT (caller or listener, encryption, latency); #engine=ffmpeg keeps the FFmpeg path
+//	rtsp://, rtmp://, rtsps://…  read through FFmpeg
 func NewInput(a addr.Address, cfg Config) (Input, error) {
 	switch a.Scheme {
 	case "udp", "rtp":
@@ -108,7 +109,12 @@ func NewInput(a addr.Address, cfg Config) (Input, error) {
 			return nil, err
 		}
 		return newFFmpegInput(u, cfg)
-	case "rtsp", "rtsps", "rtmp", "rtmps", "srt":
+	case "srt":
+		if a.Options["engine"] == "ffmpeg" {
+			return newFFmpegInput(a.WithoutOptions(), cfg)
+		}
+		return newSRTInput(a)
+	case "rtsp", "rtsps", "rtmp", "rtmps":
 		return newFFmpegInput(a.WithoutOptions(), cfg)
 	}
 	return nil, fmt.Errorf("unsupported input type %q", a.Scheme)
@@ -120,7 +126,8 @@ func NewInput(a addr.Address, cfg Config) (Input, error) {
 //	file://            writes the stream to a file (diagnostics)
 //	mediamtx://<path>  publishes into a MediaMTX path over SRT through FFmpeg; MediaMTX then offers it as
 //	                   RTSP, RTMP, SRT, HLS and WebRTC, and can forward it to other servers
-//	rtmp://, rtmps://, srt://, rtsp://  published through FFmpeg
+//	srt://             native SRT; as listener it serves any number of receivers
+//	rtmp://, rtmps://, rtsp://  published through FFmpeg
 func NewOutput(a addr.Address, cfg Config) (Output, error) {
 	switch a.Scheme {
 	case "udp", "rtp":
@@ -136,7 +143,10 @@ func NewOutput(a addr.Address, cfg Config) (Output, error) {
 	case "rtmp", "rtmps":
 		return newFFmpegOutput(a.WithoutOptions(), "flv", cfg)
 	case "srt":
-		return newFFmpegOutput(a.WithoutOptions(), "mpegts", cfg)
+		if a.Options["engine"] == "ffmpeg" {
+			return newFFmpegOutput(a.WithoutOptions(), "mpegts", cfg)
+		}
+		return newSRTOutput(a)
 	case "rtsp", "rtsps":
 		return newFFmpegOutput(a.WithoutOptions(), "rtsp", cfg)
 	}
