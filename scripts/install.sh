@@ -15,6 +15,8 @@
 set -euo pipefail
 
 die() { echo "error: $*" >&2; exit 1; }
+# A command that fails under `set -e` must not end the script without a word.
+trap 'echo "error: the installer stopped at line $LINENO (exit $?). Nothing after that step ran." >&2' ERR
 say() { printf '%s\n' "$*"; }
 
 PREFIX="${NODO_PREFIX:-}"
@@ -63,7 +65,15 @@ fi
 # First account: only when there is none, so an upgrade never resets a password.
 password=""
 if [ ! -s "$data/users.json" ]; then
-  password="${NODO_ADMIN_PASSWORD:-$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 14)}"
+  if [ -n "${NODO_ADMIN_PASSWORD:-}" ]; then
+    password="$NODO_ADMIN_PASSWORD"
+  else
+    # Never `tr … </dev/urandom | head -c N`: head closes the pipe, tr dies of SIGPIPE and, with pipefail, the whole
+    # script exits silently. Read a finite amount of random bytes so every stage can finish.
+    raw="$(head -c 512 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9')"
+    password="${raw:0:14}"
+    [ "${#password}" = 14 ] || die "could not generate a password"
+  fi
   NODO_PASSWORD="$password" "$bin" passwd -data "$data" admin >/dev/null
 fi
 
