@@ -44,21 +44,42 @@ def lcn_key(s):
         return (10**6, s.get("id", ""))
 
 
+def channel_number(s, udp):
+    """The channel's own number, so ports follow the same sequence as its multicast address: 239.255.1.N gives N;
+    otherwise lcn, otherwise the digits of the id (ch16 gives 16)."""
+    m = re.match(r"^udp://(?:[^@/]*@)?239\.255\.1\.(\d+):", udp)
+    if m:
+        return int(m.group(1))
+    lcn = str(s.get("lcn", "")).strip()
+    if lcn.isdigit() and int(lcn) > 0:
+        return int(lcn)
+    m = re.search(r"(\d+)$", str(s.get("id", "")))
+    return int(m.group(1)) if m and int(m.group(1)) > 0 else 0
+
+
 def udp_in_srt_out(doc, sites, listen_base, latency, passphrase, http_out=None):
     """Nodo receives the multicast Astra already produces and sends SRT. Every service keeps its PIDs (map, set_pnr).
 
     sites: list of (host, base_port): Nodo calls host:base_port+k. listen_base: Nodo listens on listen_base+k.
-    k is the position (1..N) of the service ordered by lcn, so every channel has its own port.
+    k is the channel's own number (see channel_number), so the port follows the same sequence as its multicast address
+    (channel 16 -> listen_base+16, like 239.255.1.16). A missing or repeated number gets the next free one above the
+    highest and is reported.
     """
     out, notes, table = [], [], []
     streams = sorted(doc.get("make_stream", []), key=lcn_key)
-    k = 0
+    used = set()
+    top = max([channel_number(s, base_udp(o)) for s in streams for o in (s.get("output") or []) if url_of(o).startswith("udp://")] + [0])
     for s in streams:
         udp = [base_udp(o) for o in (s.get("output") or []) if url_of(o).startswith("udp://")]
         if not udp:
             notes.append("%s: no tiene salida udp en Astra; se omite" % s.get("id"))
             continue
-        k += 1
+        k = channel_number(s, udp[0])
+        if k == 0 or k in used:
+            top += 1
+            notes.append("%s: número de canal %s; usa el %d" % (s.get("id"), "repetido (%d)" % k if k else "sin número", top))
+            k = top
+        used.add(k)
         opts = "latency=%d" % latency + ("&passphrase=" + passphrase if passphrase else "")
         outputs = []
         if listen_base:

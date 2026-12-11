@@ -59,5 +59,19 @@ class T(unittest.TestCase):
         self.assertEqual(out["make_stream"][0]["input"], ["srt://172.27.2.3:8948", "srt://172.27.2.3:8949#latency=500", "srt://1.2.3.4:5#passphrase=zz"])
         self.assertEqual(len(notes), 1)  # only the other host's short key is reported
 
+    def test_ports_follow_the_channel_number(self):
+        doc = {"make_stream": [
+            {"id": "ch09", "lcn": "9", "input": ["x"], "output": ["udp://e@239.255.1.9:1234"]},
+            {"id": "ch16", "lcn": "16", "input": ["x"], "output": ["udp://e@239.255.1.16:1234"]},
+            {"id": "ch50", "lcn": "50", "input": ["x"], "output": ["udp://e@239.255.1.50:1234"]},
+            {"id": "dup", "lcn": "16", "input": ["x"], "output": ["udp://e@239.255.3.18:1234"]}]}
+        out, notes, table = m.udp_in_srt_out(doc, [("10.0.0.1", 9000)], 20000, 2000, "", ("1.1.1.1", 8800))
+        by = {s["id"]: s["output"] for s in out["make_stream"]}
+        self.assertEqual(by["ch09"], ["srt://0.0.0.0:20009#mode=listener&latency=2000", "srt://10.0.0.1:9009#mode=caller&latency=2000", "http://1.1.1.1:8809/play.m3u8"])
+        self.assertIn("srt://0.0.0.0:20016#", by["ch16"][0])
+        self.assertIn("srt://0.0.0.0:20051#", by["dup"][0])  # lcn 16 is taken: next free above the highest (50)
+        self.assertEqual(sorted(r[0] for r in table), [9, 16, 50, 51])
+        self.assertEqual(len(notes), 1)
+
 
 unittest.main() if __name__ == "__main__" else None
