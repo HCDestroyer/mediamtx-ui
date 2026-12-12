@@ -390,6 +390,16 @@ export interface LinkStats {
   lossPct: number;
   /** Each live connection of the link (never includes the stream id). */
   conns?: LinkPeer[];
+  /** Recent refused connection attempts, grouped by address and reason. */
+  rejected?: LinkRejection[];
+}
+
+export interface LinkRejection {
+  host: string;
+  reason: "streamid" | "unencrypted" | "no-passphrase" | "bad-passphrase" | "busy" | string;
+  count: number;
+  /** Unix seconds. */
+  last: number;
 }
 
 export interface LinkPeer {

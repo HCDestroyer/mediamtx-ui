@@ -3,7 +3,9 @@ package media
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -198,5 +200,47 @@ func waitFor(t *testing.T, cond func() bool) {
 			t.Fatal("the SRT link never came up")
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func TestSRTRecordsRefusedAttemptsWithoutSecrets(t *testing.T) {
+	port := freeUDPPort(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	in, _ := NewInput(mustAddr(t, fmt.Sprintf("srt://@:%d#passphrase=bbbbbbbbbbbb&streamid=secret-id", port)), Config{})
+	out, _ := NewOutput(mustAddr(t, fmt.Sprintf("srt://127.0.0.1:%d", port)), Config{}) // no passphrase
+	go func() { _ = in.Run(ctx, func([]byte) {}) }()
+	go func() {
+		for ctx.Err() == nil {
+			_ = out.Run(ctx, make(chan []byte))
+			time.Sleep(100 * time.Millisecond)
+		}
+	}()
+	var l *LinkStats
+	waitFor(t, func() bool { l = in.(LinkReporter).LinkStats(); return l != nil && len(l.Rejected) > 0 })
+	r := l.Rejected[0]
+	if r.Host != "127.0.0.1" || r.Count < 1 || (r.Reason != "unencrypted" && r.Reason != "streamid") {
+		t.Fatalf("%+v", r)
+	}
+	if b, _ := json.Marshal(l); strings.Contains(string(b), "secret-id") || strings.Contains(string(b), "bbbbbbbbbbbb") {
+		t.Fatalf("secrets leaked: %s", b)
+	}
+}
+
+func TestRejectionsAreBounded(t *testing.T) {
+	var p peerSet
+	for i := 0; i < 500; i++ {
+		p.reject(&net.UDPAddr{IP: net.IPv4(10, 0, byte(i/250), byte(i%250)), Port: 1000 + i}, "streamid")
+	}
+	p.reject(&net.UDPAddr{IP: net.IPv4(10, 9, 9, 9), Port: 1}, "busy")
+	p.reject(&net.UDPAddr{IP: net.IPv4(10, 9, 9, 9), Port: 2}, "busy") // another port: same entry
+	l := p.stats(false)
+	if len(l.Rejected) != maxRejections {
+		t.Fatalf("%d entries", len(l.Rejected))
+	}
+	for _, r := range l.Rejected {
+		if r.Host == "10.9.9.9" && r.Count != 2 {
+			t.Fatalf("%+v", r)
+		}
 	}
 }

@@ -31,6 +31,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.waitForFunction(() => document.querySelectorAll('[data-testid^="svc-conn-"]').length >= 1, null, { timeout: 8000 });
   const text = await card.innerText();
   check('channel connections list SRT peers', /SRT salida/.test(text) && /198\.51\.100\.8:52311/.test(text), text.replace(/\n/g, ' ').slice(0, 200));
+  check('refused attempts show address and reason', /192\.0\.2\.55/.test(text) && /contraseña incorrecta/.test(text) && /4 intento/.test(text));
   check('no stream id is shown', !/streamid/i.test(text));
   await card.getByRole('searchbox').fill('203.0.113.77');
   check('channel connections filter by address', (await page.locator('[data-testid^="svc-conn-"]').count()) === 0);

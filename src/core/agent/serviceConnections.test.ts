@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectServiceConnections, remoteHost } from "./serviceConnections";
+import { collectRejections, collectServiceConnections, remoteHost } from "./serviceConnections";
 import type { AgentView } from "./types";
 
 const link = (remote: string) => ({ peers: 1, rttMs: 5, mbps: 6, lost: 0, retransmitted: 0, dropped: 0, lossPct: 0, conns: [{ remote, since: 100, mbps: 6, rttMs: 5, lossPct: 0.5 }] });
@@ -29,5 +29,14 @@ describe("remoteHost", () => {
     expect(remoteHost("10.0.0.1:5000")).toBe("10.0.0.1");
     expect(remoteHost("[::1]:5000")).toBe("::1");
     expect(remoteHost("1.2.3.4")).toBe("1.2.3.4");
+  });
+});
+
+describe("collectRejections", () => {
+  it("lists refused attempts newest first", () => {
+    const a = view("a", "A", 1);
+    a.status.inputs[0]!.link = { ...link("x:1"), rejected: [{ host: "6.6.6.6", reason: "bad-passphrase", count: 3, last: 10 }] };
+    a.status.outputs[0]!.link = { ...link("x:2"), rejected: [{ host: "7.7.7.7", reason: "streamid", count: 1, last: 20 }] };
+    expect(collectRejections([a, view("b", "B", 2)]).map((r) => [r.host, r.count])).toEqual([["7.7.7.7", 1], ["6.6.6.6", 3]]);
   });
 });

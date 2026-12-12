@@ -53,3 +53,31 @@ export function remoteHost(remote: string): string {
   const i = remote.lastIndexOf(":");
   return i > 0 && remote.indexOf(":") === i ? remote.slice(0, i) : remote;
 }
+
+/** A refused SRT attempt, tied to the service and direction that refused it. */
+export interface ServiceRejection {
+  key: string;
+  serviceId: string;
+  serviceName: string;
+  serviceNumber?: number;
+  host: string;
+  reason: string;
+  count: number;
+  /** Epoch milliseconds. */
+  last: number;
+}
+
+/** Recent refused SRT attempts of every service, newest first. */
+export function collectRejections(views: AgentView[]): ServiceRejection[] {
+  const out: ServiceRejection[] = [];
+  for (const { service, status } of views) {
+    for (const [side, links] of [["in", status.inputs], ["out", status.outputs]] as const) {
+      links.forEach((x, i) =>
+        (x.link?.rejected ?? []).forEach((r) =>
+          out.push({ key: `${service.id}:${side}${i}:${r.host}:${r.reason}`, serviceId: service.id, serviceName: service.name, serviceNumber: service.number, host: r.host, reason: r.reason, count: r.count, last: r.last * 1000 }),
+        ),
+      );
+    }
+  }
+  return out.sort((a, b) => b.last - a.last);
+}

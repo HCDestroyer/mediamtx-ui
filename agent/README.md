@@ -226,7 +226,7 @@ Services are saved in `<data>/services.json`, written atomically.
 
 ### Auditing connections
 
-Each SRT input and output reports its live peers in `link.conns` of `GET /api/v1/services` (remote address, connect time, rate, RTT, loss). HTTP Play viewers are listed by `GET /api/v1/play/clients`. The panel's Connections page merges both under "Conexiones de los canales". The SRT stream id is never exposed, because it may carry credentials.
+Each SRT input and output reports its live peers in `link.conns` of `GET /api/v1/services` (remote address, connect time, rate, RTT, loss). HTTP Play viewers are listed by `GET /api/v1/play/clients`. The panel's Connections page merges both under "Conexiones de los canales". Refused SRT attempts (address, reason, count; last hour, at most 32 entries per link) are in `link.rejected`. The SRT stream id is never exposed, because it may carry credentials.
 
 ## Preview in the panel
 

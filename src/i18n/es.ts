@@ -346,6 +346,16 @@ export const es = {
       noMatch: "Ninguna conexión coincide con la búsqueda.",
       unreachable: "No se pudo leer las conexiones de los canales. Reintentando…",
       traffic: "{n} descargado",
+      rejectedTitle: "Intentos rechazados",
+      rejectedHelp: "Direcciones que intentaron conectarse a un servicio SRT y fueron rechazadas (última hora).",
+      rejectedCount: "{n} intento(s)",
+      reasons: {
+        streamid: "streamid incorrecto",
+        unencrypted: "sin cifrado, el servicio exige contraseña",
+        "no-passphrase": "cifrado, el servicio no tiene contraseña",
+        "bad-passphrase": "contraseña incorrecta",
+        busy: "entrada ocupada",
+      } as Record<string, string>,
     },
   },
   entry: {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Alert, Card, Chip, SearchField } from "@heroui/react";
-import { collectServiceConnections, type ServiceConn, type ServiceConnKind } from "../core/agent/serviceConnections";
+import { collectRejections, collectServiceConnections, type ServiceConn, type ServiceRejection, type ServiceConnKind } from "../core/agent/serviceConnections";
 import { formatBytes, formatMbps, formatSince } from "../core/format";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
@@ -13,6 +13,7 @@ export default function ServiceConnections() {
   const { client } = useActiveAgent();
   const pollMs = usePrefs((s) => s.pollIntervalMs);
   const [list, setList] = useState<ServiceConn[] | null>(null);
+  const [rejected, setRejected] = useState<ServiceRejection[]>([]);
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState("");
   const [now, setNow] = useState(() => Date.now());
@@ -25,6 +26,7 @@ export default function ServiceConnections() {
         const [views, viewers] = await Promise.all([client.list(), client.playClients().catch(() => [])]);
         if (!alive) return;
         setList(collectServiceConnections(views, viewers));
+        setRejected(collectRejections(views));
         setFailed(false);
         setNow(Date.now());
       } catch {
@@ -109,6 +111,26 @@ export default function ServiceConnections() {
             ))}
           </div>
         )}
+        {rejected.length > 0 ? (
+          <div className="flex flex-col gap-2 border-t border-[var(--border)] pt-3" data-testid="rejected">
+            <div>
+              <p className="text-sm font-semibold">{t.connections.channels.rejectedTitle}</p>
+              <p className="text-xs text-[var(--muted)]">{t.connections.channels.rejectedHelp}</p>
+            </div>
+            {rejected.map((r) => (
+              <div key={r.key} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-[var(--surface-secondary)] px-3 py-2 text-sm">
+                <span className="min-w-0 flex-1 basis-40 truncate font-medium">{r.serviceName}</span>
+                <span className="font-mono text-xs">{r.host}</span>
+                <Chip size="sm" variant="soft" color="warning">
+                  {t.connections.channels.reasons[r.reason] ?? r.reason}
+                </Chip>
+                <span className="text-xs text-[var(--muted)]">
+                  {fmt(t.connections.channels.rejectedCount, { n: r.count })} · {formatSince(new Date(r.last).toISOString(), now)}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : null}
       </Card.Content>
     </Card>
   );

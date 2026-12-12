@@ -548,7 +548,7 @@ function ServiceDetails({ view, onSwitch }: { view: AgentView; onSwitch: (input:
                   {t.services.useInput}
                 </Button>
               ) : null}
-              {input.link ? <LinkLine link={input.link} /> : null}
+              {input.link && input.link.peers > 0 ? <LinkLine link={input.link} /> : null}
               {input.descramble ? <DescrambleLine d={input.descramble} /> : null}
             </div>
           );
@@ -562,7 +562,7 @@ function ServiceDetails({ view, onSwitch }: { view: AgentView; onSwitch: (input:
             <span className="min-w-0 flex-1 truncate font-mono" title={output.url}>
               {output.url}
             </span>
-            {output.link ? <LinkLine link={output.link} /> : null}
+            {output.link && output.link.peers > 0 ? <LinkLine link={output.link} /> : null}
             {output.lastError ? <span className="w-full text-[var(--warning)]">{output.lastError}</span> : null}
           </div>
         ))}

@@ -124,21 +124,25 @@ func parseSRT(a addr.Address) (srtSettings, error) {
 
 // accept applies the access rules to an incoming request: encryption must match and, when the
 // listener has a stream id, the peer must present it.
-func (s srtSettings) accept(req srt.ConnRequest, needID bool) (srt.Conn, error) {
+func (s srtSettings) accept(req srt.ConnRequest, needID bool, peers *peerSet) (srt.Conn, error) {
 	if needID && s.streamID != "" && req.StreamId() != s.streamID {
 		req.Reject(srt.REJ_PEER)
+		peers.reject(req.RemoteAddr(), "streamid")
 		return nil, fmt.Errorf("stream id mismatch from %s", req.RemoteAddr())
 	}
 	switch {
 	case s.pass != "" && !req.IsEncrypted():
 		req.Reject(srt.REJ_UNSECURE)
+		peers.reject(req.RemoteAddr(), "unencrypted")
 		return nil, fmt.Errorf("unencrypted peer %s refused", req.RemoteAddr())
 	case s.pass == "" && req.IsEncrypted():
 		req.Reject(srt.REJ_UNSECURE)
+		peers.reject(req.RemoteAddr(), "no-passphrase")
 		return nil, fmt.Errorf("encrypted peer %s refused: no passphrase configured", req.RemoteAddr())
 	case s.pass != "":
 		if err := req.SetPassphrase(s.pass); err != nil {
 			req.Reject(srt.REJ_BADSECRET)
+			peers.reject(req.RemoteAddr(), "bad-passphrase")
 			return nil, fmt.Errorf("wrong passphrase from %s", req.RemoteAddr())
 		}
 	}
@@ -195,9 +199,10 @@ func (in *srtInput) serve(ctx context.Context, emit func([]byte)) error {
 		}
 		if busy.Load() {
 			req.Reject(srt.REJ_RESOURCE)
+			in.peers.reject(req.RemoteAddr(), "busy")
 			continue
 		}
-		conn, err := in.s.accept(req, true)
+		conn, err := in.s.accept(req, true, &in.peers)
 		if err != nil {
 			continue
 		}
@@ -387,7 +392,7 @@ func (o *srtOutput) serve(ctx context.Context, in <-chan []byte) error {
 			if err != nil {
 				return
 			}
-			conn, err := o.s.accept(req, true)
+			conn, err := o.s.accept(req, true, &o.peers)
 			if err != nil {
 				continue
 			}
@@ -469,7 +474,22 @@ type LinkStats struct {
 	LossPct       float64 `json:"lossPct"`
 	// Conns lists each live connection (remote address, age, rate, loss). The SRT streamid is never included.
 	Conns []PeerInfo `json:"conns,omitempty"`
+	// Rejected lists recent refused connection attempts (address without port, reason, count).
+	Rejected []Rejection `json:"rejected,omitempty"`
 }
+
+// Rejection summarizes the refused attempts of one address for one reason.
+type Rejection struct {
+	Host   string `json:"host"`
+	Reason string `json:"reason"` // streamid, unencrypted, no-passphrase, bad-passphrase or busy
+	Count  uint64 `json:"count"`
+	Last   int64  `json:"last"` // unix seconds
+}
+
+const (
+	maxRejections = 32
+	rejectionTTL  = time.Hour
+)
 
 // PeerInfo describes one live SRT connection.
 type PeerInfo struct {
@@ -489,6 +509,40 @@ type LinkReporter interface {
 type peerSet struct {
 	mu    sync.Mutex
 	conns map[srt.Conn]time.Time
+	rej   map[string]*Rejection // keyed by host+reason; bounded so a scan cannot grow it
+}
+
+// reject records a refused attempt. Only the address and a fixed reason are kept: never the stream id.
+func (p *peerSet) reject(remote net.Addr, reason string) {
+	host := ""
+	if remote != nil {
+		host = remote.String()
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+	}
+	now := time.Now()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.rej == nil {
+		p.rej = map[string]*Rejection{}
+	}
+	key := host + "\x00" + reason
+	if r, ok := p.rej[key]; ok {
+		r.Count++
+		r.Last = now.Unix()
+		return
+	}
+	if len(p.rej) >= maxRejections {
+		var oldest string
+		for k, r := range p.rej {
+			if oldest == "" || r.Last < p.rej[oldest].Last {
+				oldest = k
+			}
+		}
+		delete(p.rej, oldest)
+	}
+	p.rej[key] = &Rejection{Host: host, Reason: reason, Count: 1, Last: now.Unix()}
 }
 
 func (p *peerSet) add(c srt.Conn) {
@@ -509,10 +563,22 @@ func (p *peerSet) remove(c srt.Conn) {
 func (p *peerSet) stats(send bool) *LinkStats {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if len(p.conns) == 0 {
-		return nil
+	var rejected []Rejection
+	for k, r := range p.rej {
+		if time.Since(time.Unix(r.Last, 0)) > rejectionTTL {
+			delete(p.rej, k)
+			continue
+		}
+		rejected = append(rejected, *r)
 	}
-	out := &LinkStats{Peers: len(p.conns)}
+	sort.Slice(rejected, func(i, j int) bool { return rejected[i].Last > rejected[j].Last })
+	if len(p.conns) == 0 {
+		if len(rejected) == 0 {
+			return nil
+		}
+		return &LinkStats{Rejected: rejected}
+	}
+	out := &LinkStats{Peers: len(p.conns), Rejected: rejected}
 	var rtt, sent, resent float64
 	for c, since := range p.conns {
 		var st srt.Statistics

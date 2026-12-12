@@ -192,6 +192,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
   const demoLink = (remote: string, startedAt: number, mbps: number): LinkStats => ({
     peers: 1, rttMs: 18, mbps, lost: 3, retransmitted: 3, dropped: 0, lossPct: 0.4,
     conns: [{ remote, since: Math.floor(startedAt / 1000), mbps, rttMs: 18, lossPct: 0.4 }],
+    rejected: [{ host: "192.0.2.55", reason: "bad-passphrase", count: 4, last: Math.floor(now() / 1000) - 90 }],
   });
 
   const status = (sim: Sim): AgentStatus => {
