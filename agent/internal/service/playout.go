@@ -21,8 +21,8 @@ const (
 	// rateSpan is how much history the delivery rate is measured over.
 	rateSpan = 10
 	// maxTrim is how much the playback rate may deviate from the measured rate to steer the fill towards Target.
-	// It is kept small: the PCR values inside the stream are not rewritten.
-	maxTrim = 0.01
+	// It is kept very small because the PCR values inside the stream are not rewritten.
+	maxTrim = 0.005
 )
 
 type playItem struct {
@@ -87,27 +87,18 @@ func (p *playout) push(data []byte, now time.Time, program *ts.Program) {
 	p.trim(now, limit)
 }
 
-// measure updates the delivery rate while data is arriving. Silent stretches of two seconds or more are left out,
-// so an outage does not make the playback slow down for the next ten seconds.
+// measure updates the delivery rate while data is arriving. Seconds without any data are left out: they are an
+// outage, not a slow source, and counting them would make the playback run slow for the next ten seconds, which is
+// exactly what a modulator downstream must not see.
 func (p *playout) measure(now time.Time) {
 	sec := now.Unix()
-	total, covered, zeros := 0, 0, 0
+	total, covered := 0, 0
 	for s := max(sec-rateSpan+1, p.first.Unix()+1); s < sec; s++ { // whole seconds only
 		i := s % rateSpan
-		n := 0
-		if p.bsec[i] == s {
-			n = p.buckets[i]
-		}
-		if n == 0 {
-			zeros++
-			continue
-		}
-		if zeros == 1 { // a single silent second is a real dip: count it
+		if p.bsec[i] == s && p.buckets[i] > 0 {
+			total += p.buckets[i]
 			covered++
 		}
-		zeros = 0
-		total += n
-		covered++
 	}
 	if covered >= 1 {
 		p.rate = float64(total) / float64(covered)

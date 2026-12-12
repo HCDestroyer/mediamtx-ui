@@ -2,12 +2,14 @@ package service
 
 import (
 	"context"
+	"sort"
 	"strconv"
 	"testing"
 	"time"
 
 	"nodo/agent/internal/media"
 	"nodo/agent/internal/testutil"
+	"nodo/agent/internal/ts"
 )
 
 // longestSilence returns the longest time the output went without a video packet while the source was cut for
@@ -133,5 +135,91 @@ func TestBufferedFailoverUsesTheBackupBuffer(t *testing.T) {
 	}
 	if ccErrors != 0 {
 		t.Fatalf("%d continuity errors across the switch", ccErrors)
+	}
+}
+
+// rateWindows samples the output packet count every 500 ms and returns the bitrate (kbps) of each window.
+func rateWindows(t *testing.T, bufferMs, cbrKbps int, stallAt, stall, total time.Duration) []float64 {
+	t.Helper()
+	src := testutil.MakeTS(t, 1331, []string{"eng", "spa"}, 2)
+	in, out := freePort(t), freePort(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	col := startCollector(t, ctx, out)
+	svc := testService(in, in, out)
+	svc.Inputs = svc.Inputs[:1]
+	svc.Inputs[0].URL = "udp://127.0.0.1:" + strconv.Itoa(in)
+	svc.Inputs[0].TimeoutSec = 30
+	svc.BufferMs = bufferMs
+	svc.Profile.CBRKbps = cbrKbps
+	rt, err := Start(ctx, svc, media.Config{}, quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rt.Stop()
+	time.Sleep(200 * time.Millisecond)
+	s := startSender(t, src, in, 1500)
+	start := time.Now()
+	var rates []float64
+	_, _, prev := col.snapshot()
+	stopped, restarted := false, false
+	for time.Since(start) < total {
+		time.Sleep(500 * time.Millisecond)
+		el := time.Since(start)
+		if !stopped && el >= stallAt {
+			s.Stop()
+			stopped = true
+		}
+		if stopped && !restarted && el >= stallAt+stall {
+			s = startSender(t, src, in, 1500)
+			restarted = true
+		}
+		_, _, n := col.snapshot()
+		if el > 6*time.Second { // skip start-up
+			rates = append(rates, float64(n-prev)*ts.PacketSize*8/1000/0.5)
+		}
+		prev = n
+	}
+	s.Stop()
+	return rates
+}
+
+func spread(r []float64) (min, max float64) {
+	min, max = r[0], r[0]
+	for _, v := range r {
+		if v < min {
+			min = v
+		}
+		if v > max {
+			max = v
+		}
+	}
+	return
+}
+
+func TestBufferedConstantBitrateStaysConstantThroughAStall(t *testing.T) {
+	if testing.Short() {
+		t.Skip("real-time test")
+	}
+	r := rateWindows(t, 3000, 3000, 14*time.Second, 1500*time.Millisecond, 24*time.Second)
+	lo, hi := spread(r)
+	t.Logf("CBR 3000 kbps, buffered, stall 1.5 s: min %.0f max %.0f kbps over %d windows", lo, hi, len(r))
+	if lo < 3000*0.9 || hi > 3000*1.1 {
+		t.Fatalf("the output rate moved outside ±10%% of the constant bitrate: %.0f..%.0f", lo, hi)
+	}
+}
+
+func TestBufferedRateWithoutCBRStaysCloseToTheSource(t *testing.T) {
+	if testing.Short() {
+		t.Skip("real-time test")
+	}
+	r := rateWindows(t, 3000, 0, 14*time.Second, 1500*time.Millisecond, 26*time.Second)
+	lo, hi := spread(r)
+	t.Logf("no CBR, buffered, stall 1.5 s: min %.0f max %.0f kbps over %d windows", lo, hi, len(r))
+	sorted := append([]float64(nil), r...)
+	sort.Float64s(sorted)
+	median := sorted[len(sorted)/2]
+	if lo < median*0.85 || hi > median*1.15 {
+		t.Fatalf("the output rate left ±15%% of its median %.0f: %.0f..%.0f", median, lo, hi)
 	}
 }
