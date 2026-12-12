@@ -857,7 +857,7 @@ func (r *Runtime) snapshot(now time.Time) Status {
 		}
 		st.Inputs = append(st.Inputs, InputStatus{
 			Index: i, URL: redactURL(in.cfg.URL), Up: in.up, Active: i == r.active, Kbps: in.kbps,
-			Quality: qualityOf(in, now), CCErrors: in.an.Stats.CCErrors, LastDataMs: sinceMs(in.lastData, now), LastError: in.lastErr, Program: in.an.Current(), Link: linkOf(in.source), Descramble: descrambleOf(in.desc, now),
+			Quality: qualityOf(in, now), CCErrors: in.an.Stats.CCErrors, LastDataMs: sinceMs(in.lastData, now), LastError: in.lastErr, Program: in.an.Current(), Link: linkOf(in.source), HLS: hlsOf(in.source), Descramble: descrambleOf(in.desc, now),
 			Compat: r.compatStatus(i), Live: r.liveStatus(i, now),
 		})
 	}
@@ -885,6 +885,13 @@ func descrambleOf(d *descramble.Descrambler, now time.Time) *DescrambleStatus {
 func linkOf(v any) *media.LinkStats {
 	if l, ok := v.(media.LinkReporter); ok {
 		return l.LinkStats()
+	}
+	return nil
+}
+
+func hlsOf(v any) *media.HLSStats {
+	if h, ok := v.(media.HLSReporter); ok {
+		return h.HLSStats()
 	}
 	return nil
 }

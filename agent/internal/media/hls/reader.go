@@ -35,7 +35,7 @@ type Stats struct {
 	Segments        uint64  `json:"segments"`
 	Skipped         uint64  `json:"skipped"`
 	Retries         uint64  `json:"retries"`
-	Discontinuities uint64  `json:"discontinuities"`
+	Discontinuities uint64  `json:"discontinuities"` // segments sent after a jump (skip, restart, origin mark)
 	Reloads         uint64  `json:"reloads"`
 	LastStatus      int     `json:"lastStatus,omitempty"`
 	// LagSegments counts the segments of the playlist that are newer than the one being sent.
@@ -216,6 +216,7 @@ func (r *Reader) produce(ctx context.Context, out chan<- *piece) error {
 	skipRun := 0
 	var skipKind Kind
 	authRetried := false
+	cont := newContinuity()
 	for {
 		restarted := false
 		for _, s := range pl.Segments {
@@ -255,14 +256,22 @@ func (r *Reader) produce(ctx context.Context, out chan<- *piece) error {
 				continue
 			}
 			skipRun, authRetried = 0, false
+			cont.apply(data, disc || s.Discontinuity)
 			select {
 			case out <- &piece{data: data, dur: segDur(s, pl), disc: disc || s.Discontinuity}:
 			case <-ctx.Done():
 				return nil
 			}
+			jumped := disc || s.Discontinuity
 			disc = false
 			seqNext = s.Seq + 1
-			r.update(func(st *Stats) { st.Segments++; st.MediaSequence = s.Seq })
+			r.update(func(st *Stats) {
+				st.Segments++
+				st.MediaSequence = s.Seq
+				if jumped {
+					st.Discontinuities++
+				}
+			})
 		}
 		if restarted {
 			continue
@@ -311,12 +320,11 @@ func (r *Reader) produce(ctx context.Context, out chan<- *piece) error {
 func (r *Reader) rejoin(old, npl *Playlist, seqNext int64, disc bool) (int64, bool) {
 	switch {
 	case npl.DiscSequence < old.DiscSequence || seqNext > npl.Last()+1:
-		r.update(func(st *Stats) { st.Discontinuities++ })
 		r.event("restart", "HLS: the playlist restarted; continuing from its live end")
 		return r.edge(npl), true
 	case npl.MediaSequence > seqNext:
 		skipped := npl.MediaSequence - seqNext
-		r.update(func(st *Stats) { st.Skipped += uint64(skipped); st.Discontinuities++ })
+		r.update(func(st *Stats) { st.Skipped += uint64(skipped) })
 		r.event("gap", fmt.Sprintf("HLS: fell behind the playlist, %d segments skipped", skipped))
 		return npl.MediaSequence, true
 	}

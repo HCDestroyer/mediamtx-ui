@@ -14,6 +14,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"nodo/agent/internal/ts"
 )
 
 const canary = "CANARY-SECRET-7f3a"
@@ -125,14 +127,19 @@ func (f *fakeLive) requests() []*http.Request {
 	return append([]*http.Request(nil), f.reqs...)
 }
 
-// segment builds the packets of segment seq: PID 0x100, the sequence number in bytes 4..11.
+// segment builds the packets of segment seq: PID 0x100, the sequence number in bytes 8..15, counters continuous
+// across segments as a real segmenter writes them, and an adaptation field on the first packet (where a PCR goes).
 func segment(seq int64, n int) []byte {
 	b := make([]byte, n*packetSize)
 	for i := 0; i < n; i++ {
 		p := b[i*packetSize : (i+1)*packetSize]
-		p[0], p[1], p[2], p[3] = syncByte, 0x41, 0x00, 0x10|byte(i&0x0f)
-		binary.BigEndian.PutUint64(p[4:], uint64(seq))
-		p[12] = byte(i)
+		p[0], p[1], p[2], p[3] = syncByte, 0x41, 0x00, 0x10|byte((seq*int64(n)+int64(i))&0x0f)
+		if i == 0 {
+			p[3] |= 0x20
+			p[4], p[5] = 1, 0x00
+		}
+		binary.BigEndian.PutUint64(p[8:], uint64(seq))
+		p[16] = byte(i)
 	}
 	return b
 }
@@ -143,6 +150,7 @@ type collector struct {
 	seqs   []int64 // one entry per segment (consecutive packets of the same segment are merged)
 	counts map[int64]int
 	bytes  int
+	raw    []byte
 	bad    string
 	first  time.Time
 	times  []time.Time // when each chunk came
@@ -165,13 +173,14 @@ func (c *collector) emit(b []byte) {
 		if b[i] != syncByte {
 			c.bad = "packet without sync"
 		}
-		seq := int64(binary.BigEndian.Uint64(b[i+4:]))
+		seq := int64(binary.BigEndian.Uint64(b[i+8:]))
 		c.counts[seq]++
 		if len(c.seqs) == 0 || c.seqs[len(c.seqs)-1] != seq {
 			c.seqs = append(c.seqs, seq)
 		}
 	}
 	c.bytes += len(b)
+	c.raw = append(c.raw, b...)
 }
 
 func (c *collector) snapshot() ([]int64, map[int64]int, string) {
@@ -376,6 +385,24 @@ func TestReaderSkipsMissingSegment(t *testing.T) {
 	}
 	if gaps, reps := consecutive(seqs); gaps != 1 || reps != 0 {
 		t.Fatalf("%v", seqs)
+	}
+	// The output stays continuous for the input analyzer, and the jump carries the discontinuity indicator.
+	an := ts.NewAnalyzer(0)
+	flagged := 0
+	c.mu.Lock()
+	for i := 0; i+packetSize <= len(c.raw); i += packetSize {
+		p := c.raw[i : i+packetSize]
+		an.Feed(p)
+		if p[3]&0x20 != 0 && p[5]&0x80 != 0 {
+			flagged++
+			if int64(binary.BigEndian.Uint64(p[8:])) != 9 {
+				t.Errorf("indicator on segment %d", binary.BigEndian.Uint64(p[8:]))
+			}
+		}
+	}
+	c.mu.Unlock()
+	if an.Stats.CCErrors != 0 || flagged != 1 {
+		t.Fatalf("%d counter errors, %d flagged packets", an.Stats.CCErrors, flagged)
 	}
 	if st := r.Stats(); st.Skipped != 1 || st.LastStatus == 0 {
 		t.Fatalf("%+v", st)

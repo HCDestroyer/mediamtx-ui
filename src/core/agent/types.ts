@@ -170,6 +170,8 @@ export interface AgentInputStatus {
   program?: AgentProgram;
   /** Network link of an SRT input. */
   link?: LinkStats;
+  /** Native HLS reader (#native=1): counters, or the notice of the fallback to FFmpeg. */
+  hls?: HlsStats;
   /** Softcam work, present when the service asked to be descrambled. */
   descramble?: DescrambleStatus;
   /** How this input fits the output PIDs (every input, not only the active one). */
@@ -513,6 +515,22 @@ export interface BenchResult {
 }
 
 /** Network link of an SRT input or output. */
+export interface HlsStats {
+  engine: "native" | "ffmpeg-fallback";
+  mediaSequence: number;
+  targetDuration: number;
+  segments: number;
+  skipped: number;
+  retries: number;
+  discontinuities: number;
+  reloads: number;
+  lastStatus?: number;
+  /** Segments of the playlist newer than the one being sent. */
+  lagSegments: number;
+  /** Why FFmpeg reads the input instead (fMP4, LL-HLS, encryption, separate audio). */
+  notice?: string;
+}
+
 export interface LinkStats {
   peers: number;
   rttMs: number;
