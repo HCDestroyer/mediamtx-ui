@@ -17,6 +17,8 @@ export interface ServiceForm {
   pmtPid: string;
   provider: string;
   cbrKbps: string;
+  /** Let the agent measure the stream and assign the constant bitrate. */
+  cbrAuto: boolean;
   streams: Array<{ pid: string; kind: StreamKind; lang: string; fallbackAny: boolean }>;
   outputs: Array<{ url: string }>;
   /** Hide the service from HTTP play. */
@@ -48,6 +50,7 @@ export const EMPTY_SERVICE_FORM: ServiceForm = {
   pmtPid: "4096",
   provider: "",
   cbrKbps: "",
+  cbrAuto: false,
   streams: DEFAULT_STREAMS.map((s) => ({ ...s })),
   // No output by default: the service can be watched through HTTP play right away.
   outputs: [],
@@ -71,6 +74,7 @@ export function serviceToForm(s: AgentService): ServiceForm {
     pmtPid: String(s.profile.pmtPid),
     provider: s.profile.provider ?? "",
     cbrKbps: s.profile.cbrKbps ? String(s.profile.cbrKbps) : "",
+    cbrAuto: s.profile.cbrAuto === true,
     streams: s.profile.streams.map((st) => ({
       pid: String(st.pid), kind: st.kind, lang: st.lang ?? "", fallbackAny: st.fallbackAny === true,
     })),
@@ -103,7 +107,7 @@ export function formToService(f: ServiceForm): Omit<AgentService, "id"> & { id?:
       pmtPid: int(f.pmtPid),
       name: f.name.trim(),
       ...(f.provider.trim() ? { provider: f.provider.trim() } : {}),
-      ...(f.cbrKbps.trim() ? { cbrKbps: int(f.cbrKbps) } : {}),
+      ...(f.cbrAuto ? { cbrAuto: true } : f.cbrKbps.trim() ? { cbrKbps: int(f.cbrKbps) } : {}),
       streams,
     },
     outputs: f.outputs.map((o) => ({ url: o.url.trim() })),
@@ -207,7 +211,7 @@ export function validateServiceForm(f: ServiceForm, taken: Record<number, string
   if (!(serviceId >= 1 && serviceId <= 65535)) errors.serviceId = "service-id-invalid";
   const pmt = int(f.pmtPid);
   if (!validPid(pmt)) errors.pmtPid = "pid-invalid";
-  if (f.cbrKbps.trim() && !(int(f.cbrKbps) >= 1)) errors.cbrKbps = "cbr-invalid";
+  if (!f.cbrAuto && f.cbrKbps.trim() && !(int(f.cbrKbps) >= 1)) errors.cbrKbps = "cbr-invalid";
   if (f.bufferSec.trim() && !(int(f.bufferSec) >= 0 && int(f.bufferSec) <= 30)) errors.bufferSec = "buffer-invalid";
   if (f.backupMode === "active" && f.returnDelaySec.trim() && Number.isNaN(int(f.returnDelaySec))) errors.returnDelaySec = "delay-invalid";
 

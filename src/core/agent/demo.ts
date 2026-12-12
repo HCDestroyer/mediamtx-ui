@@ -223,6 +223,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
         ...(running && o.url.startsWith("srt://") ? { link: demoLink("198.51.100.8:52311", sim.startedAt, 5.6) } : {}),
       })),
       events: [...sim.events].reverse(),
+      ...(running && service.profile.cbrAuto ? { cbrAuto: true, cbrKbps: 6450 } : {}),
       ...(running && service.bufferMs ? { buffer: { targetMs: service.bufferMs, fillMs: Math.round(service.bufferMs * (0.9 + 0.1 * Math.sin(t / 4000))), playing: true, underruns: 0 } } : {}),
     };
   };

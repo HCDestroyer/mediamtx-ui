@@ -40,6 +40,9 @@ type Profile struct {
 	Streams []OutStream `json:"streams"`
 	// CBRKbps pads with null packets up to a constant bitrate; 0 leaves the rate as it comes.
 	CBRKbps int `json:"cbrKbps,omitempty"`
+	// CBRAuto lets the service measure the stream and assign the constant bitrate by itself (CBRKbps must be 0).
+	// The stabilizer only pads to the rate it is given; the service updates it with SetCBR.
+	CBRAuto bool `json:"cbrAuto,omitempty"`
 }
 
 // Validate checks that the profile can be used.
@@ -55,6 +58,9 @@ func (p Profile) Validate() error {
 	}
 	if p.CBRKbps < 0 {
 		return fmt.Errorf("cbrKbps cannot be negative")
+	}
+	if p.CBRAuto && p.CBRKbps != 0 {
+		return fmt.Errorf("cbrAuto and cbrKbps are exclusive: leave cbrKbps empty to let the agent choose")
 	}
 	used := map[uint16]bool{p.PMTPID: true, ts.PIDPAT: true, ts.PIDSDT: true}
 	for _, s := range p.Streams {

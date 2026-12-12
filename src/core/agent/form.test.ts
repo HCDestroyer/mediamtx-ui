@@ -69,6 +69,20 @@ describe("addresses", () => {
   });
 });
 
+describe("automatic constant bitrate", () => {
+  it("sends cbrAuto and no rate", () => {
+    const p = formToService(valid({ cbrAuto: true, cbrKbps: "4000" })).profile;
+    expect(p.cbrAuto).toBe(true);
+    expect(p.cbrKbps).toBeUndefined();
+    expect(serviceToForm({ ...formToService(valid({ cbrAuto: true })), id: "x" } as never).cbrAuto).toBe(true);
+    expect(formToService(valid({ cbrKbps: "4000" })).profile.cbrAuto).toBeUndefined();
+  });
+  it("does not validate a manual rate that is not used", () => {
+    expect(validateServiceForm(valid({ cbrAuto: true, cbrKbps: "abc" })).cbrKbps).toBeUndefined();
+    expect(validateServiceForm(valid({ cbrAuto: false, cbrKbps: "abc" })).cbrKbps).toBe("cbr-invalid");
+  });
+});
+
 describe("continuity buffer", () => {
   it("is sent in milliseconds and read back in seconds", () => {
     const svc = formToService(valid({ bufferSec: "8" }));

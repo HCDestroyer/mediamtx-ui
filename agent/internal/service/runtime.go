@@ -126,6 +126,8 @@ type Runtime struct {
 	outMark   uint64
 	outKbps   float64
 	rateAt    time.Time
+	// auto assigns the constant bitrate when the profile asks for it.
+	auto autoCBR
 	// passPackets counts what a passthrough service forwarded (the stabilizer counts its own output otherwise).
 	passPackets uint64
 }
@@ -566,6 +568,9 @@ func (r *Runtime) handle(c command) error {
 			return err
 		}
 		r.svc.Profile = c.profile
+		if c.profile.CBRAuto {
+			r.stab.SetCBR(r.auto.cur) // the profile carries no rate of its own; keep the one already assigned
+		}
 		r.note("info", "Perfil de salida actualizado en caliente")
 		return nil
 	}
@@ -588,6 +593,12 @@ func (r *Runtime) updateRates(now time.Time) {
 	r.outKbps = float64(outPackets-r.outMark) * ts.PacketSize * 8 / 1000 / secs
 	r.outMark = outPackets
 	r.rateAt = now
+	if r.svc.Profile.CBRAuto && !r.svc.Passthrough {
+		if kbps, changed := r.auto.observe(now, r.stab.OutPackets-r.stab.NullPackets); changed {
+			r.stab.SetCBR(kbps)
+			r.note("info", fmt.Sprintf("Tasa constante automática: %d kb/s", kbps))
+		}
+	}
 }
 
 func (r *Runtime) snapshot(now time.Time) Status {
@@ -595,6 +606,9 @@ func (r *Runtime) snapshot(now time.Time) Status {
 		State: "running", ActiveInput: r.active, UptimeSec: int64(now.Sub(r.startedAt).Seconds()),
 		OutKbps: r.outKbps, PMTVersion: r.stab.PMTVersion(), Mapping: r.stab.Mapping(), Events: r.events.list(),
 		Inputs: []InputStatus{}, Outputs: []OutputStatus{}, Viewers: r.hub.Viewers(),
+	}
+	if r.svc.Profile.CBRAuto {
+		st.CBRAuto, st.CBRKbps = true, r.auto.cur
 	}
 	if r.active >= 0 && r.inputs[r.active].play != nil {
 		pl := r.inputs[r.active].play

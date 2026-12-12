@@ -62,6 +62,10 @@ type Status struct {
 	Events      []Event               `json:"events"`
 	// Viewers is the number of HTTP play clients watching right now.
 	Viewers int `json:"viewers"`
+	// CBRAuto is set when the constant bitrate is chosen by the agent; CBRKbps is the rate assigned so far (0 while it
+	// is still measuring).
+	CBRAuto bool `json:"cbrAuto,omitempty"`
+	CBRKbps int  `json:"cbrKbps,omitempty"`
 	// Buffer describes the continuity buffer of the active input; nil when the service has none.
 	Buffer *BufferStatus `json:"buffer,omitempty"`
 }

@@ -21,6 +21,8 @@ export interface AgentProfile {
   pcrPid?: number;
   streams: AgentStreamSpec[];
   cbrKbps?: number;
+  /** The agent measures the stream and assigns the constant bitrate (cbrKbps must be empty). */
+  cbrAuto?: boolean;
 }
 
 export interface AgentInputSpec {
@@ -135,6 +137,9 @@ export interface AgentStatus {
   /** HTTP play viewers watching right now. */
   viewers?: number;
   /** Continuity buffer of the active input; absent when the service has none. */
+  /** Set when the constant bitrate is chosen by the agent; cbrKbps is the rate assigned so far (0 = measuring). */
+  cbrAuto?: boolean;
+  cbrKbps?: number;
   buffer?: { targetMs: number; fillMs: number; playing: boolean; underruns: number };
 }
 

@@ -223,3 +223,52 @@ func TestBufferedRateWithoutCBRStaysCloseToTheSource(t *testing.T) {
 		t.Fatalf("the output rate left ±15%% of its median %.0f: %.0f..%.0f", median, lo, hi)
 	}
 }
+
+func TestAutoCBRAssignsAndPadsToTheMeasuredRate(t *testing.T) {
+	if testing.Short() {
+		t.Skip("real-time test")
+	}
+	src := testutil.MakeTS(t, 1331, []string{"eng", "spa"}, 2)
+	in, out := freePort(t), freePort(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	col := startCollector(t, ctx, out)
+	svc := testService(in, in, out)
+	svc.Inputs = svc.Inputs[:1]
+	svc.Inputs[0].URL = "udp://127.0.0.1:" + strconv.Itoa(in)
+	svc.Profile.CBRAuto = true
+	if err := svc.Validate(media.Config{}); err != nil {
+		t.Fatal(err)
+	}
+	rt, err := Start(ctx, svc, media.Config{}, quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rt.Stop()
+	time.Sleep(200 * time.Millisecond)
+	s := startSender(t, src, in, 1500)
+	defer s.Stop()
+	if st := rt.Status(); !st.CBRAuto || st.CBRKbps != 0 {
+		t.Fatalf("before measuring: %+v", st)
+	}
+	waitFor(t, "a rate is assigned", 30*time.Second, func() bool { return rt.Status().CBRKbps > 0 })
+	kbps := rt.Status().CBRKbps
+	if kbps < 1500 || kbps > 2300 {
+		t.Fatalf("assigned %d kbps for a stream of about 1500", kbps)
+	}
+	_, _, n0 := col.snapshot()
+	time.Sleep(4 * time.Second)
+	_, _, n1 := col.snapshot()
+	got := float64(n1-n0) * ts.PacketSize * 8 / 1000 / 4
+	if got < float64(kbps)*0.93 || got > float64(kbps)*1.07 {
+		t.Fatalf("the output runs at %.0f kbps, expected the assigned %d", got, kbps)
+	}
+}
+
+func TestCBRAutoAndManualAreExclusive(t *testing.T) {
+	s := testService(1, 2, 3)
+	s.Profile.CBRAuto, s.Profile.CBRKbps = true, 3000
+	if s.Validate(media.Config{}) == nil {
+		t.Fatal("both set must be refused")
+	}
+}

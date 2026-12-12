@@ -194,12 +194,13 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
               <Label>{t.services.form.provider}</Label>
               <Input />
             </TextField>
-            <TextField value={form.cbrKbps} onChange={(cbrKbps) => patch({ cbrKbps })} isInvalid={!!visible.cbrKbps}>
+            <TextField value={form.cbrAuto ? "" : form.cbrKbps} onChange={(cbrKbps) => patch({ cbrKbps })} isInvalid={!!visible.cbrKbps} isDisabled={form.cbrAuto}>
               <Label>{t.services.form.cbr}</Label>
               <Input inputMode="numeric" placeholder={t.services.form.cbrHelp} />
               <FieldError>{message(visible.cbrKbps)}</FieldError>
             </TextField>
           </div>
+          <SwitchField label={t.services.form.cbrAuto} help={t.services.form.cbrAutoHelp} isSelected={form.cbrAuto} onChange={(cbrAuto) => patch({ cbrAuto })} />
 
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium">{t.services.form.streams}</span>

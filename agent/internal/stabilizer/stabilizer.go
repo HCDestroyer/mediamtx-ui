@@ -68,6 +68,16 @@ func (s *Stabilizer) SetProfile(profile Profile) error {
 	return nil
 }
 
+// SetCBR changes the constant bitrate while running (0 stops padding). The padding clock restarts so the change
+// does not cause a burst of nulls to catch up.
+func (s *Stabilizer) SetCBR(kbps int) {
+	if kbps == s.profile.CBRKbps {
+		return
+	}
+	s.profile.CBRKbps = kbps
+	s.cbrStart, s.cbrSent = time.Time{}, 0
+}
+
 // SetProgram tells the stabilizer what the active input looks like now. `switched` marks a change of
 // input (failover): the next packet of each output PID that can carry it gets the discontinuity flag.
 // A change of the same input (new PIDs or languages) is followed without any flag.
