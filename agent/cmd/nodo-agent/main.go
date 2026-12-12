@@ -50,6 +50,10 @@ paths:
 var version = "0.1.0-dev"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "version" { // not a flag, but the first thing people type
+		fmt.Println(version)
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "init" {
 		if err := runInit(os.Args[2:], os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "init:", err)
@@ -109,7 +113,7 @@ func main() {
 		showVer   = flag.Bool("version", false, "print the version and exit")
 	)
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Usage:\n  nodo-agent [flags]            run the agent\n  nodo-agent init [port] [name] register it as a systemd service (see init -h)\n  nodo-agent passwd <user>      create a panel account or reset its password (-no2fa: turn two-factor off)\n  nodo-agent mediamtx ...       install and select MediaMTX versions (see mediamtx -h)\n  nodo-agent update [-check]    update to the latest release and restart the service\n  nodo-agent uninstall [name]   remove the systemd service (keeps your data)\n\nFlags:\n")
+		fmt.Fprintf(os.Stderr, "Usage:\n  nodo-agent [flags]            run the agent\n  nodo-agent init [port] [name] register it as a systemd service (see init -h)\n  nodo-agent passwd <user>      create a panel account or reset its password (-no2fa: turn two-factor off)\n  nodo-agent mediamtx ...       install and select MediaMTX versions (see mediamtx -h)\n  nodo-agent version            print the version\n  nodo-agent update [-check]    update to the latest release and restart the service\n  nodo-agent uninstall [name]   remove the systemd service (keeps your data)\n\nFlags:\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
