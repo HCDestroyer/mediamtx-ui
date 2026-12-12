@@ -125,15 +125,31 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await patio.waitFor({ state: 'detached' });
   check('delete', true);
 
-  // help page: options reference, search, copy
-  await page.goto(URL + '#/help');
-  await page.getByRole('heading', { name: 'Ayuda' }).waitFor();
-  check('help explains how to combine options', /separan con &/.test(await page.locator('body').innerText()));
-  await page.getByLabel('Buscar un tipo u opción (srt, latency, variant…)').first().fill('latency');
-  check('help search finds the SRT options', await page.getByTestId('help-srt').isVisible() && !(await page.getByTestId('help-udp-in').isVisible().catch(() => false)));
-  check('help lists #latency', /#latency/.test(await page.getByTestId('help-srt').innerText()));
-  await page.getByLabel('Buscar un tipo u opción (srt, latency, variant…)').first().fill('');
-  check('help lists the service switches', await page.getByTestId('help-switches').isVisible());
+  // help drawer: opens on the right from the header, search, and from the editor
+  await page.goto(URL + '#/services');
+  await page.getByRole('button', { name: 'Ayuda de direcciones y opciones' }).first().click();
+  const help = page.getByRole('dialog');
+  await help.getByText('Cómo se escriben').waitFor();
+  check('help explains how to combine options', /separan con &/.test(await help.innerText()));
+  const box = await help.boundingBox();
+  check('help is a drawer on the right', box.x > 1280 / 3 && box.height >= 700, JSON.stringify(box));
+  await help.getByLabel('Buscar (srt, latency, variant…)').fill('latency');
+  check('help search finds the SRT options', await help.getByTestId('help-srt').isVisible() && (await help.getByTestId('help-udp-in').count()) === 0);
+  check('help lists #latency', /#latency/.test(await help.getByTestId('help-srt').innerText()));
+  await help.getByLabel('Buscar (srt, latency, variant…)').fill('');
+  check('help lists the service switches', await help.getByTestId('help-switches').isVisible());
+  await page.keyboard.press('Escape');
+  await help.waitFor({ state: 'detached' });
+  check('help closes', true);
+  await page.getByRole('button', { name: 'Nuevo servicio' }).click();
+  await dialog().waitFor();
+  await dialog().getByRole('button', { name: 'Ayuda de direcciones y opciones' }).first().click();
+  await page.getByTestId('help-srt').waitFor();
+  check('help from the editor opens already filtered to inputs', (await page.getByTestId('help-udp-out').count()) === 0 && await page.getByTestId('help-udp-in').isVisible());
+  await page.keyboard.press('Escape');
+  await page.getByTestId('help-udp-in').waitFor({ state: 'detached' });
+  await page.keyboard.press('Escape');
+  await dialog().waitFor({ state: 'detached' });
 
   // mobile layout: five tabs, no horizontal scroll
   await page.setViewportSize({ width: 390, height: 800 });

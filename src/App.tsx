@@ -20,7 +20,6 @@ const ServicesPage = lazy(() => import("./pages/ServicesPage"));
 const ConfigPage = lazy(() => import("./pages/ConfigPage"));
 const BinariesPage = lazy(() => import("./pages/BinariesPage"));
 const SystemPage = lazy(() => import("./pages/SystemPage"));
-const HelpPage = lazy(() => import("./pages/HelpPage"));
 const PlayPage = lazy(() => import("./pages/PlayPage"));
 import { TwoFactorPrompt } from "./components/TwoFactorPrompt";
 import { useAccountLoader } from "./store/account";
@@ -72,8 +71,6 @@ function Page() {
       return <ServersPage />;
     case "settings":
       return <SettingsPage />;
-    case "help":
-      return <HelpPage />;
     default:
       return <NotFoundPage />;
   }

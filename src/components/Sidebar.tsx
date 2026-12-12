@@ -1,4 +1,4 @@
-import { Cpu, PlayCircle, FileCog, Package, Radio, Link2, Server, Waypoints, ScrollText, Users, SlidersHorizontal, Satellite, KeyRound, CircleHelp, type LucideIcon } from "lucide-react";
+import { Cpu, PlayCircle, FileCog, Package, Radio, Link2, Server, Waypoints, ScrollText, Users, SlidersHorizontal, Satellite, KeyRound, type LucideIcon } from "lucide-react";
 import { t } from "../i18n/es";
 import { useAccount } from "../store/account";
 import { hrefFor, useRoute, type Route } from "../router";
@@ -27,7 +27,6 @@ export const NAV_ITEMS: NavItem[] = [
   { route: "binaries", label: t.nav.binaries, icon: Package, mobile: false },
   { route: "servers", label: t.nav.servers, icon: Server },
   { route: "settings", label: t.nav.settings, icon: SlidersHorizontal },
-  { route: "help", label: t.nav.help, icon: CircleHelp, mobile: false },
 ];
 
 /** A channel detail page keeps "Channels" highlighted. */
@@ -37,7 +36,7 @@ export function isActive(item: NavItem, route: Route): boolean {
 
 const GROUPS: Array<{ title: string; items: NavItem["route"][] }> = [
   { title: t.nav.groupOperation, items: ["channels", "services", "play", "connections", "satellite", "softcam", "system", "audit"] },
-  { title: t.nav.groupManagement, items: ["users", "config", "binaries", "servers", "settings", "help"] },
+  { title: t.nav.groupManagement, items: ["users", "config", "binaries", "servers", "settings"] },
 ];
 
 /** Desktop navigation: server selector on top, then the sections. */

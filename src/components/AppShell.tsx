@@ -1,8 +1,21 @@
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { BottomTabs } from "./BottomTabs";
 import { Header } from "./Header";
 import { Sidebar } from "./Sidebar";
 import { UnsavedBanner } from "./UnsavedBanner";
+import { useHelp } from "../store/help";
+
+// The help is downloaded the first time it is opened, not with the panel.
+const HelpDrawer = lazy(() => import("./HelpDrawer"));
+
+function HelpHost() {
+  const loaded = useHelp((s) => s.loaded);
+  return loaded ? (
+    <Suspense fallback={null}>
+      <HelpDrawer />
+    </Suspense>
+  ) : null;
+}
 
 /** Responsive frame: sidebar on desktop, bottom tabs on mobile. */
 export function AppShell({ children }: { children: ReactNode }) {
@@ -17,6 +30,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
       </div>
       <BottomTabs />
+      <HelpHost />
     </div>
   );
 }

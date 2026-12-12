@@ -1,4 +1,5 @@
 import { AccountMenu } from "./AccountMenu";
+import { HelpButton } from "./HelpButton";
 import { ConnectionChip } from "./ConnectionChip";
 import { ServerSelector } from "./ServerSelector";
 import { ThemeToggle } from "./ThemeToggle";
@@ -16,6 +17,7 @@ export function Header() {
       </div>
       <div className="flex-1" />
       <ConnectionChip />
+      <HelpButton />
       <ThemeToggle />
       <AccountMenu />
     </header>
