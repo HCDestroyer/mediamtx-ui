@@ -351,6 +351,34 @@ export interface AstraConfigReport {
   servers: { sourceId: string; status: "ok" | "skipped" | "error"; error?: string }[];
 }
 
+/** What an import of a whole-node configuration file did (or, in a dry run, would do) to one part of the node. */
+export interface NodeConfigSection {
+  created: number;
+  updated: number;
+  skipped: number;
+  removed: number;
+  warnings: string[];
+  errors: string[];
+}
+
+export interface NodeConfigReport {
+  dryRun: boolean;
+  mode: "merge" | "replace";
+  applied: boolean;
+  sections: Partial<Record<"services" | "play" | "dvb" | "softcam" | "accounts", NodeConfigSection>>;
+  errors: string[];
+}
+
+/** The whole-node configuration file (`nodo-config`). It holds passwords when `containsSecrets`. */
+export interface NodeConfigDocument {
+  format: "nodo-config";
+  version: number;
+  exportedAt: string;
+  agentVersion?: string;
+  containsSecrets: boolean;
+  [section: string]: unknown;
+}
+
 export type AuditKind = "change" | "service" | "auth" | "system";
 
 /** One line of the agent's history. */

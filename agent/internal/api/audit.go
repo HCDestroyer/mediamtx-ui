@@ -95,6 +95,8 @@ func describe(method, path string) (action, service, msg string) {
 		return "service.import", "", "Astra import"
 	case p == "import/astra-config":
 		return "config.import", "", "Astra receivers and card servers import"
+	case p == "config/import":
+		return "config.restore", "", "node configuration imported from a file"
 	case parts[0] == "services" && len(parts) >= 2:
 		id := parts[1]
 		switch {

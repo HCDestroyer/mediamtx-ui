@@ -1,7 +1,7 @@
 import { encodePathName } from "../mediamtx/api";
 import { getTransport, isMixedContentBlocked, type Transport } from "../http";
 import type {
-  AgentInfo, AgentRole, DvbAdapter, DvbDetected, DvbView, SoftcamServerInput, SoftcamState, AgentUser, AuditEntry, BenchResult, AuditQuery, AstraConfigReport, AstraImportReport, AgentService, AgentView, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
+  AgentInfo, AgentRole, DvbAdapter, DvbDetected, DvbView, SoftcamServerInput, SoftcamState, AgentUser, AuditEntry, BenchResult, AuditQuery, AstraConfigReport, AstraImportReport, NodeConfigDocument, NodeConfigReport, AgentService, AgentView, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
 } from "./types";
 
 export class AgentError extends Error {
@@ -84,6 +84,10 @@ export interface AgentClient {
   resetUserTwoFactor(name: string): Promise<void>;
   /** Converts an Astra JSON export; with `dryRun` nothing is created. Streams stay disabled unless `enable`. */
   importAstra(document: unknown, options: { dryRun: boolean; enable: boolean; passthrough?: boolean }): Promise<AstraImportReport>;
+  /** The whole configuration of the node as one document; admin only. With `secrets` it carries the passwords. */
+  exportConfig(secrets: boolean): Promise<NodeConfigDocument>;
+  /** Applies (or with `dryRun` only checks) a configuration file; `replace` makes the node equal to it. Admin only. */
+  importConfig(document: unknown, options: { replace: boolean; dryRun: boolean }): Promise<NodeConfigReport>;
   /** Receivers (dvb_tune) and card servers (softcam) of an Astra export; admin only. */
   importAstraConfig(document: unknown, dryRun: boolean): Promise<AstraConfigReport>;
   changePassword(current: string, next: string): Promise<void>;
@@ -343,6 +347,9 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     mtxPathSet: async (name, conf) => void (await call("PUT", `/api/v1/mediamtx/paths/${encodePathName(name)}`, { conf })),
     mtxPathPatch: async (name, conf) => void (await call("PATCH", `/api/v1/mediamtx/paths/${encodePathName(name)}`, { conf })),
     mtxPathRemove: async (name) => void (await call("DELETE", `/api/v1/mediamtx/paths/${encodePathName(name)}`)),
+    exportConfig: (secrets) => call<NodeConfigDocument>("GET", `/api/v1/config/export?secrets=${secrets ? 1 : 0}`, undefined, 60000),
+    importConfig: (document, { replace, dryRun }) =>
+      call<NodeConfigReport>("POST", `/api/v1/config/import?mode=${replace ? "replace" : "merge"}&dryRun=${dryRun ? 1 : 0}${replace && !dryRun ? "&confirm=1" : ""}`, document, 120000),
     importAstraConfig: (document, dryRun) =>
       call<AstraConfigReport>("POST", `/api/v1/import/astra-config?dryRun=${dryRun ? 1 : 0}`, document, 60000),
     importAstra: (document, { dryRun, enable, passthrough }) =>

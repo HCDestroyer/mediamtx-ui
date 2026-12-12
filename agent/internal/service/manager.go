@@ -199,6 +199,12 @@ func (m *Manager) Update(svc Service) (View, error) {
 	if err := m.persistLocked(svc.ID, &svc); err != nil {
 		return View{}, err
 	}
+	return m.reconfigureLocked(it, svc)
+}
+
+// reconfigureLocked applies a saved definition to an existing item. A change that only touches the output profile is
+// applied to the running service without restarting it; any other change restarts it. The caller has persisted svc.
+func (m *Manager) reconfigureLocked(it *item, svc Service) (View, error) {
 	old := it.svc
 	it.svc = svc
 

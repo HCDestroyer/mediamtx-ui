@@ -12,6 +12,8 @@ import { hrefFor } from "../router";
 import { POLL_INTERVALS_MS, usePrefs, type PollIntervalMs, type ThemePref } from "../store/prefs";
 import { useServers } from "../store/servers";
 import { useActiveAgent } from "../hooks/useAgentClient";
+import { NodeConfigCard } from "../components/NodeConfigCard";
+import { useAccount } from "../store/account";
 
 const THEMES: Array<{ id: ThemePref; label: string }> = [
   { id: "system", label: t.settings.themeSystem },
@@ -34,6 +36,9 @@ export default function SettingsPage() {
   const { server, agent, client } = useActiveAgent();
   const updateServer = useServers((s) => s.updateServer);
   const passwordDialog = useOverlayState();
+  const account = useAccount();
+  // Only administrators can export or import the whole node (the API token counts as one: it has no account to ask).
+  const canNodeConfig = Boolean(client) && (account.status !== "ready" || account.user?.role === "admin");
   const agentUser = server && !server.demo ? agent?.username : undefined;
 
   const doExport = async () => {
@@ -210,6 +215,8 @@ export default function SettingsPage() {
       </Card>
 
       <SecuritySettings />
+
+      {canNodeConfig && client ? <NodeConfigCard client={client} /> : null}
 
       <Card>
         <Card.Header>
