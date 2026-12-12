@@ -287,3 +287,7 @@ continuity counters, no constant bitrate, so it needs no profile and uses a frac
 are already stable, such as the UDP output of another stabilizer (Astra) that goes to SRT or HTTP. Backup inputs still
 work, but the switch is not seamless. In the panel: service editor, or the "Pasar tal cual" switch of the Astra import.
 
+
+## User-Agent for HTTP/HLS sources
+
+HTTP(S) and HLS inputs are sent a browser-like `User-Agent` because many CDNs refuse FFmpeg's own. Change it for every source with `-user-agent "Nodo/1.0"` (or `NODO_USER_AGENT`), or for one source with `#ua=` in its address, which wins.

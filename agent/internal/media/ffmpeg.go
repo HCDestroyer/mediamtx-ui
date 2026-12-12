@@ -18,6 +18,19 @@ import (
 // defaultHTTPUserAgent is sent to HTTP(S) sources unless the address sets #ua=.
 const defaultHTTPUserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 
+// ValidateUserAgent rejects values that could break the HTTP header (control characters) or are absurdly long.
+func ValidateUserAgent(ua string) error {
+	if len(ua) > 200 {
+		return fmt.Errorf("the user agent is longer than 200 characters")
+	}
+	for _, r := range ua {
+		if r < 0x20 || r == 0x7f {
+			return fmt.Errorf("the user agent has control characters")
+		}
+	}
+	return nil
+}
+
 // ffmpegInputArgs reads any URL FFmpeg understands and writes MPEG-TS to stdout.
 func ffmpegInputArgs(url string) []string {
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin"}
@@ -109,7 +122,7 @@ type ffmpegInput struct {
 }
 
 func newFFmpegInput(url string, cfg Config) (Input, error) {
-	return &ffmpegInput{bin: ffmpegBin(cfg), url: url}, nil
+	return &ffmpegInput{bin: ffmpegBin(cfg), url: url, userAgent: cfg.UserAgent}, nil
 }
 
 func ffmpegBin(cfg Config) string {

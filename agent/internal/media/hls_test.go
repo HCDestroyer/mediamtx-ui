@@ -105,3 +105,29 @@ func TestHTTPInputArgsFailFastAndReconnect(t *testing.T) {
 		}
 	}
 }
+
+func TestUserAgentPrecedenceAndValidation(t *testing.T) {
+	mk := func(raw string, cfg Config) string {
+		a, err := addr.Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in, err := NewInput(a, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return in.(*ffmpegInput).userAgent
+	}
+	if got := mk("https://h/x.m3u8", Config{}); got != "" {
+		t.Fatalf("default is applied at run time, got %q", got)
+	}
+	if got := mk("https://h/x.m3u8", Config{UserAgent: "Nodo/1"}); got != "Nodo/1" {
+		t.Fatalf("global agent: %q", got)
+	}
+	if got := mk("https://h/x.m3u8#ua=Mine", Config{UserAgent: "Nodo/1"}); got != "Mine" {
+		t.Fatalf("#ua must win: %q", got)
+	}
+	if ValidateUserAgent("Nodo/1\r\nX-Evil: 1") == nil || ValidateUserAgent(strings.Repeat("a", 201)) == nil || ValidateUserAgent("Nodo/1 (+headend)") != nil {
+		t.Fatal("validation")
+	}
+}

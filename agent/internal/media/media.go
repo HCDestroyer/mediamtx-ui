@@ -16,6 +16,8 @@ import (
 type Config struct {
 	// FFmpeg is the binary used as protocol adapter.
 	FFmpeg string
+	// UserAgent is sent to HTTP(S) sources that do not set #ua=; empty uses a browser-like default.
+	UserAgent string
 	// MediaMTXRTSP is the RTSP base URL of the local MediaMTX, e.g. rtsp://127.0.0.1:8554.
 	MediaMTXRTSP string
 	// MediaMTXSRTPort is MediaMTX's SRT port (default 8890). The agent publishes into MediaMTX over SRT: FFmpeg cannot
@@ -101,7 +103,9 @@ func NewInput(a addr.Address, cfg Config) (Input, error) {
 		if strings.Contains(strings.ToLower(a.Rest), ".m3u8") {
 			in, err := newFFmpegInput(a.WithoutOptions(), cfg)
 			if fi, ok := in.(*ffmpegInput); ok {
-				fi.userAgent = a.Options["ua"]
+				if ua := a.Options["ua"]; ua != "" {
+					fi.userAgent = ua
+				}
 			}
 			return in, err
 		}
