@@ -73,11 +73,11 @@ func TestVerifyAndPersistence(t *testing.T) {
 	if _, err := again.Verify("admin", "correct horse"); err != nil {
 		t.Fatalf("account lost after reopening: %v", err)
 	}
-	raw, _ := os.ReadFile(filepath.Join(dir, usersFile))
+	raw, _ := os.ReadFile(filepath.Join(dir, dbFile))
 	if strings.Contains(string(raw), "correct horse") {
 		t.Fatal("password stored in clear")
 	}
-	for _, f := range []string{usersFile, secretFile} {
+	for _, f := range []string{dbFile, secretFile} {
 		if info, _ := os.Stat(filepath.Join(dir, f)); info.Mode().Perm() != 0o600 {
 			t.Errorf("%s mode %v", f, info.Mode().Perm())
 		}

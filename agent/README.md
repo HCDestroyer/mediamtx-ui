@@ -95,6 +95,13 @@ one address are slowed down). There is no default `admin`/`admin`: the first acc
 `sudo nodo-agent passwd <user>`, which also resets a forgotten password and takes effect without a restart.
 The API token keeps working for scripts and cannot change a user's password.
 
+Accounts, roles, two-factor data and ended sessions live in a small SQLite database, `nodo.db` (mode 0600, WAL,
+pure Go driver, so the binary stays static), in the data directory; the signing secret stays in the `secret` file.
+The first start after upgrading imports `users.json` and `revoked.json` once. Both files are left untouched as a
+stale backup (so `nodo-agent rollback` still finds its accounts) and are never read again: accounts created or
+changed afterwards exist only in `nodo.db`. Back up `nodo.db` (with its `-wal` file, or stop the agent first)
+together with `secret`.
+
 Maintainers: after changing `src/`, run `scripts/build-agent.sh` (rebuilds the panel into `dist/`, then the
 binary; `--panel-only` skips the binary) and commit `agent/internal/web/dist`. `scripts/release.sh [version]`
 writes the Linux amd64/arm64 tarballs and `SHA256SUMS` to `release/`. A test fails if the embedded panel is

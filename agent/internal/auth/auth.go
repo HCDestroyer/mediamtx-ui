@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -72,11 +73,6 @@ type usersDoc struct {
 	Accounts []account `json:"accounts"`
 }
 
-type fileStamp struct {
-	mod  time.Time
-	size int64
-}
-
 // Store reads and writes the accounts and signs sessions.
 type Store struct {
 	dir string
@@ -84,35 +80,42 @@ type Store struct {
 
 	mu       sync.Mutex
 	accounts []account
-	loaded   fileStamp // users.json as last read, so `passwd` run while the agent is up takes effect
+	db       *sql.DB
+	dataVer  int64 // PRAGMA data_version as last read, so `passwd` run while the agent is up takes effect
 	secret   []byte
 	revoked  map[string]int64 // ended sessions (logout) until their natural expiry
 	dummy    account          // verified against when the user does not exist, so timing does not reveal it
 }
 
-// Open loads <dir>/users.json (a missing file means no accounts) and the signing secret, creating it.
+// Open opens <dir>/nodo.db (creating it, and importing users.json once if present) and loads the signing secret,
+// creating it.
 func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
 	s := &Store{dir: dir, now: time.Now}
-	data, err := os.ReadFile(filepath.Join(dir, usersFile))
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-	case err != nil:
-		return nil, err
-	default:
+	// A corrupt users.json must fail before the database is touched.
+	if data, err := os.ReadFile(filepath.Join(dir, usersFile)); err == nil {
 		var doc usersDoc
 		if err := json.Unmarshal(data, &doc); err != nil {
 			return nil, fmt.Errorf("%s is not valid JSON: %w", usersFile, err)
 		}
-		s.accounts = doc.Accounts
-		s.loaded = stampOf(filepath.Join(dir, usersFile))
 	}
-	if raw, err := os.ReadFile(filepath.Join(dir, revokedFile)); err == nil {
-		_ = json.Unmarshal(raw, &s.revoked)
+	db, err := openDB(dir)
+	if err != nil {
+		return nil, err
+	}
+	s.db = db
+	if err := s.migrateJSON(); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	if err := s.reload(); err != nil {
+		_ = db.Close()
+		return nil, err
 	}
 	if s.secret, err = loadSecret(filepath.Join(dir, secretFile)); err != nil {
+		_ = db.Close()
 		return nil, err
 	}
 	s.dummy, err = hashPassword("dummy", "dummy-password")
@@ -136,44 +139,6 @@ func writeFile(path string, data []byte) error {
 		return err
 	}
 	return os.Rename(tmp, path)
-}
-
-func stampOf(path string) fileStamp {
-	info, err := os.Stat(path)
-	if err != nil {
-		return fileStamp{}
-	}
-	return fileStamp{info.ModTime(), info.Size()}
-}
-
-// refresh rereads users.json when another process (the passwd command) changed it. Caller holds s.mu.
-func (s *Store) refresh() {
-	path := filepath.Join(s.dir, usersFile)
-	stamp := stampOf(path)
-	if stamp == s.loaded {
-		return
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return
-	}
-	var doc usersDoc
-	if json.Unmarshal(data, &doc) == nil {
-		s.accounts, s.loaded = doc.Accounts, stamp
-	}
-}
-
-func (s *Store) save() error {
-	data, err := json.MarshalIndent(usersDoc{Version: 1, Accounts: s.accounts}, "", "  ")
-	if err != nil {
-		return err
-	}
-	path := filepath.Join(s.dir, usersFile)
-	if err := writeFile(path, data); err != nil {
-		return err
-	}
-	s.loaded = stampOf(path)
-	return nil
 }
 
 func validUsername(name string) bool {
@@ -385,6 +350,7 @@ func (s *Store) Revoke(token string) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.refresh()
 	if s.revoked == nil {
 		s.revoked = map[string]int64{}
 	}
@@ -395,8 +361,8 @@ func (s *Store) Revoke(token string) {
 		}
 	}
 	s.revoked[c.ID] = c.Expiry
-	if data, err := json.Marshal(s.revoked); err == nil {
-		_ = writeFile(filepath.Join(s.dir, revokedFile), data)
+	if _, err := s.db.Exec(`DELETE FROM revoked WHERE expires <= ?`, now); err == nil {
+		_, _ = s.db.Exec(`INSERT OR REPLACE INTO revoked (id, expires) VALUES (?, ?)`, c.ID, c.Expiry)
 	}
 }
 
