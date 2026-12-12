@@ -522,10 +522,43 @@ export interface LinkStats {
   retransmitted: number;
   dropped: number;
   lossPct: number;
+  /** Health over the last 10 and 60 seconds (the totals above are since the connection began). */
+  win10?: LinkWindow;
+  win60?: LinkWindow;
+  /** Lowest negotiated delivery delay of the peers, in ms. */
+  latencyMs?: number;
+  /** Diagnosis of the peers, worst first; codes are translated by the panel. */
+  findings?: LinkFinding[];
   /** Each live connection of the link (never includes the stream id). */
   conns?: LinkPeer[];
   /** Recent refused connection attempts, grouped by address and reason. */
   rejected?: LinkRejection[];
+}
+
+/** Recent health of a link: shares of packets over a fixed span. */
+export interface LinkWindow {
+  /** Share detected missing (NAKed), recovered or not. */
+  lossPct: number;
+  /** Share sent again. */
+  retransPct: number;
+  /** Packets given up on because they could not arrive within the latency: the real damage. */
+  droppedPkts: number;
+  droppedPct: number;
+  pkts: number;
+}
+
+export interface LinkFinding {
+  code: "latency-low" | "bandwidth-tight" | "drops-continuous" | "loss-burst" | "rtt-unstable" | "healthy" | string;
+  severity: "info" | "warn" | "bad";
+  params?: Record<string, number>;
+}
+
+/** One 5-second bucket for charting, oldest first. */
+export interface LinkHistoryPoint {
+  lossPct: number;
+  dropped: number;
+  mbps: number;
+  rttMs: number;
 }
 
 export interface LinkRejection {
@@ -543,6 +576,19 @@ export interface LinkPeer {
   mbps: number;
   rttMs: number;
   lossPct: number;
+  win10?: LinkWindow;
+  win60?: LinkWindow;
+  /** Negotiated delivery delay, ms. */
+  latencyMs?: number;
+  /** Span of data waiting in the buffer, ms. */
+  bufferMs?: number;
+  /** Packets sent and not yet acknowledged. */
+  flight?: number;
+  capacityMbps?: number;
+  rttJitterMs?: number;
+  /** At most 60 buckets of 5 seconds (5 minutes), oldest first. */
+  history?: LinkHistoryPoint[];
+  findings?: LinkFinding[];
 }
 
 export type AgentRole = "admin" | "operator" | "viewer";

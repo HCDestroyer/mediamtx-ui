@@ -216,7 +216,18 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
 
   const demoLink = (remote: string, startedAt: number, mbps: number): LinkStats => ({
     peers: 1, rttMs: 18, mbps, lost: 3, retransmitted: 3, dropped: 0, lossPct: 0.4,
-    conns: [{ remote, since: Math.floor(startedAt / 1000), mbps, rttMs: 18, lossPct: 0.4 }],
+    win10: { lossPct: 2.1, retransPct: 1.9, droppedPkts: 12, droppedPct: 0.12, pkts: 10000 },
+    win60: { lossPct: 1.6, retransPct: 1.4, droppedPkts: 58, droppedPct: 0.1, pkts: 60000 },
+    latencyMs: 60,
+    findings: [{ code: "drops-continuous", severity: "bad", params: { buckets: 6, of: 12, dropped: 58 } }, { code: "latency-low", severity: "warn", params: { latencyMs: 60, rttMs: 18, minMs: 72 } }],
+    conns: [{
+      remote, since: Math.floor(startedAt / 1000), mbps, rttMs: 18, lossPct: 0.4,
+      win10: { lossPct: 2.1, retransPct: 1.9, droppedPkts: 12, droppedPct: 0.12, pkts: 10000 },
+      win60: { lossPct: 1.6, retransPct: 1.4, droppedPkts: 58, droppedPct: 0.1, pkts: 60000 },
+      latencyMs: 60, bufferMs: 48, flight: 210, capacityMbps: 40, rttJitterMs: 3.2,
+      history: Array.from({ length: 60 }, (_, i) => ({ lossPct: i % 7 === 0 ? 2.4 : 0.3, dropped: i > 40 && i % 3 === 0 ? 4 : 0, mbps, rttMs: 18 + (i % 5) })),
+      findings: [{ code: "drops-continuous", severity: "bad", params: { buckets: 6, of: 12, dropped: 58 } }, { code: "latency-low", severity: "warn", params: { latencyMs: 60, rttMs: 18, minMs: 72 } }],
+    }],
     rejected: [{ host: "192.0.2.55", reason: "bad-passphrase", count: 4, last: Math.floor(now() / 1000) - 90 }],
   });
 

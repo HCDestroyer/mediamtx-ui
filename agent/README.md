@@ -243,6 +243,23 @@ Services are saved in `<data>/services.json`, written atomically.
 
 Each SRT input and output reports its live peers in `link.conns` of `GET /api/v1/services` (remote address, connect time, rate, RTT, loss). HTTP Play viewers are listed by `GET /api/v1/play/clients`. The panel's Connections page merges both under "Conexiones de los canales". Refused SRT attempts (address, reason, count; last hour, at most 32 entries per link) are in `link.rejected`. The SRT stream id is never exposed, because it may carry credentials.
 
+### SRT link health: recent windows and diagnosis
+
+`lossPct`, `lost`, `retransmitted` and `dropped` are totals since the connection began, so a link that was clean for hours hides a problem that started five minutes ago. Every second the agent samples each SRT peer (one goroutine per input/output, stopped with its last connection; a 5-minute ring of per-second deltas, about 13 KB per peer) and reports the recent picture next to the totals. New fields (all optional, the old ones are unchanged):
+
+- `win10`, `win60` (in `link` and in each `link.conns[]`): `{lossPct, retransPct, droppedPkts, droppedPct, pkts}` over the last 10 and 60 seconds.
+- Per peer: `latencyMs` (negotiated delivery delay of that direction), `bufferMs`, `flight`, `capacityMbps`, `rttJitterMs`, `history` (up to 60 buckets of 5 s, oldest first: `{lossPct, dropped, mbps, rttMs}`) and `findings`.
+- `link.latencyMs` is the lowest latency among the peers and `link.findings` the worst finding per code.
+- `findings[]` is `{code, severity: info|warn|bad, params}`. Codes: `latency-low`, `bandwidth-tight`, `drops-continuous`, `loss-burst`, `rtt-unstable`, `healthy`. The panel translates the code; `params` carry the numbers.
+
+What the counters mean:
+
+- **lost**: packets the receiver noticed missing. It asks for them again (NAK). Some loss on a long path is normal.
+- **retransmitted**: packets sent again because of those requests. This is the ARQ working.
+- **dropped**: packets SRT gave up on because they could not arrive within the latency. This is the real damage: the stream has a hole and downstream equipment reports continuity errors. A link with loss but no drops is healthy; drops are what to fix.
+
+Rule of thumb: configure a latency of at least **4 times the RTT** (more on lossy paths). Each retransmission needs about one RTT, so with less than 4 RTT a lost packet gets too few attempts and turns into a drop. `latency-low` fires below that. The other rules: `bandwidth-tight` above 80 % of the estimated link capacity (bad above 95 %), `drops-continuous` when drops appear in 3 or more of the last 12 five-second buckets, `loss-burst` for loss of 1 % or more in a bucket with no drops (recovered), `rtt-unstable` when the one-minute RTT deviation exceeds max(10 ms, half the RTT).
+
 ## Backup, migration and replication (whole-node JSON)
 
 `GET /api/v1/config/export` (panel: Ajustes → "Configuración del agente" → Exportar) writes everything the node keeps as one
