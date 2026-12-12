@@ -26,6 +26,10 @@ type InputStatus struct {
 	Quality *QualityStatus `json:"quality,omitempty"`
 	// Descramble reports the softcam work for a service that asked for it.
 	Descramble *DescrambleStatus `json:"descramble,omitempty"`
+	// Compat says how this input would map onto the output PIDs (every input, not only the active one).
+	Compat *stabilizer.Compat `json:"compat,omitempty"`
+	// Live is the window of an event input.
+	Live *LiveStatus `json:"live,omitempty"`
 }
 
 // QualityStatus says whether an input delivers a usable stream.
@@ -78,6 +82,8 @@ type Status struct {
 	CBRKbps int  `json:"cbrKbps,omitempty"`
 	// Buffer describes the continuity buffer of the active input; nil when the service has none.
 	Buffer *BufferStatus `json:"buffer,omitempty"`
+	// Pinned is set while an operator's choice of input holds; Release lets the backup policy move again.
+	Pinned bool `json:"pinned,omitempty"`
 	// Slate describes the waiting screen of a service that has one turned on.
 	Slate *SlateStatus `json:"slate,omitempty"`
 }

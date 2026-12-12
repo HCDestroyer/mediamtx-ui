@@ -135,6 +135,8 @@ export interface AgentClient {
   remove(id: string): Promise<void>;
   setEnabled(id: string, enabled: boolean): Promise<AgentView>;
   switchInput(id: string, input: number): Promise<AgentView>;
+  /** Lets the backup policy move the service again after a manual choice of input. */
+  releaseInput(id: string): Promise<AgentView>;
   /** Starts a browser-playable HLS preview of a running service; the agent encodes it only while it is watched. */
   previewStart(id: string): Promise<AgentPreview>;
   previewStop(id: string): Promise<void>;
@@ -377,6 +379,7 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     remove: async (id) => void (await call("DELETE", `/api/v1/services/${enc(id)}`)),
     setEnabled: async (id, enabled) => withLists(await call<AgentView>("POST", `/api/v1/services/${enc(id)}/${enabled ? "enable" : "disable"}`)),
     switchInput: async (id, input) => withLists(await call<AgentView>("POST", `/api/v1/services/${enc(id)}/switch`, { input })),
+    releaseInput: async (id) => withLists(await call<AgentView>("POST", `/api/v1/services/${enc(id)}/release`)),
     previewStart: async (id) => {
       // The agent waits for the first segment (up to 15 s) before answering.
       const reply = await call<{ playlist: string }>("POST", `/api/v1/services/${enc(id)}/preview`, undefined, 30000);

@@ -235,3 +235,44 @@ describe("waiting screen", () => {
     expect(validateServiceForm(valid({ slateMode: "on", passthrough: true })).slate).toBe("slate-passthrough");
   });
 });
+
+describe("PID map and event input", () => {
+  const withInput = (extra: Record<string, unknown>) => valid({ inputs: [{ url: "udp://239.1.1.1:1234", timeoutSec: "", ...extra }] });
+
+  it("leaves a plain input exactly as it was", () => {
+    expect(formToService(valid()).inputs).toEqual([{ url: "udp://eth0@239.255.1.1:1234#pnr=100" }, { url: "mediamtx://respaldo", timeoutSec: 8 }]);
+  });
+
+  it("round-trips a map and an event window", () => {
+    const service = formToService(withInput({
+      map: [{ outPid: "257", inPid: "2001", lang: "", index: "" }, { outPid: "258", inPid: "", lang: "DEU", index: "1" }],
+      liveEnabled: true, liveFrom: "2030-01-01T10:00", liveTo: "2030-01-01T12:30", liveTakeAfterSec: "0", liveHoldSec: "90",
+    }));
+    const input = service.inputs[0]!;
+    expect(input.map).toEqual([{ outPid: 257, inPid: 2001 }, { outPid: 258, lang: "deu", index: 1 }]);
+    expect(input.live).toMatchObject({ enabled: true, takeAfterSec: 0, holdSec: 90 });
+    expect(new Date(input.live!.from!).getTime()).toBe(new Date("2030-01-01T10:00").getTime());
+    const back = formToService(serviceToForm({ id: "x", ...service } as never));
+    expect(back.inputs).toEqual(service.inputs);
+  });
+
+  it("omits the defaults of the event input so the agent applies its own", () => {
+    const input = formToService(withInput({ liveEnabled: true })).inputs[0]!;
+    expect(input.live).toEqual({ enabled: true });
+  });
+
+  it("catches mistakes in the map and the window", () => {
+    const err = (extra: Record<string, unknown>) => validateServiceForm(withInput(extra)).inputs[0]!;
+    expect(err({ map: [{ outPid: "999", inPid: "2001", lang: "", index: "" }] }).map).toBe("map-out-invalid");
+    expect(err({ map: [{ outPid: "257", inPid: "2001", lang: "", index: "" }, { outPid: "257", inPid: "2002", lang: "", index: "" }] }).map).toBe("map-duplicate");
+    expect(err({ map: [{ outPid: "257", inPid: "9000", lang: "", index: "" }] }).map).toBe("map-in-invalid");
+    expect(err({ map: [{ outPid: "257", inPid: "", lang: "", index: "" }] }).map).toBe("map-empty");
+    expect(err({ map: [{ outPid: "257", inPid: "", lang: "english", index: "" }] }).map).toBe("map-lang-invalid");
+    expect(err({ liveEnabled: true, liveFrom: "2030-01-02T10:00", liveTo: "2030-01-01T10:00" }).live).toBe("live-window-invalid");
+    expect(err({ liveEnabled: true, liveTakeAfterSec: "31" }).live).toBe("live-take-invalid");
+    expect(err({ liveEnabled: true, liveHoldSec: "99999" }).live).toBe("live-hold-invalid");
+    expect(err({ map: [{ outPid: "257", inPid: "2001", lang: "", index: "" }], liveEnabled: false }).live).toBeUndefined();
+    const pass = validateServiceForm({ ...withInput({ map: [{ outPid: "257", inPid: "2001", lang: "", index: "" }] }), passthrough: true });
+    expect(pass.inputs[0]!.map).toBe("map-passthrough");
+  });
+});

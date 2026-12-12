@@ -247,7 +247,14 @@ function ServicesList({ client }: { client: AgentClient }) {
                   onOpen={() => setOpen(toggled(open, view.service.id))}
                   onSelect={() => setSelected(toggled(selected, view.service.id))}
                   onToggle={() => void act(() => client.setEnabled(view.service.id, view.status.state !== "running"))}
-                  onSwitch={(input) => void act(() => client.switchInput(view.service.id, input), t.services.switched)}
+                  onSwitch={(input) => {
+                    void act(() => client.switchInput(view.service.id, input), t.services.switched);
+                    const lacking = view.status.inputs[input]?.compat;
+                    if (lacking && (lacking.state === "missing" || lacking.state === "empty")) {
+                      toast.warning(fmt(t.services.compat.warnSwitch, { n: input + 1, list: missingText(lacking) }));
+                    }
+                  }}
+                  onRelease={() => void act(() => client.releaseInput(view.service.id), t.services.released)}
                   onEdit={() => openEditor(view)}
                   onPreview={() => {
                     setPreviewing(view);
@@ -435,12 +442,13 @@ interface ServiceRowProps {
   onSelect: () => void;
   onToggle: () => void;
   onSwitch: (input: number) => void;
+  onRelease: () => void;
   onEdit: () => void;
   onPreview: () => void;
   onDelete: () => void;
 }
 
-function ServiceRow({ view, open, selected, onOpen, onSelect, onToggle, onSwitch, onEdit, onPreview, onDelete }: ServiceRowProps) {
+function ServiceRow({ view, open, selected, onOpen, onSelect, onToggle, onSwitch, onRelease, onEdit, onPreview, onDelete }: ServiceRowProps) {
   const { service, status } = view;
   const running = status.state === "running";
   const problem = hasProblem(view);
@@ -489,7 +497,7 @@ function ServiceRow({ view, open, selected, onOpen, onSelect, onToggle, onSwitch
           </Button>
         </div>
       </div>
-      {open && <ServiceDetails view={view} onSwitch={onSwitch} />}
+      {open && <ServiceDetails view={view} onSwitch={onSwitch} onRelease={onRelease} />}
     </li>
   );
 }
@@ -518,13 +526,18 @@ function LinkLine({ link }: { link: NonNullable<AgentView["status"]["inputs"][nu
   );
 }
 
+/** "audio spa (PID 257), video (PID 256)": what an input lacks of the output. */
+function missingText(c: NonNullable<AgentView["status"]["inputs"][number]["compat"]>): string {
+  return (c.missing ?? []).map((m) => `${m.kind}${m.lang ? ` ${m.lang}` : ""} (PID ${m.outPid})`).join(", ");
+}
+
 function slateLine(s: NonNullable<AgentView["status"]["slate"]>): string {
   if (s.error) return fmt(t.services.slateFailed, { error: s.error });
   if (s.active) return fmt(t.services.slateOnAir, { time: duration(Math.max(0, Math.floor(Date.now() / 1000) - (s.since ?? 0))), reason: s.reason ?? "" });
   return s.ready ? fmt(t.services.slateReady, { n: s.afterSec }) : t.services.slateBuilding;
 }
 
-function ServiceDetails({ view, onSwitch }: { view: AgentView; onSwitch: (input: number) => void }) {
+function ServiceDetails({ view, onSwitch, onRelease }: { view: AgentView; onSwitch: (input: number) => void; onRelease: () => void }) {
   const { status } = view;
   const running = status.state === "running";
   return (
@@ -538,6 +551,13 @@ function ServiceDetails({ view, onSwitch }: { view: AgentView; onSwitch: (input:
           {status.buffer
             ? ` · ${fmt(t.services.bufferState, { fill: (status.buffer.fillMs / 1000).toFixed(1), target: (status.buffer.targetMs / 1000).toFixed(0) })}${status.buffer.underruns ? ` (${fmt(t.services.bufferUnderruns, { n: status.buffer.underruns })})` : ""}`
             : ""}
+          {status.pinned ? (
+            <>
+              {" · "}
+              <span title={t.services.pinnedHelp}>{t.services.pinned}</span>{" "}
+              <Button size="sm" variant="tertiary" onPress={onRelease}>{t.services.release}</Button>
+            </>
+          ) : null}
         </p>
       ) : null}
 
@@ -549,8 +569,9 @@ function ServiceDetails({ view, onSwitch }: { view: AgentView; onSwitch: (input:
               <span className="min-w-0 flex-1 truncate font-mono text-xs" title={input.url}>
                 {input.index + 1}. {input.url}
               </span>
-              <Chip size="sm" variant="soft" color={active ? "success" : input.up ? "default" : "danger"}>
-                {active ? t.services.active : input.up ? t.services.standby : t.services.down}
+              {/* An event input that has no flow is just waiting for its transmission: neutral, never a fault. */}
+              <Chip size="sm" variant="soft" color={active ? "success" : input.up || input.live ? "default" : "danger"}>
+                {active ? t.services.active : input.up ? t.services.standby : input.live ? t.services.live.waitingSignal : t.services.down}
               </Chip>
               {running && input.up ? <span className="text-xs text-[var(--muted)]">{Math.round(input.kbps)} kb/s</span> : null}
               {input.quality?.state === "degraded" ? (
@@ -559,6 +580,16 @@ function ServiceDetails({ view, onSwitch }: { view: AgentView; onSwitch: (input:
                 </Chip>
               ) : null}
               {input.ccErrors > 0 ? <span className="text-xs text-[var(--warning)]">{fmt(t.services.ccErrors, { n: input.ccErrors })}</span> : null}
+              {running && input.live ? (
+                <Chip size="sm" variant="soft" color={input.live.onAir ? "success" : "default"} title={t.services.form.liveHelp}>
+                  {t.services.live[input.live.state]}{input.live.onAir ? ` · ${t.services.live.onAir}` : ""}
+                </Chip>
+              ) : null}
+              {running && input.up && input.compat && (input.compat.state === "missing" || input.compat.state === "empty") ? (
+                <Chip size="sm" variant="soft" color="warning" title={`${missingText(input.compat)}. ${t.services.compat.idsRewritten}`}>
+                  {t.services.compat[input.compat.state]}
+                </Chip>
+              ) : null}
               {running && !active ? (
                 <Button size="sm" variant="tertiary" isDisabled={!input.up} onPress={() => onSwitch(input.index)}>
                   {t.services.useInput}

@@ -1,4 +1,43 @@
-import type { AgentService, AgentStreamSpec, BackupMode, StreamKind } from "./types";
+import type { AgentInputSpec, AgentMapRule, AgentService, AgentStreamSpec, BackupMode, StreamKind } from "./types";
+
+/** One PID override of an input: feed `outPid` from the input PID `inPid`, or from the stream with this language / index. */
+export interface MapRow {
+  outPid: string;
+  inPid: string;
+  lang: string;
+  index: string;
+}
+
+/** One input of the form. The advanced fields stay absent until someone opens that section. */
+export interface InputRow {
+  url: string;
+  timeoutSec: string;
+  map?: MapRow[];
+  liveEnabled?: boolean;
+  /** Local date and time as a datetime-local input writes it (YYYY-MM-DDTHH:mm); empty = no limit. */
+  liveFrom?: string;
+  liveTo?: string;
+  liveTakeAfterSec?: string;
+  liveHoldSec?: string;
+}
+
+export const EMPTY_INPUT: InputRow = { url: "", timeoutSec: "" };
+export const MAX_LIVE_HOLD = 3600;
+export const MAX_LIVE_TAKE = 30;
+
+/** RFC 3339 (UTC) of a datetime-local value, or "" when it is empty or not a date. */
+export function localToIso(local: string): string {
+  const d = new Date(local);
+  return local.trim() && !Number.isNaN(d.getTime()) ? d.toISOString() : "";
+}
+
+/** The datetime-local value (local time) of an RFC 3339 date. */
+export function isoToLocal(iso: string | undefined): string {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return "";
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
 
 /** String-based model of the service editor; numbers stay text until the form is validated. */
 export interface ServiceForm {
@@ -8,7 +47,7 @@ export interface ServiceForm {
   /** Channel number, empty when none. */
   number: string;
   enabled: boolean;
-  inputs: Array<{ url: string; timeoutSec: string }>;
+  inputs: InputRow[];
   backupMode: BackupMode;
   returnDelaySec: string;
   /** Continuity buffer in seconds; empty or 0 turns it off. */
@@ -55,7 +94,7 @@ export const EMPTY_SERVICE_FORM: ServiceForm = {
   name: "",
   number: "",
   enabled: true,
-  inputs: [{ url: "", timeoutSec: "" }],
+  inputs: [{ ...EMPTY_INPUT }],
   backupMode: "active",
   returnDelaySec: "30",
   bufferSec: "",
@@ -84,7 +123,7 @@ export function serviceToForm(s: AgentService): ServiceForm {
     name: s.name,
     number: s.number ? String(s.number) : "",
     enabled: s.enabled,
-    inputs: s.inputs.map((i) => ({ url: i.url, timeoutSec: i.timeoutSec ? String(i.timeoutSec) : "" })),
+    inputs: s.inputs.map(inputToRow),
     backupMode: s.backup.mode,
     returnDelaySec: String(s.backup.returnDelaySec ?? 30),
     bufferSec: s.bufferMs ? String(s.bufferMs / 1000) : "",
@@ -109,6 +148,45 @@ export function serviceToForm(s: AgentService): ServiceForm {
   };
 }
 
+function inputToRow(i: AgentInputSpec): InputRow {
+  const row: InputRow = { url: i.url, timeoutSec: i.timeoutSec ? String(i.timeoutSec) : "" };
+  if (i.map?.length) {
+    row.map = i.map.map((r) => ({ outPid: String(r.outPid), inPid: r.inPid ? String(r.inPid) : "", lang: r.lang ?? "", index: r.index ? String(r.index) : "" }));
+  }
+  if (i.live) {
+    row.liveEnabled = i.live.enabled;
+    row.liveFrom = isoToLocal(i.live.from);
+    row.liveTo = isoToLocal(i.live.to);
+    row.liveTakeAfterSec = i.live.takeAfterSec !== undefined ? String(i.live.takeAfterSec) : "";
+    row.liveHoldSec = i.live.holdSec !== undefined ? String(i.live.holdSec) : "";
+  }
+  return row;
+}
+
+function rowToInput(i: InputRow): AgentInputSpec {
+  const rules: AgentMapRule[] = (i.map ?? []).map((r) => ({
+    outPid: int(r.outPid),
+    ...(r.inPid.trim() ? { inPid: int(r.inPid) } : {}),
+    ...(!r.inPid.trim() && r.lang.trim() ? { lang: r.lang.trim().toLowerCase() } : {}),
+    ...(!r.inPid.trim() && r.index.trim() && int(r.index) > 0 ? { index: int(r.index) } : {}),
+  }));
+  const live = i.liveEnabled
+    ? {
+        enabled: true,
+        ...(localToIso(i.liveFrom ?? "") ? { from: localToIso(i.liveFrom ?? "") } : {}),
+        ...(localToIso(i.liveTo ?? "") ? { to: localToIso(i.liveTo ?? "") } : {}),
+        ...((i.liveTakeAfterSec ?? "").trim() && int(i.liveTakeAfterSec ?? "") >= 0 ? { takeAfterSec: int(i.liveTakeAfterSec ?? "") } : {}),
+        ...((i.liveHoldSec ?? "").trim() && int(i.liveHoldSec ?? "") >= 0 ? { holdSec: int(i.liveHoldSec ?? "") } : {}),
+      }
+    : undefined;
+  return {
+    url: i.url.trim(),
+    ...(i.timeoutSec.trim() ? { timeoutSec: int(i.timeoutSec) } : {}),
+    ...(rules.length ? { map: rules } : {}),
+    ...(live ? { live } : {}),
+  };
+}
+
 const int = (text: string): number => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : NaN);
 
 export function formToService(f: ServiceForm): Omit<AgentService, "id"> & { id?: string } {
@@ -123,7 +201,7 @@ export function formToService(f: ServiceForm): Omit<AgentService, "id"> & { id?:
     name: f.name.trim(),
     ...(f.number.trim() ? { number: int(f.number) } : {}),
     enabled: f.enabled,
-    inputs: f.inputs.map((i) => ({ url: i.url.trim(), ...(i.timeoutSec.trim() ? { timeoutSec: int(i.timeoutSec) } : {}) })),
+    inputs: f.inputs.map(rowToInput),
     backup: { mode: f.backupMode, returnDelaySec: int(f.returnDelaySec) || 30 },
     profile: {
       serviceId: int(f.serviceId),
@@ -179,6 +257,16 @@ export type ServiceFormErrorCode =
   | "slate-text-invalid"
   | "slate-after-invalid"
   | "slate-passthrough"
+  | "map-out-invalid"
+  | "map-in-invalid"
+  | "map-duplicate"
+  | "map-empty"
+  | "map-lang-invalid"
+  | "map-index-invalid"
+  | "map-passthrough"
+  | "live-window-invalid"
+  | "live-hold-invalid"
+  | "live-take-invalid"
   | "streams-required"
   | "inputs-required";
 
@@ -193,7 +281,7 @@ export interface ServiceFormErrors {
   slateText?: ServiceFormErrorCode;
   slateAfterSec?: ServiceFormErrorCode;
   slate?: ServiceFormErrorCode;
-  inputs: Array<{ url?: ServiceFormErrorCode; timeoutSec?: ServiceFormErrorCode }>;
+  inputs: Array<{ url?: ServiceFormErrorCode; timeoutSec?: ServiceFormErrorCode; map?: ServiceFormErrorCode; live?: ServiceFormErrorCode }>;
   outputs: Array<{ url?: ServiceFormErrorCode }>;
   streams: Array<{ pid?: ServiceFormErrorCode; lang?: ServiceFormErrorCode }>;
   /** Set when a list is empty. */
@@ -244,6 +332,10 @@ export function validateServiceForm(f: ServiceForm, taken: Record<number, string
     const problem = checkAddress(input.url, INPUT_SCHEMES, "input");
     if (problem) e.url = problem;
     if (input.timeoutSec.trim() && !(int(input.timeoutSec) >= 1)) e.timeoutSec = "timeout-invalid";
+    const mapProblem = checkMap(input.map ?? [], f);
+    if (mapProblem) e.map = mapProblem;
+    const liveProblem = input.liveEnabled ? checkLive(input) : null;
+    if (liveProblem) e.live = liveProblem;
     errors.inputs[i] = e;
   });
 
@@ -280,9 +372,47 @@ export function validateServiceForm(f: ServiceForm, taken: Record<number, string
   return errors;
 }
 
+/** The PID map of one input against the output structure of the form. */
+function checkMap(rows: MapRow[], f: ServiceForm): ServiceFormErrorCode | null {
+  if (rows.length === 0) return null;
+  if (f.passthrough) return "map-passthrough";
+  const outs = new Set(f.streams.map((s) => int(s.pid)));
+  const seenOut = new Set<number>();
+  const seenIn = new Set<number>();
+  for (const r of rows) {
+    const out = int(r.outPid);
+    if (!outs.has(out)) return "map-out-invalid";
+    if (seenOut.has(out)) return "map-duplicate";
+    seenOut.add(out);
+    if (r.inPid.trim()) {
+      const inPid = int(r.inPid);
+      if (!(inPid >= 0x10 && inPid <= 0x1ffe)) return "map-in-invalid";
+      if (seenIn.has(inPid)) return "map-duplicate";
+      seenIn.add(inPid);
+      continue;
+    }
+    if (r.lang.trim() && !/^[a-zA-Z]{3}$/.test(r.lang.trim())) return "map-lang-invalid";
+    if (r.index.trim() && !(int(r.index) >= 0 && int(r.index) <= 15)) return "map-index-invalid";
+    if (!r.lang.trim() && !(int(r.index) > 0)) return "map-empty";
+  }
+  return null;
+}
+
+function checkLive(i: InputRow): ServiceFormErrorCode | null {
+  const from = (i.liveFrom ?? "").trim();
+  const to = (i.liveTo ?? "").trim();
+  if ((from && !localToIso(from)) || (to && !localToIso(to))) return "live-window-invalid";
+  if (from && to && !(new Date(to).getTime() > new Date(from).getTime())) return "live-window-invalid";
+  const take = (i.liveTakeAfterSec ?? "").trim();
+  if (take && !(int(take) >= 0 && int(take) <= MAX_LIVE_TAKE)) return "live-take-invalid";
+  const hold = (i.liveHoldSec ?? "").trim();
+  if (hold && !(int(hold) >= 0 && int(hold) <= MAX_LIVE_HOLD)) return "live-hold-invalid";
+  return null;
+}
+
 export function hasErrors(e: ServiceFormErrors): boolean {
   return Boolean(
     e.name || e.number || e.serviceId || e.pmtPid || e.cbrKbps || e.returnDelaySec || e.bufferSec || e.slateText || e.slateAfterSec || e.slate || e.general ||
-      e.inputs.some((x) => x.url || x.timeoutSec) || e.outputs.some((x) => x.url) || e.streams.some((x) => x.pid || x.lang),
+      e.inputs.some((x) => x.url || x.timeoutSec || x.map || x.live) || e.outputs.some((x) => x.url) || e.streams.some((x) => x.pid || x.lang),
   );
 }

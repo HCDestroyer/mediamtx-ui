@@ -17,6 +17,7 @@ const (
 type Stabilizer struct {
 	profile Profile
 	program *ts.Program
+	rules   []MapRule // per-input overrides of the input being played
 	res     []resolved
 	byIn    map[uint16]uint16 // input PID -> output PID
 	pcrOut  uint16
@@ -78,6 +79,10 @@ func (s *Stabilizer) SetCBR(kbps int) {
 	s.cbrStart, s.cbrSent = time.Time{}, 0
 }
 
+// SetRules sets the map rules of the input that is about to be played. Call it before SetProgram when the active
+// input changes.
+func (s *Stabilizer) SetRules(rules []MapRule) { s.rules = rules }
+
 // SetProgram tells the stabilizer what the active input looks like now. `switched` marks a change of
 // input (failover): the next packet of each output PID that can carry it gets the discontinuity flag.
 // A change of the same input (new PIDs or languages) is followed without any flag.
@@ -96,7 +101,7 @@ func (s *Stabilizer) SetProgram(program *ts.Program, switched bool) {
 
 // remap recomputes which input PID feeds which output PID.
 func (s *Stabilizer) remap() {
-	s.res = resolve(s.profile, s.program)
+	s.res = resolve(s.profile, s.program, s.rules)
 	s.byIn = map[uint16]uint16{}
 	esOut := map[uint16]bool{}
 	for _, r := range s.res {

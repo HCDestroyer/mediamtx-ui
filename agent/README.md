@@ -217,6 +217,7 @@ All `/api/v1` routes except `auth/status`, `auth/login` and `auth/setup` need `A
 | `GET/PUT/DELETE /api/v1/services/{id}` | read, replace, delete |
 | `POST /api/v1/services/{id}/enable` · `/disable` | start / stop |
 | `POST /api/v1/services/{id}/switch` | `{"input": 1}` (0-based) |
+| `POST /api/v1/services/{id}/release` | after a manual `switch`, hand the service back to the backup policy |
 | `GET/PUT /api/v1/slate` | waiting screen: the agent-wide default, the uploaded pictures and whether FFmpeg can build it / save the default (admin) |
 | `POST /api/v1/slate/images` · `GET`/`DELETE /slate/images/{id}` | upload a PNG/JPEG as `{"data": "<base64>"}`, read it back as `{contentType, data}`, delete it |
 | `GET /api/v1/config/export?secrets=1\|0` | the whole node as one JSON file (admin); secrets included unless `secrets=0` |
@@ -382,3 +383,41 @@ By default a backup input takes over only when the active one stops delivering d
 | data flows but nothing on the video and audio PIDs | 5 s |
 
 A degraded input counts as down for the backup policy, but the service only moves to an input that is clean: if every input is degraded it stays where it is (it never alternates between bad inputs), and if the active input is gone while all others are degraded it takes the least bad one. A degraded input is clean again after 10 s without any problem; with the "return to the main input" mode it then goes back after the usual delay. The history says why an input was marked (`Entrada 1: calidad degradada: 39 errores de continuidad en 10 s…`) and when it recovered, and the status of each input has `quality: {state, reason}`. A very short looping file (under about 30 s) restarts its clock on every loop and can be flagged on each pass.
+
+## Several inputs: what an input lacks, PID map, event input
+
+**PIDs never need to match.** The stabilizer rewrites every input PID to the output's, so a source
+that numbers or orders its streams differently is fine. What matters is whether a stream is really
+*absent* from an input (no audio in `spa`, no video).
+
+- **What each input lacks.** Every input (not only the active one) reports `compat` in the status:
+  `state` is `ok` (it carries every stream the output asks for), `missing` (some are absent; `missing`
+  lists them and their output PIDs stay empty), `empty` (nothing can feed the output) or `unknown` (no
+  program seen yet), plus `map` (which input PID feeds which output PID) and `fed`. The panel shows a
+  "Faltan pistas" chip with the list ("Falta audio spa: el PID 257 saldría vacío").
+- **A soft preference, never a veto.** Between inputs that are otherwise usable (up, with a program,
+  clean), the one that lacks fewer streams is chosen, then an open event input, then the list order; an
+  input that lacks streams is still used when it is all there is. In `active` mode the service also
+  moves to a better-fitting input after the return delay. When the chosen input lacks streams the event
+  log says which, without addresses.
+- **Per-input PID map** (`inputs[].map`, off by default, "Avanzado" in the editor): for an input that
+  lacks a stream the profile's selectors look for, point an output PID at a specific stream:
+  `{"outPid":257,"inPid":2001}` or `{"outPid":258,"lang":"deu","index":0}` (`kind` defaults to the
+  output stream's). One rule per output PID, validated against the profile, not used in passthrough.
+  Streams with a rule are assigned first.
+- **Event ("en vivo") input** (`inputs[].live`, off by default): a transmission signal that bypasses
+  the normal rules. `{"enabled":true,"from":"2026-05-01T20:00:00Z","to":"…","takeAfterSec":2,"holdSec":5}`.
+  As soon as it is up, delivers a program and its flow has been clean for `takeAfterSec` (0-30,
+  default 2; not the backup return delay), it takes the channel whatever its list position and
+  whatever the backup mode (`active` or `manual`). It overrides every automatic rule (priority,
+  failback delay, quality preference). An operator's manual choice still wins until **Soltar**
+  (`POST /api/v1/services/{id}/release`, `pinned` in the status). `from`/`to` are optional: no window
+  is always armed; outside it the input is never taken by itself and is no backup either. When the
+  window closes or its flow drops it stays `holdSec` more seconds (0-3600, default 5) so a flaky link
+  does not make the channel flap, then the normal order returns; a degraded stream leaves at once. What
+  it lacks of the output is only reported, never a reason to wait. Its absence is not a fault: with no
+  flow it shows "En espera de señal", writes no "sin datos" events (only "llegó señal" and "terminó la
+  señal"), and does not count as a problem. A live input is always kept warm (it has to be detected the
+  moment flow appears), so it is exempt from any future tepid/cold standby mode of other inputs.
+- **Manual choice.** "Usar esta" holds until that input fails; `Soltar` hands the service back to the
+  backup policy. Both travel in the configuration export/import (`map`, `live`).

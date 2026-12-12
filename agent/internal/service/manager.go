@@ -329,6 +329,24 @@ func (m *Manager) Switch(id string, input int) error {
 	return rt.SwitchTo(input)
 }
 
+// Release lets the backup policy move a service again after a manual choice of input.
+func (m *Manager) Release(id string) error {
+	m.mu.Lock()
+	it, ok := m.items[id]
+	var rt *Runtime
+	if ok {
+		rt = it.rt
+	}
+	m.mu.Unlock()
+	if !ok {
+		return ErrNotFound
+	}
+	if rt == nil {
+		return fmt.Errorf("service is not running")
+	}
+	return rt.Release()
+}
+
 // StopAll ends every running service, for shutdown.
 func (m *Manager) StopAll() {
 	m.mu.Lock()

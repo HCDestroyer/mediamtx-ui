@@ -3,7 +3,7 @@ import { Button, FieldError, Form, Input, Label, ListBox, Select, TextField, typ
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import {
-  EMPTY_SERVICE_FORM, formToService, hasErrors, MAX_INPUTS, MAX_OUTPUTS, moveRow, serviceToForm, validateServiceForm,
+  EMPTY_INPUT, EMPTY_SERVICE_FORM, formToService, hasErrors, MAX_INPUTS, MAX_OUTPUTS, moveRow, serviceToForm, validateServiceForm,
   type ServiceForm, type ServiceFormErrorCode, type ServiceFormErrors,
 } from "../core/agent/form";
 import type { AgentService, SoftcamServerPublic, StreamKind } from "../core/agent/types";
@@ -14,6 +14,7 @@ import { FormTabs, type FormTab } from "./FormTabs";
 import { SwitchField, WhyDisabled } from "./SwitchField";
 import { ResponsiveOverlay } from "./ResponsiveOverlay";
 import { SlatePicture } from "./SlatePicture";
+import { InputAdvanced } from "./InputAdvanced";
 
 const FORM_ID = "service-form";
 const KINDS: StreamKind[] = ["video", "audio", "subtitle", "data"];
@@ -24,7 +25,7 @@ const KIND_LABEL: Record<StreamKind, string> = {
 /** Which sections of the form hold a problem. */
 function sectionProblems(e: ServiceFormErrors) {
   return {
-    inputs: e.general === "inputs-required" || !!e.returnDelaySec || !!e.bufferSec || !!e.slateText || !!e.slateAfterSec || !!e.slate || e.inputs.some((i) => i.url || i.timeoutSec),
+    inputs: e.general === "inputs-required" || !!e.returnDelaySec || !!e.bufferSec || !!e.slateText || !!e.slateAfterSec || !!e.slate || e.inputs.some((i) => i.url || i.timeoutSec || i.map || i.live),
     structure: !!e.serviceId || !!e.pmtPid || !!e.cbrKbps || e.general === "streams-required" || e.streams.some((i) => i.pid || i.lang),
     outputs: e.outputs.some((i) => i.url),
   };
@@ -132,11 +133,16 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
                   <FieldError>{message(visible.inputs[i]?.timeoutSec)}</FieldError>
                 </TextField>
               </div>
+              <InputAdvanced
+                input={input} index={i} outPids={form.streams.map((st) => st.pid).filter((p) => p.trim())}
+                mapError={visible.inputs[i]?.map} liveError={visible.inputs[i]?.live} message={message}
+                onChange={(changes) => updateAt("inputs", i, changes)}
+              />
             </div>
           ))}
           {visible.general === "inputs-required" ? <p role="alert" className="text-xs text-[var(--danger)]">{message(visible.general)}</p> : null}
           <div>
-            <Button size="sm" variant="tertiary" isDisabled={form.inputs.length >= MAX_INPUTS} onPress={() => patch({ inputs: [...form.inputs, { url: "", timeoutSec: "" }] })}>
+            <Button size="sm" variant="tertiary" isDisabled={form.inputs.length >= MAX_INPUTS} onPress={() => patch({ inputs: [...form.inputs, { ...EMPTY_INPUT }] })}>
               <Plus size={14} aria-hidden />
               {t.services.form.addInput}
             </Button>

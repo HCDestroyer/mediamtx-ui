@@ -39,6 +39,26 @@ describe("demo agent", () => {
     await expect(client.switchInput("deportes-hd", 9)).rejects.toMatchObject({ status: 400 });
   });
 
+  it("reports which streams each input lacks and lets a map fill them in", async () => {
+    const client = make();
+    const view = (await client.list())[0]!;
+    // Different PID numbers and order never matter: both demo inputs carry everything the output asks for.
+    expect(view.status.inputs.map((i) => i.compat?.state)).toEqual(["ok", "ok"]);
+    const askFrench = { ...view.service, profile: { ...view.service.profile, streams: [view.service.profile.streams[0]!, { pid: 257, kind: "audio" as const, lang: "fra" }] } };
+    const missing = await client.update(askFrench);
+    expect(missing.status.inputs[0]!.compat).toMatchObject({ state: "missing", missing: [{ outPid: 257, kind: "audio", lang: "fra" }] });
+    const mapped = await client.update({ ...askFrench, inputs: [{ ...askFrench.inputs[0]!, map: [{ outPid: 257, inPid: 1333 }] }, askFrench.inputs[1]!] });
+    expect(mapped.status.inputs[0]!.compat?.state).toBe("ok");
+  });
+
+  it("pins a manual choice and releases it", async () => {
+    const client = make();
+    expect((await client.switchInput("deportes-hd", 1)).status.pinned).toBe(true);
+    const released = await client.releaseInput("deportes-hd");
+    expect(released.status.pinned).toBeUndefined();
+    expect(released.status.events[0]?.message).toContain("liberada");
+  });
+
   it("creates, updates, stops, resumes and deletes a service", async () => {
     const client = make();
     const created = await client.create({ ...formToService({ ...EMPTY_SERVICE_FORM, name: "Cámara Patio", inputs: [{ url: "udp://239.1.1.9:1234", timeoutSec: "" }], outputs: [{ url: "udp://239.2.2.2:1234" }] }) });

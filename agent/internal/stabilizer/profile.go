@@ -122,19 +122,112 @@ type MapEntry struct {
 	Lang   string   `json:"lang,omitempty"`
 }
 
-// resolve assigns an input stream to every output PID of the profile.
-// A stream is never used twice, so two audio selectors take two different streams.
-func resolve(profile Profile, program *ts.Program) []resolved {
-	out := make([]resolved, len(profile.Streams))
-	taken := map[uint16]bool{}
-	for i, want := range profile.Streams {
-		out[i] = resolved{out: want, state: StateMissing}
-		if program == nil {
+// MapRule overrides how one output PID is fed from a particular input, for a source whose structure differs from
+// what the selectors of the profile expect. It names either the input PID to use, or its own selector (kind,
+// language, Nth match); an empty kind means the kind of the output stream.
+type MapRule struct {
+	OutPID uint16 `json:"outPid"`
+	// InPID feeds the output PID from this exact input PID. 0 uses the selector below.
+	InPID uint16  `json:"inPid,omitempty"`
+	Kind  ts.Kind `json:"kind,omitempty"`
+	Lang  string  `json:"lang,omitempty"`
+	Index int     `json:"index,omitempty"`
+}
+
+// ValidateRules checks the rules of one input against the profile they feed.
+func ValidateRules(rules []MapRule, profile Profile) error {
+	outs := map[uint16]bool{}
+	for _, st := range profile.Streams {
+		outs[st.PID] = true
+	}
+	seenOut, seenIn := map[uint16]bool{}, map[uint16]bool{}
+	for i, r := range rules {
+		if !outs[r.OutPID] {
+			return fmt.Errorf("map rule %d: output pid %d is not in the profile", i+1, r.OutPID)
+		}
+		if seenOut[r.OutPID] {
+			return fmt.Errorf("map rule %d: output pid %d is mapped twice", i+1, r.OutPID)
+		}
+		seenOut[r.OutPID] = true
+		if r.InPID != 0 {
+			if r.InPID < 0x10 || r.InPID > 0x1FFE {
+				return fmt.Errorf("map rule %d: input pid %d must be between 16 and 8190", i+1, r.InPID)
+			}
+			if seenIn[r.InPID] {
+				return fmt.Errorf("map rule %d: input pid %d is used twice", i+1, r.InPID)
+			}
+			seenIn[r.InPID] = true
+			if r.Kind != "" || r.Lang != "" || r.Index != 0 {
+				return fmt.Errorf("map rule %d: give an input pid or a kind/language, not both", i+1)
+			}
 			continue
 		}
-		if st, ok := pick(want.Selector, program.Streams, taken, true); ok {
-			out[i].in, out[i].state, out[i].has = st, StateOK, true
-			taken[st.PID] = true
+		switch r.Kind {
+		case "", ts.KindVideo, ts.KindAudio, ts.KindSubtitle, ts.KindData:
+		default:
+			return fmt.Errorf("map rule %d: unknown kind %q", i+1, r.Kind)
+		}
+		if r.Lang != "" && len(r.Lang) != 3 {
+			return fmt.Errorf("map rule %d: language must be a 3-letter code", i+1)
+		}
+		if r.Index < 0 || r.Index > 15 {
+			return fmt.Errorf("map rule %d: index must be between 0 and 15", i+1)
+		}
+		if r.Kind == "" && r.Lang == "" && r.Index == 0 {
+			return fmt.Errorf("map rule %d: give an input pid or a kind, language or index", i+1)
+		}
+	}
+	return nil
+}
+
+// resolve assigns an input stream to every output PID of the profile.
+// A stream is never used twice, so two audio selectors take two different streams. Streams with a rule are
+// assigned first, so a rule always gets the stream it names.
+func resolve(profile Profile, program *ts.Program, rules []MapRule) []resolved {
+	out := make([]resolved, len(profile.Streams))
+	taken := map[uint16]bool{}
+	ruled := map[uint16]MapRule{}
+	for _, r := range rules {
+		ruled[r.OutPID] = r
+	}
+	for i, want := range profile.Streams {
+		out[i] = resolved{out: want, state: StateMissing}
+	}
+	if program != nil {
+		for i, want := range profile.Streams {
+			rule, ok := ruled[want.PID]
+			if !ok {
+				continue
+			}
+			var st ts.Stream
+			var found bool
+			if rule.InPID != 0 {
+				for _, c := range program.Streams {
+					if c.PID == rule.InPID && !taken[c.PID] {
+						st, found = c, true
+						break
+					}
+				}
+			} else {
+				sel := Selector{Kind: rule.Kind, Lang: rule.Lang, Index: rule.Index}
+				if sel.Kind == "" {
+					sel.Kind = want.Kind
+				}
+				st, found = pick(sel, program.Streams, taken, true)
+			}
+			if found {
+				out[i].in, out[i].state, out[i].has = st, StateOK, true
+				taken[st.PID] = true
+			}
+		}
+		for i, want := range profile.Streams {
+			if _, ok := ruled[want.PID]; ok {
+				continue
+			}
+			if st, ok := pick(want.Selector, program.Streams, taken, true); ok {
+				out[i].in, out[i].state, out[i].has = st, StateOK, true
+				taken[st.PID] = true
+			}
 		}
 	}
 	// Second pass: fallbacks only take what the exact matches left over.

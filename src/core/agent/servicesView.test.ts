@@ -27,6 +27,28 @@ describe("hasProblem", () => {
   });
 });
 
+describe("hasProblem with an event (live) input", () => {
+  it("does not count an event input that has no flow yet", () => {
+    const v = view({
+      inputs: [
+        { index: 0, url: "udp://239.1.1.1:1234", up: true, active: true, kbps: 100, ccErrors: 0, lastDataMs: 5 },
+        { index: 1, url: "udp://239.1.1.2:1234", up: false, active: false, kbps: 0, ccErrors: 0, lastDataMs: -1, live: { signal: false, state: "open" } },
+      ],
+    });
+    expect(hasProblem(v)).toBe(false);
+  });
+  it("still flags a service whose ordinary inputs are all down", () => {
+    const v = view({
+      activeInput: -1,
+      inputs: [
+        { index: 0, url: "udp://239.1.1.1:1234", up: false, active: false, kbps: 0, ccErrors: 0, lastDataMs: -1 },
+        { index: 1, url: "udp://239.1.1.2:1234", up: false, active: false, kbps: 0, ccErrors: 0, lastDataMs: -1, live: { signal: false, state: "open" } },
+      ],
+    });
+    expect(hasProblem(v)).toBe(true);
+  });
+});
+
 describe("matches", () => {
   it("searches number, name, id and addresses", () => {
     const v = view({}, true, "Deportes HD", 101);

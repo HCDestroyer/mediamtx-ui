@@ -7,7 +7,7 @@ import type {
   SoftcamState,
   DvbAdapter,
   DvbView,
-  AuditEntry, BinariesState, LinkStats, HostView, MtxConfigState, PlayClient, PlayConfig, ProcessStatus, AgentEvent, AgentInputStatus, AgentMapEntry, AgentProfile, AgentProgram, AgentService, AgentStatus, AgentView, SlateSettings, SlateState,
+  AgentMapRule, AgentCompat, AuditEntry, BinariesState, LinkStats, HostView, MtxConfigState, PlayClient, PlayConfig, ProcessStatus, AgentEvent, AgentInputStatus, AgentMapEntry, AgentProfile, AgentProgram, AgentService, AgentStatus, AgentView, SlateSettings, SlateState,
 } from "./types";
 
 /** Agent URL of the demo server; the demo transport answers by path and ignores the host. */
@@ -34,14 +34,38 @@ const PROGRAMS: AgentProgram[] = [
   },
 ];
 
+/** Same states as the agent: ok, missing (some streams absent from the input), empty (nothing can feed the output). */
+export function demoCompat(profile: AgentProfile, program: AgentProgram | undefined, rules: AgentMapRule[] = []): AgentCompat {
+  if (!program) return { state: "unknown", fed: 0 };
+  const entries = resolveMapping(profile, program, rules);
+  const fed = entries.filter((e) => e.state !== "missing");
+  const missing = entries.filter((e) => e.state === "missing").map((e) => ({ outPid: e.outPid, kind: e.kind, ...(e.lang ? { lang: e.lang } : {}) }));
+  const state = missing.length === 0 ? "ok" : fed.length === 0 ? "empty" : "missing";
+  return { state, fed: fed.length, ...(missing.length ? { missing } : {}), map: fed.map((e) => ({ outPid: e.outPid, inPid: e.inPid! })) };
+}
+
 /** Same rules as the agent: exact language first, then the leftovers of the same kind for `fallbackAny`. */
-export function resolveMapping(profile: AgentProfile, program: AgentProgram | undefined): AgentMapEntry[] {
+export function resolveMapping(profile: AgentProfile, program: AgentProgram | undefined, rules: AgentMapRule[] = []): AgentMapEntry[] {
   const taken = new Set<number>();
   const result: AgentMapEntry[] = profile.streams.map((want) => ({
     outPid: want.pid, state: "missing", kind: want.kind, ...(want.lang ? { lang: want.lang } : {}),
   }));
   if (!program) return result;
+  // Streams with a rule are assigned first, like the agent does.
   profile.streams.forEach((want, i) => {
+    const rule = rules.find((r) => r.outPid === want.pid);
+    if (!rule) return;
+    const candidates = program.streams.filter((s) => !taken.has(s.pid));
+    const hit = rule.inPid
+      ? candidates.find((s) => s.pid === rule.inPid)
+      : candidates.filter((s) => s.kind === (rule.kind ?? want.kind) && (!rule.lang || s.lang?.toLowerCase() === rule.lang.toLowerCase()))[rule.index ?? 0];
+    if (hit) {
+      taken.add(hit.pid);
+      result[i] = { ...result[i]!, inPid: hit.pid, state: "ok" };
+    }
+  });
+  profile.streams.forEach((want, i) => {
+    if (rules.some((r) => r.outPid === want.pid)) return;
     const hit = program.streams.find(
       (s) => !taken.has(s.pid) && s.kind === want.kind && (!want.lang || s.lang?.toLowerCase() === want.lang.toLowerCase()),
     );
@@ -68,6 +92,7 @@ interface Sim {
   service: AgentService;
   startedAt: number;
   active: number;
+  pinned?: boolean;
   events: AgentEvent[];
 }
 
@@ -239,6 +264,8 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
         kbps: running ? 5200 + 400 * Math.sin(t / 3000 + index) : 0, ccErrors: running ? index * 3 : 0,
         lastDataMs: running ? 20 + Math.floor(40 * Math.abs(Math.sin(t / 700 + index))) : -1,
         ...(running && program ? { program } : {}),
+        ...(running ? { compat: demoCompat(service.profile, program, input.map) } : {}),
+        ...(input.live?.enabled ? { live: { signal: true, state: "open" as const, ...(index === sim.active ? { onAir: true } : {}) } } : {}),
         ...(running && service.qualityFailover ? { quality: index === 0 ? { state: "ok" as const } : { state: "degraded" as const, reason: "39 errores de continuidad en 10 s" } } : {}),
         ...(running && input.url.startsWith("srt://") ? { link: demoLink("203.0.113.20:41000", sim.startedAt, 5.2) } : {}),
       };
@@ -252,6 +279,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
       pmtVersion: 0,
       inputs,
       mapping: resolveMapping(service.profile, activeProgram),
+      ...(running && sim.pinned ? { pinned: true } : {}),
       outputs: service.outputs.map((o, index) => ({
         index, url: o.url, up: running, dropped: 0,
         ...(running && o.url.startsWith("srt://") ? { link: demoLink("198.51.100.8:52311", sim.startedAt, 5.6) } : {}),
@@ -530,7 +558,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
       record({ kind: "change", actor: "admin", service: id, action: "service.create", message: "service created" });
       return ok(view(sim), 201);
     }
-    const match = /^\/api\/v1\/services\/([^/]+)(?:\/(enable|disable|switch))?$/.exec(path);
+    const match = /^\/api\/v1\/services\/([^/]+)(?:\/(enable|disable|switch|release))?$/.exec(path);
     if (!match) return fail(404, "not found");
     const id = decodeURIComponent(match[1]!);
     const sim = sims.get(id);
@@ -562,9 +590,18 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
       const input = (request.body as { input?: number } | undefined)?.input;
       if (typeof input !== "number" || input < 0 || input >= sim.service.inputs.length) return fail(400, `input ${input} does not exist`);
       if (!sim.service.enabled) return fail(400, "service is not running");
+      sim.pinned = true;
       if (input !== sim.active) {
         sim.active = input;
         sim.events.push({ at: new Date(now()).toISOString(), level: "info", message: `Entrada activa: ${input + 1} (cambio manual). La salida mantiene sus PIDs.` });
+      }
+      return ok(view(sim));
+    }
+    if (method === "POST" && action === "release") {
+      if (!sim.service.enabled) return fail(400, "service is not running");
+      if (sim.pinned) {
+        sim.pinned = false;
+        sim.events.push({ at: new Date(now()).toISOString(), level: "info", message: "Entrada liberada: vuelve el orden normal de prioridad" });
       }
       return ok(view(sim));
     }

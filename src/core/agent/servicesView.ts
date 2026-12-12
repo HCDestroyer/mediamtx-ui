@@ -6,6 +6,7 @@ export type Filter = "all" | "running" | "stopped" | "problems";
 export function hasProblem(view: AgentView): boolean {
   const { service, status } = view;
   if (status.state !== "running") return service.enabled;
+  // An event (live) input with no flow is waiting for its transmission, not failing: only the other inputs count.
   if (status.activeInput < 0 || !status.inputs.some((i) => i.up)) return true;
   if (status.outputs.some((o) => !o.up)) return true;
   return [...status.inputs, ...status.outputs].some((x) => (x.link?.lossPct ?? 0) >= 1);

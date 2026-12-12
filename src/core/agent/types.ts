@@ -25,9 +25,50 @@ export interface AgentProfile {
   cbrAuto?: boolean;
 }
 
+/** Overrides how one output PID is fed from an input whose structure differs from the profile's selectors. */
+export interface AgentMapRule {
+  outPid: number;
+  /** Feeds the output PID from this exact input PID; absent uses kind/lang/index. */
+  inPid?: number;
+  kind?: StreamKind;
+  lang?: string;
+  index?: number;
+}
+
+/** A "transmission signal": takes the channel as soon as it has flow, whatever the list order and the backup mode. */
+export interface AgentLive {
+  enabled: boolean;
+  /** RFC 3339; absent means no limit on that side (no window at all = always armed). */
+  from?: string;
+  to?: string;
+  /** Seconds of clean flow before it takes the channel (0-30; absent = 2). */
+  takeAfterSec?: number;
+  /** Seconds it stays after the window closes or the flow drops (0-3600; absent = 5). */
+  holdSec?: number;
+}
+
 export interface AgentInputSpec {
   url: string;
   timeoutSec?: number;
+  map?: AgentMapRule[];
+  live?: AgentLive;
+}
+
+/** Which streams of the output an input carries. PID numbers never matter: the agent rewrites them to the output's. */
+export interface AgentCompat {
+  /** ok: carries them all; missing: some streams are absent; empty: nothing can feed the output; unknown: no program yet. */
+  state: "ok" | "missing" | "empty" | "unknown";
+  /** Streams the input lacks (their output PIDs stay empty). */
+  missing?: Array<{ outPid: number; kind: StreamKind; lang?: string }>;
+  map?: Array<{ outPid: number; inPid: number }>;
+  fed: number;
+}
+
+export interface AgentLiveStatus {
+  /** False while the event input has no flow: its normal waiting state, not a fault. */
+  signal: boolean;
+  state: "open" | "waiting" | "closed" | "hold";
+  onAir?: boolean;
 }
 
 export interface AgentService {
@@ -131,6 +172,10 @@ export interface AgentInputStatus {
   link?: LinkStats;
   /** Softcam work, present when the service asked to be descrambled. */
   descramble?: DescrambleStatus;
+  /** How this input fits the output PIDs (every input, not only the active one). */
+  compat?: AgentCompat;
+  /** Window of an event input. */
+  live?: AgentLiveStatus;
 }
 
 export interface DescrambleStatus {
@@ -184,6 +229,8 @@ export interface AgentStatus {
   events: AgentEvent[];
   /** HTTP play viewers watching right now. */
   viewers?: number;
+  /** An operator's choice of input holds; `releaseInput` lets the backup policy move again. */
+  pinned?: boolean;
   /** Continuity buffer of the active input; absent when the service has none. */
   /** Set when the constant bitrate is chosen by the agent; cbrKbps is the rate assigned so far (0 = measuring). */
   cbrAuto?: boolean;

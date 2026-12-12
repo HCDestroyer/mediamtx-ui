@@ -164,6 +164,7 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 	s.mux.HandleFunc("POST /api/v1/services/{id}/enable", s.auth(s.setEnabled(true)))
 	s.mux.HandleFunc("POST /api/v1/services/{id}/disable", s.auth(s.setEnabled(false)))
 	s.mux.HandleFunc("POST /api/v1/services/{id}/switch", s.auth(s.switchInput))
+	s.mux.HandleFunc("POST /api/v1/services/{id}/release", s.auth(s.releaseInput))
 	if cfg.Preview != nil {
 		s.mux.HandleFunc("POST /api/v1/services/{id}/preview", s.auth(s.previewStart))
 		s.mux.HandleFunc("GET /api/v1/services/{id}/preview/{file}", s.auth(s.previewFile))
@@ -465,6 +466,16 @@ func (s *Server) switchInput(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.mgr.Switch(r.PathValue("id"), *body.Input); err != nil {
+		failure(w, err)
+		return
+	}
+	v, _ := s.mgr.Get(r.PathValue("id"))
+	writeJSON(w, http.StatusOK, v)
+}
+
+// releaseInput lets the backup policy move the service again after a manual choice of input.
+func (s *Server) releaseInput(w http.ResponseWriter, r *http.Request) {
+	if err := s.mgr.Release(r.PathValue("id")); err != nil {
 		failure(w, err)
 		return
 	}

@@ -59,7 +59,7 @@ type inputErr struct {
 }
 
 type command struct {
-	kind    string // "switch", "profile" or "slate"
+	kind    string // "switch", "release", "profile" or "slate"
 	index   int
 	profile stabilizer.Profile
 	slate   *slate.Spec
@@ -86,6 +86,12 @@ type inputRun struct {
 	qual *qualityMonitor
 	// play is the continuity buffer; nil when the service has none.
 	play *playout
+	// liveFrom/liveTo bound the window of an event input (zero = unbounded); compat caches the map check per program.
+	liveFrom, liveTo time.Time
+	// downSince is when the input last stopped delivering data (zero while it is up).
+	downSince time.Time
+	compatFor *ts.Program
+	compat    stabilizer.Compat
 	// isSlate marks the hidden waiting-screen input (always the last one); it is not a source of the service.
 	isSlate bool
 	// Structure-change notices are rare for a healthy source. A source that flips between layouts many times a second
@@ -183,6 +189,7 @@ func StartWithSlate(parent context.Context, svc Service, cfg media.Config, log *
 		}
 		pnr, _ := a.Int("pnr", 0)
 		run := &inputRun{cfg: in, addr: a, source: src, an: ts.NewAnalyzer(uint16(pnr)), timeout: in.InputTimeout(a)}
+		run.liveFrom, run.liveTo, _ = in.Live.window() // validated when the service was saved
 		if svc.Descramble && cfg.Softcam != nil {
 			req := cfg.Softcam
 			if only, ok := cfg.Softcam.(interface {
@@ -283,6 +290,9 @@ func (r *Runtime) Status() Status {
 func (r *Runtime) SwitchTo(index int) error {
 	return r.command(command{kind: "switch", index: index})
 }
+
+// Release lets the backup policy move the service again after an operator chose an input by hand.
+func (r *Runtime) Release() error { return r.command(command{kind: "release"}) }
 
 // SetSlate turns the waiting screen on, changes it (a new text or picture) or turns it off (nil) without restarting
 // the service. A service without a slate input (passthrough) ignores it.
@@ -422,6 +432,9 @@ func (r *Runtime) loop(ctx context.Context) {
 			r.updateRates(now)
 		case e := <-r.errs:
 			r.inputs[e.idx].lastErr = redactURL(e.err.Error())
+			if r.isLive(e.idx) && !r.inputs[e.idx].up {
+				break // an event input that is simply not there yet keeps retrying quietly
+			}
 			r.note("warn", fmt.Sprintf("Entrada %d: %s", e.idx+1, r.inputs[e.idx].lastErr))
 		case reply := <-r.statusReq:
 			reply <- r.snapshot(time.Now())
@@ -564,15 +577,25 @@ func (r *Runtime) checkHealth(now time.Time) {
 		}
 		if up != in.up {
 			in.up = up
+			live := r.isLive(i) // an event input is not always there: its absence is no fault, only its coming and going are news
 			if up {
 				in.upSince = now
 				if in.qual != nil {
 					in.qual.reset(now)
 					in.qual.setProgram(in.an.Current(), now)
 				}
-				r.note("info", fmt.Sprintf("Entrada %d: llegan datos", i+1))
+				if live {
+					r.note("info", fmt.Sprintf("Entrada en vivo %d: llegó señal", i+1))
+				} else {
+					r.note("info", fmt.Sprintf("Entrada %d: llegan datos", i+1))
+				}
 			} else {
-				r.note("warn", fmt.Sprintf("Entrada %d: sin datos desde hace %d s", i+1, int(in.timeout.Seconds())))
+				in.downSince = now
+				if live {
+					r.note("info", fmt.Sprintf("Entrada en vivo %d: terminó la señal", i+1))
+				} else {
+					r.note("warn", fmt.Sprintf("Entrada %d: sin datos desde hace %d s", i+1, int(in.timeout.Seconds())))
+				}
 			}
 		}
 		if in.qual != nil && in.up {
@@ -587,14 +610,27 @@ func (r *Runtime) checkHealth(now time.Time) {
 			}
 		}
 	}
-	best := r.firstUsable()
+	best := r.firstUsable(now)
 	if r.slateStep(now, best) {
 		return
 	}
 	active := r.active >= 0 && r.active < len(r.inputs)
+	live := r.liveWanted(now)
+	delay := time.Duration(r.svc.Backup.ReturnDelaySec) * time.Second
+	stableFor := func(i int) time.Duration {
+		stable := r.inputs[i].upSince
+		if c := r.inputs[i].cleanSince; c.After(stable) {
+			stable = c
+		}
+		return now.Sub(stable)
+	}
 	switch {
+	case active && r.isLive(r.active) && !r.pinned && !r.inputs[r.active].up && now.Sub(r.inputs[r.active].downSince) < r.inputs[r.active].cfg.Live.hold():
+		// The event input lost its flow: it keeps the channel for its hold time, so a flaky link does not make the
+		// channel flap between it and the backup.
 	case !active || !r.inputs[r.active].up || r.inputs[r.active].degraded():
-		// Nothing active, or the active one fell or is unusable: take the first that works. If none is clean the
+		// Nothing active, or the active one fell or is unusable: take the best that works (the one that lacks fewer
+		// streams of the output first, an open event input before the list order). If none is clean the
 		// output keeps what it has: the last input (its structure, PAT, PMT and clock padding stay) until something
 		// better comes back, so two bad inputs never take turns.
 		if best >= 0 && best != r.active {
@@ -609,44 +645,49 @@ func (r *Runtime) checkHealth(now time.Time) {
 			r.switchTo(best, why)
 		} else if best < 0 && (!active || !r.inputs[r.active].up) {
 			// The active input is gone and every other one is degraded: the least bad still beats silence.
-			if lb := r.leastBad(); lb >= 0 && lb != r.active {
+			if lb := r.leastBad(now); lb >= 0 && lb != r.active {
 				r.switchTo(lb, "ninguna entrada está sana; la menos mala")
 			}
 		}
-	case r.svc.Backup.Mode == ModeActive && !r.pinned && best >= 0 && best < r.active:
-		delay := time.Duration(r.svc.Backup.ReturnDelaySec) * time.Second
-		stable := r.inputs[best].upSince
-		if c := r.inputs[best].cleanSince; c.After(stable) {
-			stable = c
+	case r.pinned:
+		// An operator's choice beats every automatic rule, the event input included, until "Soltar".
+	case live >= 0 && live != r.active:
+		// The event input has flow: it bypasses the priority order and the backup mode.
+		r.switchTo(live, fmt.Sprintf("entrada en vivo %d: llegó señal limpia y estable %d s", live+1, int(r.inputs[live].cfg.Live.takeAfter().Seconds())))
+	case r.liveOnAir(now):
+		// The event input holds the channel until its window and hold time end (or its flow drops, handled above).
+	case r.isLive(r.active) && best >= 0 && best != r.active:
+		// The window and hold time of the active event input are over: back to the normal order.
+		r.switchTo(best, fmt.Sprintf("terminó la ventana de la entrada en vivo %d", r.active+1))
+	case r.svc.Backup.Mode != ModeActive:
+		// Manual mode: nothing else moves the service by itself.
+	case best >= 0 && best != r.active && !r.isLive(best) && r.better(best, r.active, now) && stableFor(best) >= delay:
+		// (an event input is never moved to by the failback: it follows its own take-over rule above)
+		why := fmt.Sprintf("la entrada %d estuvo estable %d s", best+1, r.svc.Backup.ReturnDelaySec)
+		if r.lacking(best) < r.lacking(r.active) {
+			why = fmt.Sprintf("la entrada %d trae más pistas de la salida y estuvo estable %d s", best+1, r.svc.Backup.ReturnDelaySec)
 		}
-		if now.Sub(stable) >= delay {
-			r.switchTo(best, fmt.Sprintf("la entrada %d estuvo estable %d s", best+1, r.svc.Backup.ReturnDelaySec))
-		}
+		r.switchTo(best, why)
 	}
 }
 
-// firstUsable is the lowest input that has data, a program to follow and a clean stream.
-func (r *Runtime) firstUsable() int {
-	for i, in := range r.inputs {
-		if !in.isSlate && in.up && in.an.Current() != nil && !in.degraded() {
-			return i
-		}
-	}
-	return -1
-}
+// firstUsable is the best input that has data, a program to follow and a clean stream: the one that fits the output
+// best, then an open event input, then the lowest in the list. An event input outside its window is not considered.
+func (r *Runtime) firstUsable(now time.Time) int { return r.pickBest(now, true) }
 
-// leastBad is the input with data and a program whose quality is the least poor (the lowest index on a tie).
-func (r *Runtime) leastBad() int {
+// leastBad is the input with data and a program whose quality is the least poor: it fits the output best, then has
+// the lowest score, then the lowest index.
+func (r *Runtime) leastBad(now time.Time) int {
 	best, score := -1, 0
 	for i, in := range r.inputs {
-		if in.isSlate || !in.up || in.an.Current() == nil {
+		if !r.eligible(i, now) {
 			continue
 		}
 		s := 0
 		if in.qual != nil {
 			s = in.qual.score
 		}
-		if best < 0 || s < score {
+		if best < 0 || r.lacking(i) < r.lacking(best) || (r.lacking(i) == r.lacking(best) && s < score) {
 			best, score = i, s
 		}
 	}
@@ -662,6 +703,7 @@ func (r *Runtime) switchTo(idx int, why string) {
 	}
 	r.active = idx
 	if !r.svc.Passthrough {
+		r.stab.SetRules(r.inputs[idx].cfg.Map) // nil for the waiting screen: the profile's own selectors apply
 		r.stab.SetProgram(r.inputs[idx].an.Current(), !first)
 	}
 	switch {
@@ -673,6 +715,7 @@ func (r *Runtime) switchTo(idx int, why string) {
 		r.note("info", fmt.Sprintf("Pantalla de espera terminada; entrada activa: %d (%s). La salida mantiene sus PIDs.", idx+1, why))
 	default:
 		r.note("info", fmt.Sprintf("Entrada activa: %d (%s). La salida mantiene sus PIDs.", idx+1, why))
+		r.noteCompat(idx)
 	}
 }
 
@@ -699,7 +742,7 @@ func (r *Runtime) slateStep(now time.Time, best int) bool {
 		}
 		return true
 	}
-	if best >= 0 || r.leastBad() >= 0 {
+	if best >= 0 || r.leastBad(now) >= 0 {
 		r.slateDownSince = time.Time{} // some input still has a stream: it keeps the output, even a poor one
 		return false
 	}
@@ -725,6 +768,12 @@ func (r *Runtime) handle(c command) error {
 	case "slate":
 		r.setSlate(c.slate)
 		return nil
+	case "release":
+		if r.pinned {
+			r.pinned = false
+			r.note("info", "Entrada liberada: vuelve el orden normal de prioridad")
+		}
+		return nil
 	case "switch":
 		if c.index < 0 || c.index >= len(r.svc.Inputs) {
 			return fmt.Errorf("input %d does not exist", c.index)
@@ -743,6 +792,9 @@ func (r *Runtime) handle(c command) error {
 			return err
 		}
 		r.svc.Profile = c.profile
+		for _, in := range r.inputs {
+			in.compatFor = nil // the output structure changed: every input is checked again
+		}
 		if c.profile.CBRAuto {
 			r.stab.SetCBR(r.auto.cur) // the profile carries no rate of its own; keep the one already assigned
 		}
@@ -782,6 +834,7 @@ func (r *Runtime) snapshot(now time.Time) Status {
 		OutKbps: r.outKbps, PMTVersion: r.stab.PMTVersion(), Mapping: r.stab.Mapping(), Events: r.events.list(),
 		Inputs: []InputStatus{}, Outputs: []OutputStatus{}, Viewers: r.hub.Viewers(),
 	}
+	st.Pinned = r.pinned
 	if r.svc.Profile.CBRAuto {
 		st.CBRAuto, st.CBRKbps = true, r.auto.cur
 	}
@@ -805,6 +858,7 @@ func (r *Runtime) snapshot(now time.Time) Status {
 		st.Inputs = append(st.Inputs, InputStatus{
 			Index: i, URL: redactURL(in.cfg.URL), Up: in.up, Active: i == r.active, Kbps: in.kbps,
 			Quality: qualityOf(in, now), CCErrors: in.an.Stats.CCErrors, LastDataMs: sinceMs(in.lastData, now), LastError: in.lastErr, Program: in.an.Current(), Link: linkOf(in.source), Descramble: descrambleOf(in.desc, now),
+			Compat: r.compatStatus(i), Live: r.liveStatus(i, now),
 		})
 	}
 	for i, out := range r.outputs {
