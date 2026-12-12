@@ -16,6 +16,7 @@ export type Route =
   | { name: "play" }
   | { name: "servers" }
   | { name: "settings" }
+  | { name: "help" }
   | { name: "not-found" };
 
 /** Parses a hash such as `#/channels/canal63`. Minimal on purpose. */
@@ -39,6 +40,7 @@ export function parseHash(hash: string): Route {
   if (parts.length === 1 && first === "services") return { name: "services" };
   if (parts.length === 1 && first === "servers") return { name: "servers" };
   if (parts.length === 1 && first === "settings") return { name: "settings" };
+  if (parts.length === 1 && first === "help") return { name: "help" };
   return { name: "not-found" };
 }
 
@@ -74,6 +76,8 @@ export function hrefFor(route: Exclude<Route, { name: "not-found" }>): string {
       return "#/servers";
     case "settings":
       return "#/settings";
+    case "help":
+      return "#/help";
   }
 }
 

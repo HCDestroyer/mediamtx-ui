@@ -8,6 +8,8 @@ describe("parseHash", () => {
     expect(parseHash("#/connections")).toEqual({ name: "connections" });
     expect(parseHash("#/servers")).toEqual({ name: "servers" });
     expect(parseHash("#/settings")).toEqual({ name: "settings" });
+    expect(parseHash("#/help")).toEqual({ name: "help" });
+    expect(hrefFor({ name: "help" })).toBe("#/help");
   });
 
   it("decodes channel names", () => {

@@ -101,7 +101,7 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
     { id: "inputs", label: t.services.form.tabs.inputs, invalid: problems.inputs, content: (<>
         <fieldset className="flex min-w-0 flex-col gap-2">
           <legend className="text-sm font-medium">{t.services.form.inputsTitle}</legend>
-          <p className="text-xs text-[var(--muted)]">{t.services.form.inputsHelp}</p>
+          <p className="text-xs text-[var(--muted)]">{t.services.form.inputsHelp} <a href="#/help" target="_blank" rel="noreferrer" className="ml-1 font-medium text-[var(--accent)] underline">{t.help.openFromEditor}</a></p>
           {form.inputs.map((input, i) => (
             <div key={i} className="flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-secondary)] p-2.5">
               <div className="flex items-center justify-between gap-2">
@@ -249,7 +249,7 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
     { id: "outputs", label: t.services.form.tabs.outputs, invalid: problems.outputs, content: (<>
         <fieldset className="flex flex-col gap-2">
           <legend className="text-sm font-medium">{t.services.form.outputsTitle}</legend>
-          <p className="text-xs text-[var(--muted)]">{t.services.form.outputsHelp}</p>
+          <p className="text-xs text-[var(--muted)]">{t.services.form.outputsHelp} <a href="#/help" target="_blank" rel="noreferrer" className="ml-1 font-medium text-[var(--accent)] underline">{t.help.openFromEditor}</a></p>
           {form.outputs.map((output, i) => (
             <div key={i} className="flex items-start gap-2">
               <TextField className="min-w-0 flex-1" value={output.url} onChange={(url) => updateAt("outputs", i, { url })} isInvalid={!!visible.outputs[i]?.url} aria-label={`${t.services.form.address} ${i + 1}`}>

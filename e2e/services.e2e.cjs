@@ -125,6 +125,16 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await patio.waitFor({ state: 'detached' });
   check('delete', true);
 
+  // help page: options reference, search, copy
+  await page.goto(URL + '#/help');
+  await page.getByRole('heading', { name: 'Ayuda' }).waitFor();
+  check('help explains how to combine options', /separan con &/.test(await page.locator('body').innerText()));
+  await page.getByLabel('Buscar un tipo u opción (srt, latency, variant…)').first().fill('latency');
+  check('help search finds the SRT options', await page.getByTestId('help-srt').isVisible() && !(await page.getByTestId('help-udp-in').isVisible().catch(() => false)));
+  check('help lists #latency', /#latency/.test(await page.getByTestId('help-srt').innerText()));
+  await page.getByLabel('Buscar un tipo u opción (srt, latency, variant…)').first().fill('');
+  check('help lists the service switches', await page.getByTestId('help-switches').isVisible());
+
   // mobile layout: five tabs, no horizontal scroll
   await page.setViewportSize({ width: 390, height: 800 });
   await page.waitForTimeout(300);
