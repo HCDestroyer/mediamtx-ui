@@ -13,6 +13,7 @@ import { useHelp } from "../store/help";
 import { FormTabs, type FormTab } from "./FormTabs";
 import { SwitchField, WhyDisabled } from "./SwitchField";
 import { ResponsiveOverlay } from "./ResponsiveOverlay";
+import { SlatePicture } from "./SlatePicture";
 
 const FORM_ID = "service-form";
 const KINDS: StreamKind[] = ["video", "audio", "subtitle", "data"];
@@ -23,7 +24,7 @@ const KIND_LABEL: Record<StreamKind, string> = {
 /** Which sections of the form hold a problem. */
 function sectionProblems(e: ServiceFormErrors) {
   return {
-    inputs: e.general === "inputs-required" || !!e.returnDelaySec || !!e.bufferSec || e.inputs.some((i) => i.url || i.timeoutSec),
+    inputs: e.general === "inputs-required" || !!e.returnDelaySec || !!e.bufferSec || !!e.slateText || !!e.slateAfterSec || !!e.slate || e.inputs.some((i) => i.url || i.timeoutSec),
     structure: !!e.serviceId || !!e.pmtPid || !!e.cbrKbps || e.general === "streams-required" || e.streams.some((i) => i.pid || i.lang),
     outputs: e.outputs.some((i) => i.url),
   };
@@ -176,6 +177,43 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
         </fieldset>
 
         <SwitchField label={t.services.form.quality} help={t.services.form.qualityHelp} isSelected={form.qualityFailover} onChange={(qualityFailover) => patch({ qualityFailover })} />
+
+        <fieldset className="flex min-w-0 flex-col gap-3" data-testid="slate-section">
+          <legend className="text-sm font-medium">{t.services.form.slate}</legend>
+          <p className="text-xs text-[var(--muted)]">{t.services.form.slateHelp}</p>
+          <Select selectedKey={form.slateMode} onSelectionChange={(key) => patch({ slateMode: key === "on" ? "on" : key === "off" ? "off" : "inherit" })} aria-label={t.services.form.slateMode}>
+            <Select.Trigger>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                <ListBox.Item id="inherit" textValue={t.services.form.slateInherit}>{t.services.form.slateInherit}</ListBox.Item>
+                <ListBox.Item id="on" textValue={t.services.form.slateOn}>{t.services.form.slateOn}</ListBox.Item>
+                <ListBox.Item id="off" textValue={t.services.form.slateOff}>{t.services.form.slateOff}</ListBox.Item>
+              </ListBox>
+            </Select.Popover>
+          </Select>
+          {form.slateMode === "on" ? (
+            <>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <TextField value={form.slateText} onChange={(slateText) => patch({ slateText })} isInvalid={!!visible.slateText}>
+                  <Label>{t.services.form.slateText}</Label>
+                  <Input placeholder={t.services.form.slateTextPlaceholder} maxLength={60} />
+                  <FieldError>{message(visible.slateText)}</FieldError>
+                </TextField>
+                <TextField value={form.slateAfterSec} onChange={(slateAfterSec) => patch({ slateAfterSec })} isInvalid={!!visible.slateAfterSec}>
+                  <Label>{t.services.form.slateAfter}</Label>
+                  <Input inputMode="numeric" placeholder={t.services.form.slateAfterPlaceholder} />
+                  <FieldError>{message(visible.slateAfterSec)}</FieldError>
+                </TextField>
+              </div>
+              <p className="text-xs text-[var(--muted)]">{t.services.form.slateAfterHelp}</p>
+              {client ? <SlatePicture client={client} value={form.slateImage} onChange={(slateImage) => patch({ slateImage })} /> : null}
+              {visible.slate ? <p role="alert" className="text-xs text-[var(--danger)]">{message(visible.slate)}</p> : null}
+            </>
+          ) : null}
+        </fieldset>
 
     </>) },
     { id: "structure", label: t.services.form.tabs.structure, invalid: problems.structure, content: (<>

@@ -26,6 +26,7 @@ import (
 	"nodo/agent/internal/play"
 	"nodo/agent/internal/preview"
 	"nodo/agent/internal/service"
+	"nodo/agent/internal/slate"
 	"nodo/agent/internal/supervisor"
 )
 
@@ -76,6 +77,8 @@ type Config struct {
 	Preview *preview.Manager
 	// DataDir is where the agent keeps its files; the benchmark measures the disk there.
 	DataDir string
+	// Slate builds the waiting screens and keeps their pictures; nil disables /api/v1/slate.
+	Slate *slate.Store
 }
 
 // Server holds the routes.
@@ -123,6 +126,13 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 	if cfg.PlayStore != nil {
 		s.mux.HandleFunc("GET /api/v1/play/config", s.operator(s.playConfig))
 		s.mux.HandleFunc("PUT /api/v1/play/config", s.auth(s.playSetConfig))
+	}
+	if cfg.Slate != nil {
+		s.mux.HandleFunc("GET /api/v1/slate", s.auth(s.slateGet))
+		s.mux.HandleFunc("PUT /api/v1/slate", s.admin(s.slatePut))
+		s.mux.HandleFunc("POST /api/v1/slate/images", s.auth(s.slateUpload))
+		s.mux.HandleFunc("GET /api/v1/slate/images/{id}", s.auth(s.slateImage))
+		s.mux.HandleFunc("DELETE /api/v1/slate/images/{id}", s.auth(s.slateDeleteImage))
 	}
 	s.mux.HandleFunc("GET /api/v1/host", s.auth(s.hostView))
 	s.mux.HandleFunc("POST /api/v1/host/benchmark", s.auth(s.hostBenchmark))

@@ -7,7 +7,7 @@ import type {
   SoftcamState,
   DvbAdapter,
   DvbView,
-  AuditEntry, BinariesState, LinkStats, HostView, MtxConfigState, PlayClient, PlayConfig, ProcessStatus, AgentEvent, AgentInputStatus, AgentMapEntry, AgentProfile, AgentProgram, AgentService, AgentStatus, AgentView,
+  AuditEntry, BinariesState, LinkStats, HostView, MtxConfigState, PlayClient, PlayConfig, ProcessStatus, AgentEvent, AgentInputStatus, AgentMapEntry, AgentProfile, AgentProgram, AgentService, AgentStatus, AgentView, SlateSettings, SlateState,
 } from "./types";
 
 /** Agent URL of the demo server; the demo transport answers by path and ignores the host. */
@@ -195,6 +195,39 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
     rejected: [{ host: "192.0.2.55", reason: "bad-passphrase", count: 4, last: Math.floor(now() / 1000) - 90 }],
   });
 
+  // Waiting screen: off unless turned on, like the real agent.
+  let slateDefault: SlateSettings = { enabled: false };
+  const slateImages = new Map<string, string>();
+  const slateOn = (service: AgentService) => (service.slate?.mode === "on") || ((!service.slate?.mode || service.slate.mode === "inherit") && slateDefault.enabled);
+  const slateState = (): SlateState => ({ default: slateDefault, images: [...slateImages.keys()].sort(), available: true, maxBytes: 2 << 20, maxWidth: 1920, maxHeight: 1080 });
+  const slateRoutes = (method: string, path: string, body: unknown): HttpResponse => {
+    if (path === "/api/v1/slate" && method === "GET") return ok(slateState());
+    if (path === "/api/v1/slate" && method === "PUT") {
+      const next = body as SlateSettings;
+      if (next.afterSec && (next.afterSec < 3 || next.afterSec > 300)) return fail(422, "the slate delay must be between 3 and 300 seconds");
+      if ((next.text ?? "").length > 60) return fail(422, "the slate text is limited to 60 characters");
+      if (next.image && !slateImages.has(next.image)) return fail(422, `the slate image ${next.image} does not exist`);
+      slateDefault = next;
+      return ok(slateState());
+    }
+    if (path === "/api/v1/slate/images" && method === "POST") {
+      const data = (body as { data?: string }).data ?? "";
+      if (!data) return fail(422, "invalid image: empty file");
+      const id = `${Math.abs([...data].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)).toString(16).padStart(16, "0").slice(0, 16)}.png`;
+      slateImages.set(id, data);
+      return ok({ id }, 201);
+    }
+    const id = decodeURIComponent(path.slice("/api/v1/slate/images/".length));
+    if (method === "GET") return slateImages.has(id) ? ok({ contentType: "image/png", data: slateImages.get(id) }) : fail(404, "no such picture");
+    if (method === "DELETE") {
+      if (slateDefault.image === id) return fail(409, "the picture is the agent's default slate");
+      if ([...sims.values()].some((sim) => sim.service.slate?.image === id)) return fail(409, "a service uses this picture; change its waiting screen first");
+      slateImages.delete(id);
+      return { status: 204, ok: true, data: null };
+    }
+    return fail(405, "method not allowed");
+  };
+
   const status = (sim: Sim): AgentStatus => {
     const { service } = sim;
     const running = service.enabled;
@@ -225,6 +258,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
       })),
       events: [...sim.events].reverse(),
       ...(running && service.profile.cbrAuto ? { cbrAuto: true, cbrKbps: 6450 } : {}),
+      ...(running && slateOn(service) ? { slate: { ready: true, active: false, afterSec: service.slate?.afterSec || slateDefault.afterSec || 10 } } : {}),
       ...(running && service.bufferMs ? { buffer: { targetMs: service.bufferMs, fillMs: Math.round(service.bufferMs * (0.9 + 0.1 * Math.sin(t / 4000))), playing: true, underruns: 0 } } : {}),
     };
   };
@@ -349,6 +383,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
     }
     if (path === "/api/v1/play/clients" && method === "GET") return ok(playClients());
     if (path === "/api/v1/softcam") return softcamRoute(method, request.body);
+    if (path === "/api/v1/slate" || path.startsWith("/api/v1/slate/")) return slateRoutes(method, path, request.body);
     if (path.startsWith("/api/v1/dvb/")) return dvbRoutes(method, path, request.body);
     if (path.startsWith("/api/v1/auth/")) return accountRoutes(method, path, request.body);
     if (path === "/api/v1/host" && method === "GET") return ok(hostView());

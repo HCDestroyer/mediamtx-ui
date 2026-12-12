@@ -80,4 +80,22 @@ describe("resolveMapping", () => {
   it("is all missing before any input is analyzed", () => {
     expect(resolveMapping(profile, undefined).every((m) => m.state === "missing")).toBe(true);
   });
+
+  it("keeps the waiting screen off until it is turned on, and guards its pictures", async () => {
+    const client = make();
+    const state = await client.slate();
+    expect(state.default.enabled).toBe(false);
+    expect(state.images).toEqual([]);
+    expect((await client.list())[0]?.status.slate).toBeUndefined();
+    const id = await client.slateUpload("iVBORw0KGgo=");
+    expect(await client.slateImage(id)).toMatch(/^data:image\/png;base64,/);
+    await expect(client.slateSave({ enabled: true, afterSec: 1 })).rejects.toMatchObject({ status: 422 });
+    await expect(client.slateSave({ enabled: true, image: "0123456789abcdef.png" })).rejects.toMatchObject({ status: 422 });
+    await client.slateSave({ enabled: true, text: "Pronto", image: id });
+    expect((await client.list())[0]?.status.slate).toMatchObject({ active: false, ready: true, afterSec: 10 });
+    await expect(client.slateDeleteImage(id)).rejects.toMatchObject({ status: 409 });
+    await client.slateSave({ enabled: false });
+    await client.slateDeleteImage(id);
+    expect((await client.slate()).images).toEqual([]);
+  });
 });

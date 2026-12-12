@@ -1,7 +1,7 @@
 import { encodePathName } from "../mediamtx/api";
 import { getTransport, isMixedContentBlocked, type Transport } from "../http";
 import type {
-  AgentInfo, AgentRole, DvbAdapter, DvbDetected, DvbView, SoftcamServerInput, SoftcamState, AgentUser, AuditEntry, BenchResult, AuditQuery, AstraConfigReport, AstraImportReport, NodeConfigDocument, NodeConfigReport, AgentService, AgentView, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
+  AgentInfo, AgentRole, DvbAdapter, DvbDetected, DvbView, SoftcamServerInput, SoftcamState, AgentUser, AuditEntry, BenchResult, AuditQuery, AstraConfigReport, AstraImportReport, NodeConfigDocument, NodeConfigReport, AgentService, AgentView, SlateSettings, SlateState, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
 } from "./types";
 
 export class AgentError extends Error {
@@ -85,6 +85,15 @@ export interface AgentClient {
   /** Converts an Astra JSON export; with `dryRun` nothing is created. Streams stay disabled unless `enable`. */
   importAstra(document: unknown, options: { dryRun: boolean; enable: boolean; passthrough?: boolean }): Promise<AstraImportReport>;
   /** The whole configuration of the node as one document; admin only. With `secrets` it carries the passwords. */
+  /** Waiting screen: the agent-wide default, the uploaded pictures and whether FFmpeg can build it. */
+  slate(): Promise<SlateState>;
+  /** Saves the default (administrators). */
+  slateSave(settings: SlateSettings): Promise<SlateState>;
+  /** Uploads a PNG or JPEG (base64, at most 2 MB, 1920x1080) and returns its id. */
+  slateUpload(base64: string): Promise<string>;
+  /** A stored picture as a data: URL for a thumbnail. */
+  slateImage(id: string): Promise<string>;
+  slateDeleteImage(id: string): Promise<void>;
   exportConfig(secrets: boolean): Promise<NodeConfigDocument>;
   /** Applies (or with `dryRun` only checks) a configuration file; `replace` makes the node equal to it. Admin only. */
   importConfig(document: unknown, options: { replace: boolean; dryRun: boolean }): Promise<NodeConfigReport>;
@@ -347,6 +356,14 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     mtxPathSet: async (name, conf) => void (await call("PUT", `/api/v1/mediamtx/paths/${encodePathName(name)}`, { conf })),
     mtxPathPatch: async (name, conf) => void (await call("PATCH", `/api/v1/mediamtx/paths/${encodePathName(name)}`, { conf })),
     mtxPathRemove: async (name) => void (await call("DELETE", `/api/v1/mediamtx/paths/${encodePathName(name)}`)),
+    slate: () => call<SlateState>("GET", "/api/v1/slate"),
+    slateSave: (settings) => call<SlateState>("PUT", "/api/v1/slate", settings),
+    slateUpload: async (base64) => (await call<{ id: string }>("POST", "/api/v1/slate/images", { data: base64 }, 30000)).id,
+    slateImage: async (id) => {
+      const r = await call<{ contentType: string; data: string }>("GET", `/api/v1/slate/images/${enc(id)}`);
+      return `data:${r.contentType};base64,${r.data}`;
+    },
+    slateDeleteImage: async (id) => void (await call("DELETE", `/api/v1/slate/images/${enc(id)}`)),
     exportConfig: (secrets) => call<NodeConfigDocument>("GET", `/api/v1/config/export?secrets=${secrets ? 1 : 0}`, undefined, 60000),
     importConfig: (document, { replace, dryRun }) =>
       call<NodeConfigReport>("POST", `/api/v1/config/import?mode=${replace ? "replace" : "merge"}&dryRun=${dryRun ? 1 : 0}${replace && !dryRun ? "&confirm=1" : ""}`, document, 120000),

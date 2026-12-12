@@ -13,6 +13,7 @@ import { POLL_INTERVALS_MS, usePrefs, type PollIntervalMs, type ThemePref } from
 import { useServers } from "../store/servers";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { NodeConfigCard } from "../components/NodeConfigCard";
+import { SlateCard } from "../components/SlateCard";
 import { useAccount } from "../store/account";
 
 const THEMES: Array<{ id: ThemePref; label: string }> = [
@@ -215,6 +216,8 @@ export default function SettingsPage() {
       </Card>
 
       <SecuritySettings />
+
+      {client ? <SlateCard client={client} canEdit={canNodeConfig} /> : null}
 
       {canNodeConfig && client ? <NodeConfigCard client={client} /> : null}
 
