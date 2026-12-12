@@ -43,9 +43,10 @@ func TestPreviewRoutesNeedAuthAndReportWhyTheyCannotStart(t *testing.T) {
 	}
 }
 
-func TestPreviewWithoutFFmpegIsNotImplemented(t *testing.T) {
+// A service that does not exist is reported as such even when FFmpeg is missing (as on a CI machine).
+func TestPreviewChecksTheServiceBeforeFFmpeg(t *testing.T) {
 	srv := newPreviewServer(t, "definitely-not-ffmpeg")
-	if resp, _ := do(t, srv, "POST", "/api/v1/services/nope/preview", "Bearer "+token, ""); resp.StatusCode != 501 {
+	if resp, _ := do(t, srv, "POST", "/api/v1/services/nope/preview", "Bearer "+token, ""); resp.StatusCode != 404 {
 		t.Fatalf("got %d", resp.StatusCode)
 	}
 }

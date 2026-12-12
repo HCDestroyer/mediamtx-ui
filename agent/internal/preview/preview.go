@@ -127,15 +127,17 @@ func (m *Manager) Start(ctx context.Context, id string) error {
 		m.mu.Unlock()
 		return ErrBusy
 	}
-	bin, err := exec.LookPath(m.ffmpeg)
-	if err != nil {
-		m.mu.Unlock()
-		return ErrNoFFmpeg
-	}
+	// The service is checked first: "no such service" and "not running" say more than "no FFmpeg".
 	data, release, err := m.src.Open(id)
 	if err != nil {
 		m.mu.Unlock()
 		return err
+	}
+	bin, err := exec.LookPath(m.ffmpeg)
+	if err != nil {
+		release()
+		m.mu.Unlock()
+		return ErrNoFFmpeg
 	}
 	if err := os.MkdirAll(m.dir, 0o750); err != nil {
 		release()
