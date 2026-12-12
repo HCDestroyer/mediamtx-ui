@@ -472,6 +472,13 @@ type LinkStats struct {
 	Retransmitted uint64  `json:"retransmitted"`
 	Dropped       uint64  `json:"dropped"`
 	LossPct       float64 `json:"lossPct"`
+	// Win10 and Win60 are the health over the last 10 and 60 seconds (sampled once a second); unlike the
+	// totals above they show what the link does now. LatencyMs is the lowest negotiated delivery delay.
+	Win10     *Window `json:"win10,omitempty"`
+	Win60     *Window `json:"win60,omitempty"`
+	LatencyMs uint64  `json:"latencyMs,omitempty"`
+	// Findings is the diagnosis of every peer, one entry per code (the worst severity wins).
+	Findings []Finding `json:"findings,omitempty"`
 	// Conns lists each live connection (remote address, age, rate, loss). The SRT streamid is never included.
 	Conns []PeerInfo `json:"conns,omitempty"`
 	// Rejected lists recent refused connection attempts (address without port, reason, count).
@@ -498,6 +505,18 @@ type PeerInfo struct {
 	Mbps    float64 `json:"mbps"`
 	RTTMs   float64 `json:"rttMs"`
 	LossPct float64 `json:"lossPct"`
+
+	// Recent view of this peer (see srtstats.go). LatencyMs is the negotiated delivery delay, BufferMs the
+	// span of data waiting in the buffer and Flight the packets sent and not yet acknowledged.
+	Win10        *Window     `json:"win10,omitempty"`
+	Win60        *Window     `json:"win60,omitempty"`
+	LatencyMs    uint64      `json:"latencyMs,omitempty"`
+	BufferMs     uint64      `json:"bufferMs,omitempty"`
+	Flight       uint64      `json:"flight,omitempty"`
+	CapacityMbps float64     `json:"capacityMbps,omitempty"`
+	RTTJitterMs  float64     `json:"rttJitterMs,omitempty"`
+	History      []HistPoint `json:"history,omitempty"` // 5-second buckets, oldest first, at most 60
+	Findings     []Finding   `json:"findings,omitempty"`
 }
 
 // LinkReporter is implemented by inputs and outputs that can describe their link.
@@ -509,7 +528,9 @@ type LinkReporter interface {
 type peerSet struct {
 	mu    sync.Mutex
 	conns map[srt.Conn]time.Time
-	rej   map[string]*Rejection // keyed by host+reason; bounded so a scan cannot grow it
+	state map[srt.Conn]*peerState // per-second samples of each live connection
+	rej   map[string]*Rejection   // keyed by host+reason; bounded so a scan cannot grow it
+	stop  chan struct{}           // closes the sampler; nil while no connection is live
 }
 
 // reject records a refused attempt. Only the address and a fixed reason are kept: never the stream id.
@@ -551,13 +572,50 @@ func (p *peerSet) add(c srt.Conn) {
 		p.conns = map[srt.Conn]time.Time{}
 	}
 	p.conns[c] = time.Now()
+	if p.state == nil {
+		p.state = map[srt.Conn]*peerState{}
+	}
+	p.state[c] = &peerState{}
+	if p.stop == nil {
+		p.stop = make(chan struct{})
+		go p.sampler(p.stop)
+	}
 	p.mu.Unlock()
 }
 
 func (p *peerSet) remove(c srt.Conn) {
 	p.mu.Lock()
 	delete(p.conns, c)
+	delete(p.state, c)
+	if len(p.conns) == 0 && p.stop != nil {
+		close(p.stop) // nothing left to sample: the goroutine ends with the last connection
+		p.stop = nil
+	}
 	p.mu.Unlock()
+}
+
+// sampler records one second of statistics for every live connection until stop is closed.
+func (p *peerSet) sampler(stop <-chan struct{}) {
+	t := time.NewTicker(sampleEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-t.C:
+			p.sampleAll()
+		}
+	}
+}
+
+func (p *peerSet) sampleAll() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var st srt.Statistics
+	for c, ps := range p.state {
+		c.Stats(&st)
+		ps.record(&st)
+	}
 }
 
 func (p *peerSet) stats(send bool) *LinkStats {
@@ -580,6 +638,9 @@ func (p *peerSet) stats(send bool) *LinkStats {
 	}
 	out := &LinkStats{Peers: len(p.conns), Rejected: rejected}
 	var rtt, sent, resent float64
+	var w10, w60 counts
+	var latency uint64
+	merged := map[string]Finding{}
 	for c, since := range p.conns {
 		var st srt.Statistics
 		c.Stats(&st)
@@ -608,6 +669,28 @@ func (p *peerSet) stats(send bool) *LinkStats {
 				pi.LossPct = 100 * float64(st.Accumulated.PktRecvLoss) / float64(st.Accumulated.PktRecv)
 			}
 		}
+		if ps := p.state[c]; ps != nil && ps.n > 0 {
+			ps.inst = st.Instantaneous // fresher than the last tick
+			c10, c60 := ps.counts(10, send), ps.counts(60, send)
+			pi.Win10, pi.Win60 = c10.window(), c60.window()
+			w10.add(c10)
+			w60.add(c60)
+			pi.LatencyMs = ps.latencyMs(send)
+			pi.BufferMs = ps.bufferMs(send)
+			pi.Flight = st.Instantaneous.PktFlightSize
+			pi.CapacityMbps = st.Instantaneous.MbpsLinkCapacity
+			pi.RTTJitterMs = round2(ps.rttJitter())
+			pi.History = ps.history(send)
+			pi.Findings = Diagnose(pi)
+			if pi.LatencyMs > 0 && (latency == 0 || pi.LatencyMs < latency) {
+				latency = pi.LatencyMs
+			}
+			for _, f := range pi.Findings {
+				if old, ok := merged[f.Code]; !ok || sevRank(f.Severity) > sevRank(old.Severity) {
+					merged[f.Code] = f
+				}
+			}
+		}
 		out.Conns = append(out.Conns, pi)
 		out.CapacityMb += st.Instantaneous.MbpsLinkCapacity
 	}
@@ -618,6 +701,20 @@ func (p *peerSet) stats(send bool) *LinkStats {
 		return out.Conns[i].Remote < out.Conns[j].Remote
 	})
 	out.RTTMs = rtt / float64(len(p.conns))
+	if w60.pkts > 0 || w10.pkts > 0 {
+		out.Win10, out.Win60, out.LatencyMs = w10.window(), w60.window(), latency
+	}
+	for _, f := range merged {
+		if f.Code != "healthy" || len(merged) == 1 {
+			out.Findings = append(out.Findings, f)
+		}
+	}
+	sort.Slice(out.Findings, func(i, j int) bool {
+		if a, b := sevRank(out.Findings[i].Severity), sevRank(out.Findings[j].Severity); a != b {
+			return a > b
+		}
+		return out.Findings[i].Code < out.Findings[j].Code
+	})
 	if sent > 0 {
 		out.LossPct = 100 * resent / sent
 	}
