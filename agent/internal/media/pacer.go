@@ -28,6 +28,21 @@ type pacer struct {
 
 	window []sample // (arrival seconds, arrival - pcr) of the last few seconds
 
+	// Rate shaping, used instead of the PCR clock when the address gives a rate (#rate=) or, with measure set, when
+	// the stream has no PCR: packets leave one packet time apart at that rate. The lag it may build is bounded by
+	// shapeMaxLag, so a wrong rate costs a little latency and never an unbounded queue.
+	rate    float64 // bytes per second; 0 = none
+	measure bool    // measure the delivery rate when there is no PCR and no explicit rate
+	free    float64 // earliest time the next packet may leave
+	mWin    []mark  // bytes that arrived over the last measureWindow seconds
+	mBytes  int
+	early   uint64 // packets released ahead of schedule because the backlog passed its bound
+}
+
+// mark is a batch of bytes that arrived at a time (seconds since epoch).
+type mark struct {
+	at float64
+	n  int
 }
 
 type paced struct {
@@ -42,9 +57,52 @@ const (
 	pacerMaxGap    = 2.0  // seconds of stream clock between two PCRs before it counts as a discontinuity
 	pacerGiveUp    = 2 * time.Second
 	pacerMaxQueued = 200000 // packets (~37 MB); beyond this the pacer drops the oldest to stay bounded
+	// pacerMaxAhead is how far past its delay the backlog may grow (a clock running slower than ours) before the
+	// excess is let out at once instead of waiting.
+	pacerMaxAhead = 500 * time.Millisecond
+	// shapeMaxLag bounds the lag of the rate shaper, and measureWindow is the history its measured rate comes from.
+	shapeMaxLag   = 300 * time.Millisecond
+	measureWindow = 2.0
 )
 
 func newPacer(delay time.Duration) *pacer { return &pacer{delay: delay, pcrPID: -1} }
+
+// newRatePacer paces at a fixed rate in kbps (0 follows the stream's PCR). With measure, a stream without PCR is
+// paced at the rate it has been arriving at.
+func newRatePacer(delay time.Duration, kbps int, measure bool) *pacer {
+	z := newPacer(delay)
+	z.rate = float64(kbps) * 1000 / 8
+	z.measure = measure
+	return z
+}
+
+// shape schedules a packet that arrived at arrival (seconds) on the rate clock. rate <= 0 means unknown: the packet
+// leaves at once.
+func (z *pacer) shape(arrival float64, rate float64) float64 {
+	if rate <= 0 {
+		return arrival
+	}
+	at := max(arrival, z.free)
+	if lag := shapeMaxLag.Seconds(); at > arrival+lag {
+		at = arrival + lag // the rate is too low for what arrives: never build more lag than this
+	}
+	z.free = at + ts.PacketSize/rate
+	return at
+}
+
+// measured returns the delivery rate of the last measureWindow seconds (0 until a full second of history).
+func (z *pacer) measured(arrival float64, n int) float64 {
+	z.mWin = append(z.mWin, mark{arrival, n})
+	z.mBytes += n
+	for len(z.mWin) > 0 && arrival-z.mWin[0].at > measureWindow {
+		z.mBytes -= z.mWin[0].n
+		z.mWin = z.mWin[1:]
+	}
+	if span := arrival - z.mWin[0].at; span >= 1 {
+		return float64(z.mBytes) / span
+	}
+	return 0
+}
 
 // push takes a batch of whole packets that arrived at now.
 func (z *pacer) push(batch []byte, now time.Time) {
@@ -53,16 +111,25 @@ func (z *pacer) push(batch []byte, now time.Time) {
 		z.lastSeen = now
 	}
 	arrival := now.Sub(z.epoch).Seconds()
+	measured := 0.0
+	if z.measure && z.rate <= 0 {
+		measured = z.measured(arrival, len(batch))
+	}
 	for off := 0; off+ts.PacketSize <= len(batch); off += ts.PacketSize {
 		var pk paced
 		copy(pk.p[:], batch[off:off+ts.PacketSize])
 		pcr, has := ts.PCR(pk.p[:])
+		if z.rate > 0 {
+			z.enqueue(pk, z.shape(arrival, z.rate)+z.delay.Seconds())
+			continue
+		}
 		if has && z.pcrPID < 0 {
 			z.pcrPID = int(ts.PID(pk.p[:]))
 		}
 		if z.pcrPID < 0 {
-			// No clock found yet (or none exists): the stream goes through untouched, never held back.
-			z.enqueue(pk, arrival)
+			// No clock found yet (or none exists): without a measured rate the stream goes through untouched,
+			// never held back.
+			z.enqueue(pk, z.shape(arrival, measured))
 			continue
 		}
 		if !has || int(ts.PID(pk.p[:])) != z.pcrPID {
@@ -134,6 +201,14 @@ func (z *pacer) enqueue(pk paced, at float64) {
 // pop returns the packets due at now, appended to dst.
 func (z *pacer) pop(dst []byte, now time.Time) []byte {
 	t := now.Sub(z.epoch).Seconds()
+	// A clock that runs slower than ours would let the backlog grow without end: past its bound the excess leaves
+	// at once (it is sent, not dropped, so the stream stays whole).
+	bound := z.delay.Seconds() + pacerMaxAhead.Seconds()
+	for z.head < len(z.ready) && z.ready[len(z.ready)-1].at-t > bound {
+		dst = append(dst, z.ready[z.head].p[:]...)
+		z.head++
+		z.early++
+	}
 	for z.head < len(z.ready) && z.ready[z.head].at <= t {
 		dst = append(dst, z.ready[z.head].p[:]...)
 		z.head++

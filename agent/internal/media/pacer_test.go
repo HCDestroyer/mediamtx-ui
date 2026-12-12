@@ -90,3 +90,136 @@ func BenchmarkPacerBatch(b *testing.B) {
 		out = z.pop(out[:0], now)
 	}
 }
+
+// plainStream is n packets with no PCR at all.
+func plainStream(n int) []byte {
+	b := make([]byte, 0, n*ts.PacketSize)
+	for i := 0; i < n; i++ {
+		p := make([]byte, ts.PacketSize)
+		p[0], p[1], p[2], p[3] = 0x47, 0x01, 0x00, 0x10|byte(i&0x0F)
+		b = append(b, p...)
+	}
+	return b
+}
+
+// perStep drives a pacer with bursts every 100 ms and returns the packets released in each 5 ms step after warm-up.
+func perStep(z *pacer, burst func(i int) []byte, seconds int, warm time.Duration) []int {
+	t0 := time.Unix(1000, 0)
+	var out []int
+	var buf []byte
+	i := 0
+	for now := t0; now.Sub(t0) < time.Duration(seconds)*time.Second; now = now.Add(5 * time.Millisecond) {
+		if now.Sub(t0)%(100*time.Millisecond) == 0 {
+			z.push(burst(i), now)
+			i++
+		}
+		buf = z.pop(buf[:0], now)
+		if now.Sub(t0) > warm {
+			out = append(out, len(buf)/ts.PacketSize)
+		}
+	}
+	return out
+}
+
+func maxOf(v []int) int {
+	m := 0
+	for _, n := range v {
+		m = max(m, n)
+	}
+	return m
+}
+
+func TestPacerExplicitRateSpreadsAStreamWithoutPCR(t *testing.T) {
+	const kbps = 4000
+	per100 := kbps * 1000 / 8 / ts.PacketSize / 10
+	z := newRatePacer(300*time.Millisecond, kbps, false)
+	steps := perStep(z, func(int) []byte { return plainStream(per100) }, 8, 2*time.Second)
+	if m := maxOf(steps); m > 40 { // a burst source would show ~266
+		t.Fatalf("a fixed rate must spread the bursts: %d packets in one 5 ms step", m)
+	}
+}
+
+func TestPacerMeasuredRateSpreadsAStreamWithoutPCR(t *testing.T) {
+	const kbps = 4000
+	per100 := kbps * 1000 / 8 / ts.PacketSize / 10
+	z := newRatePacer(300*time.Millisecond, 0, true)
+	steps := perStep(z, func(int) []byte { return plainStream(per100) }, 10, 4*time.Second)
+	if m := maxOf(steps); m > 60 {
+		t.Fatalf("the measured rate must spread the bursts: %d packets in one 5 ms step", m)
+	}
+}
+
+func TestPacerWithoutRateOrMeasureNeverHoldsAPCRlessStream(t *testing.T) {
+	z := newRatePacer(300*time.Millisecond, 0, false)
+	t0 := time.Unix(1000, 0)
+	z.push(plainStream(500), t0)
+	if got := len(z.pop(nil, t0)) / ts.PacketSize; got != 500 {
+		t.Fatalf("released %d of 500 at once", got)
+	}
+}
+
+// A rate far below what arrives must cost a bounded lag, not a growing queue.
+func TestPacerWrongRateKeepsLagAndQueueBounded(t *testing.T) {
+	z := newRatePacer(300*time.Millisecond, 500, false) // 0.5 Mbps for a 4 Mbps source
+	per100 := 4000 * 1000 / 8 / ts.PacketSize / 10
+	t0 := time.Unix(1000, 0)
+	var buf []byte
+	worst := 0
+	for i := 0; i < 600; i++ { // 60 s
+		now := t0.Add(time.Duration(i) * 100 * time.Millisecond)
+		z.push(plainStream(per100), now)
+		buf = z.pop(buf[:0], now)
+		worst = max(worst, z.queued())
+	}
+	// delay + shapeMaxLag of a 4 Mbps stream is well under 3000 packets; unbounded growth would reach ~160000.
+	if worst > 4000 {
+		t.Fatalf("the queue grew to %d packets", worst)
+	}
+}
+
+// A source clock that runs slower than ours would make the backlog grow for ever; past its bound it must leave at once.
+func TestPacerSlowClockBacklogIsBounded(t *testing.T) {
+	z := newPacer(300 * time.Millisecond)
+	t0 := time.Unix(1000, 0)
+	var buf []byte
+	worst, sent, pushed := 0, 0, 0
+	next := 0
+	for i := 0; i < 1200; i++ { // 120 s; the stream's clock says 1 Mbps but 2 Mbps arrive
+		now := t0.Add(time.Duration(i) * 100 * time.Millisecond)
+		batch := pcrStream(next, 100, 1000) // 100 packets stamped as 1 Mbps = 0.15 s of clock, per 0.1 s
+		next += 100
+		z.push(batch, now)
+		pushed += 100
+		buf = z.pop(buf[:0], now)
+		sent += len(buf) / ts.PacketSize
+		worst = max(worst, z.queued())
+	}
+	if worst > 4000 {
+		t.Fatalf("the backlog reached %d packets", worst)
+	}
+	if pushed-sent != z.queued() {
+		t.Fatalf("packets were lost: pushed %d, sent %d, queued %d", pushed, sent, z.queued())
+	}
+}
+
+// The backlog bound itself: packets scheduled far beyond delay + pacerMaxAhead leave at once, none are lost.
+func TestPacerBacklogBoundLetsTheExcessOutAtOnce(t *testing.T) {
+	z := newPacer(300 * time.Millisecond)
+	t0 := time.Unix(1000, 0)
+	z.epoch = t0
+	var pk paced
+	for i := 0; i < 1000; i++ {
+		z.enqueue(pk, 60+float64(i)*0.001) // a minute ahead
+	}
+	out := z.pop(nil, t0.Add(time.Second))
+	if len(out)/ts.PacketSize != 1000 || z.early != 1000 || z.queued() != 0 {
+		t.Fatalf("released %d, early %d, queued %d", len(out)/ts.PacketSize, z.early, z.queued())
+	}
+	// A backlog inside the bound is untouched.
+	for i := 0; i < 100; i++ {
+		z.enqueue(pk, 1+0.5+float64(i)*0.001)
+	}
+	if out := z.pop(nil, t0.Add(time.Second)); len(out) != 0 {
+		t.Fatalf("a normal backlog was released early: %d", len(out)/ts.PacketSize)
+	}
+}

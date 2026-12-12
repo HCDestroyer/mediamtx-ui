@@ -47,6 +47,9 @@ inputs ──► [active input] ──► stabilizer ──► outputs
 | --- | --- |
 | `udp://[iface@]group:port#ttl=32&pkt=7` | Multicast TTL and packets per datagram |
 | `udp://…#delay=400` / `#no_sync` | The UDP output is paced by the stream's own clock (PCR) and delayed by `delay` ms (default 400, 50-5000), so a bursty source leaves at an even rate, like Astra's `sync`. `no_sync` sends packets as they arrive. A stream with no PCR is never held back |
+| `udp://…#pace=0` / `#pace=1` | `pace=0` is the same as `no_sync`; `pace=1` is the default |
+| `udp://…#rate=8000` | Paces at a fixed rate in kbps instead of following the PCR, e.g. the `cbrKbps` of the service. Without `rate`, a stream that has no PCR is paced at the rate it has been arriving at (after one second of measuring). The lag this can add is bounded (300 ms on top of `delay`), and a backlog that passes `delay` + 0.5 s is let out at once, so a wrong rate or a slow source clock never grows a queue or stalls the output |
+| `udp://…#dscp=46` / `#tos=184` | Sets the IP type of service (DSCP 0-63, or the whole byte 0-255) of everything the output sends, so the network can prioritise it. Use one of the two |
 | `srt://…#delay=400` / `#no_sync` | Same pacing for the native SRT output (listener or caller): a bursty source is smoothed before SRT sends it, so the receiver does not drop packets in the bursts. Default 400 ms, on top of the SRT `latency` |
 | `rtp://…` | RTP payload type 33 |
 | `mediamtx://<path>` | Publishes into MediaMTX **over SRT** (FFmpeg cannot publish AAC from MPEG-TS over RTSP), which then serves RTSP, RTMP, SRT, HLS and WebRTC and can forward to other servers |
