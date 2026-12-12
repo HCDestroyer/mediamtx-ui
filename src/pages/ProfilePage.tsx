@@ -7,10 +7,10 @@ import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
 import { copyText } from "../core/clipboard";
 import { downloadText } from "../core/download";
 import { useActiveAgent } from "../hooks/useAgentClient";
+import { useSignOut } from "../hooks/useSignOut";
 import { fmt, t } from "../i18n/es";
 import { hrefFor } from "../router";
 import { useAccount } from "../store/account";
-import { useAuth } from "../store/auth";
 import { useServers } from "../store/servers";
 
 export default function ProfilePage() {
@@ -18,7 +18,7 @@ export default function ProfilePage() {
   const { status, user } = useAccount();
   const reload = useAccountReload();
   const updateServer = useServers((s) => s.updateServer);
-  const lock = useAuth((s) => s.lock);
+  const signOut = useSignOut();
   const passwordDialog = useOverlayState();
   const setupDialog = useOverlayState();
   const disableDialog = useOverlayState();
@@ -57,14 +57,11 @@ export default function ProfilePage() {
 
   const logout = async (all: boolean) => {
     try {
-      if (all) await client.logoutAll();
-      else await client.logout();
+      await signOut?.(all);
       toast.success(all ? t.profile.loggedOutAll : t.account.loggedOut);
     } catch {
       toast.danger(t.profile.failed);
-      return;
     }
-    lock();
   };
 
   return (

@@ -1,22 +1,18 @@
 import { Dropdown, toast } from "@heroui/react";
 import { LogOut, User } from "lucide-react";
-import { useActiveAgent } from "../hooks/useAgentClient";
+import { useSignOut } from "../hooks/useSignOut";
 import { fmt, t } from "../i18n/es";
 import { useAccount } from "../store/account";
-import { useAuth } from "../store/auth";
 
 /** Account entry of the top bar: profile and logout. Hidden when the server is used with the API token. */
 export function AccountMenu() {
-  const { client } = useActiveAgent();
   const user = useAccount((s) => s.user);
-  const lock = useAuth((s) => s.lock);
-  if (!client || !user) return null;
+  const signOut = useSignOut();
+  if (!signOut || !user) return null;
 
   const logout = async () => {
-    await client.logout(); // ends the session on the agent
+    await signOut(false);
     toast.success(t.account.loggedOut);
-    lock(); // with panel protection on, the panel asks for its password again
-    window.location.hash = "#/profile";
   };
 
   return (
