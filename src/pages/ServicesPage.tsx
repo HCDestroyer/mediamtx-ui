@@ -553,7 +553,7 @@ function ServiceDetails({ view, onSwitch }: { view: AgentView; onSwitch: (input:
               ) : null}
               {input.ccErrors > 0 ? <span className="text-xs text-[var(--warning)]">{fmt(t.services.ccErrors, { n: input.ccErrors })}</span> : null}
               {running && !active ? (
-                <Button size="sm" variant="tertiary" onPress={() => onSwitch(input.index)}>
+                <Button size="sm" variant="tertiary" isDisabled={!input.up} onPress={() => onSwitch(input.index)}>
                   {t.services.useInput}
                 </Button>
               ) : null}

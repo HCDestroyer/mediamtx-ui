@@ -103,6 +103,7 @@ type outputRun struct {
 // Runtime is a running service. All its processing happens in one goroutine (loop); everything
 // else talks to it through channels, so the stabilizer needs no locks.
 type Runtime struct {
+	pinned bool // set by a manual switch: failback leaves the chosen input alone until it fails
 	svc    Service
 	log    *slog.Logger
 	cancel context.CancelFunc
@@ -561,7 +562,7 @@ func (r *Runtime) checkHealth(now time.Time) {
 				r.switchTo(lb, "ninguna entrada está sana; la menos mala")
 			}
 		}
-	case r.svc.Backup.Mode == ModeActive && best >= 0 && best < r.active:
+	case r.svc.Backup.Mode == ModeActive && !r.pinned && best >= 0 && best < r.active:
 		delay := time.Duration(r.svc.Backup.ReturnDelaySec) * time.Second
 		stable := r.inputs[best].upSince
 		if c := r.inputs[best].cleanSince; c.After(stable) {
@@ -602,6 +603,7 @@ func (r *Runtime) leastBad() int {
 }
 
 func (r *Runtime) switchTo(idx int, why string) {
+	r.pinned = false
 	first := r.active < 0
 	if old := r.active; old >= 0 && old != idx && r.inputs[old].play != nil {
 		r.inputs[old].play.reset() // what the old input had waiting belongs to a stream that is no longer played
@@ -626,6 +628,7 @@ func (r *Runtime) handle(c command) error {
 		if c.index != r.active {
 			r.switchTo(c.index, "cambio manual")
 		}
+		r.pinned = true // an operator's choice holds until that input fails; failback must not undo it
 		return nil
 	case "profile":
 		if err := r.stab.SetProfile(c.profile); err != nil {

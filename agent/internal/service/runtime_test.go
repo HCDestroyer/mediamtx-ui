@@ -265,6 +265,33 @@ func TestManualModeDoesNotSwitchByItself(t *testing.T) {
 	}
 }
 
+func TestManualChoiceSurvivesFailbackInActiveMode(t *testing.T) {
+	srcA := testutil.MakeTS(t, 1331, []string{"eng", "spa"}, 2)
+	srcB := testutil.MakeTS(t, 2000, []string{"spa", "eng"}, 2)
+	in1, in2, out := freePort(t), freePort(t), freePort(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	defer cancel()
+	svc := testService(in1, in2, out)
+	svc.Backup.Mode = ModeActive
+	rt, err := Start(ctx, svc, media.Config{}, quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rt.Stop()
+	time.Sleep(200 * time.Millisecond)
+	a := startSender(t, srcA, in1, 1500)
+	defer a.Stop()
+	b := startSender(t, srcB, in2, 1500)
+	defer b.Stop()
+	waitFor(t, "input 1 active", 10*time.Second, func() bool { return rt.Status().ActiveInput == 0 })
+	waitFor(t, "input 2 has a program", 10*time.Second, func() bool { return rt.SwitchTo(1) == nil })
+	// Input 1 is healthy and preferred: an operator's choice must outlast the return delay.
+	time.Sleep(time.Duration(svc.Backup.ReturnDelaySec)*time.Second + 2500*time.Millisecond)
+	if got := rt.Status().ActiveInput; got != 1 {
+		t.Fatalf("failback undid the manual choice: input %d is active", got+1)
+	}
+}
+
 func TestProfileChangeAppliesWithoutRestart(t *testing.T) {
 	src := testutil.MakeTS(t, 1331, []string{"eng", "spa"}, 2)
 	in1, in2, out := freePort(t), freePort(t), freePort(t)
