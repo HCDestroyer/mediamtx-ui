@@ -1,12 +1,12 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Button, FieldError, Form, Input, Label, ListBox, Select, TextField, type UseOverlayStateReturn } from "@heroui/react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Alert, Button, FieldError, Form, Input, Label, ListBox, Select, TextField, type UseOverlayStateReturn } from "@heroui/react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import {
-  EMPTY_INPUT, EMPTY_SERVICE_FORM, formToService, hasErrors, MAX_INPUTS, MAX_OUTPUTS, moveRow, serviceToForm, SLATE_TEXT_MAX, SLATE_TITLE_MAX, validateServiceForm,
+  EMPTY_INPUT, EMPTY_SERVICE_FORM, formToService, hasErrors, MAX_INPUTS, MAX_OUTPUTS, moveRow, serviceToForm, SLATE_TEXT_MAX, SLATE_TITLE_MAX, structureFromProgram, structureMatches, validateServiceForm,
   type ServiceForm, type ServiceFormErrorCode, type ServiceFormErrors,
 } from "../core/agent/form";
-import type { AgentService, SoftcamServerPublic, StreamKind } from "../core/agent/types";
+import type { AgentProgram, AgentService, SoftcamServerPublic, StreamKind } from "../core/agent/types";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
 import { useHelp } from "../store/help";
@@ -22,6 +22,8 @@ const KINDS: StreamKind[] = ["video", "audio", "subtitle", "data"];
 const KIND_LABEL: Record<StreamKind, string> = {
   video: t.services.video, audio: t.services.audio, subtitle: t.services.subtitles, data: t.services.data,
 };
+
+const pickStructure = (f: ServiceForm) => ({ serviceId: f.serviceId, pmtPid: f.pmtPid, streams: f.streams });
 
 /** Which sections of the form hold a problem. */
 function sectionProblems(e: ServiceFormErrors) {
@@ -40,6 +42,8 @@ interface ServiceEditorProps {
   service?: AgentService;
   /** Channel numbers other services use, with their names, so a repeated number is caught while typing. */
   takenNumbers?: Record<number, string>;
+  /** Program the running service reads on its first input; offers to copy it when the output differs. */
+  program?: AgentProgram;
   /** Sends the service to the agent; rejects with the agent's error. */
   onSave: (service: ReturnType<typeof formToService>) => Promise<void>;
 }
@@ -49,7 +53,19 @@ export function ServiceEditor(props: ServiceEditorProps) {
   return props.state.isOpen ? <EditorBody key={props.service?.id ?? "new"} {...props} /> : null;
 }
 
-function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps) {
+/** "programa 101 · PMT 1331 · video 1332 · audio 1333 spa" */
+function programSummary(p: AgentProgram): string {
+  const kind = { video: t.services.video, audio: t.services.audio, subtitle: t.services.subtitles, data: t.services.data };
+  return [
+    fmt(t.services.form.probeProgram, { n: p.number }),
+    `PMT ${p.pmtPid}`,
+    ...p.streams.map((st) => `${kind[st.kind].toLowerCase()} ${st.pid}${st.lang ? ` ${st.lang}` : ""}`),
+  ].join(" · ");
+}
+
+type Probe = { state: "running" } | { state: "done"; text: string; note?: string } | { state: "failed"; text: string };
+
+function EditorBody({ state, service, program, takenNumbers, onSave }: ServiceEditorProps) {
   const [form, setForm] = useState<ServiceForm>(() => (service ? serviceToForm(service) : structuredClone(EMPTY_SERVICE_FORM)));
   const [shown, setShown] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -68,6 +84,40 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
   const visible = shown ? errors : { inputs: [], outputs: [], streams: [] };
 
   const patch = (changes: Partial<ServiceForm>) => setForm((f) => ({ ...f, ...changes }));
+
+  // A new channel copies the structure of its first input once its address is written: one read of a few seconds,
+  // started when the field is left, and only while the structure is still the default or the last one copied.
+  const [probe, setProbe] = useState<Probe | null>(null);
+  const probed = useRef({ url: "", structure: JSON.stringify(pickStructure(EMPTY_SERVICE_FORM)) });
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+  const detect = (url: string) => {
+    url = url.trim();
+    if (service || !client || form.passthrough || !url || url === probed.current.url) return;
+    if (JSON.stringify(pickStructure(form)) !== probed.current.structure) return; // edited by hand: leave it
+    probed.current.url = url;
+    setProbe({ state: "running" });
+    client.probe(url).then(
+      (r) => {
+        if (!alive.current || probed.current.url !== url) return;
+        const next = structureFromProgram(r.program);
+        probed.current.structure = JSON.stringify(next);
+        setForm((f) => ({ ...f, ...next }));
+        const many = (r.programs?.length ?? 0) > 1;
+        setProbe({
+          state: "done",
+          text: programSummary(r.program),
+          note: many ? fmt(t.services.form.probeMany, { n: r.programs?.length ?? 0, p: r.program.number }) : undefined,
+        });
+      },
+      (e: unknown) => {
+        if (!alive.current || probed.current.url !== url) return;
+        probed.current.url = ""; // a later blur may try again
+        setProbe({ state: "failed", text: (e instanceof AgentError && e.detail) || String(e) });
+      },
+    );
+  };
+  const offerProgram = service && program && !form.passthrough && !structureMatches(form, program) ? program : null;
   const updateAt = <K extends "inputs" | "outputs" | "streams">(key: K, index: number, changes: Partial<ServiceForm[K][number]>) =>
     setForm((f) => ({ ...f, [key]: f[key].map((row, i) => (i === index ? { ...row, ...changes } : row)) }));
   const moveInput = (index: number, step: -1 | 1) => setForm((f) => ({ ...f, inputs: moveRow(f.inputs, index, step) }));
@@ -126,7 +176,7 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
               </div>
               <div className="flex items-start gap-2">
                 <TextField className="min-w-0 flex-1" value={input.url} onChange={(url) => updateAt("inputs", i, { url })} isInvalid={!!visible.inputs[i]?.url} aria-label={`${t.services.form.address} ${i + 1}`}>
-                  <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="udp://eth0@239.1.1.1:1234" />
+                  <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="udp://eth0@239.1.1.1:1234" onBlur={i === 0 ? () => detect(input.url) : undefined} />
                   <FieldError>{message(visible.inputs[i]?.url)}</FieldError>
                 </TextField>
                 <TextField className="w-24 shrink-0" value={input.timeoutSec} onChange={(timeoutSec) => updateAt("inputs", i, { timeoutSec })} isInvalid={!!visible.inputs[i]?.timeoutSec} aria-label={t.services.form.timeout}>
@@ -134,6 +184,13 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
                   <FieldError>{message(visible.inputs[i]?.timeoutSec)}</FieldError>
                 </TextField>
               </div>
+              {i === 0 && probe ? (
+                <p className={`text-xs ${probe.state === "failed" ? "text-[var(--warning)]" : "text-[var(--muted)]"}`} role="status" data-testid="probe-status">
+                  {probe.state === "running" ? t.services.form.probeRunning
+                    : probe.state === "done" ? `${fmt(t.services.form.probeDone, { summary: probe.text })}${probe.note ? ` ${probe.note}` : ""}`
+                    : fmt(t.services.form.probeFailed, { error: probe.text })}
+                </p>
+              ) : null}
               <InputAdvanced
                 input={input} index={i} outPids={form.streams.map((st) => st.pid).filter((p) => p.trim())}
                 mapError={visible.inputs[i]?.map} liveError={visible.inputs[i]?.live} message={message}
@@ -243,6 +300,18 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
         <fieldset className="flex min-w-0 flex-col gap-3">
           <legend className="text-sm font-medium">{t.services.form.profile}</legend>
           <p className="text-xs text-[var(--muted)]">{t.services.form.profileHelp}</p>
+          {offerProgram ? (
+            <Alert status="warning" data-testid="structure-differs">
+              <Alert.Content>
+                <Alert.Description>
+                  {fmt(t.services.form.structureDiffers, { summary: programSummary(offerProgram) })} {t.services.form.structureDiffersHelp}
+                </Alert.Description>
+                <div className="mt-2">
+                  <Button size="sm" variant="tertiary" onPress={() => patch(structureFromProgram(offerProgram))}>{t.services.form.structureUseInput}</Button>
+                </div>
+              </Alert.Content>
+            </Alert>
+          ) : null}
           <div className="grid grid-cols-2 gap-3">
             <TextField value={form.serviceId} onChange={(serviceId) => patch({ serviceId })} isInvalid={!!visible.serviceId}>
               <Label>{t.services.form.serviceId}</Label>

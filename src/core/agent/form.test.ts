@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  checkAddress, DEFAULT_STREAMS, EMPTY_SERVICE_FORM, formToService, hasErrors, moveRow, serviceToForm, validateServiceForm,
+  checkAddress, DEFAULT_STREAMS, EMPTY_SERVICE_FORM, formToService, hasErrors, moveRow, serviceToForm, structureFromProgram, structureMatches, validateServiceForm,
   type ServiceForm,
 } from "./form";
 
@@ -244,6 +244,39 @@ describe("waiting screen", () => {
       .toEqual({ mode: "on", background: "bars" });
     const form = serviceToForm({ id: "x", ...formToService(valid({ slateMode: "on", slateTitle: "T", slateBackground: "grid" })) } as Parameters<typeof serviceToForm>[0]);
     expect([form.slateTitle, form.slateBackground]).toEqual(["T", "grid"]);
+  });
+});
+
+describe("structure from an input", () => {
+  const program = {
+    number: 101, pmtPid: 1331, pcrPid: 1332, version: 3,
+    streams: [
+      { pid: 1332, type: 27, kind: "video" as const, codec: "h264" },
+      { pid: 1333, type: 15, kind: "audio" as const, codec: "aac", lang: "spa" },
+      { pid: 1334, type: 15, kind: "audio" as const, codec: "aac", lang: "eng" },
+    ],
+  };
+
+  it("copies number, PMT and streams, the first audio taking any language", () => {
+    expect(structureFromProgram(program)).toEqual({
+      serviceId: "101", pmtPid: "1331",
+      streams: [
+        { pid: "1332", kind: "video", lang: "", fallbackAny: false },
+        { pid: "1333", kind: "audio", lang: "spa", fallbackAny: true },
+        { pid: "1334", kind: "audio", lang: "eng", fallbackAny: false },
+      ],
+    });
+    expect(hasErrors(validateServiceForm(valid(structureFromProgram(program))))).toBe(false);
+  });
+
+  it("tells whether the output already matches", () => {
+    expect(structureMatches(valid(structureFromProgram(program)), program)).toBe(true);
+    expect(structureMatches(valid(), program)).toBe(false);
+    expect(structureMatches(valid({ ...structureFromProgram(program), pmtPid: "4096" }), program)).toBe(false);
+    // Languages and the fallback switch are the user's choice: only numbers and kinds decide.
+    const mine = structureFromProgram(program);
+    mine.streams[2] = { ...mine.streams[2]!, lang: "por", fallbackAny: true };
+    expect(structureMatches(valid(mine), program)).toBe(true);
   });
 });
 

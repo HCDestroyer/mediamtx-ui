@@ -435,6 +435,19 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
     if (path === "/api/v1/play/clients" && method === "GET") return ok(playClients());
     if (path === "/api/v1/softcam") return softcamRoute(method, request.body);
     if (path === "/api/v1/slate" || path.startsWith("/api/v1/slate/")) return slateRoutes(method, path, request.body);
+    if (path === "/api/v1/probe" && method === "POST") {
+      const url = String((request.body as { url?: string }).url ?? "").trim();
+      if (!/^[a-z]+:\/\//.test(url)) return fail(422, "invalid input address");
+      return ok({
+        source: "read",
+        programs: [101],
+        program: { number: 101, pmtPid: 1331, pcrPid: 1332, version: 0, streams: [
+          { pid: 1332, type: 27, kind: "video", codec: "h264" },
+          { pid: 1333, type: 15, kind: "audio", codec: "aac", lang: "spa" },
+          { pid: 1334, type: 15, kind: "audio", codec: "aac", lang: "eng" },
+        ] },
+      });
+    }
     if (path.startsWith("/api/v1/dvb/")) return dvbRoutes(method, path, request.body);
     if (path.startsWith("/api/v1/auth/")) return accountRoutes(method, path, request.body);
     if (path === "/api/v1/host" && method === "GET") return ok(hostView());

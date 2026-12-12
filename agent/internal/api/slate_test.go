@@ -175,3 +175,22 @@ func TestSlatePreview(t *testing.T) {
 		t.Fatalf("without signing in: %d", resp.StatusCode)
 	}
 }
+
+func TestProbeRoute(t *testing.T) {
+	srv, accounts, _ := newSlateServer(t)
+	_ = accounts.Create("admin", "correct horse")
+	_ = accounts.Add("olga", "operator password", auth.RoleOperator)
+	_ = accounts.Add("vera", "viewer password!", auth.RoleViewer)
+	op, viewer := login(t, srv, "olga", "operator password"), login(t, srv, "vera", "viewer password!")
+	if resp, _ := do(t, srv, "POST", "/api/v1/probe", viewer, `{"url":"udp://239.1.1.1:1234"}`); resp.StatusCode != 403 {
+		t.Fatalf("a viewer cannot open inputs: %d", resp.StatusCode)
+	}
+	if resp, _ := do(t, srv, "POST", "/api/v1/probe", op, `{}`); resp.StatusCode != 400 {
+		t.Fatalf("empty body: %d", resp.StatusCode)
+	}
+	for _, bad := range []string{`{"url":"nope"}`, `{"url":"dvb://0#freq=11000"}`} {
+		if resp, body := do(t, srv, "POST", "/api/v1/probe", op, bad); resp.StatusCode != 422 {
+			t.Errorf("%s: %d %s", bad, resp.StatusCode, body)
+		}
+	}
+}

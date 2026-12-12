@@ -1,7 +1,7 @@
 import { encodePathName } from "../mediamtx/api";
 import { getTransport, isMixedContentBlocked, type Transport } from "../http";
 import type {
-  AgentInfo, AgentRole, DvbAdapter, DvbDetected, DvbView, SoftcamServerInput, SoftcamState, AgentUser, AuditEntry, BenchResult, AuditQuery, AstraConfigReport, AstraImportReport, NodeConfigDocument, NodeConfigReport, AgentService, AgentView, SlateSettings, SlateState, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
+  AgentInfo, AgentRole, DvbAdapter, DvbDetected, DvbView, SoftcamServerInput, SoftcamState, AgentUser, AuditEntry, BenchResult, AuditQuery, AstraConfigReport, AstraImportReport, NodeConfigDocument, NodeConfigReport, AgentService, AgentView, ProbeResult, SlateSettings, SlateState, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
 } from "./types";
 
 export class AgentError extends Error {
@@ -95,6 +95,8 @@ export interface AgentClient {
   slateImage(id: string): Promise<string>;
   /** The card the agent would draw, small, as a data URL. */
   slatePreview(card: { title: string; text: string; background: string }): Promise<string>;
+  /** Reads an input once (a few seconds at most) and returns its program, to copy its structure. */
+  probe(url: string): Promise<ProbeResult>;
   slateDeleteImage(id: string): Promise<void>;
   exportConfig(secrets: boolean): Promise<NodeConfigDocument>;
   /** Applies (or with `dryRun` only checks) a configuration file; `replace` makes the node equal to it. Admin only. */
@@ -367,6 +369,7 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
       const r = await call<{ contentType: string; data: string }>("GET", `/api/v1/slate/images/${enc(id)}`);
       return `data:${r.contentType};base64,${r.data}`;
     },
+    probe: (url) => call<ProbeResult>("POST", "/api/v1/probe", { url }, 15000),
     slatePreview: async (card) => {
       const r = await call<{ contentType: string; data: string }>("POST", "/api/v1/slate/preview", card);
       return `data:${r.contentType};base64,${r.data}`;

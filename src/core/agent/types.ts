@@ -165,6 +165,13 @@ export interface AgentProgram {
   streams: AgentProgramStream[];
 }
 
+/** What POST /probe found in an input: "running" when a channel already reads it (nothing was opened). */
+export interface ProbeResult {
+  program: AgentProgram;
+  programs?: number[];
+  source: "running" | "read";
+}
+
 export interface AgentInputStatus {
   index: number;
   url: string;

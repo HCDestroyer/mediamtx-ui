@@ -1,4 +1,4 @@
-import type { AgentInputSpec, AgentMapRule, AgentService, AgentStreamSpec, BackupMode, SlateBackground, StreamKind } from "./types";
+import type { AgentInputSpec, AgentMapRule, AgentProgram, AgentService, AgentStreamSpec, BackupMode, SlateBackground, StreamKind } from "./types";
 
 /** One PID override of an input: feed `outPid` from the input PID `inPid`, or from the stream with this language / index. */
 export interface MapRow {
@@ -93,6 +93,32 @@ export const DEFAULT_STREAMS: ServiceForm["streams"] = [
   { pid: "257", kind: "audio", lang: "spa", fallbackAny: true },
   { pid: "258", kind: "audio", lang: "eng", fallbackAny: false },
 ];
+
+/** The output structure that copies an input's program: its number, PMT PID, and each stream's PID, kind and language. */
+export function structureFromProgram(p: AgentProgram): Pick<ServiceForm, "serviceId" | "pmtPid" | "streams"> {
+  let firstAudio = true;
+  return {
+    serviceId: String(p.number),
+    pmtPid: String(p.pmtPid),
+    streams: p.streams.map((st) => {
+      // The first audio also takes any language, as in the default structure, so a mislabelled track still plays.
+      const fallbackAny = st.kind === "audio" && firstAudio;
+      if (st.kind === "audio") firstAudio = false;
+      return { pid: String(st.pid), kind: st.kind, lang: st.lang ?? "", fallbackAny };
+    }),
+  };
+}
+
+/** Whether the form's structure already has the input's program number, PMT PID and stream PIDs. */
+export function structureMatches(f: Pick<ServiceForm, "serviceId" | "pmtPid" | "streams">, p: AgentProgram): boolean {
+  const want = structureFromProgram(p);
+  return (
+    int(f.serviceId) === p.number &&
+    int(f.pmtPid) === p.pmtPid &&
+    f.streams.length === want.streams.length &&
+    f.streams.every((st, i) => int(st.pid) === p.streams[i]?.pid && st.kind === p.streams[i]?.kind)
+  );
+}
 
 export const EMPTY_SERVICE_FORM: ServiceForm = {
   id: "",

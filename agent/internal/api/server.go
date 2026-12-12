@@ -164,6 +164,7 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 	s.mux.HandleFunc("DELETE /api/v1/services/{id}", s.auth(s.remove))
 	s.mux.HandleFunc("POST /api/v1/services/{id}/enable", s.auth(s.setEnabled(true)))
 	s.mux.HandleFunc("POST /api/v1/services/{id}/disable", s.auth(s.setEnabled(false)))
+	s.mux.HandleFunc("POST /api/v1/probe", s.operator(s.probe))
 	s.mux.HandleFunc("POST /api/v1/services/{id}/switch", s.auth(s.switchInput))
 	s.mux.HandleFunc("POST /api/v1/services/{id}/release", s.auth(s.releaseInput))
 	if cfg.Preview != nil {

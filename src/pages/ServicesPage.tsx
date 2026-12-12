@@ -285,6 +285,7 @@ function ServicesList({ client }: { client: AgentClient }) {
       <ServiceEditor
         state={editor}
         service={editing?.service}
+        program={editing ? views?.find((v) => v.service.id === editing.service.id)?.status.inputs[0]?.program : undefined}
         takenNumbers={Object.fromEntries((views ?? []).filter((v) => v.service.number && v.service.id !== editing?.service.id).map((v) => [v.service.number as number, v.service.name]))}
         onSave={async (service) => {
           if (editing) await client.update({ ...service, id: editing.service.id });
