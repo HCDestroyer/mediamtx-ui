@@ -10,6 +10,7 @@ import (
 
 	"nodo/agent/internal/addr"
 	"nodo/agent/internal/media"
+	"nodo/agent/internal/slate"
 	"nodo/agent/internal/stabilizer"
 )
 
@@ -61,6 +62,9 @@ type Service struct {
 	// QualityFailover also treats an input that still delivers data but a broken stream (many continuity errors, no
 	// clock, no video or audio) as failed, and moves to a backup that is clean. Off by default.
 	QualityFailover bool `json:"qualityFailover,omitempty"`
+	// Slate is the waiting screen played while every input is down. Nil follows the agent's default, which is off
+	// unless the user turned it on.
+	Slate *slate.Channel `json:"slate,omitempty"`
 }
 
 const (
@@ -157,6 +161,12 @@ func (s Service) Validate(cfg media.Config) error {
 		if _, err := media.NewOutput(a, cfg); err != nil {
 			return fmt.Errorf("output %d: %w", i+1, err)
 		}
+	}
+	if err := s.Slate.Validate(); err != nil {
+		return err
+	}
+	if s.Passthrough && s.Slate != nil && s.Slate.Mode == slate.On {
+		return fmt.Errorf("the waiting screen cannot be used in a passthrough service: its structure cannot change")
 	}
 	if s.BufferMs != 0 && (time.Duration(s.BufferMs)*time.Millisecond < minBuffer || time.Duration(s.BufferMs)*time.Millisecond > maxBuffer) {
 		return fmt.Errorf("bufferMs must be 0 (off) or between %d and %d", minBuffer.Milliseconds(), maxBuffer.Milliseconds())

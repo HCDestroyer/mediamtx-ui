@@ -52,6 +52,50 @@ export interface AgentService {
   bufferMs?: number;
   /** Id of the card server that answers for this service; absent tries every server in order. */
   cam?: string;
+  /** Waiting screen shown while every input is down; absent follows the agent's default (off unless turned on). */
+  slate?: SlateChannel;
+}
+
+/** Waiting screen of one service. */
+export interface SlateChannel {
+  /** "inherit" (or absent) follows the agent's default, "on" is this service's own, "off" disables it. */
+  mode?: "inherit" | "on" | "off";
+  text?: string;
+  /** Id of an uploaded picture; absent draws the card. */
+  image?: string;
+  /** Seconds every input must be down before the screen takes over (3-300, default 10). */
+  afterSec?: number;
+}
+
+/** The agent-wide default waiting screen. */
+export interface SlateSettings {
+  enabled: boolean;
+  text?: string;
+  image?: string;
+  afterSec?: number;
+}
+
+export interface SlateState {
+  default: SlateSettings;
+  images: string[];
+  /** False when FFmpeg cannot build the screen on this agent; `error` says why. */
+  available: boolean;
+  error?: string;
+  maxBytes: number;
+  maxWidth: number;
+  maxHeight: number;
+}
+
+/** Waiting screen of a running service (only when one is turned on). */
+export interface AgentSlateStatus {
+  ready: boolean;
+  active: boolean;
+  /** Unix seconds when it became active. */
+  since?: number;
+  reason?: string;
+  afterSec: number;
+  note?: string;
+  error?: string;
 }
 
 export interface AgentProgramStream {
@@ -145,6 +189,8 @@ export interface AgentStatus {
   cbrAuto?: boolean;
   cbrKbps?: number;
   buffer?: { targetMs: number; fillMs: number; playing: boolean; underruns: number };
+  /** Waiting screen; while `active` the outputs carry it and `activeInput` is -1. */
+  slate?: AgentSlateStatus;
 }
 
 export interface AgentView {

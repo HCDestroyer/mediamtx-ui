@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"nodo/agent/internal/media"
+	"nodo/agent/internal/slate"
 )
 
 // Persister saves the list of definitions.
@@ -43,6 +44,8 @@ type Manager struct {
 
 	mu    sync.Mutex
 	items map[string]*item
+	// slates builds the waiting screens; nil disables the feature.
+	slates *slate.Store
 }
 
 // ErrNotFound is returned for an unknown service id.
@@ -53,6 +56,43 @@ var ErrExists = fmt.Errorf("a service with that id already exists")
 
 func NewManager(ctx context.Context, cfg media.Config, log *slog.Logger, store Persister) *Manager {
 	return &Manager{ctx: ctx, cfg: cfg, log: log, store: store, items: map[string]*item{}}
+}
+
+// SetSlates enables the waiting screen. Call it before Restore.
+func (m *Manager) SetSlates(s *slate.Store) { m.slates = s }
+
+// slateSpecLocked is the waiting screen a service has now (nil when it has none).
+func (m *Manager) slateSpecLocked(svc Service) *slate.Spec {
+	if m.slates == nil || svc.Passthrough {
+		return nil
+	}
+	if sp, ok := slate.Resolve(svc.Slate, m.slates.Default(), svc.Name); ok {
+		return &sp
+	}
+	return nil
+}
+
+// ReloadSlates applies a changed default (or a changed picture) to the running services, without restarting any.
+func (m *Manager) ReloadSlates() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, it := range m.items {
+		if it.rt != nil {
+			_ = it.rt.SetSlate(m.slateSpecLocked(it.svc))
+		}
+	}
+}
+
+// SlateInUse tells whether a picture is used by the slate of any service.
+func (m *Manager) SlateInUse(image string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, it := range m.items {
+		if it.svc.Slate != nil && it.svc.Slate.Image == image {
+			return true
+		}
+	}
+	return false
 }
 
 // Restore loads saved definitions and starts the enabled ones. A definition that no longer validates
@@ -71,7 +111,11 @@ func (m *Manager) Restore(saved []Service) {
 			m.log.Warn("saved service is not valid and stays stopped", "service", svc.ID, "error", err)
 			continue
 		}
-		rt, err := Start(m.ctx, svc, m.cfg, m.log)
+		var feed *SlateFeed
+		if m.slates != nil {
+			feed = &SlateFeed{Store: m.slates, Spec: m.slateSpecLocked(svc)}
+		}
+		rt, err := StartWithSlate(m.ctx, svc, m.cfg, m.log, feed)
 		if err != nil {
 			m.log.Warn("cannot start saved service", "service", svc.ID, "error", err)
 			continue
@@ -218,6 +262,9 @@ func (m *Manager) reconfigureLocked(it *item, svc Service) (View, error) {
 				return View{}, err
 			}
 		}
+		if !reflect.DeepEqual(old.Slate, svc.Slate) || old.Name != svc.Name {
+			_ = it.rt.SetSlate(m.slateSpecLocked(svc))
+		}
 	default:
 		if it.rt != nil {
 			it.rt.Stop()
@@ -295,7 +342,11 @@ func (m *Manager) StopAll() {
 }
 
 func (m *Manager) startLocked(it *item) error {
-	rt, err := Start(m.ctx, it.svc, m.cfg, m.log)
+	var feed *SlateFeed
+	if m.slates != nil {
+		feed = &SlateFeed{Store: m.slates, Spec: m.slateSpecLocked(it.svc)}
+	}
+	rt, err := StartWithSlate(m.ctx, it.svc, m.cfg, m.log, feed)
 	if err != nil {
 		return err
 	}

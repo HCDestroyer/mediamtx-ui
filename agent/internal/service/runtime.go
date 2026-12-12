@@ -12,6 +12,7 @@ import (
 
 	"nodo/agent/internal/addr"
 	"nodo/agent/internal/media"
+	"nodo/agent/internal/slate"
 	"nodo/agent/internal/softcam"
 	"nodo/agent/internal/stabilizer"
 	"nodo/agent/internal/ts"
@@ -58,9 +59,10 @@ type inputErr struct {
 }
 
 type command struct {
-	kind    string // "switch" or "profile"
+	kind    string // "switch", "profile" or "slate"
 	index   int
 	profile stabilizer.Profile
+	slate   *slate.Spec
 	reply   chan error
 }
 
@@ -84,6 +86,8 @@ type inputRun struct {
 	qual *qualityMonitor
 	// play is the continuity buffer; nil when the service has none.
 	play *playout
+	// isSlate marks the hidden waiting-screen input (always the last one); it is not a source of the service.
+	isSlate bool
 	// Structure-change notices are rare for a healthy source. A source that flips between layouts many times a second
 	// (two senders on one multicast group) would flood the history, so they are summed up.
 	changeAt    time.Time
@@ -135,10 +139,24 @@ type Runtime struct {
 	auto autoCBR
 	// passPackets counts what a passthrough service forwarded (the stabilizer counts its own output otherwise).
 	passPackets uint64
+
+	// Waiting screen: slateIdx is the index of its hidden input (-1 when the service has none); slateSpec is what it
+	// shows now (nil while off). slateDownSince is when no real input had data any more.
+	slateIdx       int
+	slateSpec      *slate.Spec
+	slateDownSince time.Time
+	slateSince     time.Time
+	slateReason    string
 }
 
 // Start launches a service. The context bounds its life; Stop also ends it.
 func Start(parent context.Context, svc Service, cfg media.Config, log *slog.Logger) (*Runtime, error) {
+	return StartWithSlate(parent, svc, cfg, log, nil)
+}
+
+// StartWithSlate is Start for a service that may show a waiting screen when all its inputs are down. A nil feed (or a
+// passthrough service, whose structure cannot change) has none.
+func StartWithSlate(parent context.Context, svc Service, cfg media.Config, log *slog.Logger, feed *SlateFeed) (*Runtime, error) {
 	profile := svc.Profile
 	if svc.Passthrough && profile.Validate() != nil {
 		// The stabilizer is not used in passthrough; give it something valid so it can exist.
@@ -152,7 +170,7 @@ func Start(parent context.Context, svc Service, cfg media.Config, log *slog.Logg
 		svc: svc, log: log.With("service", svc.ID), stab: stab, hub: newHub(), done: make(chan struct{}),
 		chunks: make(chan chunk, chunkQueue), errs: make(chan inputErr, 16),
 		cmds: make(chan command), statusReq: make(chan chan Status),
-		active: -1, events: newRing(eventsKept), notify: cfg.Notify,
+		active: -1, events: newRing(eventsKept), notify: cfg.Notify, slateIdx: -1,
 	}
 	for _, in := range svc.Inputs {
 		a, err := addr.Parse(in.URL)
@@ -181,6 +199,12 @@ func Start(parent context.Context, svc Service, cfg media.Config, log *slog.Logg
 			run.play = newPlayout(time.Duration(svc.BufferMs) * time.Millisecond)
 		}
 		r.inputs = append(r.inputs, run)
+	}
+	if feed != nil && feed.Store != nil && !svc.Passthrough {
+		// The waiting screen is the last input: it only exists to be chosen by checkHealth when nothing else works.
+		r.slateIdx = len(r.inputs)
+		r.slateSpec = feed.Spec
+		r.inputs = append(r.inputs, &inputRun{isSlate: true, source: newSlateSource(feed.Store, feed.Spec), an: ts.NewAnalyzer(0), timeout: slateFresh})
 	}
 	for _, out := range svc.Outputs {
 		a, err := addr.Parse(out.URL)
@@ -258,6 +282,26 @@ func (r *Runtime) Status() Status {
 // SwitchTo moves the service to another input.
 func (r *Runtime) SwitchTo(index int) error {
 	return r.command(command{kind: "switch", index: index})
+}
+
+// SetSlate turns the waiting screen on, changes it (a new text or picture) or turns it off (nil) without restarting
+// the service. A service without a slate input (passthrough) ignores it.
+func (r *Runtime) SetSlate(sp *slate.Spec) error {
+	return r.command(command{kind: "slate", slate: sp})
+}
+
+func (r *Runtime) setSlate(sp *slate.Spec) {
+	if r.slateIdx < 0 {
+		return
+	}
+	r.slateSpec = sp
+	r.slateDownSince = time.Time{}
+	r.inputs[r.slateIdx].source.(*slateSource).SetSpec(sp)
+	if sp == nil {
+		r.note("info", "Pantalla de espera desactivada")
+	} else {
+		r.note("info", "Pantalla de espera configurada")
+	}
 }
 
 // UpdateProfile changes selectors, PIDs and CBR while running, without restarting anything.
@@ -514,6 +558,10 @@ func (in *inputRun) degraded() bool { return in.qual != nil && in.qual.degraded 
 func (r *Runtime) checkHealth(now time.Time) {
 	for i, in := range r.inputs {
 		up := !in.lastData.IsZero() && now.Sub(in.lastData) < in.timeout
+		if in.isSlate {
+			in.up = up // the waiting screen is not a source: no history entries, no quality check
+			continue
+		}
 		if up != in.up {
 			in.up = up
 			if up {
@@ -540,6 +588,9 @@ func (r *Runtime) checkHealth(now time.Time) {
 		}
 	}
 	best := r.firstUsable()
+	if r.slateStep(now, best) {
+		return
+	}
 	active := r.active >= 0 && r.active < len(r.inputs)
 	switch {
 	case !active || !r.inputs[r.active].up || r.inputs[r.active].degraded():
@@ -577,7 +628,7 @@ func (r *Runtime) checkHealth(now time.Time) {
 // firstUsable is the lowest input that has data, a program to follow and a clean stream.
 func (r *Runtime) firstUsable() int {
 	for i, in := range r.inputs {
-		if in.up && in.an.Current() != nil && !in.degraded() {
+		if !in.isSlate && in.up && in.an.Current() != nil && !in.degraded() {
 			return i
 		}
 	}
@@ -588,7 +639,7 @@ func (r *Runtime) firstUsable() int {
 func (r *Runtime) leastBad() int {
 	best, score := -1, 0
 	for i, in := range r.inputs {
-		if !in.up || in.an.Current() == nil {
+		if in.isSlate || !in.up || in.an.Current() == nil {
 			continue
 		}
 		s := 0
@@ -605,6 +656,7 @@ func (r *Runtime) leastBad() int {
 func (r *Runtime) switchTo(idx int, why string) {
 	r.pinned = false
 	first := r.active < 0
+	leavingSlate := r.slateIdx >= 0 && r.active == r.slateIdx && idx != r.slateIdx
 	if old := r.active; old >= 0 && old != idx && r.inputs[old].play != nil {
 		r.inputs[old].play.reset() // what the old input had waiting belongs to a stream that is no longer played
 	}
@@ -612,13 +664,69 @@ func (r *Runtime) switchTo(idx int, why string) {
 	if !r.svc.Passthrough {
 		r.stab.SetProgram(r.inputs[idx].an.Current(), !first)
 	}
-	r.note("info", fmt.Sprintf("Entrada activa: %d (%s). La salida mantiene sus PIDs.", idx+1, why))
+	switch {
+	case idx == r.slateIdx:
+		r.slateSince, r.slateReason = time.Now(), why
+		r.note("warn", fmt.Sprintf("Pantalla de espera activa: %s. La salida mantiene sus PIDs.", why))
+	case leavingSlate:
+		r.slateSince, r.slateReason = time.Time{}, ""
+		r.note("info", fmt.Sprintf("Pantalla de espera terminada; entrada activa: %d (%s). La salida mantiene sus PIDs.", idx+1, why))
+	default:
+		r.note("info", fmt.Sprintf("Entrada activa: %d (%s). La salida mantiene sus PIDs.", idx+1, why))
+	}
+}
+
+// slateStep decides about the waiting screen. It returns true when the slate owns this round (it is on air), so the
+// ordinary backup policy must not run. It only ever acts when the service has a slate turned on and no real input
+// has anything usable: while any input delivers a program, the slate is never chosen.
+func (r *Runtime) slateStep(now time.Time, best int) bool {
+	if r.slateIdx < 0 || r.slateSpec == nil {
+		return false
+	}
+	sl := r.inputs[r.slateIdx]
+	if r.active == r.slateIdx {
+		if best >= 0 {
+			in := r.inputs[best]
+			stable := in.upSince
+			if in.cleanSince.After(stable) {
+				stable = in.cleanSince
+			}
+			delay := min(max(time.Duration(r.svc.Backup.ReturnDelaySec)*time.Second, slateReturnMin), slateReturnMax)
+			if now.Sub(stable) >= delay {
+				r.switchTo(best, fmt.Sprintf("la entrada %d lleva %d s estable", best+1, int(delay.Seconds())))
+				r.slateDownSince = time.Time{}
+			}
+		}
+		return true
+	}
+	if best >= 0 || r.leastBad() >= 0 {
+		r.slateDownSince = time.Time{} // some input still has a stream: it keeps the output, even a poor one
+		return false
+	}
+	if r.slateDownSince.IsZero() {
+		r.slateDownSince = now
+	}
+	if !sl.up || sl.an.Current() == nil || now.Sub(r.slateDownSince) < r.slateSpec.After() {
+		return false
+	}
+	// A continuity buffer plays out what it still holds first, so the screen never cuts into good picture.
+	if r.active >= 0 && r.active < r.slateIdx {
+		if pl := r.inputs[r.active].play; pl != nil && pl.playing && pl.fill > 0 &&
+			now.Sub(r.slateDownSince) < r.slateSpec.After()+pl.target+5*time.Second {
+			return false
+		}
+	}
+	r.switchTo(r.slateIdx, fmt.Sprintf("ninguna entrada entrega datos desde hace %d s", int(now.Sub(r.slateDownSince).Seconds())))
+	return true
 }
 
 func (r *Runtime) handle(c command) error {
 	switch c.kind {
+	case "slate":
+		r.setSlate(c.slate)
+		return nil
 	case "switch":
-		if c.index < 0 || c.index >= len(r.inputs) {
+		if c.index < 0 || c.index >= len(r.svc.Inputs) {
 			return fmt.Errorf("input %d does not exist", c.index)
 		}
 		in := r.inputs[c.index]
@@ -681,7 +789,19 @@ func (r *Runtime) snapshot(now time.Time) Status {
 		pl := r.inputs[r.active].play
 		st.Buffer = &BufferStatus{TargetMs: pl.target.Milliseconds(), FillMs: pl.fillDuration().Milliseconds(), Playing: pl.playing, Underruns: pl.underruns}
 	}
+	if r.slateIdx >= 0 && r.slateSpec != nil {
+		note, errMsg := r.inputs[r.slateIdx].source.(*slateSource).report()
+		sl := &SlateStatus{Ready: r.inputs[r.slateIdx].up, Active: r.active == r.slateIdx, AfterSec: r.slateSpec.AfterSec, Note: note, Error: errMsg}
+		if sl.Active {
+			sl.Since, sl.Reason = r.slateSince.Unix(), r.slateReason
+			st.ActiveInput = -1 // the screen is not one of the service's inputs
+		}
+		st.Slate = sl
+	}
 	for i, in := range r.inputs {
+		if in.isSlate {
+			continue
+		}
 		st.Inputs = append(st.Inputs, InputStatus{
 			Index: i, URL: redactURL(in.cfg.URL), Up: in.up, Active: i == r.active, Kbps: in.kbps,
 			Quality: qualityOf(in, now), CCErrors: in.an.Stats.CCErrors, LastDataMs: sinceMs(in.lastData, now), LastError: in.lastErr, Program: in.an.Current(), Link: linkOf(in.source), Descramble: descrambleOf(in.desc, now),

@@ -462,7 +462,7 @@ function ServiceRow({ view, open, selected, onOpen, onSelect, onToggle, onSwitch
           {service.name}
         </button>
         <span className="hidden w-44 shrink-0 truncate font-mono text-xs text-[var(--muted)] md:block" title={active?.url}>
-          {running ? (active ? `${active.index + 1}. ${active.url}` : t.services.noActive) : ""}
+          {running ? (status.slate?.active ? <Chip size="sm" variant="soft" color="warning" title={status.slate.reason}>{t.services.slateChip}</Chip> : active ? `${active.index + 1}. ${active.url}` : t.services.noActive) : ""}
         </span>
         <span className="hidden w-20 shrink-0 text-right text-xs tabular-nums sm:block">{running ? fmt(t.services.outKbps, { n: Math.round(status.outKbps) }) : ""}</span>
         <span className="hidden w-14 shrink-0 text-right text-xs tabular-nums lg:block" title={t.services.outputs}>
@@ -518,6 +518,12 @@ function LinkLine({ link }: { link: NonNullable<AgentView["status"]["inputs"][nu
   );
 }
 
+function slateLine(s: NonNullable<AgentView["status"]["slate"]>): string {
+  if (s.error) return fmt(t.services.slateFailed, { error: s.error });
+  if (s.active) return fmt(t.services.slateOnAir, { time: duration(Math.max(0, Math.floor(Date.now() / 1000) - (s.since ?? 0))), reason: s.reason ?? "" });
+  return s.ready ? fmt(t.services.slateReady, { n: s.afterSec }) : t.services.slateBuilding;
+}
+
 function ServiceDetails({ view, onSwitch }: { view: AgentView; onSwitch: (input: number) => void }) {
   const { status } = view;
   const running = status.state === "running";
@@ -528,6 +534,7 @@ function ServiceDetails({ view, onSwitch }: { view: AgentView; onSwitch: (input:
           {fmt(t.services.uptime, { time: duration(status.uptimeSec) })} · {fmt(t.services.outKbps, { n: Math.round(status.outKbps) })}
           {status.viewers ? ` · ${fmt(t.services.viewers, { n: status.viewers })}` : ""}
           {status.cbrAuto ? ` · ${status.cbrKbps ? fmt(t.services.cbrAutoState, { n: status.cbrKbps }) : t.services.cbrAutoMeasuring}` : ""}
+          {status.slate ? ` · ${slateLine(status.slate)}` : ""}
           {status.buffer
             ? ` · ${fmt(t.services.bufferState, { fill: (status.buffer.fillMs / 1000).toFixed(1), target: (status.buffer.targetMs / 1000).toFixed(0) })}${status.buffer.underruns ? ` (${fmt(t.services.bufferUnderruns, { n: status.buffer.underruns })})` : ""}`
             : ""}

@@ -30,7 +30,18 @@ export interface ServiceForm {
   qualityFailover: boolean;
   /** Card server id for descrambling; empty tries every server. */
   cam: string;
+  /** Waiting screen: follow the agent's default, this service's own, or none. */
+  slateMode: SlateMode;
+  slateText: string;
+  /** Id of an uploaded picture; empty draws the card. */
+  slateImage: string;
+  slateAfterSec: string;
 }
+
+export type SlateMode = "inherit" | "on" | "off";
+export const SLATE_TEXT_MAX = 60;
+export const SLATE_AFTER_MIN = 3;
+export const SLATE_AFTER_MAX = 300;
 
 /** The structure the downstream device usually expects: one video and two audio languages. */
 export const DEFAULT_STREAMS: ServiceForm["streams"] = [
@@ -61,6 +72,10 @@ export const EMPTY_SERVICE_FORM: ServiceForm = {
   passthrough: false,
   qualityFailover: false,
   cam: "",
+  slateMode: "inherit",
+  slateText: "",
+  slateImage: "",
+  slateAfterSec: "",
 };
 
 export function serviceToForm(s: AgentService): ServiceForm {
@@ -87,6 +102,10 @@ export function serviceToForm(s: AgentService): ServiceForm {
     passthrough: s.passthrough === true,
     qualityFailover: s.qualityFailover === true,
     cam: s.cam ?? "",
+    slateMode: s.slate?.mode ?? "inherit",
+    slateText: s.slate?.text ?? "",
+    slateImage: s.slate?.image ?? "",
+    slateAfterSec: s.slate?.afterSec ? String(s.slate.afterSec) : "",
   };
 }
 
@@ -121,6 +140,21 @@ export function formToService(f: ServiceForm): Omit<AgentService, "id"> & { id?:
     ...(int(f.bufferSec) >= 1 ? { bufferMs: int(f.bufferSec) * 1000 } : {}),
     ...(f.descramble ? { descramble: true } : {}),
     ...(f.descramble && f.cam ? { cam: f.cam } : {}),
+    ...slateOf(f),
+  };
+}
+
+/** Saved only when it differs from "follow the agent's default", so a service that never touched it stays as it was. */
+function slateOf(f: ServiceForm): Pick<AgentService, "slate"> {
+  if (f.slateMode === "inherit") return {};
+  if (f.slateMode === "off") return { slate: { mode: "off" } };
+  return {
+    slate: {
+      mode: "on",
+      ...(f.slateText.trim() ? { text: f.slateText.trim() } : {}),
+      ...(f.slateImage ? { image: f.slateImage } : {}),
+      ...(int(f.slateAfterSec) >= 1 ? { afterSec: int(f.slateAfterSec) } : {}),
+    },
   };
 }
 
@@ -142,6 +176,9 @@ export type ServiceFormErrorCode =
   | "cbr-invalid"
   | "delay-invalid"
   | "buffer-invalid"
+  | "slate-text-invalid"
+  | "slate-after-invalid"
+  | "slate-passthrough"
   | "streams-required"
   | "inputs-required";
 
@@ -153,6 +190,9 @@ export interface ServiceFormErrors {
   cbrKbps?: ServiceFormErrorCode;
   returnDelaySec?: ServiceFormErrorCode;
   bufferSec?: ServiceFormErrorCode;
+  slateText?: ServiceFormErrorCode;
+  slateAfterSec?: ServiceFormErrorCode;
+  slate?: ServiceFormErrorCode;
   inputs: Array<{ url?: ServiceFormErrorCode; timeoutSec?: ServiceFormErrorCode }>;
   outputs: Array<{ url?: ServiceFormErrorCode }>;
   streams: Array<{ pid?: ServiceFormErrorCode; lang?: ServiceFormErrorCode }>;
@@ -218,6 +258,11 @@ export function validateServiceForm(f: ServiceForm, taken: Record<number, string
   if (!validPid(pmt)) errors.pmtPid = "pid-invalid";
   if (!f.cbrAuto && f.cbrKbps.trim() && !(int(f.cbrKbps) >= 1)) errors.cbrKbps = "cbr-invalid";
   if (f.bufferSec.trim() && !(int(f.bufferSec) >= 0 && int(f.bufferSec) <= 30)) errors.bufferSec = "buffer-invalid";
+  if (f.slateMode === "on") {
+    if ([...f.slateText].length > SLATE_TEXT_MAX || /[\u0000-\u001f\u007f]/.test(f.slateText)) errors.slateText = "slate-text-invalid";
+    if (f.slateAfterSec.trim() && !(int(f.slateAfterSec) >= SLATE_AFTER_MIN && int(f.slateAfterSec) <= SLATE_AFTER_MAX)) errors.slateAfterSec = "slate-after-invalid";
+    if (f.passthrough) errors.slate = "slate-passthrough";
+  }
   if (f.backupMode === "active" && f.returnDelaySec.trim() && Number.isNaN(int(f.returnDelaySec))) errors.returnDelaySec = "delay-invalid";
 
   if (f.streams.length === 0) errors.general = errors.general ?? "streams-required";
@@ -237,7 +282,7 @@ export function validateServiceForm(f: ServiceForm, taken: Record<number, string
 
 export function hasErrors(e: ServiceFormErrors): boolean {
   return Boolean(
-    e.name || e.number || e.serviceId || e.pmtPid || e.cbrKbps || e.returnDelaySec || e.bufferSec || e.general ||
+    e.name || e.number || e.serviceId || e.pmtPid || e.cbrKbps || e.returnDelaySec || e.bufferSec || e.slateText || e.slateAfterSec || e.slate || e.general ||
       e.inputs.some((x) => x.url || x.timeoutSec) || e.outputs.some((x) => x.url) || e.streams.some((x) => x.pid || x.lang),
   );
 }

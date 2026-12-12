@@ -78,6 +78,8 @@ type Status struct {
 	CBRKbps int  `json:"cbrKbps,omitempty"`
 	// Buffer describes the continuity buffer of the active input; nil when the service has none.
 	Buffer *BufferStatus `json:"buffer,omitempty"`
+	// Slate describes the waiting screen of a service that has one turned on.
+	Slate *SlateStatus `json:"slate,omitempty"`
 }
 
 // BufferStatus is the state of the continuity buffer of the active input.

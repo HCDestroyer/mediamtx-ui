@@ -208,3 +208,30 @@ describe("moveRow", () => {
     expect(rows).toEqual(["a", "b"]);
   });
 });
+
+describe("waiting screen", () => {
+  it("is not saved unless it differs from following the agent's default", () => {
+    expect(formToService(valid())).not.toHaveProperty("slate");
+    expect(formToService(valid({ slateMode: "off" })).slate).toEqual({ mode: "off" });
+    expect(formToService(valid({ slateMode: "on" })).slate).toEqual({ mode: "on" });
+    expect(formToService(valid({ slateMode: "on", slateText: " Mantenimiento ", slateImage: "0123456789abcdef.png", slateAfterSec: "20" })).slate)
+      .toEqual({ mode: "on", text: "Mantenimiento", image: "0123456789abcdef.png", afterSec: 20 });
+  });
+
+  it("round-trips through the form", () => {
+    const service = formToService(valid({ slateMode: "on", slateText: "Pronto", slateAfterSec: "5" }));
+    const form = serviceToForm({ id: "x", ...service } as Parameters<typeof serviceToForm>[0]);
+    expect([form.slateMode, form.slateText, form.slateAfterSec]).toEqual(["on", "Pronto", "5"]);
+    expect(serviceToForm({ id: "x", ...formToService(valid()) } as Parameters<typeof serviceToForm>[0]).slateMode).toBe("inherit");
+  });
+
+  it("validates only a screen of the channel's own", () => {
+    expect(hasErrors(validateServiceForm(valid({ slateMode: "inherit", slateAfterSec: "1", slateText: "x".repeat(99) })))).toBe(false);
+    expect(validateServiceForm(valid({ slateMode: "on", slateAfterSec: "2" })).slateAfterSec).toBe("slate-after-invalid");
+    expect(validateServiceForm(valid({ slateMode: "on", slateAfterSec: "301" })).slateAfterSec).toBe("slate-after-invalid");
+    expect(validateServiceForm(valid({ slateMode: "on", slateAfterSec: "3" })).slateAfterSec).toBeUndefined();
+    expect(validateServiceForm(valid({ slateMode: "on", slateText: "x".repeat(61) })).slateText).toBe("slate-text-invalid");
+    expect(validateServiceForm(valid({ slateMode: "on", slateText: "a\nb" })).slateText).toBe("slate-text-invalid");
+    expect(validateServiceForm(valid({ slateMode: "on", passthrough: true })).slate).toBe("slate-passthrough");
+  });
+});
