@@ -26,6 +26,8 @@ export interface ServiceForm {
   /** Remove the scrambling with a card server (softcam). */
   descramble: boolean;
   passthrough: boolean;
+  /** Fail over to a backup when the active input delivers a broken stream. */
+  qualityFailover: boolean;
   /** Card server id for descrambling; empty tries every server. */
   cam: string;
 }
@@ -57,6 +59,7 @@ export const EMPTY_SERVICE_FORM: ServiceForm = {
   noPlay: false,
   descramble: false,
   passthrough: false,
+  qualityFailover: false,
   cam: "",
 };
 
@@ -82,6 +85,7 @@ export function serviceToForm(s: AgentService): ServiceForm {
     noPlay: s.noPlay === true,
     descramble: s.descramble === true,
     passthrough: s.passthrough === true,
+    qualityFailover: s.qualityFailover === true,
     cam: s.cam ?? "",
   };
 }
@@ -113,6 +117,7 @@ export function formToService(f: ServiceForm): Omit<AgentService, "id"> & { id?:
     outputs: f.outputs.map((o) => ({ url: o.url.trim() })),
     ...(f.noPlay ? { noPlay: true } : {}),
     ...(f.passthrough ? { passthrough: true } : {}),
+    ...(f.qualityFailover ? { qualityFailover: true } : {}),
     ...(int(f.bufferSec) >= 1 ? { bufferMs: int(f.bufferSec) * 1000 } : {}),
     ...(f.descramble ? { descramble: true } : {}),
     ...(f.descramble && f.cam ? { cam: f.cam } : {}),

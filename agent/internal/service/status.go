@@ -22,8 +22,18 @@ type InputStatus struct {
 	Program    *ts.Program `json:"program,omitempty"`
 	// Link describes the network link of an SRT input (loss, round-trip time, rate).
 	Link *media.LinkStats `json:"link,omitempty"`
+	// Quality is the verdict of the quality check (services with qualityFailover only).
+	Quality *QualityStatus `json:"quality,omitempty"`
 	// Descramble reports the softcam work for a service that asked for it.
 	Descramble *DescrambleStatus `json:"descramble,omitempty"`
+}
+
+// QualityStatus says whether an input delivers a usable stream.
+type QualityStatus struct {
+	// State is "ok" or "degraded".
+	State string `json:"state"`
+	// Reason says what is wrong while degraded.
+	Reason string `json:"reason,omitempty"`
 }
 
 // DescrambleStatus summarizes descrambling of one input.

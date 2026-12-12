@@ -206,6 +206,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
         kbps: running ? 5200 + 400 * Math.sin(t / 3000 + index) : 0, ccErrors: running ? index * 3 : 0,
         lastDataMs: running ? 20 + Math.floor(40 * Math.abs(Math.sin(t / 700 + index))) : -1,
         ...(running && program ? { program } : {}),
+        ...(running && service.qualityFailover ? { quality: index === 0 ? { state: "ok" as const } : { state: "degraded" as const, reason: "39 errores de continuidad en 10 s" } } : {}),
         ...(running && input.url.startsWith("srt://") ? { link: demoLink("203.0.113.20:41000", sim.startedAt, 5.2) } : {}),
       };
     });

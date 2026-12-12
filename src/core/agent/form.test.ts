@@ -83,6 +83,15 @@ describe("automatic constant bitrate", () => {
   });
 });
 
+describe("quality failover", () => {
+  it("is sent only when on, and read back", () => {
+    expect(formToService(valid({ qualityFailover: true })).qualityFailover).toBe(true);
+    expect(formToService(valid()).qualityFailover).toBeUndefined();
+    expect(serviceToForm({ ...formToService(valid({ qualityFailover: true })), id: "x" } as never).qualityFailover).toBe(true);
+    expect(EMPTY_SERVICE_FORM.qualityFailover).toBe(false);
+  });
+});
+
 describe("continuity buffer", () => {
   it("is sent in milliseconds and read back in seconds", () => {
     const svc = formToService(valid({ bufferSec: "8" }));

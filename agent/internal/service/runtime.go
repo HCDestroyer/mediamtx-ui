@@ -65,19 +65,23 @@ type command struct {
 }
 
 type inputRun struct {
-	cfg      Input
-	addr     addr.Address
-	source   media.Input
-	an       *ts.Analyzer
-	timeout  time.Duration
-	up       bool
-	upSince  time.Time
-	lastData time.Time
-	bytes    uint64
-	rateMark uint64
-	kbps     float64
-	lastErr  string
-	desc     *descramble.Descrambler
+	cfg     Input
+	addr    addr.Address
+	source  media.Input
+	an      *ts.Analyzer
+	timeout time.Duration
+	up      bool
+	upSince time.Time
+	// cleanSince is when the quality check last cleared the input.
+	cleanSince time.Time
+	lastData   time.Time
+	bytes      uint64
+	rateMark   uint64
+	kbps       float64
+	lastErr    string
+	desc       *descramble.Descrambler
+	// qual judges the stream when the service asked for quality failover; nil otherwise.
+	qual *qualityMonitor
 	// play is the continuity buffer; nil when the service has none.
 	play *playout
 	// Structure-change notices are rare for a healthy source. A source that flips between layouts many times a second
@@ -168,6 +172,9 @@ func Start(parent context.Context, svc Service, cfg media.Config, log *slog.Logg
 				req = only.Only(svc.Cam)
 			}
 			run.desc = descramble.New(uint16(pnr), req)
+		}
+		if svc.QualityFailover {
+			run.qual = &qualityMonitor{}
 		}
 		if svc.BufferMs > 0 {
 			run.play = newPlayout(time.Duration(svc.BufferMs) * time.Millisecond)
@@ -391,7 +398,14 @@ func (r *Runtime) onChunk(c chunk) {
 	var changed *ts.Program // a structure change of the active input, to apply when the buffered data reaches it
 	for off := 0; off+ts.PacketSize <= len(data); off += ts.PacketSize {
 		p := data[off : off+ts.PacketSize]
-		if in.an.Feed(p) && c.idx == r.active && !pass {
+		changedProgram := in.an.Feed(p)
+		if in.qual != nil {
+			if changedProgram {
+				in.qual.setProgram(in.an.Current(), c.at)
+			}
+			in.qual.feed(p, c.at)
+		}
+		if changedProgram && c.idx == r.active && !pass {
 			// The source changed its PIDs or languages: follow it. The output does not change.
 			if in.play != nil {
 				changed = in.an.Current()
@@ -492,49 +506,99 @@ func (r *Runtime) note(level, msg string) {
 	}
 }
 
-// checkHealth marks inputs up or down and applies the backup policy.
+// degraded reports whether the quality check found the input's stream unusable.
+func (in *inputRun) degraded() bool { return in.qual != nil && in.qual.degraded }
+
+// checkHealth marks inputs up or down, judges their quality and applies the backup policy.
 func (r *Runtime) checkHealth(now time.Time) {
 	for i, in := range r.inputs {
 		up := !in.lastData.IsZero() && now.Sub(in.lastData) < in.timeout
-		if up == in.up {
-			continue
+		if up != in.up {
+			in.up = up
+			if up {
+				in.upSince = now
+				if in.qual != nil {
+					in.qual.reset(now)
+					in.qual.setProgram(in.an.Current(), now)
+				}
+				r.note("info", fmt.Sprintf("Entrada %d: llegan datos", i+1))
+			} else {
+				r.note("warn", fmt.Sprintf("Entrada %d: sin datos desde hace %d s", i+1, int(in.timeout.Seconds())))
+			}
 		}
-		in.up = up
-		if up {
-			in.upSince = now
-			r.note("info", fmt.Sprintf("Entrada %d: llegan datos", i+1))
-		} else {
-			r.note("warn", fmt.Sprintf("Entrada %d: sin datos desde hace %d s", i+1, int(in.timeout.Seconds())))
+		if in.qual != nil && in.up {
+			was := in.qual.degraded
+			in.qual.evaluate(now, in.an.Stats.CCErrors)
+			switch {
+			case in.qual.degraded && !was:
+				r.note("warn", fmt.Sprintf("Entrada %d: calidad degradada: %s. Se considera sana tras %d s sin problemas.", i+1, in.qual.reason, int(qualityRecover.Seconds())))
+			case !in.qual.degraded && was:
+				in.cleanSince = now
+				r.note("info", fmt.Sprintf("Entrada %d: la calidad se recuperó", i+1))
+			}
 		}
 	}
 	best := r.firstUsable()
+	active := r.active >= 0 && r.active < len(r.inputs)
 	switch {
-	case r.active < 0 || !r.inputs[r.active].up:
-		// Nothing active, or the active one fell: take the first that works. If none works, keep the last
-		// one: the output keeps its structure (PAT, PMT, clock padding) until something comes back.
+	case !active || !r.inputs[r.active].up || r.inputs[r.active].degraded():
+		// Nothing active, or the active one fell or is unusable: take the first that works. If none is clean the
+		// output keeps what it has: the last input (its structure, PAT, PMT and clock padding stay) until something
+		// better comes back, so two bad inputs never take turns.
 		if best >= 0 && best != r.active {
 			why := "arranque"
-			if r.active >= 0 {
-				why = fmt.Sprintf("cayó la entrada %d", r.active+1)
+			if active {
+				if r.inputs[r.active].up {
+					why = fmt.Sprintf("calidad de la entrada %d: %s", r.active+1, r.inputs[r.active].qual.reason)
+				} else {
+					why = fmt.Sprintf("cayó la entrada %d", r.active+1)
+				}
 			}
 			r.switchTo(best, why)
+		} else if best < 0 && (!active || !r.inputs[r.active].up) {
+			// The active input is gone and every other one is degraded: the least bad still beats silence.
+			if lb := r.leastBad(); lb >= 0 && lb != r.active {
+				r.switchTo(lb, "ninguna entrada está sana; la menos mala")
+			}
 		}
 	case r.svc.Backup.Mode == ModeActive && best >= 0 && best < r.active:
 		delay := time.Duration(r.svc.Backup.ReturnDelaySec) * time.Second
-		if now.Sub(r.inputs[best].upSince) >= delay {
+		stable := r.inputs[best].upSince
+		if c := r.inputs[best].cleanSince; c.After(stable) {
+			stable = c
+		}
+		if now.Sub(stable) >= delay {
 			r.switchTo(best, fmt.Sprintf("la entrada %d estuvo estable %d s", best+1, r.svc.Backup.ReturnDelaySec))
 		}
 	}
 }
 
-// firstUsable is the lowest input that has data and a program to follow.
+// firstUsable is the lowest input that has data, a program to follow and a clean stream.
 func (r *Runtime) firstUsable() int {
 	for i, in := range r.inputs {
-		if in.up && in.an.Current() != nil {
+		if in.up && in.an.Current() != nil && !in.degraded() {
 			return i
 		}
 	}
 	return -1
+}
+
+// leastBad is the input with data and a program whose quality is the least poor (the lowest index on a tie).
+func (r *Runtime) leastBad() int {
+	best, score := -1, 0
+	for i, in := range r.inputs {
+		if !in.up || in.an.Current() == nil {
+			continue
+		}
+		s := 0
+		if in.qual != nil {
+			s = in.qual.score
+		}
+		if best < 0 || s < score {
+			best, score = i, s
+		}
+	}
+	return best
 }
 
 func (r *Runtime) switchTo(idx int, why string) {
@@ -617,7 +681,7 @@ func (r *Runtime) snapshot(now time.Time) Status {
 	for i, in := range r.inputs {
 		st.Inputs = append(st.Inputs, InputStatus{
 			Index: i, URL: redactURL(in.cfg.URL), Up: in.up, Active: i == r.active, Kbps: in.kbps,
-			CCErrors: in.an.Stats.CCErrors, LastDataMs: sinceMs(in.lastData, now), LastError: in.lastErr, Program: in.an.Current(), Link: linkOf(in.source), Descramble: descrambleOf(in.desc, now),
+			Quality: qualityOf(in, now), CCErrors: in.an.Stats.CCErrors, LastDataMs: sinceMs(in.lastData, now), LastError: in.lastErr, Program: in.an.Current(), Link: linkOf(in.source), Descramble: descrambleOf(in.desc, now),
 		})
 	}
 	for i, out := range r.outputs {
@@ -646,4 +710,14 @@ func linkOf(v any) *media.LinkStats {
 		return l.LinkStats()
 	}
 	return nil
+}
+
+func qualityOf(in *inputRun, now time.Time) *QualityStatus {
+	if in.qual == nil || !in.up {
+		return nil
+	}
+	if in.qual.degraded {
+		return &QualityStatus{State: "degraded", Reason: in.qual.reason}
+	}
+	return &QualityStatus{State: "ok"}
 }

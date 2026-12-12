@@ -58,6 +58,9 @@ type Service struct {
 	// BufferMs delays the stream by about that long and plays it back at the rate it arrives, so a source that stalls
 	// for less than that (a flaky HLS, a reconnect) is not noticed by the outputs. 0 turns it off.
 	BufferMs int `json:"bufferMs,omitempty"`
+	// QualityFailover also treats an input that still delivers data but a broken stream (many continuity errors, no
+	// clock, no video or audio) as failed, and moves to a backup that is clean. Off by default.
+	QualityFailover bool `json:"qualityFailover,omitempty"`
 }
 
 const (

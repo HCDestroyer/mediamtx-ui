@@ -319,3 +319,16 @@ Values can be percent-encoded (`%26` for `&`, `%7C` for `\|`, `%23` for `#`) and
 `variant` never makes an input fail: if the master playlist cannot be fetched, is not a master, or the chosen rendition takes its audio from a separate playlist (`EXT-X-MEDIA` with a URI, which a plain media URL would lose), the original URL is used as it is. The master is read again every time the input starts, so a changing master is followed after each restart. The agent's own request uses the same User-Agent and headers, a 8 s timeout, a 1 MiB limit, and drops the custom headers when a redirect leaves the host.
 
 `referer`, `cookies` and `headers` usually carry tokens, so their values are hidden (`***`) in the status, events, errors and logs, like `passphrase` and signed-URL tokens.
+
+## Failover by quality
+
+By default a backup input takes over only when the active one stops delivering data. A service with `qualityFailover` (the "Cambiar de entrada también por mala calidad" switch, off by default) also treats an input that keeps sending a broken stream as failed. Every input is judged continuously, the backups included, from its own packets:
+
+| Problem | Threshold (constants in `service/quality.go`) |
+|---|---|
+| continuity errors | 30 in 10 s |
+| no PCR on the PCR PID while data flows | 5 s |
+| PCR jumps (backwards or more than 1 s forward, without the discontinuity flag) | 3 in 10 s |
+| data flows but nothing on the video and audio PIDs | 5 s |
+
+A degraded input counts as down for the backup policy, but the service only moves to an input that is clean: if every input is degraded it stays where it is (it never alternates between bad inputs), and if the active input is gone while all others are degraded it takes the least bad one. A degraded input is clean again after 10 s without any problem; with the "return to the main input" mode it then goes back after the usual delay. The history says why an input was marked (`Entrada 1: calidad degradada: 39 errores de continuidad en 10 s…`) and when it recovered, and the status of each input has `quality: {state, reason}`. A very short looping file (under about 30 s) restarts its clock on every loop and can be flagged on each pass.

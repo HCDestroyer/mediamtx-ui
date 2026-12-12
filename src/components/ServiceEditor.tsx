@@ -174,6 +174,8 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
           <p className="text-xs text-[var(--muted)]">{t.services.form.bufferHelp}</p>
         </fieldset>
 
+        <SwitchField label={t.services.form.quality} help={t.services.form.qualityHelp} isSelected={form.qualityFailover} onChange={(qualityFailover) => patch({ qualityFailover })} />
+
     </>) },
     { id: "structure", label: t.services.form.tabs.structure, invalid: problems.structure, content: (<>
         <fieldset className="flex min-w-0 flex-col gap-3">
