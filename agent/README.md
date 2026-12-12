@@ -291,3 +291,7 @@ work, but the switch is not seamless. In the panel: service editor, or the "Pasa
 ## User-Agent for HTTP/HLS sources
 
 HTTP(S) and HLS inputs are sent a browser-like `User-Agent` because many CDNs refuse FFmpeg's own. Change it for every source with `-user-agent "Nodo/1.0"` (or `NODO_USER_AGENT`), or for one source with `#ua=` in its address, which wins.
+
+## Continuity buffer
+
+`bufferMs` on a service (the panel asks for seconds, 1 to 30) delays the stream by about that long and plays it back at the rate it has been arriving. A source that stalls for less than the buffer (an HLS playlist fetched again, a reconnect) never reaches the outputs; the buffer refills when data returns. Every input keeps its own buffer, so a backup is already full when a failover happens. If a stall is longer than the buffer it empties, the status counts an underrun, and the output goes back to what it did before (PSI, and null padding with a constant bitrate). The playback rate follows the measured rate within 1 %, and the PCR values are not rewritten. Set the input timeout at or above the buffer length so a short stall does not cause a failover. It is off by default; it costs one extra copy of the stream per buffered input.

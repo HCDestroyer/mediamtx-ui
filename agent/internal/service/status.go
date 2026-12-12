@@ -62,6 +62,17 @@ type Status struct {
 	Events      []Event               `json:"events"`
 	// Viewers is the number of HTTP play clients watching right now.
 	Viewers int `json:"viewers"`
+	// Buffer describes the continuity buffer of the active input; nil when the service has none.
+	Buffer *BufferStatus `json:"buffer,omitempty"`
+}
+
+// BufferStatus is the state of the continuity buffer of the active input.
+type BufferStatus struct {
+	TargetMs int64 `json:"targetMs"`
+	FillMs   int64 `json:"fillMs"`
+	Playing  bool  `json:"playing"`
+	// Underruns counts the times the buffer ran dry (a stall longer than it could cover).
+	Underruns uint64 `json:"underruns"`
 }
 
 // stoppedStatus is what a service that is not running reports.

@@ -1,0 +1,217 @@
+package service
+
+import (
+	"time"
+
+	"nodo/agent/internal/ts"
+)
+
+// A playout buffer sits between an input and the stabilizer. It delays the stream by about Target and plays it back
+// at the rate the input has been delivering, so a source that stalls for less than Target (an HLS playlist being
+// fetched again, a TCP reconnect, a route flap) never reaches the outputs: they keep receiving a steady stream
+// while the buffer empties, and it refills when the source comes back.
+//
+// Every input has one. Only the active input's buffer is played; the others are trimmed to Target, so a backup is
+// ready with a full buffer when a failover happens.
+
+const (
+	// minBuffer and maxBuffer bound the configurable delay.
+	minBuffer = 500 * time.Millisecond
+	maxBuffer = 30 * time.Second
+	// rateSpan is how much history the delivery rate is measured over.
+	rateSpan = 10
+	// maxTrim is how much the playback rate may deviate from the measured rate to steer the fill towards Target.
+	// It is kept small: the PCR values inside the stream are not rewritten.
+	maxTrim = 0.01
+)
+
+type playItem struct {
+	data []byte
+	at   time.Time
+	// program, when set, is the structure the stream took from this item on.
+	program *ts.Program
+}
+
+type playout struct {
+	target time.Duration
+
+	items []playItem
+	off   int // bytes of items[0] already played
+	fill  int // bytes waiting
+
+	// delivery rate: bytes per whole second, newest last
+	buckets [rateSpan]int
+	bsec    [rateSpan]int64
+	first   time.Time
+	rate    float64 // bytes/s, frozen while the source is silent
+	lastIn  time.Time
+
+	playing  bool
+	credit   float64
+	lastPlay time.Time
+
+	// counters for the status view
+	underruns uint64
+	dropped   uint64 // bytes discarded because the buffer grew far past its target
+}
+
+func newPlayout(target time.Duration) *playout { return &playout{target: target} }
+
+// push stores a copy of data. program, when not nil, travels with it.
+func (p *playout) push(data []byte, now time.Time, program *ts.Program) {
+	if len(data) == 0 {
+		return
+	}
+	buf := getChunk(data)
+	if len(buf) == 0 {
+		buf = append([]byte(nil), data...)
+	}
+	p.items = append(p.items, playItem{data: buf, at: now, program: program})
+	p.fill += len(buf)
+	p.lastIn = now
+	if p.first.IsZero() {
+		p.first = now
+	}
+	sec := now.Unix()
+	i := sec % rateSpan
+	if p.bsec[i] != sec {
+		p.bsec[i], p.buckets[i] = sec, 0
+	}
+	p.buckets[i] += len(buf)
+	p.measure(now)
+	// An input that is not being played keeps only the last Target, and nothing may grow without bound.
+	limit := p.target + p.target/5
+	if p.playing {
+		limit = 3 * p.target
+	}
+	p.trim(now, limit)
+}
+
+// measure updates the delivery rate while data is arriving. Silent stretches of two seconds or more are left out,
+// so an outage does not make the playback slow down for the next ten seconds.
+func (p *playout) measure(now time.Time) {
+	sec := now.Unix()
+	total, covered, zeros := 0, 0, 0
+	for s := max(sec-rateSpan+1, p.first.Unix()+1); s < sec; s++ { // whole seconds only
+		i := s % rateSpan
+		n := 0
+		if p.bsec[i] == s {
+			n = p.buckets[i]
+		}
+		if n == 0 {
+			zeros++
+			continue
+		}
+		if zeros == 1 { // a single silent second is a real dip: count it
+			covered++
+		}
+		zeros = 0
+		total += n
+		covered++
+	}
+	if covered >= 1 {
+		p.rate = float64(total) / float64(covered)
+	}
+}
+
+// trim drops the oldest data while it is older than limit.
+func (p *playout) trim(now time.Time, limit time.Duration) {
+	for len(p.items) > 1 && now.Sub(p.items[0].at) > limit {
+		it := p.items[0]
+		drop := len(it.data) - p.off
+		p.fill -= drop
+		if p.playing {
+			p.dropped += uint64(drop)
+		}
+		// The structure announced by a dropped item still applies to what follows.
+		if it.program != nil && p.items[1].program == nil {
+			p.items[1].program = it.program
+		}
+		putChunk(it.data)
+		p.items[0] = playItem{}
+		p.items = p.items[1:]
+		p.off = 0
+	}
+}
+
+// fillDuration is how much playing time is waiting.
+func (p *playout) fillDuration() time.Duration {
+	if p.rate <= 0 {
+		return 0
+	}
+	return time.Duration(float64(p.fill) / p.rate * float64(time.Second))
+}
+
+// reset empties the buffer and stops playing.
+func (p *playout) reset() {
+	for _, it := range p.items {
+		putChunk(it.data)
+	}
+	p.items, p.off, p.fill = nil, 0, 0
+	p.playing, p.credit = false, 0
+}
+
+// start begins playing at now when enough is waiting.
+func (p *playout) ready(now time.Time, wait time.Duration) bool {
+	return len(p.items) > 0 && p.rate > 0 && now.Sub(p.items[0].at) >= wait
+}
+
+// pull plays what is due at now: it calls play with consecutive slices (whole packets only) and the structure that
+// applies from the first of them. The slices are valid only during the call.
+func (p *playout) pull(now time.Time, play func(data []byte, program *ts.Program)) {
+	if !p.playing {
+		wait := p.target
+		if p.underruns > 0 && p.fill > 0 {
+			wait = p.target / 2 // after a stall, resume sooner than the first time
+		}
+		if !p.ready(now, wait) {
+			return
+		}
+		p.playing, p.credit, p.lastPlay = true, 0, now
+		return
+	}
+	dt := now.Sub(p.lastPlay)
+	p.lastPlay = now
+	if dt > 200*time.Millisecond {
+		dt = 200 * time.Millisecond
+	}
+	// Steer the fill towards the target by a hair: faster when it is high, slower when low.
+	trim := 0.0
+	if p.target > 0 && p.rate > 0 {
+		trim = float64(p.fillDuration()-p.target) / float64(p.target)
+		trim = max(-1, min(1, trim)) * maxTrim
+	}
+	p.credit += p.rate * (1 + trim) * dt.Seconds()
+	for p.credit >= ts.PacketSize && len(p.items) > 0 {
+		it := &p.items[0]
+		avail := (len(it.data) - p.off) / ts.PacketSize * ts.PacketSize
+		if avail == 0 { // a partial packet at the end of a chunk: not playable, skip it
+			p.fill -= len(it.data) - p.off
+			putChunk(it.data)
+			p.items[0] = playItem{}
+			p.items = p.items[1:]
+			p.off = 0
+			continue
+		}
+		n := min(avail, int(p.credit)/ts.PacketSize*ts.PacketSize)
+		if n == 0 {
+			break
+		}
+		prog := it.program
+		it.program = nil
+		play(it.data[p.off:p.off+n], prog)
+		p.off += n
+		p.fill -= n
+		p.credit -= float64(n)
+		if p.off >= len(it.data) {
+			putChunk(it.data)
+			p.items[0] = playItem{}
+			p.items = p.items[1:]
+			p.off = 0
+		}
+	}
+	if len(p.items) == 0 {
+		p.playing, p.credit = false, 0
+		p.underruns++
+	}
+}

@@ -22,6 +22,7 @@ const (
 	flushEvery     = 5 * time.Millisecond
 	loopTick       = 20 * time.Millisecond
 	healthTick     = 250 * time.Millisecond
+	drainTick      = 5 * time.Millisecond
 	rateWindow     = time.Second
 	chunkQueue     = 1024
 	outputQueue    = 512
@@ -77,6 +78,8 @@ type inputRun struct {
 	kbps     float64
 	lastErr  string
 	desc     *descramble.Descrambler
+	// play is the continuity buffer; nil when the service has none.
+	play *playout
 	// Structure-change notices are rare for a healthy source. A source that flips between layouts many times a second
 	// (two senders on one multicast group) would flood the history, so they are summed up.
 	changeAt    time.Time
@@ -163,6 +166,9 @@ func Start(parent context.Context, svc Service, cfg media.Config, log *slog.Logg
 				req = only.Only(svc.Cam)
 			}
 			run.desc = descramble.New(uint16(pnr), req)
+		}
+		if svc.BufferMs > 0 {
+			run.play = newPlayout(time.Duration(svc.BufferMs) * time.Millisecond)
 		}
 		r.inputs = append(r.inputs, run)
 	}
@@ -327,6 +333,12 @@ func (r *Runtime) loop(ctx context.Context) {
 	defer r.hub.Shutdown() // ends the HTTP viewers when the service stops
 	tick := time.NewTicker(loopTick)
 	health := time.NewTicker(healthTick)
+	var drainC <-chan time.Time // only a buffered service plays out on its own clock
+	if r.svc.BufferMs > 0 {
+		drain := time.NewTicker(drainTick)
+		defer drain.Stop()
+		drainC = drain.C
+	}
 	defer tick.Stop()
 	defer health.Stop()
 	r.rateAt = time.Now()
@@ -347,6 +359,9 @@ func (r *Runtime) loop(ctx context.Context) {
 			if !r.svc.Passthrough {
 				r.stab.Tick(now, r.emit)
 			}
+			r.flush(now, false)
+		case now := <-drainC:
+			r.drain(now)
 			r.flush(now, false)
 		case now := <-health.C:
 			r.checkHealth(now)
@@ -371,11 +386,16 @@ func (r *Runtime) onChunk(c chunk) {
 		data = in.desc.ProcessChunk(data)
 	}
 	pass := r.svc.Passthrough
+	var changed *ts.Program // a structure change of the active input, to apply when the buffered data reaches it
 	for off := 0; off+ts.PacketSize <= len(data); off += ts.PacketSize {
 		p := data[off : off+ts.PacketSize]
 		if in.an.Feed(p) && c.idx == r.active && !pass {
 			// The source changed its PIDs or languages: follow it. The output does not change.
-			r.stab.SetProgram(in.an.Current(), false)
+			if in.play != nil {
+				changed = in.an.Current()
+			} else {
+				r.stab.SetProgram(in.an.Current(), false)
+			}
 			in.changeCount++
 			if now := time.Now(); now.Sub(in.changeAt) >= 10*time.Second {
 				msg := fmt.Sprintf("La entrada %d cambió su estructura; la salida sigue igual", c.idx+1)
@@ -386,18 +406,50 @@ func (r *Runtime) onChunk(c chunk) {
 				in.changeAt, in.changeCount = now, 0
 			}
 		}
-		if c.idx == r.active && !pass {
+		if in.play == nil && c.idx == r.active && !pass {
 			r.stab.Process(p, c.at, r.emit)
 		}
 	}
+	n := len(data) / ts.PacketSize * ts.PacketSize
+	if in.play != nil {
+		// Every input keeps its last stretch, so a backup is ready with a full buffer; only the active one is played.
+		in.play.push(data[:n], c.at, changed)
+		return
+	}
 	if pass && c.idx == r.active {
-		n := len(data) / ts.PacketSize * ts.PacketSize
 		r.batch = append(r.batch, data[:n]...)
 		r.passPackets += uint64(n / ts.PacketSize)
 		if len(r.batch) >= batchPackets*ts.PacketSize {
 			r.dispatch()
 		}
 	}
+}
+
+// drain plays the active input's buffer at the pace it was measured.
+func (r *Runtime) drain(now time.Time) {
+	if r.active < 0 {
+		return
+	}
+	in := r.inputs[r.active]
+	if in.play == nil {
+		return
+	}
+	in.play.pull(now, func(data []byte, program *ts.Program) {
+		if program != nil && !r.svc.Passthrough {
+			r.stab.SetProgram(program, false)
+		}
+		if r.svc.Passthrough {
+			r.batch = append(r.batch, data...)
+			r.passPackets += uint64(len(data) / ts.PacketSize)
+			if len(r.batch) >= batchPackets*ts.PacketSize {
+				r.dispatch()
+			}
+			return
+		}
+		for off := 0; off+ts.PacketSize <= len(data); off += ts.PacketSize {
+			r.stab.Process(data[off:off+ts.PacketSize], now, r.emit)
+		}
+	})
 }
 
 func (r *Runtime) emit(p []byte) {
@@ -485,6 +537,9 @@ func (r *Runtime) firstUsable() int {
 
 func (r *Runtime) switchTo(idx int, why string) {
 	first := r.active < 0
+	if old := r.active; old >= 0 && old != idx && r.inputs[old].play != nil {
+		r.inputs[old].play.reset() // what the old input had waiting belongs to a stream that is no longer played
+	}
 	r.active = idx
 	if !r.svc.Passthrough {
 		r.stab.SetProgram(r.inputs[idx].an.Current(), !first)
@@ -540,6 +595,10 @@ func (r *Runtime) snapshot(now time.Time) Status {
 		State: "running", ActiveInput: r.active, UptimeSec: int64(now.Sub(r.startedAt).Seconds()),
 		OutKbps: r.outKbps, PMTVersion: r.stab.PMTVersion(), Mapping: r.stab.Mapping(), Events: r.events.list(),
 		Inputs: []InputStatus{}, Outputs: []OutputStatus{}, Viewers: r.hub.Viewers(),
+	}
+	if r.active >= 0 && r.inputs[r.active].play != nil {
+		pl := r.inputs[r.active].play
+		st.Buffer = &BufferStatus{TargetMs: pl.target.Milliseconds(), FillMs: pl.fillDuration().Milliseconds(), Playing: pl.playing, Underruns: pl.underruns}
 	}
 	for i, in := range r.inputs {
 		st.Inputs = append(st.Inputs, InputStatus{

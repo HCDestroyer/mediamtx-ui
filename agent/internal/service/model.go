@@ -55,6 +55,9 @@ type Service struct {
 	// PAT/PMT, no continuity counters, no constant bitrate. Meant for a source that is already stable (another
 	// stabilizer sits upstream). It costs a fraction of the CPU; switching between inputs is not seamless.
 	Passthrough bool `json:"passthrough,omitempty"`
+	// BufferMs delays the stream by about that long and plays it back at the rate it arrives, so a source that stalls
+	// for less than that (a flaky HLS, a reconnect) is not noticed by the outputs. 0 turns it off.
+	BufferMs int `json:"bufferMs,omitempty"`
 }
 
 const (
@@ -151,6 +154,9 @@ func (s Service) Validate(cfg media.Config) error {
 		if _, err := media.NewOutput(a, cfg); err != nil {
 			return fmt.Errorf("output %d: %w", i+1, err)
 		}
+	}
+	if s.BufferMs != 0 && (time.Duration(s.BufferMs)*time.Millisecond < minBuffer || time.Duration(s.BufferMs)*time.Millisecond > maxBuffer) {
+		return fmt.Errorf("bufferMs must be 0 (off) or between %d and %d", minBuffer.Milliseconds(), maxBuffer.Milliseconds())
 	}
 	switch s.Backup.Mode {
 	case ModeActive, ModeManual:

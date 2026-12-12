@@ -85,11 +85,22 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await dialog().getByLabel('Dirección 1').fill('udp://239.2.2.2:1234');
   await page.screenshot({ path: `${SHOTS}/services-editor.png` });
   await dialog().getByLabel('Número de canal').fill('101');
+  await dialog().getByRole('tab', { name: 'Entradas' }).click();
+  await dialog().getByLabel('Búfer de continuidad (s)').fill('99');
+  await dialog().getByRole('button', { name: 'Guardar' }).click();
+  check('buffer outside 1-30 s is refused', await dialog().getByText('Usa un número de segundos entre 1 y 30').isVisible());
+  await dialog().getByLabel('Búfer de continuidad (s)').fill('5');
   await dialog().getByRole('button', { name: 'Guardar' }).click();
   await page.waitForSelector('text=Servicio guardado');
   check('channel number shown on the card', (await page.getByTestId('service-camara-patio').getByTestId('channel-number').innerText()) === '101');
   await page.getByTestId('service-camara-patio').waitFor();
   check('service created', true);
+  await page.getByTestId('service-camara-patio').getByRole('button', { name: 'Editar' }).click();
+  await dialog().waitFor();
+  await dialog().getByRole('tab', { name: 'Entradas' }).click();
+  check('buffer is saved', (await dialog().getByLabel('Búfer de continuidad (s)').inputValue()) === '5');
+  await page.keyboard.press('Escape');
+  await dialog().waitFor({ state: 'detached' });
 
   // stop and start
   const patio = page.getByTestId('service-camara-patio');

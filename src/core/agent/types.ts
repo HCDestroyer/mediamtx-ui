@@ -44,6 +44,8 @@ export interface AgentService {
   descramble?: boolean;
   /** Forwards the stream as it arrives, without rebuilding PIDs, tables or counters. */
   passthrough?: boolean;
+  /** Continuity buffer in milliseconds (0 or absent = off). */
+  bufferMs?: number;
   /** Id of the card server that answers for this service; absent tries every server in order. */
   cam?: string;
 }
@@ -132,6 +134,8 @@ export interface AgentStatus {
   events: AgentEvent[];
   /** HTTP play viewers watching right now. */
   viewers?: number;
+  /** Continuity buffer of the active input; absent when the service has none. */
+  buffer?: { targetMs: number; fillMs: number; playing: boolean; underruns: number };
 }
 
 export interface AgentView {

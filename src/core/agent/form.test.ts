@@ -69,6 +69,20 @@ describe("addresses", () => {
   });
 });
 
+describe("continuity buffer", () => {
+  it("is sent in milliseconds and read back in seconds", () => {
+    const svc = formToService(valid({ bufferSec: "8" }));
+    expect(svc.bufferMs).toBe(8000);
+    expect(serviceToForm({ ...svc, id: "x" } as never).bufferSec).toBe("8");
+    expect(formToService(valid({ bufferSec: "" })).bufferMs).toBeUndefined();
+    expect(formToService(valid({ bufferSec: "0" })).bufferMs).toBeUndefined();
+  });
+  it("accepts empty or 0 to 30 seconds and refuses the rest", () => {
+    for (const ok of ["", "0", "1", "30"]) expect(validateServiceForm(valid({ bufferSec: ok })).bufferSec).toBeUndefined();
+    for (const bad of ["31", "x", "-1", "2.5"]) expect(validateServiceForm(valid({ bufferSec: bad })).bufferSec).toBe("buffer-invalid");
+  });
+});
+
 describe("validateServiceForm", () => {
   it("accepts the reference form", () => {
     expect(hasErrors(validateServiceForm(valid()))).toBe(false);

@@ -22,7 +22,7 @@ const KIND_LABEL: Record<StreamKind, string> = {
 /** Which sections of the form hold a problem. */
 function sectionProblems(e: ServiceFormErrors) {
   return {
-    inputs: e.general === "inputs-required" || !!e.returnDelaySec || e.inputs.some((i) => i.url || i.timeoutSec),
+    inputs: e.general === "inputs-required" || !!e.returnDelaySec || !!e.bufferSec || e.inputs.some((i) => i.url || i.timeoutSec),
     structure: !!e.serviceId || !!e.pmtPid || !!e.cbrKbps || e.general === "streams-required" || e.streams.some((i) => i.pid || i.lang),
     outputs: e.outputs.some((i) => i.url),
   };
@@ -163,6 +163,15 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
               <FieldError>{message(visible.returnDelaySec)}</FieldError>
             </TextField>
           ) : null}
+        </fieldset>
+
+        <fieldset className="flex min-w-0 flex-col gap-2">
+          <TextField value={form.bufferSec} onChange={(bufferSec) => patch({ bufferSec })} isInvalid={!!visible.bufferSec}>
+            <Label>{t.services.form.buffer}</Label>
+            <Input inputMode="numeric" placeholder="0" />
+            <FieldError>{message(visible.bufferSec)}</FieldError>
+          </TextField>
+          <p className="text-xs text-[var(--muted)]">{t.services.form.bufferHelp}</p>
         </fieldset>
 
     </>) },

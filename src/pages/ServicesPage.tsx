@@ -527,6 +527,9 @@ function ServiceDetails({ view, onSwitch }: { view: AgentView; onSwitch: (input:
         <p className="text-xs text-[var(--muted)] lg:col-span-2">
           {fmt(t.services.uptime, { time: duration(status.uptimeSec) })} · {fmt(t.services.outKbps, { n: Math.round(status.outKbps) })}
           {status.viewers ? ` · ${fmt(t.services.viewers, { n: status.viewers })}` : ""}
+          {status.buffer
+            ? ` · ${fmt(t.services.bufferState, { fill: (status.buffer.fillMs / 1000).toFixed(1), target: (status.buffer.targetMs / 1000).toFixed(0) })}${status.buffer.underruns ? ` (${fmt(t.services.bufferUnderruns, { n: status.buffer.underruns })})` : ""}`
+            : ""}
         </p>
       ) : null}
 

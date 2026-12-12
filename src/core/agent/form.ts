@@ -11,6 +11,8 @@ export interface ServiceForm {
   inputs: Array<{ url: string; timeoutSec: string }>;
   backupMode: BackupMode;
   returnDelaySec: string;
+  /** Continuity buffer in seconds; empty or 0 turns it off. */
+  bufferSec: string;
   serviceId: string;
   pmtPid: string;
   provider: string;
@@ -41,6 +43,7 @@ export const EMPTY_SERVICE_FORM: ServiceForm = {
   inputs: [{ url: "", timeoutSec: "" }],
   backupMode: "active",
   returnDelaySec: "30",
+  bufferSec: "",
   serviceId: "100",
   pmtPid: "4096",
   provider: "",
@@ -63,6 +66,7 @@ export function serviceToForm(s: AgentService): ServiceForm {
     inputs: s.inputs.map((i) => ({ url: i.url, timeoutSec: i.timeoutSec ? String(i.timeoutSec) : "" })),
     backupMode: s.backup.mode,
     returnDelaySec: String(s.backup.returnDelaySec ?? 30),
+    bufferSec: s.bufferMs ? String(s.bufferMs / 1000) : "",
     serviceId: String(s.profile.serviceId),
     pmtPid: String(s.profile.pmtPid),
     provider: s.profile.provider ?? "",
@@ -105,6 +109,7 @@ export function formToService(f: ServiceForm): Omit<AgentService, "id"> & { id?:
     outputs: f.outputs.map((o) => ({ url: o.url.trim() })),
     ...(f.noPlay ? { noPlay: true } : {}),
     ...(f.passthrough ? { passthrough: true } : {}),
+    ...(int(f.bufferSec) >= 1 ? { bufferMs: int(f.bufferSec) * 1000 } : {}),
     ...(f.descramble ? { descramble: true } : {}),
     ...(f.descramble && f.cam ? { cam: f.cam } : {}),
   };
@@ -127,6 +132,7 @@ export type ServiceFormErrorCode =
   | "lang-invalid"
   | "cbr-invalid"
   | "delay-invalid"
+  | "buffer-invalid"
   | "streams-required"
   | "inputs-required";
 
@@ -137,6 +143,7 @@ export interface ServiceFormErrors {
   pmtPid?: ServiceFormErrorCode;
   cbrKbps?: ServiceFormErrorCode;
   returnDelaySec?: ServiceFormErrorCode;
+  bufferSec?: ServiceFormErrorCode;
   inputs: Array<{ url?: ServiceFormErrorCode; timeoutSec?: ServiceFormErrorCode }>;
   outputs: Array<{ url?: ServiceFormErrorCode }>;
   streams: Array<{ pid?: ServiceFormErrorCode; lang?: ServiceFormErrorCode }>;
@@ -201,6 +208,7 @@ export function validateServiceForm(f: ServiceForm, taken: Record<number, string
   const pmt = int(f.pmtPid);
   if (!validPid(pmt)) errors.pmtPid = "pid-invalid";
   if (f.cbrKbps.trim() && !(int(f.cbrKbps) >= 1)) errors.cbrKbps = "cbr-invalid";
+  if (f.bufferSec.trim() && !(int(f.bufferSec) >= 0 && int(f.bufferSec) <= 30)) errors.bufferSec = "buffer-invalid";
   if (f.backupMode === "active" && f.returnDelaySec.trim() && Number.isNaN(int(f.returnDelaySec))) errors.returnDelaySec = "delay-invalid";
 
   if (f.streams.length === 0) errors.general = errors.general ?? "streams-required";
@@ -220,7 +228,7 @@ export function validateServiceForm(f: ServiceForm, taken: Record<number, string
 
 export function hasErrors(e: ServiceFormErrors): boolean {
   return Boolean(
-    e.name || e.number || e.serviceId || e.pmtPid || e.cbrKbps || e.returnDelaySec || e.general ||
+    e.name || e.number || e.serviceId || e.pmtPid || e.cbrKbps || e.returnDelaySec || e.bufferSec || e.general ||
       e.inputs.some((x) => x.url || x.timeoutSec) || e.outputs.some((x) => x.url) || e.streams.some((x) => x.pid || x.lang),
   );
 }
