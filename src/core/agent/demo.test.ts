@@ -17,6 +17,19 @@ describe("demo agent", () => {
     expect(view?.status.mapping.map((m) => [m.outPid, m.inPid, m.state])).toEqual([[256, 1331, "ok"], [257, 1333, "ok"], [258, 1332, "ok"]]);
   });
 
+  it("exports and re-imports the node configuration", async () => {
+    const client = make();
+    const doc = await client.exportConfig(true);
+    expect(doc).toMatchObject({ format: "nodo-config", version: 1, containsSecrets: true });
+    expect((await client.exportConfig(false)).containsSecrets).toBe(false);
+    const dry = await client.importConfig(doc, { replace: true, dryRun: true });
+    expect(dry.applied).toBe(false);
+    expect(dry.sections.services?.updated).toBe(1);
+    const done = await client.importConfig(doc, { replace: true, dryRun: false });
+    expect(done.applied).toBe(true);
+    await expect(client.importConfig({ format: "other" }, { replace: false, dryRun: true })).rejects.toMatchObject({ status: 400 });
+  });
+
   it("keeps the output PIDs when the active input changes", async () => {
     const client = make();
     const after = await client.switchInput("deportes-hd", 1);

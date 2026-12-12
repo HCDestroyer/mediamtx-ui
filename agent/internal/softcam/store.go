@@ -77,6 +77,14 @@ func (s *Store) Public() []Public {
 	return out
 }
 
+// Settings returns a copy of the saved servers including their secrets, for a backup of the whole node. It must
+// only reach an administrator who asked for the secrets.
+func (s *Store) Settings() []Setting {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Setting{}, s.list...)
+}
+
 // Servers converts the settings to what the clients need.
 func (s *Store) Servers() []Server {
 	s.mu.Lock()

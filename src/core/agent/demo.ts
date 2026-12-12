@@ -431,6 +431,52 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
       mtxPaths.push(`${method} ${decodeURIComponent(path.slice("/api/v1/mediamtx/paths/".length))}`);
       return ok(null, 204);
     }
+    if (path.startsWith("/api/v1/config/export") && method === "GET") {
+      const secrets = new URL(request.url).searchParams.get("secrets") !== "0";
+      const doc = {
+        format: "nodo-config" as const, version: 1, exportedAt: new Date().toISOString(), agentVersion: "demo", containsSecrets: secrets,
+        services: [...sims.values()].map((sim) => sim.service),
+        play,
+        softcam: { servers: softcamServers.map((s) => ({ id: s.id, host: s.host, port: s.port, user: s.user })) },
+        accounts: [{ name: "admin", role: "admin" }],
+      };
+      record({ kind: "change", actor: "admin", action: "config.export", message: secrets ? "configuration exported WITH passwords and secrets" : "configuration exported without secrets" });
+      return ok(doc);
+    }
+    if (path.startsWith("/api/v1/config/import") && method === "POST") {
+      const doc = request.body as { format?: string; version?: number; services?: AgentService[]; softcam?: unknown; play?: unknown; accounts?: unknown[] } | undefined;
+      if (doc?.format !== "nodo-config") return fail(400, "this is not a Nodo configuration file");
+      if (doc.version !== 1) return fail(400, `configuration file version ${doc.version} is not supported (this agent reads version 1)`);
+      const query = new URL(request.url).searchParams;
+      const replace = query.get("mode") === "replace";
+      const dry = query.get("dryRun") === "1";
+      if (replace && !dry && query.get("confirm") !== "1") return fail(400, "replacing the configuration needs confirm=1");
+      const empty = () => ({ created: 0, updated: 0, skipped: 0, removed: 0, warnings: [] as string[], errors: [] as string[] });
+      const sections: Record<string, ReturnType<typeof empty>> = {};
+      if (doc.services) {
+        const sec = (sections.services = empty());
+        const ids = new Set(doc.services.map((s) => s.id));
+        for (const svc of doc.services) {
+          if (!svc.id || !svc.name?.trim()) {
+            sec.errors.push(`service "${svc.id ?? ""}": name is required`);
+            continue;
+          }
+          if (sims.has(svc.id)) sec.updated++;
+          else sec.created++;
+        }
+        if (replace) sec.removed = [...sims.keys()].filter((id) => !ids.has(id)).length;
+        if (!dry && sec.errors.length === 0) {
+          for (const svc of doc.services) sims.set(svc.id, start({ ...svc, enabled: false }));
+          if (replace) for (const id of [...sims.keys()]) if (!ids.has(id)) sims.delete(id);
+        }
+      }
+      if (doc.play) sections.play = { ...empty(), updated: 1 };
+      if (doc.softcam) sections.softcam = { ...empty(), skipped: 1, warnings: ["card server \"principal\" was skipped: the file has no password for it (add it in the Softcam page)"] };
+      if (doc.accounts) sections.accounts = { ...empty(), skipped: doc.accounts.length };
+      const failed = Object.values(sections).some((s) => s.errors.length > 0);
+      if (!dry && !failed) record({ kind: "change", actor: "admin", action: "config.restore", message: "node configuration imported from a file" });
+      return ok({ dryRun: dry, mode: replace ? "replace" : "merge", applied: !dry && !failed, sections, errors: [] }, failed ? 422 : 200);
+    }
     if (path.startsWith("/api/v1/services/import/astra") && method === "POST") {
       const raw = request.body as { make_stream?: Array<{ id?: string; name?: string }> } | undefined;
       const items = (raw?.make_stream ?? []).map((s) => ({ sourceId: s.id ?? "", name: s.name ?? s.id ?? "", status: "ok" as const }));

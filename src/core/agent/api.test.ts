@@ -36,6 +36,22 @@ describe("agent client", () => {
     expect(calls[3]?.body).toEqual({ input: 1 });
   });
 
+  it("exports with secrets unless told otherwise and asks for confirmation to replace", async () => {
+    const { client, calls } = fake(() => ({ status: 200, data: {} }));
+    await client.exportConfig(true);
+    await client.exportConfig(false);
+    await client.importConfig({ format: "nodo-config" }, { replace: false, dryRun: true });
+    await client.importConfig({ format: "nodo-config" }, { replace: true, dryRun: true });
+    await client.importConfig({ format: "nodo-config" }, { replace: true, dryRun: false });
+    expect(calls.map((c) => `${c.method} ${c.url.replace("http://10.0.0.5:9998", "")}`)).toEqual([
+      "GET /api/v1/config/export?secrets=1",
+      "GET /api/v1/config/export?secrets=0",
+      "POST /api/v1/config/import?mode=merge&dryRun=1",
+      "POST /api/v1/config/import?mode=replace&dryRun=1",
+      "POST /api/v1/config/import?mode=replace&dryRun=0&confirm=1",
+    ]);
+  });
+
   it("surfaces the message of the agent", async () => {
     const { client } = fake(() => ({ status: 400, data: { error: "input 1: address must look like type://address" } }));
     const error = await client.create({ name: "x" } as never).catch((e) => e);

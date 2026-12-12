@@ -210,6 +210,8 @@ All `/api/v1` routes except `auth/status`, `auth/login` and `auth/setup` need `A
 | `GET/PUT/DELETE /api/v1/services/{id}` | read, replace, delete |
 | `POST /api/v1/services/{id}/enable` · `/disable` | start / stop |
 | `POST /api/v1/services/{id}/switch` | `{"input": 1}` (0-based) |
+| `GET /api/v1/config/export?secrets=1\|0` | the whole node as one JSON file (admin); secrets included unless `secrets=0` |
+| `POST /api/v1/config/import?mode=merge\|replace&dryRun=1&confirm=1` | apply (or check) such a file (admin) |
 
 ```json
 {
@@ -230,6 +232,33 @@ Services are saved in `<data>/services.json`, written atomically.
 ### Auditing connections
 
 Each SRT input and output reports its live peers in `link.conns` of `GET /api/v1/services` (remote address, connect time, rate, RTT, loss). HTTP Play viewers are listed by `GET /api/v1/play/clients`. The panel's Connections page merges both under "Conexiones de los canales". Refused SRT attempts (address, reason, count; last hour, at most 32 entries per link) are in `link.rejected`. The SRT stream id is never exposed, because it may carry credentials.
+
+## Backup, migration and replication (whole-node JSON)
+
+`GET /api/v1/config/export` (panel: Ajustes → "Configuración del agente" → Exportar) writes everything the node keeps as one
+`nodo-config` document: services, HTTP Play (pools, rules, users), satellite receivers, card servers and accounts.
+`POST /api/v1/config/import` (panel: Importar) loads it into the same node or another one, so a node can be backed up,
+moved or replicated and the copy accepts the same logins. Both are administrator only.
+
+- **With secrets (default, `secrets=1`)** the file is a complete copy: password *hashes* of the accounts (never the
+  passwords) with their roles, two-factor secrets and recovery-code hashes, softcam passwords and DES keys, SRT
+  passphrases and tokens/cookies/headers inside addresses, and the Play user tokens. The document says
+  `"containsSecrets": true`. Treat it like a key: whoever has it can log in as your users. Every export is written to
+  the history (who and whether it carried secrets, never the values).
+- **Without secrets (`secrets=0`)** nothing secret is in the file: address secrets become `***` (the same text
+  `media.Redact` shows in logs), card servers have no password, Play users have no token, accounts have only name, role
+  and state. When such a file is imported the node keeps the secrets it already has (merge or replace); what it does not
+  have stays empty and is reported as a warning: services whose addresses lost credentials are imported disabled (or
+  skipped if they cannot be valid without them), card servers without a password are skipped, new Play users get a new
+  token and new accounts get a password nobody knows until you set one (`nodo-agent passwd`, or reset it from Users).
+- The signing secret of the sessions and the API token are **never** exported; sessions are not copied.
+- `mode=merge` (default) adds and updates by id/name and never deletes. `mode=replace` makes the node equal to the file
+  for the sections the file has (services missing from the file are stopped and removed) and needs `confirm=1`. Your own
+  account is never changed or removed by an import and a file that would leave no enabled administrator is refused.
+- The whole file is validated first with the same validators the normal API uses; with any error nothing is written
+  (`dryRun=1` shows the report and never writes). The report has `created/updated/skipped/removed/warnings/errors` per
+  section. Receivers are created before the services that read them; services are saved in one step and started or
+  restarted according to their `enabled` flag.
 
 ## Preview in the panel
 
