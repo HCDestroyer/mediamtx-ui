@@ -1,6 +1,7 @@
 package preview
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -176,5 +177,58 @@ func TestServeFileOnlyAnswersPlaylistAndSegments(t *testing.T) {
 	m.ServeFile(rec, httptest.NewRequest("GET", "/x", nil), "other", "index.m3u8")
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("a service with no preview answered %d", rec.Code)
+	}
+}
+
+// hubSource behaves like the service hub: it never blocks, and a subscriber whose small queue is full is cut off.
+type hubSource struct {
+	ts  []byte
+	cut chan struct{}
+}
+
+func (h *hubSource) Open(string) (<-chan []byte, func(), error) {
+	ch := make(chan []byte, 64)
+	stop := make(chan struct{})
+	var once sync.Once
+	go func() {
+		defer once.Do(func() { close(ch) })
+		for {
+			for off := 0; off < len(h.ts); off += 188 * 7 {
+				end := min(off+188*7, len(h.ts))
+				select {
+				case <-stop:
+					return
+				case ch <- h.ts[off:end]:
+				default: // full: the hub closes the subscriber
+					select {
+					case h.cut <- struct{}{}:
+					default:
+					}
+					return
+				}
+				time.Sleep(200 * time.Microsecond)
+			}
+		}
+	}()
+	return ch, func() { once.Do(func() { close(stop) }) }, nil
+}
+
+// A busy server decodes HD slower than real time, so FFmpeg stops reading its input for a while, and the real hub
+// cuts a viewer that falls behind meanwhile. The preview has to keep draining the subscription (an FFmpeg that
+// reads nothing for 2 s stands in for that), or the preview dies with only FFmpeg's decoding noise to show.
+func TestPreviewKeepsDrainingWhileFFmpegDoesNotRead(t *testing.T) {
+	dir := t.TempDir()
+	fake := filepath.Join(dir, "ffmpeg")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\nsleep 2\ncat > /dev/null\n"), 0o755); err != nil {
+		t.Skip("cannot write a script here")
+	}
+	src := &hubSource{ts: bytes.Repeat([]byte{0x47, 0x1f, 0xff, 0x10}, 47*7*64), cut: make(chan struct{}, 1)}
+	m := New(fake, src, filepath.Join(dir, "preview"), Options{StartTimeout: 3 * time.Second})
+	t.Cleanup(m.Close)
+	_ = m.Start(context.Background(), "busy") // never produces a segment: it ends by timeout
+	select {
+	case <-src.cut:
+		t.Fatal("the subscription was cut for lagging behind while FFmpeg was not reading")
+	default:
 	}
 }

@@ -86,7 +86,8 @@ type session struct {
 
 	mu     sync.Mutex
 	touch  time.Time
-	stderr bytes.Buffer
+	stderr []byte // the tail of FFmpeg's error output
+	reason string // why the session ended, when it is not FFmpeg's own complaint
 }
 
 // New creates a Manager keeping its files under dir. Leftovers of an earlier run are removed.
@@ -133,6 +134,15 @@ func (m *Manager) Start(ctx context.Context, id string) error {
 		m.mu.Unlock()
 		return err
 	}
+	// The hub cuts a viewer that falls behind, so draining starts at once, before FFmpeg exists, and FFmpeg is
+	// fed from this bounded queue later (when it is slow the oldest data is dropped).
+	q := newChunkQueue(maxQueuedBytes)
+	go func() {
+		defer q.close()
+		for chunk := range data {
+			q.push(chunk)
+		}
+	}()
 	bin, err := exec.LookPath(m.ffmpeg)
 	if err != nil {
 		release()
@@ -155,7 +165,7 @@ func (m *Manager) Start(ctx context.Context, id string) error {
 	m.sessions[id] = s
 	m.mu.Unlock()
 
-	go m.run(runCtx, s, bin, data, release)
+	go m.run(runCtx, s, bin, q, release)
 	return m.waitReady(ctx, s)
 }
 
@@ -228,11 +238,23 @@ func (s *session) idleFor() time.Duration {
 	return time.Since(s.touch)
 }
 
+// failure is what to tell the person when the preview ended before it played.
 func (s *session) failure() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	lines := strings.Split(strings.TrimSpace(s.stderr.String()), "\n")
+	if s.reason != "" {
+		return s.reason
+	}
+	lines := strings.Split(strings.TrimSpace(string(s.stderr)), "\n")
 	return strings.TrimSpace(lines[len(lines)-1])
+}
+
+func (s *session) setReason(r string) {
+	s.mu.Lock()
+	if s.reason == "" {
+		s.reason = r
+	}
+	s.mu.Unlock()
 }
 
 // waitReady blocks until the playlist lists a segment, FFmpeg stops, or the time is up.
@@ -267,9 +289,9 @@ func (m *Manager) args(dir string) []string {
 		"-fflags", "+genpts+discardcorrupt", "-analyzeduration", "1000000", "-probesize", "1500000", "-f", "mpegts", "-i", "pipe:0",
 		"-map", "0:v:0?", "-map", "0:a:0?", "-sn", "-dn",
 		"-threads", "2",
-		"-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-pix_fmt", "yuv420p",
-		"-vf", fmt.Sprintf("scale=-2:%d", m.opt.Height),
-		"-b:v", "700k", "-maxrate", "900k", "-bufsize", "1400k", "-g", "50", "-sc_threshold", "0",
+		"-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-pix_fmt", "yuv420p",
+		"-vf", fmt.Sprintf("fps=15,scale=-2:%d", m.opt.Height),
+		"-b:v", "700k", "-maxrate", "900k", "-bufsize", "1400k", "-g", "30", "-sc_threshold", "0",
 		"-c:a", "aac", "-b:a", "96k", "-ac", "2",
 		"-f", "hls", "-hls_time", "2", "-hls_list_size", "6",
 		"-hls_flags", "delete_segments+independent_segments+omit_endlist",
@@ -279,7 +301,7 @@ func (m *Manager) args(dir string) []string {
 }
 
 // run owns a session: it feeds FFmpeg from the subscription and tears everything down at the end.
-func (m *Manager) run(ctx context.Context, s *session, bin string, data <-chan []byte, release func()) {
+func (m *Manager) run(ctx context.Context, s *session, bin string, q *chunkQueue, release func()) {
 	defer func() {
 		release()
 		_ = os.RemoveAll(s.dir)
@@ -298,11 +320,10 @@ func (m *Manager) run(ctx context.Context, s *session, bin string, data <-chan [
 		return
 	}
 	if err := cmd.Start(); err != nil {
-		s.mu.Lock()
-		s.stderr.WriteString(err.Error())
-		s.mu.Unlock()
+		s.setReason(err.Error())
 		return
 	}
+	defer s.cancel()
 
 	exited := make(chan struct{})
 	go func() {
@@ -310,8 +331,27 @@ func (m *Manager) run(ctx context.Context, s *session, bin string, data <-chan [
 		close(exited)
 	}()
 
-	// Idle and age limits run apart from the write below, which can block while FFmpeg is stuck: cancelling
-	// the context kills FFmpeg and unblocks it.
+	// FFmpeg does not read its input while it analyses it: this goroutine feeds it from the queue Start fills.
+	writerDone := make(chan struct{})
+	go func() {
+		defer close(writerDone)
+		for {
+			chunk, ok := q.pop(ctx)
+			if !ok { // the service stopped, or the session was cancelled
+				_ = stdin.Close()
+				if ctx.Err() == nil {
+					s.setReason(errServiceStopped)
+				}
+				return
+			}
+			if _, err := stdin.Write(chunk); err != nil {
+				return
+			}
+		}
+	}()
+
+	// Idle and age limits run apart from the writes, which can block while FFmpeg is stuck: cancelling the
+	// context kills FFmpeg and unblocks them.
 	go func() {
 		watch := time.NewTicker(time.Second)
 		defer watch.Stop()
@@ -328,24 +368,76 @@ func (m *Manager) run(ctx context.Context, s *session, bin string, data <-chan [
 		}
 	}()
 
+	<-exited
+	s.cancel()
+	<-writerDone
+}
+
+const (
+	maxQueuedBytes    = 16 << 20
+	errServiceStopped = "the service stopped sending"
+)
+
+// chunkQueue is a FIFO of chunks that never blocks the producer: beyond max bytes it drops the oldest ones.
+type chunkQueue struct {
+	mu     sync.Mutex
+	chunks [][]byte
+	size   int
+	max    int
+	closed bool
+	wake   chan struct{}
+}
+
+func newChunkQueue(max int) *chunkQueue { return &chunkQueue{max: max, wake: make(chan struct{}, 1)} }
+
+func (q *chunkQueue) push(c []byte) {
+	q.mu.Lock()
+	q.chunks = append(q.chunks, c)
+	q.size += len(c)
+	for q.size > q.max && len(q.chunks) > 1 {
+		q.size -= len(q.chunks[0])
+		q.chunks[0] = nil
+		q.chunks = q.chunks[1:]
+	}
+	q.mu.Unlock()
+	q.signal()
+}
+
+func (q *chunkQueue) close() {
+	q.mu.Lock()
+	q.closed = true
+	q.mu.Unlock()
+	q.signal()
+}
+
+func (q *chunkQueue) signal() {
+	select {
+	case q.wake <- struct{}{}:
+	default:
+	}
+}
+
+// pop waits for the next chunk. It reports false once the queue is closed and empty, or ctx is done.
+func (q *chunkQueue) pop(ctx context.Context) ([]byte, bool) {
 	for {
+		q.mu.Lock()
+		if len(q.chunks) > 0 {
+			c := q.chunks[0]
+			q.chunks[0] = nil
+			q.chunks = q.chunks[1:]
+			q.size -= len(c)
+			q.mu.Unlock()
+			return c, true
+		}
+		closed := q.closed
+		q.mu.Unlock()
+		if closed {
+			return nil, false
+		}
 		select {
-		case chunk, ok := <-data:
-			if !ok { // the service stopped
-				_ = stdin.Close()
-				<-exited
-				return
-			}
-			if _, err := stdin.Write(chunk); err != nil {
-				<-exited
-				return
-			}
+		case <-q.wake:
 		case <-ctx.Done():
-			_ = stdin.Close()
-			<-exited
-			return
-		case <-exited:
-			return
+			return nil, false
 		}
 	}
 }
@@ -356,8 +448,9 @@ type lockedWriter struct{ s *session }
 func (w *lockedWriter) Write(p []byte) (int, error) {
 	w.s.mu.Lock()
 	defer w.s.mu.Unlock()
-	if w.s.stderr.Len() < 4096 {
-		w.s.stderr.Write(p)
+	w.s.stderr = append(w.s.stderr, p...)
+	if extra := len(w.s.stderr) - 2048; extra > 0 {
+		w.s.stderr = w.s.stderr[extra:]
 	}
 	return len(p), nil
 }
