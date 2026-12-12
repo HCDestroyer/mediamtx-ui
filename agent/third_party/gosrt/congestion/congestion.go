@@ -30,6 +30,10 @@ type Sender interface {
 
 	// SetDropThreshold sets the threshold in microseconds for when to drop too late packages from the queue.
 	SetDropThreshold(threshold uint64)
+
+	// SetRTT sets the current round-trip time in microseconds. A packet already retransmitted less than one
+	// RTT ago is not retransmitted again: the earlier copy cannot have arrived yet.
+	SetRTT(rtt uint64)
 }
 
 // Receiver is the receiving part of the congestion control
@@ -68,6 +72,8 @@ type SendStats struct {
 
 	PktRetrans  uint64
 	ByteRetrans uint64
+
+	PktRetransSuppressed uint64 // NAK'd again within one RTT of the last retransmission, not resent
 
 	UsSndDuration uint64 // microseconds
 

@@ -24,3 +24,25 @@ profile at a receiving site showed `Push` plus `pkt.Header` at 42 % of the proce
 the back and gives the same list, duplicate handling and counters as the forward scan
 (`congestion/live/insertlate_test.go`, which also covers the sequence wrap-around). With 20 % loss and
 `latency=2000` the load test went from 1.24 to 0.96 cores.
+
+## Reordering no longer multiplies retransmissions
+
+A site behind a PPTP tunnel showed 1 Gbit/s on the tunnel for 310 Mbit/s of channels: every input reported about
+75 % "loss" and 75 % retransmissions. The path reorders packets. Upstream, the receiver NAKs a gap the moment a
+higher sequence number arrives, repeats every gap on every periodic NAK (every (RTT+4·RTTVar)/2, so about twice per
+round trip), and the sender retransmits on every NAK. A packet that is only late was therefore sent 2-4 times.
+
+- `send.go`: a packet is retransmitted at most once per RTT (`SetRTT`, fed from each full ACK in `handleACK`;
+  `PacketHeader.RetransmitTime` is local and never on the wire). Repeats are counted in
+  `SendStats.PktRetransSuppressed`. This alone fixes an updated sender talking to an old receiver.
+- `receive.go`: gaps are tracked (`gaps`, by first missing sequence number). A gap is reported again only after
+  2 × NAK interval (one RTT + 4·RTTVar), not on every periodic NAK. When a packet that was never retransmitted fills a
+  gap, the path reordered it: the receiver learns a reorder tolerance (how long that gap waited, +25 %, at least one
+  tick, at most `ReceiveConfig.ReorderMax` = latency/4) and stops sending immediate NAKs; `periodicNAK` reports a gap
+  only once it is older than the tolerance. The tolerance decays (1/128 per periodic NAK) and at 0 the immediate NAK is
+  back, so a path that does not reorder behaves as upstream.
+- Tests: `reorder_test.go` (1000 pkt/s with every 4th packet 3 or 15 ms late: under 30 NAK'd sequence numbers in 5 s
+  where upstream NAK'd all 1250; real losses on that path are still NAK'd, at most once per 40 ms). Reordering beyond
+  latency/4 is still NAK'd: raise `latency` on such a link. Two assertions of upstream `TestRecvACK` changed from
+  "every gap on every periodic NAK" to "once per round trip". The load test is unchanged (20 % loss, 40 × 4 Mbit/s:
+  0.67 cores before and after).

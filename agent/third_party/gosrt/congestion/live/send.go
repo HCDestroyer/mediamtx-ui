@@ -41,6 +41,9 @@ type sender struct {
 
 	probeTime uint64
 
+	now uint64 // clock of the last Tick, microseconds
+	rtt uint64 // microseconds, 0 = unknown (no suppression)
+
 	rate struct {
 		period uint64 // microseconds
 		last   uint64
@@ -165,6 +168,7 @@ func (s *sender) Push(p packet.Packet) {
 func (s *sender) Tick(now uint64) {
 	// Deliver packets whose PktTsbpdTime is ripe
 	s.lock.Lock()
+	s.now = now
 	removeList := s.scratch[:0]
 	for e := s.packetList.Front(); e != nil; e = e.Next() {
 		p := e.Value.(packet.Packet)
@@ -294,11 +298,25 @@ func (s *sender) NAK(sequenceNumbers []circular.Number) {
 	s.lock.Lock()
 	defer s.lock.Unlock()
 
+	// Reordering on the path makes the receiver report the same packet several times before the first
+	// retransmission can arrive. Answering every report multiplies the traffic (seen at 3-4x on a reordering
+	// tunnel), so a packet is retransmitted at most once per RTT.
+	now := s.now
+	if now == 0 {
+		now = 1 // RetransmitTime 0 means "never"
+	}
+
 	for e := s.lossList.Back(); e != nil; e = e.Prev() {
 		p := e.Value.(packet.Packet)
 
 		for i := 0; i < len(sequenceNumbers); i += 2 {
 			if p.Header().PacketSequenceNumber.Gte(sequenceNumbers[i]) && p.Header().PacketSequenceNumber.Lte(sequenceNumbers[i+1]) {
+				if last := p.Header().RetransmitTime; last != 0 && s.rtt != 0 && now-last < s.rtt {
+					s.statistics.PktRetransSuppressed++
+					break
+				}
+				p.Header().RetransmitTime = now
+
 				s.statistics.PktRetrans++
 				s.statistics.Pkt++
 				s.statistics.PktLoss++
@@ -315,9 +333,17 @@ func (s *sender) NAK(sequenceNumbers []circular.Number) {
 
 				p.Header().RetransmittedPacketFlag = true
 				s.deliver(p)
+				break
 			}
 		}
 	}
+}
+
+func (s *sender) SetRTT(rtt uint64) {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+
+	s.rtt = rtt
 }
 
 func (s *sender) SetDropThreshold(threshold uint64) {

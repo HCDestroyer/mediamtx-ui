@@ -222,6 +222,9 @@ type PacketHeader struct {
 	Addr            net.Addr
 	IsControlPacket bool
 	PktTsbpdTime    uint64 // microseconds
+	// RetransmitTime is local sender state, never on the wire: when (sender clock, microseconds) this packet was
+	// last retransmitted, 0 = never. Used to answer repeated NAKs for the same packet only once per round trip.
+	RetransmitTime uint64
 
 	// control packet fields
 

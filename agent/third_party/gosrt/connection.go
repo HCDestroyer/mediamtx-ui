@@ -308,6 +308,7 @@ func newSRTConn(config srtConnConfig) *srtConn {
 		InitialSequenceNumber: c.initialPacketSequenceNumber,
 		PeriodicACKInterval:   10_000,
 		PeriodicNAKInterval:   20_000,
+		ReorderMax:            c.tsbpdDelay / 4,
 		OnSendACK:             c.sendACK,
 		OnSendNAK:             c.sendNAK,
 		OnDeliver:             c.deliver,
@@ -796,6 +797,7 @@ func (c *srtConn) handleACK(p packet.Packet) {
 	if !cif.IsLite && !cif.IsSmall {
 		// 4.10.  Round-Trip Time Estimation
 		c.recalculateRTT(time.Duration(int64(cif.RTT)) * time.Microsecond)
+		c.snd.SetRTT(uint64(c.rtt.RTT()))
 
 		// Estimated Link Capacity (from packets/s to Mbps)
 		c.statisticsLock.Lock()

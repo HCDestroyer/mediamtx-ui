@@ -17,6 +17,7 @@ type ReceiveConfig struct {
 	InitialSequenceNumber circular.Number
 	PeriodicACKInterval   uint64 // microseconds
 	PeriodicNAKInterval   uint64 // microseconds
+	ReorderMax            uint64 // microseconds, cap of the learned reorder tolerance (0 = do not learn)
 	OnSendACK             func(seq circular.Number, light bool)
 	OnSendNAK             func(list []circular.Number)
 	OnDeliver             func(p packet.Packet)
@@ -42,6 +43,14 @@ type receiver struct {
 
 	lastPeriodicACK uint64
 	lastPeriodicNAK uint64
+
+	// Gap tracking, so reordering on the path does not turn into a NAK storm: a gap is reported only once it is
+	// older than the reorder tolerance, and reported again only after a round trip (see periodicNAK).
+	now        uint64          // clock of the last Tick, microseconds
+	gaps       map[uint32]*gap // by first missing sequence number
+	gapGen     uint32
+	reorderTol uint64 // microseconds, learned from packets that arrive late without being retransmitted
+	reorderMax uint64
 
 	avgPayloadSize  float64 // bytes
 	avgLinkCapacity float64 // packets per second
@@ -80,6 +89,9 @@ func NewReceiver(config ReceiveConfig) congestion.Receiver {
 
 		periodicACKInterval: config.PeriodicACKInterval,
 		periodicNAKInterval: config.PeriodicNAKInterval,
+
+		gaps:       map[uint32]*gap{},
+		reorderMax: config.ReorderMax,
 
 		avgPayloadSize: 1456, //  5.1.2. SRT's Default LiveCC Algorithm
 
@@ -135,6 +147,46 @@ func (r *receiver) Flush() {
 
 	r.packetList = r.packetList.Init()
 	r.ackCursor = nil
+	clear(r.gaps)
+}
+
+// gap is a run of missing sequence numbers [start, end] and its NAK history.
+type gap struct {
+	end     circular.Number
+	first   uint64 // when it was first seen
+	lastNAK uint64
+	naked   bool
+	gen     uint32
+}
+
+// fillGap updates the gap holding seq, which just arrived late. A packet that was never retransmitted arrived
+// late because the path reordered it: how long its gap waited is the reorder delay to tolerate from now on.
+func (r *receiver) fillGap(seq circular.Number, reordered bool) {
+	for k, g := range r.gaps {
+		start := circular.New(k, packet.MAX_SEQUENCENUMBER)
+		if seq.Lt(start) || seq.Gt(g.end) {
+			continue
+		}
+
+		if reordered {
+			// The clock moves in Tick steps, so a short reorder measures 0: tolerate at least one step.
+			d := r.now - g.first
+			if tol := min(max(d+d/4, r.periodicACKInterval), r.reorderMax); tol > r.reorderTol {
+				r.reorderTol = tol
+			}
+		}
+
+		delete(r.gaps, k)
+		if seq.Gt(start) {
+			left := *g
+			left.end = seq.Dec()
+			r.gaps[k] = &left
+		}
+		if seq.Lt(g.end) {
+			r.gaps[seq.Inc().Val()] = g
+		}
+		return
+	}
 }
 
 func (r *receiver) Push(pkt packet.Packet) {
@@ -218,12 +270,19 @@ func (r *receiver) Push(pkt packet.Packet) {
 
 		return
 	} else {
-		// Too far ahead, there are some missing sequence numbers, immediate NAK report
-		// here we can prevent a possibly unnecessary NAK with SRTO_LOXXMAXTTL
-		r.sendNAK([]circular.Number{
-			r.maxSeenSequenceNumber.Inc(),
-			pkt.Header().PacketSequenceNumber.Dec(),
-		})
+		// Too far ahead, there are some missing sequence numbers. On a path that does not reorder, report them
+		// at once. Once the path has shown reordering (reorderTol > 0), most of these arrive a moment later, so
+		// the report is left to periodicNAK, which waits out the tolerance.
+		start, end := r.maxSeenSequenceNumber.Inc(), pkt.Header().PacketSequenceNumber.Dec()
+		g := &gap{end: end, first: r.now}
+		if r.reorderTol == 0 {
+			g.naked, g.lastNAK = true, r.now
+			r.sendNAK([]circular.Number{start, end})
+		}
+		if r.gaps == nil {
+			r.gaps = map[uint32]*gap{}
+		}
+		r.gaps[start.Val()] = g
 
 		len := uint64(pkt.Header().PacketSequenceNumber.Distance(r.maxSeenSequenceNumber))
 		r.statistics.PktLoss += len
@@ -268,6 +327,8 @@ func (r *receiver) insertLate(pkt packet.Packet, pktLen uint64) {
 	}
 
 	// Late arrival, this fills a gap
+	r.fillGap(seq, !pkt.Header().RetransmittedPacketFlag)
+
 	r.statistics.PktBuf++
 	r.statistics.PktUnique++
 
@@ -288,6 +349,8 @@ func (r *receiver) scanStart() *list.Element {
 func (r *receiver) periodicACK(now uint64) (ok bool, sequenceNumber circular.Number, lite bool) {
 	r.lock.Lock()
 	defer r.lock.Unlock()
+
+	r.now = now
 
 	// 4.8.1. Packet Acknowledgement (ACKs, ACKACKs)
 	if now-r.lastPeriodicACK < r.periodicACKInterval {
@@ -354,14 +417,24 @@ func (r *receiver) periodicACK(now uint64) (ok bool, sequenceNumber circular.Num
 }
 
 func (r *receiver) periodicNAK(now uint64) []circular.Number {
-	r.lock.RLock()
-	defer r.lock.RUnlock()
+	r.lock.Lock()
+	defer r.lock.Unlock()
 
 	if now-r.lastPeriodicNAK < r.periodicNAKInterval {
 		return nil
 	}
 
 	list := []circular.Number{}
+
+	// The NAK interval is (RTT+4*RTTVar)/2, so twice it is how long a retransmission may take to arrive.
+	repeat := 2 * r.periodicNAKInterval
+	if r.reorderTol -= r.reorderTol / 128; r.reorderTol < 1_000 {
+		r.reorderTol = 0 // the path stopped reordering: back to immediate NAKs
+	}
+	r.gapGen++
+	if r.gaps == nil {
+		r.gaps = map[uint32]*gap{}
+	}
 
 	// Send a periodic NAK
 
@@ -379,16 +452,34 @@ func (r *receiver) periodicNAK(now uint64) []circular.Number {
 
 		// If this packet is not in sequence, we stop here and report that gap.
 		if !p.Header().PacketSequenceNumber.Equals(ackSequenceNumber.Inc()) {
-			nackSequenceNumber := ackSequenceNumber.Inc()
+			start, end := ackSequenceNumber.Inc(), p.Header().PacketSequenceNumber.Dec()
 
-			list = append(list, nackSequenceNumber)
-			list = append(list, p.Header().PacketSequenceNumber.Dec())
+			g := r.gaps[start.Val()]
+			if g == nil {
+				g = &gap{first: now}
+				r.gaps[start.Val()] = g
+			}
+			g.end = end
+			g.gen = r.gapGen
+
+			if now-g.first >= r.reorderTol && (!g.naked || now-g.lastNAK >= repeat) {
+				g.naked = true
+				g.lastNAK = now
+
+				list = append(list, start, end)
+			}
 		}
 
 		ackSequenceNumber = p.Header().PacketSequenceNumber
 	}
 
 	r.lastPeriodicNAK = now
+
+	for k, g := range r.gaps {
+		if g.gen != r.gapGen {
+			delete(r.gaps, k) // filled, or already acknowledged past
+		}
+	}
 
 	return list
 }

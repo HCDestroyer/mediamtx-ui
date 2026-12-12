@@ -288,8 +288,9 @@ func TestRecvACK(t *testing.T) {
 
 	recv.Tick(20)
 
+	// Nodo: a gap is reported again only after 2*NAK interval (one RTT), not on every periodic NAK.
 	require.Equal(t, uint32(5), seqACK)
-	require.Equal(t, []uint32{5, 6, 10, 14}, seqNAK)
+	require.Equal(t, []uint32{10, 14}, seqNAK)
 	require.Equal(t, uint32(19), recv.maxSeenSequenceNumber.Val())
 	require.Equal(t, uint32(5), recv.lastACKSequenceNumber.Inc().Val())
 	require.Equal(t, uint32(5), recv.lastDeliveredSequenceNumber.Inc().Val())
@@ -298,7 +299,7 @@ func TestRecvACK(t *testing.T) {
 	recv.Tick(30)
 
 	require.Equal(t, uint32(5), seqACK)
-	require.Equal(t, []uint32{5, 6, 10, 14}, seqNAK)
+	require.Equal(t, []uint32{10, 14}, seqNAK)
 	require.Equal(t, uint32(19), recv.maxSeenSequenceNumber.Val())
 	require.Equal(t, uint32(5), recv.lastACKSequenceNumber.Inc().Val())
 	require.Equal(t, uint32(5), recv.lastDeliveredSequenceNumber.Inc().Val())
