@@ -122,7 +122,17 @@ type udpOutput struct {
 	// delay > 0 turns on the pacer (Astra's "sync"): the output leaves at the rate of the stream's own clock, delayed
 	// by this much so a bursty source comes out even. 0 sends packets as they arrive.
 	delay time.Duration
+	// rateKbps > 0 paces at that fixed rate instead of the stream's PCR clock (#rate=).
+	rateKbps int
+	// tos is the IP type-of-service byte to set (from #dscp= or #tos=); -1 leaves the system default.
+	tos int
 }
+
+// paceTick is how often the paced output wakes up to send what is due.
+var paceTick = 5 * time.Millisecond
+
+// udpSocketHook, when set by a test, sees the output socket right after it is configured.
+var udpSocketHook func(*net.UDPConn)
 
 func newUDPOutput(a addr.Address) (Output, error) {
 	u, err := addr.ParseUDP(a)
@@ -144,8 +154,46 @@ func newUDPOutput(a addr.Address) (Output, error) {
 	if per < 1 || per > 7 || ttl < 1 || ttl > 255 {
 		return nil, fmt.Errorf("pkt must be 1-7 (packets per datagram) and ttl 1-255")
 	}
+	// #pace=0 is the same as #no_sync; #pace=1 (the default) paces by the stream's clock.
+	paced := true
+	if _, off := a.Options["no_sync"]; off {
+		paced = false
+	}
+	switch v, set := a.Options["pace"]; {
+	case !set:
+	case v == "0":
+		paced = false
+	case v == "1":
+	default:
+		return nil, fmt.Errorf("pace must be 0 or 1")
+	}
+	rate, err := a.Int("rate", 0)
+	if err != nil {
+		return nil, err
+	}
+	if rate < 0 || rate > 10_000_000 {
+		return nil, fmt.Errorf("rate must be a bitrate in kbps (1-10000000)")
+	}
+	tos := -1
+	if _, ok := a.Options["dscp"]; ok {
+		d, err := a.Int("dscp", 0)
+		if err != nil || d < 0 || d > 63 {
+			return nil, fmt.Errorf("dscp must be 0-63")
+		}
+		tos = d << 2
+	}
+	if _, ok := a.Options["tos"]; ok {
+		if tos >= 0 {
+			return nil, fmt.Errorf("use dscp or tos, not both")
+		}
+		v, err := a.Int("tos", 0)
+		if err != nil || v < 0 || v > 255 {
+			return nil, fmt.Errorf("tos must be 0-255")
+		}
+		tos = v
+	}
 	var delay time.Duration
-	if _, off := a.Options["no_sync"]; !off {
+	if paced {
 		ms, err := a.Int("delay", 400)
 		if err != nil {
 			return nil, err
@@ -158,7 +206,7 @@ func newUDPOutput(a addr.Address) (Output, error) {
 	if _, bad := a.Options["cbr"]; bad {
 		return nil, fmt.Errorf("cbr is a property of the service profile (cbrKbps), not of one output")
 	}
-	return &udpOutput{udp: u, rtp: a.Scheme == "rtp", ifi: ifi, ttl: ttl, perPack: per, delay: delay}, nil
+	return &udpOutput{udp: u, rtp: a.Scheme == "rtp", ifi: ifi, ttl: ttl, perPack: per, delay: delay, rateKbps: rate, tos: tos}, nil
 }
 
 func (o *udpOutput) Run(ctx context.Context, in <-chan []byte) error {
@@ -174,6 +222,14 @@ func (o *udpOutput) Run(ctx context.Context, in <-chan []byte) error {
 		if err := setMulticast(conn, o.ttl, o.ifi); err != nil {
 			return err
 		}
+	}
+	if o.tos >= 0 {
+		if err := setTOS(conn, o.tos); err != nil {
+			return fmt.Errorf("cannot set the type of service: %w", err)
+		}
+	}
+	if udpSocketHook != nil {
+		udpSocketHook(conn)
 	}
 	var seq uint16
 	ssrc := rand.Uint32()
@@ -215,8 +271,8 @@ func (o *udpOutput) Run(ctx context.Context, in <-chan []byte) error {
 		}
 	}
 	// Paced: packets are queued by their position on the stream's clock and leave on a 5 ms beat.
-	pz := newPacer(o.delay)
-	tick := time.NewTicker(5 * time.Millisecond)
+	pz := newRatePacer(o.delay, o.rateKbps, true)
+	tick := time.NewTicker(paceTick)
 	defer tick.Stop()
 	var due []byte
 	lastSent := time.Now()

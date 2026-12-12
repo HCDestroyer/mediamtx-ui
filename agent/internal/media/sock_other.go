@@ -12,3 +12,7 @@ func listenMulticast(ifi *net.Interface, local *net.UDPAddr) (*net.UDPConn, erro
 }
 
 func setReadBuffer(conn *net.UDPConn, size int) { _ = conn.SetReadBuffer(size) }
+
+func setTOS(*net.UDPConn, int) error { return nil }
+
+func getTOS(*net.UDPConn) (int, error) { return 0, nil }

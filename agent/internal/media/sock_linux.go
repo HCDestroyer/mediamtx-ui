@@ -91,3 +91,34 @@ func setReadBuffer(conn *net.UDPConn, size int) {
 	}
 	_ = conn.SetReadBuffer(size)
 }
+
+// setTOS sets the IP type-of-service byte (DSCP in its top six bits) of everything the socket sends.
+func setTOS(conn *net.UDPConn, tos int) error {
+	raw, err := conn.SyscallConn()
+	if err != nil {
+		return err
+	}
+	var serr error
+	if err := raw.Control(func(fd uintptr) {
+		serr = syscall.SetsockoptInt(int(fd), syscall.IPPROTO_IP, syscall.IP_TOS, tos)
+	}); err != nil {
+		return err
+	}
+	return serr
+}
+
+// getTOS reads the type-of-service byte back; used by tests.
+func getTOS(conn *net.UDPConn) (int, error) {
+	raw, err := conn.SyscallConn()
+	if err != nil {
+		return 0, err
+	}
+	var v int
+	var serr error
+	if err := raw.Control(func(fd uintptr) {
+		v, serr = syscall.GetsockoptInt(int(fd), syscall.IPPROTO_IP, syscall.IP_TOS)
+	}); err != nil {
+		return 0, err
+	}
+	return v, serr
+}
