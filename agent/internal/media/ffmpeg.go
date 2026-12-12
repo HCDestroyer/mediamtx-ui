@@ -15,11 +15,21 @@ import (
 // FFmpeg is only a protocol adapter here: it copies the streams (-c copy), so it costs almost no CPU.
 // The processing that matters (PIDs, PSI, continuity, failover) happens in the agent.
 
+// defaultHTTPUserAgent is sent to HTTP(S) sources unless the address sets #ua=.
+const defaultHTTPUserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+
 // ffmpegInputArgs reads any URL FFmpeg understands and writes MPEG-TS to stdout.
 func ffmpegInputArgs(url string) []string {
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin"}
 	if strings.HasPrefix(url, "rtsp://") || strings.HasPrefix(url, "rtsps://") {
 		args = append(args, "-rtsp_transport", "tcp")
+	}
+	if strings.HasPrefix(url, "http://") || strings.HasPrefix(url, "https://") {
+		// A stalled connection must fail in seconds so the backup logic reacts, and a dropped one is retried before
+		// giving up. Every option here exists in FFmpeg 3.4, which old hosts still run.
+		args = append(args,
+			"-rw_timeout", "15000000",
+			"-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "4")
 	}
 	if strings.Contains(strings.ToLower(url), ".m3u8") {
 		// FFmpeg downloads HLS segments as fast as the network allows, which hands the agent six seconds of video at
@@ -111,10 +121,15 @@ func ffmpegBin(cfg Config) string {
 
 func (in *ffmpegInput) Run(ctx context.Context, emit func([]byte)) error {
 	args := ffmpegInputArgs(in.url)
-	if in.userAgent != "" {
+	ua := in.userAgent
+	if ua == "" && (strings.HasPrefix(in.url, "http://") || strings.HasPrefix(in.url, "https://")) {
+		// Many CDNs answer FFmpeg's own "Lavf" agent with 403 or reset the connection.
+		ua = defaultHTTPUserAgent
+	}
+	if ua != "" {
 		for i, a := range args {
 			if a == "-i" {
-				args = append(args[:i:i], append([]string{"-user_agent", in.userAgent}, args[i:]...)...)
+				args = append(args[:i:i], append([]string{"-user_agent", ua}, args[i:]...)...)
 				break
 			}
 		}
