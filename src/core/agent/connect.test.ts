@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HttpRequest, Transport } from "../http";
-import { buildAgentServer, checkAgent, detectLocalAgent, hostLabel, isLoopbackHost, loopbackMismatch } from "./connect";
+import { buildAgentServer, checkAgent, detectEmbeddedAgent, detectLocalAgent, hostLabel, isLoopbackHost, loopbackMismatch } from "./connect";
 
 describe("buildAgentServer", () => {
   it("points MediaMTX at the agent's gateway with the agent's credentials", () => {
@@ -22,7 +22,7 @@ describe("buildAgentServer", () => {
 });
 
 /** A transport that behaves like an agent with MediaMTX behind it, or without. */
-function fake(options: { accounts?: boolean; loginStatus?: number; mediamtx?: "up" | "down" | "denied"; notAgent?: boolean; down?: boolean } = {}) {
+function fake(options: { accounts?: boolean; setup?: boolean; loginStatus?: number; mediamtx?: "up" | "down" | "denied"; notAgent?: boolean; down?: boolean } = {}) {
   const calls: HttpRequest[] = [];
   const transport: Transport = async (r) => {
     calls.push(r);
@@ -30,7 +30,7 @@ function fake(options: { accounts?: boolean; loginStatus?: number; mediamtx?: "u
     const path = new URL(r.url).pathname;
     const reply = (status: number, data: unknown) => ({ status, ok: status >= 200 && status < 300, data });
     if (options.notAgent) return reply(404, "not found");
-    if (path === "/api/v1/auth/status") return reply(200, { agent: true, accounts: options.accounts ?? true, setup: false, version: "1" });
+    if (path === "/api/v1/auth/status") return reply(200, { agent: true, accounts: options.accounts ?? true, setup: options.setup ?? false, version: "1" });
     if (path === "/api/v1/auth/login") return options.loginStatus && options.loginStatus !== 200 ? reply(options.loginStatus, { error: "x" }) : reply(200, { token: "sess" });
     if (path === "/api/v1/info") return reply(200, { version: "0.1.1", ffmpeg: "", mediamtx: true, startedAt: 1 });
     if (path === "/mediamtx/v3/info") {
@@ -83,6 +83,19 @@ describe("detectLocalAgent", () => {
     expect(await detectLocalAgent("http://x", fake({ down: true }).transport)).toBeNull();
     expect(await detectLocalAgent("capacitor://localhost", fake().transport)).toBeNull();
     expect(await detectLocalAgent("", fake().transport)).toBeNull();
+  });
+});
+
+describe("detectEmbeddedAgent", () => {
+  it("tells whether the agent that serves the panel still needs its first user", async () => {
+    expect(await detectEmbeddedAgent("http://10.0.0.5:9980", fake().transport)).toEqual({ url: "http://10.0.0.5:9980", needsFirstUser: false });
+    expect(await detectEmbeddedAgent("http://10.0.0.5:9980", fake({ setup: true }).transport)).toEqual({ url: "http://10.0.0.5:9980", needsFirstUser: true });
+  });
+  it("is null for a plain web server, a token-only agent, no network, or an origin that is not http", async () => {
+    expect(await detectEmbeddedAgent("http://x", fake({ notAgent: true }).transport)).toBeNull();
+    expect(await detectEmbeddedAgent("http://x", fake({ accounts: false }).transport)).toBeNull();
+    expect(await detectEmbeddedAgent("http://x", fake({ down: true }).transport)).toBeNull();
+    expect(await detectEmbeddedAgent("capacitor://localhost", fake().transport)).toBeNull();
   });
 });
 

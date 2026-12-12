@@ -331,6 +331,17 @@ export const es = {
     kickFailed: "No se pudo expulsar",
     protocols: { rtsp: "RTSP", rtsps: "RTSPS", rtmp: "RTMP", rtmps: "RTMPS", srt: "SRT", webrtc: "WebRTC", hls: "HLS" },
   },
+  entry: {
+    title: "Entrar a Nodo",
+    body: "Este equipo ejecuta Nodo. Entra con el usuario y la contraseña del agente.",
+    submit: "Entrar",
+    serverName: "Este equipo",
+    noAccountTitle: "Falta crear el primer usuario",
+    noAccountBody: "Este agente todavía no tiene ningún usuario. En el servidor ejecuta este comando, escribe la contraseña que quieras y recarga esta página:",
+    noAccountCommand: "sudo nodo-agent passwd -service nodo admin",
+    reload: "Recargar",
+    other: "Conectar otro servidor",
+  },
   connect: {
     title: "Conectar un agente",
     body: "Escribe la dirección de Nodo y la cuenta con la que entras. MediaMTX se maneja a través del agente: no hace falta abrir su API ni configurar otra clave.",

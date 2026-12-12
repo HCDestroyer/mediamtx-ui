@@ -1,10 +1,14 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Spinner, ToastProvider } from "@heroui/react";
 import { AppShell } from "./components/AppShell";
 import { useAutoLock } from "./hooks/useAutoLock";
 import { useConnectionManager } from "./hooks/useActiveConnection";
 import { useRoute } from "./router";
+import { normalizeApiUrl } from "./core/http";
+import { EmbeddedEntry } from "./components/EmbeddedEntry";
+import { useEmbeddedAgent } from "./hooks/useEmbeddedAgent";
 import { useAuth } from "./store/auth";
+import { useServers } from "./store/servers";
 
 // Every screen is split out to keep the initial bundle small.
 const ChannelsPage = lazy(() => import("./pages/ChannelsPage"));
@@ -72,13 +76,40 @@ function Page() {
   }
 }
 
-/** Nothing behind the gate runs (no connections, no polling) until the panel is open. */
+/**
+ * Nothing behind the gate runs (no connections, no polling) until the panel is open.
+ *
+ * A panel served by an agent does not ask for a local lock or a server list: it is already at the agent, so the
+ * only question is the agent's own sign-in.
+ */
 function Gate({ children }: { children: ReactNode }) {
   const status = useAuth((s) => s.status);
   const restoring = useAuth((s) => s.restoring);
+  const skipSetup = useAuth((s) => s.skipSetup);
+  const servers = useServers((s) => s.servers);
+  const embedded = useEmbeddedAgent();
+  const [other, setOther] = useState(false);
+
+  // The local lock is optional and stays available in Settings; it should not stand in front of the agent's sign-in.
+  useEffect(() => {
+    if (status === "setup" && embedded.agent) skipSetup();
+  }, [status, embedded.agent, skipSetup]);
+
   if (restoring) return <Loading />;
-  if (status === "setup") return <Suspense fallback={<Loading />}><SetupScreen /></Suspense>;
+  if (status === "setup") {
+    if (embedded.checking || embedded.agent) return <Loading />;
+    return <Suspense fallback={<Loading />}><SetupScreen /></Suspense>;
+  }
   if (status === "locked") return <Suspense fallback={<Loading />}><LockScreen /></Suspense>;
+
+  if (embedded.agent && !other) {
+    const url = normalizeApiUrl(embedded.agent.url);
+    if (!servers.some((s) => s.agent && normalizeApiUrl(s.agent.url) === url)) {
+      return <EmbeddedEntry agent={embedded.agent} onOther={() => { setOther(true); window.location.hash = "#/servers"; }} />;
+    }
+  } else if (embedded.checking && servers.length === 0) {
+    return <Loading />; // do not flash an empty panel while finding out whether an agent serves it
+  }
   return <>{children}</>;
 }
 

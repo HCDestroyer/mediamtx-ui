@@ -106,13 +106,28 @@ export async function checkAgent(
   }
 }
 
-/** When the panel is served by an agent (same origin), tells its address so "connect this machine" can offer it. */
-export async function detectLocalAgent(origin: string = typeof location === "undefined" ? "" : location.origin, transport?: Transport): Promise<string | null> {
+/** An agent that serves this panel from its own address and signs people in with accounts. */
+export interface EmbeddedAgent {
+  url: string;
+  /** True until the agent's first user exists. */
+  needsFirstUser: boolean;
+}
+
+/**
+ * When the panel is served by an agent (same origin), says so, so the panel can enter it without any setup.
+ * An agent that only knows its API token is not taken over: it keeps the usual "add a server" flow.
+ */
+export async function detectEmbeddedAgent(origin: string = typeof location === "undefined" ? "" : location.origin, transport?: Transport): Promise<EmbeddedAgent | null> {
   if (!origin || !/^https?:/.test(origin)) return null;
   try {
     const status = await createAgentClient({ baseUrl: origin, transport, timeoutMs: 2500 }).authStatus();
-    return status.agent === true && status.accounts ? origin : null;
+    return status.agent === true && status.accounts ? { url: origin, needsFirstUser: Boolean(status.setup) } : null;
   } catch {
     return null;
   }
+}
+
+/** The origin of the agent that served this panel, when it signs in with accounts (so "connect this machine" works). */
+export async function detectLocalAgent(origin?: string, transport?: Transport): Promise<string | null> {
+  return (await detectEmbeddedAgent(origin, transport))?.url ?? null;
 }

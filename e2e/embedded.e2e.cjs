@@ -11,42 +11,35 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
   const errors = []; page.on('pageerror', (e) => errors.push(String(e))); page.on('requestfailed', (r) => { if (!r.url().includes(':9997')) errors.push('REQFAIL ' + r.url()); }); // :9997 is a MediaMTX that does not run in this test
   await page.addInitScript(() => localStorage.setItem('nodo:auth-skipped', '1'));
-  await page.goto(URL + '#/servers');
-  await page.getByRole('button', { name: 'Agregar servidor', exact: true }).last().click();
-  const dialog = page.getByRole('dialog'); await dialog.waitFor();
-  await dialog.getByLabel('Nombre').fill('Este equipo');
-  await dialog.getByLabel('LAN').fill('127.0.0.1:9997');
-  await dialog.getByLabel('Dirección del agente').fill(new globalThis.URL(URL).host);
+  // a panel served by the agent goes straight to the agent: no "create your access" screen, no server list
+  await page.goto(URL);
+  await page.waitForSelector('text=Falta crear el primer usuario', { timeout: 10000 });
+  check('an agent without users says how to create the first one', (await page.locator('code').innerText()).includes('nodo-agent passwd'));
+  check('the local-lock setup screen is not in the way', (await page.getByText('Crea tu acceso').count()) === 0);
 
-  // first run: the agent has no account yet, so the panel offers to create it with the API token
-  await dialog.getByLabel('Token del agente').fill('wrong');
-  await dialog.getByLabel('Usuario del agente').fill('admin');
-  await dialog.getByLabel('Contraseña del agente').fill('correct horse battery');
-  await dialog.getByRole('button', { name: 'Probar agente' }).click();
-  await page.waitForSelector('text=aún no tiene usuario');
-  await dialog.getByRole('button', { name: 'Crear usuario' }).click();
-  await page.waitForSelector('text=Token incorrecto');
-  check('a wrong token cannot create the first account', true);
+  // the first account is created on the agent (here through its API with the token, like `nodo-agent passwd`)
+  const created = await page.evaluate(async ([tk]) => (await fetch('/api/v1/auth/setup', { method: 'POST', headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'correct horse battery' }) })).status, [TOKEN]);
+  check('first account created on the agent', created === 200 || created === 201, String(created));
 
-  await dialog.getByLabel('Token del agente').fill(TOKEN);
-  await dialog.getByRole('button', { name: 'Crear usuario' }).click();
-  await page.waitForSelector('text=Usuario creado');
-  check('first account created from the panel', true);
-
-  // the token is not needed any more: log in with the account
-  await dialog.getByLabel('Token del agente').fill('');
-  await dialog.getByLabel('Contraseña del agente').fill('wrong password!');
-  await dialog.getByRole('button', { name: 'Probar agente' }).click();
+  await page.goto(URL);
+  await page.waitForSelector('text=Entrar a Nodo', { timeout: 10000 });
+  check('now it asks for the agent sign-in', true);
+  await page.getByLabel('Contraseña').fill('wrong password!');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await page.waitForSelector('text=Usuario o contraseña incorrectos');
-  await dialog.getByLabel('Contraseña del agente').fill('correct horse battery');
-  await dialog.getByRole('button', { name: 'Probar agente' }).click();
-  await page.waitForSelector('text=/Agente .* conectado/');
-  check('login with username and password', true);
-  await dialog.getByRole('button', { name: 'Guardar' }).click();
+  check('a wrong password is refused', true);
+  await page.getByLabel('Contraseña').fill('correct horse battery');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await page.waitForSelector('text=/Conectado a Este equipo/');
+  check('login with username and password enters the agent', true);
 
+  const dialog = page.getByRole('dialog');
+
+  // the panel remembers it: a reload goes straight in
   await page.goto(URL + '#/services');
   await page.waitForSelector('text=Todavía no hay servicios', { timeout: 10000 });
-  check('services screen reads the embedded agent', true);
+  check('a reload opens the panel without asking again', (await page.getByText('Entrar a Nodo').count()) === 0);
+
 
   await page.getByRole('button', { name: 'Nuevo servicio' }).click();
   await dialog.waitFor();
