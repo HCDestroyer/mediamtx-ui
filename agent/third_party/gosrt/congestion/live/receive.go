@@ -211,29 +211,10 @@ func (r *receiver) Push(pkt packet.Packet) {
 		// In order, the packet we expected
 		r.maxSeenSequenceNumber = pkt.Header().PacketSequenceNumber
 	} else if pkt.Header().PacketSequenceNumber.Lte(r.maxSeenSequenceNumber) {
-		// Out of order, is it a missing piece? put it in the correct position
-		for e := r.packetList.Front(); e != nil; e = e.Next() {
-			p := e.Value.(packet.Packet)
-
-			if p.Header().PacketSequenceNumber == pkt.Header().PacketSequenceNumber {
-				// Already received (has been sent more than once), ignoring
-				r.statistics.PktDrop++
-				r.statistics.ByteDrop += pktLen
-
-				break
-			} else if p.Header().PacketSequenceNumber.Gt(pkt.Header().PacketSequenceNumber) {
-				// Late arrival, this fills a gap
-				r.statistics.PktBuf++
-				r.statistics.PktUnique++
-
-				r.statistics.ByteBuf += pktLen
-				r.statistics.ByteUnique += pktLen
-
-				r.packetList.InsertBefore(pkt, e)
-
-				break
-			}
-		}
+		// Out of order, is it a missing piece? put it in the correct position. The gap a retransmission fills is
+		// almost always near the newest end of the list (about one round trip behind), so the search starts at the
+		// back instead of walking the whole latency window from the front.
+		r.insertLate(pkt, pktLen)
 
 		return
 	} else {
@@ -258,6 +239,42 @@ func (r *receiver) Push(pkt packet.Packet) {
 	r.statistics.ByteUnique += pktLen
 
 	r.packetList.PushBack(pkt)
+}
+
+// insertLate puts a packet that arrived after a higher sequence number into its place in the list. Same result as
+// scanning from the front for the first greater element: a duplicate is dropped, and nothing is inserted when no
+// element is greater (cannot happen while the list holds everything above the last delivered packet).
+func (r *receiver) insertLate(pkt packet.Packet, pktLen uint64) {
+	seq := pkt.Header().PacketSequenceNumber
+	e := r.packetList.Back()
+	for e != nil && e.Value.(packet.Packet).Header().PacketSequenceNumber.Gt(seq) {
+		e = e.Prev()
+	}
+
+	var next *list.Element
+	if e == nil {
+		next = r.packetList.Front()
+	} else {
+		if e.Value.(packet.Packet).Header().PacketSequenceNumber == seq {
+			// Already received (has been sent more than once), ignoring
+			r.statistics.PktDrop++
+			r.statistics.ByteDrop += pktLen
+			return
+		}
+		next = e.Next()
+	}
+	if next == nil {
+		return
+	}
+
+	// Late arrival, this fills a gap
+	r.statistics.PktBuf++
+	r.statistics.PktUnique++
+
+	r.statistics.ByteBuf += pktLen
+	r.statistics.ByteUnique += pktLen
+
+	r.packetList.InsertBefore(pkt, next)
 }
 
 // scanStart is where the next ACK/NAK scan begins: right after the last element already covered by an ACK.
