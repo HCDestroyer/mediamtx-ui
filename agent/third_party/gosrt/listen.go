@@ -196,7 +196,7 @@ func Listen(network, address string, config Config) (Listener, error) {
 	ln.pc = pc
 	ln.sndStop = make(chan struct{})
 	ln.sndWake = make(chan struct{}, 1)
-	if os.Getenv("GOSRT_NO_BATCH") != "" { // escape hatch: one write per packet, like upstream
+	if os.Getenv("GOSRT_BATCH") == "" { // off by default: one write per packet, like upstream
 	} else if b := newBatchSender(pc); b != nil {
 		ln.batch = b
 		go ln.flusher()
