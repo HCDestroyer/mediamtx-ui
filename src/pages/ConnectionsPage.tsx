@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertDialog, Alert, Button, Chip, EmptyState, ListBox, SearchField, Select, Spinner, toast, useOverlayState } from "@heroui/react";
 import { Link2, UserX } from "lucide-react";
+import ServiceConnections from "../components/ServiceConnections";
 import { ApiError } from "../core/mediamtx/api";
 import { BitrateTracker, type Rate } from "../core/mediamtx/bitrate";
 import { kickConnection, listConnections, PROTOCOLS, type Connection, type Proto } from "../core/mediamtx/connections";
@@ -77,6 +78,7 @@ export default function ConnectionsPage() {
         <p className="text-sm text-[var(--muted)]">{t.connections.subtitle}</p>
       </div>
       {children}
+      <ServiceConnections />
     </div>
   );
 

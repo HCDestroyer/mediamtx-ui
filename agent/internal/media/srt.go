@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -466,6 +467,17 @@ type LinkStats struct {
 	Retransmitted uint64  `json:"retransmitted"`
 	Dropped       uint64  `json:"dropped"`
 	LossPct       float64 `json:"lossPct"`
+	// Conns lists each live connection (remote address, age, rate, loss). The SRT streamid is never included.
+	Conns []PeerInfo `json:"conns,omitempty"`
+}
+
+// PeerInfo describes one live SRT connection.
+type PeerInfo struct {
+	Remote  string  `json:"remote"`
+	Since   int64   `json:"since"` // unix seconds
+	Mbps    float64 `json:"mbps"`
+	RTTMs   float64 `json:"rttMs"`
+	LossPct float64 `json:"lossPct"`
 }
 
 // LinkReporter is implemented by inputs and outputs that can describe their link.
@@ -476,15 +488,15 @@ type LinkReporter interface {
 // peerSet tracks the live SRT connections of one input or output.
 type peerSet struct {
 	mu    sync.Mutex
-	conns map[srt.Conn]struct{}
+	conns map[srt.Conn]time.Time
 }
 
 func (p *peerSet) add(c srt.Conn) {
 	p.mu.Lock()
 	if p.conns == nil {
-		p.conns = map[srt.Conn]struct{}{}
+		p.conns = map[srt.Conn]time.Time{}
 	}
-	p.conns[c] = struct{}{}
+	p.conns[c] = time.Now()
 	p.mu.Unlock()
 }
 
@@ -502,10 +514,11 @@ func (p *peerSet) stats(send bool) *LinkStats {
 	}
 	out := &LinkStats{Peers: len(p.conns)}
 	var rtt, sent, resent float64
-	for c := range p.conns {
+	for c, since := range p.conns {
 		var st srt.Statistics
 		c.Stats(&st)
 		rtt += st.Instantaneous.MsRTT
+		pi := PeerInfo{Remote: remoteString(c), Since: since.Unix(), RTTMs: st.Instantaneous.MsRTT}
 		if send {
 			out.Mbps += st.Instantaneous.MbpsSentRate
 			out.Lost += st.Accumulated.PktSendLoss
@@ -513,6 +526,10 @@ func (p *peerSet) stats(send bool) *LinkStats {
 			out.Dropped += st.Accumulated.PktSendDrop
 			sent += float64(st.Accumulated.PktSent)
 			resent += float64(st.Accumulated.PktRetrans)
+			pi.Mbps = st.Instantaneous.MbpsSentRate
+			if st.Accumulated.PktSent > 0 {
+				pi.LossPct = 100 * float64(st.Accumulated.PktRetrans) / float64(st.Accumulated.PktSent)
+			}
 		} else {
 			out.Mbps += st.Instantaneous.MbpsRecvRate
 			out.Lost += st.Accumulated.PktRecvLoss
@@ -520,9 +537,20 @@ func (p *peerSet) stats(send bool) *LinkStats {
 			out.Dropped += st.Accumulated.PktRecvDrop
 			sent += float64(st.Accumulated.PktRecv)
 			resent += float64(st.Accumulated.PktRecvLoss)
+			pi.Mbps = st.Instantaneous.MbpsRecvRate
+			if st.Accumulated.PktRecv > 0 {
+				pi.LossPct = 100 * float64(st.Accumulated.PktRecvLoss) / float64(st.Accumulated.PktRecv)
+			}
 		}
+		out.Conns = append(out.Conns, pi)
 		out.CapacityMb += st.Instantaneous.MbpsLinkCapacity
 	}
+	sort.Slice(out.Conns, func(i, j int) bool {
+		if out.Conns[i].Since != out.Conns[j].Since {
+			return out.Conns[i].Since < out.Conns[j].Since
+		}
+		return out.Conns[i].Remote < out.Conns[j].Remote
+	})
 	out.RTTMs = rtt / float64(len(p.conns))
 	if sent > 0 {
 		out.LossPct = 100 * resent / sent
@@ -532,3 +560,11 @@ func (p *peerSet) stats(send bool) *LinkStats {
 
 func (in *srtInput) LinkStats() *LinkStats { return in.peers.stats(false) }
 func (o *srtOutput) LinkStats() *LinkStats { return o.peers.stats(true) }
+
+// remoteString returns the peer's address without any stream identifier.
+func remoteString(c srt.Conn) string {
+	if a := c.RemoteAddr(); a != nil {
+		return a.String()
+	}
+	return ""
+}

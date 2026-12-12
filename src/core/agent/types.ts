@@ -388,6 +388,17 @@ export interface LinkStats {
   retransmitted: number;
   dropped: number;
   lossPct: number;
+  /** Each live connection of the link (never includes the stream id). */
+  conns?: LinkPeer[];
+}
+
+export interface LinkPeer {
+  remote: string;
+  /** Unix seconds. */
+  since: number;
+  mbps: number;
+  rttMs: number;
+  lossPct: number;
 }
 
 export type AgentRole = "admin" | "operator" | "viewer";

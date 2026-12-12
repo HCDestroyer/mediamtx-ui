@@ -183,6 +183,11 @@ func TestSRTReportsLinkStats(t *testing.T) {
 	if so == nil || si == nil || so.Peers != 1 || si.Peers != 1 || so.RTTMs <= 0 {
 		t.Fatalf("stats: %+v %+v", so, si)
 	}
+	for _, l := range []*LinkStats{so, si} {
+		if len(l.Conns) != 1 || !strings.HasPrefix(l.Conns[0].Remote, "127.0.0.1:") || l.Conns[0].Since == 0 {
+			t.Fatalf("conns: %+v", l.Conns)
+		}
+	}
 }
 
 func waitFor(t *testing.T, cond func() bool) {

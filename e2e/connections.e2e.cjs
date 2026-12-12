@@ -25,6 +25,17 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   check('RTSP shows its transport', /\b(tcp|udp)\b/.test(await page.getByTestId('conn-rtsp:b2').innerText()));
   await page.screenshot({ path: `${SHOTS}/connections.png` });
 
+  // connections of the agent's own channels (SRT peers, Play viewers)
+  const card = page.getByTestId('service-connections');
+  await card.waitFor();
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid^="svc-conn-"]').length >= 1, null, { timeout: 8000 });
+  const text = await card.innerText();
+  check('channel connections list SRT peers', /SRT salida/.test(text) && /198\.51\.100\.8:52311/.test(text), text.replace(/\n/g, ' ').slice(0, 200));
+  check('no stream id is shown', !/streamid/i.test(text));
+  await card.getByRole('searchbox').fill('203.0.113.77');
+  check('channel connections filter by address', (await page.locator('[data-testid^="svc-conn-"]').count()) === 0);
+  await card.getByRole('searchbox').fill('');
+
   // rates appear after the second poll
   await page.waitForFunction(() => /\d+,\d/.test(document.querySelector('[data-testid="conn-hls:g7"]')?.textContent || ''), null, { timeout: 8000 });
   check('rates appear after the second poll', true);

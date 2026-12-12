@@ -7,7 +7,7 @@ import type {
   SoftcamState,
   DvbAdapter,
   DvbView,
-  AuditEntry, BinariesState, HostView, MtxConfigState, PlayClient, PlayConfig, ProcessStatus, AgentEvent, AgentInputStatus, AgentMapEntry, AgentProfile, AgentProgram, AgentService, AgentStatus, AgentView,
+  AuditEntry, BinariesState, LinkStats, HostView, MtxConfigState, PlayClient, PlayConfig, ProcessStatus, AgentEvent, AgentInputStatus, AgentMapEntry, AgentProfile, AgentProgram, AgentService, AgentStatus, AgentView,
 } from "./types";
 
 /** Agent URL of the demo server; the demo transport answers by path and ignores the host. */
@@ -83,7 +83,7 @@ const INITIAL: AgentService = {
       { pid: 258, kind: "audio", lang: "eng" },
     ],
   },
-  outputs: [{ url: "udp://239.255.10.1:1234#ttl=32" }, { url: "mediamtx://deportes_hd" }],
+  outputs: [{ url: "udp://239.255.10.1:1234#ttl=32" }, { url: "mediamtx://deportes_hd" }, { url: "srt://:9100#mode=listener" }],
 };
 
 /** In-memory stand-in for nodo-agent, used by demo mode. */
@@ -189,6 +189,11 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
   first.startedAt = now() - 3 * 3600_000;
   sims.set(INITIAL.id, first);
 
+  const demoLink = (remote: string, startedAt: number, mbps: number): LinkStats => ({
+    peers: 1, rttMs: 18, mbps, lost: 3, retransmitted: 3, dropped: 0, lossPct: 0.4,
+    conns: [{ remote, since: Math.floor(startedAt / 1000), mbps, rttMs: 18, lossPct: 0.4 }],
+  });
+
   const status = (sim: Sim): AgentStatus => {
     const { service } = sim;
     const running = service.enabled;
@@ -200,6 +205,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
         kbps: running ? 5200 + 400 * Math.sin(t / 3000 + index) : 0, ccErrors: running ? index * 3 : 0,
         lastDataMs: running ? 20 + Math.floor(40 * Math.abs(Math.sin(t / 700 + index))) : -1,
         ...(running && program ? { program } : {}),
+        ...(running && input.url.startsWith("srt://") ? { link: demoLink("203.0.113.20:41000", sim.startedAt, 5.2) } : {}),
       };
     });
     const activeProgram = running ? inputs[sim.active]?.program : undefined;
@@ -211,7 +217,10 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
       pmtVersion: 0,
       inputs,
       mapping: resolveMapping(service.profile, activeProgram),
-      outputs: service.outputs.map((o, index) => ({ index, url: o.url, up: running, dropped: 0 })),
+      outputs: service.outputs.map((o, index) => ({
+        index, url: o.url, up: running, dropped: 0,
+        ...(running && o.url.startsWith("srt://") ? { link: demoLink("198.51.100.8:52311", sim.startedAt, 5.6) } : {}),
+      })),
       events: [...sim.events].reverse(),
     };
   };

@@ -224,7 +224,11 @@ All `/api/v1` routes except `auth/status`, `auth/login` and `auth/setup` need `A
 
 Services are saved in `<data>/services.json`, written atomically.
 
-### Preview in the panel
+### Auditing connections
+
+Each SRT input and output reports its live peers in `link.conns` of `GET /api/v1/services` (remote address, connect time, rate, RTT, loss). HTTP Play viewers are listed by `GET /api/v1/play/clients`. The panel's Connections page merges both under "Conexiones de los canales". The SRT stream id is never exposed, because it may carry credentials.
+
+## Preview in the panel
 
 `POST /api/v1/services/{id}/preview` starts a preview of a running service and answers `{"playlist": …}` once the
 first segment exists (about 2 s); `GET /api/v1/services/{id}/preview/index.m3u8` and its `segN.ts` files serve it,
