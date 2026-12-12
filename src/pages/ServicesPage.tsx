@@ -546,6 +546,11 @@ function ServiceDetails({ view, onSwitch }: { view: AgentView; onSwitch: (input:
                 {active ? t.services.active : input.up ? t.services.standby : t.services.down}
               </Chip>
               {running && input.up ? <span className="text-xs text-[var(--muted)]">{Math.round(input.kbps)} kb/s</span> : null}
+              {input.quality?.state === "degraded" ? (
+                <Chip size="sm" variant="soft" color="warning" title={input.quality.reason}>
+                  {fmt(t.services.degraded, { reason: input.quality.reason ?? "" })}
+                </Chip>
+              ) : null}
               {input.ccErrors > 0 ? <span className="text-xs text-[var(--warning)]">{fmt(t.services.ccErrors, { n: input.ccErrors })}</span> : null}
               {running && !active ? (
                 <Button size="sm" variant="tertiary" onPress={() => onSwitch(input.index)}>

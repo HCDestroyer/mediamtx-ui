@@ -46,6 +46,8 @@ export interface AgentService {
   descramble?: boolean;
   /** Forwards the stream as it arrives, without rebuilding PIDs, tables or counters. */
   passthrough?: boolean;
+  /** Also fail over when an input delivers a broken stream, not only when data stops. */
+  qualityFailover?: boolean;
   /** Continuity buffer in milliseconds (0 or absent = off). */
   bufferMs?: number;
   /** Id of the card server that answers for this service; absent tries every server in order. */
@@ -75,6 +77,8 @@ export interface AgentInputStatus {
   active: boolean;
   kbps: number;
   ccErrors: number;
+  /** Quality verdict; only for services with qualityFailover and inputs that are up. */
+  quality?: { state: "ok" | "degraded"; reason?: string };
   /** Milliseconds since the last data, or -1 when none arrived yet. */
   lastDataMs: number;
   lastError?: string;

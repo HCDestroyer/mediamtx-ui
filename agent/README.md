@@ -299,3 +299,16 @@ HTTP(S) and HLS inputs are sent a browser-like `User-Agent` because many CDNs re
 ## Automatic constant bitrate
 
 Modulators have no per-channel rate to set, so a service can ask the agent to choose it (`profile.cbrAuto`, the "Calcular la tasa constante automáticamente" switch; `cbrKbps` must be empty). The agent measures the payload rate each second, takes the peak of the last minute, and pads with null packets to 15 % above it, in steps of 50 kbps. The first 10 s with data are spent measuring (no padding). The rate goes up as soon as the stream needs it (at most every 5 s unless the stream is about to exceed it) and comes down only when the wanted rate has stayed below 85 % of the assigned one for 5 minutes, because every change is a change of rate for the device downstream. The assigned rate shows in the service status (`cbrKbps`) and is not stored: it is measured again after a restart.
+
+## Failover by quality
+
+By default a backup input takes over only when the active one stops delivering data. A service with `qualityFailover` (the "Cambiar de entrada también por mala calidad" switch, off by default) also treats an input that keeps sending a broken stream as failed. Every input is judged continuously, the backups included, from its own packets:
+
+| Problem | Threshold (constants in `service/quality.go`) |
+|---|---|
+| continuity errors | 30 in 10 s |
+| no PCR on the PCR PID while data flows | 5 s |
+| PCR jumps (backwards or more than 1 s forward, without the discontinuity flag) | 3 in 10 s |
+| data flows but nothing on the video and audio PIDs | 5 s |
+
+A degraded input counts as down for the backup policy, but the service only moves to an input that is clean: if every input is degraded it stays where it is (it never alternates between bad inputs), and if the active input is gone while all others are degraded it takes the least bad one. A degraded input is clean again after 10 s without any problem; with the "return to the main input" mode it then goes back after the usual delay. The history says why an input was marked (`Entrada 1: calidad degradada: 39 errores de continuidad en 10 s…`) and when it recovered, and the status of each input has `quality: {state, reason}`. A very short looping file (under about 30 s) restarts its clock on every loop and can be flagged on each pass.
