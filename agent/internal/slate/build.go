@@ -13,7 +13,7 @@ import (
 )
 
 // encoderVersion goes into the cache key: raise it when the encoding changes, so old clips are not reused.
-const encoderVersion = 1
+const encoderVersion = 2
 
 const (
 	videoSize     = "1280x720"
@@ -24,30 +24,13 @@ const (
 )
 
 type capabilities struct {
-	err      error
-	video    string // "libx264"
-	audio    string // "mp2" or "aac"
-	drawtext bool
-	font     string
+	err   error
+	video string // "libx264"
+	audio string // "mp2" or "aac"
 }
 
-var fontCandidates = []string{
-	"/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-	"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-	"/usr/share/fonts/dejavu/DejaVuSans.ttf",
-	"/usr/share/fonts/TTF/DejaVuSans.ttf",
-	"/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-	"/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-	"/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
-	"/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
-	"/usr/share/fonts/truetype/freefont/FreeSans.ttf",
-	"/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-	"/usr/share/fonts/noto/NotoSans-Regular.ttf",
-	"/usr/share/fonts/TTF/Arial.ttf",
-}
-
-// detect asks FFmpeg once what it can encode. Old builds (3.4 on Ubuntu 18.04) have libx264 and mp2; drawtext needs
-// libfreetype and a font on disk, and the card falls back to a plain colour without them.
+// detect asks FFmpeg once what it can encode. Old builds (3.4 on Ubuntu 18.04) have libx264 and mp2. The card itself
+// is drawn by the agent (render.go), so no FFmpeg filter or font is needed.
 func (s *Store) detect() capabilities {
 	s.capOnce.Do(func() {
 		c := capabilities{}
@@ -86,16 +69,6 @@ func (s *Store) detect() capabilities {
 			s.caps = c
 			return
 		}
-		ctx2, cancel2 := context.WithTimeout(context.Background(), detectTimeout)
-		defer cancel2()
-		if flt, err := exec.CommandContext(ctx2, s.ffmpeg, "-hide_banner", "-filters").Output(); err == nil && bytes.Contains(flt, []byte(" drawtext ")) {
-			for _, f := range fontCandidates {
-				if _, err := os.Stat(f); err == nil {
-					c.drawtext, c.font = true, f
-					break
-				}
-			}
-		}
 		s.caps = c
 	})
 	return s.caps
@@ -125,18 +98,12 @@ func (s *Store) Ensure(ctx context.Context, sp Spec) (Result, error) {
 	if sp.Image != "" {
 		if _, err := s.ImagePath(sp.Image); err != nil {
 			note = "the picture is missing: the card is used instead"
-			sp.Image = ""
+			sp.Image, sp.Background = "", BgDark
 		}
 	}
 	caps := s.detect()
 	if caps.err != nil {
 		return Result{}, caps.err
-	}
-	if sp.Image == "" && !caps.drawtext {
-		if note != "" {
-			note += "; "
-		}
-		note += "this FFmpeg cannot draw text: the card is a plain colour"
 	}
 	key := sp.Key()
 	path := filepath.Join(s.dir, key+".ts")
@@ -216,41 +183,40 @@ func (s *Store) encode(sp Spec, path string, caps capabilities) (Result, error) 
 	imgPath := ""
 	if sp.Image != "" {
 		imgPath = filepath.Join(s.dir, sp.Image)
-	}
-	for attempt := 0; attempt < 2; attempt++ {
-		text := attempt == 0 && imgPath == "" && caps.drawtext
-		args, err := buildArgs(sp, caps, imgPath, work, text)
+	} else {
+		// The card is drawn here and handed to FFmpeg as a still picture.
+		imgPath = filepath.Join(work, "card.png")
+		f, err := os.Create(imgPath)
 		if err != nil {
 			return Result{}, err
 		}
-		out := filepath.Join(work, "out.ts")
-		ctx, cancel := context.WithTimeout(context.Background(), buildTimeout)
-		cmd := exec.CommandContext(ctx, s.ffmpeg, args...)
-		cmd.Dir = work // relative file names keep the filter free of escaping
-		var stderr bytes.Buffer
-		cmd.Stderr = &stderr
-		runErr := cmd.Run()
-		cancel()
-		if runErr == nil && validClip(out) {
-			if err := os.Rename(out, path); err != nil {
-				return Result{}, err
-			}
-			note := ""
-			if attempt == 1 && caps.drawtext && imgPath == "" {
-				note = "the text could not be drawn: the card is a plain colour"
-			}
-			return Result{Path: path, Note: note}, nil
+		err = WritePNG(f, sp)
+		if cerr := f.Close(); err == nil {
+			err = cerr
 		}
-		if attempt == 1 || !text {
-			msg := strings.TrimSpace(tail(stderr.String(), 300))
-			if runErr != nil {
-				return Result{}, fmt.Errorf("FFmpeg could not build the waiting screen: %v: %s", runErr, msg)
-			}
-			return Result{}, fmt.Errorf("FFmpeg produced an unusable waiting screen: %s", msg)
+		if err != nil {
+			return Result{}, fmt.Errorf("the waiting screen card could not be drawn: %w", err)
 		}
-		// The text filter failed (font or build quirk): retry once with a plain card.
 	}
-	return Result{}, errors.New("unreachable")
+	out := filepath.Join(work, "out.ts")
+	ctx, cancel := context.WithTimeout(context.Background(), buildTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, s.ffmpeg, buildArgs(caps, imgPath)...)
+	cmd.Dir = work
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	runErr := cmd.Run()
+	if runErr == nil && validClip(out) {
+		if err := os.Rename(out, path); err != nil {
+			return Result{}, err
+		}
+		return Result{Path: path}, nil
+	}
+	msg := strings.TrimSpace(tail(stderr.String(), 300))
+	if runErr != nil {
+		return Result{}, fmt.Errorf("FFmpeg could not build the waiting screen: %v: %s", runErr, msg)
+	}
+	return Result{}, fmt.Errorf("FFmpeg produced an unusable waiting screen: %s", msg)
 }
 
 func tail(s string, n int) string {
@@ -260,37 +226,17 @@ func tail(s string, n int) string {
 	return s
 }
 
-// buildArgs is the FFmpeg command line for a spec. Files are named relative to dir (the working directory) so the
-// filter graph needs no escaping; the card's text goes through text files, never through the command line.
-func buildArgs(sp Spec, caps capabilities, imagePath, dir string, withText bool) ([]string, error) {
-	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y"}
-	secs := fmt.Sprintf("%d", int(Duration.Seconds()))
-	var vf string
-	if imagePath != "" {
-		args = append(args, "-loop", "1", "-framerate", "25", "-i", imagePath)
-		vf = "scale=w=1280:h=720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p"
-	} else {
-		args = append(args, "-f", "lavfi", "-i", "color=c=0x0f172a:s="+videoSize+":r=25")
-		vf = "format=yuv420p"
-		if withText {
-			if err := os.WriteFile(filepath.Join(dir, "name.txt"), []byte(sp.Name), 0o600); err != nil {
-				return nil, err
-			}
-			if err := os.WriteFile(filepath.Join(dir, "text.txt"), []byte(sp.Text), 0o600); err != nil {
-				return nil, err
-			}
-			font := caps.font
-			vf = fmt.Sprintf("drawtext=fontfile=%s:textfile=name.txt:fontsize=64:fontcolor=white:x=(w-text_w)/2:y=(h/2)-90,"+
-				"drawtext=fontfile=%s:textfile=text.txt:fontsize=40:fontcolor=0x94a3b8:x=(w-text_w)/2:y=(h/2)+10,format=yuv420p", font, font)
-		}
-	}
-	args = append(args, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo")
-	args = append(args,
-		"-vf", vf, "-t", secs, "-r", "25",
+// buildArgs is the FFmpeg command line: a still picture (the drawn card or an uploaded one) looped for Duration, with
+// silent audio, written to out.ts in the working directory.
+func buildArgs(caps capabilities, imagePath string) []string {
+	return []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+		"-loop", "1", "-framerate", "25", "-i", imagePath,
+		"-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+		"-vf", "scale=w=1280:h=720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p",
+		"-t", fmt.Sprintf("%d", int(Duration.Seconds())), "-r", "25",
 		"-c:v", caps.video, "-preset", "veryfast", "-profile:v", "main", "-b:v", "500k", "-maxrate", "500k", "-bufsize", "1000k",
 		"-g", "25", "-keyint_min", "25", "-sc_threshold", "0", "-threads", "2",
 		"-c:a", caps.audio, "-b:a", "96k", "-ar", "48000", "-ac", "2",
 		"-map", "0:v:0", "-map", "1:a:0", "-shortest",
-		"-f", "mpegts", "-muxdelay", "0", "-muxpreload", "0", "out.ts")
-	return args, nil
+		"-f", "mpegts", "-muxdelay", "0", "-muxpreload", "0", "out.ts"}
 }

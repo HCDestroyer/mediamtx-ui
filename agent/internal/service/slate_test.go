@@ -11,6 +11,7 @@ import (
 	"nodo/agent/internal/media"
 	"nodo/agent/internal/slate"
 	"nodo/agent/internal/testutil"
+	"nodo/agent/internal/ts"
 )
 
 func slateStore(t *testing.T) *slate.Store {
@@ -167,12 +168,12 @@ func TestSlateValidation(t *testing.T) {
 	if svc.Validate(media.Config{}) == nil {
 		t.Fatal("a text with control characters must be refused")
 	}
-	svc.Slate = &slate.Channel{Mode: slate.On}
-	svc.Passthrough = true
+	svc.Slate = &slate.Channel{Mode: slate.On, Background: "plaid"}
 	if svc.Validate(media.Config{}) == nil {
-		t.Fatal("a passthrough service cannot have its own slate")
+		t.Fatal("an unknown background must be refused")
 	}
-	svc.Passthrough = false
+	svc.Slate = &slate.Channel{Mode: slate.On, Background: slate.BgBars, Title: "Volvemos"}
+	svc.Passthrough = true // its slate takes the program of what was playing
 	if err := svc.Validate(media.Config{}); err != nil {
 		t.Fatal(err)
 	}
@@ -227,4 +228,62 @@ func TestChangingTheSlateDoesNotRestartTheService(t *testing.T) {
 	if m.SlateInUse("0123456789abcdef.png") {
 		t.Fatal("nothing uses that picture")
 	}
+}
+
+// A passthrough channel's waiting screen goes out on the program the channel had: same program number, PMT PID and
+// video and audio PIDs, with a new PMT version naming the clip's codecs. Coming back, the source passes as it is.
+func TestPassthroughSlateKeepsTheProgram(t *testing.T) {
+	store := slateStore(t)
+	src := testutil.MakeTS(t, 1331, []string{"spa"}, 2)
+	in1, in2, out := freePort(t), freePort(t), freePort(t)
+	svc := testService(in1, in2, out)
+	svc.Passthrough = true
+	svc.Slate = &slate.Channel{Mode: slate.On, Background: slate.BgBars, AfterSec: slate.MinAfter}
+	if err := svc.Validate(media.Config{}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	col := startCollectorFor(t, ctx, out, 0)
+	spec, _ := slate.Resolve(svc.Slate, store.Default(), svc.Name)
+	rt, err := StartWithSlate(ctx, svc, media.Config{}, quiet, &SlateFeed{Store: store, Spec: &spec})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rt.Stop()
+
+	a := startSender(t, src, in1, 1500)
+	waitFor(t, "input 1 active", 10*time.Second, func() bool { return rt.Status().ActiveInput == 0 })
+	waitFor(t, "the clip is ready", 20*time.Second, func() bool { s := rt.Status().Slate; return s != nil && s.Ready })
+	var live *ts.Program
+	waitFor(t, "the source program at the output", 5*time.Second, func() bool { live, _, _ = col.snapshot(); return live != nil })
+
+	a.Stop()
+	waitFor(t, "the slate becomes active", 15*time.Second, func() bool { return rt.Status().Slate.Active })
+	var onSlate *ts.Program
+	waitFor(t, "the slate on the channel's program", 5*time.Second, func() bool {
+		onSlate, _, _ = col.snapshot()
+		return onSlate != nil && onSlate.Version != live.Version
+	})
+	if onSlate.Number != live.Number || onSlate.PMTPID != live.PMTPID || len(onSlate.Streams) != 2 {
+		t.Fatalf("source %+v, slate %+v", live, onSlate)
+	}
+	if onSlate.Streams[0].PID != 1331 || onSlate.Streams[0].Kind != ts.KindVideo || onSlate.Streams[1].PID != 1332 || onSlate.Streams[1].Kind != ts.KindAudio {
+		t.Fatalf("the slate must use the channel's PIDs: %+v", onSlate.Streams)
+	}
+	_, _, before := col.snapshot()
+	waitFor(t, "the output keeps flowing from the slate", 5*time.Second, func() bool { _, _, n := col.snapshot(); return n > before+300 })
+	col.mu.Lock()
+	for pid := range col.pids {
+		if pid == 256 || pid == 257 {
+			col.mu.Unlock()
+			t.Fatalf("a PID of the clip reached the output: %d", pid)
+		}
+	}
+	col.mu.Unlock()
+
+	a2 := startSender(t, src, in1, 1500)
+	defer a2.Stop()
+	waitFor(t, "back on input 1", 20*time.Second, func() bool { s := rt.Status(); return !s.Slate.Active && s.ActiveInput == 0 })
+	waitFor(t, "the source program again", 5*time.Second, func() bool { p, _, _ := col.snapshot(); return p != nil && p.Version == live.Version })
 }

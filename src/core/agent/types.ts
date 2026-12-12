@@ -98,10 +98,18 @@ export interface AgentService {
 }
 
 /** Waiting screen of one service. */
+/** Backgrounds the agent draws behind the waiting screen's text. */
+export type SlateBackground = "dark" | "bars" | "gradient" | "grid";
+
 export interface SlateChannel {
   /** "inherit" (or absent) follows the agent's default, "on" is this service's own, "off" disables it. */
   mode?: "inherit" | "on" | "off";
+  /** Big line of the card; absent uses the channel's name. */
+  title?: string;
+  /** Absent uses the agent's text (universal), then "Sin señal". */
   text?: string;
+  /** Absent uses the agent's background. */
+  background?: SlateBackground;
   /** Id of an uploaded picture; absent draws the card. */
   image?: string;
   /** Seconds every input must be down before the screen takes over (3-300, default 10). */
@@ -111,7 +119,9 @@ export interface SlateChannel {
 /** The agent-wide default waiting screen. */
 export interface SlateSettings {
   enabled: boolean;
+  /** The text of every waiting screen; a channel may write its own. */
   text?: string;
+  background?: SlateBackground;
   image?: string;
   afterSec?: number;
 }

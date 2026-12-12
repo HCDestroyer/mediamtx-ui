@@ -214,7 +214,7 @@ describe("waiting screen", () => {
     expect(formToService(valid())).not.toHaveProperty("slate");
     expect(formToService(valid({ slateMode: "off" })).slate).toEqual({ mode: "off" });
     expect(formToService(valid({ slateMode: "on" })).slate).toEqual({ mode: "on" });
-    expect(formToService(valid({ slateMode: "on", slateText: " Mantenimiento ", slateImage: "0123456789abcdef.png", slateAfterSec: "20" })).slate)
+    expect(formToService(valid({ slateMode: "on", slateText: " Mantenimiento ", slateBackground: "image", slateImage: "0123456789abcdef.png", slateAfterSec: "20" })).slate)
       .toEqual({ mode: "on", text: "Mantenimiento", image: "0123456789abcdef.png", afterSec: 20 });
   });
 
@@ -232,7 +232,18 @@ describe("waiting screen", () => {
     expect(validateServiceForm(valid({ slateMode: "on", slateAfterSec: "3" })).slateAfterSec).toBeUndefined();
     expect(validateServiceForm(valid({ slateMode: "on", slateText: "x".repeat(61) })).slateText).toBe("slate-text-invalid");
     expect(validateServiceForm(valid({ slateMode: "on", slateText: "a\nb" })).slateText).toBe("slate-text-invalid");
-    expect(validateServiceForm(valid({ slateMode: "on", passthrough: true })).slate).toBe("slate-passthrough");
+    expect(validateServiceForm(valid({ slateMode: "on", passthrough: true })).slate).toBeUndefined();
+    expect(validateServiceForm(valid({ slateMode: "on", slateBackground: "image" })).slate).toBe("slate-image-missing");
+    expect(validateServiceForm(valid({ slateMode: "inherit", slateTitle: "x".repeat(33) })).slateTitle).toBe("slate-title-invalid");
+    expect(validateServiceForm(valid({ slateMode: "off", slateTitle: "x".repeat(33) })).slateTitle).toBeUndefined();
+  });
+
+  it("keeps a title and a drawn background", () => {
+    expect(formToService(valid({ slateMode: "inherit", slateTitle: " Canal 5 " })).slate).toEqual({ title: "Canal 5" });
+    expect(formToService(valid({ slateMode: "on", slateBackground: "bars", slateImage: "0123456789abcdef.png" })).slate)
+      .toEqual({ mode: "on", background: "bars" });
+    const form = serviceToForm({ id: "x", ...formToService(valid({ slateMode: "on", slateTitle: "T", slateBackground: "grid" })) } as Parameters<typeof serviceToForm>[0]);
+    expect([form.slateTitle, form.slateBackground]).toEqual(["T", "grid"]);
   });
 });
 

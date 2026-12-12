@@ -255,9 +255,6 @@ func (s Service) Validate(cfg media.Config) error {
 	if err := s.Slate.Validate(); err != nil {
 		return err
 	}
-	if s.Passthrough && s.Slate != nil && s.Slate.Mode == slate.On {
-		return fmt.Errorf("the waiting screen cannot be used in a passthrough service: its structure cannot change")
-	}
 	if s.BufferMs != 0 && (time.Duration(s.BufferMs)*time.Millisecond < minBuffer || time.Duration(s.BufferMs)*time.Millisecond > maxBuffer) {
 		return fmt.Errorf("bufferMs must be 0 (off) or between %d and %d", minBuffer.Milliseconds(), maxBuffer.Milliseconds())
 	}

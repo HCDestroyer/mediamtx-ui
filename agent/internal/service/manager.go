@@ -63,7 +63,7 @@ func (m *Manager) SetSlates(s *slate.Store) { m.slates = s }
 
 // slateSpecLocked is the waiting screen a service has now (nil when it has none).
 func (m *Manager) slateSpecLocked(svc Service) *slate.Spec {
-	if m.slates == nil || svc.Passthrough {
+	if m.slates == nil {
 		return nil
 	}
 	if sp, ok := slate.Resolve(svc.Slate, m.slates.Default(), svc.Name); ok {

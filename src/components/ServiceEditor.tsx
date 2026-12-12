@@ -3,7 +3,7 @@ import { Button, FieldError, Form, Input, Label, ListBox, Select, TextField, typ
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import {
-  EMPTY_INPUT, EMPTY_SERVICE_FORM, formToService, hasErrors, MAX_INPUTS, MAX_OUTPUTS, moveRow, serviceToForm, validateServiceForm,
+  EMPTY_INPUT, EMPTY_SERVICE_FORM, formToService, hasErrors, MAX_INPUTS, MAX_OUTPUTS, moveRow, serviceToForm, SLATE_TEXT_MAX, SLATE_TITLE_MAX, validateServiceForm,
   type ServiceForm, type ServiceFormErrorCode, type ServiceFormErrors,
 } from "../core/agent/form";
 import type { AgentService, SoftcamServerPublic, StreamKind } from "../core/agent/types";
@@ -13,6 +13,7 @@ import { useHelp } from "../store/help";
 import { FormTabs, type FormTab } from "./FormTabs";
 import { SwitchField, WhyDisabled } from "./SwitchField";
 import { ResponsiveOverlay } from "./ResponsiveOverlay";
+import { SlateBackgroundPicker, SlatePreview } from "./SlateBackgroundPicker";
 import { SlatePicture } from "./SlatePicture";
 import { InputAdvanced } from "./InputAdvanced";
 
@@ -25,7 +26,7 @@ const KIND_LABEL: Record<StreamKind, string> = {
 /** Which sections of the form hold a problem. */
 function sectionProblems(e: ServiceFormErrors) {
   return {
-    inputs: e.general === "inputs-required" || !!e.returnDelaySec || !!e.bufferSec || !!e.slateText || !!e.slateAfterSec || !!e.slate || e.inputs.some((i) => i.url || i.timeoutSec || i.map || i.live),
+    inputs: e.general === "inputs-required" || !!e.returnDelaySec || !!e.bufferSec || !!e.slateTitle || !!e.slateText || !!e.slateAfterSec || !!e.slate || e.inputs.some((i) => i.url || i.timeoutSec || i.map || i.live),
     structure: !!e.serviceId || !!e.pmtPid || !!e.cbrKbps || e.general === "streams-required" || e.streams.some((i) => i.pid || i.lang),
     outputs: e.outputs.some((i) => i.url),
   };
@@ -200,12 +201,19 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
               </ListBox>
             </Select.Popover>
           </Select>
+          {form.slateMode !== "off" ? (
+            <TextField value={form.slateTitle} onChange={(slateTitle) => patch({ slateTitle })} isInvalid={!!visible.slateTitle}>
+              <Label>{t.services.form.slateTitle}</Label>
+              <Input placeholder={form.name.trim() || t.services.form.slateTitlePlaceholder} maxLength={SLATE_TITLE_MAX} />
+              <FieldError>{message(visible.slateTitle)}</FieldError>
+            </TextField>
+          ) : null}
           {form.slateMode === "on" ? (
             <>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <TextField value={form.slateText} onChange={(slateText) => patch({ slateText })} isInvalid={!!visible.slateText}>
                   <Label>{t.services.form.slateText}</Label>
-                  <Input placeholder={t.services.form.slateTextPlaceholder} maxLength={60} />
+                  <Input placeholder={t.services.form.slateTextPlaceholder} maxLength={SLATE_TEXT_MAX} />
                   <FieldError>{message(visible.slateText)}</FieldError>
                 </TextField>
                 <TextField value={form.slateAfterSec} onChange={(slateAfterSec) => patch({ slateAfterSec })} isInvalid={!!visible.slateAfterSec}>
@@ -215,9 +223,18 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
                 </TextField>
               </div>
               <p className="text-xs text-[var(--muted)]">{t.services.form.slateAfterHelp}</p>
-              {client ? <SlatePicture client={client} value={form.slateImage} onChange={(slateImage) => patch({ slateImage })} /> : null}
+              <SlateBackgroundPicker value={form.slateBackground} onChange={(slateBackground) => patch({ slateBackground })} allowInherit />
+              {form.slateBackground === "image" && client ? <SlatePicture client={client} value={form.slateImage} onChange={(slateImage) => patch({ slateImage })} /> : null}
               {visible.slate ? <p role="alert" className="text-xs text-[var(--danger)]">{message(visible.slate)}</p> : null}
             </>
+          ) : null}
+          {form.slateMode !== "off" && form.slateBackground !== "image" && client ? (
+            <SlatePreview
+              client={client}
+              title={form.slateTitle.trim() || form.name.trim() || t.slate.previewChannel}
+              text={form.slateMode === "on" ? form.slateText.trim() : ""}
+              background={form.slateMode === "on" ? form.slateBackground : ""}
+            />
           ) : null}
         </fieldset>
 

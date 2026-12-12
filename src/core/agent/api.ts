@@ -93,6 +93,8 @@ export interface AgentClient {
   slateUpload(base64: string): Promise<string>;
   /** A stored picture as a data: URL for a thumbnail. */
   slateImage(id: string): Promise<string>;
+  /** The card the agent would draw, small, as a data URL. */
+  slatePreview(card: { title: string; text: string; background: string }): Promise<string>;
   slateDeleteImage(id: string): Promise<void>;
   exportConfig(secrets: boolean): Promise<NodeConfigDocument>;
   /** Applies (or with `dryRun` only checks) a configuration file; `replace` makes the node equal to it. Admin only. */
@@ -363,6 +365,10 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     slateUpload: async (base64) => (await call<{ id: string }>("POST", "/api/v1/slate/images", { data: base64 }, 30000)).id,
     slateImage: async (id) => {
       const r = await call<{ contentType: string; data: string }>("GET", `/api/v1/slate/images/${enc(id)}`);
+      return `data:${r.contentType};base64,${r.data}`;
+    },
+    slatePreview: async (card) => {
+      const r = await call<{ contentType: string; data: string }>("POST", "/api/v1/slate/preview", card);
       return `data:${r.contentType};base64,${r.data}`;
     },
     slateDeleteImage: async (id) => void (await call("DELETE", `/api/v1/slate/images/${enc(id)}`)),

@@ -145,6 +145,10 @@ type Runtime struct {
 	auto autoCBR
 	// passPackets counts what a passthrough service forwarded (the stabilizer counts its own output otherwise).
 	passPackets uint64
+	// A passthrough service's waiting screen goes out on the program of the input that played before it.
+	passTarget  *ts.Program
+	slatePass   *slatePass
+	passScratch [ts.PacketSize]byte
 
 	// Waiting screen: slateIdx is the index of its hidden input (-1 when the service has none); slateSpec is what it
 	// shows now (nil while off). slateDownSince is when no real input had data any more.
@@ -160,8 +164,8 @@ func Start(parent context.Context, svc Service, cfg media.Config, log *slog.Logg
 	return StartWithSlate(parent, svc, cfg, log, nil)
 }
 
-// StartWithSlate is Start for a service that may show a waiting screen when all its inputs are down. A nil feed (or a
-// passthrough service, whose structure cannot change) has none.
+// StartWithSlate is Start for a service that may show a waiting screen when all its inputs are down. A nil feed has
+// none. A passthrough service shows it on the program of the input that played before it (see slatePass).
 func StartWithSlate(parent context.Context, svc Service, cfg media.Config, log *slog.Logger, feed *SlateFeed) (*Runtime, error) {
 	profile := svc.Profile
 	if svc.Passthrough && profile.Validate() != nil {
@@ -207,7 +211,7 @@ func StartWithSlate(parent context.Context, svc Service, cfg media.Config, log *
 		}
 		r.inputs = append(r.inputs, run)
 	}
-	if feed != nil && feed.Store != nil && !svc.Passthrough {
+	if feed != nil && feed.Store != nil {
 		// The waiting screen is the last input: it only exists to be chosen by checkHealth when nothing else works.
 		r.slateIdx = len(r.inputs)
 		r.slateSpec = feed.Spec
@@ -490,6 +494,20 @@ func (r *Runtime) onChunk(c chunk) {
 		in.play.push(data[:n], c.at, changed)
 		return
 	}
+	if pass && c.idx == r.active && c.idx == r.slateIdx {
+		if r.slatePass == nil {
+			r.slatePass = newSlatePass(r.passTarget, in.an.Current())
+		}
+		if r.slatePass != nil {
+			for off := 0; off < n; off += ts.PacketSize {
+				r.slatePass.process(data[off:off+ts.PacketSize], r.passScratch[:], r.countPass)
+			}
+		}
+		if len(r.batch) >= batchPackets*ts.PacketSize {
+			r.dispatch()
+		}
+		return
+	}
 	if pass && c.idx == r.active {
 		r.batch = append(r.batch, data[:n]...)
 		r.passPackets += uint64(n / ts.PacketSize)
@@ -531,6 +549,12 @@ func (r *Runtime) emit(p []byte) {
 	if len(r.batch) >= batchPackets*ts.PacketSize {
 		r.dispatch()
 	}
+}
+
+// countPass sends a packet of a passthrough service and counts it.
+func (r *Runtime) countPass(p []byte) {
+	r.passPackets++
+	r.emit(p)
 }
 
 func (r *Runtime) flush(now time.Time, force bool) {
@@ -700,6 +724,15 @@ func (r *Runtime) switchTo(idx int, why string) {
 	leavingSlate := r.slateIdx >= 0 && r.active == r.slateIdx && idx != r.slateIdx
 	if old := r.active; old >= 0 && old != idx && r.inputs[old].play != nil {
 		r.inputs[old].play.reset() // what the old input had waiting belongs to a stream that is no longer played
+	}
+	if r.svc.Passthrough && idx == r.slateIdx {
+		// The waiting screen takes the program of what was playing, so receivers stay on the channel.
+		if old := r.active; old >= 0 && old != r.slateIdx {
+			if p := r.inputs[old].an.Current(); p != nil {
+				r.passTarget = p
+			}
+		}
+		r.slatePass = newSlatePass(r.passTarget, r.inputs[idx].an.Current())
 	}
 	r.active = idx
 	if !r.svc.Passthrough {

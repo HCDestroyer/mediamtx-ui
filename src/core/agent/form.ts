@@ -1,4 +1,4 @@
-import type { AgentInputSpec, AgentMapRule, AgentService, AgentStreamSpec, BackupMode, StreamKind } from "./types";
+import type { AgentInputSpec, AgentMapRule, AgentService, AgentStreamSpec, BackupMode, SlateBackground, StreamKind } from "./types";
 
 /** One PID override of an input: feed `outPid` from the input PID `inPid`, or from the stream with this language / index. */
 export interface MapRow {
@@ -71,14 +71,19 @@ export interface ServiceForm {
   cam: string;
   /** Waiting screen: follow the agent's default, this service's own, or none. */
   slateMode: SlateMode;
+  /** Title of the card; empty uses the channel's name. Kept also while following the agent's default. */
+  slateTitle: string;
   slateText: string;
-  /** Id of an uploaded picture; empty draws the card. */
+  /** "" uses the agent's background, "image" the uploaded picture, else a drawn background. */
+  slateBackground: "" | SlateBackground | "image";
+  /** Id of an uploaded picture; only used when slateBackground is "image". */
   slateImage: string;
   slateAfterSec: string;
 }
 
 export type SlateMode = "inherit" | "on" | "off";
 export const SLATE_TEXT_MAX = 60;
+export const SLATE_TITLE_MAX = 32;
 export const SLATE_AFTER_MIN = 3;
 export const SLATE_AFTER_MAX = 300;
 
@@ -112,7 +117,9 @@ export const EMPTY_SERVICE_FORM: ServiceForm = {
   qualityFailover: false,
   cam: "",
   slateMode: "inherit",
+  slateTitle: "",
   slateText: "",
+  slateBackground: "",
   slateImage: "",
   slateAfterSec: "",
 };
@@ -142,7 +149,9 @@ export function serviceToForm(s: AgentService): ServiceForm {
     qualityFailover: s.qualityFailover === true,
     cam: s.cam ?? "",
     slateMode: s.slate?.mode ?? "inherit",
+    slateTitle: s.slate?.title ?? "",
     slateText: s.slate?.text ?? "",
+    slateBackground: s.slate?.image ? "image" : (s.slate?.background ?? ""),
     slateImage: s.slate?.image ?? "",
     slateAfterSec: s.slate?.afterSec ? String(s.slate.afterSec) : "",
   };
@@ -224,13 +233,16 @@ export function formToService(f: ServiceForm): Omit<AgentService, "id"> & { id?:
 
 /** Saved only when it differs from "follow the agent's default", so a service that never touched it stays as it was. */
 function slateOf(f: ServiceForm): Pick<AgentService, "slate"> {
-  if (f.slateMode === "inherit") return {};
+  const title = f.slateTitle.trim() ? { title: f.slateTitle.trim() } : {};
+  if (f.slateMode === "inherit") return f.slateTitle.trim() ? { slate: title } : {};
   if (f.slateMode === "off") return { slate: { mode: "off" } };
   return {
     slate: {
       mode: "on",
+      ...title,
       ...(f.slateText.trim() ? { text: f.slateText.trim() } : {}),
-      ...(f.slateImage ? { image: f.slateImage } : {}),
+      ...(f.slateBackground === "image" && f.slateImage ? { image: f.slateImage } : {}),
+      ...(f.slateBackground !== "image" && f.slateBackground ? { background: f.slateBackground } : {}),
       ...(int(f.slateAfterSec) >= 1 ? { afterSec: int(f.slateAfterSec) } : {}),
     },
   };
@@ -256,7 +268,8 @@ export type ServiceFormErrorCode =
   | "buffer-invalid"
   | "slate-text-invalid"
   | "slate-after-invalid"
-  | "slate-passthrough"
+  | "slate-title-invalid"
+  | "slate-image-missing"
   | "map-out-invalid"
   | "map-in-invalid"
   | "map-duplicate"
@@ -278,6 +291,7 @@ export interface ServiceFormErrors {
   cbrKbps?: ServiceFormErrorCode;
   returnDelaySec?: ServiceFormErrorCode;
   bufferSec?: ServiceFormErrorCode;
+  slateTitle?: ServiceFormErrorCode;
   slateText?: ServiceFormErrorCode;
   slateAfterSec?: ServiceFormErrorCode;
   slate?: ServiceFormErrorCode;
@@ -350,10 +364,11 @@ export function validateServiceForm(f: ServiceForm, taken: Record<number, string
   if (!validPid(pmt)) errors.pmtPid = "pid-invalid";
   if (!f.cbrAuto && f.cbrKbps.trim() && !(int(f.cbrKbps) >= 1)) errors.cbrKbps = "cbr-invalid";
   if (f.bufferSec.trim() && !(int(f.bufferSec) >= 0 && int(f.bufferSec) <= 30)) errors.bufferSec = "buffer-invalid";
+  if (f.slateMode !== "off" && ([...f.slateTitle].length > SLATE_TITLE_MAX || /[\u0000-\u001f\u007f]/.test(f.slateTitle))) errors.slateTitle = "slate-title-invalid";
   if (f.slateMode === "on") {
     if ([...f.slateText].length > SLATE_TEXT_MAX || /[\u0000-\u001f\u007f]/.test(f.slateText)) errors.slateText = "slate-text-invalid";
     if (f.slateAfterSec.trim() && !(int(f.slateAfterSec) >= SLATE_AFTER_MIN && int(f.slateAfterSec) <= SLATE_AFTER_MAX)) errors.slateAfterSec = "slate-after-invalid";
-    if (f.passthrough) errors.slate = "slate-passthrough";
+    if (f.slateBackground === "image" && !f.slateImage) errors.slate = "slate-image-missing";
   }
   if (f.backupMode === "active" && f.returnDelaySec.trim() && Number.isNaN(int(f.returnDelaySec))) errors.returnDelaySec = "delay-invalid";
 

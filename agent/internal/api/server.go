@@ -131,6 +131,7 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 		s.mux.HandleFunc("GET /api/v1/slate", s.auth(s.slateGet))
 		s.mux.HandleFunc("PUT /api/v1/slate", s.admin(s.slatePut))
 		s.mux.HandleFunc("POST /api/v1/slate/images", s.auth(s.slateUpload))
+		s.mux.HandleFunc("POST /api/v1/slate/preview", s.auth(s.slatePreview))
 		s.mux.HandleFunc("GET /api/v1/slate/images/{id}", s.auth(s.slateImage))
 		s.mux.HandleFunc("DELETE /api/v1/slate/images/{id}", s.auth(s.slateDeleteImage))
 	}
