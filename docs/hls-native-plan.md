@@ -1,6 +1,6 @@
 # Plan: lector HLS nativo en Go (`#native=1`)
 
-Estado: planificación. No hay código del lector todavía. Regla de diseño: **práctico, seguro, fluido y robusto**.
+Estado: M1 y M2 hechos (paquete `agent/internal/media/hls`, `#native=1|strict` en `NewInput`, fallback a FFmpeg). Pendiente: M3 (marcas de discontinuidad hacia el estabilizador, PAT/PMT tras salto, `HLSStatus` en el estado) y M4 (panel, AES-128, ayuda). Regla de diseño: **práctico, seguro, fluido y robusto**.
 Opcional, apagado por defecto; cada usuario decide si lo activa.
 
 ## 1. Punto de partida (código actual)

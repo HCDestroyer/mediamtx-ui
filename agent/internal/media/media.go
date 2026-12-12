@@ -114,6 +114,13 @@ func NewInput(a addr.Address, cfg Config) (Input, error) {
 					return nil, err
 				}
 				fi.opts, fi.variant = o, a.Options["variant"]
+				native := a.Options["native"]
+				if err := ValidateNative(native); err != nil {
+					return nil, err
+				}
+				if native == "1" || native == "strict" {
+					return newNativeHLSInput(fi, native == "strict"), nil
+				}
 			}
 			return in, err
 		}
