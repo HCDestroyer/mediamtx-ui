@@ -10,7 +10,7 @@ import { ThemeToggle } from "./ThemeToggle";
  */
 export function Header() {
   return (
-    <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 pb-3 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] lg:px-6">
+    <header className="sticky top-0 z-30 flex h-[var(--sticky-top)] items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 pt-[env(safe-area-inset-top,0px)] lg:px-6">
       <div className="w-44 min-w-0 lg:hidden">
         <ServerSelector />
       </div>

@@ -99,29 +99,37 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
   const problems = sectionProblems(visible);
   const tabs: FormTab[] = [
     { id: "inputs", label: t.services.form.tabs.inputs, invalid: problems.inputs, content: (<>
-        <fieldset className="flex flex-col gap-2">
+        <fieldset className="flex min-w-0 flex-col gap-2">
           <legend className="text-sm font-medium">{t.services.form.inputsTitle}</legend>
           <p className="text-xs text-[var(--muted)]">{t.services.form.inputsHelp}</p>
           {form.inputs.map((input, i) => (
-            <div key={i} className="flex items-start gap-2">
-              <TextField className="min-w-0 flex-1" value={input.url} onChange={(url) => updateAt("inputs", i, { url })} isInvalid={!!visible.inputs[i]?.url} aria-label={`${t.services.form.address} ${i + 1}`}>
-                <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="udp://eth0@239.1.1.1:1234" />
-                <FieldError>{message(visible.inputs[i]?.url)}</FieldError>
-              </TextField>
-              <TextField className="w-24" value={input.timeoutSec} onChange={(timeoutSec) => updateAt("inputs", i, { timeoutSec })} isInvalid={!!visible.inputs[i]?.timeoutSec} aria-label={t.services.form.timeout}>
-                <Input inputMode="numeric" placeholder={t.services.form.timeout} />
-                <FieldError>{message(visible.inputs[i]?.timeoutSec)}</FieldError>
-              </TextField>
-              <span className="mt-2 w-16 shrink-0 text-center text-[11px] text-[var(--muted)]">{i === 0 ? t.services.form.primary : fmt(t.services.form.backupN, { n: i })}</span>
-              <Button isIconOnly size="sm" variant="ghost" aria-label={t.services.form.moveUp} onPress={() => moveInput(i, -1)} isDisabled={i === 0}>
-                <ArrowUp size={14} aria-hidden />
-              </Button>
-              <Button isIconOnly size="sm" variant="ghost" aria-label={t.services.form.moveDown} onPress={() => moveInput(i, 1)} isDisabled={i === form.inputs.length - 1}>
-                <ArrowDown size={14} aria-hidden />
-              </Button>
-              <Button isIconOnly size="sm" variant="ghost" aria-label={t.services.form.removeRow} onPress={() => removeAt("inputs", i)} isDisabled={form.inputs.length === 1}>
-                <Trash2 size={14} aria-hidden />
-              </Button>
+            <div key={i} className="flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-secondary)] p-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+                  {i === 0 ? t.services.form.primary : fmt(t.services.form.backupN, { n: i })}
+                </span>
+                <div className="flex items-center">
+                  <Button isIconOnly size="sm" variant="ghost" aria-label={t.services.form.moveUp} onPress={() => moveInput(i, -1)} isDisabled={i === 0}>
+                    <ArrowUp size={14} aria-hidden />
+                  </Button>
+                  <Button isIconOnly size="sm" variant="ghost" aria-label={t.services.form.moveDown} onPress={() => moveInput(i, 1)} isDisabled={i === form.inputs.length - 1}>
+                    <ArrowDown size={14} aria-hidden />
+                  </Button>
+                  <Button isIconOnly size="sm" variant="ghost" aria-label={t.services.form.removeRow} onPress={() => removeAt("inputs", i)} isDisabled={form.inputs.length === 1}>
+                    <Trash2 size={14} aria-hidden />
+                  </Button>
+                </div>
+              </div>
+              <div className="flex items-start gap-2">
+                <TextField className="min-w-0 flex-1" value={input.url} onChange={(url) => updateAt("inputs", i, { url })} isInvalid={!!visible.inputs[i]?.url} aria-label={`${t.services.form.address} ${i + 1}`}>
+                  <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="udp://eth0@239.1.1.1:1234" />
+                  <FieldError>{message(visible.inputs[i]?.url)}</FieldError>
+                </TextField>
+                <TextField className="w-24 shrink-0" value={input.timeoutSec} onChange={(timeoutSec) => updateAt("inputs", i, { timeoutSec })} isInvalid={!!visible.inputs[i]?.timeoutSec} aria-label={t.services.form.timeout}>
+                  <Input inputMode="numeric" placeholder={t.services.form.timeout} />
+                  <FieldError>{message(visible.inputs[i]?.timeoutSec)}</FieldError>
+                </TextField>
+              </div>
             </div>
           ))}
           {visible.general === "inputs-required" ? <p role="alert" className="text-xs text-[var(--danger)]">{message(visible.general)}</p> : null}
@@ -134,7 +142,7 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
           </div>
         </fieldset>
 
-        <fieldset className="flex flex-col gap-3">
+        <fieldset className="flex min-w-0 flex-col gap-3">
           <legend className="text-sm font-medium">{t.services.form.backup}</legend>
           <Select selectedKey={form.backupMode} onSelectionChange={(key) => patch({ backupMode: key === "manual" ? "manual" : "active" })} aria-label={t.services.form.backup}>
             <Select.Trigger>
@@ -159,7 +167,7 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
 
     </>) },
     { id: "structure", label: t.services.form.tabs.structure, invalid: problems.structure, content: (<>
-        <fieldset className="flex flex-col gap-3">
+        <fieldset className="flex min-w-0 flex-col gap-3">
           <legend className="text-sm font-medium">{t.services.form.profile}</legend>
           <p className="text-xs text-[var(--muted)]">{t.services.form.profileHelp}</p>
           <div className="grid grid-cols-2 gap-3">

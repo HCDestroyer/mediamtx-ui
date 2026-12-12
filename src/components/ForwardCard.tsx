@@ -184,7 +184,6 @@ function AddDestination({ state, onAdd }: { state: ReturnType<typeof useOverlayS
       title={t.forward.addTitle}
       footer={
         <>
-          <Button variant="tertiary" onPress={state.close}>{t.edit.cancel}</Button>
           <Button variant="primary" onPress={submit} isPending={pending}>{t.forward.save}</Button>
         </>
       }

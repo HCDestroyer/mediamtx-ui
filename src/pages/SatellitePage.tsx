@@ -156,7 +156,6 @@ function ReceiverForm({ state, initial, isNew, detected, onSave }: {
       size="lg"
       footer={
         <>
-          <Button variant="secondary" onPress={state.close}>{t.satellite.cancel}</Button>
           <Button variant="primary" type="submit" form="dvb-form" isPending={pending} isDisabled={!f.id.trim() || !f.freq.trim()}>{t.satellite.save}</Button>
         </>
       }

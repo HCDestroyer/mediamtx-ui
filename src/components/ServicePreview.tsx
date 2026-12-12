@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Spinner, type UseOverlayStateReturn } from "@heroui/react";
+import { Spinner, type UseOverlayStateReturn } from "@heroui/react";
 import { AgentError } from "../core/agent/api";
 import type { AgentView } from "../core/agent/types";
 import { isMixedContentBlocked } from "../core/http";
@@ -96,7 +96,8 @@ function PreviewBody({ state, view }: { state: UseOverlayStateReturn; view: Agen
       state={state}
       title={fmt(t.services.preview.title, { name: view.service.name })}
       size="lg"
-      footer={<Button variant="secondary" onPress={state.close}>{t.services.preview.close}</Button>}
+      cancel={t.services.preview.close}
+      footer={null}
     >
       <div className="flex flex-col gap-2">
         <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-black">

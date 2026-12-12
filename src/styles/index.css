@@ -9,6 +9,39 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+/*
+ * Layout metrics shared by the header and everything that sticks under it, so a sticky toolbar can never end up
+ * on top of the main header.
+ */
+:root {
+  --header-h: 3.75rem;
+  --sticky-top: calc(var(--header-h) + env(safe-area-inset-top, 0px));
+}
+
+/* Fields get a visible edge: white on light grey (and dark on dark) is too faint without one. */
+:root,
+[data-theme="light"],
+.light {
+  --field-border-width: 1px;
+  --field-border: var(--border);
+  --field-border-hover: oklch(78% 0.006 286);
+  --field-border-focus: var(--accent);
+  --field-shadow: 0 1px 1px 0 rgb(0 0 0 / 0.03);
+  --surface-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05), 0 0 0 1px var(--border);
+}
+.dark,
+[data-theme="dark"] {
+  --field-border-width: 1px;
+  --field-border: var(--border);
+  --field-border-hover: oklch(40% 0.008 286);
+  --field-border-focus: var(--accent);
+  --surface-shadow: 0 0 0 1px var(--border);
+}
+
+@utility top-sticky {
+  top: var(--sticky-top);
+}
+
 html,
 body,
 #root {

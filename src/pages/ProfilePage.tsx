@@ -309,6 +309,7 @@ function RecoveryCodes({ codes, onClose }: { codes: string[] | null; onClose: ()
     <ResponsiveOverlay
       state={state}
       title={t.profile.recoveryTitle}
+      cancel={false}
       footer={<Button variant="primary" onPress={onClose}>{t.profile.done}</Button>}
     >
       <div className="flex flex-col gap-3">

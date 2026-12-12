@@ -59,7 +59,6 @@ function ServerForm({ state, initial, isNew, saved, onSave }: {
       title={isNew ? t.softcam.add : t.softcam.edit}
       footer={
         <>
-          <Button variant="secondary" onPress={state.close}>{t.softcam.cancel}</Button>
           <Button variant="primary" type="submit" form="softcam-form" isPending={pending} isDisabled={!ready}>{t.softcam.save}</Button>
         </>
       }

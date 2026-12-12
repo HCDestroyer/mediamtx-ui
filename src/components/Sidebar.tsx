@@ -46,7 +46,7 @@ export function Sidebar() {
   // Only administrators manage users; the API token counts as one (it has no account to ask).
   const items = NAV_ITEMS.filter((item) => (item.route !== "users" && item.route !== "softcam") || account.status !== "ready" || account.user?.role === "admin");
   return (
-    <aside className="hidden w-60 shrink-0 flex-col gap-5 border-r border-[var(--border)] bg-[var(--surface)] p-4 pt-[calc(env(safe-area-inset-top,0px)+1rem)] lg:flex">
+    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-5 overflow-y-auto overscroll-contain border-r border-[var(--border)] bg-[var(--surface)] p-4 pt-[calc(env(safe-area-inset-top,0px)+1rem)] lg:flex">
       <div className="flex items-center gap-2 px-1 font-bold">
         <span className="grid size-6 place-items-center rounded-md bg-[var(--accent)] text-[var(--accent-foreground)]">
           <Radio size={15} aria-hidden />

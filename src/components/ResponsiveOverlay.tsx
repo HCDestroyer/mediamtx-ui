@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Drawer, Modal, type UseOverlayStateReturn } from "@heroui/react";
+import { Button, Drawer, Modal, type UseOverlayStateReturn } from "@heroui/react";
+import { t } from "../i18n/es";
 import { DESKTOP_QUERY, useMediaQuery } from "../hooks/useMediaQuery";
 
 interface ResponsiveOverlayProps {
@@ -8,11 +9,26 @@ interface ResponsiveOverlayProps {
   footer: ReactNode;
   children: ReactNode;
   size?: "md" | "lg";
+  /**
+   * The standard "Cancelar" button before the main action. Pass another label to rename it, or false when the
+   * footer already has its own way out.
+   */
+  cancel?: string | false;
 }
 
 /** Modal on desktop, bottom Drawer on mobile. */
-export function ResponsiveOverlay({ state, title, footer, children, size = "md" }: ResponsiveOverlayProps) {
+export function ResponsiveOverlay({ state, title, footer: action, children, size = "md", cancel }: ResponsiveOverlayProps) {
   const desktop = useMediaQuery(DESKTOP_QUERY);
+  const footer = (
+    <>
+      {cancel === false ? null : (
+        <Button variant="secondary" onPress={state.close}>
+          {cancel ?? t.edit.cancel}
+        </Button>
+      )}
+      {action}
+    </>
+  );
   if (desktop) {
     return (
       <Modal state={state}>

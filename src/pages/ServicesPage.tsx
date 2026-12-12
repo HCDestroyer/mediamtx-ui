@@ -75,8 +75,8 @@ export default function ServicesPage() {
 function Shell({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="min-w-[14rem] flex-1">
           <h1 className="text-2xl font-bold tracking-tight">{t.services.title}</h1>
           <p className="text-sm text-[var(--muted)]">{t.services.subtitle}</p>
         </div>
@@ -373,7 +373,7 @@ interface ToolbarProps {
 
 function Toolbar({ filter, onFilter, query, onQuery, counts, shown, total, selected, onAll, onBulk, onBulkDelete, onClearSelection }: ToolbarProps) {
   return (
-    <div className="sticky top-0 z-10 flex flex-col gap-2 bg-[var(--background)] py-1">
+    <div className="sticky top-sticky z-20 -mx-4 flex flex-col gap-2 border-b border-[var(--border)] bg-[var(--background)] px-4 pb-2 pt-3 lg:-mx-6 lg:px-6">
       <div className="flex flex-wrap items-center gap-2">
         <TextField className="min-w-52 flex-1" aria-label={t.services.search}>
           <div className="relative">
@@ -391,7 +391,7 @@ function Toolbar({ filter, onFilter, query, onQuery, counts, shown, total, selec
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
         <label className="flex cursor-pointer items-center gap-1.5">
-          <input type="checkbox" checked={shown > 0 && selected === shown} onChange={onAll} aria-label={t.services.selectAll} />
+          <input type="checkbox" className="size-4" checked={shown > 0 && selected === shown} onChange={onAll} aria-label={t.services.selectAll} />
           {selected > 0 ? fmt(t.services.selected, { n: selected }) : fmt(t.services.showing, { shown, total })}
         </label>
         {selected > 0 && (
@@ -410,6 +410,18 @@ function Toolbar({ filter, onFilter, query, onQuery, counts, shown, total, selec
             </Button>
           </>
         )}
+      </div>
+      <div aria-hidden className="hidden items-center gap-2 border border-transparent px-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)] sm:flex">
+        <span className="w-4 shrink-0" />
+        <span className="w-4 shrink-0" />
+        <span className="w-12 shrink-0 text-right">{t.services.cols.number}</span>
+        <span className="w-2.5 shrink-0" />
+        <span className="min-w-0 flex-1">{t.services.cols.name}</span>
+        <span className="hidden w-44 shrink-0 md:block">{t.services.cols.input}</span>
+        <span className="w-20 shrink-0 text-right">{t.services.cols.rate}</span>
+        <span className="hidden w-14 shrink-0 text-right lg:block">{t.services.cols.outputs}</span>
+        <span className="hidden w-14 shrink-0 text-right lg:block">{t.services.cols.loss}</span>
+        <span className="w-40 shrink-0" />
       </div>
     </div>
   );
@@ -440,7 +452,7 @@ function ServiceRow({ view, open, selected, onOpen, onSelect, onToggle, onSwitch
     // content-visibility keeps a list of hundreds of rows cheap: the browser skips layout of the ones off screen.
     <li data-testid={`service-${service.id}`} className="[content-visibility:auto] [contain-intrinsic-size:auto_44px]">
       <div className="flex items-center gap-2 px-2 py-1.5 text-sm hover:bg-[var(--surface-secondary)]">
-        <input type="checkbox" checked={selected} onChange={onSelect} aria-label={fmt(t.services.select, { name: service.name })} className="shrink-0" />
+        <input type="checkbox" checked={selected} onChange={onSelect} aria-label={fmt(t.services.select, { name: service.name })} className="size-4 shrink-0" />
         <button type="button" onClick={onOpen} aria-expanded={open} aria-label={fmt(t.services.details, { name: service.name })} className="shrink-0 text-[var(--muted)]">
           {open ? <ChevronDown size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden />}
         </button>
@@ -459,7 +471,7 @@ function ServiceRow({ view, open, selected, onOpen, onSelect, onToggle, onSwitch
         <span className="hidden w-14 shrink-0 text-right text-xs tabular-nums lg:block" title={t.services.srtLoss}>
           {worstLoss >= 0.05 ? <span className={worstLoss >= 1 ? "text-[var(--warning)]" : ""}>{worstLoss.toFixed(1)}%</span> : ""}
         </span>
-        <div className="flex shrink-0 items-center">
+        <div className="flex w-40 shrink-0 items-center justify-end">
           <Button size="sm" variant="ghost" isIconOnly aria-label={running ? t.services.stop : t.services.start} onPress={onToggle}>
             {running ? <Square size={14} aria-hidden /> : <Play size={14} aria-hidden />}
           </Button>

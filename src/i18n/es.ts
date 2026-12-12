@@ -512,6 +512,7 @@ export const es = {
     withProblem: "Con problemas",
     noActive: "Sin entrada activa",
     srtLoss: "Pérdida en el enlace SRT",
+    cols: { number: "N.º", name: "Servicio", input: "Entrada activa", rate: "Salida", outputs: "Sal.", loss: "Pérd." },
     link: "RTT {rtt} ms · {mbps} Mbps · pérdida {loss}% · {peers} par(es)",
     linkTitle: "Estado del enlace SRT",
     bulkStarted: "{n} servicios iniciados",
