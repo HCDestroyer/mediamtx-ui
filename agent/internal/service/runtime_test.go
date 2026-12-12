@@ -389,10 +389,13 @@ func TestValidation(t *testing.T) {
 
 func TestRedactURL(t *testing.T) {
 	cases := map[string]string{
-		"srt://h:1#passphrase=abc123&latency=200": "srt://h:1#passphrase=***&latency=200",
-		"rtsp://agent:secret@127.0.0.1:8554/x":    "rtsp://***@127.0.0.1:8554/x",
-		"rtmps://a.example/live2#key=abcd-1234":   "rtmps://a.example/live2#key=***",
-		"udp://239.1.1.1:1234#pnr=100":            "udp://239.1.1.1:1234#pnr=100",
+		"srt://h:1#passphrase=abc123&latency=200":                                                          "srt://h:1#passphrase=***&latency=200",
+		"rtsp://agent:secret@127.0.0.1:8554/x":                                                             "rtsp://***@127.0.0.1:8554/x",
+		"rtmps://a.example/live2#key=abcd-1234":                                                            "rtmps://a.example/live2#key=***",
+		"udp://239.1.1.1:1234#pnr=100":                                                                     "udp://239.1.1.1:1234#pnr=100",
+		"https://e.example/x/chunks.m3u8?auth=eyJ0.abc.def&q=1":                                            "https://e.example/x/chunks.m3u8?auth=***&q=1",
+		"ffmpeg stopped reading https://e.example/a.m3u8?auth=eyJ0.abc: exit status 8: [in#0 @ 0x1] Error": "ffmpeg stopped reading https://e.example/a.m3u8?auth=*** exit status 8: [in#0 @ 0x1] Error",
+		"https://cdn.example/i.m3u8?hdnts=exp=1~hmac=ff&x=2":                                               "https://cdn.example/i.m3u8?hdnts=***&x=2",
 	}
 	for in, want := range cases {
 		if got := redactURL(in); got != want {

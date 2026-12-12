@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"regexp"
 	"strings"
 	"sync"
 )
@@ -73,8 +74,15 @@ func (t *tailBuffer) String() string {
 	return strings.TrimSpace(string(bytes.ToValidUTF8(t.buf, nil)))
 }
 
-// Redact hides credentials of a URL so errors and logs can show it.
+// secretOption matches query/option values that carry credentials or signed tokens (HLS URLs often embed a JWT).
+var secretOption = regexp.MustCompile(`(?i)((?:passphrase|pass|password|key|token|auth|authorization|sig|signature|hdnts|hdnea|policy|jwt|secret|session|credential)=)[^&#\s'"]*`)
+
+// Redact hides credentials of a URL, and secret query values, so errors and logs can show it.
 func Redact(s string) string {
+	return secretOption.ReplaceAllString(redactUserinfo(s), "${1}***")
+}
+
+func redactUserinfo(s string) string {
 	if i := strings.Index(s, "://"); i >= 0 {
 		rest := s[i+3:]
 		if at := strings.LastIndex(rest, "@"); at >= 0 && !strings.Contains(rest[:at], "/") {
