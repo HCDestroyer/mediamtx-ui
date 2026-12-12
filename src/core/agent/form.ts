@@ -144,6 +144,15 @@ export interface ServiceFormErrors {
   general?: ServiceFormErrorCode;
 }
 
+/** Moves the row at `from` one place up (-1) or down (+1); out of range leaves the list as it is. */
+export function moveRow<T>(rows: readonly T[], from: number, step: -1 | 1): T[] {
+  const to = from + step;
+  if (from < 0 || from >= rows.length || to < 0 || to >= rows.length) return [...rows];
+  const next = [...rows];
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
+}
+
 export const MAX_INPUTS = 8;
 export const MAX_OUTPUTS = 8;
 

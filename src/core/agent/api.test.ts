@@ -62,6 +62,41 @@ describe("agent client", () => {
   });
 });
 
+describe("service preview calls", () => {
+  it("starts the preview and returns the playlist address with the credentials to fetch it", async () => {
+    const { client, calls } = fake(() => ({ status: 200, data: { playlist: "/api/v1/services/deportes%20hd/preview/index.m3u8" } }));
+    const preview = await client.previewStart("deportes hd");
+    expect(`${calls[0]?.method} ${calls[0]?.url}`).toBe("POST http://10.0.0.5:9998/api/v1/services/deportes%20hd/preview");
+    expect(preview).toEqual({
+      url: "http://10.0.0.5:9998/api/v1/services/deportes%20hd/preview/index.m3u8",
+      headers: { Authorization: "Bearer tok" },
+    });
+  });
+
+  it("stops it with DELETE", async () => {
+    const { client, calls } = fake(() => ({ status: 204 }));
+    await client.previewStop("a");
+    expect(`${calls[0]?.method} ${calls[0]?.url}`).toBe("DELETE http://10.0.0.5:9998/api/v1/services/a/preview");
+  });
+
+  it("passes the agent's reason on when it cannot start", async () => {
+    const { client } = fake(() => ({ status: 409, data: { error: "the service is not running" } }));
+    await expect(client.previewStart("a")).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("uses the session token, not the password, for the playlist when logged in with an account", async () => {
+    const transport: Transport = async (r) => {
+      const path = new URL(r.url).pathname;
+      if (path === "/api/v1/auth/login") return { status: 200, ok: true, data: { token: "sess" } };
+      return { status: 200, ok: true, data: { playlist: "/api/v1/services/a/preview/index.m3u8" } };
+    };
+    const client = createAgentClient({ baseUrl: "http://10.9.9.7:9980", credentials: { username: "u", password: "pw-secret" }, transport, pageProtocol: "http:" });
+    const preview = await client.previewStart("a");
+    expect(preview.headers.Authorization).toBe("Bearer sess");
+    expect(JSON.stringify(preview)).not.toContain("pw-secret");
+  });
+});
+
 describe("agent client with username and password", () => {
   const creds = { username: "admin", password: "correct horse" };
 

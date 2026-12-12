@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Button, FieldError, Form, Input, Label, ListBox, Select, TextField, type UseOverlayStateReturn } from "@heroui/react";
-import { Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import {
-  EMPTY_SERVICE_FORM, formToService, hasErrors, MAX_INPUTS, MAX_OUTPUTS, serviceToForm, validateServiceForm,
+  EMPTY_SERVICE_FORM, formToService, hasErrors, MAX_INPUTS, MAX_OUTPUTS, moveRow, serviceToForm, validateServiceForm,
   type ServiceForm, type ServiceFormErrorCode, type ServiceFormErrors,
 } from "../core/agent/form";
 import type { AgentService, SoftcamServerPublic, StreamKind } from "../core/agent/types";
@@ -66,6 +66,7 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
   const patch = (changes: Partial<ServiceForm>) => setForm((f) => ({ ...f, ...changes }));
   const updateAt = <K extends "inputs" | "outputs" | "streams">(key: K, index: number, changes: Partial<ServiceForm[K][number]>) =>
     setForm((f) => ({ ...f, [key]: f[key].map((row, i) => (i === index ? { ...row, ...changes } : row)) }));
+  const moveInput = (index: number, step: -1 | 1) => setForm((f) => ({ ...f, inputs: moveRow(f.inputs, index, step) }));
   const removeAt = (key: "inputs" | "outputs" | "streams", index: number) =>
     setForm((f) => ({ ...f, [key]: f[key].filter((_, i) => i !== index) }));
 
@@ -111,6 +112,13 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
                 <Input inputMode="numeric" placeholder={t.services.form.timeout} />
                 <FieldError>{message(visible.inputs[i]?.timeoutSec)}</FieldError>
               </TextField>
+              <span className="mt-2 w-16 shrink-0 text-center text-[11px] text-[var(--muted)]">{i === 0 ? t.services.form.primary : fmt(t.services.form.backupN, { n: i })}</span>
+              <Button isIconOnly size="sm" variant="ghost" aria-label={t.services.form.moveUp} onPress={() => moveInput(i, -1)} isDisabled={i === 0}>
+                <ArrowUp size={14} aria-hidden />
+              </Button>
+              <Button isIconOnly size="sm" variant="ghost" aria-label={t.services.form.moveDown} onPress={() => moveInput(i, 1)} isDisabled={i === form.inputs.length - 1}>
+                <ArrowDown size={14} aria-hidden />
+              </Button>
               <Button isIconOnly size="sm" variant="ghost" aria-label={t.services.form.removeRow} onPress={() => removeAt("inputs", i)} isDisabled={form.inputs.length === 1}>
                 <Trash2 size={14} aria-hidden />
               </Button>

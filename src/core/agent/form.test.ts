@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  checkAddress, DEFAULT_STREAMS, EMPTY_SERVICE_FORM, formToService, hasErrors, serviceToForm, validateServiceForm,
+  checkAddress, DEFAULT_STREAMS, EMPTY_SERVICE_FORM, formToService, hasErrors, moveRow, serviceToForm, validateServiceForm,
   type ServiceForm,
 } from "./form";
 
@@ -153,5 +153,21 @@ describe("passthrough", () => {
     const svc = { id: "a", ...formToService(valid({ passthrough: true })) };
     expect(svc).toMatchObject({ passthrough: true });
     expect(serviceToForm(svc as never)).toMatchObject({ passthrough: true });
+  });
+});
+
+describe("moveRow", () => {
+  it("swaps a row with its neighbour", () => {
+    expect(moveRow(["a", "b", "c"], 1, -1)).toEqual(["b", "a", "c"]);
+    expect(moveRow(["a", "b", "c"], 1, 1)).toEqual(["a", "c", "b"]);
+  });
+
+  it("leaves the list alone at the ends and out of range, and never mutates the input", () => {
+    const rows = ["a", "b"];
+    expect(moveRow(rows, 0, -1)).toEqual(["a", "b"]);
+    expect(moveRow(rows, 1, 1)).toEqual(["a", "b"]);
+    expect(moveRow(rows, 5, -1)).toEqual(["a", "b"]);
+    expect(moveRow(rows, 1, -1)).toEqual(["b", "a"]);
+    expect(rows).toEqual(["a", "b"]);
   });
 });

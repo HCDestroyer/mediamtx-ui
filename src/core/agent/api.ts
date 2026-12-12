@@ -122,6 +122,15 @@ export interface AgentClient {
   remove(id: string): Promise<void>;
   setEnabled(id: string, enabled: boolean): Promise<AgentView>;
   switchInput(id: string, input: number): Promise<AgentView>;
+  /** Starts a browser-playable HLS preview of a running service; the agent encodes it only while it is watched. */
+  previewStart(id: string): Promise<AgentPreview>;
+  previewStop(id: string): Promise<void>;
+}
+
+/** Where to play a preview: an HLS playlist that needs the credentials in `headers`. */
+export interface AgentPreview {
+  url: string;
+  headers: Record<string, string>;
 }
 
 const enc = encodeURIComponent;
@@ -344,5 +353,13 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     remove: async (id) => void (await call("DELETE", `/api/v1/services/${enc(id)}`)),
     setEnabled: async (id, enabled) => withLists(await call<AgentView>("POST", `/api/v1/services/${enc(id)}/${enabled ? "enable" : "disable"}`)),
     switchInput: async (id, input) => withLists(await call<AgentView>("POST", `/api/v1/services/${enc(id)}/switch`, { input })),
+    previewStart: async (id) => {
+      // The agent waits for the first segment (up to 15 s) before answering.
+      const reply = await call<{ playlist: string }>("POST", `/api/v1/services/${enc(id)}/preview`, undefined, 30000);
+      const useSession = Boolean(options.credentials) && !options.token;
+      if (useSession && !session) await startSession();
+      return { url: base + reply.playlist, headers: { Authorization: `Bearer ${useSession ? session : (options.token ?? "")}` } };
+    },
+    previewStop: async (id) => void (await call("DELETE", `/api/v1/services/${enc(id)}/preview`)),
   };
 }

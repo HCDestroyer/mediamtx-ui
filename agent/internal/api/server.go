@@ -24,6 +24,7 @@ import (
 	"nodo/agent/internal/host"
 	"nodo/agent/internal/mtxconf"
 	"nodo/agent/internal/play"
+	"nodo/agent/internal/preview"
 	"nodo/agent/internal/service"
 	"nodo/agent/internal/supervisor"
 )
@@ -71,6 +72,8 @@ type Config struct {
 	Softcam *SoftcamBackend
 	// Audit records changes and events; nil keeps no history.
 	Audit *audit.Log
+	// Preview turns a running service into a small HLS stream for the panel; nil disables the preview routes.
+	Preview *preview.Manager
 	// DataDir is where the agent keeps its files; the benchmark measures the disk there.
 	DataDir string
 }
@@ -149,6 +152,11 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 	s.mux.HandleFunc("POST /api/v1/services/{id}/enable", s.auth(s.setEnabled(true)))
 	s.mux.HandleFunc("POST /api/v1/services/{id}/disable", s.auth(s.setEnabled(false)))
 	s.mux.HandleFunc("POST /api/v1/services/{id}/switch", s.auth(s.switchInput))
+	if cfg.Preview != nil {
+		s.mux.HandleFunc("POST /api/v1/services/{id}/preview", s.auth(s.previewStart))
+		s.mux.HandleFunc("GET /api/v1/services/{id}/preview/{file}", s.auth(s.previewFile))
+		s.mux.HandleFunc("DELETE /api/v1/services/{id}/preview", s.auth(s.previewStop))
+	}
 	// Unknown API paths answer JSON, never the panel's index.html.
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { writeError(w, http.StatusNotFound, "not found") })
 	if cfg.Panel != nil {

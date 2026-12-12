@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertDialog, Alert, Button, Chip, EmptyState, Input, Spinner, TextField, toast, useOverlayState } from "@heroui/react";
-import { ArrowRight, ChevronDown, ChevronRight, FileUp, History, Pencil, Play, Plus, Search, Square, Trash2, Waypoints } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight, Eye, FileUp, History, Pencil, Play, Plus, Search, Square, Trash2, Waypoints } from "lucide-react";
 import { AgentError, MIXED_CONTENT, type AgentClient } from "../core/agent/api";
 import { hasProblem, matches, type Filter } from "../core/agent/servicesView";
 import type { AgentMapEntry, AgentView, MapState } from "../core/agent/types";
 import { AstraImportOverlay } from "../components/AstraImportOverlay";
 import { ServiceEditor } from "../components/ServiceEditor";
+import { ServicePreview } from "../components/ServicePreview";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
 import { hrefFor } from "../router";
@@ -96,6 +97,8 @@ function ServicesList({ client }: { client: AgentClient }) {
   const confirm = useOverlayState();
   const astra = useOverlayState();
   const bulkConfirm = useOverlayState();
+  const previewOverlay = useOverlayState();
+  const [previewing, setPreviewing] = useState<AgentView | null>(null);
   const alive = useRef(true);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -246,6 +249,10 @@ function ServicesList({ client }: { client: AgentClient }) {
                   onToggle={() => void act(() => client.setEnabled(view.service.id, view.status.state !== "running"))}
                   onSwitch={(input) => void act(() => client.switchInput(view.service.id, input), t.services.switched)}
                   onEdit={() => openEditor(view)}
+                  onPreview={() => {
+                    setPreviewing(view);
+                    previewOverlay.open();
+                  }}
                   onDelete={() => {
                     setDeleting(view);
                     confirm.open();
@@ -256,6 +263,8 @@ function ServicesList({ client }: { client: AgentClient }) {
           )}
         </>
       )}
+
+      <ServicePreview state={previewOverlay} view={previewing ?? undefined} />
 
       <AstraImportOverlay
         state={astra}
@@ -415,10 +424,11 @@ interface ServiceRowProps {
   onToggle: () => void;
   onSwitch: (input: number) => void;
   onEdit: () => void;
+  onPreview: () => void;
   onDelete: () => void;
 }
 
-function ServiceRow({ view, open, selected, onOpen, onSelect, onToggle, onSwitch, onEdit, onDelete }: ServiceRowProps) {
+function ServiceRow({ view, open, selected, onOpen, onSelect, onToggle, onSwitch, onEdit, onPreview, onDelete }: ServiceRowProps) {
   const { service, status } = view;
   const running = status.state === "running";
   const problem = hasProblem(view);
@@ -452,6 +462,9 @@ function ServiceRow({ view, open, selected, onOpen, onSelect, onToggle, onSwitch
         <div className="flex shrink-0 items-center">
           <Button size="sm" variant="ghost" isIconOnly aria-label={running ? t.services.stop : t.services.start} onPress={onToggle}>
             {running ? <Square size={14} aria-hidden /> : <Play size={14} aria-hidden />}
+          </Button>
+          <Button size="sm" variant="ghost" isIconOnly aria-label={fmt(t.services.preview.open, { name: service.name })} onPress={onPreview} isDisabled={!running}>
+            <Eye size={14} aria-hidden />
           </Button>
           <Button size="sm" variant="ghost" isIconOnly aria-label={t.services.edit} onPress={onEdit}>
             <Pencil size={14} aria-hidden />

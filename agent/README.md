@@ -224,6 +224,16 @@ All `/api/v1` routes except `auth/status`, `auth/login` and `auth/setup` need `A
 
 Services are saved in `<data>/services.json`, written atomically.
 
+### Preview in the panel
+
+`POST /api/v1/services/{id}/preview` starts a preview of a running service and answers `{"playlist": …}` once the
+first segment exists (about 2 s); `GET /api/v1/services/{id}/preview/index.m3u8` and its `segN.ts` files serve it,
+`DELETE` ends it. The browser cannot play MPEG-2 or AC-3/MP2, so FFmpeg turns one subscription of the service into
+360p H.264/AAC HLS (about 0.5 core) in `<data>/preview`, only while somebody is watching: it stops 20 s after the last
+request for a file (the panel stops it at once when its window closes) and after 30 minutes at most. At most 3
+previews run at the same time; the answer is 429 beyond that, 409 when the service is stopped, 501 without FFmpeg.
+The routes need the same credentials as the rest of the API.
+
 ## Test
 
 ```bash

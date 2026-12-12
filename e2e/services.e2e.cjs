@@ -42,6 +42,32 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   check('stopped filter hides running services', (await card.count()) === 0);
   await page.getByTestId('filter-all').click();
 
+  // preview: opens a player for a running service, and the close button ends it
+  await card.getByRole('button', { name: 'Vista previa de Deportes HD' }).click();
+  await dialog().waitFor();
+  check('preview dialog has a video', await dialog().locator('video').count() === 1);
+  await dialog().getByRole('button', { name: 'Cerrar' }).first().click();
+  await dialog().waitFor({ state: 'detached' });
+  check('preview closes', true);
+
+  // reorder inputs: the arrows swap rows and the first is labelled as the main one
+  await card.getByRole('button', { name: 'Editar' }).click();
+  await dialog().waitFor();
+  const urls = () => dialog().locator('input[aria-label^="Dirección"]').evaluateAll((els) => els.map((e) => e.value));
+  const before = await urls();
+  check('editor has several inputs', before.length >= 2, before.join('|'));
+  check('first row is the main input', (await dialog().getByText('Principal', { exact: true }).count()) === 1);
+  check('first row cannot move up, last cannot move down',
+    await dialog().getByRole('button', { name: /^Subir/ }).first().isDisabled()
+    && await dialog().getByRole('button', { name: /^Bajar/ }).last().isDisabled());
+  await dialog().getByRole('button', { name: /^Bajar/ }).first().click();
+  const after = await urls();
+  check('moving down swaps the first two inputs', after[0] === before[1] && after[1] === before[0], after.join('|'));
+  await dialog().getByRole('button', { name: /^Subir/ }).nth(1).click();
+  check('moving up undoes it', (await urls()).join('|') === before.join('|'));
+  await page.keyboard.press('Escape');
+  await dialog().waitFor({ state: 'detached' });
+
   // create: validation then success
   await page.getByRole('button', { name: 'Nuevo servicio' }).click();
   await dialog().waitFor();
