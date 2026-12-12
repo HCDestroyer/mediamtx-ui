@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	srtnet "github.com/datarhei/gosrt/net"
@@ -133,6 +134,14 @@ type listener struct {
 	sndMutex sync.Mutex
 	sndData  bytes.Buffer
 
+	// Batched sending (Linux): send() marshals into pooled buffers and queues them; one goroutine writes the
+	// whole queue with a single sendmmsg. nil means every packet is written on its own.
+	batch    *batchSender
+	sndQueue []outPacket
+	sndSpare []outPacket
+	sndWake  chan struct{}
+	sndStop  chan struct{}
+
 	syncookie *srtnet.SYNCookie
 
 	shutdown     bool
@@ -185,6 +194,13 @@ func Listen(network, address string, config Config) (Listener, error) {
 	pc := lp.(*net.UDPConn)
 
 	ln.pc = pc
+	ln.sndStop = make(chan struct{})
+	ln.sndWake = make(chan struct{}, 1)
+	if os.Getenv("GOSRT_NO_BATCH") != "" { // escape hatch: one write per packet, like upstream
+	} else if b := newBatchSender(pc); b != nil {
+		ln.batch = b
+		go ln.flusher()
+	}
 	ln.addr = pc.LocalAddr()
 	if ln.addr == nil {
 		return nil, fmt.Errorf("listen: no local address")
@@ -356,6 +372,7 @@ func (ln *listener) Close() {
 		ln.lock.RUnlock()
 
 		ln.stopReader()
+		close(ln.sndStop)
 
 		ln.log("listen", func() string { return "closing socket" })
 
@@ -425,7 +442,40 @@ func (ln *listener) reader(ctx context.Context) {
 }
 
 // Send a packet to the wire. This function must be synchronous in order to allow to safely call Packet.Decommission() afterward.
+// outPacket is a marshaled datagram waiting for the flusher.
+type outPacket struct {
+	buf  *bytes.Buffer
+	addr *net.UDPAddr
+}
+
+var outBuffers = sync.Pool{New: func() any { return bytes.NewBuffer(make([]byte, 0, 1500)) }}
+
 func (ln *listener) send(p packet.Packet) {
+	if ln.batch != nil {
+		if addr, ok := p.Header().Addr.(*net.UDPAddr); ok {
+			buf := outBuffers.Get().(*bytes.Buffer)
+			buf.Reset()
+			if err := p.Marshal(buf); err != nil {
+				outBuffers.Put(buf)
+				p.Decommission()
+				ln.log("packet:send:error", func() string { return "marshalling packet failed" })
+				return
+			}
+			if p.Header().IsControlPacket {
+				// The bytes are already copied: control packets are not sent again (data packets might be retransferred)
+				p.Decommission()
+			}
+			ln.sndMutex.Lock()
+			ln.sndQueue = append(ln.sndQueue, outPacket{buf: buf, addr: addr})
+			ln.sndMutex.Unlock()
+			select {
+			case ln.sndWake <- struct{}{}:
+			default:
+			}
+			return
+		}
+	}
+
 	ln.sndMutex.Lock()
 	defer ln.sndMutex.Unlock()
 
@@ -447,6 +497,59 @@ func (ln *listener) send(p packet.Packet) {
 	if p.Header().IsControlPacket {
 		// Control packets can be decommissioned because they will not be sent again (data packets might be retransferred)
 		p.Decommission()
+	}
+}
+
+var batchCalls, batchPackets atomic.Uint64
+
+// BatchStats reports how many sendmmsg-style flushes happened and how many datagrams they carried.
+func BatchStats() (calls, packets uint64) { return batchCalls.Load(), batchPackets.Load() }
+
+// flusher writes what send() queued. While it is busy with one sendmmsg more packets pile up, so under load the
+// batches grow by themselves and a quiet listener still sends each packet at once.
+func (ln *listener) flusher() {
+	var data [][]byte
+	var addrs []*net.UDPAddr
+	useBatch := true
+	for {
+		select {
+		case <-ln.sndStop:
+			return
+		case <-ln.sndWake:
+		}
+		for {
+			ln.sndMutex.Lock()
+			batch := ln.sndQueue
+			ln.sndQueue, ln.sndSpare = ln.sndSpare[:0], nil
+			ln.sndMutex.Unlock()
+			if len(batch) == 0 {
+				break
+			}
+			batchCalls.Add(1)
+			batchPackets.Add(uint64(len(batch)))
+			data, addrs = data[:0], addrs[:0]
+			for _, o := range batch {
+				data = append(data, o.buf.Bytes())
+				addrs = append(addrs, o.addr)
+			}
+			if useBatch && !ln.batch.send(data, addrs) {
+				useBatch = false // sendmmsg is not usable here: one write per packet from now on
+				for i := range data {
+					ln.pc.WriteToUDP(data[i], addrs[i])
+				}
+			} else if !useBatch {
+				for i := range data {
+					ln.pc.WriteToUDP(data[i], addrs[i])
+				}
+			}
+			for i := range batch {
+				outBuffers.Put(batch[i].buf)
+				batch[i] = outPacket{}
+			}
+			ln.sndMutex.Lock()
+			ln.sndSpare = batch[:0]
+			ln.sndMutex.Unlock()
+		}
 	}
 }
 

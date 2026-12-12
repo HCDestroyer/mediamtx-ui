@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	srt "github.com/datarhei/gosrt"
 	"nodo/agent/internal/ts"
 )
 
@@ -148,9 +149,14 @@ func TestSRTLoad(t *testing.T) {
 		defer pprof.StopCPUProfile()
 	}
 	r0, c0 := received.Load(), cpuTime()
+	bc0, bp0 := srt.BatchStats()
 	start := time.Now()
 	time.Sleep(time.Duration(secs) * time.Second)
 	el, cpu := time.Since(start).Seconds(), (cpuTime() - c0).Seconds()
+	bc1, bp1 := srt.BatchStats()
+	if bc1 > bc0 {
+		t.Logf("sender flushes: %.0f per second, %.2f datagrams each", float64(bc1-bc0)/el, float64(bp1-bp0)/float64(bc1-bc0))
+	}
 	mbps := float64(received.Load()-r0) * 8 / el / 1e6
 	t.Logf("N=%d: received %.0f Mbit/s (wanted %.0f), process CPU %.2f cores (sender + receiver sides)", n, mbps, float64(n*kbps)/1000, cpu/el)
 }
