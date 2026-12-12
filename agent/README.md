@@ -299,3 +299,20 @@ HTTP(S) and HLS inputs are sent a browser-like `User-Agent` because many CDNs re
 ## Automatic constant bitrate
 
 Modulators have no per-channel rate to set, so a service can ask the agent to choose it (`profile.cbrAuto`, the "Calcular la tasa constante automáticamente" switch; `cbrKbps` must be empty). The agent measures the payload rate each second, takes the peak of the last minute, and pads with null packets to 15 % above it, in steps of 50 kbps. The first 10 s with data are spent measuring (no padding). The rate goes up as soon as the stream needs it (at most every 5 s unless the stream is about to exceed it) and comes down only when the wanted rate has stayed below 85 % of the assigned one for 5 minutes, because every change is a change of rate for the device downstream. The assigned rate shows in the service status (`cbrKbps`) and is not stored: it is measured again after a restart.
+
+## HLS and HTTP request options
+
+Extra address options for `http(s)://…m3u8` inputs (read through FFmpeg), after `#`, separated by `&`:
+
+| Option | Meaning |
+| --- | --- |
+| `variant=best` / `worst` / `720` / `<=720` | The agent reads the master playlist itself and hands FFmpeg the chosen rendition: highest or lowest bandwidth, or the best one not taller than that height (if all are taller, the smallest). |
+| `referer=<url>` | Sends a `Referer` header. |
+| `cookies=<a=b; c=d>` | Sends a `Cookie` header. |
+| `headers=<Name: value\|Name: value>` | Sends more headers, separated by `\|`. `Host`, `Content-Length`, `Transfer-Encoding` and `Connection` cannot be set. |
+
+Values can be percent-encoded (`%26` for `&`, `%7C` for `\|`, `%23` for `#`) and are decoded before use. Control characters (after decoding) are refused, so a value can never add a header line; each value is limited to 2048 characters. Headers go to the playlist and to every segment request.
+
+`variant` never makes an input fail: if the master playlist cannot be fetched, is not a master, or the chosen rendition takes its audio from a separate playlist (`EXT-X-MEDIA` with a URI, which a plain media URL would lose), the original URL is used as it is. The master is read again every time the input starts, so a changing master is followed after each restart. The agent's own request uses the same User-Agent and headers, a 8 s timeout, a 1 MiB limit, and drops the custom headers when a redirect leaves the host.
+
+`referer`, `cookies` and `headers` usually carry tokens, so their values are hidden (`***`) in the status, events, errors and logs, like `passphrase` and signed-URL tokens.

@@ -100,9 +100,14 @@ func (t *tailBuffer) String() string {
 // secretOption matches query/option values that carry credentials or signed tokens (HLS URLs often embed a JWT).
 var secretOption = regexp.MustCompile(`(?i)((?:passphrase|pass|password|key|token|auth|authorization|sig|signature|hdnts|hdnea|policy|jwt|secret|session|credential)=)[^&#\s'"]*`)
 
-// Redact hides credentials of a URL, and secret query values, so errors and logs can show it.
+// requestOption matches the address options that carry request headers. Their values hold spaces and colons, so
+// they are hidden up to the next option.
+var requestOption = regexp.MustCompile(`(?i)((?:cookies?|headers|referer)=)[^&#]*`)
+
+// Redact hides credentials of a URL, secret query values and request headers, so errors and logs can show it.
 func Redact(s string) string {
-	return secretOption.ReplaceAllString(redactUserinfo(s), "${1}***")
+	s = requestOption.ReplaceAllString(redactUserinfo(s), "${1}***")
+	return secretOption.ReplaceAllString(s, "${1}***")
 }
 
 func redactUserinfo(s string) string {
@@ -119,6 +124,9 @@ type ffmpegInput struct {
 	bin, url string
 	// userAgent is sent to HTTP(S) sources that refuse FFmpeg's own (Astra's #ua= option).
 	userAgent string
+	// opts are the extra request headers; variant picks a rendition of a master playlist ("" keeps the URL).
+	opts    httpOpts
+	variant string
 }
 
 func newFFmpegInput(url string, cfg Config) (Input, error) {
@@ -133,16 +141,33 @@ func ffmpegBin(cfg Config) string {
 }
 
 func (in *ffmpegInput) Run(ctx context.Context, emit func([]byte)) error {
-	args := ffmpegInputArgs(in.url)
 	ua := in.userAgent
-	if ua == "" && (strings.HasPrefix(in.url, "http://") || strings.HasPrefix(in.url, "https://")) {
+	isHTTP := strings.HasPrefix(in.url, "http://") || strings.HasPrefix(in.url, "https://")
+	if ua == "" && isHTTP {
 		// Many CDNs answer FFmpeg's own "Lavf" agent with 403 or reset the connection.
 		ua = defaultHTTPUserAgent
 	}
+	url := in.url
+	if in.variant != "" && isHTTP {
+		// Looked up on every start, so a master playlist that changes is followed after each restart.
+		if v := resolveVariant(ctx, in.url, in.variant, ua, in.opts); v != "" {
+			url = v
+		}
+	}
+	args := ffmpegInputArgs(url)
+	var extra []string
 	if ua != "" {
+		extra = append(extra, "-user_agent", ua)
+	}
+	if isHTTP {
+		if h := in.opts.ffmpegHeaders(); h != "" {
+			extra = append(extra, "-headers", h)
+		}
+	}
+	if len(extra) > 0 {
 		for i, a := range args {
 			if a == "-i" {
-				args = append(args[:i:i], append([]string{"-user_agent", ua}, args[i:]...)...)
+				args = append(args[:i:i], append(extra, args[i:]...)...)
 				break
 			}
 		}

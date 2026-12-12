@@ -106,6 +106,14 @@ func NewInput(a addr.Address, cfg Config) (Input, error) {
 				if ua := a.Options["ua"]; ua != "" {
 					fi.userAgent = ua
 				}
+				o, err := parseHTTPOpts(a)
+				if err != nil {
+					return nil, err
+				}
+				if err := ValidateVariant(a.Options["variant"]); err != nil {
+					return nil, err
+				}
+				fi.opts, fi.variant = o, a.Options["variant"]
 			}
 			return in, err
 		}
