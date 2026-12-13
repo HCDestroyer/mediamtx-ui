@@ -46,3 +46,22 @@ round trip), and the sender retransmits on every NAK. A packet that is only late
   latency/4 is still NAK'd: raise `latency` on such a link. Two assertions of upstream `TestRecvACK` changed from
   "every gap on every periodic NAK" to "once per round trip". The load test is unchanged (20 % loss, 40 × 4 Mbit/s:
   0.67 cores before and after).
+
+## Fewer goroutines per connection
+
+A CPU profile of a production headend (100 SRT outputs, ~12 cores busy) spent about 30 % in the Go scheduler and
+another ~15 % in idle threads looking for work: every connection had a ticker goroutine (woken 100 times a second),
+a goroutine that only moved written packets from a channel into `snd.Push`, and a goroutine that only moved received
+packets from a channel into `handlePacket`.
+
+- `tickhub.go`: the 10 ms tick of all connections runs on one goroutine per GOMAXPROCS (at most 32), each ticking
+  its share of connections in turn. Shards start at different phases so their sends do not line up, stop when they
+  have no connection, and drop a connection whose context ended even if nobody removed it.
+- `connection.go`: `Write` calls `snd.Push` directly (it has its own lock); `push` handles the packet in the goroutine
+  that read it from the socket. Each connection still sees its packets in order from one goroutine, and nothing in
+  `handlePacket` blocks (read-queue deliveries drop when full, `close` runs its waiting part in a goroutine).
+- Nodo's SRT output (`internal/media/srt.go`) does the same on its side: pacing, fan-out to the receivers and the
+  hand-off to SRT run in the output's goroutine; there is no longer a queue and a goroutine per receiver.
+- Load test (one process, sender and receiver sides, 100 outputs x 2 receivers x 4 Mbit/s on a 4-core VM): 2.07 to
+  1.85 cores and about 15 % fewer context switches. The scheduler share is larger with more cores, so production
+  should gain more; not measured there yet.

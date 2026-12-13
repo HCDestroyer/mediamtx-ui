@@ -252,7 +252,7 @@ func readSRT(ctx context.Context, conn srt.Conn, emit func([]byte), peers *peerS
 type srtOutput struct {
 	s     srtSettings
 	peers peerSet
-	// delay > 0 smooths the stream before it reaches SRT (see pacedBatches); 0 sends batches as they arrive.
+	// delay > 0 smooths the stream before it reaches SRT (see pump); 0 sends batches as they arrive.
 	delay time.Duration
 }
 
@@ -275,60 +275,79 @@ func newSRTOutput(a addr.Address) (Output, error) {
 	return &srtOutput{s: s, delay: delay}, nil
 }
 
-// pacedBatches puts the stream on its own clock before SRT sees it: a bursty source (an HLS download, a TCP
-// relay) would otherwise leave as bursts at line rate, which a receiver with a small socket buffer drops. The
-// returned channel closes when in does or ctx ends.
+// pump hands every batch of in to sink until in closes, ctx ends or sink fails. With delay > 0 the stream is put on
+// its own clock first: a bursty source (an HLS download, a TCP relay) would otherwise leave as bursts at line rate,
+// which a receiver with a small socket buffer drops. It runs in the caller's goroutine and sink is called
+// synchronously, so the batch it gets is only valid during the call.
+func pump(ctx context.Context, in <-chan []byte, delay time.Duration, sink func([]byte) error) error {
+	if delay <= 0 {
+		for {
+			select {
+			case <-ctx.Done():
+				return nil
+			case batch, ok := <-in:
+				if !ok {
+					return nil
+				}
+				if err := sink(batch); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	pz := newPacer(delay)
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	var due []byte
+	lastSent := time.Now()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case batch, ok := <-in:
+			if !ok {
+				return nil
+			}
+			pz.push(batch, time.Now())
+		case now := <-tick.C:
+			due = pz.pop(due, now)
+			if n := len(due) / srtPayload * srtPayload; n > 0 {
+				if err := sink(due[:n]); err != nil {
+					return err
+				}
+				due = append(due[:0], due[n:]...)
+				lastSent = now
+			}
+			if len(due) > 0 && now.Sub(lastSent) > 10*time.Millisecond { // a partial packet does not wait long
+				if err := sink(due); err != nil {
+					return err
+				}
+				due, lastSent = due[:0], now
+			}
+		}
+	}
+}
+
+// pacedBatches is pump with delay on a goroutine of its own, its output on a channel (tests).
 func pacedBatches(ctx context.Context, in <-chan []byte, delay time.Duration) <-chan []byte {
 	out := make(chan []byte, 64)
 	go func() {
 		defer close(out)
-		pz := newPacer(delay)
-		tick := time.NewTicker(5 * time.Millisecond)
-		defer tick.Stop()
-		var due []byte
-		lastSent := time.Now()
-		send := func(b []byte) bool {
+		_ = pump(ctx, in, delay, func(b []byte) error {
 			select {
 			case out <- append([]byte(nil), b...):
-				return true
+				return nil
 			case <-ctx.Done():
-				return false
+				return ctx.Err()
 			}
-		}
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case batch, ok := <-in:
-				if !ok {
-					return
-				}
-				pz.push(batch, time.Now())
-			case now := <-tick.C:
-				due = pz.pop(due, now)
-				if n := len(due) / srtPayload * srtPayload; n > 0 {
-					if !send(due[:n]) {
-						return
-					}
-					due = append(due[:0], due[n:]...)
-					lastSent = now
-				}
-				if len(due) > 0 && now.Sub(lastSent) > 10*time.Millisecond { // a partial packet does not wait long
-					if !send(due) {
-						return
-					}
-					due, lastSent = due[:0], now
-				}
-			}
-		}
+		})
 	}()
 	return out
 }
 
+// Run sends the stream. The pacing, the fan-out to the receivers and the hand-off to SRT all run in this one
+// goroutine (srt.Conn.Write only queues the packets in the connection's send buffer).
 func (o *srtOutput) Run(ctx context.Context, in <-chan []byte) error {
-	if o.delay > 0 {
-		in = pacedBatches(ctx, in, o.delay)
-	}
 	if o.s.listen {
 		return o.serve(ctx, in)
 	}
@@ -343,22 +362,11 @@ func (o *srtOutput) Run(ctx context.Context, in <-chan []byte) error {
 	defer o.peers.remove(conn)
 	defer conn.Close()
 	go func() { <-ctx.Done(); conn.Close() }()
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case batch, ok := <-in:
-			if !ok {
-				return nil
-			}
-			if err := writeSRT(conn, batch); err != nil {
-				if ctx.Err() != nil {
-					return nil
-				}
-				return fmt.Errorf("SRT: %w", err)
-			}
-		}
+	err = pump(ctx, in, o.delay, func(b []byte) error { return writeSRT(conn, b) })
+	if err != nil && ctx.Err() == nil {
+		return fmt.Errorf("SRT: %w", err)
 	}
+	return nil
 }
 
 func writeSRT(conn srt.Conn, batch []byte) error {
@@ -372,8 +380,10 @@ func writeSRT(conn srt.Conn, batch []byte) error {
 	return nil
 }
 
-// serve lets any number of receivers connect and sends each its own copy. A receiver that cannot keep up
-// loses batches instead of slowing the others (or the service) down.
+// serve lets any number of receivers connect and sends each its own copy. Each batch is written to every receiver
+// right here: srt.Conn.Write only hands the packets to that connection's send buffer (it never waits for the
+// network), so a receiver that cannot keep up loses packets in its own buffer instead of slowing the others down.
+// Before, every receiver had a queue and a goroutine, one more wake-up per batch and receiver.
 func (o *srtOutput) serve(ctx context.Context, in <-chan []byte) error {
 	ln, err := srt.Listen("srt", o.s.host, o.s.cfg)
 	if err != nil {
@@ -384,7 +394,7 @@ func (o *srtOutput) serve(ctx context.Context, in <-chan []byte) error {
 
 	var (
 		mu    sync.Mutex
-		peers = map[*srtPeer]struct{}{}
+		peers = map[srt.Conn]struct{}{}
 	)
 	go func() {
 		for {
@@ -396,67 +406,41 @@ func (o *srtOutput) serve(ctx context.Context, in <-chan []byte) error {
 			if err != nil {
 				continue
 			}
-			p := &srtPeer{conn: conn, q: make(chan []byte, 512)}
 			o.peers.add(conn)
 			mu.Lock()
-			peers[p] = struct{}{}
-			mu.Unlock()
-			go func() {
-				p.run(ctx)
-				o.peers.remove(conn)
-				mu.Lock()
-				delete(peers, p)
+			if ctx.Err() != nil {
 				mu.Unlock()
-			}()
+				o.peers.remove(conn)
+				conn.Close()
+				return
+			}
+			peers[conn] = struct{}{}
+			mu.Unlock()
 		}
 	}()
+	drop := func(conn srt.Conn) { // with mu held
+		delete(peers, conn)
+		o.peers.remove(conn)
+		conn.Close()
+	}
 	defer func() {
 		mu.Lock()
-		for p := range peers {
-			p.conn.Close()
+		for conn := range peers {
+			drop(conn)
 		}
 		mu.Unlock()
 	}()
 
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case batch, ok := <-in:
-			if !ok {
-				return nil
-			}
-			mu.Lock()
-			for p := range peers {
-				select {
-				case p.q <- batch:
-				default:
-					p.dropped.Add(1)
-				}
-			}
-			mu.Unlock()
-		}
-	}
-}
-
-type srtPeer struct {
-	conn    srt.Conn
-	q       chan []byte
-	dropped atomic.Int64
-}
-
-func (p *srtPeer) run(ctx context.Context) {
-	defer p.conn.Close()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case batch := <-p.q:
-			if err := writeSRT(p.conn, batch); err != nil {
-				return
+	return pump(ctx, in, o.delay, func(batch []byte) error {
+		mu.Lock()
+		for conn := range peers {
+			if err := writeSRT(conn, batch); err != nil {
+				drop(conn) // closed by the receiver, or broken
 			}
 		}
-	}
+		mu.Unlock()
+		return nil
+	})
 }
 
 // ---- link statistics ----
