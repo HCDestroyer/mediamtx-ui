@@ -717,3 +717,78 @@ export interface SoftcamState {
   servers: SoftcamServerPublic[];
   status: SoftcamServerStatus[];
 }
+
+/** Túneles (WireGuard between nodes). Private keys never come back from the agent. */
+export type TunnelMode = "" | "server" | "client";
+export type TunnelSiteKind = "nodo" | "mikrotik" | "linux";
+
+export interface TunnelPeer {
+  endpoint?: string;
+  /** Unix seconds of the last handshake; absent when there has been none. */
+  lastHandshake?: number;
+  up: boolean;
+  rxBytes: number;
+  txBytes: number;
+  rxMbps: number;
+  txMbps: number;
+}
+
+export interface TunnelSite extends TunnelPeer {
+  id: string;
+  name: string;
+  kind: TunnelSiteKind;
+  tunnelIP: string;
+  networks?: string[];
+  registered: boolean;
+  /** Networks the server refused at registration, and why. */
+  notice?: string;
+}
+
+export interface TunnelClient extends TunnelPeer {
+  allowed: string[];
+  announce?: string[];
+  autoNets: boolean;
+  registered: boolean;
+  notice?: string;
+}
+
+export interface TunnelView {
+  mode: TunnelMode;
+  available: boolean;
+  problem?: string;
+  interface: string;
+  publicKey?: string;
+  address?: string;
+  listenPort?: number;
+  endpoint?: string;
+  endpointDetected?: string;
+  endpointPrivate?: boolean;
+  networks?: string[];
+  networksAuto?: boolean;
+  sites?: TunnelSite[];
+  portForward?: string;
+  server?: TunnelClient;
+}
+
+/** Every field is optional: the agent chooses what is left out. `networks` absent = this host's LAN subnets. */
+export interface TunnelServerSettings {
+  listenPort?: number;
+  address?: string;
+  endpoint?: string;
+  networks?: string[];
+}
+
+export interface TunnelSiteInput {
+  name: string;
+  kind?: TunnelSiteKind;
+  /** MikroTik and Linux only: a Nodo announces its own. */
+  networks?: string[];
+}
+
+/** Shown once: it holds the remote's private key or join code. */
+export interface TunnelRemoteConfig {
+  kind: TunnelSiteKind;
+  text: string;
+  portForward: string;
+  warning?: string;
+}

@@ -14,6 +14,7 @@ import { useServers } from "../store/servers";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { NodeConfigCard } from "../components/NodeConfigCard";
 import { SlateCard } from "../components/SlateCard";
+import { TunnelsCard } from "../components/TunnelsCard";
 import { useAccount } from "../store/account";
 
 const THEMES: Array<{ id: ThemePref; label: string }> = [
@@ -218,6 +219,8 @@ export default function SettingsPage() {
       <SecuritySettings />
 
       {client ? <SlateCard client={client} canEdit={canNodeConfig} /> : null}
+
+      {canNodeConfig && client ? <TunnelsCard client={client} /> : null}
 
       {canNodeConfig && client ? <NodeConfigCard client={client} /> : null}
 
