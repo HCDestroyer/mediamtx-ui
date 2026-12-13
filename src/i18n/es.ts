@@ -1228,6 +1228,8 @@ export const es = {
     endpointHelp: "IP o nombre por el que los sitios llegan a este nodo. Vacío = {detected}.",
     endpointPrivate: "La dirección detectada es privada: este nodo está detrás de NAT. Escribe la IP o nombre público y redirige el puerto UDP en el router de borde.",
     port: "Puerto UDP",
+    auto: "Automático",
+    enableOptionalHelp: "Puerto y dirección son opcionales: vacíos, el agente elige uno libre (puerto 51820 o el siguiente, red 10.255.N.0/24).",
     address: "Dirección del túnel",
     addressHelp: "Este nodo dentro del túnel, con la red (p. ej. 10.255.0.1/24). No se puede cambiar mientras haya sitios.",
     networks: "Redes de este servidor",

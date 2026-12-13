@@ -226,13 +226,39 @@ export function TunnelsCard({ client }: { client: AgentClient }) {
           <>
             <p className="text-sm">{t.tunnels.off}</p>
             <div className="flex flex-col gap-2">
+              {/* Port and network are optional: empty means the agent picks a free one. */}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <TextField value={port} onChange={setPort} isInvalid={portBad}>
+                  <Label>{t.tunnels.port}</Label>
+                  <Input inputMode="numeric" placeholder={t.tunnels.auto} />
+                  <FieldError>{t.tunnels.errors.port}</FieldError>
+                </TextField>
+                <TextField value={address} onChange={setAddress} isInvalid={addressBad}>
+                  <Label>{t.tunnels.address}</Label>
+                  <Input placeholder={t.tunnels.auto} />
+                  <FieldError>{t.tunnels.errors.address}</FieldError>
+                </TextField>
+              </div>
               <div>
-                <Button onPress={() => void act(() => client.tunnelServer({}), t.tunnels.enabled)} isPending={busy} isDisabled={!view.available}>
+                <Button
+                  onPress={() =>
+                    void act(
+                      () =>
+                        client.tunnelServer({
+                          ...(port.trim() ? { listenPort: portNum } : {}),
+                          ...(address.trim() ? { address: address.trim() } : {}),
+                        }),
+                      t.tunnels.enabled,
+                    )
+                  }
+                  isPending={busy}
+                  isDisabled={!view.available || portBad || addressBad}
+                >
                   <Network size={16} aria-hidden />
                   {t.tunnels.enableServer}
                 </Button>
               </div>
-              <p className="text-xs text-[var(--muted)]">{t.tunnels.enableServerHelp}</p>
+              <p className="text-xs text-[var(--muted)]">{t.tunnels.enableServerHelp} {t.tunnels.enableOptionalHelp}</p>
             </div>
             <div className="flex flex-col gap-3 border-t border-[var(--border)] pt-4">
               <p className="font-semibold">{t.tunnels.join}</p>
