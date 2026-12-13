@@ -8,6 +8,8 @@ func ListenControl(config Config) func(network, address string, c syscall.RawCon
 	return func(network, address string, c syscall.RawConn) error {
 		var opErr error
 		err := c.Control(func(fd uintptr) {
+			setReadBuffer(fd)
+
 			// Set REUSEADDR
 			opErr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_REUSEADDR, 1)
 			if opErr != nil {
@@ -41,6 +43,8 @@ func DialControl(config Config) func(network string, address string, c syscall.R
 	return func(network, address string, c syscall.RawConn) error {
 		var opErr error
 		err := c.Control(func(fd uintptr) {
+			setReadBuffer(fd)
+
 			// Set TOS
 			if config.IPTOS > 0 {
 				opErr = syscall.SetsockoptInt(int(fd), syscall.IPPROTO_IP, syscall.IP_TOS, config.IPTOS)

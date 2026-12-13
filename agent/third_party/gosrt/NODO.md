@@ -80,3 +80,10 @@ handshake timed out ("server didn't respond").
   Callers use connected sockets and were never affected.
 - Test: `srcaddr_linux_test.go` listens on every address and dials 127.0.0.2 (the route back to 127.0.0.1 has source
   127.0.0.1). Without the change it fails with the same timeout.
+
+## Larger receive buffer
+
+SRT sockets used the kernel default receive buffer (net.core.rmem_default, about 208 KB) and a host with ~100
+connections counted UDP receive-buffer drops, each one a NAK and a retransmission. `rcvbuf_linux.go` asks every
+listener and caller socket for 4 MB with `SO_RCVBUFFORCE` (ignores net.core.rmem_max; needs root) and falls back to
+`SO_RCVBUF`. It is a limit, not memory taken up front. Test: `rcvbuf_linux_test.go` (as root).

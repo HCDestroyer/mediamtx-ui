@@ -941,7 +941,7 @@ export const es = {
         title: "Buffer de recepción de red pequeño ({rmemMax} bytes)",
         titleWarn: "Se están perdiendo paquetes UDP: {drops} en el último minuto",
         why: "El video por UDP o multicast llega en ráfagas. Si el buffer del sistema es pequeño se llena y descarta paquetes: se ven pixelaciones y errores de continuidad (CC).",
-        action: "sudo sysctl -w net.core.rmem_max=26214400 y guárdalo en /etc/sysctl.d/ para que sobreviva al reinicio.",
+        action: "Nodo ya pide buffers grandes para sus entradas UDP y SRT. Si siguen las pérdidas, revisa que el CPU no esté saturado. Si otros programas reciben UDP en este equipo, sube el límite del sistema: crea /etc/sysctl.d/90-udp.conf con net.core.rmem_max=26214400 y net.core.rmem_default=4194304, y aplícalo con sudo sysctl --system.",
       },
       "net-saturated": {
         title: "{interface} al {percent}% de {speedMbps} Mbps",
