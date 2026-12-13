@@ -609,9 +609,16 @@ func (m *Manager) Register(from netip.Addr, req RegisterRequest) (RegisterRespon
 		}
 		accepted = append(accepted, n)
 	}
+	before := *site
 	site.Networks = prefixStrings(accepted)
 	resp.Accepted = append([]string{}, site.Networks...)
 	site.Registered, site.Notice = true, refusedText(resp.Refused)
+	if (req.PublicKey == "" || req.PublicKey == before.PublicKey) && before.Registered && before.Notice == site.Notice &&
+		strings.Join(before.Networks, ",") == strings.Join(site.Networks, ",") {
+		// A repeated registration (its answer was lost): nothing changes, so nothing is applied, and the answer can
+		// still get back through the tunnel.
+		return resp, nil
+	}
 	rotate := false
 	if req.PublicKey != "" && req.PublicKey != site.PublicKey {
 		k, err := wgtypes.ParseKey(req.PublicKey)

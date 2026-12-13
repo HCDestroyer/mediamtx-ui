@@ -63,28 +63,23 @@ func (System) Up(cfg DeviceConfig) error {
 		return err
 	}
 	defer wc.Close()
-	wcfg := wgtypes.Config{PrivateKey: &cfg.PrivateKey, ReplacePeers: true}
+	// Change only what differs: replacing every peer would drop the sessions and learned endpoints of all sites,
+	// and nothing reaches any of them until each one shakes hands again (up to ~15 s). The private key and port are
+	// left alone by the kernel when they are the same.
+	var current []wgtypes.Key
+	if dev, err := wc.Device(Interface); err == nil {
+		for _, p := range dev.Peers {
+			current = append(current, p.PublicKey)
+		}
+	}
+	peers, err := peerChanges(current, cfg.Peers)
+	if err != nil {
+		return err
+	}
+	wcfg := wgtypes.Config{PrivateKey: &cfg.PrivateKey, Peers: peers}
 	if cfg.ListenPort != 0 {
 		port := cfg.ListenPort
 		wcfg.ListenPort = &port
-	}
-	for _, p := range cfg.Peers {
-		pc := wgtypes.PeerConfig{PublicKey: p.PublicKey, ReplaceAllowedIPs: true}
-		for _, a := range p.AllowedIPs {
-			pc.AllowedIPs = append(pc.AllowedIPs, prefixNet(a))
-		}
-		if p.Endpoint != "" {
-			ua, err := net.ResolveUDPAddr("udp4", p.Endpoint)
-			if err != nil {
-				return fmt.Errorf("cannot resolve the server address %s: %w", p.Endpoint, err)
-			}
-			pc.Endpoint = ua
-		}
-		if p.KeepAlive > 0 {
-			ka := p.KeepAlive
-			pc.PersistentKeepaliveInterval = &ka
-		}
-		wcfg.Peers = append(wcfg.Peers, pc)
 	}
 	if err := wc.ConfigureDevice(Interface, wcfg); err != nil {
 		return fmt.Errorf("cannot configure %s: %w", Interface, err)
@@ -134,6 +129,38 @@ func (System) Up(cfg DeviceConfig) error {
 		}
 	}
 	return nil
+}
+
+// peerChanges is the peer part of a device update: every wanted peer is set (its allowed IPs replaced, its
+// session and endpoint kept) and every other current peer is removed.
+func peerChanges(current []wgtypes.Key, want []PeerConfig) ([]wgtypes.PeerConfig, error) {
+	keep := map[wgtypes.Key]bool{}
+	var out []wgtypes.PeerConfig
+	for _, p := range want {
+		keep[p.PublicKey] = true
+		pc := wgtypes.PeerConfig{PublicKey: p.PublicKey, ReplaceAllowedIPs: true}
+		for _, a := range p.AllowedIPs {
+			pc.AllowedIPs = append(pc.AllowedIPs, prefixNet(a))
+		}
+		if p.Endpoint != "" {
+			ua, err := net.ResolveUDPAddr("udp4", p.Endpoint)
+			if err != nil {
+				return nil, fmt.Errorf("cannot resolve the server address %s: %w", p.Endpoint, err)
+			}
+			pc.Endpoint = ua
+		}
+		if p.KeepAlive > 0 {
+			ka := p.KeepAlive
+			pc.PersistentKeepaliveInterval = &ka
+		}
+		out = append(out, pc)
+	}
+	for _, k := range current {
+		if !keep[k] {
+			out = append(out, wgtypes.PeerConfig{PublicKey: k, Remove: true})
+		}
+	}
+	return out, nil
 }
 
 func (System) Down() error {

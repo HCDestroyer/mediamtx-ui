@@ -330,6 +330,26 @@ func TestJoinAndRegister(t *testing.T) {
 		t.Fatalf("server routes %v", scfg.Routes)
 	}
 
+	// The same registration again (its answer was lost on the way back) changes nothing and applies nothing: an
+	// apply would cost the answer its way back, and every other site a moment without traffic.
+	jc, err := ParseJoinCode(rc.Text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sk.mu.Lock()
+	ups := sk.ups
+	sk.mu.Unlock()
+	again := RegisterRequest{Token: jc.Token, PublicKey: scfg.Peers[0].PublicKey.String(), Networks: sv.Sites[0].Networks}
+	if _, err := srv.Register(netip.MustParseAddr(site.TunnelIP), again); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	sk.mu.Lock()
+	if sk.ups != ups {
+		t.Fatalf("a repeated registration applied the device again (%d -> %d)", ups, sk.ups)
+	}
+	sk.mu.Unlock()
+
 	// A second client using the same code from another address, or a wrong token, is refused.
 	if _, err := srv.Register(netip.MustParseAddr("10.255.1.9"), RegisterRequest{Token: "x"}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("stranger: %v", err)
