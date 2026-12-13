@@ -2,6 +2,7 @@ import { encodePathName } from "../mediamtx/api";
 import { getTransport, isMixedContentBlocked, type Transport } from "../http";
 import type {
   AgentInfo, AgentRole, DvbAdapter, DvbDetected, DvbView, SoftcamServerInput, SoftcamState, AgentUser, AuditEntry, BenchResult, AuditQuery, AstraConfigReport, AstraImportReport, NodeConfigDocument, NodeConfigReport, AgentService, AgentView, ProbeResult, SlateSettings, SlateState, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
+  TunnelRemoteConfig, TunnelServerSettings, TunnelSite, TunnelSiteInput, TunnelView,
 } from "./types";
 
 export class AgentError extends Error {
@@ -98,6 +99,23 @@ export interface AgentClient {
   /** Reads an input once (a few seconds at most) and returns its program, to copy its structure. */
   probe(url: string): Promise<ProbeResult>;
   slateDeleteImage(id: string): Promise<void>;
+  /** Túneles (administrators): status with live counters per peer. */
+  tunnels(): Promise<TunnelView>;
+  /** Turns this node into the server, or changes its settings; an empty object lets the agent choose everything. */
+  tunnelServer(settings: TunnelServerSettings): Promise<TunnelView>;
+  /** Adds a site and returns its configuration, shown once. */
+  tunnelAddSite(input: TunnelSiteInput): Promise<{ site: TunnelSite; config: TunnelRemoteConfig }>;
+  /** New keys (and join code) for a site; the old ones stop working. */
+  tunnelRegenerate(id: string): Promise<TunnelRemoteConfig>;
+  tunnelRemoveSite(id: string): Promise<TunnelView>;
+  /** Joins a server with its code; `networks` absent = announce this host's LAN subnets. */
+  tunnelJoin(code: string, networks?: string[]): Promise<TunnelView>;
+  /** The networks this client offers the server; null goes back to the detected ones. */
+  tunnelAnnounce(networks: string[] | null): Promise<TunnelView>;
+  /** This host's LAN subnets, to prefill the forms. */
+  tunnelLocalNetworks(): Promise<string[]>;
+  /** Removes the interface and forgets the tunnel. */
+  tunnelDisable(): Promise<TunnelView>;
   exportConfig(secrets: boolean): Promise<NodeConfigDocument>;
   /** Applies (or with `dryRun` only checks) a configuration file; `replace` makes the node equal to it. Admin only. */
   importConfig(document: unknown, options: { replace: boolean; dryRun: boolean }): Promise<NodeConfigReport>;
@@ -375,6 +393,15 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
       return `data:${r.contentType};base64,${r.data}`;
     },
     slateDeleteImage: async (id) => void (await call("DELETE", `/api/v1/slate/images/${enc(id)}`)),
+    tunnels: () => call<TunnelView>("GET", "/api/v1/tunnels"),
+    tunnelServer: (settings) => call<TunnelView>("POST", "/api/v1/tunnels/server", settings),
+    tunnelAddSite: (input) => call<{ site: TunnelSite; config: TunnelRemoteConfig }>("POST", "/api/v1/tunnels/sites", input),
+    tunnelRegenerate: async (id) => (await call<{ config: TunnelRemoteConfig }>("POST", `/api/v1/tunnels/sites/${enc(id)}/regenerate`)).config,
+    tunnelRemoveSite: (id) => call<TunnelView>("DELETE", `/api/v1/tunnels/sites/${enc(id)}`),
+    tunnelJoin: (code, networks) => call<TunnelView>("POST", "/api/v1/tunnels/join", networks ? { code, networks } : { code }, 20000),
+    tunnelAnnounce: (networks) => call<TunnelView>("PUT", "/api/v1/tunnels/client/networks", { networks }),
+    tunnelLocalNetworks: async () => (await call<{ networks: string[] }>("GET", "/api/v1/tunnels/local-networks")).networks,
+    tunnelDisable: () => call<TunnelView>("DELETE", "/api/v1/tunnels"),
     exportConfig: (secrets) => call<NodeConfigDocument>("GET", `/api/v1/config/export?secrets=${secrets ? 1 : 0}`, undefined, 60000),
     importConfig: (document, { replace, dryRun }) =>
       call<NodeConfigReport>("POST", `/api/v1/config/import?mode=${replace ? "replace" : "merge"}&dryRun=${dryRun ? 1 : 0}${replace && !dryRun ? "&confirm=1" : ""}`, document, 120000),

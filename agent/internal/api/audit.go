@@ -129,6 +129,23 @@ func describe(method, path string) (action, service, msg string) {
 		return "binaries." + strings.ToLower(method), "", "MediaMTX versions: " + strings.Join(parts[1:], "/")
 	case parts[0] == "play" && len(parts) >= 2 && parts[1] == "config":
 		return "play.config", "", "HTTP Play settings saved"
+	case parts[0] == "tunnels":
+		switch {
+		case len(parts) == 1:
+			return "tunnel.disable", "", "WireGuard tunnels turned off"
+		case parts[1] == "server":
+			return "tunnel.server", "", "tunnel server turned on or changed"
+		case parts[1] == "sites" && len(parts) == 2:
+			return "tunnel.site.create", "", "tunnel site added"
+		case parts[1] == "sites" && len(parts) == 4:
+			return "tunnel.site.regenerate", "", "tunnel site " + parts[2] + ": new key"
+		case parts[1] == "sites" && len(parts) == 3:
+			return "tunnel.site.delete", "", "tunnel site " + parts[2] + " deleted"
+		case parts[1] == "join":
+			return "tunnel.join", "", "joined a tunnel server"
+		case parts[1] == "client":
+			return "tunnel.client", "", "networks offered to the tunnel server changed"
+		}
 	case parts[0] == "softcam":
 		return "softcam.config", "", "softcam servers saved"
 	case parts[0] == "dvb":

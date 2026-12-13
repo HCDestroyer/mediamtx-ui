@@ -1,5 +1,6 @@
 import type { HttpRequest, HttpResponse, Transport } from "../http";
 import { DEFAULT_PLAY_CONFIG, validatePlayConfig } from "./play";
+import { createDemoTunnels } from "./demoTunnels";
 import type {
   AgentUser,
   SoftcamServerInput,
@@ -233,6 +234,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
 
   // Waiting screen: off unless turned on, like the real agent.
   const SLATE_BACKGROUNDS = ["dark", "bars", "gradient", "grid"];
+  const tunnelRoutes = createDemoTunnels(now);
   let slateDefault: SlateSettings = { enabled: false };
   const slateImages = new Map<string, string>();
   const slateOn = (service: AgentService) => (service.slate?.mode === "on") || ((!service.slate?.mode || service.slate.mode === "inherit") && slateDefault.enabled);
@@ -434,6 +436,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
     }
     if (path === "/api/v1/play/clients" && method === "GET") return ok(playClients());
     if (path === "/api/v1/softcam") return softcamRoute(method, request.body);
+    if (path === "/api/v1/tunnels" || path.startsWith("/api/v1/tunnels/")) return tunnelRoutes(method, path, request.body);
     if (path === "/api/v1/slate" || path.startsWith("/api/v1/slate/")) return slateRoutes(method, path, request.body);
     if (path === "/api/v1/probe" && method === "POST") {
       const url = String((request.body as { url?: string }).url ?? "").trim();
