@@ -50,6 +50,20 @@ func PayloadOffset(p []byte) int {
 	return off
 }
 
+// pcrWrap is where the PCR wraps around: the 33-bit 90 kHz base, in 27 MHz ticks.
+const pcrWrap = (1 << 33) * 300
+
+// PCRStep returns b - a in seconds, across the wrap of the PCR.
+func PCRStep(a, b uint64) float64 {
+	d := (int64(b) - int64(a)) % pcrWrap
+	if d > pcrWrap/2 {
+		d -= pcrWrap
+	} else if d < -pcrWrap/2 {
+		d += pcrWrap
+	}
+	return float64(d) / 27e6
+}
+
 // PCR returns the program clock reference (27 MHz ticks) when the packet carries one.
 func PCR(p []byte) (uint64, bool) {
 	if !HasAdaptation(p) || p[4] < 7 || p[5]&0x10 == 0 {

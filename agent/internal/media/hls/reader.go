@@ -13,6 +13,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"nodo/agent/internal/ts"
 )
 
 // Options configure a reader.
@@ -84,6 +86,12 @@ type Reader struct {
 	lastMo   string
 	clock    time.Time // when the next segment is due, for pacing
 
+	// Pacing by the stream's clock: pcrWall is when the PCR lastPCR (of pcrPID) was due.
+	pcrPID  int
+	havePCR bool
+	lastPCR uint64
+	pcrWall time.Time
+
 	mu         sync.Mutex
 	st         Stats
 	lastEvents map[string]time.Time
@@ -136,6 +144,7 @@ func (r *Reader) Run(ctx context.Context, emit func([]byte)) error {
 	r.f = newFetcher(r.o.UserAgent, r.o.Header)
 	defer r.f.close()
 	r.etag, r.lastMo, r.clock = "", "", time.Time{}
+	r.pcrPID, r.havePCR = -1, false
 	inner, cancel := context.WithCancel(ctx)
 	defer cancel()
 	ch := make(chan *piece) // unbuffered: one segment in flight to the output, one downloaded and waiting
@@ -164,13 +173,21 @@ func (r *Reader) Run(ctx context.Context, emit func([]byte)) error {
 	return perr
 }
 
-// pace sends a segment spread over its duration. If the output is more than two segments late (a slow download),
-// the clock jumps to now instead of sending a burst to catch up.
+// pace sends a segment on the stream's own clock: each chunk leaves when its first PCR is due, continuing from the
+// previous segment, so a variable-bitrate stream comes out at its real pace and not evenly spread over the bytes
+// (which put the clock hundreds of milliseconds off at every segment's first, large picture). A segment without
+// PCR is spread evenly over its duration. If the output is more than two segments late (a slow download), the
+// clock jumps to now instead of sending a burst to catch up.
 func (r *Reader) pace(ctx context.Context, p *piece, emit func([]byte)) bool {
 	now := time.Now()
 	if r.clock.IsZero() || now.Sub(r.clock) > 2*p.dur+time.Second {
 		r.clock = now
+		r.havePCR = false
 	}
+	if p.disc {
+		r.havePCR = false
+	}
+	byClock := r.findPCR(p.data)
 	n := (len(p.data) + chunkSize - 1) / chunkSize
 	var timer *time.Timer
 	defer func() {
@@ -178,8 +195,26 @@ func (r *Reader) pace(ctx context.Context, p *piece, emit func([]byte)) bool {
 			timer.Stop()
 		}
 	}()
+	last := r.clock // when the previous chunk was due
 	for i := 0; i < n; i++ {
+		chunk := p.data[i*chunkSize : min((i+1)*chunkSize, len(p.data))]
 		due := r.clock.Add(p.dur * time.Duration(i) / time.Duration(n))
+		if byClock {
+			due = last
+			if pcr, ok := r.chunkPCR(chunk); ok {
+				d := ts.PCRStep(r.lastPCR, pcr)
+				switch {
+				case !r.havePCR || d < 0 || d > 1:
+					r.pcrWall = last // the first PCR, or a jump of the clock: go on from here
+				default:
+					r.pcrWall = r.pcrWall.Add(time.Duration(d * float64(time.Second)))
+				}
+				r.havePCR, r.lastPCR = true, pcr
+				if r.pcrWall.After(last) {
+					due = r.pcrWall
+				}
+			}
+		}
 		if d := time.Until(due); d > time.Millisecond {
 			if timer == nil {
 				timer = time.NewTimer(d)
@@ -194,10 +229,43 @@ func (r *Reader) pace(ctx context.Context, p *piece, emit func([]byte)) bool {
 		} else if ctx.Err() != nil {
 			return false
 		}
-		emit(p.data[i*chunkSize : min((i+1)*chunkSize, len(p.data))])
+		emit(chunk)
+		last = due
 	}
-	r.clock = r.clock.Add(p.dur)
+	if byClock {
+		r.clock = last
+	} else {
+		r.clock = r.clock.Add(p.dur)
+	}
 	return true
+}
+
+// findPCR reports whether the segment carries the stream's clock, picking its PID the first time.
+func (r *Reader) findPCR(b []byte) bool {
+	for off := 0; off+packetSize <= len(b); off += packetSize {
+		pk := b[off : off+packetSize]
+		if r.pcrPID >= 0 && int(ts.PID(pk)) != r.pcrPID {
+			continue
+		}
+		if _, ok := ts.PCR(pk); ok {
+			r.pcrPID = int(ts.PID(pk))
+			return true
+		}
+	}
+	return false
+}
+
+// chunkPCR returns the first PCR of the clock's PID in a chunk.
+func (r *Reader) chunkPCR(b []byte) (uint64, bool) {
+	for off := 0; off+packetSize <= len(b); off += packetSize {
+		pk := b[off : off+packetSize]
+		if int(ts.PID(pk)) == r.pcrPID {
+			if pcr, ok := ts.PCR(pk); ok {
+				return pcr, true
+			}
+		}
+	}
+	return 0, false
 }
 
 // produce follows the playlist and sends segments in order on out.
