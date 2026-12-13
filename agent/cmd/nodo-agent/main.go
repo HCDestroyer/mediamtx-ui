@@ -35,6 +35,7 @@ import (
 	"nodo/agent/internal/slate"
 	"nodo/agent/internal/store"
 	"nodo/agent/internal/supervisor"
+	"nodo/agent/internal/tunnel"
 	"nodo/agent/internal/web"
 )
 
@@ -252,6 +253,19 @@ func run(log *slog.Logger, o runOptions) error {
 		return err
 	}
 	mgr.SetSlates(slates)
+	tunnelDB, err := tunnel.OpenDB(dataDir)
+	if err != nil {
+		return err
+	}
+	defer tunnelDB.Close()
+	tunnels, err := tunnel.New(tunnelDB, tunnel.System{})
+	if err != nil {
+		return err
+	}
+	defer tunnels.Close()
+	if err := tunnels.Restore(); err != nil {
+		log.Warn("WireGuard tunnel not restored (see Túneles in the panel)", "error", err)
+	}
 	playHandler := play.NewHandler(playStore, mgr)
 	previewMgr := preview.New(ffmpeg, preview.FromManager(mgr), filepath.Join(dataDir, "preview"), preview.Options{})
 	defer previewMgr.Close()
@@ -268,7 +282,7 @@ func run(log *slog.Logger, o runOptions) error {
 	}
 	srv := &http.Server{
 		Addr: listen,
-		Handler: api.New(api.Config{Token: token, AllowOrigins: splitList(origins), Info: info, Panel: web.Handler(), Accounts: accounts, MediaMTX: mtx, Binaries: bins, Supervisor: sup, FFmpeg: ffmpeg, Host: monitor, Play: playHandler, PlayStore: playStore, Preview: previewMgr, DVB: dvbReg, Softcam: softBackend, Audit: history, DataDir: dataDir, Slate: slates,
+		Handler: api.New(api.Config{Token: token, AllowOrigins: splitList(origins), Info: info, Panel: web.Handler(), Accounts: accounts, MediaMTX: mtx, Binaries: bins, Supervisor: sup, FFmpeg: ffmpeg, Host: monitor, Play: playHandler, PlayStore: playStore, Preview: previewMgr, DVB: dvbReg, Softcam: softBackend, Audit: history, DataDir: dataDir, Slate: slates, Tunnels: tunnels,
 			MediaMTXAPI: gatewayURL, MediaMTXAPIUser: os.Getenv("NODO_MEDIAMTX_API_USER"), MediaMTXAPIPass: os.Getenv("NODO_MEDIAMTX_API_PASS")}, mgr),
 		ReadHeaderTimeout: 10 * time.Second,
 		// No WriteTimeout: /play streams for hours (it sets a deadline per write instead).
