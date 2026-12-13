@@ -65,3 +65,18 @@ packets from a channel into `handlePacket`.
 - Load test (one process, sender and receiver sides, 100 outputs x 2 receivers x 4 Mbit/s on a 4-core VM): 2.07 to
   1.85 cores and about 15 % fewer context switches. The scheduler share is larger with more cores, so production
   should gain more; not measured there yet.
+
+## Answer from the address the caller dialed
+
+A listener on 0.0.0.0 or `::` answered from whatever source address the kernel picked by route. On a host with more
+than one address that can differ from the one the caller dialed: a site reaching the headend's LAN address through
+a WireGuard tunnel got answers from the headend's tunnel address, its connected socket dropped them, and the
+handshake timed out ("server didn't respond").
+
+- `srcaddr_linux.go`: the listener turns on `IP_PKTINFO` (IPv4 socket) or `IPV6_RECVPKTINFO` (dual stack, which also
+  covers IPv4 peers), learns per peer the local address it sent to, and sends back with that address as source. The
+  map is bounded (4096 peers, then starts over) and an address that fails to send is forgotten.
+- Only for listeners bound to every address, on Linux, and not with `GOSRT_BATCH` (sendmmsg keeps the old behavior).
+  Callers use connected sockets and were never affected.
+- Test: `srcaddr_linux_test.go` listens on every address and dials 127.0.0.2 (the route back to 127.0.0.1 has source
+  127.0.0.1). Without the change it fails with the same timeout.
