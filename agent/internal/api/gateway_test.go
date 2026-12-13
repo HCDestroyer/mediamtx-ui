@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -197,9 +198,9 @@ func TestCachedLoginStopsWorkingWhenThePasswordChanges(t *testing.T) {
 func TestGatewayBruteForceIsRateLimited(t *testing.T) {
 	up := newUpstream(t)
 	srv, _ := gatewayServer(t, up, "", "")
-	wrong := func(r *http.Request) { r.SetBasicAuth("admin", "guess") }
 	for i := 0; i < 6; i++ { // five failures are free, the sixth starts the wait
-		call(t, srv, "GET", "/mediamtx/v3/info", "", wrong)
+		guess := fmt.Sprintf("guess %d", i)
+		call(t, srv, "GET", "/mediamtx/v3/info", "", func(r *http.Request) { r.SetBasicAuth("admin", guess) })
 	}
 	// After the free attempts even the right password waits.
 	resp, _ := call(t, srv, "GET", "/mediamtx/v3/info", "", func(r *http.Request) { r.SetBasicAuth("admin", "correct horse") })

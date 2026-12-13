@@ -218,3 +218,23 @@ func TestChangesMadeByAnotherProcessAreSeen(t *testing.T) {
 		t.Fatal("old session survived the reset")
 	}
 }
+
+// The same wrong password again (a tab or device still holding the old one after a password change) is not
+// charged again, so it cannot lock out everyone behind the same address; new guesses still are.
+func TestLimiterDoesNotChargeTheSameWrongPasswordTwice(t *testing.T) {
+	now := time.Unix(1000, 0)
+	l := NewLimiter(3, 10*time.Second, time.Minute)
+	l.now = func() time.Time { return now }
+	for i := 0; i < 100; i++ {
+		l.FailGuess("ip", "admin", "old-password")
+	}
+	if w := l.Wait("ip"); w != 0 {
+		t.Fatalf("one stale password retried 100 times locked the address out for %v", w)
+	}
+	for i := 0; i < 4; i++ {
+		l.FailGuess("ip", "admin", "guess"+string(rune('a'+i)))
+	}
+	if w := l.Wait("ip"); w == 0 {
+		t.Fatal("new guesses must still be limited")
+	}
+}

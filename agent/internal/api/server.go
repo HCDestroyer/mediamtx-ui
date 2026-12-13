@@ -612,7 +612,7 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, err.Error())
 		return
 	case err != nil:
-		s.cfg.Limiter.Fail(key)
+		s.cfg.Limiter.FailGuess(key, c.Username, c.Password)
 		s.cfg.Audit.Add(audit.Entry{Kind: audit.KindAuth, Level: "warn", Actor: c.Username, IP: key, Action: "auth.login.failed", Message: "failed login"})
 		writeError(w, http.StatusUnauthorized, "wrong username or password")
 		return

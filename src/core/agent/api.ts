@@ -175,6 +175,13 @@ const enc = encodeURIComponent;
 /** Sessions kept in memory only, so recreating a client does not log in again. */
 const sessionCache = new Map<string, string>();
 const cacheKey = (base: string, creds?: { username: string; password: string }) => `${base}\n${creds?.username ?? ""}\n${creds?.password ?? ""}`;
+/**
+ * Credentials the agent turned down, in memory only. After a password change, a tab or saved server that still
+ * holds the old password would otherwise log in again on every refresh: each try costs a rate-limit attempt on
+ * the agent and ends in "too many attempts" for everyone behind the same address. Such a client now fails at
+ * once until the credentials change, the user signs in by hand, or the page reloads.
+ */
+const rejected = new Set<string>();
 
 /**
  * A session also survives a reload of the tab (sessionStorage), so two-factor is not asked again for every page
@@ -263,7 +270,15 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
   async function login(): Promise<void> {
     const creds = options.credentials;
     if (!creds) throw new AgentError(401, "no credentials", null);
-    const first = await send<{ token?: string; needs2fa?: boolean; challenge?: string }>("POST", "/api/v1/auth/login", creds, "");
+    if (rejected.has(key)) throw new AgentError(401, "credentials rejected", "Wrong username or password.");
+    let first: { token?: string; needs2fa?: boolean; challenge?: string };
+    try {
+      first = await send("POST", "/api/v1/auth/login", creds, "");
+    } catch (error) {
+      if (error instanceof AgentError && error.status === 401) rejected.add(key);
+      throw error;
+    }
+    rejected.delete(key);
     if (!first.needs2fa) {
       remember(first.token ?? "");
       return;
@@ -307,9 +322,13 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     setup: async (username, password) => {
       const reply = await send<{ token: string }>("POST", "/api/v1/auth/setup", { username, password }, options.token ?? "");
       session = reply.token;
+      rejected.delete(cacheKey(base, { username, password }));
       sessionCache.set(cacheKey(base, { username, password }), session);
     },
-    login: startSession,
+    login: () => {
+      rejected.delete(key); // signing in by hand always asks the agent again
+      return startSession();
+    },
     sessionToken: async () => {
       if (!session) await startSession();
       return session;
