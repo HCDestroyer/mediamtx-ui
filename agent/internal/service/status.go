@@ -22,7 +22,7 @@ type InputStatus struct {
 	Program    *ts.Program `json:"program,omitempty"`
 	// Link describes the network link of an SRT input (loss, round-trip time, rate).
 	Link *media.LinkStats `json:"link,omitempty"`
-	// HLS describes an input read by the native HLS reader (#native=1): counters, or why FFmpeg reads it instead.
+	// HLS describes an input read by the native HLS reader (the default for .m3u8; #native=0 uses FFmpeg): counters, or why FFmpeg reads it instead.
 	HLS *media.HLSStats `json:"hls,omitempty"`
 	// Quality is the verdict of the quality check (services with qualityFailover only).
 	Quality *QualityStatus `json:"quality,omitempty"`

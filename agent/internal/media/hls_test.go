@@ -116,7 +116,7 @@ func TestUserAgentPrecedenceAndValidation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return in.(*ffmpegInput).userAgent
+		return ffmpegOf(t, in).userAgent
 	}
 	if got := mk("https://h/x.m3u8", Config{}); got != "" {
 		t.Fatalf("default is applied at run time, got %q", got)
@@ -130,4 +130,17 @@ func TestUserAgentPrecedenceAndValidation(t *testing.T) {
 	if ValidateUserAgent("Nodo/1\r\nX-Evil: 1") == nil || ValidateUserAgent(strings.Repeat("a", 201)) == nil || ValidateUserAgent("Nodo/1 (+headend)") != nil {
 		t.Fatal("validation")
 	}
+}
+
+// ffmpegOf returns the FFmpeg input behind an HLS input: the agent's reader keeps one to fall back to.
+func ffmpegOf(t *testing.T, in Input) *ffmpegInput {
+	t.Helper()
+	switch v := in.(type) {
+	case *ffmpegInput:
+		return v
+	case *nativeHLSInput:
+		return v.ff
+	}
+	t.Fatalf("%T is not an HLS input", in)
+	return nil
 }

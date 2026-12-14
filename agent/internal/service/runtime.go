@@ -132,15 +132,17 @@ type Runtime struct {
 	statusReq chan chan Status
 
 	// owned by the loop
-	active    int
-	events    *ring
-	notify    func(service, level, msg string)
-	batch     []byte
-	lastFlush time.Time
-	startedAt time.Time
-	outMark   uint64
-	outKbps   float64
-	rateAt    time.Time
+	active     int
+	events     *ring
+	notify     func(service, level, msg string)
+	batch      []byte
+	lastFlush  time.Time
+	startedAt  time.Time
+	outMark    uint64
+	outKbps    float64
+	cbrArrival bool // the constant rate plays the stream by arrival (see Stabilizer.CBRByArrival)
+	cbrJumps   uint64
+	rateAt     time.Time
 	// auto assigns the constant bitrate when the profile asks for it.
 	auto autoCBR
 	// passPackets counts what a passthrough service forwarded (the stabilizer counts its own output otherwise).
@@ -593,6 +595,20 @@ func (in *inputRun) degraded() bool { return in.qual != nil && in.qual.degraded 
 
 // checkHealth marks inputs up or down, judges their quality and applies the backup policy.
 func (r *Runtime) checkHealth(now time.Time) {
+	if !r.svc.Passthrough {
+		if n, why := r.stab.CBRJumps(); n != r.cbrJumps {
+			r.cbrJumps = n
+			r.note("info", "Salida CBR: nueva base de tiempo, marcada como discontinuidad ("+why+")")
+		}
+		if arr := r.stab.CBRByArrival(now); arr != r.cbrArrival {
+			r.cbrArrival = arr
+			if arr {
+				r.note("warn", "Salida CBR: el reloj de la entrada no sigue su llegada; se envía en orden de llegada con su PCR original durante un minuto")
+			} else {
+				r.note("info", "Salida CBR: vuelve a programar por el reloj de la entrada (PCR recalculado)")
+			}
+		}
+	}
 	for i, in := range r.inputs {
 		up := !in.lastData.IsZero() && now.Sub(in.lastData) < in.timeout
 		if in.isSlate {

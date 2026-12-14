@@ -184,13 +184,13 @@ func TestNativeOptionValidation(t *testing.T) {
 	if _, err := NewInput(a, Config{}); err == nil || !strings.Contains(err.Error(), "native") {
 		t.Fatal(err)
 	}
-	for _, v := range []string{"", "0"} {
-		raw := "https://h/x.m3u8"
-		if v != "" {
-			raw += "#native=" + v
-		}
-		if in := newInput(t, raw); func() bool { _, ok := in.(*ffmpegInput); return !ok }() {
-			t.Fatalf("native=%q: %T", v, in)
+	// The agent's reader by default; #native=0 keeps FFmpeg.
+	if in := newInput(t, "https://h/x.m3u8#native=0"); func() bool { _, ok := in.(*ffmpegInput); return !ok }() {
+		t.Fatalf("native=0: %T", in)
+	}
+	for _, raw := range []string{"https://h/x.m3u8", "https://h/x.m3u8#native=1"} {
+		if in, ok := newInput(t, raw).(*nativeHLSInput); !ok || in.strict {
+			t.Fatalf("%s: %T", raw, in)
 		}
 	}
 	// Options of the FFmpeg path still reach the native reader.

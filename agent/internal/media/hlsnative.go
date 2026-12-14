@@ -16,9 +16,10 @@ import (
 
 // #native= picks the engine of an HLS input:
 //
-//	(absent), 0   FFmpeg, as always
-//	1             the agent's own reader; playlists it cannot read (fMP4, LL-HLS, encryption, separate audio) go to
-//	              FFmpeg, once per input, with a notice in the log
+//	(absent), 1   the agent's own reader, which also repairs the stream's clock (see hls.pcrFix); playlists it
+//	              cannot read (fMP4, LL-HLS, encryption, separate audio) go to FFmpeg, once per input, with a
+//	              notice in the log
+//	0             FFmpeg, always
 //	strict        the agent's own reader and never FFmpeg (to test a source)
 
 // ValidateNative checks a #native value.

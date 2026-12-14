@@ -187,7 +187,7 @@ export interface AgentInputStatus {
   program?: AgentProgram;
   /** Network link of an SRT input. */
   link?: LinkStats;
-  /** Native HLS reader (#native=1): counters, or the notice of the fallback to FFmpeg. */
+  /** Native HLS reader (default for .m3u8; #native=0 uses FFmpeg): counters, or the notice of the fallback to FFmpeg. */
   hls?: HlsStats;
   /** Softcam work, present when the service asked to be descrambled. */
   descramble?: DescrambleStatus;

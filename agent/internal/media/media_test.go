@@ -282,8 +282,8 @@ func TestHLSInputPassesTheUserAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fi, ok := in.(*ffmpegInput)
-	if !ok || fi.userAgent != "Lavf54.33.100" || strings.Contains(fi.url, "#") {
+	fi := ffmpegOf(t, in)
+	if fi.userAgent != "Lavf54.33.100" || strings.Contains(fi.url, "#") {
 		t.Fatalf("got %#v", in)
 	}
 }

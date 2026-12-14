@@ -42,6 +42,11 @@ type Stats struct {
 	LastStatus      int     `json:"lastStatus,omitempty"`
 	// LagSegments counts the segments of the playlist that are newer than the one being sent.
 	LagSegments int `json:"lagSegments"`
+	// Clock repairs (see pcrFix): discontinuity marks of the origin removed because the clock went on, PCRs a little
+	// behind the previous one taken out, and PCRs added where the origin left them too far apart.
+	StrayDiscontinuities uint64 `json:"strayDiscontinuities,omitempty"`
+	PCRsDropped          uint64 `json:"pcrsDropped,omitempty"`
+	PCRsAdded            uint64 `json:"pcrsAdded,omitempty"`
 }
 
 // tuning holds the reader's constants; tests shorten them.
@@ -285,6 +290,7 @@ func (r *Reader) produce(ctx context.Context, out chan<- *piece) error {
 	var skipKind Kind
 	authRetried := false
 	cont := newContinuity()
+	fix := newPCRFix()
 	for {
 		restarted := false
 		for _, s := range pl.Segments {
@@ -324,7 +330,15 @@ func (r *Reader) produce(ctx context.Context, out chan<- *piece) error {
 				continue
 			}
 			skipRun, authRetried = 0, false
-			cont.apply(data, disc || s.Discontinuity)
+			held, data := fix.apply(data, disc || s.Discontinuity)
+			if len(held) > 0 {
+				// The end of the previous segment, before the jump: on its own, so the counters follow it.
+				cont.apply(held, false)
+				cont.apply(data, true)
+				data = append(held, data...)
+			} else {
+				cont.apply(data, disc || s.Discontinuity)
+			}
 			select {
 			case out <- &piece{data: data, dur: segDur(s, pl), disc: disc || s.Discontinuity}:
 			case <-ctx.Done():
@@ -336,6 +350,7 @@ func (r *Reader) produce(ctx context.Context, out chan<- *piece) error {
 			r.update(func(st *Stats) {
 				st.Segments++
 				st.MediaSequence = s.Seq
+				st.StrayDiscontinuities, st.PCRsDropped, st.PCRsAdded = fix.Stray, fix.Dropped, fix.Added
 				if jumped {
 					st.Discontinuities++
 				}
@@ -345,6 +360,14 @@ func (r *Reader) produce(ctx context.Context, out chan<- *piece) error {
 			continue
 		}
 		if pl.Ended {
+			if held, _ := fix.apply(nil, true); len(held) > 0 {
+				cont.apply(held, false)
+				select {
+				case out <- &piece{data: held, dur: 0}:
+				case <-ctx.Done():
+					return nil
+				}
+			}
 			return newErr(KindEnded, "the playlist has ended")
 		}
 		if !sleep(ctx, interval) {
