@@ -92,6 +92,22 @@ func setReadBuffer(conn *net.UDPConn, size int) {
 	_ = conn.SetReadBuffer(size)
 }
 
+// setWriteBuffer asks for a large send buffer. SO_SNDBUFFORCE (needs root) ignores net.core.wmem_max, which is only
+// 208 KB by default: with a hundred multicast outputs a burst or a busy CPU fills it and the kernel drops datagrams
+// (UdpSndbufErrors), which the modulators show as pixelation.
+func setWriteBuffer(conn *net.UDPConn, size int) {
+	if raw, err := conn.SyscallConn(); err == nil {
+		forced := false
+		_ = raw.Control(func(fd uintptr) {
+			forced = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_SNDBUFFORCE, size) == nil
+		})
+		if forced {
+			return
+		}
+	}
+	_ = conn.SetWriteBuffer(size)
+}
+
 // setTOS sets the IP type-of-service byte (DSCP in its top six bits) of everything the socket sends.
 func setTOS(conn *net.UDPConn, tos int) error {
 	raw, err := conn.SyscallConn()

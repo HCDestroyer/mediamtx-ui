@@ -105,3 +105,25 @@ func StripPCR(p []byte) {
 		p[i] = 0xFF
 	}
 }
+
+// CapH264Level lowers the level_idc of the H.264 sequence parameter sets in a packet's payload to max when they
+// declare more. tail holds the last bytes of the PID's previous payload, so a start code split across two packets is
+// still found; the returned tail is kept for the next packet. A level byte that lies in the previous packet (already
+// sent) cannot be changed and is left out. It reports how many level bytes were lowered.
+func CapH264Level(payload, tail []byte, max byte) (newTail []byte, lowered int) {
+	buf := append(append(make([]byte, 0, len(tail)+len(payload)), tail...), payload...)
+	for i := 0; i+6 < len(buf); i++ {
+		if buf[i] != 0 || buf[i+1] != 0 || buf[i+2] != 1 || buf[i+3]&0x1F != 7 {
+			continue
+		}
+		if at := i + 6 - len(tail); at >= 0 && payload[at] > max {
+			payload[at] = max
+			lowered++
+		}
+	}
+	keep := 6
+	if len(buf) < keep {
+		keep = len(buf)
+	}
+	return append([]byte(nil), buf[len(buf)-keep:]...), lowered
+}

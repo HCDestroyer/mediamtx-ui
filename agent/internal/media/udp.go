@@ -218,6 +218,7 @@ func (o *udpOutput) Run(ctx context.Context, in <-chan []byte) error {
 		return err
 	}
 	defer conn.Close()
+	setWriteBuffer(conn, 8<<20) // the default send buffer overflows with many outputs and drops datagrams
 	if o.udp.Multicast() {
 		if err := setMulticast(conn, o.ttl, o.ifi); err != nil {
 			return err

@@ -104,7 +104,7 @@ export default function SystemPage() {
           </Alert.Content>
         </Alert>
       ) : null}
-      <Recommendations findings={view.findings} />
+      <Recommendations findings={view.findings} tunable={view.tunable ?? []} />
       <Resources view={view} />
       <Benchmark />
       <Network view={view} />
@@ -115,8 +115,23 @@ export default function SystemPage() {
 
 type Dict = Record<string, { title: string; titleWarn?: string; why: string; action: string }>;
 
-function Recommendations({ findings }: { findings: HostFinding[] }) {
+function Recommendations({ findings, tunable }: { findings: HostFinding[]; tunable: string[] }) {
+  const { client } = useActiveAgent();
+  const [busy, setBusy] = useState("");
+  const [done, setDone] = useState<Record<string, string>>({});
   const texts = t.system.findings as Dict;
+  const tune = async (id: string) => {
+    if (!client) return;
+    setBusy(id);
+    try {
+      await client.tune(id);
+      setDone((d) => ({ ...d, [id]: t.system.applied }));
+    } catch (e) {
+      setDone((d) => ({ ...d, [id]: fmt(t.system.applyFailed, { error: e instanceof Error ? e.message : String(e) }) }));
+    } finally {
+      setBusy("");
+    }
+  };
   const shown = sortFindings(findings).filter((f) => texts[f.id]);
   return (
     <Card data-testid="recommendations">
@@ -149,6 +164,15 @@ function Recommendations({ findings }: { findings: HostFinding[] }) {
                   <span className="font-medium">{t.system.action}: </span>
                   <span className="text-[var(--muted)]">{fmt(text.action, params)}</span>
                 </p>
+                {tunable.includes(f.id) ? (
+                  <div className="flex items-center gap-3">
+                    <Button size="sm" variant="secondary" isDisabled={busy !== ""} onPress={() => void tune(f.id)} data-testid={`apply-${f.id}`}>
+                      {busy === f.id ? <Spinner size="sm" /> : null}
+                      {t.system.apply}
+                    </Button>
+                    {done[f.id] ? <span role="status" className="text-sm text-[var(--muted)]">{done[f.id]}</span> : null}
+                  </div>
+                ) : null}
               </div>
             );
           })
@@ -247,6 +271,11 @@ function Network({ view }: { view: HostView }) {
         {view.recentUdpDrops > 0 ? (
           <p role="status" className="text-sm text-[var(--warning)]">
             {fmt(t.system.udpDrops, { n: view.recentUdpDrops })}
+          </p>
+        ) : null}
+        {(view.recentUdpSendDrops ?? 0) > 0 ? (
+          <p role="status" className="text-sm text-[var(--warning)]">
+            {fmt(t.system.udpSendDrops, { n: view.recentUdpSendDrops ?? 0 })}
           </p>
         ) : null}
         {virtual.length > 0 ? (

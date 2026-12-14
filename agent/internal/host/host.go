@@ -50,6 +50,8 @@ type UDP struct {
 	InDatagrams  uint64 `json:"inDatagrams"`
 	InErrors     uint64 `json:"inErrors"`
 	RcvbufErrors uint64 `json:"rcvbufErrors"`
+	// SndbufErrors counts datagrams the host could not send because the socket's send buffer was full.
+	SndbufErrors uint64 `json:"sndbufErrors"`
 }
 
 // GPU found on the PCI bus.
@@ -282,6 +284,8 @@ func readUDP(root string) UDP {
 			u.InErrors = n
 		case "RcvbufErrors":
 			u.RcvbufErrors = n
+		case "SndbufErrors":
+			u.SndbufErrors = n
 		}
 	}
 	return u

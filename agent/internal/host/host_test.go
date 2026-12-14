@@ -35,7 +35,7 @@ func machine(t *testing.T) string {
 	put(t, root, "proc/uptime", "12345.67 9999.0\n")
 	put(t, root, "proc/loadavg", "0.52 0.40 0.30 1/200 999\n")
 	put(t, root, "proc/net/dev", fmt.Sprintf(netDev, 1_000_000, 0, 0, 2_000_000))
-	put(t, root, "proc/net/snmp", "Udp: InDatagrams NoPorts InErrors OutDatagrams RcvbufErrors SndbufErrors\nUdp: 5000 1 7 4000 3 0\n")
+	put(t, root, "proc/net/snmp", "Udp: InDatagrams NoPorts InErrors OutDatagrams RcvbufErrors SndbufErrors\nUdp: 5000 1 7 4000 3 9\n")
 	put(t, root, "sys/class/net/eth0/operstate", "up\n")
 	put(t, root, "sys/class/net/eth0/speed", "1000\n")
 	put(t, root, "sys/class/net/eth0/device/vendor", "x")
@@ -69,7 +69,7 @@ func TestReadsCPUMemoryNetworkAndTuning(t *testing.T) {
 	if !byName["lo"].Virtual || !byName["docker0"].Virtual {
 		t.Fatal("loopback and bridges are virtual")
 	}
-	if s.UDP.InErrors != 7 || s.UDP.RcvbufErrors != 3 || s.UDP.InDatagrams != 5000 {
+	if s.UDP.InErrors != 7 || s.UDP.RcvbufErrors != 3 || s.UDP.InDatagrams != 5000 || s.UDP.SndbufErrors != 9 {
 		t.Fatalf("%+v", s.UDP)
 	}
 	if s.Tuning.RmemMax != 212992 || s.Tuning.RpFilter != 1 || s.Tuning.Governor != "powersave" {

@@ -43,6 +43,11 @@ type Profile struct {
 	// KeepRandomAccess leaves the keyframes as the source marks them. By default, when the source does not set the
 	// random_access_indicator, it is set on the packet that starts each keyframe.
 	KeepRandomAccess bool `json:"keepRandomAccess,omitempty"`
+	// H264Level, when set (for example 40 for level 4.0), lowers the level an H.264 video declares in its sequence
+	// parameter sets to this value when it declares more. Some hardware decoders refuse 1080p above level 4.0 or
+	// 4.1 although the stream fits it; the pictures are not touched. Use it only when the stream really keeps
+	// within the lower level (a 1080p30 picture rate fits 4.0).
+	H264Level int `json:"h264Level,omitempty"`
 	Streams []OutStream `json:"streams"`
 	// CBRKbps pads with null packets up to a constant bitrate; 0 leaves the rate as it comes.
 	CBRKbps int `json:"cbrKbps,omitempty"`
@@ -61,6 +66,9 @@ func (p Profile) Validate() error {
 	}
 	if len(p.Streams) == 0 {
 		return fmt.Errorf("at least one stream is required")
+	}
+	if p.H264Level != 0 && (p.H264Level < 10 || p.H264Level > 62) {
+		return fmt.Errorf("h264Level must be a level such as 40 (4.0) or 41 (4.1)")
 	}
 	if p.CBRKbps < 0 {
 		return fmt.Errorf("cbrKbps cannot be negative")

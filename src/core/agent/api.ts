@@ -137,6 +137,8 @@ export interface AgentClient {
   host(): Promise<HostView>;
   /** Stresses the machine for a few seconds; the answer arrives when it is done. */
   benchmark(seconds?: number): Promise<BenchResult>;
+  /** Applies the agent's own fix for a recommendation; it is applied again at every start of the agent. */
+  tune(id: string): Promise<{ id: string; changed: number }>;
   audit(query?: AuditQuery): Promise<AuditEntry[]>;
   binaries(): Promise<BinariesState>;
   /** Asks the release server for the newest MediaMTX version. */
@@ -381,6 +383,7 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     setPlayConfig: (config) => call<PlayConfig>("PUT", "/api/v1/play/config", config),
     playClients: () => call<PlayClient[]>("GET", "/api/v1/play/clients"),
     host: () => call<HostView>("GET", "/api/v1/host"),
+    tune: (id) => call<{ id: string; changed: number }>("POST", `/api/v1/host/tune/${encodeURIComponent(id)}`),
     benchmark: (seconds = 9) => call<BenchResult>("POST", `/api/v1/host/benchmark?seconds=${seconds}`, undefined, (seconds + 15) * 1000),
     audit: async (query = {}) => {
       const qs = new URLSearchParams();

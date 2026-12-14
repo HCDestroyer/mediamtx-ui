@@ -89,6 +89,7 @@ func (h *httpHub) serve(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Content-Type", "video/mp2t")
 	w.Header().Set("Cache-Control", "no-cache, no-store")
 	w.Header().Set("Connection", "close")
+	w.Header().Set("Transfer-Encoding", "identity") // raw until the connection closes, as Astra sends it: no chunks
 	w.WriteHeader(http.StatusOK)
 	if req.Method == http.MethodHead {
 		return

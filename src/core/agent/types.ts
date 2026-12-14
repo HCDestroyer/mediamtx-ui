@@ -389,6 +389,10 @@ export interface HostView {
   rates: HostInterface[];
   udp: { inDatagrams: number; inErrors: number; rcvbufErrors: number };
   recentUdpDrops: number;
+  /** UDP datagrams the host failed to send (send buffer full) over the last minute. Absent on older agents. */
+  recentUdpSendDrops?: number;
+  /** Findings the agent can fix itself with a click. Absent on older agents. */
+  tunable?: string[];
   gpus: HostGpu[];
   dvb: HostDvbAdapter[];
   pciCards: HostPciCard[];

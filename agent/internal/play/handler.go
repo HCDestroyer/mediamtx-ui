@@ -277,6 +277,9 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request, id string) {
 	w.Header().Set("Content-Type", "video/mp2t")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no")
+	// The stream goes out raw until the connection closes, as IPTV servers send it. Chunked transfer encoding is
+	// valid HTTP/1.1, but some IPTV clients read the chunk headers as part of the stream and give up on it.
+	w.Header().Set("Transfer-Encoding", "identity")
 	rc := http.NewResponseController(w)
 	w.WriteHeader(http.StatusOK)
 	_ = rc.Flush()

@@ -27,6 +27,7 @@ type Stabilizer struct {
 	clockMoved bool
 	videoType  map[uint16]byte // input PID -> stream_type, for the inputs that feed a video PID
 	raiSeen    map[uint16]bool // the source marks its keyframes itself on this input PID
+	spsTail    map[uint16][]byte // end of the previous payload of each video input PID, for the level rewrite
 
 	next        map[uint16]byte // next continuity counter per output PID
 	last        map[uint16]byte // last counter used, for packets without payload
@@ -59,6 +60,8 @@ type Stabilizer struct {
 	MovedPCRs uint64
 	// MarkedKeyframes counts keyframes given the random_access_indicator the source left out.
 	MarkedKeyframes uint64
+	// LoweredLevels counts H.264 sequence parameter sets whose level was lowered to the profile's H264Level.
+	LoweredLevels uint64
 }
 
 // New creates a stabilizer for a profile.
@@ -69,7 +72,7 @@ func New(profile Profile) (*Stabilizer, error) {
 	s := &Stabilizer{
 		next: map[uint16]byte{}, last: map[uint16]byte{}, seen: map[uint16]bool{},
 		pendingDisc: map[uint16]bool{}, lastType: map[uint16]byte{}, lastDesc: map[uint16][]byte{},
-		raiSeen: map[uint16]bool{},
+		raiSeen: map[uint16]bool{}, spsTail: map[uint16][]byte{},
 	}
 	s.profile = profile
 	s.remap()
@@ -110,6 +113,7 @@ func (s *Stabilizer) SetProgram(program *ts.Program, switched bool) {
 	if switched {
 		s.havePCRIn = false
 		s.raiSeen = map[uint16]bool{}
+		s.spsTail = map[uint16][]byte{}
 		for _, r := range s.res {
 			s.pendingDisc[r.out.PID] = true
 		}
@@ -224,6 +228,13 @@ func (s *Stabilizer) Process(p []byte, now time.Time, emit func([]byte)) {
 	ts.SetPID(buf, out)
 	if s.clockMoved && (in == s.pcrIn || out == s.pcrOut) {
 		ts.StripPCR(buf) // the clock goes out on its own packets of the video PID (moveClock)
+	}
+	if st, video := s.videoType[in]; video && st == 0x1B && s.profile.H264Level > 0 {
+		if off := ts.PayloadOffset(buf); off > 0 {
+			var n int
+			s.spsTail[in], n = ts.CapH264Level(buf[off:], s.spsTail[in], byte(s.profile.H264Level))
+			s.LoweredLevels += uint64(n)
+		}
 	}
 	var spill []byte
 	if st, video := s.videoType[in]; video && !s.profile.KeepRandomAccess && ts.PUSI(buf) {

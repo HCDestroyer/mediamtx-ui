@@ -907,6 +907,10 @@ export const es = {
     gbps: "{n} Gbps",
     virtualIfaces: "Interfaces virtuales",
     udpDrops: "Paquetes UDP descartados por buffer lleno (último minuto): {n}",
+    apply: "Aplicar",
+    applied: "Aplicado. Nodo lo vuelve a aplicar en cada arranque.",
+    applyFailed: "No se pudo aplicar: {error}",
+    udpSendDrops: "Paquetes UDP que no se pudieron enviar por buffer de envío lleno (último minuto): {n}",
     hardware: "Hardware",
     gpus: "Tarjetas gráficas",
     noGpus: "No hay tarjeta gráfica.",
@@ -948,6 +952,11 @@ export const es = {
         titleWarn: "Se están perdiendo paquetes UDP: {drops} en el último minuto",
         why: "El video por UDP o multicast llega en ráfagas. Si el buffer del sistema es pequeño se llena y descarta paquetes: se ven pixelaciones y errores de continuidad (CC).",
         action: "Nodo ya pide buffers grandes para sus entradas UDP y SRT. Si siguen las pérdidas, revisa que el CPU no esté saturado. Si otros programas reciben UDP en este equipo, sube el límite del sistema: crea /etc/sysctl.d/90-udp.conf con net.core.rmem_max=26214400 y net.core.rmem_default=4194304, y aplícalo con sudo sysctl --system.",
+      },
+      "net-send-drops": {
+        title: "Se están perdiendo paquetes UDP al enviar: {drops} en el último minuto",
+        why: "El sistema descarta lo que no cabe en el buffer de envío. En las salidas multicast hacia los moduladores se ve como pixelación y microcortes, repartidos entre canales.",
+        action: "Nodo ya pide un buffer de envío grande para sus salidas UDP desde esta versión (las salidas abiertas antes lo toman al reiniciar el servicio). Si siguen las pérdidas, el CPU está saturado: revisa la carga y reparte o aligera procesos. Si otros programas envían UDP en este equipo, sube el límite del sistema: net.core.wmem_max=16777216 y net.core.wmem_default=8388608 en /etc/sysctl.d/.",
       },
       "net-saturated": {
         title: "{interface} al {percent}% de {speedMbps} Mbps",

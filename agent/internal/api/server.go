@@ -143,6 +143,7 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 	}
 	s.mux.HandleFunc("GET /api/v1/host", s.auth(s.hostView))
 	s.mux.HandleFunc("POST /api/v1/host/benchmark", s.auth(s.hostBenchmark))
+	s.mux.HandleFunc("POST /api/v1/host/tune/{id}", s.auth(s.hostTune))
 	s.mux.HandleFunc("GET /api/v1/binaries", s.auth(s.binList))
 	s.mux.HandleFunc("GET /api/v1/binaries/mediamtx/latest", s.auth(s.binLatest))
 	s.mux.HandleFunc("POST /api/v1/binaries/mediamtx/install", s.admin(s.binInstall))
@@ -971,6 +972,22 @@ func (s *Server) hostBenchmark(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, res)
 	}
+}
+
+// hostTune applies the one-click fix of a recommendation (CPU governor, rp_filter, UDP buffers) and remembers it so the
+// agent applies it again at every start.
+func (s *Server) hostTune(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !host.Tunable(id) {
+		writeError(w, http.StatusNotFound, "that recommendation has no automatic fix")
+		return
+	}
+	n, err := host.Tune("/", s.cfg.DataDir, id)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "changed": n})
 }
 
 // ---- HTTP play ----

@@ -23,7 +23,11 @@ type View struct {
 	CPUUsage float64         `json:"cpuUsage"` // percent over the last interval
 	Rates    []InterfaceRate `json:"rates"`
 	// RecentUDPDrops counts UDP receive-buffer overflows over the last minute.
-	RecentUDPDrops uint64    `json:"recentUdpDrops"`
+	RecentUDPDrops uint64 `json:"recentUdpDrops"`
+	// RecentUDPSendDrops counts UDP datagrams the host failed to send (send buffer full) over the last minute.
+	RecentUDPSendDrops uint64 `json:"recentUdpSendDrops"`
+	// Tunable lists the findings the agent can fix itself (POST /api/v1/host/tune/{id}).
+	Tunable []string `json:"tunable"`
 	Findings       []Finding `json:"findings"`
 	// Disks are the filesystems the agent cares about (data directory, recordings).
 	Disks []Disk `json:"disks"`
@@ -171,6 +175,8 @@ func buildView(samples []sample) View {
 		v.Rates = append(v.Rates, r)
 	}
 	v.RecentUDPDrops = sub(last.snap.UDP.RcvbufErrors, oldest.snap.UDP.RcvbufErrors)
+	v.RecentUDPSendDrops = sub(last.snap.UDP.SndbufErrors, oldest.snap.UDP.SndbufErrors)
+	v.Tunable = TunableIDs()
 	return v
 }
 

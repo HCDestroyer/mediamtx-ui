@@ -191,6 +191,10 @@ func run(log *slog.Logger, o runOptions) error {
 		encoders  []string
 		encMu     sync.Mutex
 	)
+	// System settings chosen in the panel (CPU governor, rp_filter, UDP buffers) go back to their defaults on reboot.
+	for id, err := range host.Reapply("/", dataDir) {
+		log.Warn("could not apply a system setting chosen in the panel", "setting", id, "error", err)
+	}
 	monitor := host.NewMonitor("/", 2*time.Second, func() []host.ToolPresence {
 		toolMu.Lock()
 		defer toolMu.Unlock()

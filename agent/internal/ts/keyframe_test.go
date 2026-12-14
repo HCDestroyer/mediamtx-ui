@@ -94,3 +94,28 @@ func TestStripPCRKeepsTheFieldsAfterIt(t *testing.T) {
 		}
 	}
 }
+
+func TestCapH264Level(t *testing.T) {
+	sps := []byte{0, 0, 0, 1, 0x67, 0x64, 0x00, 42, 0xAC, 0, 0, 1, 0x68, 0xEE}
+	p := append([]byte(nil), sps...)
+	tail, n := CapH264Level(p, nil, 40)
+	if n != 1 || p[7] != 40 || len(tail) != 6 {
+		t.Fatalf("n=%d level=%d", n, p[7])
+	}
+	if _, n := CapH264Level(append([]byte(nil), sps...), nil, 42); n != 0 {
+		t.Fatal("a level already within the cap is left alone")
+	}
+	// Start code at the end of one payload, level in the next one.
+	a, b := append([]byte(nil), sps[:6]...), append([]byte(nil), sps[6:]...)
+	tail, _ = CapH264Level(a, nil, 40)
+	if _, n := CapH264Level(b, tail, 40); n != 1 || b[1] != 40 {
+		t.Fatalf("split SPS: n=%d level=%d", n, b[1])
+	}
+	// A level that already went out in the previous packet is not counted.
+	a, b = append([]byte(nil), sps[:8]...), append([]byte(nil), sps[8:]...)
+	CapH264Level(a[:0], nil, 40)
+	tail = a[2:8]
+	if _, n := CapH264Level(b, tail, 40); n != 0 {
+		t.Fatal("cannot change a byte already sent")
+	}
+}

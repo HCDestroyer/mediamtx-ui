@@ -83,6 +83,9 @@ func Advise(v View, tools []ToolPresence, encoders []string) []Finding {
 	case v.Tuning.RmemMax > 0 && v.Tuning.RmemMax < minRmem:
 		add("net-rmem-low", "info", map[string]any{"rmemMax": v.Tuning.RmemMax})
 	}
+	if v.RecentUDPSendDrops > 0 {
+		add("net-send-drops", "warn", map[string]any{"drops": v.RecentUDPSendDrops})
+	}
 	if v.Tuning.RpFilter == 1 && physicalUp >= 2 {
 		add("net-rpfilter", "info", map[string]any{"interfaces": physicalUp})
 	}

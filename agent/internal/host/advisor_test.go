@@ -165,3 +165,22 @@ func TestSaturationCPUAndDiskAreFlagged(t *testing.T) {
 		t.Error("a quiet 10G port is not saturated")
 	}
 }
+
+// Datagrams the host fails to send (send buffer full) are a warning of their own: on multicast outputs they are
+// pixelation on the modulators.
+func TestSendDropsAreAWarning(t *testing.T) {
+	v := healthy()
+	if _, ok := ids(Advise(v, allTools, nil))["net-send-drops"]; ok {
+		t.Fatal("no drops, no finding")
+	}
+	v.RecentUDPSendDrops = 25
+	fs := Advise(v, allTools, nil)
+	if ids(fs)["net-send-drops"] != "warn" {
+		t.Fatalf("send drops must warn: %v", ids(fs))
+	}
+	for _, f := range fs {
+		if f.ID == "net-send-drops" && f.Params["drops"] != uint64(25) {
+			t.Fatalf("params %v", f.Params)
+		}
+	}
+}

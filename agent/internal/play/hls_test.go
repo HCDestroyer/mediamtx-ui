@@ -3,6 +3,7 @@ package play
 import (
 	"bufio"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -195,5 +196,41 @@ func TestHLSChannelList(t *testing.T) {
 	}
 	if _, plain := get(t, srv.URL+"/play/playlist.m3u"); strings.Contains(plain, "index.m3u8") {
 		t.Fatal("the plain list keeps the continuous MPEG-TS links")
+	}
+}
+
+// The continuous stream goes out raw, without chunked transfer encoding: some IPTV clients cannot read chunks.
+func TestStreamIsNotChunked(t *testing.T) {
+	srv, _, fs, _ := setup(t, Config{Enabled: true})
+	conn, err := net.Dial("tcp", strings.TrimPrefix(srv.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.Write([]byte("GET /play/deportes-hd HTTP/1.1\r\nHost: x\r\nUser-Agent: Streamer 26.12\r\n\r\n"))
+	deadline := time.Now().Add(3 * time.Second)
+	for fs.hub.Viewers() == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	fs.hub.Publish([]byte{ts.SyncByte, 1, 2, 3})
+	conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	r := bufio.NewReader(conn)
+	head := ""
+	for {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			t.Fatal(err)
+		}
+		if line == "\r\n" {
+			break
+		}
+		head += line
+	}
+	if strings.Contains(strings.ToLower(head), "chunked") {
+		t.Fatalf("chunked response:\n%s", head)
+	}
+	b := make([]byte, 4)
+	if _, err := io.ReadFull(r, b); err != nil || b[0] != ts.SyncByte {
+		t.Fatalf("the body must start with the TS packet itself, got % x", b)
 	}
 }
