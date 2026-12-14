@@ -90,6 +90,8 @@ type Tuning struct {
 	Governor  string `json:"governor"`
 	OpenFiles int64  `json:"openFiles"`
 	IPForward int    `json:"ipForward"`
+	// Backlog is net.core.netdev_max_backlog: packets a core may queue before the kernel drops them.
+	Backlog int64 `json:"netdevBacklog"`
 }
 
 // Snapshot is everything static plus the cumulative counters; rates come from comparing two snapshots.
@@ -413,6 +415,7 @@ func readTuning(root string) Tuning {
 		IPForward: int(intOr(readFile(root, "proc/sys/net/ipv4/ip_forward"), -1)),
 		Governor:  trim(readFile(root, "sys/devices/system/cpu/cpu0/cpufreq/scaling_governor")),
 		OpenFiles: -1,
+		Backlog:   intOr(readFile(root, "proc/sys/net/core/netdev_max_backlog"), -1),
 	}
 	for _, line := range strings.Split(readFile(root, "proc/self/limits"), "\n") {
 		if strings.HasPrefix(line, "Max open files") {

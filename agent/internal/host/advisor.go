@@ -10,6 +10,7 @@ type Finding struct {
 
 const (
 	minRmem        = 8 << 20 // 8 MiB: enough for several HD multicast streams
+	minBacklog     = 5000    // the default 1000 overflows when one core takes hundreds of Mbps
 	lowMemoryRatio = 0.10
 )
 
@@ -82,6 +83,9 @@ func Advise(v View, tools []ToolPresence, encoders []string) []Finding {
 		add("net-rmem-low", "warn", map[string]any{"drops": v.RecentUDPDrops, "rmemMax": v.Tuning.RmemMax})
 	case v.Tuning.RmemMax > 0 && v.Tuning.RmemMax < minRmem:
 		add("net-rmem-low", "info", map[string]any{"rmemMax": v.Tuning.RmemMax})
+	}
+	if v.Tuning.Backlog > 0 && v.Tuning.Backlog < minBacklog {
+		add("net-backlog", "info", map[string]any{"backlog": v.Tuning.Backlog})
 	}
 	if v.RecentUDPSendDrops > 0 {
 		add("net-send-drops", "warn", map[string]any{"drops": v.RecentUDPSendDrops})

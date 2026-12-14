@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 )
@@ -23,6 +25,14 @@ var tunings = map[string][]setting{
 	"net-rmem-low": {
 		{glob: "proc/sys/net/core/rmem_max", value: "26214400", atLeast: true},
 		{glob: "proc/sys/net/core/rmem_default", value: "4194304", atLeast: true},
+	},
+	// Queues of the network cards: a larger kernel backlog, RPS on cards with one receive queue (the protocol work
+	// of all the card's traffic otherwise lands on the single core of its interrupt) and the receive ring at its
+	// maximum (see nicQueues).
+	"net-backlog": {
+		{glob: "proc/sys/net/core/netdev_max_backlog", value: "10000", atLeast: true},
+		{glob: "proc/sys/net/core/netdev_budget", value: "600", atLeast: true},
+		{glob: "proc/sys/net/core/rps_sock_flow_entries", value: "4096", atLeast: true},
 	},
 	"net-send-drops": {
 		{glob: "proc/sys/net/core/wmem_max", value: "16777216", atLeast: true},
@@ -61,6 +71,9 @@ func Tune(root, dataDir, id string) (int, error) {
 	if err != nil {
 		return n, err
 	}
+	if id == "net-backlog" {
+		n += nicQueues(root)
+	}
 	saved := loadTuned(dataDir)
 	for _, s := range saved {
 		if s == id {
@@ -83,6 +96,9 @@ func Reapply(root, dataDir string) map[string]error {
 		if list, ok := tunings[id]; ok {
 			if _, err := apply(root, list); err != nil {
 				errs[id] = err
+			}
+			if id == "net-backlog" {
+				nicQueues(root)
 			}
 		}
 	}
@@ -127,4 +143,75 @@ func apply(root string, list []setting) (int, error) {
 		return 0, fmt.Errorf("this system does not offer that setting")
 	}
 	return changed, nil
+}
+
+// nicQueues spreads the receive work of every physical card that has a single receive queue over all cores (RPS) and
+// raises each card's receive and send rings to their maximum with ethtool, when it is installed. It reports how many
+// changes it made. Raising a ring resets the card for a few seconds on some drivers, so it is done only when the ring
+// is below its maximum, which after the first time is never.
+func nicQueues(root string) int {
+	changed := 0
+	all := fmt.Sprintf("%x", (uint64(1)<<min(runtime.NumCPU(), 63))-1)
+	cards, _ := filepath.Glob(filepath.Join(root, "sys/class/net/*/device"))
+	for _, dev := range cards {
+		dir := filepath.Dir(dev)
+		name := filepath.Base(dir)
+		queues, _ := filepath.Glob(filepath.Join(dir, "queues/rx-*"))
+		if len(queues) == 1 {
+			p := filepath.Join(queues[0], "rps_cpus")
+			if b, err := os.ReadFile(p); err == nil && strings.Trim(strings.TrimSpace(string(b)), "0,") == "" {
+				if os.WriteFile(p, []byte(all+"\n"), 0o644) == nil {
+					changed++
+				}
+				_ = os.WriteFile(filepath.Join(queues[0], "rps_flow_cnt"), []byte("2048\n"), 0o644)
+			}
+		}
+		if root == "/" {
+			changed += raiseRing(name)
+		}
+	}
+	return changed
+}
+
+// raiseRing sets the card's rings to the maximum ethtool reports, if they are below it.
+func raiseRing(name string) int {
+	out, err := exec.Command("ethtool", "-g", name).Output()
+	if err != nil {
+		return 0
+	}
+	var max, cur [2]int // rx, tx
+	section := -1
+	for _, line := range strings.Split(string(out), "\n") {
+		switch {
+		case strings.HasPrefix(line, "Pre-set maximums"):
+			section = 0
+		case strings.HasPrefix(line, "Current hardware settings"):
+			section = 1
+		}
+		f := strings.Fields(line)
+		if len(f) != 2 || section < 0 {
+			continue
+		}
+		var n int
+		if _, err := fmt.Sscan(f[1], &n); err != nil {
+			continue
+		}
+		target := &max
+		if section == 1 {
+			target = &cur
+		}
+		switch f[0] {
+		case "RX:":
+			target[0] = n
+		case "TX:":
+			target[1] = n
+		}
+	}
+	if max[0] == 0 || (cur[0] >= max[0] && cur[1] >= max[1]) {
+		return 0
+	}
+	if exec.Command("ethtool", "-G", name, "rx", fmt.Sprint(max[0]), "tx", fmt.Sprint(max[1])).Run() != nil {
+		return 0
+	}
+	return 1
 }

@@ -953,6 +953,11 @@ export const es = {
         why: "El video por UDP o multicast llega en ráfagas. Si el buffer del sistema es pequeño se llena y descarta paquetes: se ven pixelaciones y errores de continuidad (CC).",
         action: "Nodo ya pide buffers grandes para sus entradas UDP y SRT. Si siguen las pérdidas, revisa que el CPU no esté saturado. Si otros programas reciben UDP en este equipo, sube el límite del sistema: crea /etc/sysctl.d/90-udp.conf con net.core.rmem_max=26214400 y net.core.rmem_default=4194304, y aplícalo con sudo sysctl --system.",
       },
+      "net-backlog": {
+        title: "Colas de red cortas (backlog de {backlog} paquetes)",
+        why: "Cada tarjeta con una sola cola entrega todo su tráfico a un único núcleo. Con cientos de Mbps de entrada, en los picos esa cola se llena y la tarjeta o el kernel descartan paquetes: aparecen errores en la interfaz y cortes en las entradas.",
+        action: "Pulsa Aplicar: nodo amplía la cola del kernel, reparte el trabajo de recepción entre todos los núcleos (RPS) y lleva el buffer de la tarjeta a su máximo. Al ampliar ese buffer, algunas tarjetas se reinician unos segundos la primera vez.",
+      },
       "net-send-drops": {
         title: "Se están perdiendo paquetes UDP al enviar: {drops} en el último minuto",
         why: "El sistema descarta lo que no cabe en el buffer de envío. En las salidas multicast hacia los moduladores se ve como pixelación y microcortes, repartidos entre canales.",
@@ -980,8 +985,8 @@ export const es = {
       },
       "net-errors": {
         title: "Errores en {interface}: {count} en el último minuto",
-        why: "Los errores y descartes en la tarjeta suelen venir de un cable dañado, un puerto del switch con problemas o un dúplex mal negociado, y se traducen en pérdida de video.",
-        action: "Cambia el cable, prueba otro puerto del switch y revisa con ethtool {interface}.",
+        why: "Cuentan errores y descartes juntos. Los descartes (paquetes que no cupieron en la cola de la tarjeta) vienen de colas cortas o de un CPU saturado; los errores de CRC, de un cable dañado, un puerto del switch con problemas o un dúplex mal negociado. Ambos se traducen en pérdida de video.",
+        action: "Si aparece la recomendación de colas de red cortas, aplícala primero: es la causa más común con mucho tráfico. Si siguen, revisa con ethtool -S {interface}: con errores de CRC cambia el cable o prueba otro puerto del switch.",
       },
       "nic-slow": {
         title: "{interface} funciona a {speedMbps} Mbps",
