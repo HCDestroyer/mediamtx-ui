@@ -138,16 +138,24 @@ export function playableServices(views: AgentView[]): AgentView[] {
   return views.filter((v) => v.status.state === "running" && !v.service.noPlay);
 }
 
-export function agentPlayEntries(agentUrl: string, views: AgentView[], token: string): PlaylistEntry[] {
+/** How the playlist links each channel: the continuous MPEG-TS, or the HLS playlist of the channel. */
+export type PlayFormat = "ts" | "hls";
+
+export function agentPlayEntries(agentUrl: string, views: AgentView[], token: string, format: PlayFormat = "ts"): PlaylistEntry[] {
   const base = agentUrl.replace(/\/+$/, "");
+  const suffix = format === "hls" ? "/index.m3u8" : "";
   return playableServices(views).map((v) => ({
     id: v.service.id,
     name: v.service.name,
     group: "Nodo",
-    url: `${base}/play/${encodeURIComponent(v.service.id)}${token ? `?token=${encodeURIComponent(token)}` : ""}`,
+    url: `${base}/play/${encodeURIComponent(v.service.id)}${suffix}${token ? `?token=${encodeURIComponent(token)}` : ""}`,
   }));
 }
 
-export function agentPlaylistUrl(agentUrl: string, token: string): string {
-  return `${agentUrl.replace(/\/+$/, "")}/play/playlist.m3u${token ? `?token=${encodeURIComponent(token)}` : ""}`;
+export function agentPlaylistUrl(agentUrl: string, token: string, format: PlayFormat = "ts"): string {
+  const file = format === "hls" ? "playlist-hls.m3u8" : "playlist.m3u";
+  return `${agentUrl.replace(/\/+$/, "")}/play/${file}${token ? `?token=${encodeURIComponent(token)}` : ""}`;
 }
+
+/** File name of a downloaded playlist. */
+export const playlistFile = (format: PlayFormat): string => (format === "hls" ? "nodo-hls.m3u8" : "nodo.m3u");

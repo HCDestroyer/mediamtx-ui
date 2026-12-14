@@ -21,6 +21,12 @@ type Stabilizer struct {
 	res     []resolved
 	byIn    map[uint16]uint16 // input PID -> output PID
 	pcrOut  uint16
+	// pcrIn is the input PID that carries the clock. When clockMoved, the clock goes out on a video PID (pcrOut)
+	// instead of the PID it came on: some players and HLS packagers only follow a clock on the video.
+	pcrIn      uint16
+	clockMoved bool
+	videoType  map[uint16]byte // input PID -> stream_type, for the inputs that feed a video PID
+	raiSeen    map[uint16]bool // the source marks its keyframes itself on this input PID
 
 	next        map[uint16]byte // next continuity counter per output PID
 	last        map[uint16]byte // last counter used, for packets without payload
@@ -49,6 +55,10 @@ type Stabilizer struct {
 	StrayDiscontinuities uint64
 	// BackPCRs counts PCRs left out because they stepped back a little (without a constant rate).
 	BackPCRs uint64
+	// MovedPCRs counts PCRs carried from the PID they came on to the video PID.
+	MovedPCRs uint64
+	// MarkedKeyframes counts keyframes given the random_access_indicator the source left out.
+	MarkedKeyframes uint64
 }
 
 // New creates a stabilizer for a profile.
@@ -59,6 +69,7 @@ func New(profile Profile) (*Stabilizer, error) {
 	s := &Stabilizer{
 		next: map[uint16]byte{}, last: map[uint16]byte{}, seen: map[uint16]bool{},
 		pendingDisc: map[uint16]bool{}, lastType: map[uint16]byte{}, lastDesc: map[uint16][]byte{},
+		raiSeen: map[uint16]bool{},
 	}
 	s.profile = profile
 	s.remap()
@@ -98,6 +109,7 @@ func (s *Stabilizer) SetProgram(program *ts.Program, switched bool) {
 	s.remap()
 	if switched {
 		s.havePCRIn = false
+		s.raiSeen = map[uint16]bool{}
 		for _, r := range s.res {
 			s.pendingDisc[r.out.PID] = true
 		}
@@ -135,6 +147,34 @@ func (s *Stabilizer) remap() {
 	if s.pcrOut == 0 {
 		s.pcrOut = s.defaultPCR()
 	}
+	s.videoType = map[uint16]byte{}
+	firstVideo := uint16(0)
+	for _, r := range s.res {
+		if r.has && r.out.Kind == ts.KindVideo {
+			s.videoType[r.in.PID] = r.in.Type
+			if firstVideo == 0 {
+				firstVideo = r.out.PID
+			}
+		}
+	}
+	// A source that keeps its clock on the audio (or on a PID of its own) gets it on the video in the output. The
+	// PIDs stay as they are: only the PCR moves, and the PMT names the video as PCR_PID.
+	s.pcrIn, s.clockMoved = 0, false
+	if s.program != nil && s.program.PCRPID != 0 && s.profile.PCRPID == 0 && !s.profile.KeepPCRPID && firstVideo != 0 {
+		s.pcrIn = s.program.PCRPID
+		if out, ok := s.byIn[s.pcrIn]; !ok || s.kindOf(out) != ts.KindVideo {
+			s.pcrOut, s.clockMoved = firstVideo, true
+		}
+	}
+}
+
+func (s *Stabilizer) kindOf(pid uint16) ts.Kind {
+	for _, st := range s.profile.Streams {
+		if st.PID == pid {
+			return st.Kind
+		}
+	}
+	return ""
 }
 
 func (s *Stabilizer) defaultPCR() uint16 {
@@ -171,13 +211,31 @@ func (s *Stabilizer) PMTVersion() byte { return s.pmtVersion }
 // them if it keeps them: the slice is reused.
 func (s *Stabilizer) Process(p []byte, now time.Time, emit func([]byte)) {
 	s.Tick(now, emit)
-	out, ok := s.byIn[ts.PID(p)]
+	in := ts.PID(p)
+	if s.clockMoved && in == s.pcrIn {
+		s.moveClock(p, now, emit)
+	}
+	out, ok := s.byIn[in]
 	if !ok {
 		return // PSI, nulls and streams the profile does not ask for
 	}
 	buf := s.scratch[:]
 	copy(buf, p)
 	ts.SetPID(buf, out)
+	if s.clockMoved && (in == s.pcrIn || out == s.pcrOut) {
+		ts.StripPCR(buf) // the clock goes out on its own packets of the video PID (moveClock)
+	}
+	var spill []byte
+	if st, video := s.videoType[in]; video && !s.profile.KeepRandomAccess && ts.PUSI(buf) {
+		// Keyframes the source leaves unmarked get the random_access_indicator: HLS packagers cut their segments
+		// there and players start from there. A source that marks them itself is left as it is.
+		if ts.RandomAccess(buf) {
+			s.raiSeen[in] = true
+		} else if !s.raiSeen[in] && ts.StartsKeyframe(buf, st) {
+			spill = ts.SetRandomAccess(buf)
+			s.MarkedKeyframes++
+		}
+	}
 	if ts.HasPayload(buf) {
 		cc := s.next[out]
 		ts.SetCC(buf, cc)
@@ -192,11 +250,44 @@ func (s *Stabilizer) Process(p []byte, now time.Time, emit func([]byte)) {
 	if s.pendingDisc[out] && ts.SetDiscontinuity(buf) {
 		delete(s.pendingDisc, out)
 	}
+	s.out(buf, out == s.pcrOut, now, emit)
+	if spill != nil {
+		cc := s.next[out]
+		s.last[out], s.next[out] = cc, (cc+1)&0x0F
+		s.out(ts.SpillPacket(out, cc, spill), false, now, emit)
+	}
+}
+
+// out sends a packet of the stream, or queues it for the slots of a constant rate. clock tells it is on the PID
+// that carries the program's clock.
+func (s *Stabilizer) out(buf []byte, clock bool, now time.Time, emit func([]byte)) {
 	if s.profile.CBRKbps > 0 {
-		s.queue().add(buf, out == s.pcrOut, now)
+		s.queue().add(buf, clock, now)
 		return
 	}
 	s.send(buf, emit)
+}
+
+// moveClock sends the PCR of a packet of the input's clock PID as a PCR-only packet of the video PID, in the same
+// place in the stream, so the clock keeps its timing.
+func (s *Stabilizer) moveClock(p []byte, now time.Time, emit func([]byte)) {
+	v, ok := ts.PCR(p)
+	if !ok {
+		return
+	}
+	pk := ts.PCRPacket(s.pcrOut, s.last[s.pcrOut], v)
+	if p[5]&0x80 != 0 {
+		pk[5] |= 0x80 // the source's discontinuity goes with its clock; checkDiscontinuity keeps it only on a jump
+	}
+	s.checkDiscontinuity(pk, s.pcrOut)
+	if _, ok := ts.PCR(pk); !ok {
+		return // a PCR stepping back a little, left out (see checkDiscontinuity)
+	}
+	if s.pendingDisc[s.pcrOut] && ts.SetDiscontinuity(pk) {
+		delete(s.pendingDisc, s.pcrOut)
+	}
+	s.MovedPCRs++
+	s.out(pk, true, now, emit)
 }
 
 // checkDiscontinuity drops a discontinuity flag of the source that the output does not have. Some HLS packagers set it

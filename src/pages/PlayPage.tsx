@@ -3,8 +3,8 @@ import { Alert, Button, Card, Chip, EmptyState, Input, ListBox, Select, Spinner,
 import { ArrowDown, ArrowUp, Ban, Copy, Download, PlayCircle, Plus, Trash2 } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import {
-  agentPlayEntries, agentPlaylistUrl, hostRule, moveRule, parseEntries, poolsToText, prependRule, removePool, renamePool, renderM3u,
-  validatePlayConfig, type PlaylistEntry, type PlayProblem,
+  agentPlayEntries, agentPlaylistUrl, hostRule, moveRule, parseEntries, playlistFile, poolsToText, prependRule, removePool, renamePool,
+  renderM3u, validatePlayConfig, type PlayFormat, type PlaylistEntry, type PlayProblem,
 } from "../core/agent/play";
 import type { AgentView, PlayAction, PlayClient, PlayConfig, PlayRule } from "../core/agent/types";
 import { copyText } from "../core/clipboard";
@@ -79,6 +79,7 @@ export default function PlayPage() {
   const [services, setServices] = useState<AgentView[]>([]);
   const [newUser, setNewUser] = useState("");
   const [forUser, setForUser] = useState("");
+  const [format, setFormat] = useState<PlayFormat>("ts");
   const [withMediamtx, setWithMediamtx] = useState(true);
   const [now, setNow] = useState(() => Date.now());
 
@@ -201,7 +202,7 @@ export default function PlayPage() {
             return hls ? [{ id: c.name, name: c.name, group: "MediaMTX", url: hls.url }] : [];
           })
       : [];
-  const agentEntries = agentPlayEntries(agent.url, services, token);
+  const agentEntries = agentPlayEntries(agent.url, services, token, format);
   const entries = [...agentEntries, ...mtxEntries];
   const needsSave = draft.users.some((u) => !u.token);
 
@@ -463,6 +464,28 @@ export default function PlayPage() {
               </Select>
             </div>
           ) : null}
+          <div className="flex flex-col gap-1">
+            <span className="text-sm font-medium">{t.play.format}</span>
+            <Select
+              selectedKey={format}
+              onSelectionChange={(k) => setFormat(k === "hls" ? "hls" : "ts")}
+              aria-label={t.play.format}
+              className="w-72"
+              data-testid="playlist-format"
+            >
+              <Select.Trigger>
+                <Select.Value />
+                <Select.Indicator />
+              </Select.Trigger>
+              <Select.Popover>
+                <ListBox>
+                  <ListBox.Item id="ts" textValue={t.play.formatTs}>{t.play.formatTs}</ListBox.Item>
+                  <ListBox.Item id="hls" textValue={t.play.formatHls}>{t.play.formatHls}</ListBox.Item>
+                </ListBox>
+              </Select.Popover>
+            </Select>
+            <span className="text-xs text-[var(--muted)]">{format === "hls" ? t.play.formatHlsHelp : t.play.formatTsHelp}</span>
+          </div>
           <Toggle label={t.play.includeMediamtx} checked={withMediamtx} onChange={setWithMediamtx} />
           <p data-testid="playlist-count" className="text-sm">
             {fmt(t.play.playlistCount, { n: entries.length, agent: agentEntries.length, mtx: mtxEntries.length })}
@@ -473,7 +496,7 @@ export default function PlayPage() {
             <Button
               variant="secondary"
               onPress={async () => {
-                await copyText(agentPlaylistUrl(agent.url, token));
+                await copyText(agentPlaylistUrl(agent.url, token, format));
                 toast.success(t.play.linkCopied);
               }}
             >
@@ -485,12 +508,12 @@ export default function PlayPage() {
               isDisabled={entries.length === 0}
               onPress={async () => {
                 const text = renderM3u(entries);
-                if (!(await shareText(t.play.shareTitle, text, t.play.shareDialog).catch(() => false))) downloadText("nodo.m3u", text, "audio/x-mpegurl");
+                if (!(await shareText(t.play.shareTitle, text, t.play.shareDialog).catch(() => false))) downloadText(playlistFile(format), text, "audio/x-mpegurl");
                 toast.success(t.play.downloaded);
               }}
             >
               <Download size={14} aria-hidden />
-              {t.play.download}
+              {format === "hls" ? t.play.downloadHls : t.play.download}
             </Button>
           </div>
         </Card.Content>

@@ -37,6 +37,12 @@ type Profile struct {
 	Provider  string `json:"provider,omitempty"`
 	// PCRPID is the output PID that carries the clock; 0 uses the first video PID, or the first stream.
 	PCRPID  uint16      `json:"pcrPid,omitempty"`
+	// KeepPCRPID leaves the clock on the PID the source carries it on. By default a source that keeps it off the
+	// video (on the audio, or on a PID of its own) gets it moved to the first video PID.
+	KeepPCRPID bool `json:"keepPcrPid,omitempty"`
+	// KeepRandomAccess leaves the keyframes as the source marks them. By default, when the source does not set the
+	// random_access_indicator, it is set on the packet that starts each keyframe.
+	KeepRandomAccess bool `json:"keepRandomAccess,omitempty"`
 	Streams []OutStream `json:"streams"`
 	// CBRKbps pads with null packets up to a constant bitrate; 0 leaves the rate as it comes.
 	CBRKbps int `json:"cbrKbps,omitempty"`

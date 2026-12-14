@@ -846,7 +846,13 @@ export const es = {
     copyLink: "Copiar enlace de la lista",
     linkCopied: "Enlace copiado",
     download: "Descargar .m3u",
+    downloadHls: "Descargar .m3u8",
     downloaded: "Lista descargada",
+    format: "Formato de la lista",
+    formatTs: "M3U · MPEG-TS directo",
+    formatHls: "M3U8 · HLS",
+    formatTsHelp: "Cada canal es un flujo TS continuo (/play/canal). Lo más directo para VLC, Kodi, Astra o un decodificador.",
+    formatHlsHelp: "Cada canal es una lista HLS (/play/canal/index.m3u8) en segmentos de unos 4 s. Para navegadores, televisores y apps que solo aceptan HLS.",
     shareTitle: "Lista de reproducción de Nodo",
     shareDialog: "Compartir lista",
     problems: {
