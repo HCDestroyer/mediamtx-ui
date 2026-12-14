@@ -223,3 +223,56 @@ func TestPacerBacklogBoundLetsTheExcessOutAtOnce(t *testing.T) {
 		t.Fatalf("a normal backlog was released early: %d", len(out)/ts.PacketSize)
 	}
 }
+
+// A source that stalls and then delivers everything it held at once (an SRT link recovering, a whole HLS segment)
+// must not come out as a burst: what is already late drains at a bounded multiple of the stream's rate, and nothing
+// is lost.
+func TestPacerCapsTheBurstAfterAStall(t *testing.T) {
+	const kbps = 4000
+	z := newPacer(400 * time.Millisecond)
+	t0 := time.Unix(1000, 0)
+	perSec := kbps * 1000 / 8 / ts.PacketSize
+	step := 5 * time.Millisecond
+	next, pushed, sent, worst := 0, 0, 0, 0
+	var buf []byte
+	var held []byte
+	for now := t0; now.Sub(t0) < 20*time.Second; now = now.Add(step) {
+		el := now.Sub(t0)
+		if el%(20*time.Millisecond) == 0 {
+			chunk := pcrStream(next, perSec/50, kbps)
+			next += perSec / 50
+			pushed += len(chunk) / ts.PacketSize
+			switch {
+			case el >= 8*time.Second && el < 9500*time.Millisecond: // the link stalls for 1.5 s
+				held = append(held, chunk...)
+			case len(held) > 0: // and then delivers everything at once
+				z.push(append(held, chunk...), now)
+				held = nil
+			default:
+				z.push(chunk, now)
+			}
+		}
+		buf = z.pop(buf[:0], now)
+		n := len(buf) / ts.PacketSize
+		sent += n
+		if el > 4*time.Second {
+			worst = max(worst, n)
+		}
+	}
+	for i := 0; i < 2000 && z.queued() > 0; i++ { // drain
+		buf = z.pop(buf[:0], t0.Add(20*time.Second+time.Duration(i)*step))
+		sent += len(buf) / ts.PacketSize
+	}
+	// 5 ms at 4 Mbps is ~13 packets; at the catch-up rate (2.5x) with its 5 ms of carry-over, at most ~70. Without
+	// the cap the stall comes out as ~4000 packets at once.
+	if worst > 70 {
+		t.Fatalf("burst of %d packets in 5 ms after the stall", worst)
+	}
+	// What is left waits for the next PCR, which never comes once the test stops sending.
+	if sent+z.queued() != pushed || z.queued() > 10 {
+		t.Fatalf("packets lost: pushed %d, sent %d, queued %d", pushed, sent, z.queued())
+	}
+	if z.capped == 0 {
+		t.Fatal("the cap never held anything back")
+	}
+}
