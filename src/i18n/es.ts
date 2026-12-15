@@ -909,6 +909,8 @@ export const es = {
     down: "Bajada",
     up: "Subida",
     errors: "Errores (1 min)",
+    drops: "Descartes (1 min)",
+    dropsHint: "Paquetes que el sistema descartó porque nadie los pedía (multicast o broadcast de la LAN sin suscriptor). No afectan al video.",
     linkUp: "Activa",
     linkDown: "Sin enlace",
     unknownSpeed: "—",
@@ -992,10 +994,25 @@ export const es = {
         why: "Si el disco se llena fallan las grabaciones, los registros y el guardado de la configuración.",
         action: "Libera espacio o mueve las grabaciones a otro disco.",
       },
+      "net-errors-crc": {
+        title: "Tramas dañadas en {interface}: {count} en el último minuto",
+        why: "Son errores de CRC ({crc}) o de trama ({frame}): los paquetes llegaron corruptos por el cable. Vienen de un cable o conector dañado, un puerto del switch con problemas o un dúplex mal negociado, y se traducen en pérdida de video.",
+        action: "Cambia el cable o prueba otro puerto del switch, y revisa que ambos extremos negocien la misma velocidad y dúplex completo (ethtool {interface}). Con ethtool -S {interface} ves qué contador sube.",
+      },
+      "net-errors-queue": {
+        title: "La cola de recepción de {interface} se desborda: {count} paquetes perdidos en el último minuto",
+        why: "La tarjeta recibió los paquetes bien, pero no cupieron en su cola (missed: {missed}, fifo: {fifo}) porque el sistema no los recogió a tiempo. Pasa con colas cortas o con un CPU saturado en los picos de tráfico, y se traduce en pérdida de video.",
+        action: "Si aparece la recomendación de colas de red cortas, aplícala: amplía la cola de la tarjeta y reparte la recepción entre núcleos. Si siguen, revisa la carga del CPU.",
+      },
       "net-errors": {
         title: "Errores en {interface}: {count} en el último minuto",
-        why: "Cuentan errores y descartes juntos. Los descartes (paquetes que no cupieron en la cola de la tarjeta) vienen de colas cortas o de un CPU saturado; los errores de CRC, de un cable dañado, un puerto del switch con problemas o un dúplex mal negociado. Ambos se traducen en pérdida de video.",
-        action: "Si aparece la recomendación de colas de red cortas, aplícala primero: es la causa más común con mucho tráfico. Si siguen, revisa con ethtool -S {interface}: con errores de CRC cambia el cable o prueba otro puerto del switch.",
+        why: "La tarjeta cuenta errores que no clasifica (o errores al enviar: {tx}). Pueden traducirse en pérdida de video.",
+        action: "Revisa con ethtool -S {interface} qué contador sube. Si son errores de envío, revisa el cable, el puerto del switch y que el CPU no esté saturado.",
+      },
+      "net-drops-benign": {
+        title: "{interface} descarta {count} paquetes por minuto que nadie pidió",
+        why: "Son tramas que llegaron bien pero que ningún programa de este equipo quería, normalmente multicast o broadcast de la LAN sin suscriptor (anuncios de otros equipos, grupos a los que no te uniste). El kernel las cuenta como descartes. No son errores de cable ni de cola y no afectan al video.",
+        action: "No hace falta hacer nada. Si quieres que dejen de contar, filtra ese tráfico en el switch (IGMP snooping) o saca esta interfaz de la VLAN que lo genera.",
       },
       "nic-slow": {
         title: "{interface} funciona a {speedMbps} Mbps",

@@ -249,12 +249,15 @@ function Network({ view }: { view: HostView }) {
       <td className="py-2 pr-3 text-right tabular-nums">{speedText(i)}</td>
       <td className="py-2 pr-3 text-right tabular-nums">{mbps(i.rxBps)}</td>
       <td className="py-2 pr-3 text-right tabular-nums">{mbps(i.txBps)}</td>
-      <td className={`py-2 text-right tabular-nums ${i.recentErrors > 0 ? "text-[var(--danger)]" : ""}`}>{i.recentErrors}</td>
+      <td className={`py-2 pr-3 text-right tabular-nums ${i.recentErrors > 0 ? "text-[var(--danger)]" : ""}`}>{i.recentErrors}</td>
+      <td className="py-2 text-right tabular-nums text-[var(--muted)]" title={t.system.dropsHint}>
+        {i.recentDrops ?? "—"}
+      </td>
     </tr>
   );
   const table = (rows: HostInterface[]) => (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[44rem] text-sm">
+      <table className="w-full min-w-[50rem] text-sm">
         <thead className="text-left text-xs text-[var(--muted)]">
           <tr>
             <th className="pb-2 pr-3 font-medium">{t.system.iface}</th>
@@ -263,7 +266,10 @@ function Network({ view }: { view: HostView }) {
             <th className="pb-2 pr-3 text-right font-medium">{t.system.speed}</th>
             <th className="pb-2 pr-3 text-right font-medium">{t.system.down} Mbps</th>
             <th className="pb-2 pr-3 text-right font-medium">{t.system.up} Mbps</th>
-            <th className="pb-2 text-right font-medium">{t.system.errors}</th>
+            <th className="pb-2 pr-3 text-right font-medium">{t.system.errors}</th>
+            <th className="pb-2 text-right font-medium" title={t.system.dropsHint}>
+              {t.system.drops}
+            </th>
           </tr>
         </thead>
         <tbody>{rows.map(row)}</tbody>

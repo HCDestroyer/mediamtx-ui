@@ -184,3 +184,42 @@ func TestSendDropsAreAWarning(t *testing.T) {
 		}
 	}
 }
+
+func TestNetworkLossIsReportedByCause(t *testing.T) {
+	eth := func(r InterfaceRate) View {
+		v := healthy()
+		r.Interface = Interface{Name: "eno1", Up: true, SpeedMbps: 1000}
+		v.Rates = []InterfaceRate{r}
+		return v
+	}
+	// Multicast nobody subscribed to: a note, never a warning.
+	got := ids(Advise(eth(InterfaceRate{RecentDrops: 30}), allTools, nil))
+	if got["net-drops-benign"] != "info" || got["net-errors"] != "" || got["net-errors-crc"] != "" || got["net-errors-queue"] != "" {
+		t.Fatalf("benign drops: %v", got)
+	}
+	// Damaged frames point at the cable or the switch.
+	got = ids(Advise(eth(InterfaceRate{RecentErrors: 4, RecentCRC: 3, RecentFrame: 1, RecentDrops: 30}), allTools, nil))
+	if got["net-errors-crc"] != "warn" || got["net-errors-queue"] != "" || got["net-errors"] != "" || got["net-drops-benign"] != "" {
+		t.Fatalf("crc: %v", got)
+	}
+	// An overflowing queue points at the rings or the CPU.
+	fs := Advise(eth(InterfaceRate{RecentErrors: 12, RecentFIFO: 2, RecentMissed: 10}), allTools, nil)
+	if got = ids(fs); got["net-errors-queue"] != "warn" || got["net-errors-crc"] != "" || got["net-errors"] != "" {
+		t.Fatalf("queue: %v", got)
+	}
+	for _, f := range fs {
+		if f.ID == "net-errors-queue" && (f.Params["count"] != uint64(12) || f.Params["missed"] != uint64(10) || f.Params["interface"] != "eno1") {
+			t.Fatalf("params %v", f.Params)
+		}
+	}
+	// Transmit errors, or receive errors the driver does not break down, keep the generic warning.
+	got = ids(Advise(eth(InterfaceRate{RecentErrors: 5, RecentTx: 5}), allTools, nil))
+	if got["net-errors"] != "warn" || got["net-errors-crc"] != "" || got["net-errors-queue"] != "" {
+		t.Fatalf("other: %v", got)
+	}
+	// A clean interface says nothing.
+	got = ids(Advise(eth(InterfaceRate{}), allTools, nil))
+	if len(got) != 1 || got["gpu-none"] != "info" {
+		t.Fatalf("clean: %v", got)
+	}
+}

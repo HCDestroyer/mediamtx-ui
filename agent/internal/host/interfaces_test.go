@@ -79,3 +79,48 @@ func TestCardWithAdaptersHasADriver(t *testing.T) {
 		t.Fatalf("adapter driver = %q", adapters[0].Driver)
 	}
 }
+
+// sysfs has each receive counter alone; /proc/net/dev folds missed into drops and CRC into frame errors.
+func TestFineCountersComeFromSysfs(t *testing.T) {
+	root := t.TempDir()
+	put(t, root, "proc/net/dev", "h\nh\n  eno1: 100 10 7 50 2 3 0 0 100 10 0 0 0 0 0 0\n  eno2: 100 10 7 50 2 3 0 0 100 10 0 0 0 0 0 0\n")
+	stats := map[string]string{"rx_dropped": "40", "rx_crc_errors": "5", "rx_frame_errors": "1", "rx_fifo_errors": "2", "rx_missed_errors": "10"}
+	for k, v := range stats {
+		put(t, root, "sys/class/net/eno1/statistics/"+k, v+"\n")
+	}
+	got := readInterfaces(root)
+	if len(got) != 2 {
+		t.Fatalf("%+v", got)
+	}
+	e1, e2 := got[0], got[1]
+	if e1.RxDropped != 40 || e1.RxCRCErrors != 5 || e1.RxFrameErrors != 1 || e1.RxFIFOErrors != 2 || e1.RxMissedErrors != 10 || e1.RxErrors != 7 {
+		t.Fatalf("eno1 from sysfs: %+v", e1)
+	}
+	// Without sysfs: the /proc columns, and no CRC or missed breakdown.
+	if e2.RxDropped != 50 || e2.RxFIFOErrors != 2 || e2.RxFrameErrors != 3 || e2.RxCRCErrors != 0 || e2.RxMissedErrors != 0 {
+		t.Fatalf("eno2 from /proc: %+v", e2)
+	}
+}
+
+func TestRecentLossSplitsErrorsFromDrops(t *testing.T) {
+	then := Interface{RxErrors: 100, RxDropped: 1000, RxCRCErrors: 50, RxMissedErrors: 7, TxErrors: 1, TxDropped: 1}
+	cases := []struct {
+		name                       string
+		now                        Interface
+		errors, drops, crc, missed uint64
+	}{
+		// The production case: ~30 multicast frames a minute nobody subscribed to, nothing else.
+		{"only drops", Interface{RxErrors: 100, RxDropped: 1030, RxCRCErrors: 50, RxMissedErrors: 7, TxErrors: 1, TxDropped: 1}, 0, 30, 0, 0},
+		// rx_errors already includes the CRC errors: they are not counted twice.
+		{"crc inside rx_errors", Interface{RxErrors: 104, RxDropped: 1000, RxCRCErrors: 54, RxMissedErrors: 7, TxErrors: 1, TxDropped: 1}, 4, 0, 4, 0},
+		// Missed is outside rx_errors with most drivers; a driver that only reports rx_errors still counts.
+		{"missed and bare rx_errors", Interface{RxErrors: 103, RxDropped: 1000, RxCRCErrors: 50, RxMissedErrors: 9, TxErrors: 3, TxDropped: 1}, 3 + 2, 0, 0, 2},
+	}
+	for _, c := range cases {
+		var r InterfaceRate
+		r.recentLoss(c.now, then)
+		if r.RecentErrors != c.errors || r.RecentDrops != c.drops || r.RecentCRC != c.crc || r.RecentMissed != c.missed {
+			t.Errorf("%s: %+v", c.name, r)
+		}
+	}
+}

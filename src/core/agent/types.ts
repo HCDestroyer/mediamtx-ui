@@ -347,8 +347,19 @@ export interface HostInterface {
   txBytes: number;
   rxBps: number;
   txBps: number;
-  /** Errors and drops over the last minute. */
+  /**
+   * Real errors over the last minute: damaged frames (CRC, frame), queue overflows (FIFO, missed) and transmit
+   * errors. Older agents also counted plain drops here.
+   */
   recentErrors: number;
+  /** Breakdown of recentErrors. Absent on older agents. */
+  recentCrc?: number;
+  recentFrame?: number;
+  recentFifo?: number;
+  recentMissed?: number;
+  recentTx?: number;
+  /** Plain receive drops over the last minute (frames nobody wanted, such as multicast without a subscriber). */
+  recentDrops?: number;
 }
 
 export interface HostGpu {

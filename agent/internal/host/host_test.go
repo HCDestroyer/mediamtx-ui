@@ -157,8 +157,9 @@ func TestMonitorComputesRatesUsageAndRecentLoss(t *testing.T) {
 	if eth.RxBps != 10_000_000 || eth.TxBps != 20_000_000 {
 		t.Fatalf("rates %d/%d", eth.RxBps, eth.TxBps)
 	}
-	if eth.RecentErrors != 4 || v.RecentUDPDrops != 5 {
-		t.Fatalf("recent loss %d / %d", eth.RecentErrors, v.RecentUDPDrops)
+	// Plain drops are not errors: they are counted apart.
+	if eth.RecentErrors != 0 || eth.RecentDrops != 4 || v.RecentUDPDrops != 5 {
+		t.Fatalf("recent loss %d errors, %d drops / %d", eth.RecentErrors, eth.RecentDrops, v.RecentUDPDrops)
 	}
 	if v.CPUUsage < 59 || v.CPUUsage > 61 {
 		t.Fatalf("cpu usage %.1f", v.CPUUsage)

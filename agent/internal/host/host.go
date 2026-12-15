@@ -42,6 +42,14 @@ type Interface struct {
 	RxDropped uint64 `json:"rxDropped"`
 	TxErrors  uint64 `json:"txErrors"`
 	TxDropped uint64 `json:"txDropped"`
+	// Fine receive counters from /sys/class/net/<name>/statistics. They tell a bad cable or switch port (CRC,
+	// frame) from a queue that overflowed because the CPU did not keep up (FIFO, missed). RxDropped alone, with
+	// none of these, is usually frames nobody wanted (multicast or broadcast without a subscriber, unknown
+	// protocols): harmless for video.
+	RxCRCErrors    uint64 `json:"rxCrcErrors"`
+	RxFrameErrors  uint64 `json:"rxFrameErrors"`
+	RxFIFOErrors   uint64 `json:"rxFifoErrors"`
+	RxMissedErrors uint64 `json:"rxMissedErrors"`
 }
 
 // UDP counters from /proc/net/snmp. RcvbufErrors counts datagrams dropped because the socket buffer was
@@ -244,6 +252,19 @@ func readInterfaces(root string) []Interface {
 			Name: name, RxBytes: num(0), RxErrors: num(2), RxDropped: num(3), TxBytes: num(8), TxErrors: num(10), TxDropped: num(11),
 		}
 		base := "sys/class/net/" + name
+		// /proc/net/dev folds rx_missed_errors into its drop column and CRC into its frame column; sysfs has each
+		// counter alone. Without sysfs (old kernels, tests) the /proc columns are the best there is.
+		stat := func(counter string, fallback uint64) uint64 {
+			if n, err := strconv.ParseUint(trim(readFile(root, base+"/statistics/"+counter)), 10, 64); err == nil {
+				return n
+			}
+			return fallback
+		}
+		ifc.RxDropped = stat("rx_dropped", ifc.RxDropped)
+		ifc.RxFIFOErrors = stat("rx_fifo_errors", num(4))
+		ifc.RxFrameErrors = stat("rx_frame_errors", num(5))
+		ifc.RxCRCErrors = stat("rx_crc_errors", 0)
+		ifc.RxMissedErrors = stat("rx_missed_errors", 0)
 		state := trim(readFile(root, base+"/operstate"))
 		ifc.Up = state == "up" || (state == "unknown" && name != "lo")
 		if n, err := strconv.Atoi(trim(readFile(root, base+"/speed"))); err == nil && n > 0 {
