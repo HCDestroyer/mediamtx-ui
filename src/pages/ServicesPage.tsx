@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { InputPidsButton } from "../components/InputPidsOverlay";
 import { AlertDialog, Alert, Button, Chip, EmptyState, Input, Spinner, TextField, toast, useOverlayState } from "@heroui/react";
 import { ArrowRight, ChevronDown, ChevronRight, Eye, FileUp, History, Pencil, Play, Plus, Search, Square, Trash2, Waypoints } from "lucide-react";
 import { AgentError, MIXED_CONTENT, type AgentClient } from "../core/agent/api";
@@ -596,6 +597,7 @@ function ServiceDetails({ view, onSwitch, onRelease }: { view: AgentView; onSwit
                   {t.services.useInput}
                 </Button>
               ) : null}
+              <InputPidsButton url={input.url} index={input.index} known={running ? input.program : undefined} look="chip" />
               {input.link && input.link.peers > 0 ? <LinkLine link={input.link} /> : null}
               {input.descramble ? <DescrambleLine d={input.descramble} /> : null}
             </div>

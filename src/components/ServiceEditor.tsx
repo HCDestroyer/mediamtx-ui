@@ -17,6 +17,7 @@ import { SlateBackgroundPicker, SlatePreview } from "./SlateBackgroundPicker";
 import { SlatePicture } from "./SlatePicture";
 import { InputAdvanced } from "./InputAdvanced";
 import { AddressOptionsButton } from "./AddressOptionsOverlay";
+import { InputPidsButton } from "./InputPidsOverlay";
 
 const FORM_ID = "service-form";
 const KINDS: StreamKind[] = ["video", "audio", "subtitle", "data"];
@@ -230,6 +231,7 @@ function EditorBody({ state, service, program, takenNumbers, onSave }: ServiceEd
                     <FieldError>{message(visible.inputs[i]?.url)}</FieldError>
                   </TextField>
                   <AddressOptionsButton url={input.url} side="input" index={i} onChange={(url) => updateAt("inputs", i, { url })} />
+                  <InputPidsButton url={input.url} index={i} onUseStructure={form.passthrough ? undefined : (program) => patch(structureFromProgram(program))} />
                   <TextField className="w-24 shrink-0" value={input.timeoutSec} onChange={(timeoutSec) => updateAt("inputs", i, { timeoutSec })} isInvalid={!!visible.inputs[i]?.timeoutSec} aria-label={t.services.form.timeout}>
                     <Input inputMode="numeric" placeholder={t.services.form.timeout} />
                     <FieldError>{message(visible.inputs[i]?.timeoutSec)}</FieldError>

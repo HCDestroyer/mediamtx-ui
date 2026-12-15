@@ -441,9 +441,19 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
     if (path === "/api/v1/probe" && method === "POST") {
       const url = String((request.body as { url?: string }).url ?? "").trim();
       if (!/^[a-z]+:\/\//.test(url)) return fail(422, "invalid input address");
+      if (/[#&]pnr=102(&|$)/.test(url)) {
+        return ok({
+          source: "read",
+          programs: [101, 102],
+          program: { number: 102, pmtPid: 1431, pcrPid: 1432, version: 0, streams: [
+            { pid: 1432, type: 2, kind: "video", codec: "mpeg2" },
+            { pid: 1433, type: 3, kind: "audio", codec: "mp2", lang: "spa" },
+          ] },
+        });
+      }
       return ok({
         source: "read",
-        programs: [101],
+        programs: [101, 102],
         program: { number: 101, pmtPid: 1331, pcrPid: 1332, version: 0, streams: [
           { pid: 1332, type: 27, kind: "video", codec: "h264" },
           { pid: 1333, type: 15, kind: "audio", codec: "aac", lang: "spa" },
