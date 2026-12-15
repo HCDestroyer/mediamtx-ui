@@ -3,7 +3,7 @@ import { Alert, Button, FieldError, Form, Input, Label, ListBox, Select, TextFie
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import {
-  EMPTY_INPUT, EMPTY_SERVICE_FORM, formToService, hasErrors, MAX_INPUTS, MAX_OUTPUTS, moveRow, serviceToForm, SLATE_TEXT_MAX, SLATE_TITLE_MAX, structureFromProgram, structureMatches, validateServiceForm,
+  EMPTY_INPUT, EMPTY_SERVICE_FORM, formToService, hasConstantRate, hasErrors, MAX_INPUTS, MAX_OUTPUTS, moveRow, serviceToForm, SLATE_TEXT_MAX, SLATE_TITLE_MAX, structureFromProgram, structureMatches, validateServiceForm,
   type ServiceForm, type ServiceFormErrorCode, type ServiceFormErrors,
 } from "../core/agent/form";
 import type { AgentProgram, AgentService, SoftcamServerPublic, StreamKind } from "../core/agent/types";
@@ -16,6 +16,8 @@ import { ResponsiveOverlay } from "./ResponsiveOverlay";
 import { SlateBackgroundPicker, SlatePreview } from "./SlateBackgroundPicker";
 import { SlatePicture } from "./SlatePicture";
 import { InputAdvanced } from "./InputAdvanced";
+import { AddressOptionsButton } from "./AddressOptionsOverlay";
+import { InputPidsButton } from "./InputPidsOverlay";
 
 const FORM_ID = "service-form";
 const KINDS: StreamKind[] = ["video", "audio", "subtitle", "data"];
@@ -28,7 +30,9 @@ const pickStructure = (f: ServiceForm) => ({ serviceId: f.serviceId, pmtPid: f.p
 /** Which sections of the form hold a problem. */
 function sectionProblems(e: ServiceFormErrors) {
   return {
-    inputs: e.general === "inputs-required" || !!e.returnDelaySec || !!e.bufferSec || !!e.slateTitle || !!e.slateText || !!e.slateAfterSec || !!e.slate || e.inputs.some((i) => i.url || i.timeoutSec || i.map || i.live),
+    inputs: e.general === "inputs-required" || e.inputs.some((i) => i.url || i.timeoutSec || i.map || i.live),
+    backup: !!e.returnDelaySec || !!e.bufferSec,
+    slate: !!e.slateTitle || !!e.slateText || !!e.slateAfterSec || !!e.slate,
     structure: !!e.serviceId || !!e.pmtPid || !!e.cbrKbps || e.general === "streams-required" || e.streams.some((i) => i.pid || i.lang),
     outputs: e.outputs.some((i) => i.url),
   };
@@ -120,7 +124,21 @@ function EditorBody({ state, service, program, takenNumbers, onSave }: ServiceEd
   const offerProgram = service && program && !form.passthrough && !structureMatches(form, program) ? program : null;
   const updateAt = <K extends "inputs" | "outputs" | "streams">(key: K, index: number, changes: Partial<ServiceForm[K][number]>) =>
     setForm((f) => ({ ...f, [key]: f[key].map((row, i) => (i === index ? { ...row, ...changes } : row)) }));
-  const moveInput = (index: number, step: -1 | 1) => setForm((f) => ({ ...f, inputs: moveRow(f.inputs, index, step) }));
+  // The input open below the list. It follows an input that moves, and stays on a valid row when one is removed.
+  const [current, setCurrent] = useState(0);
+  const moveInput = (index: number, step: -1 | 1) => {
+    setForm((f) => ({ ...f, inputs: moveRow(f.inputs, index, step) }));
+    const to = index + step;
+    if (to >= 0 && to < form.inputs.length) setCurrent((c) => (c === index ? to : c === to ? index : c));
+  };
+  const addInput = () => {
+    setCurrent(form.inputs.length);
+    patch({ inputs: [...form.inputs, { ...EMPTY_INPUT }] });
+  };
+  const removeInput = (index: number) => {
+    removeAt("inputs", index);
+    setCurrent((c) => (c > index || c === form.inputs.length - 1 ? Math.max(0, c - 1) : c));
+  };
   const removeAt = (key: "inputs" | "outputs" | "streams", index: number) =>
     setForm((f) => ({ ...f, [key]: f[key].filter((_, i) => i !== index) }));
 
@@ -131,6 +149,8 @@ function EditorBody({ state, service, program, takenNumbers, onSave }: ServiceEd
       // The problem may be in a section that is not on screen: take the person to it.
       const flags = sectionProblems(errors);
       if (!errors.name) setTab((Object.keys(flags) as Array<keyof typeof flags>).find((k) => flags[k]) ?? tab);
+      const badInput = errors.inputs.findIndex((e) => Object.values(e).some(Boolean));
+      if (badInput >= 0) setCurrent(badInput);
       return;
     }
     setSaving(true);
@@ -156,57 +176,87 @@ function EditorBody({ state, service, program, takenNumbers, onSave }: ServiceEd
         <fieldset className="flex min-w-0 flex-col gap-2">
           <legend className="text-sm font-medium">{t.services.form.inputsTitle}</legend>
           <p className="text-xs text-[var(--muted)]">{t.services.form.inputsHelp} <button type="button" onClick={() => useHelp.getState().show("input")} className="ml-1 font-medium text-[var(--accent)] underline">{t.help.open}</button></p>
-          {form.inputs.map((input, i) => (
-            <div key={i} className="flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-secondary)] p-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
-                  {i === 0 ? t.services.form.primary : fmt(t.services.form.backupN, { n: i })}
-                </span>
-                <div className="flex items-center">
+          {/* One compact row per input (order, address, state); only the selected one is open below. */}
+          <ol className="flex flex-col gap-1.5" aria-label={t.services.form.inputsTitle} data-testid="input-list">
+            {form.inputs.map((input, i) => {
+              const bad = Object.values(visible.inputs[i] ?? {}).some(Boolean);
+              const selected = i === current;
+              return (
+                <li key={i} data-testid={`input-row-${i}`} className={`flex items-center gap-1 rounded-xl border px-1 py-1 ${selected ? "border-[var(--accent)] bg-[var(--surface-secondary)]" : "border-[var(--border)]"}`}>
+                  <button
+                    type="button" onClick={() => setCurrent(i)} aria-current={selected ? "true" : undefined}
+                    className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left"
+                  >
+                    <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${i === 0 ? "bg-[var(--accent)] text-[var(--accent-foreground)]" : "bg-[var(--surface-tertiary,var(--surface-secondary))] text-[var(--muted)]"}`}>
+                      {i === 0 ? t.services.form.primary : fmt(t.services.form.backupN, { n: i })}
+                    </span>
+                    <span className={`min-w-0 flex-1 truncate font-mono text-xs ${input.url.trim() ? "" : "text-[var(--muted)]"}`} data-testid={`input-url-${i}`}>
+                      {input.url.trim() || t.services.form.noAddress}
+                    </span>
+                    {input.liveEnabled ? <span className="shrink-0 text-[11px] text-[var(--muted)]">{t.services.live.open}</span> : null}
+                    {bad ? <span role="img" aria-label={t.common.needsAttention} className="size-2 shrink-0 rounded-full bg-[var(--danger)]" /> : null}
+                  </button>
                   <Button isIconOnly size="sm" variant="ghost" aria-label={t.services.form.moveUp} onPress={() => moveInput(i, -1)} isDisabled={i === 0}>
                     <ArrowUp size={14} aria-hidden />
                   </Button>
                   <Button isIconOnly size="sm" variant="ghost" aria-label={t.services.form.moveDown} onPress={() => moveInput(i, 1)} isDisabled={i === form.inputs.length - 1}>
                     <ArrowDown size={14} aria-hidden />
                   </Button>
-                  <Button isIconOnly size="sm" variant="ghost" aria-label={t.services.form.removeRow} onPress={() => removeAt("inputs", i)} isDisabled={form.inputs.length === 1}>
+                  <Button isIconOnly size="sm" variant="ghost" aria-label={t.services.form.removeRow} onPress={() => removeInput(i)} isDisabled={form.inputs.length === 1}>
                     <Trash2 size={14} aria-hidden />
                   </Button>
-                </div>
-              </div>
-              <div className="flex items-start gap-2">
-                <TextField className="min-w-0 flex-1" value={input.url} onChange={(url) => updateAt("inputs", i, { url })} isInvalid={!!visible.inputs[i]?.url} aria-label={`${t.services.form.address} ${i + 1}`}>
-                  <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="udp://eth0@239.1.1.1:1234" onBlur={i === 0 ? () => detect(input.url) : undefined} />
-                  <FieldError>{message(visible.inputs[i]?.url)}</FieldError>
-                </TextField>
-                <TextField className="w-24 shrink-0" value={input.timeoutSec} onChange={(timeoutSec) => updateAt("inputs", i, { timeoutSec })} isInvalid={!!visible.inputs[i]?.timeoutSec} aria-label={t.services.form.timeout}>
-                  <Input inputMode="numeric" placeholder={t.services.form.timeout} />
-                  <FieldError>{message(visible.inputs[i]?.timeoutSec)}</FieldError>
-                </TextField>
-              </div>
-              {i === 0 && probe ? (
-                <p className={`text-xs ${probe.state === "failed" ? "text-[var(--warning)]" : "text-[var(--muted)]"}`} role="status" data-testid="probe-status">
-                  {probe.state === "running" ? t.services.form.probeRunning
-                    : probe.state === "done" ? `${fmt(t.services.form.probeDone, { summary: probe.text })}${probe.note ? ` ${probe.note}` : ""}`
-                    : fmt(t.services.form.probeFailed, { error: probe.text })}
-                </p>
-              ) : null}
-              <InputAdvanced
-                input={input} index={i} outPids={form.streams.map((st) => st.pid).filter((p) => p.trim())}
-                mapError={visible.inputs[i]?.map} liveError={visible.inputs[i]?.live} message={message}
-                onChange={(changes) => updateAt("inputs", i, changes)}
-              />
-            </div>
-          ))}
-          {visible.general === "inputs-required" ? <p role="alert" className="text-xs text-[var(--danger)]">{message(visible.general)}</p> : null}
+                </li>
+              );
+            })}
+          </ol>
           <div>
-            <Button size="sm" variant="tertiary" isDisabled={form.inputs.length >= MAX_INPUTS} onPress={() => patch({ inputs: [...form.inputs, { ...EMPTY_INPUT }] })}>
+            <Button size="sm" variant="tertiary" isDisabled={form.inputs.length >= MAX_INPUTS} onPress={addInput}>
               <Plus size={14} aria-hidden />
               {t.services.form.addInput}
             </Button>
             <WhyDisabled reason={form.inputs.length >= MAX_INPUTS ? fmt(t.services.form.maxInputs, { n: MAX_INPUTS }) : null} className="mt-1" />
           </div>
+          {(() => {
+            const i = current;
+            const input = form.inputs[i];
+            if (!input) return null;
+            return (
+              <div key={i} className="flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-secondary)] p-3" data-testid="input-detail">
+                <span className="text-sm font-semibold">
+                  {i === 0 ? t.services.form.primary : fmt(t.services.form.backupN, { n: i })}
+                </span>
+                <div className="flex items-start gap-2">
+                  <TextField className="min-w-0 flex-1" value={input.url} onChange={(url) => updateAt("inputs", i, { url })} isInvalid={!!visible.inputs[i]?.url} aria-label={`${t.services.form.address} ${i + 1}`}>
+                    <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="udp://eth0@239.1.1.1:1234" onBlur={i === 0 ? () => detect(input.url) : undefined} />
+                    <FieldError>{message(visible.inputs[i]?.url)}</FieldError>
+                  </TextField>
+                  <AddressOptionsButton url={input.url} side="input" index={i} onChange={(url) => updateAt("inputs", i, { url })} />
+                  <InputPidsButton url={input.url} index={i} onUseStructure={form.passthrough ? undefined : (program) => patch(structureFromProgram(program))} />
+                  <TextField className="w-24 shrink-0" value={input.timeoutSec} onChange={(timeoutSec) => updateAt("inputs", i, { timeoutSec })} isInvalid={!!visible.inputs[i]?.timeoutSec} aria-label={t.services.form.timeout}>
+                    <Input inputMode="numeric" placeholder={t.services.form.timeout} />
+                    <FieldError>{message(visible.inputs[i]?.timeoutSec)}</FieldError>
+                  </TextField>
+                </div>
+                {i === 0 && probe ? (
+                  <p className={`text-xs ${probe.state === "failed" ? "text-[var(--warning)]" : "text-[var(--muted)]"}`} role="status" data-testid="probe-status">
+                    {probe.state === "running" ? t.services.form.probeRunning
+                      : probe.state === "done" ? `${fmt(t.services.form.probeDone, { summary: probe.text })}${probe.note ? ` ${probe.note}` : ""}`
+                      : fmt(t.services.form.probeFailed, { error: probe.text })}
+                  </p>
+                ) : null}
+                <InputAdvanced
+                  input={input} index={i} outPids={form.streams.map((st) => st.pid).filter((p) => p.trim())}
+                  mapError={visible.inputs[i]?.map} liveError={visible.inputs[i]?.live} message={message}
+                  onChange={(changes) => updateAt("inputs", i, changes)}
+                />
+              </div>
+            );
+          })()}
+          {visible.general === "inputs-required" ? <p role="alert" className="text-xs text-[var(--danger)]">{message(visible.general)}</p> : null}
         </fieldset>
+
+    </>) },
+    { id: "backup", label: t.services.form.tabs.backup, invalid: problems.backup, content: (<>
 
         <fieldset className="flex min-w-0 flex-col gap-3">
           <legend className="text-sm font-medium">{t.services.form.backup}</legend>
@@ -242,6 +292,8 @@ function EditorBody({ state, service, program, takenNumbers, onSave }: ServiceEd
 
         <SwitchField label={t.services.form.quality} help={t.services.form.qualityHelp} isSelected={form.qualityFailover} onChange={(qualityFailover) => patch({ qualityFailover })} />
 
+    </>) },
+    { id: "slate", label: t.services.form.tabs.slate, invalid: problems.slate, content: (<>
         <fieldset className="flex min-w-0 flex-col gap-3" data-testid="slate-section">
           <legend className="text-sm font-medium">{t.services.form.slate}</legend>
           <p className="text-xs text-[var(--muted)]">{t.services.form.slateHelp}</p>
@@ -334,6 +386,12 @@ function EditorBody({ state, service, program, takenNumbers, onSave }: ServiceEd
             </TextField>
           </div>
           <SwitchField label={t.services.form.cbrAuto} help={t.services.form.cbrAutoHelp} isSelected={form.cbrAuto} onChange={(cbrAuto) => patch({ cbrAuto })} />
+          <SwitchField
+            label={t.services.form.paceByTimestamps} help={t.services.form.paceByTimestampsHelp}
+            isSelected={form.paceByTimestamps && hasConstantRate(form)} onChange={(paceByTimestamps) => patch({ paceByTimestamps })}
+            isDisabled={!hasConstantRate(form)} disabledReason={t.services.form.paceByTimestampsNeedsRate}
+          />
+          <SwitchField label={t.services.form.hideCaptions} help={t.services.form.hideCaptionsHelp} isSelected={form.hideCaptions} onChange={(hideCaptions) => patch({ hideCaptions })} />
 
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium">{t.services.form.streams}</span>
@@ -387,6 +445,7 @@ function EditorBody({ state, service, program, takenNumbers, onSave }: ServiceEd
                 <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="udp://239.2.2.2:1234#ttl=32" />
                 <FieldError>{message(visible.outputs[i]?.url)}</FieldError>
               </TextField>
+              <AddressOptionsButton url={output.url} side="output" index={i} onChange={(url) => updateAt("outputs", i, { url })} />
               <Button isIconOnly size="sm" variant="ghost" aria-label={t.services.form.removeRow} onPress={() => removeAt("outputs", i)} >
                 <Trash2 size={14} aria-hidden />
               </Button>

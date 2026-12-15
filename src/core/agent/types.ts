@@ -23,6 +23,10 @@ export interface AgentProfile {
   cbrKbps?: number;
   /** The agent measures the stream and assigns the constant bitrate (cbrKbps must be empty). */
   cbrAuto?: boolean;
+  /** With a constant rate: schedule pictures and audio by their own timestamps instead of the source clock. */
+  paceByTimestamps?: boolean;
+  /** Turn the closed captions of H.264 video into data decoders skip, without re-encoding. */
+  hideCaptions?: boolean;
 }
 
 /** Overrides how one output PID is fed from an input whose structure differs from the profile's selectors. */

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { PageSections, useSection } from "../components/PageSections";
 import { AlertDialog, Alert, Button, Card, Chip, EmptyState, Input, Spinner, toast, useOverlayState } from "@heroui/react";
 import { Package, Play, RotateCw, Square, Trash2 } from "lucide-react";
 import { AgentError } from "../core/agent/api";
@@ -47,6 +48,7 @@ export default function BinariesPage() {
   const [otherError, setOtherError] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const confirm = useOverlayState();
+  const [section, setSection] = useSection("binaries", ["mediamtx", "process", "tools"]);
 
   const load = useCallback(async () => {
     if (!client) return;
@@ -143,109 +145,121 @@ export default function BinariesPage() {
 
   return (
     <Frame>
-      <Card>
-        <Card.Header className="flex flex-row items-center gap-2">
-          <Card.Title className="flex-1">{t.binaries.mediamtx}</Card.Title>
-          <Chip size="sm" variant="soft" color={mtx.current ? "success" : "default"}>
-            {mtx.current ? `${t.binaries.inUse}: ${mtx.current}` : t.binaries.none}
-          </Chip>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-5">
-          <p className="text-sm text-[var(--muted)]">{t.binaries.mediamtxWhy}</p>
+      <PageSections
+        selected={section} onSelect={setSection} label={t.binaries.title}
+        sections={[
+          { id: "mediamtx", label: t.binaries.sections.mediamtx, content: (<>
+            <Card>
+              <Card.Header className="flex flex-row items-center gap-2">
+                <Card.Title className="flex-1">{t.binaries.mediamtx}</Card.Title>
+                <Chip size="sm" variant="soft" color={mtx.current ? "success" : "default"}>
+                  {mtx.current ? `${t.binaries.inUse}: ${mtx.current}` : t.binaries.none}
+                </Chip>
+              </Card.Header>
+              <Card.Content className="flex flex-col gap-5">
+                <p className="text-sm text-[var(--muted)]">{t.binaries.mediamtxWhy}</p>
 
-          <section className="flex flex-col gap-2">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">{t.binaries.installedTitle}</h3>
-            {mtx.installed.length === 0 ? (
-              <p className="text-sm text-[var(--muted)]">{t.binaries.noneInstalled}</p>
-            ) : (
-              mtx.installed.map((version) => (
-                <div key={version} data-testid={`version-${version}`} className="flex items-center gap-2 rounded-lg bg-[var(--surface-secondary)] px-3 py-2">
-                  <span className="flex-1 font-mono text-sm">{version}</span>
-                  {version === mtx.current ? (
-                    <Chip size="sm" variant="soft" color="success">
-                      {t.binaries.inUse}
-                    </Chip>
+                <section className="flex flex-col gap-2">
+                  <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">{t.binaries.installedTitle}</h3>
+                  {mtx.installed.length === 0 ? (
+                    <p className="text-sm text-[var(--muted)]">{t.binaries.noneInstalled}</p>
                   ) : (
-                    <>
-                      <Button size="sm" variant="tertiary" isDisabled={busy !== null} onPress={() => void run(`use-${version}`, () => client.useMediaMtx(version), t.binaries.switched)}>
-                        {t.binaries.use}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="danger-soft"
-                        isIconOnly
-                        aria-label={`${t.binaries.remove} ${version}`}
-                        isDisabled={busy !== null}
-                        onPress={() => {
-                          setRemoving(version);
-                          confirm.open();
-                        }}
-                      >
-                        <Trash2 size={14} aria-hidden />
-                      </Button>
-                    </>
+                    mtx.installed.map((version) => (
+                      <div key={version} data-testid={`version-${version}`} className="flex items-center gap-2 rounded-lg bg-[var(--surface-secondary)] px-3 py-2">
+                        <span className="flex-1 font-mono text-sm">{version}</span>
+                        {version === mtx.current ? (
+                          <Chip size="sm" variant="soft" color="success">
+                            {t.binaries.inUse}
+                          </Chip>
+                        ) : (
+                          <>
+                            <Button size="sm" variant="tertiary" isDisabled={busy !== null} onPress={() => void run(`use-${version}`, () => client.useMediaMtx(version), t.binaries.switched)}>
+                              {t.binaries.use}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger-soft"
+                              isIconOnly
+                              aria-label={`${t.binaries.remove} ${version}`}
+                              isDisabled={busy !== null}
+                              onPress={() => {
+                                setRemoving(version);
+                                confirm.open();
+                              }}
+                            >
+                              <Trash2 size={14} aria-hidden />
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    ))
                   )}
-                </div>
-              ))
-            )}
-          </section>
+                </section>
 
-          <section className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <Button variant="secondary" size="sm" onPress={checkLatest} isPending={busy === "latest"} isDisabled={busy !== null && busy !== "latest"}>
-                {busy === "latest" ? t.binaries.checking : t.binaries.checkLatest}
-              </Button>
-              {latest ? (
-                mtx.installed.includes(latest) ? (
-                  <span className="text-sm text-[var(--muted)]">
-                    {fmt(t.binaries.latestIs, { version: latest })} · {t.binaries.upToDate}
-                  </span>
-                ) : (
-                  <>
-                    <span className="text-sm">{fmt(t.binaries.latestIs, { version: latest })}</span>
-                    <Button variant="primary" size="sm" isPending={busy === "install-latest"} isDisabled={busy !== null && busy !== "install-latest"} onPress={() => void run("install-latest", () => client.installMediaMtx(latest), t.binaries.installed)}>
-                      {fmt(t.binaries.install, { version: latest })}
+                <section className="flex flex-col gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button variant="secondary" size="sm" onPress={checkLatest} isPending={busy === "latest"} isDisabled={busy !== null && busy !== "latest"}>
+                      {busy === "latest" ? t.binaries.checking : t.binaries.checkLatest}
                     </Button>
-                  </>
-                )
-              ) : null}
-            </div>
-            <div className="flex flex-wrap items-start gap-2">
-              <div className="flex flex-col gap-1">
-                <Input aria-label={t.binaries.otherVersion} placeholder={t.binaries.otherPlaceholder} value={other} onChange={(event) => setOther(event.target.value)} className="w-40 font-mono" autoCapitalize="none" spellCheck={false} />
-                {otherError ? <p role="alert" className="text-xs text-[var(--danger)]">{t.binaries.badVersion}</p> : null}
-              </div>
-              <Button size="sm" variant="secondary" isPending={busy === "install"} isDisabled={busy !== null && busy !== "install"} onPress={installOther}>
-                {t.binaries.installOther}
-              </Button>
-            </div>
-            {installing ? (
-              <p role="status" className="text-xs text-[var(--muted)]">
-                {t.binaries.installing} {t.binaries.installingHint}
-              </p>
-            ) : null}
-          </section>
-        </Card.Content>
-      </Card>
+                    {latest ? (
+                      mtx.installed.includes(latest) ? (
+                        <span className="text-sm text-[var(--muted)]">
+                          {fmt(t.binaries.latestIs, { version: latest })} · {t.binaries.upToDate}
+                        </span>
+                      ) : (
+                        <>
+                          <span className="text-sm">{fmt(t.binaries.latestIs, { version: latest })}</span>
+                          <Button variant="primary" size="sm" isPending={busy === "install-latest"} isDisabled={busy !== null && busy !== "install-latest"} onPress={() => void run("install-latest", () => client.installMediaMtx(latest), t.binaries.installed)}>
+                            {fmt(t.binaries.install, { version: latest })}
+                          </Button>
+                        </>
+                      )
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap items-start gap-2">
+                    <div className="flex flex-col gap-1">
+                      <Input aria-label={t.binaries.otherVersion} placeholder={t.binaries.otherPlaceholder} value={other} onChange={(event) => setOther(event.target.value)} className="w-40 font-mono" autoCapitalize="none" spellCheck={false} />
+                      {otherError ? <p role="alert" className="text-xs text-[var(--danger)]">{t.binaries.badVersion}</p> : null}
+                    </div>
+                    <Button size="sm" variant="secondary" isPending={busy === "install"} isDisabled={busy !== null && busy !== "install"} onPress={installOther}>
+                      {t.binaries.installOther}
+                    </Button>
+                  </div>
+                  {installing ? (
+                    <p role="status" className="text-xs text-[var(--muted)]">
+                      {t.binaries.installing} {t.binaries.installingHint}
+                    </p>
+                  ) : null}
+                </section>
+              </Card.Content>
+            </Card>
 
-      <ProcessCard
-        status={mtx.process}
-        view={proc}
-        busy={busy}
-        hasVersion={Boolean(mtx.current)}
-        onAction={(action) => void run(`proc-${action}`, () => client.controlMediaMtx(action))}
+          </>) },
+          { id: "process", label: t.binaries.sections.process, content: (<>
+            <ProcessCard
+              status={mtx.process}
+              view={proc}
+              busy={busy}
+              hasVersion={Boolean(mtx.current)}
+              onAction={(action) => void run(`proc-${action}`, () => client.controlMediaMtx(action))}
+            />
+
+          </>) },
+          { id: "tools", label: t.binaries.sections.tools, content: (<>
+            <Card>
+              <Card.Header>
+                <Card.Title>{t.binaries.tools}</Card.Title>
+              </Card.Header>
+              <Card.Content className="flex flex-col gap-4">
+                {state.tools.map((tool) => (
+                  <ToolRow key={tool.id} tool={tool} />
+                ))}
+              </Card.Content>
+            </Card>
+
+          </>) },
+        ]}
       />
-
-      <Card>
-        <Card.Header>
-          <Card.Title>{t.binaries.tools}</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-4">
-          {state.tools.map((tool) => (
-            <ToolRow key={tool.id} tool={tool} />
-          ))}
-        </Card.Content>
-      </Card>
 
       <AlertDialog isOpen={confirm.isOpen} onOpenChange={confirm.setOpen}>
         <AlertDialog.Backdrop>

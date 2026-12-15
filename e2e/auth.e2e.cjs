@@ -48,6 +48,7 @@ const log = [];
   await page.waitForSelector('a[href="#/settings"]');
   check('reload keeps the panel open', !(await page.locator('body').innerText()).includes('Panel bloqueado'));
   await page.goto(URL + '#/settings');
+  await page.getByRole('tab', { name: 'Seguridad' }).click();
   await page.getByRole('button', { name: 'Bloquear ahora' }).click();
   await page.reload();
   await page.waitForSelector('text=Panel bloqueado');
@@ -84,6 +85,7 @@ const log = [];
 
   // ---- lock now, auto lock ----
   await page.goto(URL + '#/settings');
+  await page.getByRole('tab', { name: 'Seguridad' }).click();
   await page.waitForSelector('text=Seguridad');
   await page.screenshot({ path: (process.env.NODO_SHOTS || '/tmp') + '/p2-settings-security-desktop.png' });
   await page.getByRole('button', { name: 'Bloquear ahora' }).click();
@@ -113,6 +115,7 @@ const log = [];
   // ---- skip, then enable / change / disable from settings ----
   await page.getByRole('button', { name: 'Ahora no' }).click();
   await page.goto(URL + '#/settings');
+  await page.getByRole('tab', { name: 'Seguridad' }).click();
   await page.waitForSelector('text=Sin protección');
   await page.getByRole('button', { name: 'Activar protección' }).click();
   await page.fill('input[name=username]', 'root');

@@ -27,11 +27,15 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   check('warnings come before suggestions', order.indexOf('finding-gpu-none') > order.indexOf('finding-dvb-driver-missing') && order.indexOf('finding-cpu-governor') > order.indexOf('finding-net-rmem-low'), order.join(','));
   check('placeholders are filled', !(await recs.innerText()).includes('{'));
 
+  await page.getByRole('tab', { name: 'Red' }).click();
   const eth0 = await page.getByTestId('iface-eth0').innerText();
   check('physical interface shows state, speed and live rates', /Activa/.test(eth0) && /1 Gbps/.test(eth0) && /\d+(\.\d)?/.test(eth0));
   check('virtual interfaces are tucked away', (await page.getByTestId('iface-docker0').count()) === 1 && !(await page.getByTestId('iface-docker0').isVisible()));
+  await page.getByRole('tab', { name: 'Resumen' }).click();
   check('resources show CPU and memory meters', (await page.getByRole('meter').count()) === 2);
+  await page.getByRole('tab', { name: 'Hardware' }).click();
   check('hardware lists the TBS card', /TBS/.test(await page.innerText('main')));
+  await page.getByRole('tab', { name: 'Red' }).click();
   await page.screenshot({ path: `${SHOTS}/system.png`, fullPage: true });
 
   // rates change between polls
@@ -42,6 +46,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto(URL + '#/settings');
   await page.getByRole('link', { name: 'Abrir' }).nth(2).click();
+  await page.getByRole('tab', { name: 'Resumen' }).click();
   await recs.waitFor();
   check('mobile: reachable from Settings, no horizontal page scroll', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: `${SHOTS}/system-mobile.png` });

@@ -1,7 +1,26 @@
 /** Reference of the address types and their `#options`, shown in the panel's help. Examples are validated by tests. */
 
+/** How the options window edits an option. */
+export type OptionControl =
+  /** Written without a value (`#no_sync`): a checkbox that adds or removes it. */
+  | { type: "flag" }
+  /** A checkbox that writes `on`, or `off` when unticked (no `off`: unticking removes it). `defaultOn` is the state when absent. */
+  | { type: "toggle"; on: string; off?: string; defaultOn?: boolean }
+  | { type: "choice"; choices: string[] }
+  /** A whole number in [min, max]. */
+  | { type: "number"; min: number; max: number }
+  /** Free text; `minLength`/`maxLength` when the agent checks its length. */
+  | { type: "text"; secret?: boolean; minLength?: number; maxLength?: number };
+
 export interface AddressOption {
   name: string;
+  /** Readable name for the options window. */
+  label: string;
+  control: OptionControl;
+  /** The agent reads it only on this side (on a type that exists on both). */
+  only?: "input" | "output";
+  /** The agent ignores it while one of these is written (no value: written at all). */
+  unusedWith?: Array<{ name: string; value?: string }>;
   /** What it accepts, e.g. "número 20-30000". */
   values: string;
   /** Value used when the option is absent. */
@@ -23,6 +42,9 @@ export interface AddressKind {
 
 const PNR: AddressOption = {
   name: "pnr",
+  label: "Programa (PNR)",
+  control: { type: "number", min: 1, max: 65535 },
+  only: "input",
   values: "número de programa",
   fallback: "el primero",
   text: "Si la fuente trae varios programas (un transpondedor, un multiplex), sigue solo este número de programa.",
@@ -62,14 +84,14 @@ export const ADDRESS_KINDS: AddressKind[] = [
     summary: "Envía el servicio por UDP, unicast o multicast, a ritmo constante.",
     format: "udp://[interfaz@]ip:puerto",
     options: [
-      { name: "ttl", values: "1-255", fallback: "32", text: "Saltos que puede dar un paquete multicast. Bájalo para que no salga de tu red." },
-      { name: "pkt", values: "1-7", fallback: "7", text: "Paquetes TS por datagrama. 7 (1316 bytes) es lo normal; menos si algún equipo no admite datagramas grandes." },
-      { name: "pace", values: "0 o 1", fallback: "1", text: "1 reparte los datagramas en el tiempo siguiendo el reloj (PCR) del flujo. 0 los envía en cuanto llegan, en ráfagas." },
-      { name: "no_sync", values: "(sin valor)", text: "Igual que pace=0. Se mantiene por compatibilidad con Astra." },
-      { name: "rate", values: "kb/s", text: "Fija el ritmo de envío en vez de deducirlo del PCR. Útil si el flujo no trae PCR." },
-      { name: "delay", values: "50-5000 ms", fallback: "400", text: "Retraso que se concede para alisar el envío. Más retraso, salida más pareja." },
-      { name: "dscp", values: "0-63", text: "Marca de prioridad de red (por ejemplo 46 = EF para vídeo en directo). No se combina con tos." },
-      { name: "tos", values: "0-255", text: "Lo mismo que dscp, pero con el byte TOS completo. Solo IPv4." },
+      { name: "ttl", label: "TTL multicast", control: { type: "number", min: 1, max: 255 }, values: "1-255", fallback: "32", text: "Saltos que puede dar un paquete multicast. Bájalo para que no salga de tu red." },
+      { name: "pkt", label: "Paquetes por datagrama", control: { type: "number", min: 1, max: 7 }, values: "1-7", fallback: "7", text: "Paquetes TS por datagrama. 7 (1316 bytes) es lo normal; menos si algún equipo no admite datagramas grandes." },
+      { name: "pace", label: "Envío al ritmo del flujo", control: { type: "toggle", on: "1", off: "0", defaultOn: true }, unusedWith: [{ name: "no_sync" }], values: "0 o 1", fallback: "1", text: "1 reparte los datagramas en el tiempo siguiendo el reloj (PCR) del flujo. 0 los envía en cuanto llegan, en ráfagas." },
+      { name: "no_sync", label: "Sin alisado (no_sync)", control: { type: "flag" }, values: "(sin valor)", text: "Igual que pace=0. Se mantiene por compatibilidad con Astra." },
+      { name: "rate", label: "Tasa de envío (kb/s)", control: { type: "number", min: 1, max: 10000000 }, values: "kb/s", text: "Fija el ritmo de envío en vez de deducirlo del PCR. Útil si el flujo no trae PCR." },
+      { name: "delay", label: "Retraso de alisado (ms)", control: { type: "number", min: 50, max: 5000 }, unusedWith: [{ name: "no_sync" }, { name: "pace", value: "0" }], values: "50-5000 ms", fallback: "400", text: "Retraso que se concede para alisar el envío. Más retraso, salida más pareja." },
+      { name: "dscp", label: "DSCP", control: { type: "number", min: 0, max: 63 }, values: "0-63", text: "Marca de prioridad de red (por ejemplo 46 = EF para vídeo en directo). No se combina con tos." },
+      { name: "tos", label: "TOS", control: { type: "number", min: 0, max: 255 }, values: "0-255", text: "Lo mismo que dscp, pero con el byte TOS completo. Solo IPv4." },
     ],
     examples: ["udp://239.255.10.1:1234#ttl=16", "udp://enp2s0@239.255.10.1:1234#ttl=16&dscp=46", "rtp://239.255.10.2:5004#pkt=7&rate=6000"],
     notes: ["La tasa constante (relleno con paquetes nulos) no se pone aquí, sino en el servicio: Estructura → Tasa constante."],
@@ -82,15 +104,16 @@ export const ADDRESS_KINDS: AddressKind[] = [
     summary: "SRT nativo: como llamador se conecta a un servidor; como escucha espera a que se conecten.",
     format: "srt://host:puerto  ·  srt://@:puerto (escucha)",
     options: [
-      { name: "mode", values: "caller, listener o auto", fallback: "auto", text: "caller se conecta a host:puerto. listener espera conexiones. auto escucha si el host está vacío, @ o 0.0.0.0, y llama en otro caso." },
-      { name: "latency", values: "20-30000 ms", fallback: "120", text: "Cuánto espera el receptor las retransmisiones. Regla práctica: unas 4 veces el RTT del enlace; más si hay pérdidas." },
-      { name: "passphrase", values: "10-79 caracteres", text: "Activa el cifrado AES. Los dos extremos deben tener la misma. Evita & y # en ella." },
-      { name: "pbkeylen", values: "16, 24 o 32", fallback: "16", text: "Largo de la clave de cifrado en bytes (AES-128, 192 o 256)." },
-      { name: "streamid", values: "texto", text: "Lo envía el que llama. Una escucha solo acepta a quien presente el mismo. Puede llevar credenciales: no se muestra en el panel." },
-      { name: "timeout", values: "500-60000 ms", fallback: "3000", text: "Tiempo máximo para establecer la conexión." },
-      { name: "delay", values: "50-5000 ms", fallback: "400", text: "Solo salida: alisa el envío antes de entregarlo a SRT (evita ráfagas)." },
-      { name: "no_sync", values: "(sin valor)", text: "Solo salida: desactiva ese alisado." },
-      { name: "engine", values: "ffmpeg", text: "Usa FFmpeg en vez del SRT nativo para esta dirección. Solo si el nativo da problemas con un equipo concreto." },
+      { name: "mode", label: "Modo", control: { type: "choice", choices: ["caller", "listener", "auto"] }, values: "caller, listener o auto", fallback: "auto", text: "caller se conecta a host:puerto. listener espera conexiones. auto escucha si el host está vacío, @ o 0.0.0.0, y llama en otro caso." },
+      { name: "latency", label: "Latencia (ms)", control: { type: "number", min: 20, max: 30000 }, values: "20-30000 ms", fallback: "120", text: "Cuánto espera el receptor las retransmisiones. Regla práctica: unas 4 veces el RTT del enlace; más si hay pérdidas." },
+      { name: "passphrase", label: "Clave de cifrado", control: { type: "text", secret: true, minLength: 10, maxLength: 79 }, values: "10-79 caracteres", text: "Activa el cifrado AES. Los dos extremos deben tener la misma. Evita & y # en ella." },
+      { name: "pbkeylen", label: "Largo de la clave", control: { type: "choice", choices: ["16", "24", "32"] }, values: "16, 24 o 32", fallback: "16", text: "Largo de la clave de cifrado en bytes (AES-128, 192 o 256)." },
+      { name: "streamid", label: "Stream ID", control: { type: "text", secret: true }, values: "texto", text: "Lo envía el que llama. Una escucha solo acepta a quien presente el mismo. Puede llevar credenciales: no se muestra en el panel." },
+      { name: "timeout", label: "Tiempo de conexión (ms)", control: { type: "number", min: 500, max: 60000 }, values: "500-60000 ms", fallback: "3000", text: "Tiempo máximo para establecer la conexión." },
+      { name: "delay", label: "Retraso de alisado (ms)", control: { type: "number", min: 50, max: 5000 }, only: "output", unusedWith: [{ name: "no_sync" }], values: "50-5000 ms", fallback: "400", text: "Solo salida: alisa el envío antes de entregarlo a SRT (evita ráfagas)." },
+      { name: "no_sync", label: "Sin alisado (no_sync)", control: { type: "flag" }, only: "output", values: "(sin valor)", text: "Solo salida: desactiva ese alisado." },
+      { name: "engine", label: "Usar FFmpeg", control: { type: "toggle", on: "ffmpeg" }, values: "ffmpeg", text: "Usa FFmpeg en vez del SRT nativo para esta dirección. Solo si el nativo da problemas con un equipo concreto." },
+      PNR,
     ],
     examples: [
       "srt://172.27.2.3:20001#mode=caller&latency=3000",
@@ -111,11 +134,12 @@ export const ADDRESS_KINDS: AddressKind[] = [
     summary: "Lee una lista .m3u8 a través de FFmpeg. Las direcciones http(s) que no son .m3u8 se leen como MPEG-TS directo.",
     format: "https://host/ruta/lista.m3u8",
     options: [
-      { name: "ua", values: "texto", fallback: "un navegador", text: "User-Agent que se envía. Por defecto Nodo se presenta como un navegador, porque muchas CDN rechazan el de FFmpeg. Cámbialo si tu proveedor pide otro." },
-      { name: "variant", values: "best, worst, 720 o <=720", text: "Con una lista maestra, elige la calidad: best la de mayor ancho de banda, worst la menor, o un número para la mejor que no pase de esa altura. Si no se puede leer la lista, se usa la URL tal cual." },
-      { name: "referer", values: "URL", text: "Envía la cabecera Referer." },
-      { name: "cookies", values: "a=b; c=d", text: "Envía la cabecera Cookie." },
-      { name: "headers", values: "Nombre: valor|Nombre: valor", text: "Más cabeceras, separadas por |. No se puede poner Host, Content-Length, Transfer-Encoding ni Connection." },
+      { name: "ua", label: "User-Agent", control: { type: "text" }, values: "texto", fallback: "un navegador", text: "User-Agent que se envía. Por defecto Nodo se presenta como un navegador, porque muchas CDN rechazan el de FFmpeg. Cámbialo si tu proveedor pide otro." },
+      { name: "variant", label: "Calidad (variante)", control: { type: "text" }, values: "best, worst, 720 o <=720", text: "Con una lista maestra, elige la calidad: best la de mayor ancho de banda, worst la menor, o un número para la mejor que no pase de esa altura. Si no se puede leer la lista, se usa la URL tal cual." },
+      { name: "referer", label: "Referer", control: { type: "text", secret: true }, values: "URL", text: "Envía la cabecera Referer." },
+      { name: "cookies", label: "Cookies", control: { type: "text", secret: true }, values: "a=b; c=d", text: "Envía la cabecera Cookie." },
+      { name: "headers", label: "Cabeceras", control: { type: "text", secret: true }, values: "Nombre: valor|Nombre: valor", text: "Más cabeceras, separadas por |. No se puede poner Host, Content-Length, Transfer-Encoding ni Connection." },
+      PNR,
     ],
     examples: [
       "https://cdn.example.com/canal/index.m3u8",
@@ -182,7 +206,7 @@ export const ADDRESS_KINDS: AddressKind[] = [
     title: "Archivo",
     summary: "Entrada: reproduce un .ts en bucle a un ritmo fijo (pruebas y demostraciones). Salida: escribe el servicio en un archivo.",
     format: "file:///ruta/video.ts",
-    options: [{ name: "rate", values: "kb/s, mínimo 100", fallback: "4000", text: "Solo entrada: ritmo al que se reproduce." }],
+    options: [{ name: "rate", label: "Ritmo de reproducción (kb/s)", control: { type: "number", min: 100, max: 10000000 }, only: "input", values: "kb/s, mínimo 100", fallback: "4000", text: "Solo entrada: ritmo al que se reproduce." }],
     examples: ["file:///var/lib/nodo/prueba.ts#rate=3000"],
     notes: ["Un archivo corto de menos de unos 30 s en bucle provoca saltos de PCR en cada vuelta."],
   },

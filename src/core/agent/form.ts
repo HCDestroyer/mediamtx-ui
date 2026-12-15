@@ -58,6 +58,10 @@ export interface ServiceForm {
   cbrKbps: string;
   /** Let the agent measure the stream and assign the constant bitrate. */
   cbrAuto: boolean;
+  /** Pace by the stream's own timestamps; only with a constant rate (cbrKbps or cbrAuto). */
+  paceByTimestamps: boolean;
+  /** Hide the closed captions of H.264 video. */
+  hideCaptions: boolean;
   streams: Array<{ pid: string; kind: StreamKind; lang: string; fallbackAny: boolean }>;
   outputs: Array<{ url: string }>;
   /** Hide the service from HTTP play. */
@@ -134,6 +138,8 @@ export const EMPTY_SERVICE_FORM: ServiceForm = {
   provider: "",
   cbrKbps: "",
   cbrAuto: false,
+  paceByTimestamps: false,
+  hideCaptions: false,
   streams: DEFAULT_STREAMS.map((s) => ({ ...s })),
   // No output by default: the service can be watched through HTTP play right away.
   outputs: [],
@@ -165,6 +171,8 @@ export function serviceToForm(s: AgentService): ServiceForm {
     provider: s.profile.provider ?? "",
     cbrKbps: s.profile.cbrKbps ? String(s.profile.cbrKbps) : "",
     cbrAuto: s.profile.cbrAuto === true,
+    paceByTimestamps: s.profile.paceByTimestamps === true,
+    hideCaptions: s.profile.hideCaptions === true,
     streams: s.profile.streams.map((st) => ({
       pid: String(st.pid), kind: st.kind, lang: st.lang ?? "", fallbackAny: st.fallbackAny === true,
     })),
@@ -244,6 +252,9 @@ export function formToService(f: ServiceForm): Omit<AgentService, "id"> & { id?:
       name: f.name.trim(),
       ...(f.provider.trim() ? { provider: f.provider.trim() } : {}),
       ...(f.cbrAuto ? { cbrAuto: true } : f.cbrKbps.trim() ? { cbrKbps: int(f.cbrKbps) } : {}),
+      // The agent accepts it only with a constant rate; without one the switch is locked and nothing is sent.
+      ...(f.paceByTimestamps && hasConstantRate(f) ? { paceByTimestamps: true } : {}),
+      ...(f.hideCaptions ? { hideCaptions: true } : {}),
       streams,
     },
     outputs: f.outputs.map((o) => ({ url: o.url.trim() })),
@@ -344,6 +355,11 @@ const INPUT_SCHEMES = ["udp", "rtp", "http", "https", "mediamtx", "rtsp", "rtsps
 const OUTPUT_SCHEMES = ["udp", "rtp", "http", "mediamtx", "rtmp", "rtmps", "srt", "rtsp", "rtsps", "file"];
 
 /** Checks `type://address#options`; returns the problem or null. */
+/** The service pads to a constant rate (fixed or measured): what pacing by timestamps needs. */
+export function hasConstantRate(f: Pick<ServiceForm, "cbrAuto" | "cbrKbps">): boolean {
+  return f.cbrAuto || int(f.cbrKbps) >= 1;
+}
+
 export function checkAddress(text: string, schemes: readonly string[], kind: "input" | "output"): ServiceFormErrorCode | null {
   const match = /^([a-z][a-z0-9+.-]*):\/\/([^#]+)(#.*)?$/i.exec(text.trim());
   if (!match) return "address-invalid";

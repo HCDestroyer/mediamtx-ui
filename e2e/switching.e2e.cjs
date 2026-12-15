@@ -36,6 +36,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await row.getByRole('button', { name: 'Editar' }).click();
   await dialog().waitFor();
   await dialog().getByRole('tab', { name: 'Entradas' }).click();
+  await dialog().getByTestId('input-row-1').locator('button').first().click(); // open the second input
   const adv = dialog().getByTestId('input-advanced-1');
   check('advanced is collapsed by default', (await adv.getAttribute('open')) === null);
   await adv.locator('summary').click();

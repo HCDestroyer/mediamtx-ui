@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PageSections, useSection } from "../components/PageSections";
 import { Alert, Button, Card, Chip, EmptyState, Spinner } from "@heroui/react";
 import { Cpu } from "lucide-react";
 import { AgentError } from "../core/agent/api";
@@ -33,6 +34,7 @@ export default function SystemPage() {
   const pollMs = usePrefs((s) => s.pollIntervalMs);
   const [view, setView] = useState<HostView | null>(null);
   const [problem, setProblem] = useState<"unreachable" | "unauthorized" | "disabled" | null>(null);
+  const [section, setSection] = useSection("system", ["summary", "benchmark", "network", "hardware"]);
 
   useEffect(() => {
     if (!client) return;
@@ -104,11 +106,18 @@ export default function SystemPage() {
           </Alert.Content>
         </Alert>
       ) : null}
-      <Recommendations findings={view.findings} tunable={view.tunable ?? []} />
-      <Resources view={view} />
-      <Benchmark />
-      <Network view={view} />
-      <Hardware view={view} />
+      <PageSections
+        selected={section} onSelect={setSection} label={t.system.title}
+        sections={[
+          { id: "summary", label: t.system.sections.summary, content: (<>
+            <Recommendations findings={view.findings} tunable={view.tunable ?? []} />
+            <Resources view={view} />
+          </>) },
+          { id: "benchmark", label: t.system.sections.benchmark, content: <Benchmark /> },
+          { id: "network", label: t.system.sections.network, content: <Network view={view} /> },
+          { id: "hardware", label: t.system.sections.hardware, content: <Hardware view={view} /> },
+        ]}
+      />
     </Frame>
   );
 }

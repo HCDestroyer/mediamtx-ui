@@ -23,6 +23,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.getByRole('button', { name: 'Probar con datos de ejemplo' }).click();
   await page.waitForSelector('text=/3 de 5 en vivo/', { timeout: 10000 });
   await page.getByRole('link', { name: 'Ajustes' }).first().click();
+  await page.getByRole('tab', { name: 'Agente' }).click();
   await page.getByText('Configuración del agente').waitFor();
 
   // Passwords are included by default and the warning is visible.

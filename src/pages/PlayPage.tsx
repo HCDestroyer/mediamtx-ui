@@ -18,6 +18,7 @@ import { useActiveServer } from "../hooks/useActiveConnection";
 import { fmt, t } from "../i18n/es";
 import { hrefFor } from "../router";
 import { useChannels } from "../store/channels";
+import { PageSections, useSection, type PageSection } from "../components/PageSections";
 
 function Frame({ children }: { children: React.ReactNode }) {
   return (
@@ -82,6 +83,7 @@ export default function PlayPage() {
   const [format, setFormat] = useState<PlayFormat>("ts");
   const [withMediamtx, setWithMediamtx] = useState(true);
   const [now, setNow] = useState(() => Date.now());
+  const [section, setSection] = useSection("play", ["general", "users", "access", "viewers", "playlist"]);
 
   const load = useCallback(async () => {
     if (!client) return;
@@ -206,6 +208,293 @@ export default function PlayPage() {
   const entries = [...agentEntries, ...mtxEntries];
   const needsSave = draft.users.some((u) => !u.token);
 
+  // One section at a time instead of six cards in a column. The save bar belongs to the sections that edit the
+  // configuration, and stays in sight on any section while there are unsaved changes.
+  const sections: PageSection[] = [
+    { id: "general", label: t.play.sections.general, invalid: problems.some((p) => p.code === "viewers" || p.code === "auth-no-users"), content: (<>
+          <Card>
+            <Card.Header>
+              <Card.Title>{t.play.general}</Card.Title>
+            </Card.Header>
+            <Card.Content className="flex flex-col gap-4">
+              <Toggle label={t.play.enabled} help={t.play.enabledHelp} checked={draft.enabled} onChange={(enabled) => edit({ enabled })} />
+              <Toggle label={t.play.requireAuth} help={t.play.requireAuthHelp} checked={draft.requireAuth} onChange={(requireAuth) => edit({ requireAuth })} />
+              <div className="flex flex-wrap items-end gap-4">
+                <div className="flex flex-col gap-1">
+                  <span className="text-sm font-medium">{t.play.defaultPolicy}</span>
+                  <ActionSelect value={draft.default} onChange={(v) => edit({ default: v })} label={t.play.defaultPolicy} />
+                </div>
+                <TextField value={String(draft.maxViewers)} onChange={(v) => edit({ maxViewers: Number(v.replace(/\D/g, "")) || 0 })} aria-label={t.play.maxViewers} className="w-40">
+                  <span className="text-sm font-medium">{t.play.maxViewers}</span>
+                  <Input inputMode="numeric" />
+                </TextField>
+              </div>
+            </Card.Content>
+          </Card>
+
+    </>) },
+    { id: "users", label: t.play.sections.users, invalid: problems.some((p) => p.code.startsWith("user-")), content: (<>
+          <Card>
+            <Card.Header>
+              <Card.Title>{t.play.users}</Card.Title>
+            </Card.Header>
+            <Card.Content className="flex flex-col gap-3">
+              <p className="text-xs text-[var(--muted)]">{t.play.usersHelp}</p>
+              {draft.users.length === 0 ? <p className="text-sm text-[var(--muted)]">{t.play.noUsers}</p> : null}
+              {draft.users.map((u, i) => (
+                <div key={u.name} data-testid={`user-${u.name}`} className="flex flex-wrap items-center gap-2 rounded-lg bg-[var(--surface-secondary)] px-3 py-2">
+                  <span className="font-medium">{u.name}</span>
+                  <code className="min-w-0 flex-1 truncate font-mono text-xs text-[var(--muted)]">{u.token ? `${u.token.slice(0, 6)}…${u.token.slice(-4)}` : t.play.newToken}</code>
+                  {u.token ? (
+                    <Button size="sm" variant="tertiary" isIconOnly aria-label={`${t.play.copyToken} ${u.name}`} onPress={async () => { await copyText(u.token); toast.success(t.play.tokenCopied); }}>
+                      <Copy size={14} aria-hidden />
+                    </Button>
+                  ) : null}
+                  <Button size="sm" variant="tertiary" onPress={() => edit({ users: draft.users.map((x, j) => (j === i ? { ...x, token: "" } : x)) })}>
+                    {t.play.regenerate}
+                  </Button>
+                  <Button size="sm" variant="danger-soft" isIconOnly aria-label={`${t.play.removeUser} ${u.name}`} onPress={() => edit({ users: draft.users.filter((_, j) => j !== i) })}>
+                    <Trash2 size={14} aria-hidden />
+                  </Button>
+                </div>
+              ))}
+              <div className="flex items-end gap-2">
+                <TextField value={newUser} onChange={setNewUser} aria-label={t.play.userName} className="min-w-0 flex-1">
+                  <Input placeholder={t.play.userName} autoCapitalize="none" spellCheck={false} />
+                </TextField>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  isDisabled={!newUser.trim()}
+                  onPress={() => {
+                    edit({ users: [...draft.users, { name: newUser.trim(), token: "" }] });
+                    setNewUser("");
+                  }}
+                >
+                  <Plus size={14} aria-hidden />
+                  {t.play.addUser}
+                </Button>
+              </div>
+            </Card.Content>
+          </Card>
+
+    </>) },
+    { id: "access", label: t.play.sections.access, invalid: problems.some((p) => p.code.startsWith("pool-") || p.code.startsWith("rule-")), content: (<>
+          <Card>
+            <Card.Header>
+              <Card.Title>{t.play.pools}</Card.Title>
+            </Card.Header>
+            <Card.Content className="flex flex-col gap-3">
+              <p className="text-xs text-[var(--muted)]">{t.play.poolsHelp}</p>
+              {draft.pools.length === 0 ? <p className="text-sm text-[var(--muted)]">{t.play.noPools}</p> : null}
+              {draft.pools.map((p, i) => (
+                <div key={i} data-testid={`pool-${i}`} className="flex flex-col gap-2 rounded-lg bg-[var(--surface-secondary)] p-3">
+                  <div className="flex items-center gap-2">
+                    <TextField value={p.name} onChange={(name) => setDraft(renamePool(draft, p.name, name))} aria-label={t.play.poolName} className="min-w-0 flex-1">
+                      <Input placeholder={t.play.poolName} autoCapitalize="none" spellCheck={false} />
+                    </TextField>
+                    <Button size="sm" variant="danger-soft" isIconOnly aria-label={`${t.play.removePool} ${p.name}`} onPress={() => setDraft(removePool(draft, p.name))}>
+                      <Trash2 size={14} aria-hidden />
+                    </Button>
+                  </div>
+                  <textarea
+                    aria-label={`${t.play.poolEntries} ${p.name}`}
+                    value={poolsToText(p)}
+                    onChange={(event) => edit({ pools: draft.pools.map((x, j) => (j === i ? { ...x, entries: parseEntries(event.target.value) } : x)) })}
+                    placeholder={t.play.poolPlaceholder}
+                    rows={3}
+                    spellCheck={false}
+                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--field-background)] p-2 font-mono text-xs outline-none focus-visible:border-[var(--focus)]"
+                  />
+                </div>
+              ))}
+              <div>
+                <Button size="sm" variant="secondary" onPress={() => edit({ pools: [...draft.pools, { name: `pool${draft.pools.length + 1}`, entries: [] }] })}>
+                  <Plus size={14} aria-hidden />
+                  {t.play.addPool}
+                </Button>
+              </div>
+            </Card.Content>
+          </Card>
+
+          <Card>
+            <Card.Header>
+              <Card.Title>{t.play.rules}</Card.Title>
+            </Card.Header>
+            <Card.Content className="flex flex-col gap-3">
+              <p className="text-xs text-[var(--muted)]">{t.play.rulesHelp}</p>
+              {draft.rules.length === 0 ? <p className="text-sm text-[var(--muted)]">{t.play.noRules}</p> : null}
+              {draft.rules.map((r, i) => (
+                <div key={i} data-testid={`rule-${i}`} className="flex flex-wrap items-center gap-2 rounded-lg bg-[var(--surface-secondary)] px-3 py-2">
+                  <span className="w-5 text-xs text-[var(--muted)]">{i + 1}</span>
+                  <ActionSelect value={r.action} onChange={(action) => setRule(i, { ...r, action })} label={`${t.play.ruleAction} ${i + 1}`} />
+                  <Select
+                    selectedKey={r.pool !== undefined ? "pool" : "address"}
+                    onSelectionChange={(k) => setRule(i, k === "pool" ? { action: r.action, pool: draft.pools[0]?.name ?? "" } : { action: r.action, address: "" })}
+                    aria-label={`${t.play.ruleSource} ${i + 1}`}
+                    className="w-36"
+                  >
+                    <Select.Trigger>
+                      <Select.Value />
+                      <Select.Indicator />
+                    </Select.Trigger>
+                    <Select.Popover>
+                      <ListBox>
+                        <ListBox.Item id="address" textValue={t.play.sourceAddress}>{t.play.sourceAddress}</ListBox.Item>
+                        <ListBox.Item id="pool" textValue={t.play.sourcePool}>{t.play.sourcePool}</ListBox.Item>
+                      </ListBox>
+                    </Select.Popover>
+                  </Select>
+                  {r.pool !== undefined ? (
+                    <Select selectedKey={r.pool || null} onSelectionChange={(k) => setRule(i, { action: r.action, pool: String(k) })} aria-label={`${t.play.sourcePool} ${i + 1}`} className="min-w-32 flex-1" placeholder={t.play.sourcePool}>
+                      <Select.Trigger>
+                        <Select.Value />
+                        <Select.Indicator />
+                      </Select.Trigger>
+                      <Select.Popover>
+                        <ListBox>
+                          {draft.pools.map((p) => (
+                            <ListBox.Item key={p.name} id={p.name} textValue={p.name}>{p.name}</ListBox.Item>
+                          ))}
+                        </ListBox>
+                      </Select.Popover>
+                    </Select>
+                  ) : (
+                    <TextField value={r.address ?? ""} onChange={(address) => setRule(i, { action: r.action, address })} aria-label={`${t.play.sourceAddress} ${i + 1}`} className="min-w-32 flex-1">
+                      <Input placeholder={t.play.addressPlaceholder} autoCapitalize="none" spellCheck={false} className="font-mono" />
+                    </TextField>
+                  )}
+                  <Button size="sm" variant="ghost" isIconOnly aria-label={`${t.play.moveUp} ${i + 1}`} isDisabled={i === 0} onPress={() => edit({ rules: moveRule(draft.rules, i, -1) })}>
+                    <ArrowUp size={14} aria-hidden />
+                  </Button>
+                  <Button size="sm" variant="ghost" isIconOnly aria-label={`${t.play.moveDown} ${i + 1}`} isDisabled={i === draft.rules.length - 1} onPress={() => edit({ rules: moveRule(draft.rules, i, 1) })}>
+                    <ArrowDown size={14} aria-hidden />
+                  </Button>
+                  <Button size="sm" variant="danger-soft" isIconOnly aria-label={`${t.play.removeRule} ${i + 1}`} onPress={() => edit({ rules: draft.rules.filter((_, j) => j !== i) })}>
+                    <Trash2 size={14} aria-hidden />
+                  </Button>
+                </div>
+              ))}
+              <div>
+                <Button size="sm" variant="secondary" onPress={() => edit({ rules: [...draft.rules, { action: "allow", address: "" }] })}>
+                  <Plus size={14} aria-hidden />
+                  {t.play.addRule}
+                </Button>
+              </div>
+            </Card.Content>
+          </Card>
+
+    </>) },
+    { id: "viewers", label: t.play.sections.viewers, content: (<>
+          <Card>
+            <Card.Header>
+              <Card.Title>{t.play.viewers}</Card.Title>
+            </Card.Header>
+            <Card.Content className="flex flex-col gap-2">
+              {viewers.length === 0 ? <p className="text-sm text-[var(--muted)]">{t.play.noViewers}</p> : null}
+              {viewers.map((v) => (
+                <div key={v.id} data-testid={`viewer-${v.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-[var(--surface-secondary)] px-3 py-2 text-sm">
+                  <span className="font-medium">{v.service}</span>
+                  <code className="font-mono text-xs text-[var(--muted)]">{v.ip}</code>
+                  {v.user ? <Chip size="sm" variant="soft">{v.user}</Chip> : null}
+                  <span className="text-xs text-[var(--muted)]">{formatSince(new Date(v.since * 1000).toISOString(), now)} · {formatBytes(v.bytes)}</span>
+                  <div className="ml-auto flex flex-col items-end gap-1">
+                    <Button size="sm" variant="danger-soft" isDisabled={dirty} onPress={() => void block(v.ip)}>
+                      <Ban size={14} aria-hidden />
+                      {t.play.blockIp}
+                    </Button>
+                    <WhyDisabled reason={dirty ? t.play.blockNeedsSave : null} />
+                  </div>
+                </div>
+              ))}
+              {dirty && viewers.length > 0 ? <p className="text-xs text-[var(--muted)]">{t.play.saveFirst}</p> : null}
+            </Card.Content>
+          </Card>
+
+    </>) },
+    { id: "playlist", label: t.play.sections.playlist, content: (<>
+          <Card data-testid="playlist-card">
+            <Card.Header>
+              <Card.Title>{t.play.playlist}</Card.Title>
+            </Card.Header>
+            <Card.Content className="flex flex-col gap-3">
+              <p className="text-xs text-[var(--muted)]">{t.play.playlistHelp}</p>
+              {saved.requireAuth && saved.users.length > 0 ? (
+                <div className="flex flex-col gap-1">
+                  <span className="text-sm font-medium">{t.play.forUser}</span>
+                  <Select selectedKey={user?.name ?? null} onSelectionChange={(k) => setForUser(String(k))} aria-label={t.play.forUser} className="w-56">
+                    <Select.Trigger>
+                      <Select.Value />
+                      <Select.Indicator />
+                    </Select.Trigger>
+                    <Select.Popover>
+                      <ListBox>
+                        {saved.users.map((u) => (
+                          <ListBox.Item key={u.name} id={u.name} textValue={u.name}>{u.name}</ListBox.Item>
+                        ))}
+                      </ListBox>
+                    </Select.Popover>
+                  </Select>
+                </div>
+              ) : null}
+              <div className="flex flex-col gap-1">
+                <span className="text-sm font-medium">{t.play.format}</span>
+                <Select
+                  selectedKey={format}
+                  onSelectionChange={(k) => setFormat(k === "hls" ? "hls" : "ts")}
+                  aria-label={t.play.format}
+                  className="w-72"
+                  data-testid="playlist-format"
+                >
+                  <Select.Trigger>
+                    <Select.Value />
+                    <Select.Indicator />
+                  </Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      <ListBox.Item id="ts" textValue={t.play.formatTs}>{t.play.formatTs}</ListBox.Item>
+                      <ListBox.Item id="hls" textValue={t.play.formatHls}>{t.play.formatHls}</ListBox.Item>
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
+                <span className="text-xs text-[var(--muted)]">{format === "hls" ? t.play.formatHlsHelp : t.play.formatTsHelp}</span>
+              </div>
+              <Toggle label={t.play.includeMediamtx} checked={withMediamtx} onChange={setWithMediamtx} />
+              <p data-testid="playlist-count" className="text-sm">
+                {fmt(t.play.playlistCount, { n: entries.length, agent: agentEntries.length, mtx: mtxEntries.length })}
+              </p>
+              {needsSave ? <p className="text-xs text-[var(--warning)]">{t.play.playlistNeedsSave}</p> : null}
+              {!saved.enabled ? <p className="text-xs text-[var(--warning)]">{t.play.playlistOff}</p> : null}
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="secondary"
+                  onPress={async () => {
+                    await copyText(agentPlaylistUrl(agent.url, token, format));
+                    toast.success(t.play.linkCopied);
+                  }}
+                >
+                  <Copy size={14} aria-hidden />
+                  {t.play.copyLink}
+                </Button>
+                <Button
+                  variant="primary"
+                  isDisabled={entries.length === 0}
+                  onPress={async () => {
+                    const text = renderM3u(entries);
+                    if (!(await shareText(t.play.shareTitle, text, t.play.shareDialog).catch(() => false))) downloadText(playlistFile(format), text, "audio/x-mpegurl");
+                    toast.success(t.play.downloaded);
+                  }}
+                >
+                  <Download size={14} aria-hidden />
+                  {format === "hls" ? t.play.downloadHls : t.play.download}
+                </Button>
+              </div>
+            </Card.Content>
+          </Card>
+    </>) },
+  ];
+  const edits = section === "general" || section === "users" || section === "access";
+
   return (
     <Frame>
       {problem ? (
@@ -216,308 +505,41 @@ export default function PlayPage() {
         </Alert>
       ) : null}
 
-      <Card>
-        <Card.Header>
-          <Card.Title>{t.play.general}</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-4">
-          <Toggle label={t.play.enabled} help={t.play.enabledHelp} checked={draft.enabled} onChange={(enabled) => edit({ enabled })} />
-          <Toggle label={t.play.requireAuth} help={t.play.requireAuthHelp} checked={draft.requireAuth} onChange={(requireAuth) => edit({ requireAuth })} />
-          <div className="flex flex-wrap items-end gap-4">
-            <div className="flex flex-col gap-1">
-              <span className="text-sm font-medium">{t.play.defaultPolicy}</span>
-              <ActionSelect value={draft.default} onChange={(v) => edit({ default: v })} label={t.play.defaultPolicy} />
-            </div>
-            <TextField value={String(draft.maxViewers)} onChange={(v) => edit({ maxViewers: Number(v.replace(/\D/g, "")) || 0 })} aria-label={t.play.maxViewers} className="w-40">
-              <span className="text-sm font-medium">{t.play.maxViewers}</span>
-              <Input inputMode="numeric" />
-            </TextField>
-          </div>
-        </Card.Content>
-      </Card>
+      <PageSections sections={sections} selected={section} onSelect={setSection} label={t.play.title} />
 
-      <Card>
-        <Card.Header>
-          <Card.Title>{t.play.users}</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
-          <p className="text-xs text-[var(--muted)]">{t.play.usersHelp}</p>
-          {draft.users.length === 0 ? <p className="text-sm text-[var(--muted)]">{t.play.noUsers}</p> : null}
-          {draft.users.map((u, i) => (
-            <div key={u.name} data-testid={`user-${u.name}`} className="flex flex-wrap items-center gap-2 rounded-lg bg-[var(--surface-secondary)] px-3 py-2">
-              <span className="font-medium">{u.name}</span>
-              <code className="min-w-0 flex-1 truncate font-mono text-xs text-[var(--muted)]">{u.token ? `${u.token.slice(0, 6)}…${u.token.slice(-4)}` : t.play.newToken}</code>
-              {u.token ? (
-                <Button size="sm" variant="tertiary" isIconOnly aria-label={`${t.play.copyToken} ${u.name}`} onPress={async () => { await copyText(u.token); toast.success(t.play.tokenCopied); }}>
-                  <Copy size={14} aria-hidden />
-                </Button>
-              ) : null}
-              <Button size="sm" variant="tertiary" onPress={() => edit({ users: draft.users.map((x, j) => (j === i ? { ...x, token: "" } : x)) })}>
-                {t.play.regenerate}
-              </Button>
-              <Button size="sm" variant="danger-soft" isIconOnly aria-label={`${t.play.removeUser} ${u.name}`} onPress={() => edit({ users: draft.users.filter((_, j) => j !== i) })}>
-                <Trash2 size={14} aria-hidden />
-              </Button>
-            </div>
-          ))}
-          <div className="flex items-end gap-2">
-            <TextField value={newUser} onChange={setNewUser} aria-label={t.play.userName} className="min-w-0 flex-1">
-              <Input placeholder={t.play.userName} autoCapitalize="none" spellCheck={false} />
-            </TextField>
-            <Button
-              size="sm"
-              variant="secondary"
-              isDisabled={!newUser.trim()}
-              onPress={() => {
-                edit({ users: [...draft.users, { name: newUser.trim(), token: "" }] });
-                setNewUser("");
-              }}
-            >
-              <Plus size={14} aria-hidden />
-              {t.play.addUser}
-            </Button>
-          </div>
-        </Card.Content>
-      </Card>
-
-      <Card>
-        <Card.Header>
-          <Card.Title>{t.play.pools}</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
-          <p className="text-xs text-[var(--muted)]">{t.play.poolsHelp}</p>
-          {draft.pools.length === 0 ? <p className="text-sm text-[var(--muted)]">{t.play.noPools}</p> : null}
-          {draft.pools.map((p, i) => (
-            <div key={i} data-testid={`pool-${i}`} className="flex flex-col gap-2 rounded-lg bg-[var(--surface-secondary)] p-3">
-              <div className="flex items-center gap-2">
-                <TextField value={p.name} onChange={(name) => setDraft(renamePool(draft, p.name, name))} aria-label={t.play.poolName} className="min-w-0 flex-1">
-                  <Input placeholder={t.play.poolName} autoCapitalize="none" spellCheck={false} />
-                </TextField>
-                <Button size="sm" variant="danger-soft" isIconOnly aria-label={`${t.play.removePool} ${p.name}`} onPress={() => setDraft(removePool(draft, p.name))}>
-                  <Trash2 size={14} aria-hidden />
-                </Button>
-              </div>
-              <textarea
-                aria-label={`${t.play.poolEntries} ${p.name}`}
-                value={poolsToText(p)}
-                onChange={(event) => edit({ pools: draft.pools.map((x, j) => (j === i ? { ...x, entries: parseEntries(event.target.value) } : x)) })}
-                placeholder={t.play.poolPlaceholder}
-                rows={3}
-                spellCheck={false}
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--field-background)] p-2 font-mono text-xs outline-none focus-visible:border-[var(--focus)]"
-              />
-            </div>
-          ))}
-          <div>
-            <Button size="sm" variant="secondary" onPress={() => edit({ pools: [...draft.pools, { name: `pool${draft.pools.length + 1}`, entries: [] }] })}>
-              <Plus size={14} aria-hidden />
-              {t.play.addPool}
-            </Button>
-          </div>
-        </Card.Content>
-      </Card>
-
-      <Card>
-        <Card.Header>
-          <Card.Title>{t.play.rules}</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
-          <p className="text-xs text-[var(--muted)]">{t.play.rulesHelp}</p>
-          {draft.rules.length === 0 ? <p className="text-sm text-[var(--muted)]">{t.play.noRules}</p> : null}
-          {draft.rules.map((r, i) => (
-            <div key={i} data-testid={`rule-${i}`} className="flex flex-wrap items-center gap-2 rounded-lg bg-[var(--surface-secondary)] px-3 py-2">
-              <span className="w-5 text-xs text-[var(--muted)]">{i + 1}</span>
-              <ActionSelect value={r.action} onChange={(action) => setRule(i, { ...r, action })} label={`${t.play.ruleAction} ${i + 1}`} />
-              <Select
-                selectedKey={r.pool !== undefined ? "pool" : "address"}
-                onSelectionChange={(k) => setRule(i, k === "pool" ? { action: r.action, pool: draft.pools[0]?.name ?? "" } : { action: r.action, address: "" })}
-                aria-label={`${t.play.ruleSource} ${i + 1}`}
-                className="w-36"
-              >
-                <Select.Trigger>
-                  <Select.Value />
-                  <Select.Indicator />
-                </Select.Trigger>
-                <Select.Popover>
-                  <ListBox>
-                    <ListBox.Item id="address" textValue={t.play.sourceAddress}>{t.play.sourceAddress}</ListBox.Item>
-                    <ListBox.Item id="pool" textValue={t.play.sourcePool}>{t.play.sourcePool}</ListBox.Item>
-                  </ListBox>
-                </Select.Popover>
-              </Select>
-              {r.pool !== undefined ? (
-                <Select selectedKey={r.pool || null} onSelectionChange={(k) => setRule(i, { action: r.action, pool: String(k) })} aria-label={`${t.play.sourcePool} ${i + 1}`} className="min-w-32 flex-1" placeholder={t.play.sourcePool}>
-                  <Select.Trigger>
-                    <Select.Value />
-                    <Select.Indicator />
-                  </Select.Trigger>
-                  <Select.Popover>
-                    <ListBox>
-                      {draft.pools.map((p) => (
-                        <ListBox.Item key={p.name} id={p.name} textValue={p.name}>{p.name}</ListBox.Item>
-                      ))}
-                    </ListBox>
-                  </Select.Popover>
-                </Select>
-              ) : (
-                <TextField value={r.address ?? ""} onChange={(address) => setRule(i, { action: r.action, address })} aria-label={`${t.play.sourceAddress} ${i + 1}`} className="min-w-32 flex-1">
-                  <Input placeholder={t.play.addressPlaceholder} autoCapitalize="none" spellCheck={false} className="font-mono" />
-                </TextField>
-              )}
-              <Button size="sm" variant="ghost" isIconOnly aria-label={`${t.play.moveUp} ${i + 1}`} isDisabled={i === 0} onPress={() => edit({ rules: moveRule(draft.rules, i, -1) })}>
-                <ArrowUp size={14} aria-hidden />
-              </Button>
-              <Button size="sm" variant="ghost" isIconOnly aria-label={`${t.play.moveDown} ${i + 1}`} isDisabled={i === draft.rules.length - 1} onPress={() => edit({ rules: moveRule(draft.rules, i, 1) })}>
-                <ArrowDown size={14} aria-hidden />
-              </Button>
-              <Button size="sm" variant="danger-soft" isIconOnly aria-label={`${t.play.removeRule} ${i + 1}`} onPress={() => edit({ rules: draft.rules.filter((_, j) => j !== i) })}>
-                <Trash2 size={14} aria-hidden />
-              </Button>
-            </div>
-          ))}
-          <div>
-            <Button size="sm" variant="secondary" onPress={() => edit({ rules: [...draft.rules, { action: "allow", address: "" }] })}>
-              <Plus size={14} aria-hidden />
-              {t.play.addRule}
-            </Button>
-          </div>
-        </Card.Content>
-      </Card>
-
-      {problems.length > 0 ? (
-        <Alert status="danger">
-          <Alert.Content>
-            <ul className="list-disc pl-4 text-sm">
-              {problems.map((p, i) => (
-                <li key={i}>{problemText(p)}</li>
-              ))}
-            </ul>
-          </Alert.Content>
-        </Alert>
-      ) : null}
-      {serverError ? (
-        <p role="alert" className="text-sm text-[var(--danger)]">
-          {serverError}
-        </p>
-      ) : null}
-      <div className="sticky bottom-[calc(env(safe-area-inset-bottom,0px)+4.5rem)] z-10 flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 lg:bottom-4">
-        <Button variant="primary" onPress={save} isPending={saving} isDisabled={!dirty || problems.length > 0}>
-          {saving ? t.play.saving : t.play.save}
-        </Button>
-        <WhyDisabled reason={saving ? null : !dirty ? t.common.noChanges : problems.length > 0 ? t.play.fixProblems : null} />
-        {dirty ? (
-          <Button variant="ghost" onPress={() => { setDraft(saved); setServerError(null); }}>
-            {t.play.discard}
-          </Button>
+      {edits || dirty ? (<>
+        {problems.length > 0 ? (
+          <Alert status="danger">
+            <Alert.Content>
+              <ul className="list-disc pl-4 text-sm">
+                {problems.map((p, i) => (
+                  <li key={i}>{problemText(p)}</li>
+                ))}
+              </ul>
+            </Alert.Content>
+          </Alert>
         ) : null}
-        <Chip size="sm" variant="soft" color={dirty ? "warning" : "success"}>
-          {dirty ? t.play.unsaved : t.play.saved}
-        </Chip>
-      </div>
-
-      <Card>
-        <Card.Header>
-          <Card.Title>{t.play.viewers}</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-2">
-          {viewers.length === 0 ? <p className="text-sm text-[var(--muted)]">{t.play.noViewers}</p> : null}
-          {viewers.map((v) => (
-            <div key={v.id} data-testid={`viewer-${v.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-[var(--surface-secondary)] px-3 py-2 text-sm">
-              <span className="font-medium">{v.service}</span>
-              <code className="font-mono text-xs text-[var(--muted)]">{v.ip}</code>
-              {v.user ? <Chip size="sm" variant="soft">{v.user}</Chip> : null}
-              <span className="text-xs text-[var(--muted)]">{formatSince(new Date(v.since * 1000).toISOString(), now)} · {formatBytes(v.bytes)}</span>
-              <div className="ml-auto flex flex-col items-end gap-1">
-                <Button size="sm" variant="danger-soft" isDisabled={dirty} onPress={() => void block(v.ip)}>
-                  <Ban size={14} aria-hidden />
-                  {t.play.blockIp}
-                </Button>
-                <WhyDisabled reason={dirty ? t.play.blockNeedsSave : null} />
-              </div>
-            </div>
-          ))}
-          {dirty && viewers.length > 0 ? <p className="text-xs text-[var(--muted)]">{t.play.saveFirst}</p> : null}
-        </Card.Content>
-      </Card>
-
-      <Card data-testid="playlist-card">
-        <Card.Header>
-          <Card.Title>{t.play.playlist}</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
-          <p className="text-xs text-[var(--muted)]">{t.play.playlistHelp}</p>
-          {saved.requireAuth && saved.users.length > 0 ? (
-            <div className="flex flex-col gap-1">
-              <span className="text-sm font-medium">{t.play.forUser}</span>
-              <Select selectedKey={user?.name ?? null} onSelectionChange={(k) => setForUser(String(k))} aria-label={t.play.forUser} className="w-56">
-                <Select.Trigger>
-                  <Select.Value />
-                  <Select.Indicator />
-                </Select.Trigger>
-                <Select.Popover>
-                  <ListBox>
-                    {saved.users.map((u) => (
-                      <ListBox.Item key={u.name} id={u.name} textValue={u.name}>{u.name}</ListBox.Item>
-                    ))}
-                  </ListBox>
-                </Select.Popover>
-              </Select>
-            </div>
-          ) : null}
-          <div className="flex flex-col gap-1">
-            <span className="text-sm font-medium">{t.play.format}</span>
-            <Select
-              selectedKey={format}
-              onSelectionChange={(k) => setFormat(k === "hls" ? "hls" : "ts")}
-              aria-label={t.play.format}
-              className="w-72"
-              data-testid="playlist-format"
-            >
-              <Select.Trigger>
-                <Select.Value />
-                <Select.Indicator />
-              </Select.Trigger>
-              <Select.Popover>
-                <ListBox>
-                  <ListBox.Item id="ts" textValue={t.play.formatTs}>{t.play.formatTs}</ListBox.Item>
-                  <ListBox.Item id="hls" textValue={t.play.formatHls}>{t.play.formatHls}</ListBox.Item>
-                </ListBox>
-              </Select.Popover>
-            </Select>
-            <span className="text-xs text-[var(--muted)]">{format === "hls" ? t.play.formatHlsHelp : t.play.formatTsHelp}</span>
-          </div>
-          <Toggle label={t.play.includeMediamtx} checked={withMediamtx} onChange={setWithMediamtx} />
-          <p data-testid="playlist-count" className="text-sm">
-            {fmt(t.play.playlistCount, { n: entries.length, agent: agentEntries.length, mtx: mtxEntries.length })}
+        {serverError ? (
+          <p role="alert" className="text-sm text-[var(--danger)]">
+            {serverError}
           </p>
-          {needsSave ? <p className="text-xs text-[var(--warning)]">{t.play.playlistNeedsSave}</p> : null}
-          {!saved.enabled ? <p className="text-xs text-[var(--warning)]">{t.play.playlistOff}</p> : null}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="secondary"
-              onPress={async () => {
-                await copyText(agentPlaylistUrl(agent.url, token, format));
-                toast.success(t.play.linkCopied);
-              }}
-            >
-              <Copy size={14} aria-hidden />
-              {t.play.copyLink}
+        ) : null}
+        <div className="sticky bottom-[calc(env(safe-area-inset-bottom,0px)+4.5rem)] z-10 flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 lg:bottom-4">
+          <Button variant="primary" onPress={save} isPending={saving} isDisabled={!dirty || problems.length > 0}>
+            {saving ? t.play.saving : t.play.save}
+          </Button>
+          <WhyDisabled reason={saving ? null : !dirty ? t.common.noChanges : problems.length > 0 ? t.play.fixProblems : null} />
+          {dirty ? (
+            <Button variant="ghost" onPress={() => { setDraft(saved); setServerError(null); }}>
+              {t.play.discard}
             </Button>
-            <Button
-              variant="primary"
-              isDisabled={entries.length === 0}
-              onPress={async () => {
-                const text = renderM3u(entries);
-                if (!(await shareText(t.play.shareTitle, text, t.play.shareDialog).catch(() => false))) downloadText(playlistFile(format), text, "audio/x-mpegurl");
-                toast.success(t.play.downloaded);
-              }}
-            >
-              <Download size={14} aria-hidden />
-              {format === "hls" ? t.play.downloadHls : t.play.download}
-            </Button>
-          </div>
-        </Card.Content>
-      </Card>
+          ) : null}
+          <Chip size="sm" variant="soft" color={dirty ? "warning" : "success"}>
+            {dirty ? t.play.unsaved : t.play.saved}
+          </Chip>
+        </div>
+
+      </>) : null}
     </Frame>
   );
 }
