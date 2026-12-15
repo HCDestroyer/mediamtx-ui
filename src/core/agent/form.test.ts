@@ -83,6 +83,23 @@ describe("automatic constant bitrate", () => {
   });
 });
 
+describe("pacing by timestamps and hidden captions", () => {
+  const back = (f: Partial<Parameters<typeof valid>[0]>) => serviceToForm({ ...formToService(valid(f)), id: "x" } as never);
+  it("sends paceByTimestamps only with a constant rate", () => {
+    expect(formToService(valid({ paceByTimestamps: true, cbrKbps: "6000" })).profile.paceByTimestamps).toBe(true);
+    expect(formToService(valid({ paceByTimestamps: true, cbrAuto: true })).profile.paceByTimestamps).toBe(true);
+    expect(formToService(valid({ paceByTimestamps: true })).profile.paceByTimestamps).toBeUndefined();
+    expect(formToService(valid({ cbrKbps: "6000" })).profile.paceByTimestamps).toBeUndefined();
+    expect(back({ paceByTimestamps: true, cbrAuto: true }).paceByTimestamps).toBe(true);
+  });
+  it("sends hideCaptions when set and reads it back", () => {
+    expect(formToService(valid({ hideCaptions: true })).profile.hideCaptions).toBe(true);
+    expect(formToService(valid({})).profile.hideCaptions).toBeUndefined();
+    expect(back({ hideCaptions: true }).hideCaptions).toBe(true);
+    expect(back({}).hideCaptions).toBe(false);
+  });
+});
+
 describe("quality failover", () => {
   it("is sent only when on, and read back", () => {
     expect(formToService(valid({ qualityFailover: true })).qualityFailover).toBe(true);

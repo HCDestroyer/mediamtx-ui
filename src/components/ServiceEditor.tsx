@@ -3,7 +3,7 @@ import { Alert, Button, FieldError, Form, Input, Label, ListBox, Select, TextFie
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import {
-  EMPTY_INPUT, EMPTY_SERVICE_FORM, formToService, hasErrors, MAX_INPUTS, MAX_OUTPUTS, moveRow, serviceToForm, SLATE_TEXT_MAX, SLATE_TITLE_MAX, structureFromProgram, structureMatches, validateServiceForm,
+  EMPTY_INPUT, EMPTY_SERVICE_FORM, formToService, hasConstantRate, hasErrors, MAX_INPUTS, MAX_OUTPUTS, moveRow, serviceToForm, SLATE_TEXT_MAX, SLATE_TITLE_MAX, structureFromProgram, structureMatches, validateServiceForm,
   type ServiceForm, type ServiceFormErrorCode, type ServiceFormErrors,
 } from "../core/agent/form";
 import type { AgentProgram, AgentService, SoftcamServerPublic, StreamKind } from "../core/agent/types";
@@ -336,6 +336,12 @@ function EditorBody({ state, service, program, takenNumbers, onSave }: ServiceEd
             </TextField>
           </div>
           <SwitchField label={t.services.form.cbrAuto} help={t.services.form.cbrAutoHelp} isSelected={form.cbrAuto} onChange={(cbrAuto) => patch({ cbrAuto })} />
+          <SwitchField
+            label={t.services.form.paceByTimestamps} help={t.services.form.paceByTimestampsHelp}
+            isSelected={form.paceByTimestamps && hasConstantRate(form)} onChange={(paceByTimestamps) => patch({ paceByTimestamps })}
+            isDisabled={!hasConstantRate(form)} disabledReason={t.services.form.paceByTimestampsNeedsRate}
+          />
+          <SwitchField label={t.services.form.hideCaptions} help={t.services.form.hideCaptionsHelp} isSelected={form.hideCaptions} onChange={(hideCaptions) => patch({ hideCaptions })} />
 
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium">{t.services.form.streams}</span>

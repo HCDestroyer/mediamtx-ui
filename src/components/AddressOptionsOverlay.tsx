@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Button, Checkbox, FieldError, Input, Label, ListBox, Select, TextField, useOverlayState } from "@heroui/react";
-import { SlidersHorizontal } from "lucide-react";
+import { Settings } from "lucide-react";
 import type { AddressOption } from "../core/addressHelp";
 import { addressKind, applyOptions, checkOptionValue, optionsFor, readOptions, splitAddress, type AddressSide } from "../core/addressOptions";
 import { fmt, t } from "../i18n/es";
@@ -14,7 +14,7 @@ export function AddressOptionsButton({ url, side, index, onChange }: { url: stri
   return (
     <>
       <Button isIconOnly size="sm" variant="ghost" aria-label={fmt(t.addressOptions.openN, { n: index + 1 })} onPress={state.open} className="shrink-0">
-        <SlidersHorizontal size={14} aria-hidden />
+        <Settings size={14} aria-hidden />
       </Button>
       {state.isOpen ? <AddressOptionsBody state={state} url={url} side={side} onApply={onChange} /> : null}
     </>
