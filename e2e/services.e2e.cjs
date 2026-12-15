@@ -53,10 +53,11 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   // reorder inputs: the arrows swap rows and the first is labelled as the main one
   await card.getByRole('button', { name: 'Editar' }).click();
   await dialog().waitFor();
-  const urls = () => dialog().locator('input[aria-label^="Dirección"]').evaluateAll((els) => els.map((e) => e.value));
+  // The inputs are listed one per row (only the selected one is open below): read their addresses from the list.
+  const urls = () => dialog().locator('[data-testid^="input-url-"]').evaluateAll((els) => els.map((e) => e.textContent.trim()));
   const before = await urls();
   check('editor has several inputs', before.length >= 2, before.join('|'));
-  check('first row is the main input', (await dialog().getByText('Principal', { exact: true }).count()) === 1);
+  check('first row is the main input', (await dialog().getByTestId('input-row-0').getByText('Principal', { exact: true }).count()) === 1);
   check('first row cannot move up, last cannot move down',
     await dialog().getByRole('button', { name: /^Subir/ }).first().isDisabled()
     && await dialog().getByRole('button', { name: /^Bajar/ }).last().isDisabled());
@@ -85,7 +86,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await dialog().getByLabel('Dirección 1').fill('udp://239.2.2.2:1234');
   await page.screenshot({ path: `${SHOTS}/services-editor.png` });
   await dialog().getByLabel('Número de canal').fill('101');
-  await dialog().getByRole('tab', { name: 'Entradas' }).click();
+  await dialog().getByRole('tab', { name: 'Respaldo' }).click();
   await dialog().getByLabel('Búfer de continuidad (s)').fill('99');
   await dialog().getByRole('button', { name: 'Guardar' }).click();
   check('buffer outside 1-30 s is refused', await dialog().getByText('Usa un número de segundos entre 1 y 30').isVisible());
@@ -104,7 +105,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await dialog().getByRole('tab', { name: 'Entradas' }).click();
   await dialog().getByRole('tab', { name: 'Estructura' }).click();
   check('automatic bitrate is saved', await dialog().getByLabel('Tasa constante (kb/s)').isDisabled());
-  await dialog().getByRole('tab', { name: 'Entradas' }).click();
+  await dialog().getByRole('tab', { name: 'Respaldo' }).click();
   check('quality failover is saved', await dialog().getByRole('switch', { name: /por mala calidad/ }).isChecked());
   check('buffer is saved', (await dialog().getByLabel('Búfer de continuidad (s)').inputValue()) === '5');
   await page.keyboard.press('Escape');

@@ -54,7 +54,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   // The channel's own: choose "Activada" and the extra fields appear.
   await row.getByRole('button', { name: 'Editar' }).click();
   await dialog().waitFor();
-  await dialog().getByRole('tab', { name: 'Entradas' }).click();
+  await dialog().getByRole('tab', { name: 'Sin señal' }).click();
   const section = dialog().getByTestId('slate-section');
   check('a channel follows the agent by default', (await section.getByRole('button', { name: /Pantalla de espera de este canal/ }).innerText()).includes('Seguir los ajustes del agente'));
   check('its own fields are hidden until chosen', (await section.getByLabel('Texto bajo el nombre').count()) === 0);
@@ -70,7 +70,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
 
   await row.getByRole('button', { name: 'Editar' }).click();
   await dialog().waitFor();
-  await dialog().getByRole('tab', { name: 'Entradas' }).click();
+  await dialog().getByRole('tab', { name: 'Sin señal' }).click();
   check('the channel keeps its own screen', (await dialog().getByTestId('slate-section').getByLabel('Texto bajo el nombre').inputValue()) === 'Mantenimiento');
   await page.screenshot({ path: `${SHOTS}/slate-editor.png` });
   // "Desactivada" turns it off for this channel even though the agent has it on.
