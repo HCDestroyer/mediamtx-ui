@@ -18,12 +18,15 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.getByRole('link', { name: 'Binarios' }).first().click();
   await page.getByTestId('version-v1.21.4').waitFor();
   check('current version is marked in use', (await page.getByTestId('version-v1.21.4').innerText()).includes('En uso'));
+  await page.getByRole('tab', { name: 'Ejecución' }).click();
   check('process shows running', (await page.getByTestId('process-card').innerText()).includes('En marcha'));
+  await page.getByRole('tab', { name: 'Herramientas' }).click();
   const ffmpeg = await page.getByTestId('tool-ffmpeg').innerText();
   const tsduck = await page.getByTestId('tool-tsduck').innerText();
   check('tools: found one explains why, missing one explains why and how to install', ffmpeg.includes('Instalada') && /multistream/.test(ffmpeg) && tsduck.includes('No instalada') && /DVB/.test(tsduck) && /tsduck\.io/.test(tsduck));
   await page.screenshot({ path: `${SHOTS}/binaries.png`, fullPage: true });
 
+  await page.getByRole('tab', { name: 'MediaMTX' }).click();
   // newest release: check, install, switch (the process restarts on it)
   await page.getByRole('button', { name: 'Buscar la última' }).click();
   await page.waitForSelector('text=Última versión: v1.21.5');
@@ -33,10 +36,12 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.getByTestId('version-v1.21.5').getByRole('button', { name: 'Usar' }).click();
   await page.waitForSelector('text=Versión cambiada');
   await page.waitForFunction(() => document.querySelector('[data-testid="version-v1.21.5"]')?.textContent?.includes('En uso'));
+  await page.getByRole('tab', { name: 'Ejecución' }).click();
   await page.getByText('Registro de MediaMTX').click();
   await page.waitForFunction(() => document.querySelector('[data-testid="process-card"] pre')?.textContent?.includes('started v1.21.5'));
   check('switching versions restarts MediaMTX on the new one', true);
 
+  await page.getByRole('tab', { name: 'MediaMTX' }).click();
   // other version: validation, then failure message from the agent
   await page.getByLabel('Otra versión').fill('1.2');
   await page.getByRole('button', { name: 'Instalar', exact: true }).click();
@@ -55,6 +60,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   check('version removed', true);
 
   // stop and start
+  await page.getByRole('tab', { name: 'Ejecución' }).click();
   await page.getByRole('button', { name: 'Detener' }).click();
   await page.getByTestId('process-card').getByText('Detenido', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Iniciar con Nodo' }).click();

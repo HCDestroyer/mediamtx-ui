@@ -25,6 +25,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
 
   // Off by default: the agent-wide card says so and nothing is reported for a running service.
   await page.getByRole('link', { name: 'Ajustes' }).first().click();
+  await page.getByRole('tab', { name: 'Pantalla de espera' }).click();
   const card = page.getByTestId('slate-card');
   await card.waitFor();
   check('the default is off', !(await card.getByRole('switch').first().isChecked()));

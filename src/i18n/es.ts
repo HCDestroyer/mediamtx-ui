@@ -452,6 +452,7 @@ export const es = {
     cancel: "Cancelar",
     confirmDelete: "Eliminar",
     form: {
+      tabs: { mediamtx: "MediaMTX", agent: "Agente" },
       addTitle: "Agregar servidor",
       editTitle: "Editar servidor",
       name: "Nombre",
@@ -777,6 +778,7 @@ export const es = {
     changed: "Contraseña del agente actualizada",
   },
   play: {
+    sections: { general: "General", users: "Usuarios", access: "Acceso", viewers: "Conectados", playlist: "Lista" },
     title: "Reproducción HTTP",
     subtitle: "Ver un servicio por su id, sin configurar ninguna salida. Con lista de reproducción y control de acceso por IP, pools y usuario.",
     noAgentTitle: "Este servidor no tiene agente",
@@ -876,6 +878,7 @@ export const es = {
     },
   },
   system: {
+    sections: { summary: "Resumen", benchmark: "Rendimiento", network: "Red", hardware: "Hardware" },
     title: "Sistema",
     subtitle: "Cómo está el equipo donde corre el agente: recursos, red, hardware y qué conviene mejorar.",
     noAgentTitle: "Este servidor no tiene agente",
@@ -1037,6 +1040,7 @@ export const es = {
     },
   },
   binaries: {
+    sections: { mediamtx: "MediaMTX", process: "Ejecución", tools: "Herramientas" },
     startNeedsVersion: "Instala una versión de MediaMTX para poder iniciarlo.",
     title: "Binarios",
     subtitle: "MediaMTX y las herramientas que Nodo puede usar en este equipo.",
@@ -1165,6 +1169,15 @@ export const es = {
   },
   settings: {
     title: "Ajustes",
+    sections: {
+      general: "General",
+      security: "Seguridad",
+      slate: "Pantalla de espera",
+      tunnels: "Túneles",
+      node: "Agente",
+      backup: "Servidores",
+    },
+    otherPages: "Otras páginas",
     mediamtxConfig: "Configuración de MediaMTX",
     play: "Reproducción HTTP",
     playHelp: "Ver canales por su id, lista de reproducción y quién puede verlos.",
