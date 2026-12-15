@@ -120,3 +120,13 @@ export function checkOptionValue(option: AddressOption, value: string | null | u
   }
   return null;
 }
+
+/**
+ * The options written in `values` that make the agent ignore this one (`#no_sync`, `#pace=0`), as they would be
+ * written; empty when it is in use.
+ */
+export function unusedBecause(option: AddressOption, values: Record<string, string | null | undefined>): string[] {
+  return (option.unusedWith ?? [])
+    .filter((c) => values[c.name] !== undefined && (c.value === undefined || values[c.name] === c.value))
+    .map((c) => (c.value === undefined ? c.name : `${c.name}=${c.value}`));
+}

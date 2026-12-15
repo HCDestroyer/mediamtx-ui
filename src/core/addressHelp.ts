@@ -18,6 +18,8 @@ export interface AddressOption {
   control: OptionControl;
   /** The agent reads it only on this side (on a type that exists on both). */
   only?: "input" | "output";
+  /** The agent ignores it while one of these is written (no value: written at all). */
+  unusedWith?: Array<{ name: string; value?: string }>;
   /** What it accepts, e.g. "número 20-30000". */
   values: string;
   /** Value used when the option is absent. */
@@ -83,10 +85,10 @@ export const ADDRESS_KINDS: AddressKind[] = [
     options: [
       { name: "ttl", label: "TTL multicast", control: { type: "number", min: 1, max: 255 }, values: "1-255", fallback: "32", text: "Saltos que puede dar un paquete multicast. Bájalo para que no salga de tu red." },
       { name: "pkt", label: "Paquetes por datagrama", control: { type: "number", min: 1, max: 7 }, values: "1-7", fallback: "7", text: "Paquetes TS por datagrama. 7 (1316 bytes) es lo normal; menos si algún equipo no admite datagramas grandes." },
-      { name: "pace", label: "Envío al ritmo del flujo", control: { type: "toggle", on: "1", off: "0", defaultOn: true }, values: "0 o 1", fallback: "1", text: "1 reparte los datagramas en el tiempo siguiendo el reloj (PCR) del flujo. 0 los envía en cuanto llegan, en ráfagas." },
+      { name: "pace", label: "Envío al ritmo del flujo", control: { type: "toggle", on: "1", off: "0", defaultOn: true }, unusedWith: [{ name: "no_sync" }], values: "0 o 1", fallback: "1", text: "1 reparte los datagramas en el tiempo siguiendo el reloj (PCR) del flujo. 0 los envía en cuanto llegan, en ráfagas." },
       { name: "no_sync", label: "Sin alisado (no_sync)", control: { type: "flag" }, values: "(sin valor)", text: "Igual que pace=0. Se mantiene por compatibilidad con Astra." },
       { name: "rate", label: "Tasa de envío (kb/s)", control: { type: "number", min: 1, max: 10000000 }, values: "kb/s", text: "Fija el ritmo de envío en vez de deducirlo del PCR. Útil si el flujo no trae PCR." },
-      { name: "delay", label: "Retraso de alisado (ms)", control: { type: "number", min: 50, max: 5000 }, values: "50-5000 ms", fallback: "400", text: "Retraso que se concede para alisar el envío. Más retraso, salida más pareja." },
+      { name: "delay", label: "Retraso de alisado (ms)", control: { type: "number", min: 50, max: 5000 }, unusedWith: [{ name: "no_sync" }, { name: "pace", value: "0" }], values: "50-5000 ms", fallback: "400", text: "Retraso que se concede para alisar el envío. Más retraso, salida más pareja." },
       { name: "dscp", label: "DSCP", control: { type: "number", min: 0, max: 63 }, values: "0-63", text: "Marca de prioridad de red (por ejemplo 46 = EF para vídeo en directo). No se combina con tos." },
       { name: "tos", label: "TOS", control: { type: "number", min: 0, max: 255 }, values: "0-255", text: "Lo mismo que dscp, pero con el byte TOS completo. Solo IPv4." },
     ],
@@ -107,7 +109,7 @@ export const ADDRESS_KINDS: AddressKind[] = [
       { name: "pbkeylen", label: "Largo de la clave", control: { type: "choice", choices: ["16", "24", "32"] }, values: "16, 24 o 32", fallback: "16", text: "Largo de la clave de cifrado en bytes (AES-128, 192 o 256)." },
       { name: "streamid", label: "Stream ID", control: { type: "text", secret: true }, values: "texto", text: "Lo envía el que llama. Una escucha solo acepta a quien presente el mismo. Puede llevar credenciales: no se muestra en el panel." },
       { name: "timeout", label: "Tiempo de conexión (ms)", control: { type: "number", min: 500, max: 60000 }, values: "500-60000 ms", fallback: "3000", text: "Tiempo máximo para establecer la conexión." },
-      { name: "delay", label: "Retraso de alisado (ms)", control: { type: "number", min: 50, max: 5000 }, only: "output", values: "50-5000 ms", fallback: "400", text: "Solo salida: alisa el envío antes de entregarlo a SRT (evita ráfagas)." },
+      { name: "delay", label: "Retraso de alisado (ms)", control: { type: "number", min: 50, max: 5000 }, only: "output", unusedWith: [{ name: "no_sync" }], values: "50-5000 ms", fallback: "400", text: "Solo salida: alisa el envío antes de entregarlo a SRT (evita ráfagas)." },
       { name: "no_sync", label: "Sin alisado (no_sync)", control: { type: "flag" }, only: "output", values: "(sin valor)", text: "Solo salida: desactiva ese alisado." },
       { name: "engine", label: "Usar FFmpeg", control: { type: "toggle", on: "ffmpeg" }, values: "ffmpeg", text: "Usa FFmpeg en vez del SRT nativo para esta dirección. Solo si el nativo da problemas con un equipo concreto." },
       PNR,

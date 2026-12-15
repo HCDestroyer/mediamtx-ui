@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ADDRESS_KINDS } from "./addressHelp";
-import { addressKind, applyOptions, checkOptionValue, joinAddress, optionsFor, readOptions, splitAddress } from "./addressOptions";
+import { addressKind, applyOptions, checkOptionValue, joinAddress, optionsFor, readOptions, splitAddress, unusedBecause } from "./addressOptions";
 
 const names = (url: string, side: "input" | "output") => optionsFor(url, side).map((o) => o.name);
 
@@ -102,5 +102,19 @@ describe("checkOptionValue", () => {
   it("refuses & and # (they would cut the option), but not their encoded forms", () => {
     expect(checkOptionValue(headers, "X-A: 1&2")).toBe("separator");
     expect(checkOptionValue(headers, "X-A: 1%262")).toBeNull();
+  });
+});
+
+describe("unusedBecause", () => {
+  const opt = (url: string, side: "input" | "output", name: string) => optionsFor(url, side).find((o) => o.name === name)!;
+  it("knows pace and delay do nothing with no_sync, and delay nothing with pace=0", () => {
+    const pace = opt("udp://1.1.1.1:1", "output", "pace");
+    const delay = opt("udp://1.1.1.1:1", "output", "delay");
+    expect(unusedBecause(pace, {})).toEqual([]);
+    expect(unusedBecause(pace, { no_sync: null })).toEqual(["no_sync"]);
+    expect(unusedBecause(delay, { pace: "0" })).toEqual(["pace=0"]);
+    expect(unusedBecause(delay, { pace: "1" })).toEqual([]);
+    expect(unusedBecause(opt("srt://h:1", "output", "delay"), { no_sync: null })).toEqual(["no_sync"]);
+    expect(unusedBecause(opt("srt://h:1", "output", "latency"), { no_sync: null })).toEqual([]);
   });
 });
