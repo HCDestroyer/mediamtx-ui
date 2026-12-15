@@ -67,10 +67,11 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.getByTestId('process-card').getByText('En marcha', { exact: true }).waitFor();
   check('stop and start', true);
 
-  // mobile: reachable from Settings, no horizontal scroll
+  // mobile: reachable from the "Más" menu of the bottom tabs, no horizontal scroll
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto(URL + '#/settings');
-  await page.getByRole('link', { name: 'Abrir' }).last().click();
+  await page.goto(URL + '#/');
+  await page.getByTestId('nav-more').click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Binarios' }).click();
   await page.getByTestId('process-card').waitFor();
   check('mobile: reachable from Settings, no horizontal scroll', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: `${SHOTS}/binaries-mobile.png` });

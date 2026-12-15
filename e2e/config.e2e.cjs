@@ -48,10 +48,11 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.waitForSelector('text=Se volvió a la configuración anterior');
   check('undo restores the previous text', (await editor.inputValue()).includes('canal_nuevo'));
 
-  // reachable from Settings on mobile
+  // reachable from the "Más" menu on mobile
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto(URL + '#/settings');
-  await page.locator('a[href="#/config"]', { hasText: 'Abrir' }).click();
+  await page.goto(URL + '#/');
+  await page.getByTestId('nav-more').click();
+  await page.getByRole('dialog').locator('a[href="#/config"]').click();
   await editor.waitFor();
   check('mobile: reachable from Settings, no horizontal scroll', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: `${SHOTS}/config-mobile.png` });

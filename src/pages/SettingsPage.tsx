@@ -8,7 +8,6 @@ import { shareText } from "../core/native";
 import { exportServers, parseImport } from "../core/serversIO";
 import { SwitchField } from "../components/SwitchField";
 import { fmt, t } from "../i18n/es";
-import { hrefFor } from "../router";
 import { POLL_INTERVALS_MS, usePrefs, type PollIntervalMs, type ThemePref } from "../store/prefs";
 import { useServers } from "../store/servers";
 import { useActiveAgent } from "../hooks/useAgentClient";
@@ -74,13 +73,6 @@ export default function SettingsPage() {
     }
   };
 
-  // The shortcuts to other pages, once a card each, are one card with a row per page.
-  const shortcuts = [
-    { title: t.settings.mediamtxConfig, help: t.settings.mediamtxConfigHelp, href: hrefFor({ name: "config" }) },
-    { title: t.settings.play, help: t.settings.playHelp, href: hrefFor({ name: "play" }) },
-    { title: t.settings.system, help: t.settings.systemHelp, href: hrefFor({ name: "system" }) },
-    { title: t.settings.binaries, help: t.settings.binariesHelp, href: hrefFor({ name: "binaries" }) },
-  ];
   const sections: PageSection[] = [
     { id: "general", label: t.settings.sections.general, content: (<>
           {server && agentUser && agent && client ? (
@@ -166,24 +158,6 @@ export default function SettingsPage() {
             </Card.Content>
           </Card>
 
-      <Card>
-        <Card.Header>
-          <Card.Title>{t.settings.otherPages}</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col divide-y divide-[var(--border)]">
-          {shortcuts.map((link) => (
-            <div key={link.href} className="flex flex-row items-center gap-3 py-3 first:pt-0 last:pb-0">
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold">{link.title}</p>
-                <p className="text-xs text-[var(--muted)]">{link.help}</p>
-              </div>
-              <a href={link.href} className="rounded-xl bg-[var(--surface-secondary)] px-3 py-2 text-sm font-medium">
-                {t.settings.open}
-              </a>
-            </div>
-          ))}
-        </Card.Content>
-      </Card>
     </>) },
     { id: "security", label: t.settings.sections.security, content: <SecuritySettings /> },
     ...(client ? [{ id: "slate", label: t.settings.sections.slate, content: <SlateCard client={client} canEdit={canNodeConfig} /> }] : []),
