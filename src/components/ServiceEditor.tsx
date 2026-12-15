@@ -16,6 +16,7 @@ import { ResponsiveOverlay } from "./ResponsiveOverlay";
 import { SlateBackgroundPicker, SlatePreview } from "./SlateBackgroundPicker";
 import { SlatePicture } from "./SlatePicture";
 import { InputAdvanced } from "./InputAdvanced";
+import { AddressOptionsButton } from "./AddressOptionsOverlay";
 
 const FORM_ID = "service-form";
 const KINDS: StreamKind[] = ["video", "audio", "subtitle", "data"];
@@ -179,6 +180,7 @@ function EditorBody({ state, service, program, takenNumbers, onSave }: ServiceEd
                   <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="udp://eth0@239.1.1.1:1234" onBlur={i === 0 ? () => detect(input.url) : undefined} />
                   <FieldError>{message(visible.inputs[i]?.url)}</FieldError>
                 </TextField>
+                <AddressOptionsButton url={input.url} side="input" index={i} onChange={(url) => updateAt("inputs", i, { url })} />
                 <TextField className="w-24 shrink-0" value={input.timeoutSec} onChange={(timeoutSec) => updateAt("inputs", i, { timeoutSec })} isInvalid={!!visible.inputs[i]?.timeoutSec} aria-label={t.services.form.timeout}>
                   <Input inputMode="numeric" placeholder={t.services.form.timeout} />
                   <FieldError>{message(visible.inputs[i]?.timeoutSec)}</FieldError>
@@ -387,6 +389,7 @@ function EditorBody({ state, service, program, takenNumbers, onSave }: ServiceEd
                 <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="udp://239.2.2.2:1234#ttl=32" />
                 <FieldError>{message(visible.outputs[i]?.url)}</FieldError>
               </TextField>
+              <AddressOptionsButton url={output.url} side="output" index={i} onChange={(url) => updateAt("outputs", i, { url })} />
               <Button isIconOnly size="sm" variant="ghost" aria-label={t.services.form.removeRow} onPress={() => removeAt("outputs", i)} >
                 <Trash2 size={14} aria-hidden />
               </Button>

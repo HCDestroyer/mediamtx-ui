@@ -1674,6 +1674,32 @@ export const es = {
     failedSuffix: " (falló)",
   },
   notFound: { title: "Página no encontrada", back: "Ir a Rutas" },
+  addressOptions: {
+    open: "Opciones de la dirección",
+    openN: "Opciones de la dirección {n}",
+    title: "Opciones de la dirección",
+    intro: "Lo que marques aquí se escribe en la dirección, después de #. Al aplicar puedes revisarlo en el campo antes de guardar el servicio.",
+    kind: "Tipo",
+    address: "Dirección",
+    preview: "Quedará así",
+    apply: "Aplicar",
+    accepts: "Acepta",
+    fallback: "Por defecto",
+    defaultChoice: "Por defecto",
+    defaultChoiceN: "Por defecto ({v})",
+    noAddress: "Escribe primero la dirección (tipo://destino) para ver sus opciones.",
+    unsupported: "Nodo no reconoce este tipo de dirección en {side}.",
+    sideInput: "una entrada",
+    sideOutput: "una salida",
+    noOptions: "Este tipo de dirección no tiene opciones propias.",
+    otherTitle: "Otras opciones",
+    otherHelp: "Nodo no las usa con este tipo de dirección, pero están escritas: se conservan tal cual. Quítalas a mano en el campo si sobran.",
+    problems: {
+      number: "Debe ser un número entero.",
+      range: "Debe estar entre {min} y {max}.",
+      separator: "No puede llevar & ni #. En las cabeceras de HLS escríbelos como %26 y %23.",
+    },
+  },
 } as const;
 
 export const t = es;
