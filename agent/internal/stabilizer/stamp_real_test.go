@@ -22,7 +22,7 @@ func TestStampPacingOnARecording(t *testing.T) {
 		t.Fatal(err)
 	}
 	prof := Profile{
-		ServiceID: 76, PMTPID: 4096, Name: "prueba", CBRKbps: 4000, PaceByTimestamps: os.Getenv("NODO_STAMP_OFF") == "",
+		ServiceID: 76, PMTPID: 4096, Name: "prueba", CBRKbps: 4000, PaceByTimestamps: os.Getenv("NODO_STAMP_OFF") == "", HideCaptions: os.Getenv("NODO_HIDE") != "",
 		Streams: []OutStream{
 			{PID: 1229, Selector: Selector{Kind: ts.KindVideo}},
 			{PID: 1221, Selector: Selector{Kind: ts.KindAudio, FallbackAny: true}},
@@ -77,7 +77,7 @@ func TestStampPacingOnARecording(t *testing.T) {
 		st.Process(p, t0.Add(time.Duration(at[i]*float64(time.Second))), sink)
 	}
 	m := st.mux
-	t.Logf("in %d packets, out %d (nulls %d), jumps %d (%s), overflow %d", n, len(out)/ts.PacketSize, st.NullPackets, m.Jumps, m.JumpWhy, m.Overflow)
+	t.Logf("in %d packets, out %d (nulls %d), jumps %d (%s), overflow %d, captions hidden %d", n, len(out)/ts.PacketSize, st.NullPackets, m.Jumps, m.JumpWhy, m.Overflow, st.HiddenCaptions)
 	if o := os.Getenv("NODO_STAMP_OUT"); o != "" {
 		if err := os.WriteFile(o, out, 0o644); err != nil {
 			t.Fatal(err)

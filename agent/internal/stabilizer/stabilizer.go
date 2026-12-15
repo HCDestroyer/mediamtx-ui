@@ -28,6 +28,7 @@ type Stabilizer struct {
 	videoType  map[uint16]byte // input PID -> stream_type, for the inputs that feed a video PID
 	raiSeen    map[uint16]bool // the source marks its keyframes itself on this input PID
 	spsTail    map[uint16][]byte // end of the previous payload of each video input PID, for the level rewrite
+	captions   map[uint16]*ts.CaptionState
 
 	next        map[uint16]byte // next continuity counter per output PID
 	last        map[uint16]byte // last counter used, for packets without payload
@@ -62,6 +63,8 @@ type Stabilizer struct {
 	MarkedKeyframes uint64
 	// LoweredLevels counts H.264 sequence parameter sets whose level was lowered to the profile's H264Level.
 	LoweredLevels uint64
+	// HiddenCaptions counts SEI caption messages turned into skipped data (hideCaptions).
+	HiddenCaptions uint64
 }
 
 // New creates a stabilizer for a profile.
@@ -72,7 +75,7 @@ func New(profile Profile) (*Stabilizer, error) {
 	s := &Stabilizer{
 		next: map[uint16]byte{}, last: map[uint16]byte{}, seen: map[uint16]bool{},
 		pendingDisc: map[uint16]bool{}, lastType: map[uint16]byte{}, lastDesc: map[uint16][]byte{},
-		raiSeen: map[uint16]bool{}, spsTail: map[uint16][]byte{},
+		raiSeen: map[uint16]bool{}, spsTail: map[uint16][]byte{}, captions: map[uint16]*ts.CaptionState{},
 	}
 	s.profile = profile
 	s.remap()
@@ -114,6 +117,7 @@ func (s *Stabilizer) SetProgram(program *ts.Program, switched bool) {
 		s.havePCRIn = false
 		s.raiSeen = map[uint16]bool{}
 		s.spsTail = map[uint16][]byte{}
+		s.captions = map[uint16]*ts.CaptionState{}
 		for _, r := range s.res {
 			s.pendingDisc[r.out.PID] = true
 		}
@@ -234,6 +238,21 @@ func (s *Stabilizer) Process(p []byte, now time.Time, emit func([]byte)) {
 			var n int
 			s.spsTail[in], n = ts.CapH264Level(buf[off:], s.spsTail[in], byte(s.profile.H264Level))
 			s.LoweredLevels += uint64(n)
+		}
+	}
+	if st, video := s.videoType[in]; video && st == 0x1B && s.profile.HideCaptions {
+		cs := s.captions[in]
+		if cs == nil {
+			cs = &ts.CaptionState{}
+			s.captions[in] = cs
+		}
+		off := ts.PayloadOffset(buf)
+		if ts.PUSI(buf) {
+			*cs = ts.CaptionState{}
+			off = ts.PESPayloadOffset(buf)
+		}
+		if off > 0 && off < ts.PacketSize {
+			s.HiddenCaptions += uint64(ts.HideCaptions(buf[off:], cs))
 		}
 	}
 	var spill []byte

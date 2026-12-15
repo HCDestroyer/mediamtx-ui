@@ -59,6 +59,9 @@ type Profile struct {
 	// source's clock. For sources whose clock drifts against their pictures or whose audio runs far behind the video
 	// (some live HLS packagers): set-top boxes cope, some television sets stutter.
 	PaceByTimestamps bool `json:"paceByTimestamps,omitempty"`
+	// HideCaptions turns the closed captions (and AFD/bar data) an H.264 video carries in its SEI into data decoders
+	// skip, without re-encoding. Some television sets glitch on the captions of some sources, even with them off.
+	HideCaptions bool `json:"hideCaptions,omitempty"`
 }
 
 // Validate checks that the profile can be used.
