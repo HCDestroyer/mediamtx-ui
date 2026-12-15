@@ -92,6 +92,18 @@ func TestTunnelAPI(t *testing.T) {
 	if resp, _ := do(t, srv, "POST", "/api/v1/tunnels/join", admin, `{"code":"`+created.Config.Text+`"}`); resp.StatusCode != 422 {
 		t.Fatalf("a server joining another server: %d", resp.StatusCode)
 	}
+	// Consumption history: this server and the site, administrators only, no secret in it.
+	if resp, _ := do(t, srv, "GET", "/api/v1/tunnels/metrics", op, ""); resp.StatusCode != 403 {
+		t.Fatalf("an operator reading the metrics: %d", resp.StatusCode)
+	}
+	resp, body = do(t, srv, "GET", "/api/v1/tunnels/metrics", admin, "")
+	var mv tunnel.MetricsView
+	if resp.StatusCode != 200 || json.Unmarshal([]byte(body), &mv) != nil || len(mv.Nodes) != 2 || !mv.Nodes[0].Self || mv.Nodes[1].Name != "sciptv" || mv.Nodes[1].Reporting {
+		t.Fatalf("metrics: %d %s", resp.StatusCode, body)
+	}
+	if strings.Contains(body, "token") {
+		t.Fatalf("secret in the metrics: %s", body)
+	}
 	if resp, _ := do(t, srv, "DELETE", "/api/v1/tunnels/sites/sciptv", admin, ""); resp.StatusCode != 200 {
 		t.Fatalf("delete site: %d", resp.StatusCode)
 	}

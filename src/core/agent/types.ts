@@ -804,6 +804,50 @@ export interface TunnelSiteInput {
   networks?: string[];
 }
 
+/** What a node says about its machine. Rates add up its physical interfaces, in bits per second. */
+export interface NodeHostReport {
+  cpu: number;
+  memUsedKB: number;
+  memTotalKB: number;
+  rxBps: number;
+  txBps: number;
+  version?: string;
+}
+
+/** One moment of a node. An absent field was not known then (no report, or no tunnel counters). */
+export interface NodeMetricsPoint {
+  /** Unix seconds. */
+  t: number;
+  cpu?: number;
+  /** Percent of memory in use. */
+  mem?: number;
+  rxBps?: number;
+  txBps?: number;
+  /** WireGuard traffic of the site seen from the site: tunRx is what the main node sent to it. */
+  tunRxBps?: number;
+  tunTxBps?: number;
+}
+
+export interface NodeMetrics {
+  /** Empty for the main node itself. */
+  id: string;
+  name: string;
+  kind: TunnelSiteKind;
+  self?: boolean;
+  /** The node sent its machine's figures recently. */
+  reporting: boolean;
+  last?: NodeHostReport;
+  lastAt?: number;
+  points: NodeMetricsPoint[];
+}
+
+/** Consumption history kept in memory by a tunnel server: itself and every site. */
+export interface NodeMetricsView {
+  intervalSec: number;
+  windowSec: number;
+  nodes: NodeMetrics[];
+}
+
 /** Shown once: it holds the remote's private key or join code. */
 export interface TunnelRemoteConfig {
   kind: TunnelSiteKind;

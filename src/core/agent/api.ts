@@ -2,7 +2,7 @@ import { encodePathName } from "../mediamtx/api";
 import { getTransport, isMixedContentBlocked, type Transport } from "../http";
 import type {
   AgentInfo, AgentRole, DvbAdapter, DvbDetected, DvbView, SoftcamServerInput, SoftcamState, AgentUser, AuditEntry, BenchResult, AuditQuery, AstraConfigReport, AstraImportReport, NodeConfigDocument, NodeConfigReport, AgentService, AgentView, ProbeResult, SlateSettings, SlateState, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
-  TunnelRemoteConfig, TunnelServerSettings, TunnelSite, TunnelSiteInput, TunnelView,
+  NodeMetricsView, TunnelRemoteConfig, TunnelServerSettings, TunnelSite, TunnelSiteInput, TunnelView,
 } from "./types";
 
 export class AgentError extends Error {
@@ -116,6 +116,8 @@ export interface AgentClient {
   tunnelLocalNetworks(): Promise<string[]>;
   /** Removes the interface and forgets the tunnel. */
   tunnelDisable(): Promise<TunnelView>;
+  /** CPU, memory and network history of a tunnel server and its sites. Older agents answer 404. */
+  tunnelMetrics(): Promise<NodeMetricsView>;
   exportConfig(secrets: boolean): Promise<NodeConfigDocument>;
   /** Applies (or with `dryRun` only checks) a configuration file; `replace` makes the node equal to it. Admin only. */
   importConfig(document: unknown, options: { replace: boolean; dryRun: boolean }): Promise<NodeConfigReport>;
@@ -424,6 +426,7 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     tunnelAnnounce: (networks) => call<TunnelView>("PUT", "/api/v1/tunnels/client/networks", { networks }),
     tunnelLocalNetworks: async () => (await call<{ networks: string[] }>("GET", "/api/v1/tunnels/local-networks")).networks,
     tunnelDisable: () => call<TunnelView>("DELETE", "/api/v1/tunnels"),
+    tunnelMetrics: () => call<NodeMetricsView>("GET", "/api/v1/tunnels/metrics"),
     exportConfig: (secrets) => call<NodeConfigDocument>("GET", `/api/v1/config/export?secrets=${secrets ? 1 : 0}`, undefined, 60000),
     importConfig: (document, { replace, dryRun }) =>
       call<NodeConfigReport>("POST", `/api/v1/config/import?mode=${replace ? "replace" : "merge"}&dryRun=${dryRun ? 1 : 0}${replace && !dryRun ? "&confirm=1" : ""}`, document, 120000),

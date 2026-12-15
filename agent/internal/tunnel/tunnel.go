@@ -183,6 +183,9 @@ type Manager struct {
 	// client: the registration loop, and which key the device runs with while unregistered
 	regCancel  context.CancelFunc
 	usePending bool
+
+	// server: the consumption history of this node and its sites (metrics.go)
+	metrics metricsState
 }
 
 type sample struct {
@@ -899,7 +902,7 @@ func (m *Manager) Disable() error {
 	if err := m.store.Save(State{}); err != nil {
 		return err
 	}
-	m.st, m.applyErr, m.prev, m.usePending = State{}, "", map[string]sample{}, false
+	m.st, m.applyErr, m.prev, m.usePending, m.metrics = State{}, "", map[string]sample{}, false, metricsState{}
 	return nil
 }
 

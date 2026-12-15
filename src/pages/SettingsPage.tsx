@@ -15,6 +15,7 @@ import { useActiveAgent } from "../hooks/useAgentClient";
 import { NodeConfigCard } from "../components/NodeConfigCard";
 import { SlateCard } from "../components/SlateCard";
 import { TunnelsCard } from "../components/TunnelsCard";
+import { NodeMetricsCard } from "../components/NodeMetricsCard";
 import { useAccount } from "../store/account";
 import { PageSections, useSection, type PageSection } from "../components/PageSections";
 
@@ -187,7 +188,12 @@ export default function SettingsPage() {
     { id: "security", label: t.settings.sections.security, content: <SecuritySettings /> },
     ...(client ? [{ id: "slate", label: t.settings.sections.slate, content: <SlateCard client={client} canEdit={canNodeConfig} /> }] : []),
     ...(canNodeConfig && client ? [
-      { id: "tunnels", label: t.settings.sections.tunnels, content: <TunnelsCard client={client} /> },
+      { id: "tunnels", label: t.settings.sections.tunnels, content: (
+        <>
+          <TunnelsCard client={client} />
+          <NodeMetricsCard client={client} />
+        </>
+      ) },
       { id: "node", label: t.settings.sections.node, content: <NodeConfigCard client={client} /> },
     ] : []),
     { id: "backup", label: t.settings.sections.backup, content: (

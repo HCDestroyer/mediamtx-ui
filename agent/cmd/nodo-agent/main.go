@@ -270,6 +270,13 @@ func run(log *slog.Logger, o runOptions) error {
 	if err := tunnels.Restore(); err != nil {
 		log.Warn("WireGuard tunnel not restored (see Túneles in the panel)", "error", err)
 	}
+	// Consumption charts: a tunnel server records itself and its sites, a joined node reports to its server.
+	go tunnels.RunMetrics(supCtx, func() tunnel.HostReport {
+		v := monitor.View()
+		rx, tx := v.PhysicalRates()
+		return tunnel.HostReport{CPU: min(100, max(0, v.CPUUsage)), MemTotalKB: v.Memory.TotalKB, MemUsedKB: max(0, v.Memory.TotalKB-v.Memory.AvailableKB),
+			RxBps: rx, TxBps: tx, Version: version}
+	})
 	playHandler := play.NewHandler(playStore, mgr)
 	previewMgr := preview.New(ffmpeg, preview.FromManager(mgr), filepath.Join(dataDir, "preview"), preview.Options{})
 	defer previewMgr.Close()

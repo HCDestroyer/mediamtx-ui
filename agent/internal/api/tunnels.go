@@ -20,6 +20,12 @@ func (s *Server) tunnelRoutes() {
 	s.mux.HandleFunc("POST /api/v1/tunnels/join", s.admin(s.tunnelJoin))
 	s.mux.HandleFunc("PUT /api/v1/tunnels/client/networks", s.admin(s.tunnelAnnounce))
 	s.mux.HandleFunc("GET /api/v1/tunnels/local-networks", s.admin(s.tunnelLocal))
+	s.mux.HandleFunc("GET /api/v1/tunnels/metrics", s.admin(s.tunnelMetrics))
+}
+
+// tunnelMetrics is the consumption history (CPU, memory, network) of this server and of every site.
+func (s *Server) tunnelMetrics(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.cfg.Tunnels.Metrics())
 }
 
 func tunnelFailure(w http.ResponseWriter, err error) {

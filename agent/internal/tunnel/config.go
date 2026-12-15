@@ -154,6 +154,7 @@ func (m *Manager) startRegistrar() {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+registerPath, m.serveRegister)
+	mux.HandleFunc("POST "+metricsPath, m.serveMetrics)
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}
 	m.regSrv, m.regAddr = srv, want
 	go func() {

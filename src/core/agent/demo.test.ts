@@ -133,9 +133,15 @@ describe("resolveMapping", () => {
     expect(router.config.text).toContain("/interface wireguard add");
     await expect(client.tunnelAddSite({ name: "Dup", kind: "linux", networks: ["192.168.10.0/24"] })).rejects.toMatchObject({ status: 422 });
     expect((await client.tunnels()).sites?.[0]).toMatchObject({ up: true });
+    const metrics = await client.tunnelMetrics();
+    expect(metrics.nodes.map((n) => [n.self ?? false, n.name, n.reporting])).toEqual([[true, "", true], [false, "Sede Norte", true], [false, "Router", false]]);
+    expect(metrics.nodes[0]!.points).toHaveLength(240);
+    expect(metrics.nodes[2]!.points[0]).toMatchObject({ tunRxBps: expect.any(Number) });
+    expect(metrics.nodes[2]!.points[0]!.cpu).toBeUndefined();
     await expect(client.tunnelJoin("nodo-wg1:x")).rejects.toMatchObject({ status: 422 });
     expect((await client.tunnelRemoveSite("sede-norte")).sites).toHaveLength(1);
     await client.tunnelDisable();
+    expect((await client.tunnelMetrics()).nodes).toEqual([]);
     const joined = await client.tunnelJoin("nodo-wg1:abc");
     expect(joined.server).toMatchObject({ autoNets: true, announce: ["192.168.10.0/24"] });
     expect((await client.tunnelAnnounce(["172.16.0.0/16"])).server).toMatchObject({ autoNets: false, announce: ["172.16.0.0/16"] });
