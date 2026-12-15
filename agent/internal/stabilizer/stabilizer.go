@@ -273,10 +273,28 @@ func (s *Stabilizer) Process(p []byte, now time.Time, emit func([]byte)) {
 // that carries the program's clock.
 func (s *Stabilizer) out(buf []byte, clock bool, now time.Time, emit func([]byte)) {
 	if s.profile.CBRKbps > 0 {
-		s.queue().add(buf, clock, now)
+		m := s.queue()
+		m.setStampPacing(s.profile.PaceByTimestamps)
+		m.add(buf, clock, now, s.stampLead(ts.PID(buf)))
 		return
 	}
 	s.send(buf, emit)
+}
+
+// stampLead is how long before its timestamp a packet of output PID pid leaves with paceByTimestamps (0 without).
+func (s *Stabilizer) stampLead(pid uint16) time.Duration {
+	if !s.profile.PaceByTimestamps {
+		return 0
+	}
+	for _, r := range s.res {
+		if r.out.PID == pid {
+			if r.out.Kind == ts.KindAudio {
+				return stampLeadAudio
+			}
+			return stampLeadVideo
+		}
+	}
+	return stampLeadVideo
 }
 
 // moveClock sends the PCR of a packet of the input's clock PID as a PCR-only packet of the video PID, in the same

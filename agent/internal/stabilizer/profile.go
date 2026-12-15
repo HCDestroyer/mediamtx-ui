@@ -54,6 +54,11 @@ type Profile struct {
 	// CBRAuto lets the service measure the stream and assign the constant bitrate by itself (CBRKbps must be 0).
 	// The stabilizer only pads to the rate it is given; the service updates it with SetCBR.
 	CBRAuto bool `json:"cbrAuto,omitempty"`
+	// PaceByTimestamps (with a constant rate) schedules each picture a fixed time before it is decoded and each audio
+	// frame a fixed time before it is played, interleaved by those times, instead of keeping the timing of the
+	// source's clock. For sources whose clock drifts against their pictures or whose audio runs far behind the video
+	// (some live HLS packagers): set-top boxes cope, some television sets stutter.
+	PaceByTimestamps bool `json:"paceByTimestamps,omitempty"`
 }
 
 // Validate checks that the profile can be used.
@@ -72,6 +77,9 @@ func (p Profile) Validate() error {
 	}
 	if p.CBRKbps < 0 {
 		return fmt.Errorf("cbrKbps cannot be negative")
+	}
+	if p.PaceByTimestamps && p.CBRKbps == 0 && !p.CBRAuto {
+		return fmt.Errorf("paceByTimestamps needs a constant rate (cbrKbps or cbrAuto)")
 	}
 	if p.CBRAuto && p.CBRKbps != 0 {
 		return fmt.Errorf("cbrAuto and cbrKbps are exclusive: leave cbrKbps empty to let the agent choose")
