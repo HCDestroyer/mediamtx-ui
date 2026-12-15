@@ -3,20 +3,27 @@ package media
 import (
 	"testing"
 
+	"github.com/datarhei/gosrt/circular"
+	"github.com/datarhei/gosrt/packet"
+
 	"nodo/agent/internal/ts"
 )
 
 func TestDroppedSRTPacketsBecomeNulls(t *testing.T) {
-	if got := lostPackets(10, 12, 7); got != 14 {
-		t.Fatalf("2 SRT packets of 7 TS packets: %d", got)
+	n := func(v uint32) circular.Number { return circular.New(v, packet.MAX_SEQUENCENUMBER) }
+	if got := lostPackets(n(10), n(13), 7); got != 14 {
+		t.Fatalf("2 SRT packets of 7 TS packets missing: %d", got)
 	}
-	if got := lostPackets(10, 10, 7); got != 0 {
-		t.Fatalf("no drop: %d", got)
+	if got := lostPackets(n(10), n(11), 7); got != 0 {
+		t.Fatalf("in sequence: %d", got)
 	}
-	if got := lostPackets(12, 10, 7); got != 0 {
-		t.Fatalf("a counter that went back (new connection): %d", got)
+	if got := lostPackets(n(12), n(10), 7); got != 0 {
+		t.Fatalf("going back: %d", got)
 	}
-	if got := lostPackets(0, 1000, 7); got != maxFill {
+	if got := lostPackets(n(packet.MAX_SEQUENCENUMBER-1), n(1), 7); got != 14 {
+		t.Fatalf("across the wrap: %d", got)
+	}
+	if got := lostPackets(n(0), n(1000), 7); got != maxFill {
 		t.Fatalf("a long outage is bounded: %d", got)
 	}
 	var out []byte

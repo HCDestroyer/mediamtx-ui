@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/datarhei/gosrt"
+	"github.com/datarhei/gosrt/circular"
 
 	"nodo/agent/internal/addr"
 	"nodo/agent/internal/ts"
@@ -233,47 +234,48 @@ func readSRT(ctx context.Context, conn srt.Conn, emit func([]byte), peers *peerS
 	defer peers.remove(conn)
 	defer conn.Close()
 	go func() { <-ctx.Done(); conn.Close() }()
-	buf := make([]byte, 2048)
 	var align Aligner
-	var st srt.Statistics
-	conn.Stats(&st)
-	drops, per := st.Accumulated.PktRecvDrop, 7
+	var last circular.Number
+	have, per := false, 7
 	for {
-		n, err := conn.Read(buf)
+		p, err := conn.ReadPacket()
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
 			}
 			return fmt.Errorf("SRT: %w", err)
 		}
-		// Packets SRT gave up on (too late to retransmit) leave a hole just before this one. Filling it with as
-		// many null packets keeps the stream's size between its PCRs right: a modulator that restamps the clock
-		// from the bytes between PCRs (and every program it multiplexes with this one) is not thrown off.
-		conn.Stats(&st)
-		if d := st.Accumulated.PktRecvDrop; d != drops {
-			if lost := lostPackets(drops, d, per); lost > 0 && align.Pending() == 0 {
+		// Packets that never arrived in time are skipped by SRT without a word: their sequence numbers are missing
+		// here. Filling the hole with as many null packets keeps the stream's size between its PCRs right, so a
+		// modulator that restamps the clock from those bytes (and every program it multiplexes with this one) is
+		// not thrown off.
+		seq, data := p.Header().PacketSequenceNumber, p.Data()
+		if have {
+			if lost := lostPackets(last, seq, per); lost > 0 && align.Pending() == 0 {
 				emitNulls(lost, emit)
 				peers.filled.Add(uint64(lost))
 			}
-			drops = d
 		}
-		if n >= ts.PacketSize && n%ts.PacketSize == 0 {
+		last, have = seq, true
+		if n := len(data); n >= ts.PacketSize && n%ts.PacketSize == 0 {
 			per = n / ts.PacketSize
 		}
-		align.Write(buf[:n], emit)
+		align.Write(data, emit)
+		p.Decommission()
 	}
 }
 
 // maxFill bounds the null packets put in for one hole: a longer outage is a gap, not a hole to fill.
 const maxFill = 7 * 64
 
-// lostPackets is how many TS packets SRT dropped between two readings of its drop counter, with per TS packets in
-// each SRT packet.
-func lostPackets(before, after uint64, per int) int {
-	if after <= before || per <= 0 {
+// lostPackets is how many TS packets were lost between two SRT packets delivered one after the other (sequence
+// numbers last and next), with per TS packets in each SRT packet.
+func lostPackets(last, next circular.Number, per int) int {
+	if !next.Gt(last) || per <= 0 {
 		return 0
 	}
-	return int(min(after-before, uint64(maxFill/per))) * per
+	missing := next.Distance(last) - 1
+	return int(min(missing, uint32(maxFill/per))) * per
 }
 
 var nullChunk = func() []byte {
