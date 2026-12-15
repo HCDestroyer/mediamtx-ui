@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ADDRESS_KINDS } from "./addressHelp";
-import { addressKind, applyOptions, checkOptionValue, joinAddress, optionsFor, readOptions, splitAddress, unusedBecause } from "./addressOptions";
+import { addressKind, applyOptions, checkOptionValue, joinAddress, optionsFor, readOptions, splitAddress, unusedBecause, groupOptions } from "./addressOptions";
 
 const names = (url: string, side: "input" | "output") => optionsFor(url, side).map((o) => o.name);
 
@@ -103,6 +103,12 @@ describe("checkOptionValue", () => {
     expect(checkOptionValue(headers, "X-A: 1&2")).toBe("separator");
     expect(checkOptionValue(headers, "X-A: 1%262")).toBeNull();
   });
+  it("checks the SRT passphrase length (10-79)", () => {
+    const pass = optionsFor("srt://h:1", "input").find((o) => o.name === "passphrase")!;
+    expect(checkOptionValue(pass, "abc")).toBe("length");
+    expect(checkOptionValue(pass, "0123456789")).toBeNull();
+    expect(checkOptionValue(pass, "x".repeat(80))).toBe("length");
+  });
 });
 
 describe("unusedBecause", () => {
@@ -116,5 +122,18 @@ describe("unusedBecause", () => {
     expect(unusedBecause(delay, { pace: "1" })).toEqual([]);
     expect(unusedBecause(opt("srt://h:1", "output", "delay"), { no_sync: null })).toEqual(["no_sync"]);
     expect(unusedBecause(opt("srt://h:1", "output", "latency"), { no_sync: null })).toEqual([]);
+  });
+});
+
+describe("groupOptions", () => {
+  const tabs = (url: string, side: "input" | "output") => groupOptions(optionsFor(url, side)).map((g) => `${g.group}:${g.options.map((o) => o.name).join(",")}`);
+  it("splits the options into subject tabs, without empty ones", () => {
+    expect(tabs("srt://h:1", "output")).toEqual(["connection:mode,latency,timeout,engine", "security:passphrase,pbkeylen,streamid", "pacing:delay,no_sync"]);
+    expect(tabs("udp://239.1.1.1:1", "output")).toEqual(["network:ttl,pkt,dscp,tos", "pacing:pace,no_sync,rate,delay"]);
+    expect(tabs("https://h/x.m3u8", "input")).toEqual(["request:ua,referer,cookies,headers", "content:variant,pnr"]);
+    expect(tabs("udp://239.1.1.1:1", "input")).toEqual(["content:pnr"]);
+  });
+  it("puts every documented option somewhere", () => {
+    for (const k of ADDRESS_KINDS) expect(groupOptions(k.options).flatMap((g) => g.options).length, k.id).toBe(k.options.length);
   });
 });

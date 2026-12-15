@@ -9,7 +9,8 @@ export type OptionControl =
   | { type: "choice"; choices: string[] }
   /** A whole number in [min, max]. */
   | { type: "number"; min: number; max: number }
-  | { type: "text"; secret?: boolean };
+  /** Free text; `minLength`/`maxLength` when the agent checks its length. */
+  | { type: "text"; secret?: boolean; minLength?: number; maxLength?: number };
 
 export interface AddressOption {
   name: string;
@@ -105,7 +106,7 @@ export const ADDRESS_KINDS: AddressKind[] = [
     options: [
       { name: "mode", label: "Modo", control: { type: "choice", choices: ["caller", "listener", "auto"] }, values: "caller, listener o auto", fallback: "auto", text: "caller se conecta a host:puerto. listener espera conexiones. auto escucha si el host está vacío, @ o 0.0.0.0, y llama en otro caso." },
       { name: "latency", label: "Latencia (ms)", control: { type: "number", min: 20, max: 30000 }, values: "20-30000 ms", fallback: "120", text: "Cuánto espera el receptor las retransmisiones. Regla práctica: unas 4 veces el RTT del enlace; más si hay pérdidas." },
-      { name: "passphrase", label: "Clave de cifrado", control: { type: "text", secret: true }, values: "10-79 caracteres", text: "Activa el cifrado AES. Los dos extremos deben tener la misma. Evita & y # en ella." },
+      { name: "passphrase", label: "Clave de cifrado", control: { type: "text", secret: true, minLength: 10, maxLength: 79 }, values: "10-79 caracteres", text: "Activa el cifrado AES. Los dos extremos deben tener la misma. Evita & y # en ella." },
       { name: "pbkeylen", label: "Largo de la clave", control: { type: "choice", choices: ["16", "24", "32"] }, values: "16, 24 o 32", fallback: "16", text: "Largo de la clave de cifrado en bytes (AES-128, 192 o 256)." },
       { name: "streamid", label: "Stream ID", control: { type: "text", secret: true }, values: "texto", text: "Lo envía el que llama. Una escucha solo acepta a quien presente el mismo. Puede llevar credenciales: no se muestra en el panel." },
       { name: "timeout", label: "Tiempo de conexión (ms)", control: { type: "number", min: 500, max: 60000 }, values: "500-60000 ms", fallback: "3000", text: "Tiempo máximo para establecer la conexión." },

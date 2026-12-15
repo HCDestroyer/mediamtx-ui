@@ -107,7 +107,7 @@ export function optionsFor(url: string, side: AddressSide): AddressOption[] {
 }
 
 /** Why a value cannot be written, as a code the window turns into text; null when it is fine. */
-export type OptionProblem = "number" | "range" | "separator";
+export type OptionProblem = "number" | "range" | "length" | "separator";
 
 export function checkOptionValue(option: AddressOption, value: string | null | undefined): OptionProblem | null {
   if (value === null || value === undefined) return null;
@@ -117,6 +117,10 @@ export function checkOptionValue(option: AddressOption, value: string | null | u
     if (!/^-?\d+$/.test(value)) return "number";
     const n = Number(value);
     if (n < option.control.min || n > option.control.max) return "range";
+  }
+  if (option.control.type === "text") {
+    const { minLength = 0, maxLength = Infinity } = option.control;
+    if (value.length < minLength || value.length > maxLength) return "length";
   }
   return null;
 }
@@ -129,4 +133,24 @@ export function unusedBecause(option: AddressOption, values: Record<string, stri
   return (option.unusedWith ?? [])
     .filter((c) => values[c.name] !== undefined && (c.value === undefined || values[c.name] === c.value))
     .map((c) => (c.value === undefined ? c.name : `${c.name}=${c.value}`));
+}
+
+/** The tabs of the options window, in order. */
+export const OPTION_GROUPS = ["connection", "security", "network", "pacing", "request", "content"] as const;
+export type OptionGroup = (typeof OPTION_GROUPS)[number];
+
+const GROUP_OF: Record<string, OptionGroup> = {
+  mode: "connection", latency: "connection", timeout: "connection", engine: "connection",
+  passphrase: "security", pbkeylen: "security", streamid: "security",
+  ttl: "network", pkt: "network", dscp: "network", tos: "network",
+  pace: "pacing", no_sync: "pacing", rate: "pacing", delay: "pacing",
+  ua: "request", referer: "request", cookies: "request", headers: "request",
+  variant: "content", pnr: "content",
+};
+
+export const optionGroup = (option: AddressOption): OptionGroup => GROUP_OF[option.name] ?? "content";
+
+/** The options split by tab, without empty tabs. */
+export function groupOptions(options: AddressOption[]): Array<{ group: OptionGroup; options: AddressOption[] }> {
+  return OPTION_GROUPS.map((group) => ({ group, options: options.filter((o) => optionGroup(o) === group) })).filter((g) => g.options.length > 0);
 }
