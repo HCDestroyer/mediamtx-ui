@@ -235,6 +235,9 @@ func readSRT(ctx context.Context, conn srt.Conn, emit func([]byte), peers *peerS
 	go func() { <-ctx.Done(); conn.Close() }()
 	buf := make([]byte, 2048)
 	var align Aligner
+	var st srt.Statistics
+	conn.Stats(&st)
+	drops, per := st.Accumulated.PktRecvDrop, 7
 	for {
 		n, err := conn.Read(buf)
 		if err != nil {
@@ -243,8 +246,47 @@ func readSRT(ctx context.Context, conn srt.Conn, emit func([]byte), peers *peerS
 			}
 			return fmt.Errorf("SRT: %w", err)
 		}
+		// Packets SRT gave up on (too late to retransmit) leave a hole just before this one. Filling it with as
+		// many null packets keeps the stream's size between its PCRs right: a modulator that restamps the clock
+		// from the bytes between PCRs (and every program it multiplexes with this one) is not thrown off.
+		conn.Stats(&st)
+		if d := st.Accumulated.PktRecvDrop; d != drops {
+			if lost := lostPackets(drops, d, per); lost > 0 && align.Pending() == 0 {
+				emitNulls(lost, emit)
+				peers.filled.Add(uint64(lost))
+			}
+			drops = d
+		}
+		if n >= ts.PacketSize && n%ts.PacketSize == 0 {
+			per = n / ts.PacketSize
+		}
 		align.Write(buf[:n], emit)
 	}
+}
+
+// maxFill bounds the null packets put in for one hole: a longer outage is a gap, not a hole to fill.
+const maxFill = 7 * 64
+
+// lostPackets is how many TS packets SRT dropped between two readings of its drop counter, with per TS packets in
+// each SRT packet.
+func lostPackets(before, after uint64, per int) int {
+	if after <= before || per <= 0 {
+		return 0
+	}
+	return int(min(after-before, uint64(maxFill/per))) * per
+}
+
+var nullChunk = func() []byte {
+	b := make([]byte, 0, maxFill*ts.PacketSize)
+	for range maxFill {
+		b = append(b, ts.NullPacket()...)
+	}
+	return b
+}()
+
+// emitNulls sends n null packets.
+func emitNulls(n int, emit func([]byte)) {
+	emit(nullChunk[:min(n, maxFill)*ts.PacketSize])
 }
 
 // ---- output ----
@@ -455,6 +497,8 @@ type LinkStats struct {
 	Lost          uint64  `json:"lost"`
 	Retransmitted uint64  `json:"retransmitted"`
 	Dropped       uint64  `json:"dropped"`
+	// Filled is how many null packets took the place of dropped packets, so the stream keeps its timing.
+	Filled uint64 `json:"filled,omitempty"`
 	LossPct       float64 `json:"lossPct"`
 	// Win10 and Win60 are the health over the last 10 and 60 seconds (sampled once a second); unlike the
 	// totals above they show what the link does now. LatencyMs is the lowest negotiated delivery delay.
@@ -515,6 +559,8 @@ type peerSet struct {
 	state map[srt.Conn]*peerState // per-second samples of each live connection
 	rej   map[string]*Rejection   // keyed by host+reason; bounded so a scan cannot grow it
 	stop  chan struct{}           // closes the sampler; nil while no connection is live
+	// filled counts the null packets put in for packets SRT dropped (input).
+	filled atomic.Uint64
 }
 
 // reject records a refused attempt. Only the address and a fixed reason are kept: never the stream id.
@@ -620,7 +666,7 @@ func (p *peerSet) stats(send bool) *LinkStats {
 		}
 		return &LinkStats{Rejected: rejected}
 	}
-	out := &LinkStats{Peers: len(p.conns), Rejected: rejected}
+	out := &LinkStats{Peers: len(p.conns), Rejected: rejected, Filled: p.filled.Load()}
 	var rtt, sent, resent float64
 	var w10, w60 counts
 	var latency uint64

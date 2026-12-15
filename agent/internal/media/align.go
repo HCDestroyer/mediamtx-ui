@@ -33,6 +33,9 @@ func (a *Aligner) Write(data []byte, emit func([]byte)) {
 	a.buf = base[:n]
 }
 
+// Pending tells how many bytes wait for the rest of their packet.
+func (a *Aligner) Pending() int { return len(a.buf) }
+
 func (a *Aligner) write(emit func([]byte)) {
 	for {
 		if len(a.buf) < ts.PacketSize*3 {
