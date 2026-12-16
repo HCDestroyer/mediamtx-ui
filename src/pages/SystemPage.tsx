@@ -167,7 +167,7 @@ function Recommendations({ findings, tunable }: { findings: HostFinding[]; tunab
                 </div>
                 <p className="text-sm text-[var(--muted)]">
                   <span className="font-medium text-[var(--foreground)]">{t.system.why}: </span>
-                  {text.why}
+                  {fmt(text.why, params)}
                 </p>
                 <p className="text-sm">
                   <span className="font-medium">{t.system.action}: </span>
