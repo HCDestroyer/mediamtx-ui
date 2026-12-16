@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertDialog, Alert, Button, Chip, EmptyState, ListBox, SearchField, Select, Spinner, Switch, Tabs, toast, useOverlayState } from "@heroui/react";
+import { AlertDialog, Alert, Button, Chip, EmptyState, ListBox, SearchField, Select, Spinner, Tabs, toast, useOverlayState } from "@heroui/react";
 import { Link2 } from "lucide-react";
 import { ConnectionsTable, protoLabel } from "../components/ConnectionsTable";
 import RejectedAttempts from "../components/RejectedAttempts";
+import { SwitchField } from "../components/SwitchField";
 import {
   emptyKind, filterRows, groupRows, mediaRows, nodoRows, NO_FILTERS, protosPresent, sortRows,
   type ConnFilters, type ConnOrigin, type ConnRow, type ProtoKey, type Sort,
@@ -189,7 +190,8 @@ export default function ConnectionsPage() {
               options={[["all", t.connections.view.allRoles], ["publisher", t.connections.publisher], ["reader", t.connections.reader]]} />
             <FilterSelect label={t.connections.view.colOrigin} value={filters.origin} onChange={(v) => setFilter("origin", v as "all" | ConnOrigin)} className="w-44"
               options={[["all", t.connections.view.allOrigins], ["mediamtx", t.connections.view.originMediamtx], ["nodo", t.connections.view.originNodo]]} />
-            <Switch
+            <SwitchField
+              label={t.connections.view.group}
               isSelected={grouped}
               onChange={(v) => {
                 setGroupPref(v);
@@ -199,16 +201,8 @@ export default function ConnectionsPage() {
                   /* remembering the choice is a convenience */
                 }
               }}
-              aria-label={t.connections.view.group}
-              className="h-10 flex-row items-center gap-2"
-            >
-              <Switch.Control>
-                <Switch.Thumb />
-              </Switch.Control>
-              <Switch.Content>
-                <span className="text-sm">{t.connections.view.group}</span>
-              </Switch.Content>
-            </Switch>
+              className="h-10 w-64 justify-center"
+            />
           </div>
 
           {mtx.unavailable.length > 0 && mtx.unavailable.length < PROTOCOLS.length ? (
