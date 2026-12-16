@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ServiceConn } from "./agent/serviceConnections";
 import {
-  emptyKind, filterRows, groupRows, health, mediaRows, nextSort, nodoRows, NO_FILTERS, protosPresent, sortRows, type ConnRow,
+  emptyKind, filterRows, groupRows, health, mediaRows, nextSort, nodoRows, NO_FILTERS, protosPresent, sortRows, summarize, type ConnRow,
 } from "./connectionsView";
 import type { Connection } from "./mediamtx/connections";
 
@@ -45,11 +45,31 @@ describe("filterRows", () => {
     expect(filterRows(rows, { ...NO_FILTERS, query: "deportes" }).map((r) => r.key)).toEqual(["nodo:n1"]);
     expect(filterRows(rows, { ...NO_FILTERS, query: "3" }).some((r) => r.key === "nodo:n1")).toBe(true); // channel number
   });
-  it("filters by protocol, role and origin together", () => {
+  it("filters by protocol, view and origin together", () => {
     expect(filterRows(rows, { ...NO_FILTERS, proto: "srt-out" })).toHaveLength(1);
-    expect(filterRows(rows, { ...NO_FILTERS, role: "publisher" }).map((r) => r.key)).toEqual(["rtmp:b"]);
+    expect(filterRows(rows, { ...NO_FILTERS, view: "publisher" }).map((r) => r.key)).toEqual(["rtmp:b"]);
+    expect(filterRows(rows, { ...NO_FILTERS, view: "reader" })).toHaveLength(4);
     expect(filterRows(rows, { ...NO_FILTERS, origin: "nodo" })).toHaveLength(2);
-    expect(filterRows(rows, { ...NO_FILTERS, origin: "mediamtx", role: "publisher", proto: "hls" })).toHaveLength(0);
+    expect(filterRows(rows, { ...NO_FILTERS, origin: "mediamtx", view: "publisher", proto: "hls" })).toHaveLength(0);
+  });
+  it("the issues view keeps only the connections with poor quality, of any role", () => {
+    expect(filterRows(rows, { ...NO_FILTERS, view: "issues" }).map((r) => r.key)).toEqual(["nodo:n1"]);
+    expect(filterRows(rows, { ...NO_FILTERS, view: "issues", origin: "mediamtx" })).toHaveLength(0);
+  });
+});
+
+describe("summarize", () => {
+  it("counts roles, issues, rates, protocols and origins over the whole list", () => {
+    const s = summarize(rows);
+    expect([s.total, s.publishers, s.readers, s.issues]).toEqual([5, 1, 4, 1]);
+    expect(s.inMbps).toBe(1);
+    expect(s.outMbps).toBe(9); // 4 from RTSP + 5 from the SRT output
+    expect([...s.byProto]).toEqual([["rtsp", 1], ["rtmp", 1], ["hls", 1], ["srt-out", 1], ["play", 1]]);
+    expect(s.byOrigin).toEqual({ mediamtx: 3, nodo: 2 });
+  });
+  it("is all zeros for an empty list", () => {
+    const s = summarize([]);
+    expect([s.total, s.issues, s.inMbps, s.outMbps, s.byProto.size]).toEqual([0, 0, 0, 0, 0]);
   });
 });
 

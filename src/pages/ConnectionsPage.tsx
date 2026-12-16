@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertDialog, Alert, Button, Chip, EmptyState, ListBox, SearchField, Select, Spinner, Tabs, toast, useOverlayState } from "@heroui/react";
-import { Link2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronsDownUp, ChevronsUpDown, Link2, TriangleAlert } from "lucide-react";
 import { ConnectionsTable, protoLabel } from "../components/ConnectionsTable";
+import { KpiCard } from "../components/KpiCard";
 import RejectedAttempts from "../components/RejectedAttempts";
 import { SwitchField } from "../components/SwitchField";
 import {
-  emptyKind, filterRows, groupRows, mediaRows, nodoRows, NO_FILTERS, protosPresent, sortRows,
-  type ConnFilters, type ConnOrigin, type ConnRow, type ProtoKey, type Sort,
+  emptyKind, filterRows, groupRows, LOSS_WARN_PCT, mediaRows, nodoRows, NO_FILTERS, protosPresent, RTT_WARN_MS, sortRows, summarize,
+  type ConnFilters, type ConnOrigin, type ConnRow, type ConnView, type ProtoKey, type Sort,
 } from "../core/connectionsView";
-import { kickConnection, PROTOCOLS, type Connection, type Proto, type Role } from "../core/mediamtx/connections";
+import { formatMbps } from "../core/format";
+import { kickConnection, PROTOCOLS, type Connection, type Proto } from "../core/mediamtx/connections";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { useMediaMtxConnections, useNodoConnections } from "../hooks/useConnectionsData";
 import { apiErrorMessage, usePathApi } from "../hooks/usePathApi";
@@ -17,9 +19,6 @@ import { usePrefs } from "../store/prefs";
 import { useServers, selectActiveServer } from "../store/servers";
 
 const PROTO_ORDER: readonly ProtoKey[] = [...PROTOCOLS.map((p) => p.proto), "srt-in", "srt-out", "play"];
-const PROTO_COLOR: Partial<Record<ProtoKey, "accent" | "success" | "warning" | "default">> = {
-  rtsp: "accent", rtsps: "accent", rtmp: "warning", rtmps: "warning", srt: "success", "srt-in": "success", "srt-out": "success",
-};
 /** Above this many connections the list opens grouped by channel, unless the person chose otherwise. */
 const GROUP_AUTO_ABOVE = 8;
 const GROUP_KEY = "nodo:connections-group";
@@ -59,11 +58,7 @@ export default function ConnectionsPage() {
   const grouped = groupPref ?? autoGroup ?? false;
   const groups = useMemo(() => (grouped ? groupRows(shown, sort) : null), [grouped, shown, sort]);
   const present = useMemo(() => protosPresent(all, PROTO_ORDER), [all]);
-  const counts = useMemo(() => {
-    const m = new Map<ProtoKey, number>();
-    for (const r of all) m.set(r.proto, (m.get(r.proto) ?? 0) + 1);
-    return m;
-  }, [all]);
+  const summary = useMemo(() => summarize(all), [all]);
 
   const setFilter = useCallback(<K extends keyof ConnFilters>(key: K, value: ConnFilters[K]) => setFilters((f) => ({ ...f, [key]: value })), []);
   const toggleGroup = useCallback((id: string) => setCollapsed((cur) => {
@@ -101,8 +96,8 @@ export default function ConnectionsPage() {
     );
   }
   const kind = emptyKind({ settled: mtxSettled && nodoSettled, total: all.length, shown: shown.length });
-  const publishers = all.filter((r) => r.role === "publisher").length;
-  const originCount = (o: ConnOrigin) => all.filter((r) => r.origin === o).length;
+  const bothOrigins = (summary.byOrigin.mediamtx > 0 && summary.byOrigin.nodo > 0) || filters.origin !== "all";
+  const anyCollapsed = groups ? groups.some((g) => collapsed.has(g.id)) : false;
   const now = Math.max(mtx.now, nodo.now);
   const showTabs = nodo.rejected.length > 0;
   const activeTab = showTabs ? tab : "all";
@@ -136,33 +131,16 @@ export default function ConnectionsPage() {
       ) : null}
       {!client ? <p className="text-xs text-[var(--muted)]" data-testid="no-mediamtx">{t.connections.view.noMediamtx}</p> : null}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="text-sm text-[var(--muted)]" data-testid="summary">
-          {fmt(t.connections.summary, { n: all.length, pub: publishers, read: all.length - publishers })}
-        </p>
-        <div className="flex flex-wrap gap-1.5">
-          {[...counts].map(([p, n]) => (
-            <Chip key={p} size="sm" variant="soft" color={PROTO_COLOR[p] ?? "default"}>
-              {protoLabel(p)} {n}
-            </Chip>
-          ))}
-        </div>
-        {originCount("mediamtx") > 0 && originCount("nodo") > 0 ? (
-          <p className="text-xs text-[var(--muted)]">
-            {fmt(t.connections.view.mtxOnly, { n: originCount("mediamtx") })} · {fmt(t.connections.view.nodoOnly, { n: originCount("nodo") })}
-          </p>
-        ) : null}
-      </div>
-
+      {/* The two pages of this screen come first: everything under them belongs to the one chosen. */}
       {showTabs ? (
-        <Tabs selectedKey={activeTab} onSelectionChange={(k) => setTab(String(k) === "rejected" ? "rejected" : "all")}>
+        <Tabs selectedKey={activeTab} onSelectionChange={(k) => setTab(String(k) === "rejected" ? "rejected" : "all")} className="w-full sm:w-fit">
           <Tabs.ListContainer>
             <Tabs.List aria-label={t.connections.title}>
-              <Tabs.Tab id="all">
+              <Tabs.Tab id="all" className="whitespace-nowrap">
                 {t.connections.view.tabAll}
                 <Tabs.Indicator />
               </Tabs.Tab>
-              <Tabs.Tab id="rejected">
+              <Tabs.Tab id="rejected" className="whitespace-nowrap">
                 {t.connections.view.tabRejected}
                 <Chip size="sm" variant="soft" color="warning" className="ml-1.5">{nodo.rejected.length}</Chip>
                 <Tabs.Indicator />
@@ -176,33 +154,84 @@ export default function ConnectionsPage() {
         <RejectedAttempts list={nodo.rejected} now={now} />
       ) : (
         <>
-          <div className="flex flex-wrap items-end gap-3">
-            <SearchField value={filters.query} onChange={(v) => setFilter("query", v)} aria-label={t.connections.search} className="min-w-56 flex-1">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4" data-testid="summary">
+            <KpiCard
+              icon={<Link2 size={15} aria-hidden />} label={t.connections.view.kpiTotal} value={String(summary.total)}
+              hint={fmt(t.connections.view.kpiTotalHint, { pub: summary.publishers, read: summary.readers })}
+            />
+            <KpiCard
+              icon={<TriangleAlert size={15} aria-hidden />} label={t.connections.view.kpiIssues} value={String(summary.issues)}
+              tone={summary.issues > 0 ? "warning" : undefined}
+              hint={fmt(t.connections.view.kpiIssuesHint, { loss: LOSS_WARN_PCT, rtt: RTT_WARN_MS })}
+            />
+            <KpiCard icon={<ArrowDown size={15} aria-hidden />} label={t.connections.view.kpiIn} value={formatMbps(summary.inMbps)} unit={t.connections.view.mbps} />
+            <KpiCard icon={<ArrowUp size={15} aria-hidden />} label={t.connections.view.kpiOut} value={formatMbps(summary.outMbps)} unit={t.connections.view.mbps} />
+          </div>
+
+          {/* Same order as Rutas: search, then the quick views with their counts. */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <SearchField value={filters.query} onChange={(v) => setFilter("query", v)} aria-label={t.connections.search} className="sm:w-80">
               <SearchField.Group>
                 <SearchField.SearchIcon />
                 <SearchField.Input placeholder={t.connections.search} />
                 <SearchField.ClearButton />
               </SearchField.Group>
             </SearchField>
-            <FilterSelect label={t.connections.colProtocol} value={filters.proto} onChange={(v) => setFilter("proto", v as ConnFilters["proto"])} className="w-52"
-              options={[["all", t.connections.view.allProtocols], ...present.map((p) => [p, protoLabel(p)] as [string, string])]} />
-            <FilterSelect label={t.connections.view.colRole} value={filters.role} onChange={(v) => setFilter("role", v as "all" | Role)} className="w-36"
-              options={[["all", t.connections.view.allRoles], ["publisher", t.connections.publisher], ["reader", t.connections.reader]]} />
-            <FilterSelect label={t.connections.view.colOrigin} value={filters.origin} onChange={(v) => setFilter("origin", v as "all" | ConnOrigin)} className="w-44"
-              options={[["all", t.connections.view.allOrigins], ["mediamtx", t.connections.view.originMediamtx], ["nodo", t.connections.view.originNodo]]} />
-            <SwitchField
-              label={t.connections.view.group}
-              isSelected={grouped}
-              onChange={(v) => {
-                setGroupPref(v);
-                try {
-                  localStorage.setItem(GROUP_KEY, v ? "1" : "0");
-                } catch {
-                  /* remembering the choice is a convenience */
-                }
-              }}
-              className="h-10 w-64 justify-center"
-            />
+            <Tabs selectedKey={filters.view} onSelectionChange={(k) => setFilter("view", String(k) as ConnView)}>
+              <Tabs.ListContainer className="overflow-x-auto">
+                <Tabs.List aria-label={t.connections.view.showLabel}>
+                  <Tabs.Tab id="all" className="whitespace-nowrap">{t.connections.view.showAll} {summary.total}<Tabs.Indicator /></Tabs.Tab>
+                  <Tabs.Tab id="publisher" className="whitespace-nowrap">{t.connections.view.showPublishers} {summary.publishers}<Tabs.Indicator /></Tabs.Tab>
+                  <Tabs.Tab id="reader" className="whitespace-nowrap">{t.connections.view.showReaders} {summary.readers}<Tabs.Indicator /></Tabs.Tab>
+                  <Tabs.Tab id="issues" className="whitespace-nowrap">
+                    {t.connections.view.showIssues}
+                    {summary.issues > 0 ? <Chip size="sm" variant="soft" color="warning" className="ml-1.5">{summary.issues}</Chip> : <span className="ml-1">0</span>}
+                    <Tabs.Indicator />
+                  </Tabs.Tab>
+                </Tabs.List>
+              </Tabs.ListContainer>
+            </Tabs>
+          </div>
+
+          {/* Protocol chips are both the breakdown and the filter; origin and grouping sit at the end of the same line. */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div role="group" aria-label={t.connections.view.protoFilter} className="flex flex-wrap gap-1.5">
+              <ProtoButton label={t.connections.allProtocols} n={summary.total} active={filters.proto === "all"} onPress={() => setFilter("proto", "all")} />
+              {present.map((p) => (
+                <ProtoButton key={p} label={protoLabel(p)} n={summary.byProto.get(p) ?? 0} active={filters.proto === p}
+                  onPress={() => setFilter("proto", filters.proto === p ? "all" : p)} />
+              ))}
+            </div>
+            <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto lg:ml-auto">
+              {bothOrigins ? (
+                <FilterSelect label={t.connections.view.colOrigin} value={filters.origin} onChange={(v) => setFilter("origin", v as "all" | ConnOrigin)} className="w-full sm:w-56"
+                  options={[
+                    ["all", t.connections.view.allOrigins],
+                    ["mediamtx", `${t.connections.view.originMediamtx} (${summary.byOrigin.mediamtx})`],
+                    ["nodo", `${t.connections.view.originNodo} (${summary.byOrigin.nodo})`],
+                  ]} />
+              ) : null}
+              {groups && groups.length > 1 ? (
+                // Icon only on phones, so it shares the line with the switch; the name stays for screen readers.
+                <Button size="sm" variant="ghost" onPress={() => setCollapsed(anyCollapsed ? new Set() : new Set(groups.map((g) => g.id)))} {...{ title: anyCollapsed ? t.connections.view.expandAll : t.connections.view.collapseAll }}>
+                  {anyCollapsed ? <ChevronsUpDown size={14} aria-hidden /> : <ChevronsDownUp size={14} aria-hidden />}
+                  <span className="max-sm:sr-only">{anyCollapsed ? t.connections.view.expandAll : t.connections.view.collapseAll}</span>
+                </Button>
+              ) : null}
+              <SwitchField
+                label={t.connections.view.group}
+                isSelected={grouped}
+                onChange={(v) => {
+                  setGroupPref(v);
+                  try {
+                    localStorage.setItem(GROUP_KEY, v ? "1" : "0");
+                  } catch {
+                    /* remembering the choice is a convenience */
+                  }
+                }}
+                className="min-w-0 flex-1 sm:w-60 sm:flex-none"
+              />
+            </div>
           </div>
 
           {mtx.unavailable.length > 0 && mtx.unavailable.length < PROTOCOLS.length ? (
@@ -216,13 +245,18 @@ export default function ConnectionsPage() {
           ) : kind ? (
             <EmptyState className="flex flex-col items-center gap-2 py-14 text-center" data-testid={`empty-${kind}`}>
               <Link2 size={32} aria-hidden className="text-[var(--muted)]" />
-              <p className="font-semibold">{kind === "none" ? t.connections.emptyTitle : t.connections.noMatch}</p>
+              <p className="font-semibold">
+                {kind === "none" ? t.connections.emptyTitle : filters.view === "issues" && summary.issues === 0 ? t.connections.view.noIssues : t.connections.noMatch}
+              </p>
               {kind === "none" ? <p className="max-w-sm text-sm text-[var(--muted)]">{t.connections.emptyBody}</p> : null}
             </EmptyState>
           ) : (
             <>
-              {shown.length !== all.length ? <p className="text-xs text-[var(--muted)]">{fmt(t.connections.view.filtered, { shown: shown.length, total: all.length })}</p> : null}
-              <ConnectionsTable groups={groups} rows={shown} now={now} sort={sort} onSort={setSort} collapsed={collapsed} onToggle={toggleGroup} onKick={askKick} />
+              {shown.length !== all.length ? <p className="-mb-2 text-xs text-[var(--muted)]">{fmt(t.connections.view.filtered, { shown: shown.length, total: all.length })}</p> : null}
+              {/* A framed table on wide screens, like Rutas; plain cards on narrow ones. */}
+              <div className="lg:rounded-2xl lg:border lg:border-[var(--border)] lg:bg-[var(--surface)] lg:px-3 lg:pt-3 lg:pb-2">
+                <ConnectionsTable groups={groups} rows={shown} now={now} sort={sort} onSort={setSort} collapsed={collapsed} onToggle={toggleGroup} onKick={askKick} />
+              </div>
             </>
           )}
         </>
@@ -259,6 +293,16 @@ export default function ConnectionsPage() {
         </AlertDialog.Backdrop>
       </AlertDialog>
     </>,
+  );
+}
+
+/** One protocol of the filter: the name and how many connections use it; pressed when it is the one shown. */
+function ProtoButton({ label, n, active, onPress }: { label: string; n: number; active: boolean; onPress: () => void }) {
+  return (
+    <Button size="sm" variant={active ? "primary" : "secondary"} aria-pressed={active} onPress={onPress} className="gap-1.5">
+      {label}
+      <span className={`tabular-nums ${active ? "" : "text-[var(--muted)]"}`}>{n}</span>
+    </Button>
   );
 }
 

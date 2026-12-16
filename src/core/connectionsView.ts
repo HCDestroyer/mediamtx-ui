@@ -77,24 +77,60 @@ export function nodoRows(list: ServiceConn[]): ConnRow[] {
   }));
 }
 
+/** The quick views of the list: everyone, one role, or only the connections with poor quality. */
+export type ConnView = "all" | Role | "issues";
+
 export interface ConnFilters {
   query: string;
   proto: "all" | ProtoKey;
-  role: "all" | Role;
+  view: ConnView;
   origin: "all" | ConnOrigin;
 }
 
-export const NO_FILTERS: ConnFilters = { query: "", proto: "all", role: "all", origin: "all" };
+export const NO_FILTERS: ConnFilters = { query: "", proto: "all", view: "all", origin: "all" };
+
+function inView(r: ConnRow, view: ConnView): boolean {
+  if (view === "all") return true;
+  if (view === "issues") return health(r) !== "ok";
+  return r.role === view;
+}
 
 export function filterRows(rows: ConnRow[], f: ConnFilters): ConnRow[] {
   const q = f.query.trim().toLowerCase();
   return rows.filter(
     (r) =>
       (f.proto === "all" || r.proto === f.proto) &&
-      (f.role === "all" || r.role === f.role) &&
+      inView(r, f.view) &&
       (f.origin === "all" || r.origin === f.origin) &&
       (!q || [r.group, String(r.groupNumber ?? ""), r.address, r.user ?? ""].some((v) => v.toLowerCase().includes(q))),
   );
+}
+
+export interface ConnSummary {
+  total: number;
+  publishers: number;
+  readers: number;
+  /** Connections whose loss or round trip is above the warning thresholds. */
+  issues: number;
+  inMbps: number;
+  outMbps: number;
+  byProto: Map<ProtoKey, number>;
+  byOrigin: Record<ConnOrigin, number>;
+}
+
+/** The figures of the cards and the counts of the filters, over the whole list (not the filtered one). */
+export function summarize(rows: ConnRow[]): ConnSummary {
+  const s: ConnSummary = { total: rows.length, publishers: 0, readers: 0, issues: 0, inMbps: 0, outMbps: 0, byProto: new Map(), byOrigin: { mediamtx: 0, nodo: 0 } };
+  for (const r of rows) {
+    if (r.role === "publisher") s.publishers++;
+    else s.readers++;
+    if (health(r) !== "ok") s.issues++;
+    s.inMbps += r.inMbps ?? 0;
+    s.outMbps += r.outMbps ?? 0;
+    s.byProto.set(r.proto, (s.byProto.get(r.proto) ?? 0) + 1);
+    s.byOrigin[r.origin]++;
+  }
+  return s;
 }
 
 export type SortKey = "time" | "rate" | "address";
