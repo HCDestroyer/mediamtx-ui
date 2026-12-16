@@ -44,6 +44,11 @@ type sender struct {
 	now uint64 // clock of the last Tick, microseconds
 	rtt uint64 // microseconds, 0 = unknown (no suppression)
 
+	// Retransmissions may add at most overheadBW percent of the measured input rate (see NAK). The budget is in
+	// bytes, refilled on every Tick and capped at retransBurst seconds' worth.
+	retransBudget   float64
+	retransBudgetAt uint64 // microseconds, 0 = never refilled
+
 	rate struct {
 		period uint64 // microseconds
 		last   uint64
@@ -256,7 +261,28 @@ func (s *sender) Tick(now uint64) {
 
 		s.rate.last = now
 	}
+	s.refillRetrans(now)
 	s.lock.Unlock()
+}
+
+// retransBurst is how many seconds of the retransmission rate the budget can hold: with the default 25 % overhead,
+// a quarter of a second of input can be resent at once, so a short outage is still repaired right away.
+const retransBurst = 1.0
+
+// retransRate is how many bytes per second retransmissions may add, 0 when there is no limit: the overhead is not
+// set (upstream behavior, used by tests) or the input rate is not measured yet (first second).
+func (s *sender) retransRate() float64 {
+	if s.overheadBW <= 0 || s.rate.estimatedInputBW <= 0 {
+		return 0
+	}
+	return s.rate.estimatedInputBW * s.overheadBW / 100
+}
+
+func (s *sender) refillRetrans(now uint64) {
+	if rate := s.retransRate(); rate > 0 && s.retransBudgetAt != 0 && now > s.retransBudgetAt {
+		s.retransBudget = min(s.retransBudget+rate*float64(now-s.retransBudgetAt)/1_000_000, rate*retransBurst)
+	}
+	s.retransBudgetAt = now
 }
 
 func (s *sender) ACK(sequenceNumber circular.Number) {
@@ -306,6 +332,13 @@ func (s *sender) NAK(sequenceNumbers []circular.Number) {
 		now = 1 // RetransmitTime 0 means "never"
 	}
 
+	// Live mode has no congestion control, so upstream answered every NAK at any rate. When the bottleneck is
+	// the path itself (a full queue in a tunnel, a CPU-bound encryption worker) retransmissions add to the load
+	// that causes the loss, more gets lost and more is asked for again: a production headend sent 980 Mbit/s,
+	// two thirds of it retransmissions, for 330 Mbit/s of channels. Like libsrt's LiveCC (SRTO_OHEADBW), the
+	// retransmissions are held to overheadBW percent of the input rate; what does not fit waits for the next NAK.
+	capped := s.retransRate() > 0
+
 	for e := s.lossList.Back(); e != nil; e = e.Prev() {
 		p := e.Value.(packet.Packet)
 
@@ -314,6 +347,13 @@ func (s *sender) NAK(sequenceNumbers []circular.Number) {
 				if last := p.Header().RetransmitTime; last != 0 && s.rtt != 0 && now-last < s.rtt {
 					s.statistics.PktRetransSuppressed++
 					break
+				}
+				if capped {
+					if s.retransBudget < float64(p.Len()) {
+						s.statistics.PktRetransCapped++
+						break
+					}
+					s.retransBudget -= float64(p.Len())
 				}
 				p.Header().RetransmitTime = now
 

@@ -47,6 +47,36 @@ round trip), and the sender retransmits on every NAK. A packet that is only late
   "every gap on every periodic NAK" to "once per round trip". The load test is unchanged (20 % loss, 40 × 4 Mbit/s:
   0.67 cores before and after).
 
+## Retransmissions are capped at OverheadBW of the input
+
+Live mode has no congestion control: upstream answered every NAK at once, at any rate. When the loss comes from a
+bottleneck on the sending side (here a WireGuard peer whose serial send worker was pinned to a CPU already busy with
+the NIC's interrupts), retransmissions add to the load that causes the loss, more is lost and more is asked for again.
+A production headend sent 980 Mbit/s to one site, 67 % of it retransmissions, for 330 Mbit/s of channels, and the
+storm came back by itself when the channels were restarted: it held at 40 channels and returned at 60.
+
+- `send.go`: like libsrt's LiveCC (`SRTO_OHEADBW`, default 25), retransmissions may add at most `OverheadBW` percent
+  of the measured input rate (`rate.estimatedInputBW`, updated every second). The budget is refilled on every `Tick`
+  and holds one second of that rate, a quarter of a second of input by default, so a short outage is still repaired
+  at once. A retransmission that does not fit is not sent and not marked, so the next NAK can ask for it again; it is
+  counted in `SendStats.PktRetransCapped`. No limit before the first input estimate or with `OverheadBW` 0 (tests).
+- Tests: `retranscap_test.go`. With every packet NAK'd on every tick (1 MB/s input) the sender resent over 5 MB/s
+  without the cap and 200-260 KB/s with it; a 200 ms outage is still resent in one NAK.
+
+## A receiver's drops are the packets that never arrived
+
+Upstream counted in `ReceiveStats.PktDrop` every packet the receiver threw away: copies of packets already in the
+buffer, already acknowledged or already delivered. On a path that reorders, the receiver NAKs a packet that is only
+late, the original arrives, then the retransmission does too, and that copy was a "drop". Production sites showed
+drops equal to their retransmissions (about 0.03 %) with not one hole in the stream. Meanwhile the packets the
+receiver really gave up on (periodicACK moving past a hole once the packets after it are due) were not counted at all.
+
+- `receive.go`: copies count in the new `ReceiveStats.PktDuplicate`; `PktDrop` counts the missing packets of each
+  hole that `periodicACK` moves past, once (a retransmission arriving afterwards is a copy). `PktBelated` is unchanged.
+- Tests: `TestRecvDropOnlyWhatNeverArrived`. Upstream `TestRecvDropTooLate`, `TestRecvDropAlreadyACK` and
+  `TestRecvDropAlreadyRecvNoACK` now expect `PktDuplicate` 1 and `PktDrop` 0; `insertlate_test.go` compares
+  `PktDuplicate`.
+
 ## Fewer goroutines per connection
 
 A CPU profile of a production headend (100 SRT outputs, ~12 cores busy) spent about 30 % in the Go scheduler and

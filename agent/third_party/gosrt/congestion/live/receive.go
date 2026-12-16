@@ -240,21 +240,22 @@ func (r *receiver) Push(pkt packet.Packet) {
 	//  5.1.2. SRT's Default LiveCC Algorithm
 	r.avgPayloadSize = 0.875*r.avgPayloadSize + 0.125*float64(pktLen)
 
+	// A packet below what was already delivered or acknowledged is a copy (the original arrived) or comes after
+	// its hole was given up on (counted once, as a drop, in periodicACK). Either way it is no new loss: upstream
+	// counted it as a drop, so a path that reorders showed "dropped" packets for every needless retransmission.
 	if pkt.Header().PacketSequenceNumber.Lte(r.lastDeliveredSequenceNumber) {
 		// Too old, because up until r.lastDeliveredSequenceNumber, we already delivered
 		r.statistics.PktBelated++
 		r.statistics.ByteBelated += pktLen
 
-		r.statistics.PktDrop++
-		r.statistics.ByteDrop += pktLen
+		r.statistics.PktDuplicate++
 
 		return
 	}
 
 	if pkt.Header().PacketSequenceNumber.Lt(r.lastACKSequenceNumber) {
 		// Already acknowledged, ignoring
-		r.statistics.PktDrop++
-		r.statistics.ByteDrop += pktLen
+		r.statistics.PktDuplicate++
 
 		return
 	}
@@ -316,8 +317,7 @@ func (r *receiver) insertLate(pkt packet.Packet, pktLen uint64) {
 	} else {
 		if e.Value.(packet.Packet).Header().PacketSequenceNumber == seq {
 			// Already received (has been sent more than once), ignoring
-			r.statistics.PktDrop++
-			r.statistics.ByteDrop += pktLen
+			r.statistics.PktDuplicate++
 			return
 		}
 		next = e.Next()
@@ -383,8 +383,13 @@ func (r *receiver) periodicACK(now uint64) (ok bool, sequenceNumber circular.Num
 			continue
 		}
 
-		// If there are packets that should have been delivered by now, move forward.
+		// If there are packets that should have been delivered by now, move forward. Moving past a hole gives up
+		// on the packets missing in it: this is the only place a packet is lost for good.
 		if p.Header().PktTsbpdTime <= now {
+			if missing := p.Header().PacketSequenceNumber.Distance(ackSequenceNumber); missing > 1 {
+				r.statistics.PktDrop += uint64(missing - 1)
+				r.statistics.ByteDrop += uint64(missing-1) * uint64(r.avgPayloadSize)
+			}
 			ackSequenceNumber = p.Header().PacketSequenceNumber
 			r.ackCursor = e
 			continue

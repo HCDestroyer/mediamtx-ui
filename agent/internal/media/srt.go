@@ -495,13 +495,16 @@ type LinkStats struct {
 	RTTMs      float64 `json:"rttMs"`
 	Mbps       float64 `json:"mbps"`
 	CapacityMb float64 `json:"capacityMbps,omitempty"`
-	// Lost and Retransmitted are totals since the connection began; LossPct is the share of resent packets.
-	Lost          uint64  `json:"lost"`
-	Retransmitted uint64  `json:"retransmitted"`
-	Dropped       uint64  `json:"dropped"`
+	// Lost, Retransmitted and Dropped are totals since the connection began. LossPct is the share of resent
+	// packets over the last 60 seconds (the total only in the connection's first second): a total kept a link
+	// flagged long after a bad spell, one hour of storm left a connection at 61 % while it was losing nothing.
+	// Dropped counts only packets that never arrived in time; copies of packets that did arrive do not count.
+	Lost          uint64 `json:"lost"`
+	Retransmitted uint64 `json:"retransmitted"`
+	Dropped       uint64 `json:"dropped"`
 	// Filled is how many null packets took the place of dropped packets, so the stream keeps its timing.
-	Filled uint64 `json:"filled,omitempty"`
-	LossPct       float64 `json:"lossPct"`
+	Filled  uint64  `json:"filled,omitempty"`
+	LossPct float64 `json:"lossPct"`
 	// Win10 and Win60 are the health over the last 10 and 60 seconds (sampled once a second); unlike the
 	// totals above they show what the link does now. LatencyMs is the lowest negotiated delivery delay.
 	Win10     *Window `json:"win10,omitempty"`
@@ -534,7 +537,7 @@ type PeerInfo struct {
 	Since   int64   `json:"since"` // unix seconds
 	Mbps    float64 `json:"mbps"`
 	RTTMs   float64 `json:"rttMs"`
-	LossPct float64 `json:"lossPct"`
+	LossPct float64 `json:"lossPct"` // last 60 seconds, like LinkStats.LossPct
 
 	// Recent view of this peer (see srtstats.go). LatencyMs is the negotiated delivery delay, BufferMs the
 	// span of data waiting in the buffer and Flight the packets sent and not yet acknowledged.
@@ -705,6 +708,9 @@ func (p *peerSet) stats(send bool) *LinkStats {
 			ps.inst = st.Instantaneous // fresher than the last tick
 			c10, c60 := ps.counts(10, send), ps.counts(60, send)
 			pi.Win10, pi.Win60 = c10.window(), c60.window()
+			if c60.pkts > 0 {
+				pi.LossPct = pi.Win60.LossPct // what the link does now, see LinkStats.LossPct
+			}
 			w10.add(c10)
 			w60.add(c60)
 			pi.LatencyMs = ps.latencyMs(send)
@@ -747,8 +753,10 @@ func (p *peerSet) stats(send bool) *LinkStats {
 		}
 		return out.Findings[i].Code < out.Findings[j].Code
 	})
-	if sent > 0 {
-		out.LossPct = 100 * resent / sent
+	if w60.pkts > 0 {
+		out.LossPct = out.Win60.LossPct
+	} else if sent > 0 {
+		out.LossPct = 100 * resent / sent // first second of the connection: no window yet
 	}
 	return out
 }

@@ -73,7 +73,7 @@ func TestInsertLateMatchesForwardScan(t *testing.T) {
 			a.insertLate(pa, 0)
 			dup, ins := naiveLate(b, pb)
 
-			gotDup := a.statistics.PktDrop != before.PktDrop
+			gotDup := a.statistics.PktDuplicate != before.PktDuplicate
 			gotIns := a.statistics.PktBuf != before.PktBuf
 			if gotDup != dup || gotIns != ins {
 				t.Fatalf("round %d seq %d: back scan dup=%v ins=%v, forward scan dup=%v ins=%v", round, s, gotDup, gotIns, dup, ins)
