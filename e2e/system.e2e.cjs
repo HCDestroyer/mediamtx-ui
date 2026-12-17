@@ -20,7 +20,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await recs.waitFor();
 
   const udp = await page.getByTestId('finding-net-rmem-low').innerText();
-  check('warning shows what, why and what to do', /Se están perdiendo paquetes UDP: 12/.test(udp) && /Por qué importa/.test(udp) && /continuidad/.test(udp) && /sysctl -w net\.core\.rmem_max/.test(udp));
+  check('warning shows what, why and what to do', /Se están perdiendo paquetes UDP: 12/.test(udp) && /Por qué importa/.test(udp) && /continuidad/.test(udp) && /net\.core\.rmem_max=/.test(udp));
   const dvb = await page.getByTestId('finding-dvb-driver-missing').innerText();
   check('DVB card without driver explains why the driver is needed', /TBS detectada sin controlador/.test(dvb) && /no se puede sintonizar/.test(dvb));
   const order = (await recs.locator('[data-testid^="finding-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid'))));
@@ -44,11 +44,12 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   check('rates refresh by themselves', (await page.getByTestId('iface-eth0').innerText()) !== first);
 
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto(URL + '#/settings');
-  await page.getByRole('link', { name: 'Abrir' }).nth(2).click();
+  await page.goto(URL + '#/');
+  await page.getByTestId('nav-more').click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Sistema' }).click();
   await page.getByRole('tab', { name: 'Resumen' }).click();
   await recs.waitFor();
-  check('mobile: reachable from Settings, no horizontal page scroll', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  check('mobile: reachable from the Más menu, no horizontal page scroll', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: `${SHOTS}/system-mobile.png` });
 
   check('no page errors', errors.length === 0, errors.join('|'));

@@ -33,7 +33,12 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   check('no separate channels card any more', (await page.getByTestId('service-connections').count()) === 0);
   check('one search box only', (await page.getByRole('searchbox').count()) === 1);
   check('rows are grouped by channel from the start (more than 8)', (await page.getByTestId('group-canal65').count()) === 1 && (await page.getByTestId('group-Deportes HD').count()) === 1);
-  check('summary tells the origin of the rows', /9 de MediaMTX · 1 de canales Nodo/.test(await page.locator('main').innerText()));
+  // the origin select tells where the rows come from, with counts
+  await page.getByRole('button', { name: 'Origen' }).click();
+  const origins = (await page.getByRole('option').allInnerTexts()).join('|');
+  check('summary tells the origin of the rows', /Rutas MediaMTX \(9\)/.test(origins) && /Canales de Nodo \(1\)/.test(origins), origins);
+  await page.keyboard.press('Escape');
+  await page.getByRole('option').first().waitFor({ state: 'detached' });
   check('no stream id is shown', !/streamid/i.test(await page.locator('main').innerText()));
   // refused attempts: their own tab, with a count
   await page.getByRole('tab', { name: /Intentos rechazados/ }).click();
@@ -55,13 +60,12 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.waitForFunction(() => /\d+,\d/.test(document.querySelector('[data-testid="conn-hls:g7"]')?.textContent || ''), null, { timeout: 8000 });
   check('rates appear after the second poll', true);
 
-  // filter by protocol and search
-  await page.getByRole('button', { name: 'Protocolo' }).click();
-  await page.getByRole('option', { name: 'SRT', exact: true }).click();
+  // filter by protocol (the protocol buttons with their counts) and search
+  const protos = page.getByRole('group', { name: 'Filtrar por protocolo' });
+  await protos.getByRole('button', { name: /^SRT \d+$/ }).click();
   await page.waitForFunction(() => document.querySelectorAll('[data-testid^="conn-"]').length === 1);
   check('protocol filter', (await rows()) === 1);
-  await page.getByRole('button', { name: 'Protocolo' }).click();
-  await page.getByRole('option', { name: 'Todos los protocolos' }).click();
+  await protos.getByRole('button', { name: /^Todos \d+$/ }).click();
   await page.getByPlaceholder('Buscar por canal, dirección o usuario').fill('canal65');
   await page.waitForFunction(() => document.querySelectorAll('[data-testid^="conn-"]').length === 3);
   check('search by channel', (await rows()) === 3);
@@ -106,12 +110,10 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   check('grouping can be turned off (flat list shows the channel column)', (await page.locator('[data-testid^="group-"]').count()) === 0 && (await page.getByRole('columnheader', { name: 'Canal' }).count()) === 1);
   check('the grouping choice is remembered', (await page.evaluate(() => localStorage.getItem('nodo:connections-group'))) === '0');
   await page.getByText('Agrupar por canal', { exact: true }).click();
-  await page.getByRole('button', { name: 'Rol' }).click();
-  await page.getByRole('option', { name: 'Publica' }).click();
+  await page.getByRole('tab', { name: /^Publican/ }).click();
   await page.waitForFunction(() => [...document.querySelectorAll('[data-testid^="conn-"]')].every((e) => /Publica/.test(e.textContent || '')));
   check('role filter keeps only publishers', (await rows()) >= 1);
-  await page.getByRole('button', { name: 'Rol' }).click();
-  await page.getByRole('option', { name: 'Todos los roles' }).click();
+  await page.getByRole('tab', { name: /^Todas/ }).click();
   await page.getByRole('button', { name: 'Origen' }).click();
   await page.getByRole('option', { name: 'Canales de Nodo' }).click();
   await page.waitForFunction(() => document.querySelectorAll('[data-testid^="conn-"]').length === 0 && document.querySelectorAll('[data-testid^="svc-conn-"]').length === 1);

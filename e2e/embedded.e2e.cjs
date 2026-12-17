@@ -18,7 +18,8 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   check('the local-lock setup screen is not in the way', (await page.getByText('Crea tu acceso').count()) === 0);
 
   // the first account is created on the agent (here through its API with the token, like `nodo-agent passwd`)
-  const created = await page.evaluate(async ([tk]) => (await fetch('/api/v1/auth/setup', { method: 'POST', headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'correct horse battery' }) })).status, [TOKEN]);
+  // read the body too: the navigation right after would otherwise abort it and count as a failed request
+  const created = await page.evaluate(async ([tk]) => { const r = await fetch('/api/v1/auth/setup', { method: 'POST', headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'correct horse battery' }) }); await r.text(); return r.status; }, [TOKEN]);
   check('first account created on the agent', created === 200 || created === 201, String(created));
 
   await page.goto(URL);
@@ -44,8 +45,8 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.getByRole('button', { name: 'Nuevo servicio' }).click();
   await dialog.waitFor();
   await dialog.getByLabel('Nombre').fill('Prueba');
-  await dialog.getByLabel('Dirección 1').first().fill('udp://239.9.9.9:5000');
-  await dialog.getByLabel('Dirección 1').last().fill('udp://239.8.8.8:5000');
+  // the address field, not its "Opciones de la dirección 1" button
+  await dialog.getByRole('textbox', { name: 'Dirección 1', exact: true }).fill('udp://239.8.8.8:5000');
   await dialog.getByRole('button', { name: 'Guardar' }).click();
   await page.waitForSelector('text=Servicio guardado');
   await page.getByTestId('service-prueba').waitFor();
@@ -82,22 +83,28 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.getByRole('button', { name: 'Guardar cambios' }).waitFor();
   await toggle('Activar la reproducción HTTP');
   await toggle('Pedir usuario');
+  // the page is split in sections: users, then pools and rules under "Acceso"
+  await page.getByRole('tab', { name: 'Usuarios' }).click();
   await page.getByLabel('Nombre del usuario').fill('ana');
   await page.getByRole('button', { name: 'Agregar usuario' }).click();
+  await page.getByRole('tab', { name: 'Acceso' }).click();
   await page.getByRole('button', { name: 'Agregar pool' }).click();
   await page.getByLabel('Nombre del pool').fill('lan');
   await page.getByLabel('Direcciones (una por línea) lan').fill('10.0.0.0/8');
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await page.waitForSelector('text=Configuración aplicada');
+  await page.getByRole('tab', { name: 'Usuarios' }).click();
   const copy = page.getByTestId('user-ana').getByRole('button', { name: /Copiar token/ });
   await copy.waitFor();
   check('real agent accepted the play configuration and generated the token', true);
-  const probe = (path, headers) => page.evaluate(async ([p, h]) => { const r = await fetch(p, { headers: h }); return [r.status, (await r.text()).slice(0, 20)]; }, [path, headers || {}]);
+  // Outside the page: the 401 carries a Basic challenge, and a page fetch would open Chrome's login prompt.
+  const probe = async (path, headers) => { const r = await page.request.get(new globalThis.URL(path, URL).href, { headers: headers || {}, failOnStatusCode: false }); return [r.status(), (await r.text()).slice(0, 20)]; };
   check('playlist needs the token', (await probe('/play/playlist.m3u'))[0] === 401);
   const { token } = await page.evaluate(async ([tk]) => { const r = await fetch('/api/v1/play/config', { headers: { Authorization: 'Bearer ' + tk } }); const c = await r.json(); return { token: c.users[0].token }; }, [TOKEN]);
   const withToken = await probe('/play/playlist.m3u?token=' + token);
   check('playlist answers with the user token', withToken[0] === 200 && withToken[1].startsWith('#EXTM3U'), JSON.stringify(withToken));
   // block loopback (where this browser connects from) with a rule, from the UI
+  await page.getByRole('tab', { name: 'Acceso' }).click();
   await page.getByRole('button', { name: 'Agregar regla' }).click();
   await page.getByLabel('IP o rango 1').fill('127.0.0.0/8');
   await page.getByRole('combobox', { name: 'Acción 1' }).click().catch(async () => { await page.getByRole('button', { name: 'Acción 1' }).click(); });

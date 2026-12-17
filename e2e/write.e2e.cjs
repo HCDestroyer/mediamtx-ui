@@ -92,7 +92,10 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.getByRole('button', { name: 'Editar', exact: true }).click();
   await dialog().getByRole('tab', { name: 'Seguridad SRT' }).click();
   check('edit: saved value persisted', (await dialog().getByLabel('Passphrase para leer').inputValue()) === 'lectura-1234567');
-  await dialog().getByRole('button', { name: 'Cancelar' }).click();
+  // the overlay brings its own "Cancelar": the editor must not add a second one
+  const cancels = dialog().getByRole('button', { name: 'Cancelar' });
+  check('edit: one Cancelar button in the footer', (await cancels.count()) === 1, String(await cancels.count()));
+  await cancels.first().click();
 
   // ---- multistream ----
   await page.getByRole('button', { name: 'Agregar destino' }).click();
@@ -179,4 +182,5 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
 
   console.log(log.join('\n'));
   await browser.close();
+  process.exit(log.some((l) => l.startsWith('FAIL')) ? 1 : 0);
 })().catch((e) => { console.error(log.join('\n')); console.error('E2E ERROR', e.message.split('\n').slice(0, 8).join('\n')); process.exit(1); });

@@ -150,4 +150,5 @@ const log = [];
   check('mobile setup: no overflow', !(await m.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)));
   console.log(log.join('\n'));
   await browser.close();
+  process.exit(log.some((l) => l.startsWith('FAIL')) ? 1 : 0);
 })().catch(e => { console.error(log.join('\n')); console.error('E2E ERROR', e.message.split('\n').slice(0,8).join('\n')); process.exit(1); });

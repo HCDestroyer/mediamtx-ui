@@ -133,10 +133,10 @@ function EditorBody({ state, target }: PathEditorProps) {
 
   const footer = (
     <>
-      <div className="min-w-0 flex-1">
+      {/* The overlay brings the Cancelar button; order-first keeps it next to Guardar. */}
+      <div className="order-first min-w-0 flex-1">
         <WhyDisabled reason={loading ? t.edit.whyLoading : loadError ? t.edit.whyLoadError : !api.client ? t.edit.whyNoServer : null} />
       </div>
-      <Button variant="secondary" onPress={state.close}>{t.edit.cancel}</Button>
       <Button variant="primary" onPress={submit} isPending={pending} isDisabled={loading || loadError || !api.client}>
         {t.edit.save}
       </Button>

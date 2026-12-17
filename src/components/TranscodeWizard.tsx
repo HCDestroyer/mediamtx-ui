@@ -106,12 +106,12 @@ function WizardBody({ state, origin: initialOrigin }: TranscodeWizardProps) {
 
   const footer = (
     <>
-      <Button variant="secondary" onPress={copy} isDisabled={!plan}>
+      {/* The overlay brings the Cancelar button; order-first keeps it next to the main action. */}
+      <Button variant="secondary" onPress={copy} isDisabled={!plan} className="order-first">
         <Copy size={16} aria-hidden />
         {t.transcode.copyCommand}
       </Button>
-      <div className="flex-1" />
-      <Button variant="tertiary" onPress={state.close}>{t.edit.cancel}</Button>
+      <div className="order-first flex-1" />
       <Button variant="primary" onPress={run} isPending={pending} isDisabled={!plan || plan.errors.length > 0 || !api.client}>
         {fmt(t.transcode.create, { height })}
       </Button>

@@ -89,7 +89,8 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await toggle('Incluir canales de MediaMTX (HLS)');
   check('MediaMTX channels can be left out', /canales: 1 del agente, 0 de MediaMTX/.test(await page.getByTestId('playlist-count').innerText()));
 
-  // discard
+  // discard (the switch lives in the General section)
+  await page.getByRole('tab', { name: 'General' }).click();
   await toggle('Pedir usuario');
   await page.getByRole('button', { name: 'Descartar' }).click();
   check('discard restores the saved configuration', await save.isDisabled());

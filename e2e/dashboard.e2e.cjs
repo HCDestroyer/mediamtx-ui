@@ -92,4 +92,5 @@ const URL = process.env.NODO_URL || 'http://127.0.0.1:4173/';
   check('no page errors (mobile)', merr.length === 0, merr.join('|'));
   console.log(log.join('\n'));
   await browser.close();
+  process.exit(log.some((l) => l.startsWith('FAIL')) ? 1 : 0);
 })().catch(e => { console.error('E2E ERROR', e.message.split('\n').slice(0,6).join('\n')); process.exit(1); });
