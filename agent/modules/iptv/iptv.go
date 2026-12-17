@@ -1,0 +1,314 @@
+// Package iptv is the subscriber IPTV server: categories, bouquets, packages and subscribers (lines), served to
+// players with the Xtream Codes API (player_api.php, get.php, xmltv.php, /live/...) on a listener of its own, apart
+// from the panel. It streams through the core (the same hub as HTTP play), so a channel costs the same with one
+// viewer or many.
+//
+// Lines can be migrated from another panel keeping their users, passwords, stream ids and category ids, so the
+// players already set up keep working once the address points here.
+package iptv
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"nodo/agent/internal/module"
+)
+
+func init() { module.Register(&Module{}) }
+
+// Config is the module's setup, in <data>/iptv.json.
+type Config struct {
+	// Listen is the address of the subscribers' listener (":8080"); empty means off.
+	Listen string `json:"listen"`
+	// ServerName is what players show as the server.
+	ServerName string `json:"serverName,omitempty"`
+	// SupportPhone appears on the TV when the service is cut and the account data cannot be read.
+	SupportPhone string `json:"supportPhone,omitempty"`
+	// Argos is the connection with Argos (contract Argos ↔ Nodo).
+	Argos ArgosConfig `json:"argos"`
+}
+
+const configFile = "iptv.json"
+
+func loadConfig(dir string) (Config, error) {
+	var c Config
+	data, err := os.ReadFile(filepath.Join(dir, configFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return c, nil
+	}
+	if err != nil {
+		return c, err
+	}
+	return c, json.Unmarshal(data, &c)
+}
+
+func saveConfig(dir string, c Config) error {
+	data, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := filepath.Join(dir, configFile+".tmp")
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(dir, configFile))
+}
+
+func validListen(addr string) error {
+	if addr == "" {
+		return nil
+	}
+	if _, _, err := net.SplitHostPort(addr); err != nil {
+		return fmt.Errorf("%w: listen must look like :8080 or 0.0.0.0:8080", ErrInvalid)
+	}
+	return nil
+}
+
+// Module is the IPTV server.
+type Module struct {
+	ctx     context.Context
+	log     *slog.Logger
+	dir     string
+	store   *Store
+	streams module.Streams
+	screens *screens
+
+	mu     sync.Mutex
+	cfg    Config
+	server *http.Server
+}
+
+// Name is the module's id.
+func (m *Module) Name() string { return "iptv" }
+
+// Setup opens the database and the configuration.
+func (m *Module) Setup(h *module.Host) error {
+	st, err := Open(h.DataDir)
+	if err != nil {
+		return err
+	}
+	cfg, err := loadConfig(h.DataDir)
+	if err != nil {
+		_ = st.Close()
+		return fmt.Errorf("%s: %w", configFile, err)
+	}
+	m.ctx, m.log, m.dir, m.store, m.cfg = h.Ctx, h.Log, h.DataDir, st, cfg
+	m.screens = newScreens()
+	return nil
+}
+
+// Start opens the subscribers' listener once the channels exist.
+func (m *Module) Start(s module.Streams) error {
+	m.streams = s
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.listen(m.cfg.Listen)
+}
+
+// listen (re)starts the listener on addr; m.mu is held.
+func (m *Module) listen(addr string) error {
+	if m.server != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_ = m.server.Shutdown(ctx)
+		cancel()
+		m.server = nil
+	}
+	if addr == "" {
+		return nil
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("IPTV listener %s: %w", addr, err)
+	}
+	srv := &http.Server{Handler: m.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 1 << 15}
+	m.server = srv
+	go func() {
+		m.log.Info("IPTV listening", "address", addr)
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			m.log.Error("IPTV listener stopped", "error", err)
+		}
+	}()
+	return nil
+}
+
+// Close stops the listener and closes the database.
+func (m *Module) Close() {
+	m.mu.Lock()
+	_ = m.listen("")
+	m.mu.Unlock()
+	if m.store != nil {
+		_ = m.store.Close()
+	}
+}
+
+// config returns the current configuration.
+func (m *Module) config() Config {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.cfg
+}
+
+// setConfig validates, saves and applies a configuration.
+func (m *Module) setConfig(c Config) (Config, error) {
+	c.ServerName = clean(c.ServerName, 80)
+	c.SupportPhone = clean(c.SupportPhone, 40)
+	if err := validListen(c.Listen); err != nil {
+		return c, err
+	}
+	for _, e := range c.Argos.AllowIPs {
+		if !allowedIP([]string{e}, strings.Split(e, "/")[0]) {
+			return c, fmt.Errorf("%w: %q is not an address or network", ErrInvalid, e)
+		}
+	}
+	if c.Argos.URL != "" && !strings.HasPrefix(c.Argos.URL, "https://") && !strings.HasPrefix(c.Argos.URL, "http://") {
+		return c, fmt.Errorf("%w: the Argos address must start with https://", ErrInvalid)
+	}
+	if c.Argos.Enabled && (c.Argos.Token == "" || c.Argos.Secret == "") {
+		return c, fmt.Errorf("%w: generate the token and the secret before turning the integration on", ErrInvalid)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if c.Listen != m.cfg.Listen && m.streams != nil {
+		if err := m.listen(c.Listen); err != nil {
+			_ = m.listen(m.cfg.Listen)
+			return c, err
+		}
+	}
+	if err := saveConfig(m.dir, c); err != nil {
+		return c, err
+	}
+	m.cfg = c
+	return c, nil
+}
+
+// ---- screens: streams at the same time per subscriber ----
+
+// Session is one stream of a subscriber as the API reports it.
+type Session struct {
+	Subscriber int64  `json:"subscriberId"`
+	Username   string `json:"username"`
+	Channel    string `json:"channel"`
+	IP         string `json:"ip"`
+	Kind       string `json:"kind"` // ts or hls
+	Since      int64  `json:"since"`
+}
+
+type session struct {
+	Session
+	seen   time.Time
+	cancel context.CancelFunc // ts only: ends the connection
+}
+
+// screens counts the streams of each subscriber. A TS stream counts while its connection is open; an HLS stream
+// while its playlist or segments keep being asked for.
+type screens struct {
+	mu   sync.Mutex
+	now  func() time.Time
+	byID map[int64]map[string]*session
+}
+
+const hlsIdle = 30 * time.Second
+
+func newScreens() *screens {
+	return &screens{now: time.Now, byID: map[int64]map[string]*session{}}
+}
+
+func (s *screens) expire(list map[string]*session, now time.Time) {
+	for k, v := range list {
+		if v.Kind == "hls" && now.Sub(v.seen) > hlsIdle {
+			delete(list, k)
+		}
+	}
+}
+
+// acquire records a stream of sub on channel from ip. When the subscriber is at its limit, the oldest stream from
+// the same address gives way (a TV that changes channel); otherwise it is refused. release must be called for TS.
+func (s *screens) acquire(sub Subscriber, limit int, channel, ip, kind string, cancel context.CancelFunc) (release func(), ok bool) {
+	key := kind + "\x00" + channel + "\x00" + ip
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	list := s.byID[sub.ID]
+	if list == nil {
+		list = map[string]*session{}
+		s.byID[sub.ID] = list
+	}
+	s.expire(list, now)
+	if cur, ok := list[key]; ok && kind == "hls" {
+		cur.seen = now
+		return func() {}, true
+	}
+	if len(list) >= limit {
+		var oldest string
+		for k, v := range list {
+			if v.IP == ip && (oldest == "" || v.Since < list[oldest].Since) {
+				oldest = k
+			}
+		}
+		if oldest == "" {
+			return nil, false
+		}
+		if c := list[oldest].cancel; c != nil {
+			c()
+		}
+		delete(list, oldest)
+	}
+	v := &session{Session: Session{Subscriber: sub.ID, Username: sub.Username, Channel: channel, IP: ip, Kind: kind, Since: now.Unix()}, seen: now, cancel: cancel}
+	list[key] = v
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if l := s.byID[sub.ID]; l != nil && l[key] == v {
+			delete(l, key)
+			if len(l) == 0 {
+				delete(s.byID, sub.ID)
+			}
+		}
+	}, true
+}
+
+// count is the number of streams of a subscriber now.
+func (s *screens) count(id int64) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	list := s.byID[id]
+	s.expire(list, s.now())
+	return len(list)
+}
+
+// list reports every stream.
+func (s *screens) list() []Session {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	out := []Session{}
+	for _, l := range s.byID {
+		s.expire(l, now)
+		for _, v := range l {
+			out = append(out, v.Session)
+		}
+	}
+	return out
+}
+
+// kick ends every stream of a subscriber (cut off, deleted, new password).
+func (s *screens) kick(id int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, v := range s.byID[id] {
+		if v.cancel != nil {
+			v.cancel()
+		}
+	}
+	delete(s.byID, id)
+}

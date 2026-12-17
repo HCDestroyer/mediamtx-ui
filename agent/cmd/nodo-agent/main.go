@@ -9,6 +9,7 @@ import (
 
 	_ "nodo/agent/modules/descramble" // card servers and DVB-CSA descrambling (carries GPL-derived code)
 	_ "nodo/agent/modules/dvb"        // satellite receivers
+	_ "nodo/agent/modules/iptv"       // subscriber IPTV server: lines, bouquets, Xtream API
 )
 
 // version is overridden at build time: go build -ldflags "-X main.version=1.2.3".

@@ -46,6 +46,32 @@ type Module interface {
 	Routes(r Router)
 }
 
+// Channel is a service as a module that serves viewers sees it.
+type Channel struct {
+	ID      string
+	Name    string
+	Number  int // channel number, 0 when none
+	Running bool
+	Hidden  bool // hidden services are never offered to viewers
+}
+
+// Streams is what a module that serves viewers gets once the services exist: the channels, and the core's streaming
+// for a viewer the module already let in (it applies its own rules and limits).
+type Streams interface {
+	// Channels lists the services: numbered ones first by number, then the rest by name.
+	Channels() []Channel
+	// ServeTS streams a channel as a continuous MPEG-TS until the viewer leaves.
+	ServeTS(w http.ResponseWriter, r *http.Request, id, user string)
+	// ServeHLS answers "<id>.m3u8", "<id>/index.m3u8" or "<id>/<n>.ts"; query is appended to segment links.
+	ServeHLS(w http.ResponseWriter, r *http.Request, name, user, query string)
+}
+
+// Starter is a module that needs the services: Start runs once they are restored and the streaming is ready,
+// before the API listens. An error stops the agent.
+type Starter interface {
+	Start(s Streams) error
+}
+
 // Closer is a module that holds something to release when the agent stops.
 type Closer interface {
 	Close()

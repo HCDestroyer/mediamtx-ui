@@ -229,7 +229,17 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request, id string) {
 	if !ok {
 		return
 	}
-	cfg := h.store.Get()
+	h.serveTS(w, r, id, user, h.store.Get().MaxViewers)
+}
+
+// ServeTS streams a channel to a caller that something else already let in (the subscribers of the iptv module):
+// no HTTP play rules, no HTTP play viewer limit. The viewer still shows in Clients under its user.
+func (h *Handler) ServeTS(w http.ResponseWriter, r *http.Request, id, user string) {
+	h.serveTS(w, r, id, user, 0)
+}
+
+// serveTS streams the channel; limit caps the viewers of the whole handler (0: no cap).
+func (h *Handler) serveTS(w http.ResponseWriter, r *http.Request, id, user string, limit int) {
 	hidden := true
 	for _, e := range h.streams.PlayEntries() {
 		if e.ID == id {
@@ -242,7 +252,7 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request, id string) {
 	}
 
 	h.mu.Lock()
-	if len(h.clients) >= cfg.MaxViewers {
+	if limit > 0 && len(h.clients) >= limit {
 		h.mu.Unlock()
 		http.Error(w, "too many viewers", http.StatusServiceUnavailable)
 		return
@@ -307,6 +317,27 @@ func (h *Handler) serveHLS(w http.ResponseWriter, r *http.Request, id, kind stri
 	if !ok {
 		return
 	}
+	query := ""
+	if t := r.URL.Query().Get("token"); t != "" {
+		query = "?token=" + url.QueryEscape(t)
+	}
+	h.serveHLSAs(w, r, id, kind, seq, name, user, query, h.store.Get().MaxViewers)
+}
+
+// ServeHLS answers an HLS request of a caller that something else already let in, like ServeTS. name is the path
+// under the caller's own prefix: "<id>.m3u8", "<id>/index.m3u8" or "<id>/<n>.ts"; query is appended to the segment
+// links of a playlist ("" for none). It answers 404 to any other name.
+func (h *Handler) ServeHLS(w http.ResponseWriter, r *http.Request, name, user, query string) {
+	id, kind, seq := parseHLSPath(name)
+	if kind == "" {
+		http.NotFound(w, r)
+		return
+	}
+	h.serveHLSAs(w, r, id, kind, seq, name, user, query, 0)
+}
+
+// serveHLSAs answers the request for user; limit caps the viewers of the whole handler (0: no cap).
+func (h *Handler) serveHLSAs(w http.ResponseWriter, r *http.Request, id, kind string, seq uint64, name, user, query string, limit int) {
 	hidden := true
 	for _, e := range h.streams.PlayEntries() {
 		if e.ID == id {
@@ -325,7 +356,7 @@ func (h *Handler) serveHLS(w http.ResponseWriter, r *http.Request, id, kind stri
 		}()
 	})
 	ip, _ := clientIP(r)
-	v, ok := h.hlsViewer(id, ip.String(), user)
+	v, ok := h.hlsViewer(id, ip.String(), user, limit)
 	if !ok {
 		http.Error(w, "too many viewers", http.StatusServiceUnavailable)
 		return
@@ -369,10 +400,6 @@ func (h *Handler) serveHLS(w http.ResponseWriter, r *http.Request, id, kind stri
 	if !strings.Contains(name, "/") {
 		prefix = url.PathEscape(id) + "/" // /play/<id>.m3u8: segments live under /play/<id>/
 	}
-	query := ""
-	if t := r.URL.Query().Get("token"); t != "" {
-		query = "?token=" + url.QueryEscape(t)
-	}
 	text, ready := s.playlist(prefix, query)
 	if !ready {
 		w.Header().Set("Retry-After", "2")
@@ -384,14 +411,14 @@ func (h *Handler) serveHLS(w http.ResponseWriter, r *http.Request, id, kind stri
 	_, _ = w.Write([]byte(text))
 }
 
-// hlsViewer records an HLS request as a viewer of the channel; false when the limit of viewers is reached.
-func (h *Handler) hlsViewer(id, ip, user string) (*viewer, bool) {
+// hlsViewer records an HLS request as a viewer of the channel; false when the limit of viewers is reached (0: none).
+func (h *Handler) hlsViewer(id, ip, user string, limit int) (*viewer, bool) {
 	key := id + "\x00" + ip + "\x00" + user
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	v, ok := h.hlsViewers[key]
 	if !ok {
-		if len(h.clients) >= h.store.Get().MaxViewers {
+		if limit > 0 && len(h.clients) >= limit {
 			return nil, false
 		}
 		h.nextID++

@@ -307,6 +307,14 @@ func run(log *slog.Logger, o runOptions) error {
 	}
 	mgr.Restore(saved)
 	log.Info("services loaded", "count", len(saved))
+	streams := moduleStreams{mgr: mgr, play: playHandler}
+	for _, m := range mods {
+		if s, ok := m.(module.Starter); ok {
+			if err := s.Start(streams); err != nil {
+				return fmt.Errorf("module %s: %w", m.Name(), err)
+			}
+		}
+	}
 
 	info := api.Info{Version: version, FFmpeg: ffmpegVersion(ffmpeg), MediaMTX: rtsp != "", StartedAt: time.Now().Unix(), Edition: edition.Name}
 	if info.FFmpeg == "" {
@@ -387,4 +395,27 @@ func splitList(s string) []string {
 		}
 	}
 	return out
+}
+
+// moduleStreams hands the services and the HTTP streaming to the modules that serve viewers.
+type moduleStreams struct {
+	mgr  *service.Manager
+	play *play.Handler
+}
+
+func (s moduleStreams) Channels() []module.Channel {
+	entries := s.mgr.PlayEntries()
+	out := make([]module.Channel, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, module.Channel{ID: e.ID, Name: e.Name, Number: e.Number, Running: e.Running, Hidden: e.Hidden})
+	}
+	return out
+}
+
+func (s moduleStreams) ServeTS(w http.ResponseWriter, r *http.Request, id, user string) {
+	s.play.ServeTS(w, r, id, user)
+}
+
+func (s moduleStreams) ServeHLS(w http.ResponseWriter, r *http.Request, name, user, query string) {
+	s.play.ServeHLS(w, r, name, user, query)
 }

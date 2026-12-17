@@ -8,6 +8,7 @@ El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los d
 ## Cómo se usa
 
 - Cada tarea es una casilla. Se marca `[x]` en el **mismo commit o PR** que la termina, con la versión o el commit al lado.
+- `[~]` marca una tarea a medias; al lado dice qué falta.
 - Estados de fase: ✅ hecha · 🔨 en curso · ⏭️ siguiente · ⏸️ pendiente · ⛔ bloqueada (por una decisión de §10 o por hardware).
 - Una fase pasa a ✅ solo cuando se cumple su **"Hecho cuando"**, no cuando se marcan todas sus casillas.
 - `(base)` señala lo que el agente ya trae y la fase solo amplía.
@@ -20,7 +21,7 @@ El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los d
 | M0 | Módulos y ediciones | ✅ v0.6.0 (publicada en v0.6.2) | M | — |
 | 0 | Contrato: modelo de canal, cuentas, OpenAPI de Lineup | ⏭️ siguiente | S | — |
 | 1 | Headend IPTV: plan multicast, SDT/LCN, pasarela udpxy, mapa de canales hotel | ⏸️ | M | decisiones 1 y 5 (mapa de hotel) |
-| 2 | Abonados, sitios, dispositivos, Xtream/M3U/XMLTV | ⏸️ | M | fase 0 |
+| 2 | Abonados, sitios, dispositivos, Xtream/M3U/XMLTV | 🔨 servidor Xtream hecho (módulo `iptv`); faltan panel, dispositivos y sitios | M | fase 0 (para la app) |
 | 3 | App Android (móvil, TV, Fire OS) | ⏸️ | L | decisión 3 (STB), decisión 4 (marca) |
 | C | Operación comercial: facturación, moroso y corte, pantalla de pago, mensajes, Argos | ⏸️ después de la fase 3 | M | fase 2 (portal básico), fase 3 (app), decisiones 7, 8 y 9 |
 | 4 | EIT, HLS de salida con transcodificación, app Web TV | ⏸️ | L | decisión 2 (MPEG-2 y hardware) |
@@ -94,12 +95,15 @@ Listas y red:
 - [ ] ⛔ Mapa de canales para TV de hotel: Samsung hospitality (decisión 1; verificar con un TV real)
 - [ ] Hotel piloto
 
-## Fase 2 · Abonados y Xtream — ⏸️
+## Fase 2 · Abonados y Xtream — 🔨
 
 Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT de prueba filtra por paquete.**
 
 - [ ] Hub: escrituras agrupadas, arranque en GOP y benchmark antes/después; zapping < 1 s en VLC (Xtream fase 1)
-- [ ] Abonados y paquetes en sqlite (Xtream §4)
+- [x] Abonados y paquetes en sqlite (Xtream §4): módulo `iptv` en la edición Full, `iptv.db` con categorías, bouquets, paquetes y abonados; contraseñas PBKDF2
+- [x] Categorías y bouquets propios; `stream_id` y `category_id` estables por canal
+- [x] Migrar lines de otro panel: volcado de MySQL (tablas lines, bouquets, categorías, streams) o CSV, con simulación; conserva usuario, contraseña, caducidad, conexiones, bouquets, `stream_id` y `category_id`
+- [ ] Pantalla del panel para la migración (subir el volcado, ver la simulación, corregir canales sin pareja)
 - [ ] Sitios y habitaciones
 - [ ] Dispositivos: emparejamiento por código, revocación, límite por abonado
 - [ ] Alta por MAC con token de dispositivo, bloqueo de MAC repetida sin token, importación CSV
@@ -111,10 +115,11 @@ Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT 
 - [ ] Panel "Equipos por habilitar": asignar a abonado, sitio o habitación, modo, entrega principal y respaldo, canal de arranque, modo niños; "Habilitar y enviar"
 - [ ] Cambiar la configuración de un equipo habilitado desde el panel, sin ir al sitio
 - [ ] Configuración por defecto en la cuenta del abonado (modo y entrega) para el atajo con usuario y contraseña
-- [ ] `player_api` (login, categorías, canales), `get.php`, `/live/*.ts` y límites de conexión (Xtream fase 2)
-- [ ] Altas y bajas de abonados desde el panel (Xtream fase 3)
-- [ ] EPG XMLTV: `xmltv.php` y `get_short_epg` (Xtream fase 4)
-- [ ] Salida HLS `.m3u8` por abonado (Xtream fase 5)
+- [x] `player_api` (login, categorías, canales), `get.php`, `/live/*.ts` y límites de conexión (Xtream fase 2); listener propio del módulo, separado del panel
+- [x] Límite de pantallas: el zapping desde la misma IP reemplaza la sesión vieja; otra IP se rechaza al pasarse
+- [~] Altas y bajas de abonados desde el panel (Xtream fase 3): API `/api/v1/iptv/*` hecha; faltan las páginas del panel
+- [~] EPG XMLTV: `xmltv.php` y `get_short_epg` (Xtream fase 4): canales listos; la programación llega con la EIT (fase 4)
+- [x] Salida HLS `.m3u8` por abonado (Xtream fase 5), con los enlaces de segmento por `stream_id`
 - [ ] Exportar grupos por paquete para los perfiles IGMP de la OLT
 - [ ] Prueba con TiviMate, Smarters y Kodi
 
@@ -180,16 +185,16 @@ Mensajes en pantalla (plan §4.11):
 - [ ] Imágenes subidas al portal y en caché en la app; métricas en el latido
 
 Integración con Argos (plan §4.12; contrato `contrato-nodo-iptv.md`, pedidos a Nodo N-N1 a N-N5):
-- [ ] N-N1 · API `/integracion/` del contrato §4.1: abonados por `servicio_id`, estado con `aviso_mora`, credenciales, paquetes por `argos_plan_id`, catálogo de grupos de canales; `version`, firma v1, `Idempotency-Key`, RFC 9457; OpenAPI publicado
-- [ ] Grupos de canales en el catálogo de Nodo; `409 grupo_en_uso` si un plan lo usa
+- [~] N-N1 · API `/integracion/` del contrato §4.1: abonados por `servicio_id`, estado con `aviso_mora`, credenciales, paquetes por `argos_plan_id`, catálogo de grupos de canales; `version`, firma v1, `Idempotency-Key`, RFC 9457 — hecho, apagado hasta generar token y secreto; falta el OpenAPI publicado
+- [x] Grupos de canales en el catálogo de Nodo (son los bouquets); 409 si un plan o abonado lo usa
 - [ ] N-N2 · Abonados solo de Nodo (`argos_servicio_id` nulo) y vinculación con `POST /iptv/vincular`
 - [ ] N-N3 · Llamadas a Argos (contrato §4.2): equipos (habilitado, configurado, revocado), primer ingreso, restablecer credenciales; cola con reintentos
 - [ ] N-N4 · TV según el contrato §6: `pendiente` con mensaje de instalación, recordatorio con `aviso_mora`, pantalla de pago con `estado-cuenta`, `baja` sin acceso
 - [ ] Ligados: Nodo no calcula mora ni cambia el estado; en el portal lo comercial se ve y se cambia en Argos
-- [ ] Contraseña de TV solo de Argos a Nodo, guardada con hash, `***` en la auditoría
+- [~] Contraseña de TV solo de Argos a Nodo, guardada con hash (hecho); `***` en la auditoría
 - [ ] Conciliación con `GET /iptv/abonados?actualizado_desde=`; si Argos no responde, último estado
 - [ ] N-N5 · Entorno de prueba para Argos; credenciales por canal seguro
-- [ ] Usuario de TV único por Nodo; `422 iptv_usuario_ocupado`
+- [x] Usuario de TV único por Nodo; `422 iptv_usuario_ocupado`
 - [ ] Límites del plan: `pantallas` (reproducciones a la vez, mensaje en la TV al pasarse) y `equipos_max` (o `pantallas + 2`)
 - [ ] Estado de cuenta en caché unos minutos; respetar `429` con `Retry-After`; sin Argos, último dato y teléfono de soporte
 - [ ] Equipos a Argos con `equipo_id` de Nodo, `mac` o null, `tipo` opcional

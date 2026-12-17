@@ -1,0 +1,468 @@
+package iptv
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+
+	"nodo/agent/internal/httpx"
+	"nodo/agent/internal/module"
+)
+
+// Routes adds /api/v1/iptv: the panel's management of categories, channels, bouquets, packages and subscribers.
+// Subscriber data is sensitive even to read, so every route needs an operator; the listener settings need an admin.
+func (m *Module) Routes(r module.Router) {
+	op := r.Operator
+	r.Mux.HandleFunc("GET /api/v1/iptv/config", op(m.getConfig))
+	r.Mux.HandleFunc("PUT /api/v1/iptv/config", r.Admin(m.putConfig))
+	r.Mux.HandleFunc("POST /api/v1/iptv/argos/secrets", r.Admin(m.rotateArgos))
+	r.Mux.HandleFunc("GET /api/v1/iptv/summary", op(m.summary))
+	r.Mux.HandleFunc("GET /api/v1/iptv/sessions", op(m.sessions))
+	r.Mux.HandleFunc("DELETE /api/v1/iptv/sessions/{id}", op(m.kickSessions))
+
+	r.Mux.HandleFunc("GET /api/v1/iptv/channels", op(m.listChannels))
+	r.Mux.HandleFunc("PUT /api/v1/iptv/channels/{id}", op(m.putChannel))
+
+	r.Mux.HandleFunc("GET /api/v1/iptv/categories", op(m.listCategories))
+	r.Mux.HandleFunc("POST /api/v1/iptv/categories", op(m.putCategory))
+	r.Mux.HandleFunc("PUT /api/v1/iptv/categories/{id}", op(m.putCategory))
+	r.Mux.HandleFunc("DELETE /api/v1/iptv/categories/{id}", op(m.deleteCategory))
+
+	r.Mux.HandleFunc("GET /api/v1/iptv/bouquets", op(m.listBouquets))
+	r.Mux.HandleFunc("POST /api/v1/iptv/bouquets", op(m.putBouquet))
+	r.Mux.HandleFunc("PUT /api/v1/iptv/bouquets/{id}", op(m.putBouquet))
+	r.Mux.HandleFunc("DELETE /api/v1/iptv/bouquets/{id}", op(m.deleteBouquet))
+
+	r.Mux.HandleFunc("GET /api/v1/iptv/packages", op(m.listPackages))
+	r.Mux.HandleFunc("POST /api/v1/iptv/packages", op(m.putPackage))
+	r.Mux.HandleFunc("PUT /api/v1/iptv/packages/{id}", op(m.putPackage))
+	r.Mux.HandleFunc("DELETE /api/v1/iptv/packages/{id}", op(m.deletePackage))
+
+	r.Mux.HandleFunc("GET /api/v1/iptv/subscribers", op(m.listSubscribers))
+	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers", op(m.createSubscriber))
+	r.Mux.HandleFunc("GET /api/v1/iptv/subscribers/{id}", op(m.getSubscriber))
+	r.Mux.HandleFunc("PUT /api/v1/iptv/subscribers/{id}", op(m.updateSubscriber))
+	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers/{id}/password", op(m.setPassword))
+	r.Mux.HandleFunc("DELETE /api/v1/iptv/subscribers/{id}", op(m.deleteSubscriber))
+
+	r.Mux.HandleFunc("POST /api/v1/iptv/import", r.Admin(m.importLines))
+}
+
+func fail(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, ErrNotFound):
+		httpx.WriteError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, ErrExists), errors.Is(err, ErrInUse):
+		httpx.WriteError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, ErrInvalid):
+		httpx.WriteError(w, http.StatusBadRequest, err.Error())
+	default:
+		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
+	}
+}
+
+func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	v := r.PathValue("id")
+	if v == "" {
+		return 0, true
+	}
+	id, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || id <= 0 {
+		httpx.WriteError(w, http.StatusBadRequest, "bad id")
+		return 0, false
+	}
+	return id, true
+}
+
+// hidden is the configuration as the panel reads it: the secrets are "set" or empty, never the values.
+func hidden(c Config) Config {
+	mask := func(s string) string {
+		if s == "" {
+			return ""
+		}
+		return "set"
+	}
+	c.Argos.Token, c.Argos.Secret, c.Argos.OutToken, c.Argos.OutSecret = mask(c.Argos.Token), mask(c.Argos.Secret), mask(c.Argos.OutToken), mask(c.Argos.OutSecret)
+	return c
+}
+
+func (m *Module) getConfig(w http.ResponseWriter, _ *http.Request) {
+	httpx.WriteJSON(w, http.StatusOK, hidden(m.config()))
+}
+
+// putConfig saves the settings. The token and secret Nodo generates keep their values ("set" or empty in the
+// body changes nothing); the token and secret Argos gives Nodo are replaced only when a new value comes.
+func (m *Module) putConfig(w http.ResponseWriter, r *http.Request) {
+	var c Config
+	if !httpx.DecodeBodyMax(w, r, &c, 1<<16) {
+		return
+	}
+	cur := m.config()
+	c.Argos.Token, c.Argos.Secret = cur.Argos.Token, cur.Argos.Secret
+	if c.Argos.OutToken == "" || c.Argos.OutToken == "set" {
+		c.Argos.OutToken = cur.Argos.OutToken
+	}
+	if c.Argos.OutSecret == "" || c.Argos.OutSecret == "set" {
+		c.Argos.OutSecret = cur.Argos.OutSecret
+	}
+	c, err := m.setConfig(c)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, hidden(c))
+}
+
+// rotateArgos generates a new token and signing secret for Argos → Nodo and shows them this once, to copy into
+// the Nodo connector of Argos.
+func (m *Module) rotateArgos(w http.ResponseWriter, _ *http.Request) {
+	c := m.config()
+	c.Argos.Token, c.Argos.Secret = randomSecret(), randomSecret()
+	c, err := m.setConfig(c)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"token": c.Argos.Token, "secret": c.Argos.Secret})
+}
+
+// Summary is the numbers the panel shows on top.
+type Summary struct {
+	Subscribers int  `json:"subscribers"`
+	Active      int  `json:"active"`
+	Overdue     int  `json:"overdue"`
+	Cut         int  `json:"cut"`
+	Pending     int  `json:"pending"`
+	Linked      int  `json:"linked"` // to Argos
+	Streams     int  `json:"streams"`
+	Listening   bool `json:"listening"`
+}
+
+func (m *Module) summary(w http.ResponseWriter, _ *http.Request) {
+	var s Summary
+	err := m.store.db.QueryRow(`SELECT COUNT(*),
+		COALESCE(SUM(state = 'activo'), 0), COALESCE(SUM(state = 'activo' AND overdue = 1), 0),
+		COALESCE(SUM(state = 'corte'), 0), COALESCE(SUM(state = 'pendiente'), 0),
+		COALESCE(SUM(argos_service IS NOT NULL), 0) FROM subscribers`).Scan(&s.Subscribers, &s.Active, &s.Overdue, &s.Cut, &s.Pending, &s.Linked)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	s.Streams = len(m.screens.list())
+	m.mu.Lock()
+	s.Listening = m.server != nil
+	m.mu.Unlock()
+	httpx.WriteJSON(w, http.StatusOK, s)
+}
+
+func (m *Module) sessions(w http.ResponseWriter, _ *http.Request) {
+	httpx.WriteJSON(w, http.StatusOK, m.screens.list())
+}
+
+// kickSessions ends every stream of a subscriber; the player may connect again if the subscriber can still watch.
+func (m *Module) kickSessions(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	m.screens.kick(id)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// AdminChannel is a service with what the module adds to it.
+type AdminChannel struct {
+	ChannelMeta
+	Name    string `json:"name"`
+	Number  int    `json:"number,omitempty"`
+	Running bool   `json:"running"`
+	Hidden  bool   `json:"hidden"`
+}
+
+func (m *Module) listChannels(w http.ResponseWriter, _ *http.Request) {
+	if m.streams == nil {
+		httpx.WriteJSON(w, http.StatusOK, []AdminChannel{})
+		return
+	}
+	chans := m.streams.Channels()
+	ids := make([]string, len(chans))
+	for i, c := range chans {
+		ids[i] = c.ID
+	}
+	metas, err := m.store.ChannelMetas(ids)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	out := make([]AdminChannel, 0, len(chans))
+	for _, c := range chans {
+		out = append(out, AdminChannel{ChannelMeta: metas[c.ID], Name: c.Name, Number: c.Number, Running: c.Running, Hidden: c.Hidden})
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+func (m *Module) putChannel(w http.ResponseWriter, r *http.Request) {
+	var c ChannelMeta
+	if !httpx.DecodeBodyMax(w, r, &c, 1<<16) {
+		return
+	}
+	c.ServiceID = r.PathValue("id")
+	c, err := m.store.SetChannelMeta(c)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, c)
+}
+
+func (m *Module) listCategories(w http.ResponseWriter, _ *http.Request) {
+	v, err := m.store.Categories()
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, v)
+}
+
+func (m *Module) putCategory(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var c Category
+	if !httpx.DecodeBodyMax(w, r, &c, 1<<16) {
+		return
+	}
+	if id != 0 {
+		c.ID = id
+	}
+	c, err := m.store.PutCategory(c)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, c)
+}
+
+func (m *Module) deleteCategory(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := m.store.DeleteCategory(id); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (m *Module) listBouquets(w http.ResponseWriter, _ *http.Request) {
+	v, err := m.store.Bouquets()
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, v)
+}
+
+func (m *Module) putBouquet(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var b Bouquet
+	if !httpx.DecodeBodyMax(w, r, &b, 4<<20) {
+		return
+	}
+	if id != 0 {
+		b.ID = id
+	}
+	b, err := m.store.PutBouquet(b)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, b)
+}
+
+func (m *Module) deleteBouquet(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := m.store.DeleteBouquet(id); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (m *Module) listPackages(w http.ResponseWriter, _ *http.Request) {
+	v, err := m.store.Packages()
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, v)
+}
+
+func (m *Module) putPackage(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var p Package
+	if !httpx.DecodeBodyMax(w, r, &p, 1<<20) {
+		return
+	}
+	p.ID = id
+	if id != 0 {
+		cur, err := m.store.Package(id)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if cur.ArgosPlan != "" {
+			httpx.WriteError(w, http.StatusConflict, "the package comes from Argos: change the plan in Argos")
+			return
+		}
+	}
+	p.ArgosPlan, p.CompanyID, p.Version = "", "", 0
+	p, err := m.store.PutPackage(p)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, p)
+}
+
+func (m *Module) deletePackage(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if cur, err := m.store.Package(id); err == nil && cur.ArgosPlan != "" {
+		httpx.WriteError(w, http.StatusConflict, "the package comes from Argos: remove the plan in Argos")
+		return
+	}
+	if err := m.store.DeletePackage(id); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (m *Module) listSubscribers(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	v, err := m.store.Subscribers(SubscriberFilter{Query: q.Get("q"), State: q.Get("state"), Limit: limit})
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, v)
+}
+
+func (m *Module) getSubscriber(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	v, err := m.store.Subscriber(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, v)
+}
+
+func (m *Module) createSubscriber(w http.ResponseWriter, r *http.Request) {
+	var v Subscriber
+	if !httpx.DecodeBodyMax(w, r, &v, 1<<16) {
+		return
+	}
+	// The panel creates Nodo-only subscribers; a link to Argos comes through the integration (contract §4.2 vincular).
+	v.ArgosService, v.ArgosClient, v.ArgosCompany, v.Version = "", "", "", 0
+	v, err := m.store.CreateSubscriber(v, true)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusCreated, v)
+}
+
+func (m *Module) updateSubscriber(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var v Subscriber
+	if !httpx.DecodeBodyMax(w, r, &v, 1<<16) {
+		return
+	}
+	cur, err := m.store.Subscriber(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if cur.Linked() {
+		// Argos owns the data, package and state of a linked subscriber (contract §1): only the note changes here.
+		cur.Note = v.Note
+		v = cur
+	}
+	v.ID, v.ArgosService, v.ArgosClient, v.ArgosCompany, v.Version = id, cur.ArgosService, cur.ArgosClient, cur.ArgosCompany, 0
+	v, err = m.store.UpdateSubscriber(v)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !m.store.CanWatch(v) {
+		m.screens.kick(v.ID)
+	}
+	httpx.WriteJSON(w, http.StatusOK, v)
+}
+
+func (m *Module) setPassword(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if !httpx.DecodeBodyMax(w, r, &body, 1<<12) {
+		return
+	}
+	cur, err := m.store.Subscriber(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if cur.Linked() {
+		httpx.WriteError(w, http.StatusConflict, "Argos owns the credentials of this subscriber: ask Argos for a new password")
+		return
+	}
+	if err := m.store.SetPassword(id, body.Username, body.Password, true); err != nil {
+		fail(w, err)
+		return
+	}
+	m.screens.kick(id)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (m *Module) deleteSubscriber(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if cur, err := m.store.Subscriber(id); err == nil && cur.Linked() {
+		httpx.WriteError(w, http.StatusConflict, "the subscriber is linked to Argos: remove the service in Argos")
+		return
+	}
+	if err := m.store.DeleteSubscriber(id); err != nil {
+		fail(w, err)
+		return
+	}
+	m.screens.kick(id)
+	w.WriteHeader(http.StatusNoContent)
+}
