@@ -206,6 +206,11 @@ en orden de preferencia**:
   detectado), la entrega principal y la de respaldo (solo entre las que el equipo comprobó), el canal de arranque y el modo niños, y
   pulsa **Habilitar y enviar**. El equipo recibe su configuración y su token de dispositivo (§4.6) y arranca solo. Así el control
   casi no se toca: solo para escribir el servidor, y ni eso en los equipos del operador, que lo traen grabado.
+- **Atajo con usuario y contraseña del abonado**: si al técnico ya le asignaron el usuario y la contraseña de ese abonado, los
+  escribe en la pantalla de espera y el equipo queda habilitado al momento, a nombre del abonado, con su paquete, su límite de
+  equipos y la configuración guardada en su cuenta (modo y entrega por defecto). En el panel aparece ya habilitado con su MAC. La
+  contraseña no se guarda en el equipo: el servidor le entrega su token de dispositivo (§4.6). Tras 5 intentos fallidos se
+  bloquea 5 minutos.
 - **La forma de entrega la decide el operador**, en el panel al habilitar el equipo o después, sin ir al sitio; el usuario nunca la
   elige. Apple y Roku solo pueden usar HLS.
 - **Respaldo automático**: si la principal no trae paquetes en 1,5 s, la app pasa a la de respaldo y vuelve a probar la principal
@@ -317,7 +322,8 @@ Multiplatform queda como opción para compartir lógica entre Android e iOS si e
 
 - Emparejamiento por código (TV) o usuario y contraseña (móvil); varios perfiles por cuenta, opcional.
 - **Primera vez, en dos pantallas**: (1) dirección del servidor Nodo (ya grabada en los equipos del operador); (2) "Listo, ahora
-  habilítelo en el panel de Nodo" con la MAC y el código, mientras el equipo espera su configuración (§4.5). El modo Televisor o
+  habilítelo en el panel de Nodo" con la MAC y el código, mientras el equipo espera su configuración (§4.5), o el atajo de usuario
+  y contraseña del abonado. El modo Televisor o
   Teléfono/tableta llega en esa configuración y define cómo se comporta la app y qué opciones ofrece.
 - **Modo Televisor**: arranca a pantalla completa en el último canal (o el de bienvenida), sin menús, usuario ni contraseña, y no se
   sale de ella. **Modo Teléfono/tableta**: app normal con lista de canales, deslizar para cambiar de canal y girar para pantalla

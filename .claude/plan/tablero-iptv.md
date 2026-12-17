@@ -103,6 +103,7 @@ Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT 
 - [ ] Registro de equipos pendientes (MAC o identificador, código corto, tipo detectado, pruebas de entrega)
 - [ ] Panel "Equipos por habilitar": asignar a abonado, sitio o habitación, modo, entrega principal y respaldo, canal de arranque, modo niños; "Habilitar y enviar"
 - [ ] Cambiar la configuración de un equipo habilitado desde el panel, sin ir al sitio
+- [ ] Configuración por defecto en la cuenta del abonado (modo y entrega) para el atajo con usuario y contraseña
 - [ ] `player_api` (login, categorías, canales), `get.php`, `/live/*.ts` y límites de conexión (Xtream fase 2)
 - [ ] Altas y bajas de abonados desde el panel (Xtream fase 3)
 - [ ] EPG XMLTV: `xmltv.php` y `get_short_epg` (Xtream fase 4)
@@ -117,6 +118,7 @@ Hecho cuando: **FTTH piloto: zapping < 1 s por multicast en STB y cambio a HTTP 
 - [ ] App móvil, Android TV y Fire OS sobre la Lineup API
 - [ ] Primera vez: escribir el servidor (grabado de fábrica en los equipos del operador), verificar la firma y probar cada forma de uso
 - [ ] Pantalla de espera con MAC y código; arranca sola al recibir la configuración
+- [ ] Atajo: usuario y contraseña del abonado en la pantalla de espera, habilita al momento; sin guardar la contraseña; bloqueo tras 5 intentos
 - [ ] Modo Televisor o Teléfono/tableta según la configuración recibida
 - [ ] App cerrada: rechaza servidores que no sean Nodo verificados; sin M3U, Xtream ni URLs de terceros
 - [ ] Menú técnico oculto con PIN: en TV ▼ ▼ ▼ ▼ ▼ OK con la lista abierta; en móvil 7 toques en la versión
