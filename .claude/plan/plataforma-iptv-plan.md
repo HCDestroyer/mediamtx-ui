@@ -22,9 +22,9 @@ Un único headend con **dos formas de entregar los mismos canales**, con una sol
    y la red replica. Un canal cuesta lo mismo con 1 que con 10 000 espectadores. Clientes: STB, Smart TV de hotel, apps en la LAN y
    VLC/Kodi.
 2. **OTT / unicast:** HTTP-TS y HLS, para Wi-Fi, para fuera de la red y para plataformas que no pueden recibir multicast (Apple,
-   la mayoría de webOS/Tizen).
+   Roku, la mayoría de webOS/Tizen).
 
-Además, **apps propias** para Android (móvil, Android TV/Google TV), Fire TV, Apple (iOS, iPadOS, tvOS), LG webOS y Samsung Tizen.
+Además, **apps propias** para Android (móvil, Android TV/Google TV), Fire TV, Apple (iOS, iPadOS, tvOS), LG webOS, Samsung Tizen y Roku.
 También **compatibilidad con los estándares de facto** (M3U, XMLTV, Xtream, URLs udpxy) para que funcionen TiviMate, IPTV Smarters,
 Kodi, VLC, MAG con M3U o Enigma2 sin desarrollar nada.
 
@@ -112,7 +112,7 @@ Lo mismo en las apps (`nodo-tv`): un núcleo como librería por plataforma (mód
    │ 1. salida multicast por canal (239.x / 232.x SSM) → VLAN IPTV (IGMP)    │──▶ STB, TV de hotel, apps en LAN
    │ 2. pasarela multicast→HTTP (formato udpxy /udp/grupo:puerto)            │──▶ Wi-Fi, apps sin multicast
    │ 3. HTTP-TS /play y /live (hub en memoria)                               │──▶ apps, terceros
-   │ 4. HLS de salida (+ perfil H.264/AAC cuando la fuente no sirve)         │──▶ Apple, webOS, Tizen, navegador
+   │ 4. HLS de salida (+ perfil H.264/AAC cuando la fuente no sirve)         │──▶ Apple, webOS, Tizen, Roku, navegador
    │ 5. Middleware: Lineup API (propia) + Xtream + M3U + XMLTV               │──▶ todas las apps
    │ 6. Abonados, dispositivos, paquetes, QoE                                │
    └─────────────────────────────────────────────────────────────────────────┘
@@ -171,7 +171,7 @@ El agente ya tiene salida `udp://` y `rtp://` multicast con TTL, interfaz, paque
 ### 4.4 Salida HLS
 
 - Segmentador en memoria desde el TS estabilizado: segmentos de 2–6 s, ventana corta, sin disco.
-- **Compatibilidad de códecs**: Apple (AVPlayer), webOS y Tizen esperan H.264/HEVC + AAC (AC-3/E-AC-3 según el modelo). Si una
+- **Compatibilidad de códecs**: Apple (AVPlayer), webOS, Tizen y Roku esperan H.264/HEVC + AAC (AC-3/E-AC-3 según el modelo). Si una
   fuente es MPEG-2 o el audio es MP2, el canal necesita un **perfil de transcodificación** (FFmpeg; hardware QSV/VAAPI/NVENC si hay).
   Es el costo de CPU más importante de la plataforma. Se activa por canal y el panel muestra qué canales lo necesitan.
 - URLs firmadas con HMAC y caducidad por dispositivo.
@@ -278,19 +278,23 @@ replica sola.
 | iPhone / iPad / Apple TV | Swift + SwiftUI, un proyecto con objetivos iOS y tvOS | AVPlayer con **HLS** | iOS requiere el permiso de Apple `com.apple.developer.networking.multicast` y además un demuxer TS (VLCKit, LGPL: revisar su uso en App Store). tvOS: **verificar**. **Plan: HLS desde el nodo** | AirPlay y PiP gratis con AVPlayer |
 | LG webOS | app web (React + TypeScript) **compartida con Tizen** | `<video>` con HLS nativo o hls.js; HTTP-TS con mpegts.js (MSE, solo H.264/AAC) | Apps de consumo: **verificar** por modelo. En hotel: el TV en modo Pro:Centric puede llevar su propio mapa de canales IP multicast | LG Content Store o modo desarrollador / hotel |
 | Samsung Tizen | la misma app web | AVPlay (HLS, HTTP-TS) | **verificar** en AVPlay por modelo. En hotel: modo hospitality del TV | Samsung Seller Office o modo desarrollador / hotel |
+| Roku | app aparte: BrightScript + SceneGraph (SDK de Roku) | nodo `Video` de SceneGraph con **HLS** (también DASH); H.264, HEVC en modelos 4K; AAC y passthrough AC-3/E-AC-3 | **No**: el reproductor solo toma URLs HTTP. Depende del HLS de salida (§4.4) | ver §6.4: la distribución privada está restringida; **verificar** condiciones actuales |
 | Navegador | la misma app web | hls.js / mpegts.js | No | gratis, útil para soporte |
 | Terceros | TiviMate, Smarters, Kodi, VLC, MAG (M3U), Enigma2 | el suyo | VLC/Kodi/TiviMate con `udp://@` en la LAN, o udpxy | sin desarrollo: §3 |
 
-### 6.2 Tres bases de código, no seis
+### 6.2 Cuatro bases de código, no siete
 
 - **Android** (Kotlin): móvil, Android TV, Google TV, STB Android y Fire TV con Fire OS. Es la más importante: cubre el parque de
   STB del operador y es la que mejor recibe multicast.
 - **Apple** (Swift): iOS, iPadOS y tvOS con un solo proyecto.
 - **Web TV** (React + TypeScript): webOS, Tizen y navegador, con adaptadores de reproductor por plataforma (`WebOsPlayer`, `AvPlayPlayer`,
   `HlsJsPlayer`) y navegación espacial con el mando. Reutiliza el stack, la i18n y los componentes del panel Nodo.
+- **Roku** (BrightScript + SceneGraph): Roku no ejecuta apps Android ni web, así que es una base aparte y pequeña: lineup,
+  zapping, guía y reproductor HLS. No hay generador de cliente OpenAPI para BrightScript: el cliente de la Lineup API se escribe a
+  mano y se prueba con los mismos fixtures.
 - Vega OS: se decide después de medir cuántos clientes lo tienen. React Native permitiría compartir lógica con la app Web TV.
 
-¿Por qué no un solo framework? Ni Flutter ni React Native cubren bien webOS **y** Tizen **y** tvOS a la vez. Además, el multicast, el
+¿Por qué no un solo framework? Ni Flutter ni React Native cubren bien webOS **y** Tizen **y** tvOS a la vez, y Roku solo acepta BrightScript. Además, el multicast, el
 decodificado por hardware, el *tunneling* y el passthrough exigen integración nativa con el reproductor. La lógica compartida va en el
 **contrato** (OpenAPI de la Lineup API con clientes generados para Kotlin, Swift y TS) y en **fixtures de prueba comunes**. Kotlin
 Multiplatform queda como opción para compartir lógica entre Android e iOS si el equipo crece.
@@ -300,7 +304,7 @@ Multiplatform queda como opción para compartir lógica entre Android e iOS si e
 - Emparejamiento por código (TV) o usuario y contraseña (móvil); varios perfiles por cuenta, opcional.
 - Lineup con categorías, logos y LCN; zapping con flechas, teclas numéricas y "último canal"; favoritos.
 - Guía EPG en cuadrícula y banner "ahora/después".
-- Pistas de audio (spa/eng) y subtítulos DVB/teletexto donde el reproductor lo soporte (Media3 sí; AVPlayer solo los de HLS).
+- Pistas de audio (spa/eng) y subtítulos DVB/teletexto donde el reproductor lo soporte (Media3 sí; AVPlayer y Roku solo los de HLS).
 - PIN parental por categoría o canal.
 - Selección automática de entrega (§4.5) con indicador discreto "multicast / internet" y reconexión sola.
 - Latido de QoE (§4.8), configuración remota y aviso de actualización obligatoria.
@@ -319,6 +323,7 @@ Al ser operación propia, la v1 se distribuye **de forma privada**, sin publicar
 | Android de abonados | APK firmado desde el portal del operador, o app privada de Google Play gestionada |
 | Fire TV (Fire OS) | APK por instalación lateral; Amazon Appstore solo si hace falta |
 | Apple | distribución no listada o *custom app* de Apple Business Manager. Apple igual revisa la app; TestFlight solo para pruebas (caduca) |
+| Roku | modo desarrollador (instalación lateral de una app por equipo) solo para pruebas. Roku ya no admite canales privados sin certificar: quedan los canales beta (con límite de usuarios y caducidad) o la tienda de Roku con certificación y una app que solo entra con cuenta del operador. **Verificar** las condiciones vigentes antes de la fase R |
 | LG / Samsung | modo desarrollador para pruebas; en hoteles, modo hospitality del TV. Publicar en sus tiendas solo si un cliente lo exige |
 
 - Si alguna vez se publica en una tienda abierta, piden **prueba de derechos sobre el contenido** y una cuenta de demostración. Las apps
@@ -328,7 +333,7 @@ Al ser operación propia, la v1 se distribuye **de forma privada**, sin publicar
   biblioteca; en iOS el enlace estático lo complica, otra razón para usar HLS en Apple. **Nada GPL dentro de las apps**. El código del
   agente (por ejemplo `internal/csa`) nunca se mete en una app.
 - Pantalla "Acerca de / Licencias" en cada app con los avisos de terceros.
-- Las claves de firma (Android keystore, certificados Apple, certificados LG y Samsung) se guardan fuera del repo, con copia de seguridad.
+- Las claves de firma (Android keystore, certificados Apple, certificados LG y Samsung, clave de firma de Roku) se guardan fuera del repo, con copia de seguridad.
 
 ## 7. Seguridad
 
@@ -350,6 +355,7 @@ Cada fase termina con algo usable.
 | 3 | **App Android** (móvil + TV + Fire OS) con multicast y respaldo HTTP, modo operador en STB | **FTTH piloto**: zapping < 1 s por multicast en STB, cambio solo a HTTP fuera de casa | L |
 | 4 | EIT ahora/después en el TS (adelantada: los TV de hotel no tienen guía sin ella); HLS de salida + perfiles de transcodificación (§4.4); **app Web TV** (webOS, Tizen, navegador) para huéspedes y abonados | TV de hotel muestra "ahora/después"; la app corre en un LG y un Samsung reales con HLS | L |
 | 5 | **App Apple** (iOS + tvOS) con HLS; solicitud del permiso de multicast | aprobada para distribución privada; AirPlay funcionando | L |
+| R | **App Roku** (BrightScript + SceneGraph) con HLS: lineup, zapping, guía, emparejamiento por código. Va **después de la fase 4** (necesita el HLS de salida y la transcodificación) y cuando se confirme la demanda y la vía de distribución (decisión 6) | la app corre en un Roku real con HLS, entra con abonado por código y hay una vía de distribución confirmada para los abonados | L |
 | B | **Balancer** (§4.7): módulos `iptv/edge` e `iptv/balance`, URLs firmadas, alta y drenado de bordes. Se hace **cuando la carga OTT lo pida**, en cualquier momento después de la fase 2 | un espectador OTT se reparte entre dos bordes según la carga; apagar un borde mueve a los nuevos espectadores sin intervención | M |
 | 6 | Panel de QoE, SMPTE 2022-1 FEC, integración PMS (hotel) y facturación (ISP), portal para MAG (`iptv/stalker`) y Vega OS si hay demanda; después catch-up/timeshift | según fase | M–L |
 
@@ -366,6 +372,7 @@ hace multicast sin restricciones.
 | Multicast inundando la red por falta de querier o snooping | chequeo de red (§5) y documentación para el instalador |
 | Apple niega el permiso de multicast | ya está previsto: Apple usa HLS |
 | Revisión de Apple incluso en distribución privada | cuenta de demostración y documentación de derechos listas antes de enviar |
+| Roku cierra o cambia la distribución privada | verificar sus condiciones antes de la fase R; si solo queda la tienda, preparar certificación, cuenta de demostración y prueba de derechos |
 | Fragmentación de modelos webOS/Tizen | adaptadores de reproductor y una matriz de TVs de prueba (mínimo 2 años de modelos por marca) |
 | CSA derivado de libdvbcsa (GPL-2.0+) dentro del agente | sin riesgo mientras el agente solo corra en equipos propios (la GPL obliga al distribuir). Regla: el binario del agente no se entrega a terceros (ni a un hotel cliente como equipo suyo) y el código de `internal/csa` no entra en ninguna app. Si eso cambiara, reescribir CSA antes |
 
@@ -378,8 +385,11 @@ hace multicast sin restricciones.
 4. Nombre y marca de las apps.
 5. Si en hoteles el nodo de sitio será siempre un equipo **propiedad del operador** (lo que mantiene Nodo sin distribuir) o si algún
    cliente querrá comprarlo.
+6. **Roku**: cuántos abonados FTTH (y hoteles) lo usan, y qué vía de distribución acepta hoy Roku para una app de operador
+   (beta o tienda con certificación).
 
 Resuelto:
 - Nodo es cerrado y de operación propia. La v1 de las apps se distribuye de forma privada (§6.4).
 - Clientes objetivo: **hoteles y FTTH/ISP propio, los dos** (§1.1).
 - IPTV y STB multicast no siempre hacen falta: van como **módulos opcionales** y Nodo sale en ediciones Site, Headend, TV, Balancer y Full (§1.2).
+- Plataformas de apps: Android (incluye Fire OS), Apple, webOS, Tizen y **Roku** (fase R, agregada 2026-12-17).

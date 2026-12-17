@@ -24,6 +24,7 @@ El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los d
 | 3 | App Android (móvil, TV, Fire OS) | ⏸️ | L | decisión 3 (STB), decisión 4 (marca) |
 | 4 | EIT, HLS de salida con transcodificación, app Web TV | ⏸️ | L | decisión 2 (MPEG-2 y hardware) |
 | 5 | App Apple (iOS, tvOS) | ⏸️ | L | decisión 4 (marca) |
+| R | App Roku (HLS) | ⏸️ después de la fase 4 | L | fase 4 (HLS), decisión 6 (demanda y distribución) |
 | B | Balancer (bordes, URLs firmadas) | ⏸️ cuando la carga OTT lo pida | M | fase 2 |
 | 6 | QoE, FEC, PMS, facturación, MAG, catch-up | ⏸️ | M–L | según demanda |
 
@@ -34,6 +35,7 @@ El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los d
 - [ ] 3. Modelo de STB Android para el modo operador
 - [ ] 4. Nombre y marca de las apps
 - [ ] 5. Si el nodo de sitio del hotel es siempre del operador o algún cliente querrá comprarlo
+- [ ] 6. Roku: cuántos abonados y hoteles lo usan, y qué vía de distribución acepta hoy Roku (beta o tienda con certificación)
 
 ## M0 · Módulos y ediciones — ✅
 
@@ -129,6 +131,19 @@ Hecho cuando: **aprobada para distribución privada y AirPlay funcionando.**
 - [ ] App iOS y tvOS con HLS
 - [ ] Solicitud del permiso de multicast
 - [ ] Cuenta de demostración y documentación para la revisión
+
+## Fase R · App Roku — ⏸️
+
+Hecho cuando: **la app corre en un Roku real con HLS, entra con abonado por código y hay una vía de distribución confirmada.**
+
+- [ ] ⛔ Verificar la distribución vigente de Roku para una app de operador: canal beta o tienda con certificación (decisión 6)
+- [ ] ⛔ Medir cuántos abonados y hoteles tienen Roku (decisión 6)
+- [ ] App BrightScript + SceneGraph: lineup, zapping con números y "último canal", favoritos, guía
+- [ ] Reproductor HLS con el nodo `Video` (necesita el HLS de salida y la transcodificación de la fase 4)
+- [ ] Cliente de la Lineup API escrito a mano, probado con los fixtures comunes
+- [ ] Emparejamiento por código y PIN parental
+- [ ] Latido de QoE cada 60 s
+- [ ] Clave de firma de Roku guardada fuera del repo, con copia
 
 ## Fase B · Balancer — ⏸️
 
