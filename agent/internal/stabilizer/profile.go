@@ -27,7 +27,17 @@ type Selector struct {
 type OutStream struct {
 	PID uint16 `json:"pid"`
 	Selector
+	// OutLang is the language the output PMT announces for this PID, whatever the source says: a 3-letter ISO 639-2
+	// code, LangNone to announce none, or empty to follow the source (and, when the source names none, the
+	// selector's Lang). A map rule of the active input can override it (MapRule.OutLang).
+	OutLang string `json:"outLang,omitempty"`
 }
+
+// LangNone, as an output language, removes the language from the output PMT.
+const LangNone = "none"
+
+// validOutLang reports whether s can be used as an output language.
+func validOutLang(s string) bool { return s == "" || s == LangNone || ts.ValidLanguage(s) }
 
 // Profile is the fixed structure of the output.
 type Profile struct {
@@ -104,6 +114,9 @@ func (p Profile) Validate() error {
 		if s.Lang != "" && len(s.Lang) != 3 {
 			return fmt.Errorf("stream %d: language must be a 3-letter code", s.PID)
 		}
+		if !validOutLang(s.OutLang) {
+			return fmt.Errorf("stream %d: the output language must be a 3-letter code in lowercase or %q", s.PID, LangNone)
+		}
 	}
 	if p.PCRPID != 0 && !used[p.PCRPID] {
 		// A separate PCR PID is allowed as long as it does not collide.
@@ -144,12 +157,15 @@ type MapEntry struct {
 	InPID  uint16   `json:"inPid,omitempty"`
 	State  MapState `json:"state"`
 	Kind   ts.Kind  `json:"kind"`
-	Lang   string   `json:"lang,omitempty"`
+	// Lang is the language the output PMT announces for this PID; SrcLang the one the source gives.
+	Lang    string `json:"lang,omitempty"`
+	SrcLang string `json:"srcLang,omitempty"`
 }
 
 // MapRule overrides how one output PID is fed from a particular input, for a source whose structure differs from
 // what the selectors of the profile expect. It names either the input PID to use, or its own selector (kind,
-// language, Nth match); an empty kind means the kind of the output stream.
+// language, Nth match); an empty kind means the kind of the output stream. A rule may also only set the language
+// the output announces while this input is on air (OutLang), and leave the choice of stream to the profile.
 type MapRule struct {
 	OutPID uint16 `json:"outPid"`
 	// InPID feeds the output PID from this exact input PID. 0 uses the selector below.
@@ -157,7 +173,13 @@ type MapRule struct {
 	Kind  ts.Kind `json:"kind,omitempty"`
 	Lang  string  `json:"lang,omitempty"`
 	Index int     `json:"index,omitempty"`
+	// OutLang overrides the output language of OutStream.OutLang while this input is the one on air: for a source
+	// whose audio carries no language, or a wrong one.
+	OutLang string `json:"outLang,omitempty"`
 }
+
+// selects reports whether the rule chooses the input stream itself; a rule that only sets OutLang does not.
+func (r MapRule) selects() bool { return r.InPID != 0 || r.Kind != "" || r.Lang != "" || r.Index != 0 }
 
 // ValidateRules checks the rules of one input against the profile they feed.
 func ValidateRules(rules []MapRule, profile Profile) error {
@@ -174,6 +196,12 @@ func ValidateRules(rules []MapRule, profile Profile) error {
 			return fmt.Errorf("map rule %d: output pid %d is mapped twice", i+1, r.OutPID)
 		}
 		seenOut[r.OutPID] = true
+		if !validOutLang(r.OutLang) {
+			return fmt.Errorf("map rule %d: the output language must be a 3-letter code in lowercase or %q", i+1, LangNone)
+		}
+		if !r.selects() && r.OutLang != "" {
+			continue // only the language of the output
+		}
 		if r.InPID != 0 {
 			if r.InPID < 0x10 || r.InPID > 0x1FFE {
 				return fmt.Errorf("map rule %d: input pid %d must be between 16 and 8190", i+1, r.InPID)
@@ -199,7 +227,7 @@ func ValidateRules(rules []MapRule, profile Profile) error {
 			return fmt.Errorf("map rule %d: index must be between 0 and 15", i+1)
 		}
 		if r.Kind == "" && r.Lang == "" && r.Index == 0 {
-			return fmt.Errorf("map rule %d: give an input pid or a kind, language or index", i+1)
+			return fmt.Errorf("map rule %d: give an input pid, a kind, language or index, or an output language", i+1)
 		}
 	}
 	return nil
@@ -213,7 +241,9 @@ func resolve(profile Profile, program *ts.Program, rules []MapRule) []resolved {
 	taken := map[uint16]bool{}
 	ruled := map[uint16]MapRule{}
 	for _, r := range rules {
-		ruled[r.OutPID] = r
+		if r.selects() {
+			ruled[r.OutPID] = r
+		}
 	}
 	for i, want := range profile.Streams {
 		out[i] = resolved{out: want, state: StateMissing}

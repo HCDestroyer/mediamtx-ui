@@ -35,18 +35,51 @@ const PROGRAMS: AgentProgram[] = [
   },
 ];
 
+/** A file input (a looped video, say): its audio carries no language, as FFmpeg muxes a track that has none. */
+const UNTAGGED: AgentProgram = {
+  number: 1, pmtPid: 4096, pcrPid: 256, version: 0,
+  streams: [
+    { pid: 256, type: 27, kind: "video", codec: "h264" },
+    { pid: 257, type: 15, kind: "audio", codec: "aac" },
+  ],
+};
+
+/** The program the demo gives input `index`: a file input has untagged audio, the others take turns. */
+export const demoProgram = (url: string, index: number): AgentProgram | undefined =>
+  url.startsWith("file://") ? UNTAGGED : PROGRAMS[index % PROGRAMS.length];
+
+/** A rule that picks the stream itself (one with only `outLang` leaves that to the profile). */
+const selects = (r: AgentMapRule) => Boolean(r.inPid || r.kind || r.lang || r.index);
+
 /** Same states as the agent: ok, missing (some streams absent from the input), empty (nothing can feed the output). */
 export function demoCompat(profile: AgentProfile, program: AgentProgram | undefined, rules: AgentMapRule[] = []): AgentCompat {
   if (!program) return { state: "unknown", fed: 0 };
   const entries = resolveMapping(profile, program, rules);
   const fed = entries.filter((e) => e.state !== "missing");
-  const missing = entries.filter((e) => e.state === "missing").map((e) => ({ outPid: e.outPid, kind: e.kind, ...(e.lang ? { lang: e.lang } : {}) }));
+  const wanted = new Map(profile.streams.map((s) => [s.pid, s.lang]));
+  const missing = entries.filter((e) => e.state === "missing").map((e) => ({ outPid: e.outPid, kind: e.kind, ...(wanted.get(e.outPid) ? { lang: wanted.get(e.outPid) } : {}) }));
   const state = missing.length === 0 ? "ok" : fed.length === 0 ? "empty" : "missing";
   return { state, fed: fed.length, ...(missing.length ? { missing } : {}), map: fed.map((e) => ({ outPid: e.outPid, inPid: e.inPid! })) };
 }
 
-/** Same rules as the agent: exact language first, then the leftovers of the same kind for `fallbackAny`. */
-export function resolveMapping(profile: AgentProfile, program: AgentProgram | undefined, rules: AgentMapRule[] = []): AgentMapEntry[] {
+/**
+ * Same rules as the agent: exact language first, then the leftovers of the same kind for `fallbackAny`. `lang` is what
+ * the output announces (the input's rule, then the profile's `outLang`, then the source, then the selector's language)
+ * and `srcLang` what the source gives.
+ */
+export function resolveMapping(profile: AgentProfile, program: AgentProgram | undefined, allRules: AgentMapRule[] = []): AgentMapEntry[] {
+  const entries = resolveStreams(profile, program, allRules.filter(selects));
+  return entries.map((e, i) => {
+    const want = profile.streams[i]!;
+    const src = e.inPid !== undefined ? program?.streams.find((s) => s.pid === e.inPid)?.lang : undefined;
+    const chosen = allRules.find((r) => r.outPid === want.pid && r.outLang)?.outLang || want.outLang || "";
+    const lang = chosen === "none" ? "" : chosen || src || want.lang?.toLowerCase() || "";
+    const { lang: _selector, ...rest } = e;
+    return { ...rest, ...(lang ? { lang } : {}), ...(src ? { srcLang: src } : {}) };
+  });
+}
+
+function resolveStreams(profile: AgentProfile, program: AgentProgram | undefined, rules: AgentMapRule[]): AgentMapEntry[] {
   const taken = new Set<number>();
   const result: AgentMapEntry[] = profile.streams.map((want) => ({
     outPid: want.pid, state: "missing", kind: want.kind, ...(want.lang ? { lang: want.lang } : {}),
@@ -303,7 +336,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
     const running = service.enabled;
     const t = now();
     const inputs: AgentInputStatus[] = service.inputs.map((input, index) => {
-      const program = PROGRAMS[index % PROGRAMS.length];
+      const program = demoProgram(input.url, index);
       return {
         index, url: input.url.replace(/(passphrase|key|pass)=[^&#]*/g, "$1=***"), up: running, active: running && index === sim.active,
         kbps: running ? 5200 + 400 * Math.sin(t / 3000 + index) : 0, ccErrors: running ? index * 3 : 0,
@@ -323,7 +356,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
       outKbps: running ? (service.profile.cbrKbps || 5600) + 30 * Math.sin(t / 2000) : 0,
       pmtVersion: 0,
       inputs,
-      mapping: resolveMapping(service.profile, activeProgram),
+      mapping: resolveMapping(service.profile, activeProgram, running ? service.inputs[sim.active]?.map : []),
       ...(running && sim.pinned ? { pinned: true } : {}),
       outputs: service.outputs.map((o, index) => ({
         index, url: o.url, up: running, dropped: 0,

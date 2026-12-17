@@ -112,3 +112,43 @@ func TestPCRAndDiscontinuity(t *testing.T) {
 		t.Fatal("a packet without adaptation field cannot carry the flag")
 	}
 }
+
+func TestWithLanguage(t *testing.T) {
+	ac3 := []byte{0x6A, 0x01, 0x00}
+	eng := []byte{0x0A, 0x04, 'e', 'n', 'g', 0x03} // audio type 3: visual impaired commentary
+	src := append(append([]byte{}, ac3...), eng...)
+	keep := append([]byte{}, src...)
+
+	got := WithLanguage(src, "spa")
+	if Language(got) != "spa" || !bytes.Equal(got[:3], ac3) || got[len(got)-1] != 0x03 {
+		t.Fatalf("replace: %x", got)
+	}
+	if !bytes.Equal(src, keep) {
+		t.Fatal("the source descriptors were modified")
+	}
+	if got := WithLanguage(ac3, "por"); Language(got) != "por" || !bytes.Equal(got[:3], ac3) {
+		t.Fatalf("add: %x", got)
+	}
+	if got := WithLanguage(nil, "fra"); !bytes.Equal(got, LanguageDescriptor("fra")) {
+		t.Fatalf("add to nothing: %x", got)
+	}
+	if got := WithLanguage(src, ""); Language(got) != "" || !bytes.Equal(got, ac3) {
+		t.Fatalf("remove: %x", got)
+	}
+	twice := append(append([]byte{}, eng...), 0x0A, 0x04, 'd', 'e', 'u', 0x00)
+	if got := WithLanguage(twice, "ita"); !bytes.Equal(got, []byte{0x0A, 0x04, 'i', 't', 'a', 0x03}) {
+		t.Fatalf("two language descriptors become one: %x", got)
+	}
+	broken := []byte{0x0A, 0x09, 'e', 'n'}
+	if got := WithLanguage(broken, "spa"); !bytes.Equal(got, broken) {
+		t.Fatalf("a malformed loop is left alone: %x", got)
+	}
+}
+
+func TestValidLanguage(t *testing.T) {
+	for s, want := range map[string]bool{"spa": true, "und": true, "SPA": false, "es": false, "e1g": false, "": false, "none": false} {
+		if ValidLanguage(s) != want {
+			t.Errorf("ValidLanguage(%q) = %v", s, !want)
+		}
+	}
+}

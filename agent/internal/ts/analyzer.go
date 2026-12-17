@@ -114,6 +114,53 @@ func LanguageDescriptor(lang string) []byte {
 	return []byte{tagISO639, 0x04, lang[0], lang[1], lang[2], 0x00}
 }
 
+// ValidLanguage reports whether s is a 3-letter ISO 639-2 code in lowercase (spa, eng, und...).
+func ValidLanguage(s string) bool {
+	if len(s) != 3 {
+		return false
+	}
+	for i := 0; i < 3; i++ {
+		if s[i] < 'a' || s[i] > 'z' {
+			return false
+		}
+	}
+	return true
+}
+
+// WithLanguage returns the descriptors with their language set to lang: the ISO 639 descriptors are replaced by one
+// that names lang (keeping the audio type of the first one, such as "clean effects" or "visual impaired
+// commentary") and every other descriptor stays as it was, in the same order. An empty lang removes the language.
+// The input is never modified; a malformed loop is returned unchanged.
+func WithLanguage(d []byte, lang string) []byte {
+	if lang != "" && len(lang) != 3 {
+		return d
+	}
+	out := make([]byte, 0, len(d)+6)
+	audioType, placed := byte(0), false
+	for i := 0; i+2 <= len(d); {
+		tag, n := d[i], int(d[i+1])
+		if i+2+n > len(d) {
+			return d
+		}
+		if tag == tagISO639 {
+			if !placed && n >= 4 {
+				audioType = d[i+5]
+			}
+			if !placed && lang != "" {
+				out = append(out, tagISO639, 0x04, lang[0], lang[1], lang[2], audioType)
+			}
+			placed = true
+		} else {
+			out = append(out, d[i:i+2+n]...)
+		}
+		i += 2 + n
+	}
+	if !placed && lang != "" {
+		out = append(out, LanguageDescriptor(lang)...)
+	}
+	return out
+}
+
 // Stats are counters of one input.
 type Stats struct {
 	Packets  uint64

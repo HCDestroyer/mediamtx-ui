@@ -2,6 +2,7 @@ package stabilizer
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"nodo/agent/internal/ts"
@@ -197,19 +198,45 @@ func (s *Stabilizer) defaultPCR() uint16 {
 	return s.profile.Streams[0].PID
 }
 
-// Mapping returns the live mapping for the status view.
+// Mapping returns the live mapping for the status view: Lang is the language the output announces, SrcLang the one
+// the source gives (empty when it gives none).
 func (s *Stabilizer) Mapping() []MapEntry {
 	out := make([]MapEntry, len(s.res))
 	for i, r := range s.res {
-		out[i] = MapEntry{OutPID: r.out.PID, State: r.state, Kind: r.out.Kind, Lang: r.out.Lang}
+		out[i] = MapEntry{OutPID: r.out.PID, State: r.state, Kind: r.out.Kind}
 		if r.has {
 			out[i].InPID = r.in.PID
-			if r.in.Lang != "" {
-				out[i].Lang = r.in.Lang
-			}
+			out[i].SrcLang = r.in.Lang
 		}
+		out[i].Lang = ts.Language(s.descriptors(r, s.lastDesc[r.out.PID]))
 	}
 	return out
+}
+
+// outLang is the language chosen for an output PID: the active input's rule first, then the profile. Empty follows
+// the source.
+func (s *Stabilizer) outLang(out OutStream) string {
+	for _, rule := range s.rules {
+		if rule.OutPID == out.PID && rule.OutLang != "" {
+			return rule.OutLang
+		}
+	}
+	return out.OutLang
+}
+
+// descriptors are the descriptors the output PMT gives an output PID, from those of its source (src): the chosen
+// output language replaces the source's; with none chosen, a source that names no language takes the selector's.
+// src is never modified.
+func (s *Stabilizer) descriptors(r resolved, src []byte) []byte {
+	switch lang := s.outLang(r.out); {
+	case lang == LangNone:
+		return ts.WithLanguage(src, "")
+	case lang != "":
+		return ts.WithLanguage(src, lang)
+	case r.out.Lang != "" && ts.Language(src) == "":
+		return ts.WithLanguage(src, strings.ToLower(r.out.Lang))
+	}
+	return src
 }
 
 // PMTVersion is the version number of the PMT being sent.
@@ -466,10 +493,7 @@ func (s *Stabilizer) buildPMT() []byte {
 		if !ok {
 			st = defaultType(r.out.Kind)
 		}
-		desc := s.lastDesc[pid]
-		if len(desc) == 0 && r.out.Lang != "" {
-			desc = ts.LanguageDescriptor(r.out.Lang)
-		}
+		desc := s.descriptors(r, s.lastDesc[pid])
 		pmt.Streams = append(pmt.Streams, ts.ESInfo{StreamType: st, PID: pid, Descriptors: desc})
 	}
 	// The version changes only when the content does.

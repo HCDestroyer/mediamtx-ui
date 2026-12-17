@@ -134,9 +134,9 @@ describe("validateServiceForm", () => {
       inputs: [{ url: "nonsense", timeoutSec: "0" }],
       outputs: [{ url: "ftp://x" }],
       streams: [
-        { pid: "256", kind: "video", lang: "", fallbackAny: false },
-        { pid: "256", kind: "audio", lang: "es", fallbackAny: false },
-        { pid: "99999", kind: "audio", lang: "", fallbackAny: false },
+        { pid: "256", kind: "video", lang: "", fallbackAny: false, outLang: "" },
+        { pid: "256", kind: "audio", lang: "es", fallbackAny: false, outLang: "" },
+        { pid: "99999", kind: "audio", lang: "", fallbackAny: false, outLang: "" },
       ],
     });
     const e = validateServiceForm(f);
@@ -355,5 +355,69 @@ describe("PID map and event input", () => {
     expect(err({ map: [{ outPid: "257", inPid: "2001", lang: "", index: "" }], liveEnabled: false }).live).toBeUndefined();
     const pass = validateServiceForm({ ...withInput({ map: [{ outPid: "257", inPid: "2001", lang: "", index: "" }] }), passthrough: true });
     expect(pass.inputs[0]!.map).toBe("map-passthrough");
+  });
+});
+
+describe("audio language of the output", () => {
+  it("saves the chosen language of each audio and leaves the rest following the source", () => {
+    const f = valid();
+    f.streams[1]!.outLang = "spa";
+    f.streams[2]!.outLang = "none";
+    const s = formToService(f);
+    expect(s.profile.streams).toEqual([
+      { pid: 256, kind: "video" },
+      { pid: 257, kind: "audio", lang: "spa", fallbackAny: true, outLang: "spa" },
+      { pid: 258, kind: "audio", lang: "eng", outLang: "none" },
+    ]);
+    expect(serviceToForm({ id: "x", ...s } as never).streams.map((st) => st.outLang)).toEqual(["", "spa", "none"]);
+  });
+
+  it("does not send a language for video or data", () => {
+    const f = valid();
+    f.streams[0]!.outLang = "spa";
+    expect(formToService(f).profile.streams[0]).toEqual({ pid: 256, kind: "video" });
+  });
+
+  it("checks a typed code", () => {
+    const f = valid();
+    f.streams[1]!.outLang = "es";
+    expect(validateServiceForm(f).streams[1]!.outLang).toBe("lang-invalid");
+    expect(hasErrors(validateServiceForm(f))).toBe(true);
+    f.streams[1]!.outLang = "GLG";
+    expect(validateServiceForm(f).streams[1]!.outLang).toBeUndefined();
+    expect(formToService(f).profile.streams[1]!.outLang).toBe("glg");
+  });
+
+  it("saves an input's language as map rules, merged with its PID map", () => {
+    const f = valid({
+      inputs: [{
+        url: "file:///srv/salvapantallas.ts", timeoutSec: "",
+        map: [{ outPid: "258", inPid: "2002", lang: "", index: "" }],
+        langs: { "257": "spa", "258": "deu", "256": "eng", "999": "fra" },
+      }],
+    });
+    const input = formToService(f).inputs[0]!;
+    // 256 is the video and 999 is not in the structure: neither is sent.
+    expect(input.map).toEqual([{ outPid: 258, inPid: 2002, outLang: "deu" }, { outPid: 257, outLang: "spa" }]);
+    const back = serviceToForm({ id: "x", ...formToService(f) } as never).inputs[0]!;
+    expect(back.map).toEqual([{ outPid: "258", inPid: "2002", lang: "", index: "" }]);
+    expect(back.langs).toEqual({ "257": "spa", "258": "deu" });
+  });
+
+  it("an input that only chooses a language has no PID map", () => {
+    const input = formToService(valid({ inputs: [{ url: "udp://239.1.1.1:1234", timeoutSec: "", langs: { "257": "spa", "258": "" } }] })).inputs[0]!;
+    expect(input.map).toEqual([{ outPid: 257, outLang: "spa" }]);
+    expect(serviceToForm({ id: "x", ...formToService(valid({ inputs: [{ url: "udp://239.1.1.1:1234", timeoutSec: "", langs: { "257": "spa" } }] })) } as never).inputs[0]!.map).toBeUndefined();
+  });
+
+  it("drops an input's languages in passthrough instead of blocking the save", () => {
+    const f = valid({ passthrough: true, inputs: [{ url: "udp://239.1.1.1:1234", timeoutSec: "", langs: { "257": "spa" } }] });
+    expect(validateServiceForm(f).inputs[0]!.map).toBeUndefined();
+    expect(formToService(f).inputs[0]!.map).toBeUndefined();
+  });
+
+  it("checks an input's typed code", () => {
+    const f = valid({ inputs: [{ url: "udp://239.1.1.1:1234", timeoutSec: "", langs: { "257": "xx" } }] });
+    expect(validateServiceForm(f).inputs[0]!.map).toBe("map-lang-invalid");
   });
 });

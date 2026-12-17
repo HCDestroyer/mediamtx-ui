@@ -111,6 +111,61 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.keyboard.press('Escape');
   await dialog().waitFor({ state: 'detached' });
 
+  // audio language: a looped file whose audio carries no language; it is chosen in Estructura and per input
+  const pick = async (scope, option) => {
+    await scope.locator('button').first().click();
+    await page.getByRole('option', { name: option, exact: true }).click();
+  };
+  await page.getByRole('button', { name: 'Nuevo servicio' }).click();
+  await dialog().waitFor();
+  await dialog().getByLabel('Nombre').fill('Canal Parroquial');
+  await dialog().getByLabel('Dirección 1').first().fill('file:///srv/salvapantallas.ts');
+  await dialog().getByRole('tab', { name: 'Estructura' }).click();
+  check('language lists only for audio', (await dialog().getByTestId('stream-outlang-0').count()) === 0 && (await dialog().getByTestId('stream-outlang-1').count()) === 1);
+  await pick(dialog().getByTestId('stream-lang-1'), 'Cualquiera'); // 257 takes whatever audio comes
+  await dialog().getByRole('button', { name: 'Guardar' }).click();
+  await page.waitForSelector('text=Servicio guardado');
+  const parroquial = page.getByTestId('service-canal-parroquial');
+  await parroquial.getByRole('button', { name: 'Editar' }).click();
+  await dialog().waitFor();
+  await dialog().getByRole('tab', { name: 'Estructura' }).click();
+  check('editor says the source brings no language', /no trae idioma/.test(await dialog().getByTestId('stream-source-1').innerText()));
+  check('"follow" names what the source brings', /Como la fuente \(sin idioma\)/.test(await dialog().getByTestId('stream-outlang-1').innerText()));
+  await pick(dialog().getByTestId('stream-outlang-1'), 'Español (spa)');
+  check('the warning goes once a language is chosen', (await dialog().getByTestId('stream-source-1').count()) === 0);
+  await page.screenshot({ path: `${SHOTS}/services-language.png` });
+  await dialog().getByRole('button', { name: 'Guardar' }).click();
+  await page.waitForSelector('text=Servicio guardado');
+  await parroquial.getByRole('button', { name: /^Detalles de/ }).first().click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="service-canal-parroquial"]')?.textContent?.includes('Audio spa'));
+  check('the output announces the chosen language', true);
+
+  // the same input can override it while it is on air
+  await parroquial.getByRole('button', { name: 'Editar' }).click();
+  await dialog().waitFor();
+  await dialog().getByTestId('input-advanced-0').locator('summary').click();
+  const inputLang = dialog().getByTestId('input-lang-0-257');
+  check('per-input list follows the structure', /Como la estructura \(Español \(spa\)\)/.test(await inputLang.innerText()));
+  check('per-input list says what the input brings', await dialog().getByTestId('input-langs-0').getByText('Esta entrada no trae idioma.').isVisible());
+  await pick(inputLang, 'Portugués (por)');
+  await dialog().getByRole('button', { name: 'Guardar' }).click();
+  await page.waitForSelector('text=Servicio guardado');
+  await page.waitForFunction(() => document.querySelector('[data-testid="service-canal-parroquial"]')?.textContent?.includes('Audio por'));
+  check('an input language beats the structure', true);
+  await parroquial.getByRole('button', { name: 'Editar' }).click();
+  await dialog().waitFor();
+  check('the input language is saved', /idioma: 1/.test(await dialog().getByTestId('input-advanced-0').locator('summary').innerText()));
+  await dialog().getByRole('tab', { name: 'Salidas' }).click();
+  await dialog().getByText('Pasar tal cual (sin reestructurar)').click();
+  await dialog().getByRole('tab', { name: 'Estructura' }).click();
+  check('passthrough locks the language and says why',
+    await dialog().getByTestId('stream-outlang-1').locator('button').first().isDisabled() && await dialog().getByText(/no reconstruye la PMT/).first().isVisible());
+  await page.keyboard.press('Escape');
+  await dialog().waitFor({ state: 'detached' });
+  await parroquial.getByRole('button', { name: 'Eliminar', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Eliminar' }).click();
+  await parroquial.waitFor({ state: 'detached' });
+
   // stop and start
   const patio = page.getByTestId('service-camara-patio');
   await patio.getByRole('button', { name: 'Detener' }).click();

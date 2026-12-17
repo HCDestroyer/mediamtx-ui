@@ -125,7 +125,9 @@ type Service struct {
 	Cam string `json:"cam,omitempty"`
 	// Passthrough forwards the stream as it arrives, without rebuilding its structure: no PID mapping, no regenerated
 	// PAT/PMT, no continuity counters, no constant bitrate. Meant for a source that is already stable (another
-	// stabilizer sits upstream). It costs a fraction of the CPU; switching between inputs is not seamless.
+	// stabilizer sits upstream). It costs a fraction of the CPU; switching between inputs is not seamless. The output
+	// language of the audio (outLang) needs a rebuilt PMT, so it does not apply: the profile is ignored and a map rule
+	// is refused.
 	Passthrough bool `json:"passthrough,omitempty"`
 	// BufferMs delays the stream by about that long and plays it back at the rate it arrives, so a source that stalls
 	// for less than that (a flaky HLS, a reconnect) is not noticed by the outputs. 0 turns it off.

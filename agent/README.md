@@ -232,7 +232,7 @@ All `/api/v1` routes except `auth/status`, `auth/login` and `auth/setup` need `A
     "streams": [
       {"pid": 256, "kind": "video"},
       {"pid": 257, "kind": "audio", "lang": "spa", "fallbackAny": true},
-      {"pid": 258, "kind": "audio", "lang": "eng"}]},
+      {"pid": 258, "kind": "audio", "lang": "eng", "outLang": "eng"}]},
   "outputs": [{"url": "udp://239.255.10.1:1234#ttl=32"}, {"url": "mediamtx://deportes"}]
 }
 ```
@@ -421,7 +421,22 @@ that numbers or orders its streams differently is fine. What matters is whether 
   lacks a stream the profile's selectors look for, point an output PID at a specific stream:
   `{"outPid":257,"inPid":2001}` or `{"outPid":258,"lang":"deu","index":0}` (`kind` defaults to the
   output stream's). One rule per output PID, validated against the profile, not used in passthrough.
-  Streams with a rule are assigned first.
+  Streams with a rule are assigned first. A rule may also carry `outLang` (below); a rule with only
+  `outLang` (`{"outPid":258,"outLang":"deu"}`) leaves the choice of stream to the profile.
+- **Audio language of the output** (`profile.streams[].outLang`, `inputs[].map[].outLang`): the
+  language the output PMT announces for that PID, whatever the source says. A 3-letter ISO 639-2 code
+  in lowercase (`spa`, `eng`, `por`, `und`…), `"none"` to announce no language, or absent to follow the
+  source. The agent rewrites only the ISO 639 descriptor (one entry, keeping the source's audio type)
+  and keeps every other descriptor. Order: the active input's rule, then the profile, then the source;
+  when nothing is chosen and the source names no language, the selector's `lang` is announced (for a
+  stream with descriptors of its own too, such as AC-3). The status `mapping[]` reports `lang` (what
+  the output announces) and `srcLang` (what the source gives, absent when it gives none), so the editor
+  can show "the source says eng". Changing `outLang` in the profile applies without restarting the
+  service and bumps the PMT version. **Passthrough services** do not rebuild the PMT, so they cannot
+  change it: `outLang` in the profile is ignored there (the profile is not used at all) and a map rule
+  is refused, as any map; the editor disables the option and says why. Rewriting the descriptor in the
+  forwarded PMT would mean parsing, editing and re-signing every PMT section of a stream that is
+  forwarded untouched on purpose, which goes against what passthrough is for.
 - **Event ("en vivo") input** (`inputs[].live`, off by default): a transmission signal that bypasses
   the normal rules. `{"enabled":true,"from":"2026-05-01T20:00:00Z","to":"…","takeAfterSec":2,"holdSec":5}`.
   As soon as it is up, delivers a program and its flow has been clean for `takeAfterSec` (0-30,

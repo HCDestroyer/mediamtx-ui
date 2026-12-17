@@ -11,6 +11,8 @@ export interface AgentStreamSpec {
   index?: number;
   /** When no stream matches the language, take another of the same kind. */
   fallbackAny?: boolean;
+  /** Language the output PMT announces for this PID (ISO 639-2, or "none"); absent follows the source. */
+  outLang?: string;
 }
 
 export interface AgentProfile {
@@ -37,6 +39,8 @@ export interface AgentMapRule {
   kind?: StreamKind;
   lang?: string;
   index?: number;
+  /** Language the output announces for this PID while this input is on air; beats the profile's `outLang`. A rule may carry only this. */
+  outLang?: string;
 }
 
 /** A "transmission signal": takes the channel as soon as it has flow, whatever the list order and the backup mode. */
@@ -246,7 +250,10 @@ export interface AgentMapEntry {
   inPid?: number;
   state: MapState;
   kind: StreamKind;
+  /** Language the output announces for this PID. */
   lang?: string;
+  /** Language the source gives; absent when it gives none (or nothing feeds the PID). */
+  srcLang?: string;
 }
 
 export interface AgentEvent {

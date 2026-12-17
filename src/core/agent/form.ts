@@ -1,3 +1,4 @@
+import { isOutputLanguage } from "./languages";
 import type { AgentInputSpec, AgentMapRule, AgentProgram, AgentService, AgentStreamSpec, BackupMode, SlateBackground, StreamKind } from "./types";
 
 /** One PID override of an input: feed `outPid` from the input PID `inPid`, or from the stream with this language / index. */
@@ -13,6 +14,11 @@ export interface InputRow {
   url: string;
   timeoutSec: string;
   map?: MapRow[];
+  /**
+   * Language the output announces for an audio PID (key: output PID as text) while this input is on air: "" follows
+   * the structure, "none" announces none. Saved as map rules (`outLang`), merged with the PID map's rule of that PID.
+   */
+  langs?: Record<string, string>;
   liveEnabled?: boolean;
   /** Local date and time as a datetime-local input writes it (YYYY-MM-DDTHH:mm); empty = no limit. */
   liveFrom?: string;
@@ -62,7 +68,8 @@ export interface ServiceForm {
   paceByTimestamps: boolean;
   /** Hide the closed captions of H.264 video. */
   hideCaptions: boolean;
-  streams: Array<{ pid: string; kind: StreamKind; lang: string; fallbackAny: boolean }>;
+  /** `lang` is the language the stream is looked for by; `outLang` the one the output announces ("" follows the source, "none" none). */
+  streams: Array<{ pid: string; kind: StreamKind; lang: string; fallbackAny: boolean; outLang: string }>;
   outputs: Array<{ url: string }>;
   /** Hide the service from HTTP play. */
   noPlay: boolean;
@@ -110,10 +117,13 @@ export function slateFileKind(file: { type: string; name: string }): "image" | "
 
 /** The structure the downstream device usually expects: one video and two audio languages. */
 export const DEFAULT_STREAMS: ServiceForm["streams"] = [
-  { pid: "256", kind: "video", lang: "", fallbackAny: false },
-  { pid: "257", kind: "audio", lang: "spa", fallbackAny: true },
-  { pid: "258", kind: "audio", lang: "eng", fallbackAny: false },
+  { pid: "256", kind: "video", lang: "", fallbackAny: false, outLang: "" },
+  { pid: "257", kind: "audio", lang: "spa", fallbackAny: true, outLang: "" },
+  { pid: "258", kind: "audio", lang: "eng", fallbackAny: false, outLang: "" },
 ];
+
+/** Kinds whose language means something (and is offered in the editor). */
+export const hasLanguage = (kind: StreamKind): boolean => kind === "audio" || kind === "subtitle";
 
 /** The output structure that copies an input's program: its number, PMT PID, and each stream's PID, kind and language. */
 export function structureFromProgram(p: AgentProgram): Pick<ServiceForm, "serviceId" | "pmtPid" | "streams"> {
@@ -125,7 +135,7 @@ export function structureFromProgram(p: AgentProgram): Pick<ServiceForm, "servic
       // The first audio also takes any language, as in the default structure, so a mislabelled track still plays.
       const fallbackAny = st.kind === "audio" && firstAudio;
       if (st.kind === "audio") firstAudio = false;
-      return { pid: String(st.pid), kind: st.kind, lang: st.lang ?? "", fallbackAny };
+      return { pid: String(st.pid), kind: st.kind, lang: st.lang ?? "", fallbackAny, outLang: "" };
     }),
   };
 }
@@ -192,7 +202,7 @@ export function serviceToForm(s: AgentService): ServiceForm {
     paceByTimestamps: s.profile.paceByTimestamps === true,
     hideCaptions: s.profile.hideCaptions === true,
     streams: s.profile.streams.map((st) => ({
-      pid: String(st.pid), kind: st.kind, lang: st.lang ?? "", fallbackAny: st.fallbackAny === true,
+      pid: String(st.pid), kind: st.kind, lang: st.lang ?? "", fallbackAny: st.fallbackAny === true, outLang: st.outLang ?? "",
     })),
     outputs: s.outputs.map((o) => ({ url: o.url })),
     noPlay: s.noPlay === true,
@@ -212,9 +222,13 @@ export function serviceToForm(s: AgentService): ServiceForm {
 
 function inputToRow(i: AgentInputSpec): InputRow {
   const row: InputRow = { url: i.url, timeoutSec: i.timeoutSec ? String(i.timeoutSec) : "" };
-  if (i.map?.length) {
-    row.map = i.map.map((r) => ({ outPid: String(r.outPid), inPid: r.inPid ? String(r.inPid) : "", lang: r.lang ?? "", index: r.index ? String(r.index) : "" }));
+  // A rule that only names the output language is not a PID map row: it belongs to the language list.
+  const selecting = (i.map ?? []).filter((r) => r.inPid || r.kind || r.lang || r.index);
+  if (selecting.length) {
+    row.map = selecting.map((r) => ({ outPid: String(r.outPid), inPid: r.inPid ? String(r.inPid) : "", lang: r.lang ?? "", index: r.index ? String(r.index) : "" }));
   }
+  const langs = (i.map ?? []).filter((r) => r.outLang);
+  if (langs.length) row.langs = Object.fromEntries(langs.map((r) => [String(r.outPid), r.outLang!]));
   if (i.live) {
     row.liveEnabled = i.live.enabled;
     row.liveFrom = isoToLocal(i.live.from);
@@ -225,13 +239,23 @@ function inputToRow(i: AgentInputSpec): InputRow {
   return row;
 }
 
-function rowToInput(i: InputRow): AgentInputSpec {
+/** `langPids` are the output PIDs that can carry a language: a choice for any other PID is dropped. */
+function rowToInput(i: InputRow, langPids: Set<number>): AgentInputSpec {
+  const langOf = (outPid: number) => {
+    const v = (i.langs?.[String(outPid)] ?? "").trim().toLowerCase();
+    return v && langPids.has(outPid) ? { outLang: v } : {};
+  };
   const rules: AgentMapRule[] = (i.map ?? []).map((r) => ({
     outPid: int(r.outPid),
     ...(r.inPid.trim() ? { inPid: int(r.inPid) } : {}),
     ...(!r.inPid.trim() && r.lang.trim() ? { lang: r.lang.trim().toLowerCase() } : {}),
     ...(!r.inPid.trim() && r.index.trim() && int(r.index) > 0 ? { index: int(r.index) } : {}),
+    ...langOf(int(r.outPid)),
   }));
+  for (const key of Object.keys(i.langs ?? {})) {
+    const outPid = int(key);
+    if (!rules.some((r) => r.outPid === outPid) && langOf(outPid).outLang) rules.push({ outPid, ...langOf(outPid) });
+  }
   const live = i.liveEnabled
     ? {
         enabled: true,
@@ -257,13 +281,16 @@ export function formToService(f: ServiceForm): Omit<AgentService, "id"> & { id?:
     kind: s.kind,
     ...(s.lang.trim() ? { lang: s.lang.trim().toLowerCase() } : {}),
     ...(s.fallbackAny ? { fallbackAny: true } : {}),
+    ...(hasLanguage(s.kind) && s.outLang.trim() ? { outLang: s.outLang.trim().toLowerCase() } : {}),
   }));
+  // Per-input languages are map rules, which a passthrough service cannot have.
+  const langPids = new Set(f.passthrough ? [] : f.streams.filter((s) => hasLanguage(s.kind)).map((s) => int(s.pid)));
   return {
     ...(f.id ? { id: f.id } : {}),
     name: f.name.trim(),
     ...(f.number.trim() ? { number: int(f.number) } : {}),
     enabled: f.enabled,
-    inputs: f.inputs.map(rowToInput),
+    inputs: f.inputs.map((i) => rowToInput(i, langPids)),
     backup: { mode: f.backupMode, returnDelaySec: int(f.returnDelaySec) || 30 },
     profile: {
       serviceId: int(f.serviceId),
@@ -353,7 +380,7 @@ export interface ServiceFormErrors {
   slate?: ServiceFormErrorCode;
   inputs: Array<{ url?: ServiceFormErrorCode; timeoutSec?: ServiceFormErrorCode; map?: ServiceFormErrorCode; live?: ServiceFormErrorCode }>;
   outputs: Array<{ url?: ServiceFormErrorCode }>;
-  streams: Array<{ pid?: ServiceFormErrorCode; lang?: ServiceFormErrorCode }>;
+  streams: Array<{ pid?: ServiceFormErrorCode; lang?: ServiceFormErrorCode; outLang?: ServiceFormErrorCode }>;
   /** Set when a list is empty. */
   general?: ServiceFormErrorCode;
 }
@@ -407,7 +434,7 @@ export function validateServiceForm(f: ServiceForm, taken: Record<number, string
     const problem = checkAddress(input.url, INPUT_SCHEMES, "input");
     if (problem) e.url = problem;
     if (input.timeoutSec.trim() && !(int(input.timeoutSec) >= 1)) e.timeoutSec = "timeout-invalid";
-    const mapProblem = checkMap(input.map ?? [], f);
+    const mapProblem = checkMap(input.map ?? [], f) ?? checkLangs(input.langs ?? {}, f);
     if (mapProblem) e.map = mapProblem;
     const liveProblem = input.liveEnabled ? checkLive(input) : null;
     if (liveProblem) e.live = liveProblem;
@@ -443,6 +470,7 @@ export function validateServiceForm(f: ServiceForm, taken: Record<number, string
     else if (used.has(pid)) e.pid = "pid-duplicate";
     else used.set(pid, i);
     if (stream.lang.trim() && !/^[a-zA-Z]{3}$/.test(stream.lang.trim())) e.lang = "lang-invalid";
+    if (hasLanguage(stream.kind) && !isOutputLanguage(stream.outLang.trim().toLowerCase())) e.outLang = "lang-invalid";
     errors.streams[i] = e;
   });
   return errors;
@@ -474,6 +502,16 @@ function checkMap(rows: MapRow[], f: ServiceForm): ServiceFormErrorCode | null {
   return null;
 }
 
+/**
+ * The output languages one input chooses. A passthrough service does not rebuild its PMT, so they cannot apply there:
+ * they are not sent (formToService drops them) and the editor says why, instead of blocking the save.
+ */
+function checkLangs(langs: Record<string, string>, f: ServiceForm): ServiceFormErrorCode | null {
+  if (f.passthrough) return null;
+  const chosen = Object.values(langs).map((v) => v.trim().toLowerCase()).filter(Boolean);
+  return chosen.every(isOutputLanguage) ? null : "map-lang-invalid";
+}
+
 function checkLive(i: InputRow): ServiceFormErrorCode | null {
   const from = (i.liveFrom ?? "").trim();
   const to = (i.liveTo ?? "").trim();
@@ -489,6 +527,6 @@ function checkLive(i: InputRow): ServiceFormErrorCode | null {
 export function hasErrors(e: ServiceFormErrors): boolean {
   return Boolean(
     e.name || e.number || e.serviceId || e.pmtPid || e.cbrKbps || e.returnDelaySec || e.bufferSec || e.slateText || e.slateAfterSec || e.slate || e.general ||
-      e.inputs.some((x) => x.url || x.timeoutSec || x.map || x.live) || e.outputs.some((x) => x.url) || e.streams.some((x) => x.pid || x.lang),
+      e.inputs.some((x) => x.url || x.timeoutSec || x.map || x.live) || e.outputs.some((x) => x.url) || e.streams.some((x) => x.pid || x.lang || x.outLang),
   );
 }

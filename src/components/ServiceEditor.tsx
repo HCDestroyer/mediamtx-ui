@@ -3,10 +3,11 @@ import { Alert, Button, FieldError, Form, Input, Label, ListBox, Select, TextFie
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import {
-  EMPTY_INPUT, EMPTY_SERVICE_FORM, formToService, hasConstantRate, hasErrors, MAX_INPUTS, MAX_OUTPUTS, moveRow, serviceToForm, SLATE_TEXT_MAX, SLATE_TITLE_MAX, structureFromProgram, structureMatches, validateServiceForm,
+  EMPTY_INPUT, EMPTY_SERVICE_FORM, formToService, hasConstantRate, hasErrors, hasLanguage, MAX_INPUTS, MAX_OUTPUTS, moveRow, serviceToForm, SLATE_TEXT_MAX, SLATE_TITLE_MAX, structureFromProgram, structureMatches, validateServiceForm,
   type ServiceForm, type ServiceFormErrorCode, type ServiceFormErrors,
 } from "../core/agent/form";
-import type { AgentProgram, AgentService, SoftcamServerPublic, StreamKind } from "../core/agent/types";
+import type { AgentProgram, AgentService, AgentStatus, SoftcamServerPublic, StreamKind } from "../core/agent/types";
+import { languageLabel } from "../core/agent/languages";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
 import { useHelp } from "../store/help";
@@ -19,6 +20,7 @@ import { InputAdvanced } from "./InputAdvanced";
 import { AddressOptionsButton } from "./AddressOptionsOverlay";
 import { InputPidsButton } from "./InputPidsOverlay";
 import { useHasModule } from "../store/agentInfo";
+import { LanguageSelect } from "./LanguageSelect";
 
 const FORM_ID = "service-form";
 const KINDS: StreamKind[] = ["video", "audio", "subtitle", "data"];
@@ -34,7 +36,7 @@ function sectionProblems(e: ServiceFormErrors) {
     inputs: e.general === "inputs-required" || e.inputs.some((i) => i.url || i.timeoutSec || i.map || i.live),
     backup: !!e.returnDelaySec || !!e.bufferSec,
     slate: !!e.slateTitle || !!e.slateText || !!e.slateAfterSec || !!e.slate,
-    structure: !!e.serviceId || !!e.pmtPid || !!e.cbrKbps || e.general === "streams-required" || e.streams.some((i) => i.pid || i.lang),
+    structure: !!e.serviceId || !!e.pmtPid || !!e.cbrKbps || e.general === "streams-required" || e.streams.some((i) => i.pid || i.lang || i.outLang),
     outputs: e.outputs.some((i) => i.url),
   };
 }
@@ -45,6 +47,8 @@ interface ServiceEditorProps {
   state: UseOverlayStateReturn;
   /** Service being edited, or undefined to create one. */
   service?: AgentService;
+  /** Live status of that service, to show the language each source brings. */
+  status?: AgentStatus;
   /** Channel numbers other services use, with their names, so a repeated number is caught while typing. */
   takenNumbers?: Record<number, string>;
   /** Program the running service reads on its first input; offers to copy it when the output differs. */
@@ -70,7 +74,36 @@ function programSummary(p: AgentProgram): string {
 
 type Probe = { state: "running" } | { state: "done"; text: string; note?: string } | { state: "failed"; text: string };
 
-function EditorBody({ state, service, program, takenNumbers, onSave }: ServiceEditorProps) {
+
+/**
+ * The language a source brings for each output PID: a code, null when it brings none, absent when unknown (the
+ * service is stopped, or nothing feeds that PID).
+ */
+type SourceLangs = Record<string, string | null>;
+
+/** What the input on air brings, from the live mapping. */
+function activeSourceLangs(status: AgentStatus | undefined): SourceLangs {
+  const out: SourceLangs = {};
+  if (status?.state !== "running") return out;
+  for (const m of status.mapping) if (m.inPid !== undefined) out[String(m.outPid)] = m.srcLang ?? null;
+  return out;
+}
+
+/** What one saved input brings (by its address, so reordering the form does not mix them up). */
+function inputSourceLangs(status: AgentStatus | undefined, service: AgentService | undefined, url: string): SourceLangs {
+  const out: SourceLangs = {};
+  const index = service?.inputs.findIndex((i) => i.url === url.trim()) ?? -1;
+  const st = index >= 0 ? status?.inputs[index] : undefined;
+  if (!st?.program || !st.compat?.map) return out;
+  for (const link of st.compat.map) {
+    const stream = st.program.streams.find((s) => s.pid === link.inPid);
+    if (stream) out[String(link.outPid)] = stream.lang ?? null;
+  }
+  return out;
+}
+
+
+function EditorBody({ state, service, program, status, takenNumbers, onSave }: ServiceEditorProps) {
   const [form, setForm] = useState<ServiceForm>(() => (service ? serviceToForm(service) : structuredClone(EMPTY_SERVICE_FORM)));
   const [shown, setShown] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -88,6 +121,7 @@ function EditorBody({ state, service, program, takenNumbers, onSave }: ServiceEd
     return () => { live = false; };
   }, [client, canDescramble]);
   const errors = validateServiceForm(form, takenNumbers);
+  const activeSources = activeSourceLangs(status);
   const visible = shown ? errors : { inputs: [], outputs: [], streams: [] };
   /** The waiting screen is this channel's own uploaded picture. */
   const ownPicture = form.slateMode === "on" && form.slateBackground === "image";
@@ -251,6 +285,8 @@ function EditorBody({ state, service, program, takenNumbers, onSave }: ServiceEd
                 ) : null}
                 <InputAdvanced
                   input={input} index={i} outPids={form.streams.map((st) => st.pid).filter((p) => p.trim())}
+                  langStreams={form.streams.filter((st) => hasLanguage(st.kind) && st.pid.trim())}
+                  sources={inputSourceLangs(status, service, input.url)} passthrough={form.passthrough}
                   mapError={visible.inputs[i]?.map} liveError={visible.inputs[i]?.live} message={message}
                   onChange={(changes) => updateAt("inputs", i, changes)}
                 />
@@ -405,38 +441,66 @@ function EditorBody({ state, service, program, takenNumbers, onSave }: ServiceEd
 
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium">{t.services.form.streams}</span>
-            {form.streams.map((stream, i) => (
-              <div key={i} className="flex flex-wrap items-start gap-2">
-                <TextField className="w-20" value={stream.pid} onChange={(pid) => updateAt("streams", i, { pid })} isInvalid={!!visible.streams[i]?.pid} aria-label={t.services.form.pid}>
-                  <Input inputMode="numeric" placeholder={t.services.form.pid} />
-                  <FieldError>{message(visible.streams[i]?.pid)}</FieldError>
-                </TextField>
-                <Select className="w-32" selectedKey={stream.kind} onSelectionChange={(key) => updateAt("streams", i, { kind: String(key) as StreamKind })} aria-label={t.services.form.kind}>
-                  <Select.Trigger>
-                    <Select.Value />
-                    <Select.Indicator />
-                  </Select.Trigger>
-                  <Select.Popover>
-                    <ListBox>
-                      {KINDS.map((kind) => (
-                        <ListBox.Item key={kind} id={kind} textValue={KIND_LABEL[kind]}>{KIND_LABEL[kind]}</ListBox.Item>
-                      ))}
-                    </ListBox>
-                  </Select.Popover>
-                </Select>
-                <TextField className="w-20" value={stream.lang} onChange={(lang) => updateAt("streams", i, { lang })} isInvalid={!!visible.streams[i]?.lang} aria-label={t.services.form.lang}>
-                  <Input autoCapitalize="none" maxLength={3} placeholder={t.services.form.langPlaceholder} />
-                  <FieldError>{message(visible.streams[i]?.lang)}</FieldError>
-                </TextField>
-                <SwitchField label={t.services.form.fallbackAny} isSelected={stream.fallbackAny} onChange={(fallbackAny) => updateAt("streams", i, { fallbackAny })} />
-                <Button isIconOnly size="sm" variant="ghost" className="ml-auto" aria-label={t.services.form.removeRow} onPress={() => removeAt("streams", i)}>
-                  <Trash2 size={14} aria-hidden />
-                </Button>
+            {form.passthrough ? <p role="note" className="text-xs text-[var(--warning)]">{t.services.form.langPassthrough}</p> : null}
+            {form.streams.map((stream, i) => {
+              const source = activeSources[stream.pid.trim()];
+              return (
+              <div key={i} className="flex flex-col gap-2 rounded-lg border border-[var(--border)] p-2" data-testid={`stream-row-${i}`}>
+                <div className="flex flex-wrap items-start gap-2">
+                  <TextField className="w-20" value={stream.pid} onChange={(pid) => updateAt("streams", i, { pid })} isInvalid={!!visible.streams[i]?.pid} aria-label={t.services.form.pid}>
+                    <Input inputMode="numeric" placeholder={t.services.form.pid} />
+                    <FieldError>{message(visible.streams[i]?.pid)}</FieldError>
+                  </TextField>
+                  <Select
+                    className="w-32" selectedKey={stream.kind} aria-label={t.services.form.kind}
+                    onSelectionChange={(key) => {
+                      const kind = String(key) as StreamKind;
+                      // Video and data carry no language: drop what the row had.
+                      updateAt("streams", i, hasLanguage(kind) ? { kind } : { kind, lang: "", outLang: "" });
+                    }}
+                  >
+                    <Select.Trigger>
+                      <Select.Value />
+                      <Select.Indicator />
+                    </Select.Trigger>
+                    <Select.Popover>
+                      <ListBox>
+                        {KINDS.map((kind) => (
+                          <ListBox.Item key={kind} id={kind} textValue={KIND_LABEL[kind]}>{KIND_LABEL[kind]}</ListBox.Item>
+                        ))}
+                      </ListBox>
+                    </Select.Popover>
+                  </Select>
+                  <SwitchField label={t.services.form.fallbackAny} isSelected={stream.fallbackAny} onChange={(fallbackAny) => updateAt("streams", i, { fallbackAny })} />
+                  <Button isIconOnly size="sm" variant="ghost" className="ml-auto" aria-label={t.services.form.removeRow} onPress={() => removeAt("streams", i)}>
+                    <Trash2 size={14} aria-hidden />
+                  </Button>
+                </div>
+                {hasLanguage(stream.kind) ? (
+                  <div className="flex flex-wrap items-start gap-2">
+                    <LanguageSelect
+                      mode="match" value={stream.lang} onChange={(lang) => updateAt("streams", i, { lang })}
+                      label={t.services.form.langMatch} ariaLabel={`${t.services.form.langMatch} ${stream.pid}`}
+                      error={message(visible.streams[i]?.lang)} testId={`stream-lang-${i}`}
+                    />
+                    <LanguageSelect
+                      mode="output" value={stream.outLang} onChange={(outLang) => updateAt("streams", i, { outLang })}
+                      source={source} fallback={stream.lang.trim().toLowerCase()} label={t.services.form.langOut} ariaLabel={`${t.services.form.langOut} ${stream.pid}`}
+                      isDisabled={form.passthrough} error={message(visible.streams[i]?.outLang)} testId={`stream-outlang-${i}`}
+                    />
+                    {source === null && !stream.outLang && !stream.lang.trim() ? (
+                      <p className="basis-full text-xs text-[var(--warning)]" data-testid={`stream-source-${i}`}>{t.services.form.langSourceNone}</p>
+                    ) : source ? (
+                      <p className="basis-full text-xs text-[var(--muted)]" data-testid={`stream-source-${i}`}>{fmt(t.services.form.langSourceIs, { lang: languageLabel(source) })}</p>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
-            ))}
+              );
+            })}
             {visible.general === "streams-required" ? <p role="alert" className="text-xs text-[var(--danger)]">{message(visible.general)}</p> : null}
             <div>
-              <Button size="sm" variant="tertiary" onPress={() => patch({ streams: [...form.streams, { pid: "", kind: "audio", lang: "", fallbackAny: false }] })}>
+              <Button size="sm" variant="tertiary" onPress={() => patch({ streams: [...form.streams, { pid: "", kind: "audio", lang: "", fallbackAny: false, outLang: "" }] })}>
                 <Plus size={14} aria-hidden />
                 {t.services.form.addStream}
               </Button>

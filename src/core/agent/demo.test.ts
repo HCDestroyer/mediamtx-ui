@@ -101,6 +101,21 @@ describe("resolveMapping", () => {
     expect(resolveMapping(profile, undefined).every((m) => m.state === "missing")).toBe(true);
   });
 
+  it("reports the language the output announces and the one the source gives", () => {
+    const untagged = { ...program([]), streams: [...program([]).streams, { pid: 10, type: 15, kind: "audio" as const, codec: "aac" }] };
+    const chosen = { ...profile, streams: [profile.streams[0]!, { pid: 257, kind: "audio" as const, outLang: "por" }, { pid: 258, kind: "audio" as const, lang: "eng" }] };
+    expect(resolveMapping(chosen, untagged)[1]).toMatchObject({ inPid: 10, lang: "por" });
+    expect(resolveMapping(chosen, untagged)[1]).not.toHaveProperty("srcLang");
+    // Nothing chosen: the selector's language fills a source without one, as the agent does.
+    expect(resolveMapping(profile, untagged)[1]).toMatchObject({ inPid: 10, state: "fallback", lang: "spa" });
+    // An input's rule beats the profile, and a rule with only a language does not move the stream.
+    const tagged = program(["spa", "eng"]);
+    const map = resolveMapping(chosen, tagged, [{ outPid: 258, outLang: "none" }]);
+    expect(map[1]).toMatchObject({ inPid: 10, lang: "por", srcLang: "spa" });
+    expect(map[2]).toMatchObject({ inPid: 11, srcLang: "eng" });
+    expect(map[2]).not.toHaveProperty("lang");
+  });
+
   it("keeps the waiting screen off until it is turned on, and guards its pictures", async () => {
     const client = make();
     const state = await client.slate();
