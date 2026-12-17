@@ -298,9 +298,9 @@ describe("structure from an input", () => {
     expect(structureFromProgram(program)).toEqual({
       serviceId: "101", pmtPid: "1331",
       streams: [
-        { pid: "1332", kind: "video", lang: "", fallbackAny: false },
-        { pid: "1333", kind: "audio", lang: "spa", fallbackAny: true },
-        { pid: "1334", kind: "audio", lang: "eng", fallbackAny: false },
+        { pid: "1332", kind: "video", lang: "", fallbackAny: false, outLang: "" },
+        { pid: "1333", kind: "audio", lang: "spa", fallbackAny: true, outLang: "" },
+        { pid: "1334", kind: "audio", lang: "eng", fallbackAny: false, outLang: "" },
       ],
     });
     expect(hasErrors(validateServiceForm(valid(structureFromProgram(program))))).toBe(false);

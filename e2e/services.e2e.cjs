@@ -136,7 +136,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.getByRole('button', { name: 'Nuevo servicio' }).click();
   await dialog().waitFor();
   await dialog().getByLabel('Nombre').fill('Canal Parroquial');
-  await dialog().getByLabel('Dirección 1').first().fill('file:///srv/salvapantallas.ts');
+  await dialog().getByRole('textbox', { name: 'Dirección 1', exact: true }).fill('file:///srv/salvapantallas.ts');
   await dialog().getByRole('tab', { name: 'Estructura' }).click();
   check('language lists only for audio', (await dialog().getByTestId('stream-outlang-0').count()) === 0 && (await dialog().getByTestId('stream-outlang-1').count()) === 1);
   await pick(dialog().getByTestId('stream-lang-1'), 'Cualquiera'); // 257 takes whatever audio comes
