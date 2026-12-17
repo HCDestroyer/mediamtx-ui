@@ -144,6 +144,18 @@ export interface ArgosNotice {
   lastError?: string;
 }
 
+export interface ArgosSync {
+  started?: number;
+  finished?: number;
+  full: boolean;
+  read: number;
+  applied: number;
+  error?: string;
+  unknown: string[];
+  missing: string[];
+  problems: string[];
+}
+
 export interface ArgosOutbox { pending: number; failed: number; sentDay: number; items: ArgosNotice[] }
 
 export interface PackageGroups {
@@ -262,6 +274,8 @@ export function iptvApi(client: AgentClient) {
     deleteDevice: (id: number) => r<void>("DELETE", `${base}/devices/${id}`),
     linkSubscriber: (id: number, service: string) => r<IptvSubscriber>("POST", `${base}/subscribers/${id}/link`, { service }),
     askArgosPassword: (id: number) => r<{ queued: boolean }>("POST", `${base}/subscribers/${id}/argos-password`),
+    argosSync: () => r<ArgosSync>("GET", `${base}/argos/sync`),
+    syncArgosNow: () => r<ArgosSync>("POST", `${base}/argos/sync`),
     argosOutbox: () => r<ArgosOutbox>("GET", `${base}/argos/outbox`),
     retryArgosOutbox: () => r<{ retried: number }>("POST", `${base}/argos/outbox/retry`),
     packageGroups: (id: number) => r<PackageGroups>("GET", `${base}/packages/${id}/groups`),

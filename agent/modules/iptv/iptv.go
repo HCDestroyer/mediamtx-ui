@@ -99,6 +99,7 @@ type Module struct {
 	outboxDone chan struct{}      // closed when it has ended
 	sendMu     sync.Mutex         // one round of sending at a time
 	accounts   statements         // Argos account statements, kept a few minutes
+	syncMu     sync.Mutex         // one reconciliation at a time
 
 	mu     sync.Mutex
 	cfg    Config
@@ -136,7 +137,14 @@ func (m *Module) Start(s module.Streams) error {
 	m.stopOutbox, m.outboxDone = cancel, make(chan struct{})
 	go func() {
 		defer close(m.outboxDone)
+		var wg sync.WaitGroup
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			m.runSync(ctx)
+		}()
 		m.runOutbox(ctx)
+		wg.Wait()
 	}()
 	m.mu.Lock()
 	defer m.mu.Unlock()

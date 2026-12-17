@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, Copy, Download, KeyRound, Link2, Network, Pencil, P
 import { AgentError } from "../core/agent/api";
 import {
   DELIVERIES, USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, fromDateInput, isOnline, normalizeCode, generatePassword, iptvApi, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword,
-  type ArgosOutbox, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
+  type ArgosOutbox, type ArgosSync, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
   type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary,
 } from "../core/agent/iptv";
 import { FormTabs } from "../components/FormTabs";
@@ -1359,6 +1359,59 @@ function ImportSection({ api, catalog, isAdmin, onChange }: { api: IptvApi; cata
 // ---------------------------------------------------------------------------------------------------------------
 // Settings
 
+/** The reconciliation with Argos: the last sweep, what it found, and a button to sweep now. */
+function ArgosSyncCard({ api, connected }: { api: IptvApi; connected: boolean }) {
+  const [v, setV] = useState<ArgosSync | null>(null);
+  const [pending, setPending] = useState(false);
+  useEffect(() => {
+    void api.argosSync().then(setV, () => setV(null));
+  }, [api]);
+  const list = (title: string, items: string[], help?: string) => items.length ? (
+    <div className="flex flex-col gap-1">
+      <span className="text-sm font-medium">{fmt(title, { n: items.length })}</span>
+      {help ? <span className="text-xs text-[var(--muted)]">{help}</span> : null}
+      <ul className="max-h-32 overflow-y-auto font-mono text-xs">{items.map((s) => <li key={s}>{s}</li>)}</ul>
+    </div>
+  ) : null;
+  return (
+    <Card data-testid="iptv-sync">
+      <Card.Header>
+        <Card.Title>{T.set.syncTitle}</Card.Title>
+        <Card.Description>{T.set.syncHelp}</Card.Description>
+      </Card.Header>
+      <Card.Content className="flex flex-col gap-3">
+        {!connected ? <Alert status="warning"><Alert.Indicator /><Alert.Content><Alert.Description>{T.set.outNotConnected}</Alert.Description></Alert.Content></Alert> : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm">
+            {v?.started ? fmt(T.set.syncLast, { when: when(v.started), read: v.read, applied: v.applied }) + (v.full ? ` · ${T.set.syncFull}` : "") : T.set.syncNever}
+          </span>
+          <Button size="sm" variant="secondary" className="ml-auto" isPending={pending} isDisabled={!connected} onPress={async () => {
+            setPending(true);
+            try {
+              const r = await api.syncArgosNow();
+              setV(r);
+              if (r.error) toast.danger(r.error);
+              else toast.success(fmt(T.set.syncDone, { applied: r.applied }));
+            } catch (e) {
+              toast.danger(errorText(e));
+            } finally {
+              setPending(false);
+            }
+          }}>{T.set.syncNow}</Button>
+        </div>
+        {v?.error ? <Danger>{v.error}</Danger> : null}
+        {v ? (
+          <>
+            {list(T.set.syncUnknown, v.unknown ?? [], T.set.syncUnknownHelp)}
+            {list(T.set.syncMissing, v.missing ?? [], T.set.syncMissingHelp)}
+            {list(T.set.syncProblems, v.problems ?? [])}
+          </>
+        ) : null}
+      </Card.Content>
+    </Card>
+  );
+}
+
 /** The notices to Argos: what is queued, what Argos refused, and a way to send those again. */
 function ArgosOutboxCard({ api, connected }: { api: IptvApi; connected: boolean }) {
   const [v, setV] = useState<ArgosOutbox | null>(null);
@@ -1560,6 +1613,7 @@ function SettingsSection({ api, config, isAdmin, host, onSaved }: { api: IptvApi
         </Card.Content>
       </Card>
       <div><Button variant="primary" isPending={pending} isDisabled={!isAdmin} onPress={() => void save()}>{T.save}</Button></div>
+      <ArgosSyncCard api={api} connected={Boolean(config.argos.url && config.argos.outToken === "set" && config.argos.outSecret === "set")} />
       <ArgosOutboxCard api={api} connected={Boolean(config.argos.url && config.argos.outToken === "set" && config.argos.outSecret === "set")} />
     </div>
   );

@@ -202,6 +202,7 @@ var migrations = []string{
 	siteMigration,
 	`ALTER TABLE subscribers ADD COLUMN access TEXT NOT NULL DEFAULT '';`,
 	outboxMigration,
+	syncMigration,
 }
 
 // passwordIterations is lower than the panel accounts': players send the password with every request. The cache of

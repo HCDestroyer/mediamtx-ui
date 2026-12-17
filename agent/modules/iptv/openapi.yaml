@@ -295,6 +295,30 @@ webhooks:
                 empresa_id: { type: string }
       responses:
         "202": { description: Aceptado; la contraseña llega después por §4.1. }
+  conciliacion:
+    get:
+      operationId: listarAbonados
+      summary: GET /iptv/abonados?empresa=&cursor=&limit=&actualizado_desde= — conciliación desde Nodo (§8)
+      description: |
+        Permiso `iptv.ver`. Firmado con cuerpo vacío. Cada 15 min Nodo pide lo cambiado desde su último barrido bueno
+        (`actualizado_desde`, RFC 3339, con 5 min de margen); una vez al día, y con «Conciliar ahora», lo pide todo.
+        `limit` = 200; Nodo sigue `next_cursor` hasta que viene vacío. Cada elemento tiene la forma del cuerpo de
+        `PUT /integracion/abonados/{servicio_id}`, sin credenciales. Nodo aplica solo los de `version` mayor a la que
+        tiene; un servicio que Nodo no tiene, uno con un plan sin sincronizar, o un ligado que Argos no lista en el
+        barrido completo, se anotan en el panel y no cambian nada. Nodo también acepta `data` y `siguiente_cursor`.
+      responses:
+        "200":
+          description: Una página de servicios con IPTV.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Abonado" }
+                  next_cursor: { type: [string, "null"], description: Vacío o null en la última página. }
   estado-cuenta:
     get:
       operationId: estadoCuenta

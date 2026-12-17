@@ -1,6 +1,7 @@
 package iptv
 
 import (
+	"context"
 	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"nodo/agent/internal/httpx"
 	"nodo/agent/internal/module"
@@ -59,6 +61,8 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("DELETE /api/v1/iptv/devices/{id}", op(m.deleteDevice))
 	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers/{id}/argos-password", op(m.askArgosPassword))
 	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers/{id}/link", op(m.linkSubscriber))
+	r.Mux.HandleFunc("GET /api/v1/iptv/argos/sync", op(m.getSync))
+	r.Mux.HandleFunc("POST /api/v1/iptv/argos/sync", op(m.syncNow))
 	r.Mux.HandleFunc("GET /api/v1/iptv/argos/outbox", op(m.getOutbox))
 	r.Mux.HandleFunc("POST /api/v1/iptv/argos/outbox/retry", op(m.retryOutbox))
 	r.Mux.HandleFunc("GET /api/v1/iptv/sites", op(m.listSites))
@@ -757,4 +761,24 @@ func (m *Module) linkSubscriber(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, v)
+}
+
+// getSync is the outcome of the last reconciliation with Argos.
+func (m *Module) getSync(w http.ResponseWriter, _ *http.Request) {
+	_, _, r, err := m.store.syncState()
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if r.Unknown == nil {
+		r.Unknown, r.Missing, r.Problems = []string{}, []string{}, []string{}
+	}
+	httpx.WriteJSON(w, http.StatusOK, r)
+}
+
+// syncNow runs a full reconciliation now ("Conciliar ahora").
+func (m *Module) syncNow(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	defer cancel()
+	httpx.WriteJSON(w, http.StatusOK, m.Reconcile(ctx, true))
 }

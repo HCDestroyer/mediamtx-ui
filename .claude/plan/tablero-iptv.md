@@ -194,7 +194,7 @@ Integración con Argos (plan §4.12; contrato `contrato-nodo-iptv.md`, pedidos a
 - [~] N-N4 · TV según el contrato §6: `pendiente` con mensaje de instalación, recordatorio con `aviso_mora`, pantalla de pago con `estado-cuenta`, `baja` sin acceso — lado Nodo hecho: el estado del equipo trae `screen` (instalacion, recordatorio, pago, sin_acceso) y `GET /nodo/v1/equipo/cuenta` lee `estado-cuenta` de Argos con caché de 5 min y último dato si Argos no responde; faltan las pantallas en la app
 - [ ] Ligados: Nodo no calcula mora ni cambia el estado; en el portal lo comercial se ve y se cambia en Argos
 - [~] Contraseña de TV solo de Argos a Nodo, guardada con hash (hecho); `***` en la auditoría
-- [ ] Conciliación con `GET /iptv/abonados?actualizado_desde=`; si Argos no responde, último estado
+- [x] Conciliación con `GET /iptv/abonados?actualizado_desde=`; si Argos no responde, último estado — cada 15 min lo cambiado, completa cada día y con «Conciliar ahora»; aplica versiones nuevas; anota en el panel los servicios sin abonado, los ligados que Argos no lista y los planes sin sincronizar; nunca crea ni corta
 - [ ] N-N5 · Entorno de prueba para Argos; credenciales por canal seguro
 - [x] Usuario de TV único por Nodo; `422 iptv_usuario_ocupado`
 - [ ] Límites del plan: `pantallas` (reproducciones a la vez, mensaje en la TV al pasarse) y `equipos_max` (o `pantallas + 2`)
