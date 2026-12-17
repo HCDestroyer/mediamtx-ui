@@ -18,7 +18,9 @@ info:
     4. Ya habilitado: `GET /canales` (con `If-None-Match`) y reproduce con las URLs de cada entrega.
 
     **Autenticación**: `Authorization: Bearer <token de equipo>`. El token se entrega una sola vez; Nodo guarda solo su
-    SHA-256. Las URLs de reproducción llevan el token en la ruta, porque los reproductores no mandan cabeceras.
+    SHA-256. Las URLs de reproducción no llevan el token: llevan un **ticket firmado** (HMAC) que vale de uno a dos
+    días y cambia una vez al día. Si una URL responde `401`, la app vuelve a pedir la lista de canales y usa las
+    URLs nuevas. Revocar el equipo corta sus URLs al instante.
 
     **Versión**: `apiVersion` en la lista de canales. Un campo nuevo no la cambia; un cambio que la app deba conocer la
     sube. La app ignora los campos que no conoce.
@@ -185,11 +187,11 @@ paths:
         Las URLs vienen hechas en `deliveries` de la lista de canales; la app no las arma. Al pasarse del límite de
         pantallas: `429 pantallas_ocupadas`; cuenta sin acceso: `403 cuenta_sin_acceso`, los dos con `mensaje`.
       parameters:
-        - { name: token, in: path, required: true, schema: { type: string } }
+        - { name: token, in: path, required: true, description: Ticket firmado de la lista de canales., schema: { type: string } }
         - { name: file, in: path, required: true, schema: { type: string, examples: ["17.ts", "17.m3u8"] } }
       responses:
         "200": { description: "MPEG-TS continuo, o la lista HLS" }
-        "401": { description: Token inválido }
+        "401": { description: "Ticket inválido o vencido: pedir de nuevo la lista de canales" }
         "403": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/Problema" }
   /live/{token}/{id}/{seg}:
@@ -406,8 +408,8 @@ components:
             subtitles: [spa]
             deliveries:
               - { type: multicast, url: "udp://@239.10.0.2:1234", networks: ["10.20.0.0/16"] }
-              - { type: http-ts, url: "http://nodo.ejemplo:8080/nodo/v1/live/TOKEN/17.ts" }
-              - { type: hls, url: "http://nodo.ejemplo:8080/nodo/v1/live/TOKEN/17.m3u8" }
+              - { type: http-ts, url: "http://nodo.ejemplo:8080/nodo/v1/live/TICKET/17.ts" }
+              - { type: hls, url: "http://nodo.ejemplo:8080/nodo/v1/live/TICKET/17.m3u8" }
           - num: 10
             lcn: 10
             id: 23
@@ -417,8 +419,8 @@ components:
             audio: [spa]
             subtitles: []
             deliveries:
-              - { type: http-ts, url: "http://nodo.ejemplo:8080/nodo/v1/live/TOKEN/23.ts" }
-              - { type: hls, url: "http://nodo.ejemplo:8080/nodo/v1/live/TOKEN/23.m3u8" }
+              - { type: http-ts, url: "http://nodo.ejemplo:8080/nodo/v1/live/TICKET/23.ts" }
+              - { type: hls, url: "http://nodo.ejemplo:8080/nodo/v1/live/TICKET/23.m3u8" }
     LineupHotel:
       summary: TV de una habitación de hotel (sitio, solo HLS)
       value:
@@ -436,4 +438,4 @@ components:
             audio: [spa, eng]
             subtitles: []
             deliveries:
-              - { type: hls, url: "http://hotel.ejemplo:8080/nodo/v1/live/TOKEN/17.m3u8" }
+              - { type: hls, url: "http://hotel.ejemplo:8080/nodo/v1/live/TICKET/17.m3u8" }

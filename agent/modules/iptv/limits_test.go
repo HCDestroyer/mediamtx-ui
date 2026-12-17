@@ -19,6 +19,8 @@ func TestTVMessagesWhenOutOfScreensOrCut(t *testing.T) {
 		t.Fatal(err)
 	}
 	meta, _ := m.store.ChannelMetas([]string{"canal-local", "noticias"})
+	dev, _ := m.store.DeviceByToken(a.token)
+	ticket, _ := m.streamTicket(dev.ID)
 	// The one screen is in use from another address.
 	if _, ok := m.screens.acquire(sub, 1, "noticias", "10.9.9.9", "hls", nil); !ok {
 		t.Fatal("first screen")
@@ -29,7 +31,7 @@ func TestTVMessagesWhenOutOfScreensOrCut(t *testing.T) {
 		_ = json.Unmarshal(w.Body.Bytes(), &body)
 		return w.Code, body
 	}
-	code, body := decode("/nodo/v1/live/" + a.token + "/" + itoa(int(meta["canal-local"].StreamID)) + ".m3u8")
+	code, body := decode("/nodo/v1/live/" + ticket + "/" + itoa(int(meta["canal-local"].StreamID)) + ".m3u8")
 	if code != http.StatusTooManyRequests || body["code"] != "pantallas_ocupadas" || !strings.Contains(body["mensaje"].(string), "1 pantalla a la vez") {
 		t.Fatalf("%d %v", code, body)
 	}
@@ -38,7 +40,7 @@ func TestTVMessagesWhenOutOfScreensOrCut(t *testing.T) {
 	if _, err := m.store.UpdateSubscriber(sub); err != nil {
 		t.Fatal(err)
 	}
-	code, body = decode("/nodo/v1/live/" + a.token + "/" + itoa(int(meta["canal-local"].StreamID)) + ".m3u8")
+	code, body = decode("/nodo/v1/live/" + ticket + "/" + itoa(int(meta["canal-local"].StreamID)) + ".m3u8")
 	if code != http.StatusForbidden || body["pantalla"] != ScreenPayment || !strings.Contains(body["mensaje"].(string), "suspendido") {
 		t.Fatalf("%d %v", code, body)
 	}

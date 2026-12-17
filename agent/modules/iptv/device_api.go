@@ -590,8 +590,13 @@ func (m *Module) deviceChannels(w http.ResponseWriter, r *http.Request) {
 			problem(w, http.StatusInternalServerError, "error", "server error")
 			return
 		}
+		ticket, err := m.streamTicket(d.ID)
+		if err != nil {
+			problem(w, http.StatusInternalServerError, "error", "server error")
+			return
+		}
 		scheme, host, port := originOf(r)
-		base := scheme + "://" + net.JoinHostPort(strings.Trim(host, "[]"), port) + deviceAPI + "/live/" + tok + "/"
+		base := scheme + "://" + net.JoinHostPort(strings.Trim(host, "[]"), port) + deviceAPI + "/live/" + ticket + "/"
 		groups := m.groups()
 		networks := m.config().MulticastNetworks
 		used := map[int64]bool{}
@@ -631,7 +636,12 @@ func (m *Module) deviceChannels(w http.ResponseWriter, r *http.Request) {
 
 // deviceSubscriber resolves the token in a stream path to the subscriber of an enabled device.
 func (m *Module) deviceSubscriber(w http.ResponseWriter, r *http.Request) (Subscriber, bool) {
-	d, err := m.store.DeviceByToken(r.PathValue("token"))
+	id, ok := m.ticketDevice(r.PathValue("token"))
+	if !ok {
+		http.Error(w, "unauthorized", http.StatusUnauthorized) // the app reloads the lineup for fresh URLs
+		return Subscriber{}, false
+	}
+	d, err := m.store.Device(id)
 	if err != nil || d.State != DevEnabled {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return Subscriber{}, false

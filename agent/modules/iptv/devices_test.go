@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // app sends requests the way the Nodo app does.
@@ -154,7 +155,8 @@ func TestDeviceWaitsThenWatches(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 	ts := lineup.Channels[0].Deliveries[0]
-	if ts.Type != "http-ts" || !strings.Contains(ts.URL, "/nodo/v1/live/"+a.token+"/") {
+	// The URL carries a ticket, never the device's token.
+	if ts.Type != "http-ts" || !strings.Contains(ts.URL, "/nodo/v1/live/t") || strings.Contains(ts.URL, a.token) {
 		t.Fatalf("delivery %+v", ts)
 	}
 	path := ts.URL[strings.Index(ts.URL, "/nodo/v1/"):]
@@ -366,5 +368,37 @@ func TestAccountMulticastDefaultSkipsWireless(t *testing.T) {
 	}
 	if p, f := accountDeliveries(def, d, true); p == "multicast" || f == "multicast" || p == "" {
 		t.Fatal(p, f)
+	}
+}
+
+func TestStreamTickets(t *testing.T) {
+	m, _ := newModule(t)
+	now := time.Unix(1_800_000_000, 0)
+	m.store.now = func() time.Time { return now }
+	tk, err := m.streamTicket(42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id, ok := m.ticketDevice(tk); !ok || id != 42 {
+		t.Fatal(id, ok)
+	}
+	// The same all day, so the lineup keeps its ETag.
+	m.store.now = func() time.Time { return now.Add(time.Hour) }
+	if again, _ := m.streamTicket(42); again != tk && now.Truncate(ticketDay) == now.Add(time.Hour).Truncate(ticketDay) {
+		t.Fatal("the ticket changed within the day")
+	}
+	// Tampered or for another device: refused.
+	b := []byte(tk)
+	b[5] ^= 1
+	if _, ok := m.ticketDevice(string(b)); ok {
+		t.Fatal("a tampered ticket passed")
+	}
+	if _, ok := m.ticketDevice("nottoken"); ok {
+		t.Fatal("junk passed")
+	}
+	// Two days later it has expired.
+	m.store.now = func() time.Time { return now.Add(2*ticketDay + time.Second) }
+	if _, ok := m.ticketDevice(tk); ok {
+		t.Fatal("an expired ticket passed")
 	}
 }

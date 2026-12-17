@@ -151,7 +151,7 @@ Hecho cuando: **un TV de hotel muestra "ahora/después" y la app corre en un LG 
 - [ ] EIT presente/siguiente en el TS
 - [x] Segmentador HLS de salida en memoria (base: `/play/<id>/index.m3u8` ya existe): uno por canal compartido por todos, arranca en el GOP guardado y el primer segmento corta al primer keyframe tras 1 s. Medido: canal frío con GOP 1 s, primera lista de 3,5 s a 0,5 s; 100 espectadores 20 s sin errores
 - [ ] Perfiles de transcodificación por canal, con aviso de qué canales los necesitan (decisión 2)
-- [ ] URLs firmadas con HMAC y caducidad
+- [x] URLs firmadas con HMAC y caducidad: las URLs de la lista de canales llevan un ticket (equipo + vencimiento, 1 a 2 días, cambia una vez al día para no romper el ETag), nunca el token del equipo; la clave sale de la clave del sitio, así que todos los nodos del operador aceptan el mismo ticket
 - [ ] App Web TV (webOS, Tizen, navegador)
 
 ## Fase 5 · App Apple — ⏸️
