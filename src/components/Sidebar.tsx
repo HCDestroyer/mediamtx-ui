@@ -1,4 +1,4 @@
-import { Cpu, PlayCircle, FileCog, Package, Radio, Link2, Server, Waypoints, ScrollText, Users, SlidersHorizontal, Satellite, KeyRound, type LucideIcon } from "lucide-react";
+import { Cpu, PlayCircle, FileCog, Package, Radio, Link2, Server, Waypoints, ScrollText, Users, SlidersHorizontal, Satellite, KeyRound, Tv, type LucideIcon } from "lucide-react";
 import { t } from "../i18n/es";
 import { useAccount } from "../store/account";
 import { hasModule, useAgentInfo } from "../store/agentInfo";
@@ -22,6 +22,7 @@ export const NAV_ITEMS: NavItem[] = [
   { route: "services", label: t.nav.services, icon: Waypoints },
   { route: "play", label: t.nav.play, icon: PlayCircle, mobile: false },
   { route: "system", label: t.nav.system, icon: Cpu, mobile: false },
+  { route: "iptv", label: t.nav.iptv, icon: Tv, mobile: false, module: "iptv" },
   { route: "satellite", label: t.nav.satellite, icon: Satellite, mobile: false, module: "dvb" },
   { route: "softcam", label: t.nav.softcam, icon: KeyRound, mobile: false, module: "descramble" },
   { route: "audit", label: t.nav.audit, icon: ScrollText, mobile: false },
@@ -38,7 +39,7 @@ export function isActive(item: NavItem, route: Route): boolean {
 }
 
 export const GROUPS: Array<{ title: string; items: NavItem["route"][] }> = [
-  { title: t.nav.groupOperation, items: ["channels", "services", "play", "connections", "satellite", "softcam", "system", "audit"] },
+  { title: t.nav.groupOperation, items: ["channels", "services", "play", "iptv", "connections", "satellite", "softcam", "system", "audit"] },
   { title: t.nav.groupManagement, items: ["users", "config", "binaries", "servers", "settings"] },
 ];
 

@@ -1,0 +1,1090 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { AlertDialog, Alert, Button, Card, Chip, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
+import { ArrowDown, ArrowUp, Copy, KeyRound, Pencil, Plus, Power, Trash2, Upload } from "lucide-react";
+import { AgentError } from "../core/agent/api";
+import {
+  USERNAME_RE, fromDateInput, generatePassword, iptvApi, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword,
+  type IptvApi, type IptvBouquet, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
+  type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary,
+} from "../core/agent/iptv";
+import { FormTabs } from "../components/FormTabs";
+import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
+import { SwitchField } from "../components/SwitchField";
+import { useActiveAgent } from "../hooks/useAgentClient";
+import { fmt, t } from "../i18n/es";
+import { hrefFor } from "../router";
+import { useAccount } from "../store/account";
+
+const T = t.iptv;
+
+/** Everything the sections share, loaded once and refreshed after each change. */
+interface Catalog {
+  channels: IptvChannel[];
+  categories: IptvCategory[];
+  bouquets: IptvBouquet[];
+  packages: IptvPackage[];
+}
+
+const STATUS_COLOR: Record<IptvStatus, "success" | "warning" | "danger" | "default" | "accent"> = {
+  activo: "success", moroso: "warning", vencido: "danger", corte: "danger", pendiente: "accent", baja: "default",
+};
+
+function errorText(e: unknown): string {
+  if (e instanceof AgentError) {
+    if (e.status === 409 && /in use/i.test(e.detail ?? "")) return T.inUse;
+    return e.detail || T.failed;
+  }
+  return T.failed;
+}
+
+async function copy(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success(T.sub.copied);
+  } catch {
+    toast.danger(T.failed);
+  }
+}
+
+function when(unix?: number): string {
+  if (!unix) return T.never;
+  return new Date(unix * 1000).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" });
+}
+
+function day(unix?: number): string {
+  if (!unix) return T.never;
+  return new Date(unix * 1000).toLocaleDateString("es", { dateStyle: "medium" });
+}
+
+function Danger({ children }: { children: ReactNode }) {
+  return <Alert status="danger"><Alert.Indicator /><Alert.Content><Alert.Description>{children}</Alert.Description></Alert.Content></Alert>;
+}
+
+function Field({ label, value, onChange, help, mode = "text", disabled, placeholder, type, testId }: {
+  label: string; value: string; onChange: (v: string) => void; help?: string; mode?: "text" | "numeric"; disabled?: boolean; placeholder?: string; type?: string; testId?: string;
+}) {
+  return (
+    <TextField value={value} onChange={onChange} isDisabled={disabled}>
+      <Label>{label}</Label>
+      <Input inputMode={mode} type={type} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder={placeholder} data-testid={testId} />
+      {help ? <p className="text-xs text-[var(--muted)]">{help}</p> : null}
+    </TextField>
+  );
+}
+
+function Pick({ label, value, onChange, options, disabled }: { label: string; value: string; onChange: (v: string) => void; options: Array<[string, string]>; disabled?: boolean }) {
+  return (
+    <Select selectedKey={value} onSelectionChange={(k) => onChange(String(k))} aria-label={label} isDisabled={disabled}>
+      <Label>{label}</Label>
+      <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+      <Select.Popover>
+        <ListBox>{options.map(([id, text]) => <ListBox.Item key={id} id={id} textValue={text}>{text}</ListBox.Item>)}</ListBox>
+      </Select.Popover>
+    </Select>
+  );
+}
+
+/** A list of checkboxes; native inputs keep it light for long channel lists. */
+function Checks<K extends string | number>({ label, items, selected, onChange, disabled, empty }: {
+  label: string; items: Array<{ id: K; text: string; hint?: string }>; selected: K[]; onChange: (v: K[]) => void; disabled?: boolean; empty?: string;
+}) {
+  const set = new Set(selected);
+  return (
+    <fieldset className="flex flex-col gap-1" disabled={disabled}>
+      <legend className="mb-1 text-sm font-medium">{label}</legend>
+      {items.length === 0 ? <p className="text-xs text-[var(--muted)]">{empty ?? T.none}</p> : null}
+      <div className="grid max-h-56 gap-1 overflow-y-auto sm:grid-cols-2">
+        {items.map((it) => (
+          <label key={String(it.id)} className="flex items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-[var(--surface-secondary)]">
+            <input
+              type="checkbox"
+              className="size-4 accent-[var(--accent)]"
+              checked={set.has(it.id)}
+              onChange={(e) => onChange(e.target.checked ? [...selected, it.id] : selected.filter((x) => x !== it.id))}
+            />
+            <span className="truncate">{it.text}</span>
+            {it.hint ? <span className="ml-auto text-xs text-[var(--muted)]">{it.hint}</span> : null}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function Confirm({ state, title, body, action, onConfirm, danger = true }: {
+  state: ReturnType<typeof useOverlayState>; title: string; body: ReactNode; action: string; onConfirm: () => Promise<void>; danger?: boolean;
+}) {
+  const [pending, setPending] = useState(false);
+  return (
+    <AlertDialog isOpen={state.isOpen} onOpenChange={state.setOpen}>
+      <AlertDialog.Backdrop>
+        <AlertDialog.Container>
+          <AlertDialog.Dialog>
+            <AlertDialog.Header><AlertDialog.Heading>{title}</AlertDialog.Heading></AlertDialog.Header>
+            <AlertDialog.Body>{body}</AlertDialog.Body>
+            <AlertDialog.Footer>
+              <Button variant="secondary" onPress={state.close}>{T.cancel}</Button>
+              <Button variant={danger ? "danger" : "primary"} isPending={pending} onPress={async () => {
+                setPending(true);
+                try {
+                  await onConfirm();
+                } catch (e) {
+                  toast.danger(errorText(e));
+                }
+                setPending(false);
+                state.close();
+              }}>{action}</Button>
+            </AlertDialog.Footer>
+          </AlertDialog.Dialog>
+        </AlertDialog.Container>
+      </AlertDialog.Backdrop>
+    </AlertDialog>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Subscribers
+
+interface SubForm {
+  name: string; username: string; password: string; contact: string; zone: string; note: string;
+  packageId: string; bouquets: number[]; screens: string; expires: string; state: IptvState; overdue: boolean; kind: "hogar" | "sitio";
+}
+
+const blankSub = (packages: IptvPackage[]): SubForm => ({
+  name: "", username: "", password: generatePassword(), contact: "", zone: "", note: "",
+  packageId: String(packages.find((p) => p.active && !p.argosPlanId)?.id ?? packages.find((p) => p.active)?.id ?? 0), bouquets: [], screens: "", expires: "", state: "activo", overdue: false, kind: "hogar",
+});
+
+const subForm = (s: IptvSubscriber): SubForm => ({
+  name: s.name ?? "", username: s.username, password: "", contact: s.contact ?? "", zone: s.zone ?? "", note: s.note ?? "",
+  packageId: String(s.packageId ?? 0), bouquets: s.bouquets ?? [], screens: s.screens ? String(s.screens) : "", expires: toDateInput(s.expiresAt),
+  state: s.state, overdue: s.overdue, kind: s.kind,
+});
+
+function SubscriberForm({ state, api, catalog, editing, taken, onDone }: {
+  state: ReturnType<typeof useOverlayState>; api: IptvApi; catalog: Catalog; editing: IptvSubscriber | null; taken: (u: string) => boolean;
+  onDone: (created?: { username: string; password: string }) => void;
+}) {
+  const isNew = !editing;
+  const linked = Boolean(editing?.argosServiceId);
+  const [f, setF] = useState<SubForm>(() => (editing ? subForm(editing) : blankSub(catalog.packages)));
+  const [touchedUser, setTouchedUser] = useState(false);
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const set = <K extends keyof SubForm>(k: K) => (v: SubForm[K]) => setF((p) => ({ ...p, [k]: v }));
+
+  const userOk = !isNew || USERNAME_RE.test(f.username);
+  const passOk = !isNew || validPassword(f.password);
+  const packages: Array<[string, string]> = [["0", T.none], ...catalog.packages.filter((p) => !p.argosPlanId || String(p.id) === f.packageId).map((p): [string, string] => [String(p.id), `${p.name} · ${p.screens} ${T.sub.screens.toLowerCase()}`])];
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setPending(true);
+    setError("");
+    const body = {
+      name: f.name.trim(), contact: f.contact.trim(), zone: f.zone.trim(), note: f.note.trim(), kind: f.kind,
+      packageId: Number(f.packageId) || 0, bouquets: f.bouquets, screens: Number.parseInt(f.screens, 10) || 0,
+      expiresAt: fromDateInput(f.expires), state: f.state, overdue: f.overdue,
+    };
+    try {
+      if (editing) {
+        await api.updateSubscriber({ ...editing, ...body });
+        toast.success(T.saved);
+        onDone();
+      } else {
+        await api.createSubscriber({ ...body, username: f.username.trim().toLowerCase(), password: f.password });
+        toast.success(T.sub.created);
+        onDone({ username: f.username.trim().toLowerCase(), password: f.password });
+      }
+      state.close();
+    } catch (e) {
+      setError(errorText(e));
+      setPending(false);
+    }
+  };
+
+  return (
+    <ResponsiveOverlay
+      state={state}
+      title={isNew ? T.sub.add : `${T.edit}: ${editing?.username}`}
+      size="lg"
+      footer={<Button variant="primary" type="submit" form="iptv-sub" isPending={pending} isDisabled={!userOk || !passOk}>{T.save}</Button>}
+    >
+      <Form id="iptv-sub" onSubmit={submit} className="flex flex-col gap-4" validationBehavior="aria">
+        {error ? <Danger>{error}</Danger> : null}
+        {linked ? <Alert status="accent"><Alert.Indicator /><Alert.Content><Alert.Description>{T.argosOwned}</Alert.Description></Alert.Content></Alert> : null}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={T.sub.name} value={f.name} disabled={linked} testId="iptv-sub-name" onChange={(v) => {
+            setF((p) => ({ ...p, name: v, ...(isNew && !touchedUser ? { username: v.trim() ? suggestUsername(v, taken) : "" } : {}) }));
+          }} />
+          <Field label={T.sub.contact} value={f.contact} onChange={set("contact")} disabled={linked} />
+          {isNew ? (
+            <>
+              <TextField value={f.username} onChange={(v) => { setTouchedUser(true); set("username")(v.toLowerCase()); }} isInvalid={f.username !== "" && !userOk}>
+                <Label>{T.sub.username}</Label>
+                <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} data-testid="iptv-sub-user" />
+                <p className="text-xs text-[var(--muted)]">{T.sub.usernameHelp}</p>
+              </TextField>
+              <div className="flex items-end gap-2">
+                <TextField value={f.password} onChange={set("password")} isInvalid={!passOk} className="flex-1">
+                  <Label>{T.sub.password}</Label>
+                  <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} className="font-mono" data-testid="iptv-sub-pass" />
+                  <p className="text-xs text-[var(--muted)]">{T.sub.passwordHelp}</p>
+                </TextField>
+                <Button variant="secondary" className="mb-5" onPress={() => set("password")(generatePassword())}>{T.sub.generate}</Button>
+              </div>
+            </>
+          ) : null}
+          <Pick label={T.sub.package} value={f.packageId} onChange={set("packageId")} options={packages} disabled={linked} />
+          <Pick label={T.sub.state} value={f.state} onChange={(v) => set("state")(v as IptvState)} disabled={linked}
+            options={(["activo", "pendiente", "corte", "baja"] as const).map((s): [string, string] => [s, T.state[s]])} />
+          <Field label={T.sub.screens} help={T.sub.screensHelp} value={f.screens} onChange={set("screens")} mode="numeric" disabled={linked} />
+          <Field label={T.sub.expires} help={T.sub.expiresHelp} value={f.expires} onChange={set("expires")} type="date" disabled={linked} />
+          <Field label={T.sub.zone} value={f.zone} onChange={set("zone")} disabled={linked} />
+          <Pick label={T.sub.kind} value={f.kind} onChange={(v) => set("kind")(v as "hogar" | "sitio")} disabled={linked}
+            options={[["hogar", T.sub.kindHome], ["sitio", T.sub.kindSite]]} />
+        </div>
+        {!linked ? <SwitchField label={T.sub.overdue} isSelected={f.overdue} onChange={set("overdue")} /> : null}
+        {!linked ? (
+          <div>
+            <Checks label={T.sub.extraBouquets} items={catalog.bouquets.map((b) => ({ id: b.id, text: b.name, hint: fmt(T.pkg.channels, { n: b.channels.length }) }))}
+              selected={f.bouquets} onChange={set("bouquets")} />
+            <p className="mt-1 text-xs text-[var(--muted)]">{T.sub.extraHelp}</p>
+          </div>
+        ) : null}
+        <TextField value={f.note} onChange={set("note")}>
+          <Label>{T.sub.note}</Label>
+          <TextArea rows={2} />
+        </TextField>
+      </Form>
+    </ResponsiveOverlay>
+  );
+}
+
+function PasswordForm({ state, api, sub, onDone }: { state: ReturnType<typeof useOverlayState>; api: IptvApi; sub: IptvSubscriber; onDone: (password: string) => void }) {
+  const [password, setPassword] = useState(generatePassword());
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  return (
+    <ResponsiveOverlay state={state} title={`${T.sub.changePassword}: ${sub.username}`}
+      footer={<Button variant="primary" isPending={pending} isDisabled={!validPassword(password)} onPress={async () => {
+        setPending(true);
+        try {
+          await api.setPassword(sub.id, password);
+          toast.success(T.sub.passwordChanged);
+          onDone(password);
+          state.close();
+        } catch (e) {
+          setError(errorText(e));
+          setPending(false);
+        }
+      }}>{T.save}</Button>}>
+      <div className="flex flex-col gap-3">
+        {error ? <Danger>{error}</Danger> : null}
+        <div className="flex items-end gap-2">
+          <TextField value={password} onChange={setPassword} isInvalid={!validPassword(password)} className="flex-1">
+            <Label>{T.sub.password}</Label>
+            <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} className="font-mono" />
+            <p className="text-xs text-[var(--muted)]">{T.sub.passwordHelp}</p>
+          </TextField>
+          <Button variant="secondary" className="mb-5" onPress={() => setPassword(generatePassword())}>{T.sub.generate}</Button>
+        </div>
+      </div>
+    </ResponsiveOverlay>
+  );
+}
+
+function AccessCard({ state, text }: { state: ReturnType<typeof useOverlayState>; text: string }) {
+  return (
+    <ResponsiveOverlay state={state} title={T.sub.shownOnce} footer={<Button variant="primary" onPress={() => void copy(text)}><Copy size={14} aria-hidden /> {T.sub.copyData}</Button>}>
+      <div className="flex flex-col gap-2">
+        <pre className="whitespace-pre-wrap break-all rounded bg-[var(--surface-secondary)] p-3 font-mono text-xs" data-testid="iptv-access">{text}</pre>
+        <p className="text-xs text-[var(--muted)]">{T.sub.shownOnceHelp}</p>
+      </div>
+    </ResponsiveOverlay>
+  );
+}
+
+function SubscribersSection({ api, catalog, config, host, onChange }: { api: IptvApi; catalog: Catalog; config: IptvConfig | null; host: string; onChange: () => void }) {
+  const [list, setList] = useState<IptvSubscriber[] | null>(null);
+  const [query, setQuery] = useState("");
+  const [stateFilter, setStateFilter] = useState("all");
+  const [failed, setFailed] = useState(false);
+  const [editing, setEditing] = useState<IptvSubscriber | null>(null);
+  const [target, setTarget] = useState<IptvSubscriber | null>(null);
+  const [access, setAccess] = useState("");
+  const formState = useOverlayState();
+  const passState = useOverlayState();
+  const removeState = useOverlayState();
+  const accessState = useOverlayState();
+
+  const load = useCallback(async () => {
+    try {
+      setList(await api.subscribers(query.trim(), stateFilter === "all" ? "" : stateFilter));
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, [api, query, stateFilter]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void load(), 250);
+    return () => window.clearTimeout(timer);
+  }, [load]);
+
+  const pkgName = (id?: number) => catalog.packages.find((p) => p.id === id)?.name;
+  const accessText = (username: string, password: string) => {
+    const u = playerUrls(config?.listen ?? "", host, username, password);
+    return fmt(T.sub.accessText, { server: u.server, user: username, pass: password, m3u: u.m3u, epg: u.epg });
+  };
+  const names = useMemo(() => new Set((list ?? []).map((s) => s.username)), [list]);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-end gap-2">
+        <SearchField value={query} onChange={setQuery} aria-label={T.sub.search} className="min-w-56 flex-1">
+          <SearchField.Group>
+            <SearchField.SearchIcon />
+            <SearchField.Input placeholder={T.sub.search} />
+            <SearchField.ClearButton />
+          </SearchField.Group>
+        </SearchField>
+        <div className="w-44">
+          <Pick label={T.sub.state} value={stateFilter} onChange={setStateFilter}
+            options={[["all", T.sub.allStates], ...(["activo", "pendiente", "corte", "baja"] as const).map((s): [string, string] => [s, T.state[s]])]} />
+        </div>
+        <Button variant="primary" onPress={() => { setEditing(null); formState.open(); }}><Plus size={16} aria-hidden /> {T.sub.add}</Button>
+      </div>
+
+      {failed ? <Danger>{T.loadFailed}</Danger> : null}
+      {list === null && !failed ? <div className="grid place-items-center py-8"><Spinner /></div> : null}
+      {list && list.length === 0 ? <p className="py-6 text-center text-sm text-[var(--muted)]">{query || stateFilter !== "all" ? T.sub.emptySearch : T.sub.empty}</p> : null}
+
+      <ul className="flex flex-col gap-2" data-testid="iptv-subscribers">
+        {(list ?? []).map((s) => {
+          const status = statusOf(s);
+          return (
+            <li key={s.id} data-testid={`iptv-sub-${s.username}`}>
+              <Card>
+                <Card.Content className="flex flex-row flex-wrap items-center gap-x-4 gap-y-1 text-left">
+                  <div className="min-w-48 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold">{s.username}</span>
+                      <Chip size="sm" variant="soft" color={STATUS_COLOR[status]}>{T.status[status]}</Chip>
+                      {s.argosServiceId ? <Chip size="sm" variant="soft">{T.argos} · {s.argosServiceId}</Chip> : null}
+                    </div>
+                    <p className="text-xs text-[var(--muted)]">
+                      {[s.name, pkgName(s.packageId), s.expiresAt ? `${T.sub.expires} ${day(s.expiresAt)}` : "", s.zone].filter(Boolean).join(" · ")}
+                    </p>
+                    <p className="text-xs text-[var(--muted)]">
+                      {s.lastSeen ? fmt(T.sub.lastSeen, { when: when(s.lastSeen) }) + (s.lastIp ? ` · ${s.lastIp}` : "") : T.sub.firstLogin}
+                    </p>
+                  </div>
+                  <div className="flex gap-1">
+                    <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.sub.copyM3u}: ${s.username}`}
+                      onPress={() => void copy(playerUrls(config?.listen ?? "", host, s.username, "CONTRASEÑA").m3u)}><Copy size={14} /></Button>
+                    {!s.argosServiceId ? (
+                      <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.sub.changePassword}: ${s.username}`} onPress={() => { setTarget(s); passState.open(); }}><KeyRound size={14} /></Button>
+                    ) : null}
+                    <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${s.username}`} onPress={() => { setEditing(s); formState.open(); }}><Pencil size={14} /></Button>
+                    {!s.argosServiceId ? (
+                      <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.remove}: ${s.username}`} onPress={() => { setTarget(s); removeState.open(); }}><Trash2 size={14} /></Button>
+                    ) : null}
+                  </div>
+                </Card.Content>
+              </Card>
+            </li>
+          );
+        })}
+      </ul>
+
+      {formState.isOpen ? (
+        <SubscriberForm key={editing?.id ?? "new"} state={formState} api={api} catalog={catalog} editing={editing} taken={(u) => names.has(u)}
+          onDone={(created) => {
+            void load();
+            onChange();
+            if (created) {
+              setAccess(accessText(created.username, created.password));
+              accessState.open();
+            }
+          }} />
+      ) : null}
+      {passState.isOpen && target ? (
+        <PasswordForm key={target.id} state={passState} api={api} sub={target} onDone={(password) => {
+          setAccess(accessText(target.username, password));
+          accessState.open();
+        }} />
+      ) : null}
+      {accessState.isOpen ? <AccessCard state={accessState} text={access} /> : null}
+      <Confirm state={removeState} title={T.sub.removeTitle} body={fmt(T.sub.removeBody, { name: target?.name || target?.username || "" })} action={T.remove}
+        onConfirm={async () => {
+          if (!target) return;
+          await api.deleteSubscriber(target.id);
+          toast.success(T.removed);
+          void load();
+          onChange();
+        }} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Packages
+
+function PackageForm({ state, api, catalog, editing, onDone }: {
+  state: ReturnType<typeof useOverlayState>; api: IptvApi; catalog: Catalog; editing: IptvPackage | null; onDone: () => void;
+}) {
+  const readOnly = Boolean(editing?.argosPlanId);
+  const [name, setName] = useState(editing?.name ?? "");
+  const [screens, setScreens] = useState(String(editing?.screens ?? 2));
+  const [devices, setDevices] = useState(editing?.maxDevices ? String(editing.maxDevices) : "");
+  const [bouquets, setBouquets] = useState<number[]>(editing?.bouquets ?? []);
+  const [active, setActive] = useState(editing?.active ?? true);
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setPending(true);
+    try {
+      await api.savePackage({ ...(editing ? { id: editing.id } : {}), name: name.trim(), screens: Number.parseInt(screens, 10) || 1, maxDevices: Number.parseInt(devices, 10) || 0, bouquets, active });
+      toast.success(T.saved);
+      onDone();
+      state.close();
+    } catch (e) {
+      setError(errorText(e));
+      setPending(false);
+    }
+  };
+
+  return (
+    <ResponsiveOverlay state={state} title={editing ? `${T.edit}: ${editing.name}` : T.pkg.add} size="lg"
+      footer={readOnly ? null : <Button variant="primary" type="submit" form="iptv-pkg" isPending={pending} isDisabled={!name.trim()}>{T.save}</Button>}>
+      <Form id="iptv-pkg" onSubmit={submit} className="flex flex-col gap-4" validationBehavior="aria">
+        {error ? <Danger>{error}</Danger> : null}
+        {readOnly ? <Alert status="accent"><Alert.Indicator /><Alert.Content><Alert.Description>{fmt(T.pkg.fromArgos, { id: editing?.argosPlanId ?? "" })}</Alert.Description></Alert.Content></Alert> : null}
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label={T.pkg.name} value={name} onChange={setName} disabled={readOnly} testId="iptv-pkg-name" />
+          <Field label={T.pkg.screens} value={screens} onChange={setScreens} mode="numeric" disabled={readOnly} />
+          <Field label={T.pkg.devices} help={T.pkg.devicesHelp} value={devices} onChange={setDevices} mode="numeric" disabled={readOnly} />
+        </div>
+        <Checks label={T.pkg.bouquets} disabled={readOnly} items={catalog.bouquets.map((b) => ({ id: b.id, text: b.name, hint: fmt(T.pkg.channels, { n: b.channels.length }) }))}
+          selected={bouquets} onChange={setBouquets} empty={T.bq.empty} />
+        <SwitchField label={T.pkg.active} isSelected={active} onChange={setActive} isDisabled={readOnly} disabledReason={readOnly ? T.argos : undefined} />
+      </Form>
+    </ResponsiveOverlay>
+  );
+}
+
+function PackagesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Catalog; onChange: () => void }) {
+  const [editing, setEditing] = useState<IptvPackage | null>(null);
+  const [target, setTarget] = useState<IptvPackage | null>(null);
+  const formState = useOverlayState();
+  const removeState = useOverlayState();
+  const count = (p: IptvPackage) => new Set(p.bouquets.flatMap((id) => catalog.bouquets.find((b) => b.id === id)?.channels ?? [])).size;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex justify-end"><Button variant="primary" onPress={() => { setEditing(null); formState.open(); }}><Plus size={16} aria-hidden /> {T.pkg.add}</Button></div>
+      {catalog.packages.length === 0 ? <p className="py-6 text-center text-sm text-[var(--muted)]">{T.pkg.empty}</p> : null}
+      <ul className="grid gap-2 sm:grid-cols-2" data-testid="iptv-packages">
+        {catalog.packages.map((p) => (
+          <li key={p.id}>
+            <Card>
+              <Card.Content className="flex flex-row items-center gap-3 text-left">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold">{p.name}</span>
+                    {p.argosPlanId ? <Chip size="sm" variant="soft">{T.argos}</Chip> : null}
+                    {!p.active ? <Chip size="sm" variant="soft" color="default">{T.none}</Chip> : null}
+                  </div>
+                  <p className="text-xs text-[var(--muted)]">
+                    {p.screens} {T.pkg.screens.toLowerCase()} · {fmt(T.pkg.channels, { n: count(p) })} · {p.bouquets.map((id) => catalog.bouquets.find((b) => b.id === id)?.name).filter(Boolean).join(", ") || T.none}
+                  </p>
+                </div>
+                <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${p.name}`} onPress={() => { setEditing(p); formState.open(); }}><Pencil size={14} /></Button>
+                {!p.argosPlanId ? <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.remove}: ${p.name}`} onPress={() => { setTarget(p); removeState.open(); }}><Trash2 size={14} /></Button> : null}
+              </Card.Content>
+            </Card>
+          </li>
+        ))}
+      </ul>
+      {formState.isOpen ? <PackageForm key={editing?.id ?? "new"} state={formState} api={api} catalog={catalog} editing={editing} onDone={onChange} /> : null}
+      <Confirm state={removeState} title={T.pkg.removeTitle} body={target?.name ?? ""} action={T.remove} onConfirm={async () => {
+        if (!target) return;
+        await api.deletePackage(target.id);
+        toast.success(T.removed);
+        onChange();
+      }} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Bouquets
+
+function BouquetForm({ state, api, catalog, editing, onDone }: {
+  state: ReturnType<typeof useOverlayState>; api: IptvApi; catalog: Catalog; editing: IptvBouquet | null; onDone: () => void;
+}) {
+  const [name, setName] = useState(editing?.name ?? "");
+  const [chans, setChans] = useState<string[]>(editing?.channels ?? []);
+  const [filter, setFilter] = useState("");
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const nameOf = (id: string) => catalog.channels.find((c) => c.serviceId === id)?.name ?? id;
+  const inBouquet = new Set(chans);
+  const available = catalog.channels.filter((c) => !inBouquet.has(c.serviceId) && (!filter || c.name.toLowerCase().includes(filter.toLowerCase())));
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setPending(true);
+    try {
+      await api.saveBouquet({ ...(editing ? { id: editing.id, sort: editing.sort } : {}), name: name.trim(), channels: chans });
+      toast.success(T.saved);
+      onDone();
+      state.close();
+    } catch (e) {
+      setError(errorText(e));
+      setPending(false);
+    }
+  };
+
+  return (
+    <ResponsiveOverlay state={state} title={editing ? `${T.edit}: ${editing.name}` : T.bq.add} size="lg"
+      footer={<Button variant="primary" type="submit" form="iptv-bq" isPending={pending} isDisabled={!name.trim()}>{T.save}</Button>}>
+      <Form id="iptv-bq" onSubmit={submit} className="flex flex-col gap-4" validationBehavior="aria">
+        {error ? <Danger>{error}</Danger> : null}
+        <Field label={T.bq.name} value={name} onChange={setName} testId="iptv-bq-name" />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-1">
+            <p className="text-sm font-medium">{T.bq.channels} ({chans.length})</p>
+            <ol className="flex max-h-72 flex-col gap-0.5 overflow-y-auto rounded border border-[var(--border)] p-1" data-testid="iptv-bq-selected">
+              {chans.map((id, i) => (
+                <li key={id} className="flex items-center gap-1 text-sm">
+                  <span className="w-6 text-right text-xs tabular-nums text-[var(--muted)]">{i + 1}</span>
+                  <span className="min-w-0 flex-1 truncate">{nameOf(id)}</span>
+                  <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.bq.up}: ${nameOf(id)}`} isDisabled={i === 0} onPress={() => setChans(move(chans, i, -1))}><ArrowUp size={12} /></Button>
+                  <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.bq.down}: ${nameOf(id)}`} isDisabled={i === chans.length - 1} onPress={() => setChans(move(chans, i, 1))}><ArrowDown size={12} /></Button>
+                  <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.remove}: ${nameOf(id)}`} onPress={() => setChans(chans.filter((x) => x !== id))}><Trash2 size={12} /></Button>
+                </li>
+              ))}
+            </ol>
+          </div>
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium">{T.bq.available}</p>
+              <Button size="sm" variant="ghost" isDisabled={available.length === 0} onPress={() => setChans([...chans, ...available.map((c) => c.serviceId)])}>{T.bq.all}</Button>
+            </div>
+            <Input aria-label={T.bq.filter} placeholder={T.bq.filter} value={filter} onChange={(e) => setFilter(e.target.value)} />
+            <ul className="flex max-h-64 flex-col gap-0.5 overflow-y-auto rounded border border-[var(--border)] p-1">
+              {available.map((c) => (
+                <li key={c.serviceId}>
+                  <button type="button" className="flex w-full items-center gap-2 rounded px-1 py-0.5 text-left text-sm hover:bg-[var(--surface-secondary)]"
+                    onClick={() => setChans([...chans, c.serviceId])}>
+                    <Plus size={12} aria-hidden />
+                    <span className="truncate">{c.name}</span>
+                    {c.hidden ? <span className="ml-auto text-xs text-[var(--muted)]">{T.ch.hidden}</span> : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </Form>
+    </ResponsiveOverlay>
+  );
+}
+
+function BouquetsSection({ api, catalog, onChange }: { api: IptvApi; catalog: Catalog; onChange: () => void }) {
+  const [editing, setEditing] = useState<IptvBouquet | null>(null);
+  const [target, setTarget] = useState<IptvBouquet | null>(null);
+  const formState = useOverlayState();
+  const removeState = useOverlayState();
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex justify-end"><Button variant="primary" onPress={() => { setEditing(null); formState.open(); }}><Plus size={16} aria-hidden /> {T.bq.add}</Button></div>
+      {catalog.bouquets.length === 0 ? <p className="py-6 text-center text-sm text-[var(--muted)]">{T.bq.empty}</p> : null}
+      <ul className="grid gap-2 sm:grid-cols-2" data-testid="iptv-bouquets">
+        {catalog.bouquets.map((b) => (
+          <li key={b.id}>
+            <Card>
+              <Card.Content className="flex flex-row items-center gap-3 text-left">
+                <div className="min-w-0 flex-1">
+                  <span className="font-semibold">{b.name}</span>
+                  <p className="truncate text-xs text-[var(--muted)]">
+                    {fmt(T.pkg.channels, { n: b.channels.length })} · {b.channels.slice(0, 6).map((id) => catalog.channels.find((c) => c.serviceId === id)?.name ?? id).join(", ")}{b.channels.length > 6 ? "…" : ""}
+                  </p>
+                </div>
+                <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${b.name}`} onPress={() => { setEditing(b); formState.open(); }}><Pencil size={14} /></Button>
+                <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.remove}: ${b.name}`} onPress={() => { setTarget(b); removeState.open(); }}><Trash2 size={14} /></Button>
+              </Card.Content>
+            </Card>
+          </li>
+        ))}
+      </ul>
+      {formState.isOpen ? <BouquetForm key={editing?.id ?? "new"} state={formState} api={api} catalog={catalog} editing={editing} onDone={onChange} /> : null}
+      <Confirm state={removeState} title={T.bq.removeTitle} body={target?.name ?? ""} action={T.remove} onConfirm={async () => {
+        if (!target) return;
+        await api.deleteBouquet(target.id);
+        toast.success(T.removed);
+        onChange();
+      }} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Channels and categories
+
+function ChannelForm({ state, api, catalog, channel, onDone }: { state: ReturnType<typeof useOverlayState>; api: IptvApi; catalog: Catalog; channel: IptvChannel; onDone: () => void }) {
+  const [streamId, setStreamId] = useState(String(channel.streamId || ""));
+  const [category, setCategory] = useState(String(channel.categoryId ?? 0));
+  const [epg, setEpg] = useState(channel.epgId ?? "");
+  const [logo, setLogo] = useState(channel.logo ?? "");
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  return (
+    <ResponsiveOverlay state={state} title={`${T.ch.edit}: ${channel.name}`}
+      footer={<Button variant="primary" isPending={pending} onPress={async () => {
+        setPending(true);
+        try {
+          await api.saveChannel({ serviceId: channel.serviceId, streamId: Number.parseInt(streamId, 10) || 0, categoryId: Number(category) || 0, epgId: epg.trim(), logo: logo.trim() });
+          toast.success(T.saved);
+          onDone();
+          state.close();
+        } catch (e) {
+          setError(errorText(e));
+          setPending(false);
+        }
+      }}>{T.save}</Button>}>
+      <div className="flex flex-col gap-3">
+        {error ? <Danger>{error}</Danger> : null}
+        <Field label={T.ch.streamId} help={T.ch.streamIdHelp} value={streamId} onChange={setStreamId} mode="numeric" />
+        <Pick label={T.ch.category} value={category} onChange={setCategory} options={[["0", T.ch.noCategory], ...catalog.categories.map((c): [string, string] => [String(c.id), c.name])]} />
+        <Field label={T.ch.epg} value={epg} onChange={setEpg} />
+        <Field label={T.ch.logo} value={logo} onChange={setLogo} placeholder="https://" />
+      </div>
+    </ResponsiveOverlay>
+  );
+}
+
+function ChannelsSection({ api, catalog, onChange }: { api: IptvApi; catalog: Catalog; onChange: () => void }) {
+  const [editing, setEditing] = useState<IptvChannel | null>(null);
+  const formState = useOverlayState();
+  const catName = (id?: number) => catalog.categories.find((c) => c.id === id)?.name;
+  if (catalog.channels.length === 0) return <p className="py-6 text-center text-sm text-[var(--muted)]">{T.ch.empty} <a className="underline" href={hrefFor({ name: "services" })}>{t.nav.services}</a></p>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm" data-testid="iptv-channels">
+        <thead className="text-left text-xs text-[var(--muted)]">
+          <tr><th className="p-2">#</th><th className="p-2">{T.bq.name}</th><th className="p-2">{T.ch.streamId}</th><th className="p-2">{T.ch.category}</th><th className="p-2">{T.ch.epg}</th><th className="p-2" /></tr>
+        </thead>
+        <tbody>
+          {catalog.channels.map((c) => (
+            <tr key={c.serviceId} className="border-t border-[var(--border)]">
+              <td className="p-2 tabular-nums text-[var(--muted)]">{c.number ?? ""}</td>
+              <td className="p-2">
+                <div className="flex items-center gap-2">
+                  {c.logo ? <img src={c.logo} alt="" className="size-5 rounded object-contain" loading="lazy" /> : null}
+                  <span>{c.name}</span>
+                  {c.hidden ? <Chip size="sm" variant="soft" color="default">{T.ch.hidden}</Chip> : null}
+                  {!c.running ? <Chip size="sm" variant="soft" color="warning">{T.ch.stopped}</Chip> : null}
+                </div>
+              </td>
+              <td className="p-2 font-mono tabular-nums">{c.streamId || "—"}</td>
+              <td className="p-2">{catName(c.categoryId) ?? <span className="text-[var(--muted)]">—</span>}</td>
+              <td className="p-2 font-mono text-xs">{c.epgId || <span className="text-[var(--muted)]">—</span>}</td>
+              <td className="p-2 text-right"><Button isIconOnly size="sm" variant="ghost" aria-label={`${T.ch.edit}: ${c.name}`} onPress={() => { setEditing(c); formState.open(); }}><Pencil size={14} /></Button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {formState.isOpen && editing ? <ChannelForm key={editing.serviceId} state={formState} api={api} catalog={catalog} channel={editing} onDone={onChange} /> : null}
+    </div>
+  );
+}
+
+function CategoriesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Catalog; onChange: () => void }) {
+  const [name, setName] = useState("");
+  const [names, setNames] = useState<Record<number, string>>({});
+  const run = async (f: () => Promise<unknown>) => {
+    try {
+      await f();
+      toast.success(T.saved);
+      onChange();
+    } catch (e) {
+      toast.danger(errorText(e));
+    }
+  };
+  return (
+    <div className="flex max-w-xl flex-col gap-3">
+      <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void run(async () => { await api.saveCategory({ name: name.trim(), sort: catalog.categories.length + 1 }); setName(""); }); }}>
+        <div className="flex-1"><Field label={T.cat.placeholder} value={name} onChange={setName} testId="iptv-cat-name" /></div>
+        <Button type="submit" variant="primary" isDisabled={!name.trim()}><Plus size={16} aria-hidden /> {T.cat.add}</Button>
+      </form>
+      {catalog.categories.length === 0 ? <p className="text-sm text-[var(--muted)]">{T.cat.empty}</p> : null}
+      <ul className="flex flex-col gap-1" data-testid="iptv-categories">
+        {catalog.categories.map((c, i) => (
+          <li key={c.id} className="flex items-center gap-2">
+            <Input aria-label={T.cat.rename} value={names[c.id] ?? c.name} onChange={(e) => setNames({ ...names, [c.id]: e.target.value })}
+              onBlur={() => { const v = (names[c.id] ?? c.name).trim(); if (v && v !== c.name) void run(() => api.saveCategory({ ...c, name: v })); }} className="flex-1" />
+            <span className="w-16 text-xs text-[var(--muted)]">{fmt(T.pkg.channels, { n: catalog.channels.filter((ch) => ch.categoryId === c.id).length })}</span>
+            <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.bq.up}: ${c.name}`} isDisabled={i === 0} onPress={() => {
+              const prev = catalog.categories[i - 1]!;
+              void run(async () => { await api.saveCategory({ ...c, sort: prev.sort }); await api.saveCategory({ ...prev, sort: c.sort === prev.sort ? c.sort + 1 : c.sort }); });
+            }}><ArrowUp size={12} /></Button>
+            <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.remove}: ${c.name}`} onPress={() => void run(() => api.deleteCategory(c.id))}><Trash2 size={14} /></Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Sessions
+
+function SessionsSection({ api, catalog }: { api: IptvApi; catalog: Catalog }) {
+  const [list, setList] = useState<IptvSession[] | null>(null);
+  const load = useCallback(async () => {
+    try {
+      setList(await api.sessions());
+    } catch {
+      setList([]);
+    }
+  }, [api]);
+  useEffect(() => {
+    void load();
+    const timer = window.setInterval(() => void load(), 5000);
+    return () => window.clearInterval(timer);
+  }, [load]);
+  const name = (id: string) => catalog.channels.find((c) => c.serviceId === id)?.name ?? id;
+  if (list === null) return <div className="grid place-items-center py-8"><Spinner /></div>;
+  if (list.length === 0) return <p className="py-6 text-center text-sm text-[var(--muted)]">{T.ses.empty}</p>;
+  return (
+    <ul className="flex flex-col gap-2" data-testid="iptv-sessions">
+      {list.map((s) => (
+        <li key={`${s.subscriberId}-${s.channel}-${s.ip}-${s.since}`}>
+          <Card>
+            <Card.Content className="flex flex-row flex-wrap items-center gap-3 text-left">
+              <div className="min-w-0 flex-1">
+                <span className="font-semibold">{s.username}</span> · {name(s.channel)}
+                <p className="text-xs text-[var(--muted)]">{s.ip} · {s.kind.toUpperCase()} · {fmt(T.ses.since, { when: when(s.since) })}</p>
+              </div>
+              <Button size="sm" variant="ghost" onPress={async () => {
+                try {
+                  await api.kick(s.subscriberId);
+                  toast.success(T.sub.kicked);
+                  void load();
+                } catch (e) {
+                  toast.danger(errorText(e));
+                }
+              }}><Power size={14} aria-hidden /> {T.sub.kick}</Button>
+            </Card.Content>
+          </Card>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Migration
+
+function ImportSection({ api, catalog, isAdmin, onChange }: { api: IptvApi; catalog: Catalog; isAdmin: boolean; onChange: () => void }) {
+  const [data, setData] = useState("");
+  const [fileName, setFileName] = useState("");
+  const [report, setReport] = useState<IptvImportReport | null>(null);
+  const [map, setMap] = useState<Record<string, string>>({});
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const confirmState = useOverlayState();
+
+  const onFile = async (file?: File) => {
+    if (!file) return;
+    if (file.size > 200 * 1024 * 1024) {
+      setError(T.imp.tooBig);
+      return;
+    }
+    setError("");
+    setReport(null);
+    setFileName(fmt(T.imp.file, { name: file.name, size: `${(file.size / 1024 / 1024).toFixed(1)} MB` }));
+    setData(await file.text());
+  };
+
+  const run = async (dryRun: boolean) => {
+    setPending(true);
+    setError("");
+    try {
+      const chosen = Object.fromEntries(Object.entries(map).filter(([, v]) => v));
+      const rep = await api.importLines(data, dryRun, chosen);
+      setReport(rep);
+      if (!dryRun) {
+        toast.success(T.imp.done);
+        onChange();
+      }
+    } catch (e) {
+      setError(errorText(e));
+    }
+    setPending(false);
+  };
+
+  const channelOptions: Array<[string, string]> = [["", T.imp.leaveOut], ...catalog.channels.map((c): [string, string] => [c.serviceId, c.name])];
+
+  return (
+    <div className="flex max-w-3xl flex-col gap-4">
+      <div>
+        <h2 className="text-lg font-semibold">{T.imp.title}</h2>
+        <p className="text-sm text-[var(--muted)]">{T.imp.help}</p>
+        <p className="mt-1 text-xs text-[var(--muted)]">{T.imp.csvHelp}</p>
+      </div>
+      {error ? <Danger>{error}</Danger> : null}
+      <div className="flex flex-wrap items-center gap-2">
+        <input ref={input} type="file" accept=".sql,.csv,.txt,text/plain,text/csv" className="hidden" data-testid="iptv-import-file" onChange={(e) => void onFile(e.target.files?.[0])} />
+        <Button variant="secondary" onPress={() => input.current?.click()} isDisabled={!isAdmin}><Upload size={14} aria-hidden /> {T.imp.pick}</Button>
+        {fileName ? <span className="text-sm text-[var(--muted)]">{fileName}</span> : null}
+      </div>
+      <TextField value={fileName ? "" : data} onChange={(v) => { setData(v); setFileName(""); setReport(null); }} isDisabled={!isAdmin || Boolean(fileName)}>
+        <Label>{T.imp.paste}</Label>
+        <TextArea rows={5} spellCheck={false} className="font-mono text-xs" data-testid="iptv-import-text" />
+      </TextField>
+      <div className="flex gap-2">
+        <Button variant="secondary" isPending={pending} isDisabled={!isAdmin || !data.trim()} onPress={() => void run(true)}>{T.imp.simulate}</Button>
+        <Button variant="primary" isDisabled={!isAdmin || !report?.dryRun || pending} onPress={confirmState.open}>{T.imp.run}</Button>
+      </div>
+
+      {report ? (
+        <Card data-testid="iptv-import-report">
+          <Card.Header><Card.Title>{T.imp.report}</Card.Title></Card.Header>
+          <Card.Content className="flex flex-col gap-3">
+            <p className="text-sm">{report.dryRun ? T.imp.dryRun : T.imp.done}</p>
+            <div className="flex flex-wrap gap-2">
+              <Chip variant="soft" color="success">{fmt(T.imp.lines, { n: report.lines })}</Chip>
+              {report.linesSkipped ? <Chip variant="soft" color="warning">{fmt(T.imp.skipped, { n: report.linesSkipped })}</Chip> : null}
+              <Chip variant="soft">{report.bouquets} {T.tabs.bouquets.toLowerCase()}</Chip>
+              <Chip variant="soft">{report.categories} {T.tabs.categories.toLowerCase()}</Chip>
+              <Chip variant="soft">{fmt(T.imp.matched, { n: report.channelsMatched })}</Chip>
+            </div>
+            {report.unmatched.length > 0 && report.dryRun ? (
+              <div className="flex flex-col gap-2">
+                <p className="text-sm font-medium">{T.imp.unmatched} ({report.unmatched.length})</p>
+                <p className="text-xs text-[var(--muted)]">{T.imp.unmatchedHelp}</p>
+                <ul className="flex max-h-80 flex-col gap-1 overflow-y-auto">
+                  {report.unmatched.map((u) => (
+                    <li key={u.id} className="grid grid-cols-[1fr_14rem] items-center gap-2 text-sm">
+                      <span className="truncate"><span className="font-mono text-xs text-[var(--muted)]">{u.id}</span> {u.name}</span>
+                      <Select selectedKey={map[u.id] ?? ""} onSelectionChange={(k) => setMap({ ...map, [u.id]: String(k) })} aria-label={`${T.imp.unmatched}: ${u.name}`}>
+                        <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                        <Select.Popover><ListBox>{channelOptions.map(([id, text]) => <ListBox.Item key={id || "none"} id={id} textValue={text}>{text}</ListBox.Item>)}</ListBox></Select.Popover>
+                      </Select>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {report.errors.length > 0 ? (
+              <details>
+                <summary className="cursor-pointer text-sm">{T.imp.errors} ({report.errors.length})</summary>
+                <ul className="mt-1 max-h-48 overflow-y-auto font-mono text-xs text-[var(--muted)]">{report.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+              </details>
+            ) : null}
+          </Card.Content>
+        </Card>
+      ) : null}
+
+      <Confirm state={confirmState} danger={false} title={T.imp.confirmTitle} action={T.imp.run}
+        body={fmt(T.imp.confirmBody, { lines: report?.lines ?? 0, bouquets: report?.bouquets ?? 0, categories: report?.categories ?? 0 })}
+        onConfirm={() => run(false)} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Settings
+
+function SettingsSection({ api, config, isAdmin, host, onSaved }: { api: IptvApi; config: IptvConfig; isAdmin: boolean; host: string; onSaved: (c: IptvConfig) => void }) {
+  const [c, setC] = useState(config);
+  const [allow, setAllow] = useState((config.argos.allowIps ?? []).join("\n"));
+  const [shown, setShown] = useState<{ token: string; secret: string } | null>(null);
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const setArgos = (patch: Partial<IptvConfig["argos"]>) => setC((p) => ({ ...p, argos: { ...p.argos, ...patch } }));
+  const hasSecrets = c.argos.token === "set" && c.argos.secret === "set";
+  const endpoint = `${playerUrls(c.listen, host, "", "").server}/integracion/`;
+
+  const save = async () => {
+    setPending(true);
+    setError("");
+    try {
+      const saved = await api.saveConfig({ ...c, argos: { ...c.argos, allowIps: allow.split(/\s+/).map((s) => s.trim()).filter(Boolean) } });
+      setC(saved);
+      onSaved(saved);
+      toast.success(T.saved);
+    } catch (e) {
+      setError(errorText(e));
+    }
+    setPending(false);
+  };
+
+  return (
+    <div className="flex max-w-2xl flex-col gap-4">
+      {error ? <Danger>{error}</Danger> : null}
+      <Card>
+        <Card.Header><Card.Title>{T.set.server}</Card.Title></Card.Header>
+        <Card.Content className="grid gap-3 sm:grid-cols-2">
+          <Field label={T.set.listen} help={T.set.listenHelp} value={c.listen} onChange={(v) => setC({ ...c, listen: v })} disabled={!isAdmin} placeholder=":8080" testId="iptv-listen" />
+          <Field label={T.set.serverName} value={c.serverName ?? ""} onChange={(v) => setC({ ...c, serverName: v })} disabled={!isAdmin} />
+          <Field label={T.set.supportPhone} help={T.set.supportHelp} value={c.supportPhone ?? ""} onChange={(v) => setC({ ...c, supportPhone: v })} disabled={!isAdmin} />
+        </Card.Content>
+      </Card>
+      <Card>
+        <Card.Header>
+          <Card.Title>{T.set.argosTitle}</Card.Title>
+          <Card.Description>{T.set.argosHelp}</Card.Description>
+        </Card.Header>
+        <Card.Content className="flex flex-col gap-3">
+          <SwitchField label={T.set.argosEnabled} isSelected={c.argos.enabled} onChange={(v) => setArgos({ enabled: v })}
+            isDisabled={!isAdmin || !hasSecrets} disabledReason={!hasSecrets ? T.set.argosNeedsSecrets : undefined} />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" isDisabled={!isAdmin} onPress={async () => {
+              try {
+                const s = await api.rotateArgos();
+                setShown(s);
+                setArgos({ token: "set", secret: "set" });
+                onSaved({ ...c, argos: { ...c.argos, token: "set", secret: "set" } });
+              } catch (e) {
+                setError(errorText(e));
+              }
+            }}><KeyRound size={14} aria-hidden /> {hasSecrets ? T.set.rotateAgain : T.set.rotate}</Button>
+          </div>
+          {shown ? (
+            <Alert status="warning">
+              <Alert.Indicator />
+              <Alert.Content>
+                <Alert.Description>
+                  <p>{T.set.rotated}</p>
+                  <dl className="mt-2 grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1 font-mono text-xs">
+                    {([[T.set.endpoint, endpoint], [T.set.token, shown.token], [T.set.secret, shown.secret]] as const).map(([k, v]) => (
+                      <div key={k} className="contents">
+                        <dt className="font-sans">{k}</dt><dd className="break-all" data-testid={`iptv-argos-${k}`}>{v}</dd>
+                        <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.sub.copied}: ${k}`} onPress={() => void copy(v)}><Copy size={12} /></Button>
+                      </div>
+                    ))}
+                  </dl>
+                </Alert.Description>
+              </Alert.Content>
+            </Alert>
+          ) : null}
+          <TextField value={allow} onChange={setAllow} isDisabled={!isAdmin}>
+            <Label>{T.set.allowIps}</Label>
+            <TextArea rows={2} spellCheck={false} className="font-mono text-xs" />
+            <p className="text-xs text-[var(--muted)]">{T.set.allowHelp}</p>
+          </TextField>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label={T.set.url} value={c.argos.url ?? ""} onChange={(v) => setArgos({ url: v })} disabled={!isAdmin} placeholder="https://" />
+            <Field label={T.set.companyId} value={c.argos.companyId ?? ""} onChange={(v) => setArgos({ companyId: v })} disabled={!isAdmin} />
+            <Field label={T.set.outToken} value={c.argos.outToken === "set" ? "" : c.argos.outToken ?? ""} placeholder={c.argos.outToken === "set" ? T.set.keep : ""}
+              onChange={(v) => setArgos({ outToken: v })} disabled={!isAdmin} type="password" />
+            <Field label={T.set.outSecret} value={c.argos.outSecret === "set" ? "" : c.argos.outSecret ?? ""} placeholder={c.argos.outSecret === "set" ? T.set.keep : ""}
+              onChange={(v) => setArgos({ outSecret: v })} disabled={!isAdmin} type="password" />
+          </div>
+        </Card.Content>
+      </Card>
+      <div><Button variant="primary" isPending={pending} isDisabled={!isAdmin} onPress={() => void save()}>{T.save}</Button></div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+
+function Kpi({ label, value, tone }: { label: string; value: number; tone?: "warning" | "danger" | "success" }) {
+  const color = tone === "danger" ? "text-[var(--danger)]" : tone === "warning" ? "text-[var(--warning)]" : tone === "success" ? "text-[var(--success)]" : "";
+  return (
+    <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
+      <div className={`text-xl font-bold tabular-nums ${color}`}>{value}</div>
+      <div className="text-xs text-[var(--muted)]">{label}</div>
+    </div>
+  );
+}
+
+export default function IptvPage() {
+  const { client, agent } = useActiveAgent();
+  const account = useAccount();
+  const isAdmin = account.status !== "ready" || account.user?.role === "admin";
+  const api = useMemo(() => (client ? iptvApi(client) : null), [client]);
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [summary, setSummary] = useState<IptvSummary | null>(null);
+  const [config, setConfig] = useState<IptvConfig | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [tab, setTab] = useState("subscribers");
+  const host = useMemo(() => {
+    try {
+      return new URL(agent?.url ?? window.location.href).host;
+    } catch {
+      return window.location.host;
+    }
+  }, [agent?.url]);
+
+  const load = useCallback(async () => {
+    if (!api) return;
+    try {
+      const [channels, categories, bouquets, packages, sum, cfg] = await Promise.all([api.channels(), api.categories(), api.bouquets(), api.packages(), api.summary(), api.config()]);
+      setCatalog({ channels, categories, bouquets, packages });
+      setSummary(sum);
+      setConfig(cfg);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, [api]);
+
+  useEffect(() => {
+    void load();
+    const timer = window.setInterval(() => { if (api) void api.summary().then(setSummary).catch(() => undefined); }, 10_000);
+    return () => window.clearInterval(timer);
+  }, [load, api]);
+
+  if (!client || !api) {
+    return <p className="text-sm text-[var(--muted)]">{T.noServer} <a className="underline" href={hrefFor({ name: "servers" })}>{t.play.noAgentAction}</a></p>;
+  }
+
+  const tabs = catalog ? [
+    { id: "subscribers", label: T.tabs.subscribers, content: <SubscribersSection api={api} catalog={catalog} config={config} host={host} onChange={() => void load()} /> },
+    { id: "packages", label: T.tabs.packages, content: <PackagesSection api={api} catalog={catalog} onChange={() => void load()} /> },
+    { id: "bouquets", label: T.tabs.bouquets, content: <BouquetsSection api={api} catalog={catalog} onChange={() => void load()} /> },
+    { id: "channels", label: T.tabs.channels, content: <ChannelsSection api={api} catalog={catalog} onChange={() => void load()} /> },
+    { id: "categories", label: T.tabs.categories, content: <CategoriesSection api={api} catalog={catalog} onChange={() => void load()} /> },
+    { id: "sessions", label: T.tabs.sessions, content: <SessionsSection api={api} catalog={catalog} /> },
+    { id: "import", label: T.tabs.import, content: <ImportSection api={api} catalog={catalog} isAdmin={isAdmin} onChange={() => void load()} /> },
+    ...(config ? [{ id: "settings", label: T.tabs.settings, invalid: !summary?.listening, content: <SettingsSection api={api} config={config} isAdmin={isAdmin} host={host} onSaved={(c) => { setConfig(c); void load(); }} /> }] : []),
+  ] : [];
+
+  return (
+    <div className="flex max-w-5xl flex-col gap-4">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">{T.title}</h1>
+        <p className="text-sm text-[var(--muted)]">{T.subtitle}</p>
+      </div>
+      {failed ? <Danger>{T.loadFailed}</Danger> : null}
+      {summary ? (
+        <>
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6" data-testid="iptv-summary">
+            <Kpi label={T.kpi.subscribers} value={summary.subscribers} />
+            <Kpi label={T.kpi.active} value={summary.active} tone="success" />
+            <Kpi label={T.kpi.overdue} value={summary.overdue} tone="warning" />
+            <Kpi label={T.kpi.cut} value={summary.cut} tone="danger" />
+            <Kpi label={T.kpi.streams} value={summary.streams} />
+            <Kpi label={T.kpi.linked} value={summary.linked} />
+          </div>
+          {summary.listening && config ? (
+            <p className="text-xs text-[var(--muted)]">{fmt(T.on, { address: playerUrls(config.listen, host, "", "").server })}</p>
+          ) : (
+            <Alert status="warning"><Alert.Indicator /><Alert.Content><Alert.Description>{T.off}</Alert.Description></Alert.Content></Alert>
+          )}
+        </>
+      ) : null}
+      {catalog === null && !failed ? <div className="grid place-items-center py-10"><Spinner /></div> : null}
+      {catalog ? <FormTabs tabs={tabs} selected={tab} onSelect={setTab} label={T.title} /> : null}
+    </div>
+  );
+}

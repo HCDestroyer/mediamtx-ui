@@ -11,6 +11,7 @@ export type Route =
   | { name: "audit" }
   | { name: "users" }
   | { name: "satellite" }
+  | { name: "iptv" }
   | { name: "softcam" }
   | { name: "profile" }
   | { name: "play" }
@@ -32,6 +33,7 @@ export function parseHash(hash: string): Route {
   if (parts.length === 1 && first === "audit") return { name: "audit" };
   if (parts.length === 1 && first === "softcam") return { name: "softcam" };
   if (parts.length === 1 && first === "satellite") return { name: "satellite" };
+  if (parts.length === 1 && first === "iptv") return { name: "iptv" };
   if (parts.length === 1 && first === "users") return { name: "users" };
   if (parts.length === 1 && first === "profile") return { name: "profile" };
   if (parts.length === 1 && first === "binaries") return { name: "binaries" };
@@ -58,6 +60,8 @@ export function hrefFor(route: Exclude<Route, { name: "not-found" }>): string {
       return "#/audit";
     case "satellite":
       return "#/satellite";
+    case "iptv":
+      return "#/iptv";
     case "softcam":
       return "#/softcam";
     case "users":

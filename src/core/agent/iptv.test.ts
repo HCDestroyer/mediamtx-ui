@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { USERNAME_RE, fromDateInput, generatePassword, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword } from "./iptv";
+
+describe("iptv helpers", () => {
+  it("suggests a free username from a name", () => {
+    const taken = new Set(["maria.lopez"]);
+    expect(suggestUsername("María López", (u) => taken.has(u))).toBe("maria.lopez2");
+    expect(suggestUsername("Ana", () => false)).toBe("ana.tv");
+    expect(suggestUsername("  ", () => false)).toBe("abonado");
+    expect(USERNAME_RE.test(suggestUsername("José Ñandú Pérez de la Torre y Alvarado", () => false))).toBe(true);
+  });
+
+  it("generates passwords the contract accepts", () => {
+    for (let i = 0; i < 20; i++) expect(validPassword(generatePassword())).toBe(true);
+    expect(generatePassword(4, () => 0)).toBe("aaaa");
+    expect(validPassword("con espacio")).toBe(false);
+    expect(validPassword("corta")).toBe(false);
+  });
+
+  it("tells the status a subscriber is in", () => {
+    expect(statusOf({ state: "activo", overdue: false }, 100)).toBe("activo");
+    expect(statusOf({ state: "activo", overdue: true }, 100)).toBe("moroso");
+    expect(statusOf({ state: "activo", overdue: true, expiresAt: 50 }, 100)).toBe("vencido");
+    expect(statusOf({ state: "corte", overdue: true, expiresAt: 50 }, 100)).toBe("corte");
+  });
+
+  it("round-trips dates to the end of the day", () => {
+    const unix = fromDateInput("2027-03-09");
+    expect(toDateInput(unix)).toBe("2027-03-09");
+    expect(new Date(unix * 1000).getHours()).toBe(23);
+    expect(fromDateInput("")).toBe(0);
+    expect(toDateInput(0)).toBe("");
+  });
+
+  it("builds the player addresses on the listener's port", () => {
+    const u = playerUrls(":8080", "10.0.0.2:9980", "ana", "a&b");
+    expect(u.server).toBe("http://10.0.0.2:8080");
+    expect(u.m3u).toBe("http://10.0.0.2:8080/get.php?username=ana&password=a%26b&type=m3u_plus&output=ts");
+    expect(playerUrls("0.0.0.0:80", "tv.example.com", "a", "b").server).toBe("http://tv.example.com");
+    expect(playerUrls(":8080", "[fd00::1]:9980", "a", "b").server).toBe("http://[fd00::1]:8080");
+  });
+
+  it("moves list items within bounds", () => {
+    expect(move(["a", "b", "c"], 0, 1)).toEqual(["b", "a", "c"]);
+    expect(move(["a", "b", "c"], 0, -1)).toEqual(["a", "b", "c"]);
+    expect(move(["a", "b", "c"], 2, -2)).toEqual(["c", "a", "b"]);
+  });
+});

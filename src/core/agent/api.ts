@@ -73,6 +73,8 @@ export interface AgentClient {
   softcam(): Promise<SoftcamState>;
   /** Replaces the card servers. An empty password or key keeps the saved one. */
   softcamSave(servers: SoftcamServerInput[]): Promise<SoftcamState>;
+  /** Any call of the agent's API, for modules with their own client (core/agent/iptv.ts). */
+  request<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown, timeoutMs?: number): Promise<T>;
   dvbDevices(): Promise<DvbDetected[]>;
   dvbList(): Promise<DvbView[]>;
   dvbSave(adapter: DvbAdapter, isNew: boolean): Promise<DvbView>;
@@ -361,6 +363,7 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     twoFactorRecovery: async (password, code) => (await call<{ recoveryCodes: string[] }>("POST", "/api/v1/auth/2fa/recovery", { password, code })).recoveryCodes,
     softcam: () => call<SoftcamState>("GET", "/api/v1/softcam"),
     softcamSave: (servers) => call<SoftcamState>("PUT", "/api/v1/softcam", { servers }),
+    request: (method, path, body, timeoutMs) => call(method, path, body, timeoutMs),
     dvbDevices: () => call<DvbDetected[]>("GET", "/api/v1/dvb/devices"),
     dvbList: () => call<DvbView[]>("GET", "/api/v1/dvb/adapters"),
     dvbSave: (a, isNew) => (isNew ? call<DvbView>("POST", "/api/v1/dvb/adapters", a) : call<DvbView>("PUT", `/api/v1/dvb/adapters/${enc(a.id)}`, a)),

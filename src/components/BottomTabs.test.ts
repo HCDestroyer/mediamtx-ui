@@ -7,7 +7,7 @@ describe("bottom tabs on mobile", () => {
     expect(NAV_ITEMS.filter((i) => i.mobile !== false).map((i) => i.route)).toEqual(["channels", "connections", "services", "settings"]);
     const groups = moreGroups(NAV_ITEMS);
     const routes = groups.flatMap((g) => g.items.map((i) => i.route));
-    expect(routes.sort()).toEqual(["audit", "binaries", "config", "play", "satellite", "servers", "softcam", "system", "users"]);
+    expect(routes.sort()).toEqual(["audit", "binaries", "config", "iptv", "play", "satellite", "servers", "softcam", "system", "users"]);
   });
 
   it("reach every page either from a tab or from Más", () => {

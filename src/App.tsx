@@ -26,6 +26,7 @@ import { useAccountLoader } from "./store/account";
 import { useAgentInfoLoader, useHasModule } from "./store/agentInfo";
 const AuditPage = lazy(() => import("./pages/AuditPage"));
 const SatellitePage = lazy(() => import("./pages/SatellitePage"));
+const IptvPage = lazy(() => import("./pages/IptvPage"));
 const SoftcamPage = lazy(() => import("./pages/SoftcamPage"));
 const UsersPage = lazy(() => import("./pages/UsersPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
@@ -67,6 +68,8 @@ function Page() {
       return <ModulePage module="descramble"><SoftcamPage /></ModulePage>;
     case "satellite":
       return <ModulePage module="dvb"><SatellitePage /></ModulePage>;
+    case "iptv":
+      return <ModulePage module="iptv"><IptvPage /></ModulePage>;
     case "users":
       return <UsersPage />;
     case "profile":

@@ -21,7 +21,7 @@ El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los d
 | M0 | Módulos y ediciones | ✅ v0.6.0 (publicada en v0.6.2) | M | — |
 | 0 | Contrato: modelo de canal, cuentas, OpenAPI de Lineup | ⏭️ siguiente | S | — |
 | 1 | Headend IPTV: plan multicast, SDT/LCN, pasarela udpxy, mapa de canales hotel | ⏸️ | M | decisiones 1 y 5 (mapa de hotel) |
-| 2 | Abonados, sitios, dispositivos, Xtream/M3U/XMLTV | 🔨 servidor Xtream hecho (módulo `iptv`); faltan panel, dispositivos y sitios | M | fase 0 (para la app) |
+| 2 | Abonados, sitios, dispositivos, Xtream/M3U/XMLTV | 🔨 servidor Xtream y panel hechos (módulo `iptv`); faltan dispositivos, sitios y la prueba con TiviMate | M | fase 0 (para la app) |
 | 3 | App Android (móvil, TV, Fire OS) | ⏸️ | L | decisión 3 (STB), decisión 4 (marca) |
 | C | Operación comercial: facturación, moroso y corte, pantalla de pago, mensajes, Argos | ⏸️ después de la fase 3 | M | fase 2 (portal básico), fase 3 (app), decisiones 7, 8 y 9 |
 | 4 | EIT, HLS de salida con transcodificación, app Web TV | ⏸️ | L | decisión 2 (MPEG-2 y hardware) |
@@ -103,7 +103,7 @@ Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT 
 - [x] Abonados y paquetes en sqlite (Xtream §4): módulo `iptv` en la edición Full, `iptv.db` con categorías, bouquets, paquetes y abonados; contraseñas PBKDF2
 - [x] Categorías y bouquets propios; `stream_id` y `category_id` estables por canal
 - [x] Migrar lines de otro panel: volcado de MySQL (tablas lines, bouquets, categorías, streams) o CSV, con simulación; conserva usuario, contraseña, caducidad, conexiones, bouquets, `stream_id` y `category_id`
-- [ ] Pantalla del panel para la migración (subir el volcado, ver la simulación, corregir canales sin pareja)
+- [x] Pantalla del panel para la migración (subir el volcado, ver la simulación, corregir canales sin pareja)
 - [ ] Sitios y habitaciones
 - [ ] Dispositivos: emparejamiento por código, revocación, límite por abonado
 - [ ] Alta por MAC con token de dispositivo, bloqueo de MAC repetida sin token, importación CSV
@@ -117,7 +117,7 @@ Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT 
 - [ ] Configuración por defecto en la cuenta del abonado (modo y entrega) para el atajo con usuario y contraseña
 - [x] `player_api` (login, categorías, canales), `get.php`, `/live/*.ts` y límites de conexión (Xtream fase 2); listener propio del módulo, separado del panel
 - [x] Límite de pantallas: el zapping desde la misma IP reemplaza la sesión vieja; otra IP se rechaza al pasarse
-- [~] Altas y bajas de abonados desde el panel (Xtream fase 3): API `/api/v1/iptv/*` hecha; faltan las páginas del panel
+- [x] Altas y bajas de abonados desde el panel (Xtream fase 3): página IPTV con abonados, paquetes, bouquets, canales, categorías, en línea, migrar y ajustes; e2e `iptv.e2e.cjs` contra un agente real
 - [~] EPG XMLTV: `xmltv.php` y `get_short_epg` (Xtream fase 4): canales listos; la programación llega con la EIT (fase 4)
 - [x] Salida HLS `.m3u8` por abonado (Xtream fase 5), con los enlaces de segmento por `stream_id`
 - [ ] Exportar grupos por paquete para los perfiles IGMP de la OLT
