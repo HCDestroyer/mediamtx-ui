@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AlertDialog, Alert, Button, Card, Chip, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
-import { ArrowDown, ArrowUp, Copy, KeyRound, Pencil, Plus, Power, Trash2, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Download, KeyRound, Network, Pencil, Plus, Power, Trash2, Upload } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import {
-  DELIVERIES, USERNAME_RE, byRoom, canDeliver, defaultDelivery, fromDateInput, isOnline, normalizeCode, generatePassword, iptvApi, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword,
-  type Delivery, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
+  DELIVERIES, USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, fromDateInput, isOnline, normalizeCode, generatePassword, iptvApi, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword,
+  type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
   type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary,
 } from "../core/agent/iptv";
 import { FormTabs } from "../components/FormTabs";
@@ -483,11 +483,67 @@ function PackageForm({ state, api, catalog, editing, onDone }: {
   );
 }
 
+/** The groups a package's IGMP profile on the OLT must allow. */
+function OltGroups({ state, api, pkg }: { state: ReturnType<typeof useOverlayState>; api: IptvApi; pkg: IptvPackage }) {
+  const [data, setData] = useState<PackageGroups | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    void api.packageGroups(pkg.id).then(setData).catch((e) => setError(errorText(e)));
+  }, [api, pkg.id]);
+  const download = () => {
+    if (!data) return;
+    const url = URL.createObjectURL(new Blob([groupsCsv(data)], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `grupos-${pkg.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  return (
+    <ResponsiveOverlay state={state} title={fmt(T.pkg.oltTitle, { name: pkg.name })} size="lg"
+      footer={data && data.groups.length > 0 ? <Button variant="secondary" onPress={download}><Download size={14} aria-hidden /> {T.pkg.oltCsv}</Button> : null}>
+      <div className="flex flex-col gap-4" data-testid="iptv-olt">
+        <p className="text-sm text-[var(--muted)]">{T.pkg.oltHelp}</p>
+        {error ? <Danger>{error}</Danger> : null}
+        {!data && !error ? <div className="grid place-items-center py-6"><Spinner /></div> : null}
+        {data && data.groups.length === 0 ? <Alert status="warning"><Alert.Indicator /><Alert.Content><Alert.Description>{T.pkg.oltNone}</Alert.Description></Alert.Content></Alert> : null}
+        {data && data.groups.length > 0 ? (
+          <>
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium">{T.pkg.oltRanges}</span>
+                <Button size="sm" variant="ghost" onPress={() => void copy(data.ranges.join("\n"))}><Copy size={12} aria-hidden /> {T.pkg.oltCopy}</Button>
+              </div>
+              <pre className="rounded-lg bg-[var(--surface-secondary)] p-3 font-mono text-xs" data-testid="iptv-olt-ranges">{data.ranges.join("\n")}</pre>
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-sm font-medium">{T.pkg.oltChannels} ({data.groups.length})</span>
+              <ul className="max-h-64 overflow-y-auto text-sm">
+                {data.groups.map((g) => (
+                  <li key={g.channel} className="flex gap-3 border-b border-[var(--border)] py-1 last:border-0">
+                    <span className="min-w-0 flex-1 truncate">{g.name}</span>
+                    <span className="font-mono text-xs">{g.rtp ? "rtp" : "udp"}://{g.ip}:{g.port}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </>
+        ) : null}
+        {data && data.missing.length > 0 ? (
+          <Alert status="warning"><Alert.Indicator /><Alert.Content><Alert.Description>{fmt(T.pkg.oltMissing, { names: data.missing.join(", ") })}</Alert.Description></Alert.Content></Alert>
+        ) : null}
+      </div>
+    </ResponsiveOverlay>
+  );
+}
+
 function PackagesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Catalog; onChange: () => void }) {
   const [editing, setEditing] = useState<IptvPackage | null>(null);
   const [target, setTarget] = useState<IptvPackage | null>(null);
+  const [olt, setOlt] = useState<IptvPackage | null>(null);
   const formState = useOverlayState();
   const removeState = useOverlayState();
+  const oltState = useOverlayState();
   const count = (p: IptvPackage) => new Set(p.bouquets.flatMap((id) => catalog.bouquets.find((b) => b.id === id)?.channels ?? [])).size;
   return (
     <div className="flex flex-col gap-3">
@@ -508,6 +564,7 @@ function PackagesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Ca
                     {p.screens} {T.pkg.screens.toLowerCase()} · {fmt(T.pkg.channels, { n: count(p) })} · {p.bouquets.map((id) => catalog.bouquets.find((b) => b.id === id)?.name).filter(Boolean).join(", ") || T.none}
                   </p>
                 </div>
+                <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.pkg.olt}: ${p.name}`} onPress={() => { setOlt(p); oltState.open(); }}><Network size={14} /></Button>
                 <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${p.name}`} onPress={() => { setEditing(p); formState.open(); }}><Pencil size={14} /></Button>
                 {!p.argosPlanId ? <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.remove}: ${p.name}`} onPress={() => { setTarget(p); removeState.open(); }}><Trash2 size={14} /></Button> : null}
               </Card.Content>
@@ -515,6 +572,7 @@ function PackagesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Ca
           </li>
         ))}
       </ul>
+      {oltState.isOpen && olt ? <OltGroups key={olt.id} state={oltState} api={api} pkg={olt} /> : null}
       {formState.isOpen ? <PackageForm key={editing?.id ?? "new"} state={formState} api={api} catalog={catalog} editing={editing} onDone={onChange} /> : null}
       <Confirm state={removeState} title={T.pkg.removeTitle} body={target?.name ?? ""} action={T.remove} onConfirm={async () => {
         if (!target) return;

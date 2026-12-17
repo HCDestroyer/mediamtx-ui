@@ -122,7 +122,7 @@ Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT 
 - [~] EPG XMLTV: `xmltv.php` y `get_short_epg` (Xtream fase 4): canales listos; la programación llega con la EIT (fase 4)
 - [x] Salida HLS `.m3u8` por abonado (Xtream fase 5), con los enlaces de segmento por `stream_id`
 - [x] Acceso por abonado (fibra o inalámbrico) y redes inalámbricas en Ajustes: en inalámbrico los equipos arrancan en HTTP-TS con respaldo HLS, nunca multicast por defecto; la app recibe `link` para ajustar su búfer
-- [ ] Exportar grupos por paquete para los perfiles IGMP de la OLT
+- [x] Exportar grupos por paquete para los perfiles IGMP de la OLT: botón "Grupos para la OLT" en cada paquete, con rangos compactos, lista de canales, canales sin grupo y CSV (sin comandos de fabricante hasta probarlos con la OLT real)
 - [ ] Prueba con TiviMate, Smarters y Kodi
 
 ## Fase 3 · App Android — ⏸️

@@ -132,6 +132,21 @@ export interface IptvDevice {
   link?: string;
 }
 
+export interface PackageGroups {
+  package: string;
+  groups: Array<{ channel: string; name: string; streamId?: number; ip: string; port: number; rtp?: boolean }>;
+  /** Addresses merged where they follow each other: 239.10.0.1-239.10.0.20. */
+  ranges: string[];
+  /** Channels of the package with no multicast group. */
+  missing: string[];
+}
+
+/** CSV of a package's groups for the OLT: canal,stream_id,grupo,puerto,protocolo. */
+export function groupsCsv(g: PackageGroups): string {
+  const q = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+  return ["canal,stream_id,grupo,puerto,protocolo", ...g.groups.map((x) => [q(x.name), x.streamId ?? "", x.ip, x.port, x.rtp ? "rtp" : "udp"].join(","))].join("\n") + "\n";
+}
+
 export interface IptvSite {
   subscriberId: number;
   username: string;
@@ -231,6 +246,7 @@ export function iptvApi(client: AgentClient) {
     importDevices: (data: string) => r<{ added: number; errors: string[] }>("POST", `${base}/devices/import`, { data }, 60_000),
     configureDevice: (id: number, c: DeviceConfig) => r<IptvDevice>("PUT", `${base}/devices/${id}`, c),
     deleteDevice: (id: number) => r<void>("DELETE", `${base}/devices/${id}`),
+    packageGroups: (id: number) => r<PackageGroups>("GET", `${base}/packages/${id}/groups`),
     sites: () => r<IptvSite[]>("GET", `${base}/sites`),
     saveSite: (s: Pick<IptvSite, "subscriberId" | "networks" | "autoEnable" | "welcome">) => r<IptvSite>("PUT", `${base}/sites/${s.subscriberId}`, s),
     siteKey: () => r<{ publicKey: string; keyId: string }>("GET", `${base}/site-key`),

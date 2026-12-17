@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { USERNAME_RE, byRoom, canDeliver, defaultDelivery, isOnline, fromDateInput, normalizeCode, generatePassword, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword } from "./iptv";
+import { USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, isOnline, fromDateInput, normalizeCode, generatePassword, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword } from "./iptv";
 
 describe("iptv helpers", () => {
   it("suggests a free username from a name", () => {
@@ -68,6 +68,14 @@ describe("iptv helpers", () => {
     expect(isOnline({ lastSeen: 1000 }, 1300)).toBe(true);
     expect(isOnline({ lastSeen: 1000 }, 1700)).toBe(false);
     expect(isOnline({}, 1000)).toBe(false);
+  });
+
+  it("writes a package's groups as CSV for the OLT", () => {
+    const csv = groupsCsv({ package: "Hogar", ranges: [], missing: [], groups: [
+      { channel: "a", name: "Canal, Local", streamId: 7, ip: "239.10.0.1", port: 1234, rtp: true },
+      { channel: "b", name: "Noticias", ip: "239.10.0.2", port: 1234 },
+    ] });
+    expect(csv).toBe('canal,stream_id,grupo,puerto,protocolo\n"Canal, Local",7,239.10.0.1,1234,rtp\nNoticias,,239.10.0.2,1234,udp\n');
   });
 
   it("normalizes pairing codes", () => {

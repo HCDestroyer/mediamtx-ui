@@ -41,6 +41,7 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("POST /api/v1/iptv/packages", op(m.putPackage))
 	r.Mux.HandleFunc("PUT /api/v1/iptv/packages/{id}", op(m.putPackage))
 	r.Mux.HandleFunc("DELETE /api/v1/iptv/packages/{id}", op(m.deletePackage))
+	r.Mux.HandleFunc("GET /api/v1/iptv/packages/{id}/groups", op(m.groupsOf))
 
 	r.Mux.HandleFunc("GET /api/v1/iptv/subscribers", op(m.listSubscribers))
 	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers", op(m.createSubscriber))

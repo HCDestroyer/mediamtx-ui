@@ -144,6 +144,12 @@ type MulticastInfo struct {
 // groups maps each channel to its multicast group, from the multicast module when the edition has it.
 func (m *Module) groups() map[string]module.Group {
 	out := map[string]module.Group{}
+	if m.groupsFn != nil { // tests
+		for _, g := range m.groupsFn() {
+			out[g.Channel] = g
+		}
+		return out
+	}
 	for _, other := range module.All() {
 		if src, ok := other.(module.GroupSource); ok {
 			for _, g := range src.Groups() {

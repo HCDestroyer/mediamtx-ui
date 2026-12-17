@@ -92,6 +92,7 @@ type Module struct {
 	// webhooks are the X-Webhook-Id values Argos sent lately (replay guard).
 	webhooks replays
 	limits   deviceLimits
+	groupsFn func() []module.Group // replaces the multicast plan in tests
 
 	mu     sync.Mutex
 	cfg    Config

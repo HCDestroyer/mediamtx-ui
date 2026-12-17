@@ -217,6 +217,21 @@ const xtream = async (path) => (await fetch(IPTV + path)).json();
   const rst = await app('GET', '/nodo/v1/equipo', null, radio.body.token);
   check('the app is told it is on a wireless link', rst.body.config?.link === 'inalambrico' && rst.body.config?.delivery === 'http-ts');
 
+  // The OLT: a package's groups as ranges for its IGMP profile.
+  const admin = (method, path, body) => fetch(URL.replace(/\/$/, '') + path, { method, headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  await page.getByRole('tab', { name: 'Paquetes' }).click();
+  await page.getByRole('button', { name: 'Grupos para la OLT: Hogar' }).click();
+  await page.getByTestId('iptv-olt').waitFor();
+  check('a package without multicast says so', /Ningún canal de este paquete tiene grupo multicast/.test(await page.getByTestId('iptv-olt').innerText()));
+  await page.keyboard.press('Escape');
+  await admin('PUT', '/api/v1/multicast', { range: '239.10.0.0/24', port: 1234, ttl: 4 });
+  await admin('POST', '/api/v1/multicast/all', { on: true });
+  await page.getByRole('button', { name: 'Grupos para la OLT: Hogar' }).click();
+  await page.getByTestId('iptv-olt-ranges').waitFor({ timeout: 5000 });
+  const ranges = await page.getByTestId('iptv-olt-ranges').innerText();
+  check('the package groups come as ranges for the OLT', /^239\.10\.0\.\d+(-239\.10\.0\.\d+)?/.test(ranges.trim()) && /Canal Local HD[\s\S]*udp:\/\/239\.10\.0\.\d+:1234/.test(await page.getByTestId('iptv-olt').innerText()), ranges);
+  await page.keyboard.press('Escape');
+
   console.log(log.join('\n'));
   console.log('page errors:', errors.length ? errors.join(' | ') : 'none');
   await browser.close();
