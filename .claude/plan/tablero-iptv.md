@@ -193,9 +193,9 @@ Integración con Argos (plan §4.12; contrato `contrato-nodo-iptv.md`, pedidos a
 - [ ] Límites del plan: `pantallas` (reproducciones a la vez, mensaje en la TV al pasarse) y `equipos_max` (o `pantallas + 2`)
 - [ ] Estado de cuenta en caché unos minutos; respetar `429` con `Retry-After`; sin Argos, último dato y teléfono de soporte
 - [ ] Equipos a Argos con `equipo_id` de Nodo, `mac` o null, `tipo` opcional
-- [ ] Hotel = cliente corporativo con un servicio (P3, decisión del PM 17 dic): perfil `hotel`, habitaciones como equipos, `pantallas` = habitaciones
-- [ ] Perfil hotel en la TV: sin recordatorio de mora en habitaciones; en corte "consulte en recepción" sin montos ni QR; aviso al contacto del hotel
-- [ ] ⛔ Argos pasa la P3 y el campo `perfil` (`hogar` | `hotel`) al contrato
+- [ ] Hoteles fuera de la integración (P3, decisión del PM 17 dic): instancia de Nodo propia por hotel, sin conector de Argos
+- [ ] Abonado de tipo sitio en la TV: sin recordatorio ni pantalla de pago; en corte "consulte en recepción"
+- [ ] ⛔ Argos pasa la P3 a resueltas
 
 Portal:
 - [ ] Resumen (activos, morosos, en corte, equipos en línea, cobros del mes)

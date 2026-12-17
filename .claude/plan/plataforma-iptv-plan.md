@@ -310,7 +310,8 @@ sección es para los **abonados solo de Nodo**. Las pantallas de la TV (recordat
 - El corte se aplica **en el servidor**, no solo en la app. En FTTH el multicast lo controla la red: el corte también debe quitar el
   perfil IGMP del abonado en la OLT (integración en la fase 6; hasta entonces, la app cerrada no reproduce, pero un equipo ajeno en la
   VLAN sí podría unirse a un grupo).
-- Hoteles: se factura al hotel (cliente corporativo, un servicio), no a cada habitación, y la TV nunca le cobra al huésped (§4.12).
+- Hoteles: van en su propia instancia de Nodo, fuera de Argos (§4.12); se factura al hotel, no a cada habitación, y la TV nunca le
+  cobra al huésped.
 - La **factura fiscal** (en Guatemala, FEL con un certificador autorizado) no la emite Nodo en la v1: el portal exporta los cobros y
   se integra con el certificador cuando se decida (decisión 7).
 
@@ -361,12 +362,12 @@ contrato. Lo que implica para Nodo:
   avisos y en la auditoría queda `***`. Nodo la guarda con hash, como las cuentas del panel.
 - **Iris nunca habla con Nodo**: el alta en Nodo es un paso del aprovisionamiento de Argos (contrato §7). El técnico puede escribir
   las credenciales de TV en Iris; luego las usa en el equipo con el atajo de usuario y contraseña (§4.5).
-- **Hoteles** (decisión del PM, 17 dic): un hotel es un **cliente corporativo** de la empresa del operador en Argos, con **un solo
-  servicio** para todo el hotel (una factura, un estado). En Nodo es un abonado ligado de perfil **hotel**: las habitaciones son
-  equipos (número de habitación ↔ MAC), y `pantallas` y `equipos_max` del plan son el número de habitaciones. Nodo pide a Argos un
-  campo opcional `perfil` (`hogar` | `hotel`) en el abonado. **Con perfil hotel la TV nunca le cobra al huésped**: con `aviso_mora`
-  no hay recordatorio en las habitaciones (el aviso va al contacto del hotel); en `corte` las habitaciones muestran "Servicio no
-  disponible por el momento, consulte en recepción", sin montos ni QR. Los mensajes del operador a un hotel los aprueba el hotel.
+- **Hoteles** (decisión del PM, 17 dic): **fuera de la integración con Argos.** Cada hotel corre en **su propia instancia de Nodo**
+  (nodo de sitio, edición TV), operada por nosotros: sus habitaciones son equipos de un abonado **solo de Nodo** y se manejan en el
+  portal de esa instancia. Esa instancia no tiene conector de Argos. En Argos el hotel es un cliente corporativo que se factura como
+  cualquier otro servicio, sin IPTV ligado; si hay que suspender la TV de un hotel, lo hacemos nosotros en su instancia. **La TV de un
+  hotel nunca le cobra al huésped**: los abonados de tipo sitio (§4.6) no muestran recordatorio ni pantalla de pago; en corte las
+  habitaciones muestran "Servicio no disponible por el momento, consulte en recepción".
 - **Si Argos no responde**, Nodo conserva el último estado y nunca corta por falta de comunicación; conciliación cada noche (§8).
 - **Lo que Argos le pide a Nodo** (contrato §9, N-N1 a N-N5): la API de §4.1 con OpenAPI publicado, abonados solo de Nodo y
   vinculación, las llamadas de §4.2, las pantallas de la TV de §6 y un entorno de prueba.
@@ -533,8 +534,8 @@ hace multicast sin restricciones.
 7. **Factura fiscal**: si Nodo debe emitir la factura electrónica (FEL, con qué certificador) o solo exportar los cobros a la
    contabilidad actual.
 8. **Medios de pago**: solo registro manual en el portal, o también pago en línea (qué pasarela) para el QR de la pantalla de pago.
-9. **Argos**: resuelta por el contrato 0.3.0 (§4.12). P3 (hoteles) decidida por el PM el 17 dic: cliente corporativo con un servicio
-   por hotel; falta que Argos lo pase al contrato junto con el campo `perfil`.
+9. **Argos**: resuelta por el contrato 0.3.0 (§4.12). P3 (hoteles) decidida por el PM el 17 dic: los hoteles van en su propia
+   instancia de Nodo, fuera de la integración; falta que Argos la pase a resueltas.
 
 Resuelto:
 - Nodo es cerrado y de operación propia. La v1 de las apps se distribuye de forma privada (§6.4).
