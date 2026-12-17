@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Entrar con el usuario del abonado</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&amp;display=swap" rel="stylesheet">
+<style>body{margin:0;font-family:Nunito,system-ui,sans-serif}button,input{font-family:inherit;border:0}</style>
+</helmet>
+<div style="width: 1280px; height: 720px; box-sizing: border-box; padding: 48px 64px; background: #101216; color: #F4F1EA; display: flex; gap: 56px">
+  <div style="flex: 1; display: flex; flex-direction: column; gap: 20px">
+    <a href="Servidor.dc.html" style="align-self: flex-start; font-size: 18px; font-weight: 800; color: #C3C8D2; text-decoration: none">← Volver a la MAC y el código</a>
+    <h1 style="margin: 0; font-size: 44px; font-weight: 900; line-height: 1.12">Usuario y contraseña del abonado</h1>
+    <label for="u" style="font-size: 18px; font-weight: 800; color: #C3C8D2">Usuario</label>
+    <input id="u" value="abonado-10482" style="height: 76px; border-radius: 20px; background: #1C2027; color: #F4F1EA; font-size: 30px; font-weight: 800; padding: 0 24px; margin-top: -12px">
+    <label for="p" style="font-size: 18px; font-weight: 800; color: #C3C8D2">Contraseña</label>
+    <input id="p" type="password" value="contrasena" style="height: 76px; border-radius: 20px; background: #1C2027; color: #F4F1EA; font-size: 30px; font-weight: 800; padding: 0 24px; margin-top: -12px; outline: 5px solid #FFC83D; outline-offset: 3px">
+    <button style="height: 72px; border-radius: 36px; background: #FFC83D; color: #101216; font-size: 26px; font-weight: 900; margin-top: 6px">Entrar y habilitar este equipo</button>
+  </div>
+  <div style="width: 420px; flex: none; display: flex; flex-direction: column; gap: 16px; justify-content: center">
+    <sc-for list="{{notes}}" as="n" hint-placeholder-count="4">
+      <div style="background: #1A1D23; border-radius: 22px; padding: 16px 20px; display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 20px; font-weight: 900; color: #FFC83D">{{n.t}}</span>
+        <span style="font-size: 17px; font-weight: 700; color: #C3C8D2; line-height: 1.4">{{n.d}}</span>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { notes: [
+      { t: 'Queda a nombre del abonado', d: 'Con su paquete de canales, su límite de equipos y la configuración que el operador dejó en su cuenta.' },
+      { t: 'Sin esperar al panel', d: 'El equipo arranca al momento. En el panel aparece ya habilitado, con su MAC.' },
+      { t: 'La contraseña no se guarda', d: 'El servidor le da al equipo su propia llave; cambiar la contraseña no lo desconecta.' },
+      { t: 'Protegido', d: 'Tras 5 intentos fallidos espera 5 minutos. Se escribe con el teclado en pantalla.' }
+    ] };
+  }
+}
+</script>
+</body>
+</html>

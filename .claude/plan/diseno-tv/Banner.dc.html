@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Cambio de canal</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&amp;display=swap" rel="stylesheet">
+<style>body{margin:0;font-family:Nunito,system-ui,sans-serif}</style>
+</helmet>
+<div style="position: relative; width: 1280px; height: 720px; overflow: hidden; background: #1F5F5B; color: #F4F1EA">
+  <div aria-hidden="true" style="position: absolute; right: 20%; top: 14%; width: 150px; height: 150px; border-radius: 50%; background: #3DDC97; opacity: 0.9"></div>
+  <div aria-hidden="true" style="position: absolute; left: -12%; bottom: -38%; width: 80%; height: 75%; border-radius: 50%; background: #143F3C"></div>
+  <div aria-hidden="true" style="position: absolute; right: -16%; bottom: -44%; width: 92%; height: 78%; border-radius: 50%; background: #0E2E2B"></div>
+
+  <div style="position: absolute; right: 64px; top: 36px; display: flex; gap: 10px" aria-label="Número tecleado: 12">
+    <div style="width: 72px; height: 92px; border-radius: 18px; background: rgba(16,18,22,0.9); font-size: 60px; font-weight: 900; color: #FFC83D; display: flex; align-items: center; justify-content: center">1</div>
+    <div style="width: 72px; height: 92px; border-radius: 18px; background: rgba(16,18,22,0.9); font-size: 60px; font-weight: 900; color: #FFC83D; display: flex; align-items: center; justify-content: center">2</div>
+    <div style="width: 72px; height: 92px; border-radius: 18px; background: rgba(16,18,22,0.6); border: 3px dashed #FFC83D; box-sizing: border-box"></div>
+  </div>
+
+  <div style="position: absolute; left: 64px; right: 64px; bottom: 40px; background: rgba(16,18,22,0.9); border-radius: 24px; padding: 20px 28px; display: flex; align-items: center; gap: 24px">
+    <div style="font-size: 64px; font-weight: 900; color: #FFC83D; min-width: 96px; text-align: center; line-height: 1">7</div>
+    <div style="width: 88px; height: 88px; flex: none; border-radius: 22px; background: #3DDC97; color: #101216; font-size: 32px; font-weight: 900; display: flex; align-items: center; justify-content: center">D1</div>
+    <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+      <div style="font-size: 32px; font-weight: 800; line-height: 1.1">Deportes Uno</div>
+      <div style="display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 700">
+        <span style="background: #FFC83D; color: #101216; border-radius: 8px; padding: 2px 10px; font-size: 16px; font-weight: 900">AHORA</span>
+        <span>Fútbol: partido de la tarde</span>
+        <span style="color: #C3C8D2; font-weight: 600">16:00 – 18:00</span>
+      </div>
+      <div style="height: 8px; border-radius: 4px; background: #3A404B; overflow: hidden"><div style="height: 100%; width: 45%; background: #FFC83D"></div></div>
+      <div style="font-size: 19px; color: #C3C8D2">Después: Resumen deportivo · 18:00</div>
+    </div>
+    <div style="align-self: flex-start; font-size: 28px; font-weight: 800">16:42</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

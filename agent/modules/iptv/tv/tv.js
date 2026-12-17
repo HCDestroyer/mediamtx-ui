@@ -1,6 +1,7 @@
-// Nodo TV: the light web app of Nodo (browser, and later LG webOS and Samsung Tizen). It speaks the device API
-// (/nodo/v1, described in /nodo/v1/openapi.yaml) and plays HLS: natively where the browser can (Safari, the TVs),
-// with hls.js elsewhere. Plain ES2015 with promises, no build step, so older TV browsers run it as it is.
+// Nodo TV: the light web app of Nodo (browser, LG webOS and Samsung Tizen). It speaks the device API (/nodo/v1,
+// described in /nodo/v1/openapi.yaml) and plays HLS: natively where the browser can (Safari, the TVs), with hls.js
+// elsewhere. Plain ES2015 with promises, no build step, so older TV browsers run it as it is. The screens follow the
+// design in .claude/plan/diseno-tv.
 (function () {
   "use strict";
 
@@ -8,7 +9,15 @@
   var KEY_TOKEN = "nodo.tv.token";
   var KEY_INSTALL = "nodo.tv.install";
   var KEY_LAST = "nodo.tv.last";
-  var APP_VERSION = "web-0.1";
+  var KEY_FAV = "nodo.tv.fav";
+  var KEY_REMIND = "nodo.tv.remind";
+  var KEY_KIDS_OFF = "nodo.tv.kidsOff";
+  var APP_VERSION = "web-0.2";
+  var PALETTE = ["#FFC83D", "#4DA3FF", "#3DDC97", "#B48CFF", "#FF9F43", "#FFB27A", "#FF8FB8", "#5EC8F2", "#7ED957"];
+  var KIDS_PALETTE = ["#FF9F43", "#FF8A8A", "#5EC8F2", "#C9A0FF", "#FF8FB8", "#7ED957"];
+  var TILES = 6; // tiles in the strip of a 1280x720 screen
+  var GUIDE_ROWS = 5;
+  var RETRY_SECONDS = 10;
 
   var $ = function (id) { return document.getElementById(id); };
   // Opened by the packaged app of a TV (?app=webos|tizen): the kind of device, and a way back to its launcher.
@@ -22,10 +31,14 @@
   var state = {
     token: localStorage.getItem(KEY_TOKEN) || "",
     config: null,
+    account: null,
+    statement: null,
+    support: "",
     lineup: null,
     etag: "",
     channels: [],
     current: -1,
+    prev: -1, // Back goes to the channel before
     hls: null,
     pollTimer: 0,
     refreshTimer: 0,
@@ -33,12 +46,19 @@
     dial: "",
     dialTimer: 0,
     listSel: 0,
+    listRow: "tiles", // tiles or cats: where the arrows of the strip move
     category: "",
+    guideSel: 0,
+    kidsSel: 0,
     attempt: 0,
     guide: {}, // now and next by channel key, from /guia
     guideAt: 0,
     attached: 0, // the attempt whose source the video element plays
     loading: false,
+    failed: false, // the channel tuned did not play: the notice is up, or the viewer went to pick another
+    payReminder: false,
+    favs: readFavs(),
+    view: "", // the full screen shown: boot, login, notice, pay, guide, kids; "" is the picture
   };
 
   // ---- the device API ----
@@ -97,6 +117,9 @@
 
   function start() {
     clearTimeout(state.pollTimer);
+    if (!state.support) {
+      call("GET", "/sitio").then(function (r) { if (r.data && r.data.support) state.support = r.data.support; }).catch(function () {});
+    }
     var first = state.token ? call("GET", "/equipo") : register().then(function (s) { return { status: 200, data: s }; });
     first.then(function (r) {
       if (r.status === 401) {
@@ -107,41 +130,70 @@
       if (r.status !== 200) throw problemOf(r, "El servidor no respondió como se esperaba.");
       return onStatus(r.data);
     }).catch(function (e) {
-      showNotice("Sin conexión", e.message || "No se pudo conectar con el servidor.", "", start);
+      offline(e.message, start);
     });
   }
 
   function onStatus(st) {
     if (st.state !== "habilitado") {
-      showPair(st);
+      if (state.view !== "login") showBoot(st);
       state.pollTimer = setTimeout(start, Math.max(3, st.pollSeconds || 5) * 1000);
       return;
     }
-    $("pair").hidden = true;
     state.config = st.config || {};
+    state.account = st.account || null;
+    if (state.account && state.account.support) state.support = state.account.support;
+    if (state.view === "boot" || state.view === "login") show("");
     return loadLineup(true);
   }
 
-  function showPair(st) {
-    hideNotice();
-    stop();
-    $("pair").hidden = false;
-    $("list").hidden = true;
-    $("list-open").hidden = true;
-    $("pair-code").textContent = st.code || "····-····";
+  function offline(message, retry) {
+    showNotice({
+      title: "Sin conexión con el servidor",
+      text: message || "No se pudo conectar con el servidor.",
+      actions: [{ label: "Reintentar", primary: true, run: retry }],
+      changeServer: true,
+      retry: retry,
+    });
   }
 
-  $("pair-form").addEventListener("submit", function (ev) {
+  // ---- Encendido and Login ----
+
+  function showBoot(st) {
+    stop();
+    show("boot");
+    var box = $("boot-code");
+    box.innerHTML = "";
+    var code = st.code || "····-····";
+    box.setAttribute("aria-label", "Código " + code.split("").join(" "));
+    code.split("").forEach(function (c) {
+      box.appendChild(el("span", c === "-" ? "sep" : "", c === "-" ? "–" : c));
+    });
+    if (!$("boot").contains(document.activeElement)) $("boot-login").focus();
+  }
+
+  $("boot-login").addEventListener("click", function () {
+    clearTimeout(state.pollTimer);
+    show("login");
+    $("login-error").textContent = "";
+    $("login-user").focus();
+  });
+  $("login-back").addEventListener("click", function () {
+    show("boot");
+    start();
+  });
+  $("login-form").addEventListener("submit", function (ev) {
     ev.preventDefault();
-    $("pair-error").textContent = "";
-    call("POST", "/equipo/acceso", { username: $("pair-user").value.trim(), password: $("pair-pass").value }).then(function (r) {
+    $("login-error").textContent = "";
+    call("POST", "/equipo/acceso", { username: $("login-user").value.trim(), password: $("login-pass").value }).then(function (r) {
       if (r.status === 200) {
-        $("pair-pass").value = "";
+        $("login-pass").value = "";
+        show("");
         return onStatus(r.data);
       }
       throw problemOf(r, r.status === 401 ? "Usuario o contraseña incorrectos." : r.status === 429 ? "Demasiados intentos. Espere unos minutos." : "");
     }).catch(function (e) {
-      $("pair-error").textContent = e.message;
+      $("login-error").textContent = e.message;
     });
   });
 
@@ -158,21 +210,23 @@
       state.etag = r.headers.get("ETag") || "";
       state.lineup = r.data;
       state.channels = r.data.channels || [];
-      fillCategories();
       if (!r.data.watch) return showAccount();
       if (state.channels.length === 0) {
-        showNotice("Sin canales", "Su paquete todavía no tiene canales.", "", function () { loadLineup(true); });
+        showNotice({ title: "Todavía no hay canales", text: "Su paquete todavía no tiene canales. En cuanto el operador los agregue, aparecen solos.", retry: function () { loadLineup(true); }, quiet: true });
         return;
       }
       $("list-open").hidden = false;
-      if (play || state.current < 0) {
-        hideNotice();
+      if (state.view === "pay" || state.view === "notice") show("");
+      if (kidsMode() && (play || state.current < 0)) {
+        showKids();
+      } else if (play || state.current < 0) {
         tune(startIndex());
       } else if (state.current >= state.channels.length) {
         tune(0);
       }
+      remindLater();
     }).catch(function (e) {
-      showNotice("Sin conexión", e.message, "", function () { loadLineup(true); });
+      offline(e.message, function () { loadLineup(true); });
     });
   }
 
@@ -180,33 +234,142 @@
     var last = localStorage.getItem(KEY_LAST);
     var i;
     for (i = 0; last && i < state.channels.length; i++) if (state.channels[i].key === last) return i;
-    var start = state.config && state.config.startChannel;
-    for (i = 0; start && i < state.channels.length; i++) if (state.channels[i].id === start) return i;
+    var first = state.config && state.config.startChannel;
+    for (i = 0; first && i < state.channels.length; i++) if (state.channels[i].id === first) return i;
     return 0;
+  }
+
+  // ---- the account: Pago, and the reminder ----
+
+  function money(a) {
+    if (!a.balance) return "";
+    var sym = { GTQ: "Q", USD: "US$", MXN: "$", EUR: "€" }[a.currency];
+    return sym ? sym + (sym.length > 1 ? " " : "") + a.balance : (a.currency ? a.currency + " " : "") + a.balance;
+  }
+
+  function dueOf(a) {
+    var dates = (a.invoices || []).map(function (i) { return i.dueDate; }).filter(Boolean).sort();
+    var d = null;
+    var m = dates.length ? /^(\d{4})-(\d{2})-(\d{2})/.exec(dates[0]) : null;
+    if (m) d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    else if (a.expiresAt) d = new Date(a.expiresAt * 1000); // billed by Nodo itself
+    if (!d) return null;
+    var end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+    return { text: d.toLocaleDateString("es", { day: "numeric", month: "long" }), past: Date.now() >= end.getTime() };
+  }
+
+  function statement() {
+    return call("GET", "/equipo/cuenta").then(function (r) { return r.data || {}; });
   }
 
   function showAccount() {
     stop();
     $("list-open").hidden = true;
-    call("GET", "/equipo/cuenta").then(function (r) {
-      var a = r.data || {};
-      var extra = "";
-      if (a.balance) extra += "Saldo pendiente: <strong>" + esc(a.currency || "") + " " + esc(a.balance) + "</strong><br>";
-      if (a.expiresAt) extra += "Vencimiento: " + esc(new Date(a.expiresAt * 1000).toLocaleDateString("es")) + "<br>"; // billed by Nodo itself
-      if (a.paymentReference) extra += "Referencia de pago: " + esc(a.paymentReference) + "<br>";
-      if (a.paymentLink && /^https:\/\//.test(a.paymentLink)) extra += '<a href="' + esc(a.paymentLink) + '" target="_blank" rel="noopener">Pagar en línea</a><br>';
-      if (a.support) extra += "Soporte: " + esc(a.support);
-      var titles = { pago: "Servicio suspendido", instalacion: "Instalación pendiente", sin_acceso: "Sin acceso", recordatorio: "Recordatorio de pago" };
+    var again = function () { state.etag = ""; loadLineup(true); };
+    statement().then(function (a) {
+      if (a.support) state.support = a.support;
+      if (a.screen === "pago") return showPay(a, false);
       var texts = {
-        pago: "Su servicio está suspendido por falta de pago. Al registrarse el pago, los canales vuelven solos.",
-        instalacion: "Su servicio todavía no está activo.",
-        sin_acceso: "Esta cuenta no tiene acceso a los canales.",
+        instalacion: ["Su TV se está preparando", "Su servicio todavía no está activo. En cuanto el operador lo active, los canales aparecen solos."],
+        sin_acceso: ["Este equipo no tiene canales", "La cuenta de este equipo no tiene acceso a los canales."],
       };
-      showNotice(titles[a.screen] || "Sin acceso", texts[a.screen] || "Esta cuenta no tiene acceso a los canales.", extra, function () { state.etag = ""; loadLineup(true); });
+      var t = texts[a.screen] || texts.sin_acceso;
+      showNotice({ title: t[0], text: t[1], retry: again, quiet: true });
     }).catch(function () {
-      showNotice("Sin acceso", "Esta cuenta no tiene acceso a los canales.", "", function () { state.etag = ""; loadLineup(true); });
+      showNotice({ title: "Este equipo no tiene canales", text: "La cuenta de este equipo no tiene acceso a los canales.", retry: again, quiet: true });
     });
   }
+
+  function fact(label, value, gold) {
+    var d = el("div");
+    d.appendChild(el("span", "", label));
+    d.appendChild(el("b", gold ? "gold" : "", value));
+    return d;
+  }
+
+  // showPay is the payment screen: the service paused (stopped), or how to pay a reminder (watching goes on behind).
+  function showPay(a, fromReminder) {
+    $("pay-pause").hidden = fromReminder;
+    $("pay-title").textContent = fromReminder ? "Así puede pagar" : "Su servicio está en pausa";
+    $("pay-text").textContent = fromReminder
+      ? "Sus canales siguen activos. Pague cuando pueda y el aviso deja de aparecer."
+      : "Para volver a ver sus canales, pague el saldo pendiente. En cuanto se registre el pago, la TV vuelve sola.";
+    var facts = $("pay-facts");
+    facts.innerHTML = "";
+    if (a.balance) facts.appendChild(fact("Saldo pendiente", money(a), true));
+    var due = dueOf(a);
+    if (due) facts.appendChild(fact(due.past ? "Venció el" : "Vence el", due.text));
+    var card = $("pay-card");
+    card.innerHTML = "";
+    var link = a.paymentLink && /^https:\/\//.test(a.paymentLink) ? a.paymentLink : "";
+    if (a.paymentReference || link || state.support) {
+      card.appendChild(el("h2", "", "Cómo pagar"));
+      if (a.paymentReference) {
+        card.appendChild(el("p", "", "En el banco o en agencias, con la referencia"));
+        card.appendChild(el("div", "ref", a.paymentReference));
+      }
+      if (link) {
+        var p = el("p", "", "En línea: ");
+        var anchor = el("a", "", link.replace(/^https:\/\//, ""));
+        anchor.href = link;
+        anchor.target = "_blank";
+        anchor.rel = "noopener";
+        p.appendChild(anchor);
+        card.appendChild(p);
+      }
+      if (a.paymentReference || link) {
+        if (state.support) card.appendChild(el("span", "help", "¿Dudas? " + state.support));
+      } else {
+        card.appendChild(el("p", "", "Llame y le decimos dónde pagar"));
+        card.appendChild(el("div", "ref", state.support));
+      }
+    }
+    card.hidden = !card.firstChild;
+    $("pay-check").textContent = fromReminder ? "Volver a la TV" : "Ya pagué: comprobar";
+    state.payReminder = fromReminder;
+    show("pay");
+    $("pay-check").focus();
+    if (!fromReminder) {
+      clearTimeout(state.pollTimer);
+      state.pollTimer = setTimeout(function () { if (state.view === "pay") { state.etag = ""; loadLineup(true); } }, 60000);
+    }
+  }
+  $("pay-check").addEventListener("click", function () {
+    show("");
+    if (state.payReminder) return;
+    state.etag = "";
+    loadLineup(true);
+  });
+
+  function today() {
+    var d = new Date();
+    return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+  }
+
+  // remindLater shows the reminder once a day, a little after the picture comes.
+  function remindLater() {
+    if (!state.account || state.account.screen !== "recordatorio" || localStorage.getItem(KEY_REMIND) === today()) return;
+    setTimeout(function () {
+      if (state.view !== "" || !$("remind").hidden) return;
+      statement().then(function (a) {
+        state.statement = a;
+        var due = dueOf(a);
+        $("remind-title").textContent = due ? (due.past ? "Su pago venció el " : "Su pago vence el ") + due.text : "Tiene un pago pendiente";
+        $("remind-sub").textContent = "Sus canales siguen activos." + (a.balance ? " Saldo pendiente: " + money(a) : "");
+        $("remind").hidden = false;
+        $("remind-ok").focus();
+      }).catch(function () {});
+    }, 4000);
+  }
+  function closeRemind() {
+    $("remind").hidden = true;
+    localStorage.setItem(KEY_REMIND, today());
+  }
+  $("remind-ok").addEventListener("click", function () {
+    closeRemind();
+    showPay(state.statement || {}, true);
+  });
+  $("remind-close").addEventListener("click", closeRemind);
 
   // ---- playing ----
 
@@ -227,18 +390,19 @@
   function tune(i) {
     if (!state.channels.length) return;
     i = (i + state.channels.length) % state.channels.length;
+    if (state.current >= 0 && i !== state.current) state.prev = state.current;
     state.current = i;
     state.attempt++;
+    state.failed = false;
     var attempt = state.attempt;
     var ch = state.channels[i];
     localStorage.setItem(KEY_LAST, ch.key);
     state.loading = true;
+    if (state.view === "notice" || state.view === "kids" || state.view === "guide") show("");
     banner(ch, "Cargando…");
-    hideNotice();
-    renderList();
     var url = hlsURL(ch);
     if (!url) {
-      showNotice(ch.name, "Este canal no se puede ver en este equipo.", "", null);
+      failed(ch, { title: "Este canal no se ve en este equipo", text: "Elija otro canal de la lista." });
       return;
     }
     // Ask first: a refused stream answers with the message to show (screens in use, account cut, expired URL).
@@ -254,12 +418,13 @@
           var d = {};
           try { d = JSON.parse(t); } catch (e) { d = {}; }
           if (d.code === "cuenta_sin_acceso") return showAccount();
-          showNotice(ch.name, d.mensaje || (r.status === 503 ? "El canal no está disponible en este momento." : "No se pudo abrir el canal."), "", function () { tune(state.current); });
+          if (r.status === 503 || r.status === 404) return noSignal(ch);
+          failed(ch, { title: "No se pudo abrir " + ch.name, text: d.mensaje || "El servidor no dejó abrir el canal.", retry: true });
         });
       }
       attach(url, ch, attempt);
     }).catch(function () {
-      if (attempt === state.attempt) showNotice(ch.name, "No se pudo conectar con el servidor.", "", function () { tune(state.current); });
+      if (attempt === state.attempt) offline("", function () { tune(state.current); });
     });
   }
 
@@ -281,14 +446,15 @@
           loadLineup(true);
           return;
         }
-        showNotice(ch.name, "Se perdió la señal del canal.", "", function () { tune(state.current); });
+        stop();
+        noSignal(ch);
       });
       hls.loadSource(url);
       hls.attachMedia(video);
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = url; // Safari and the TVs play HLS themselves
     } else {
-      showNotice(ch.name, "Este navegador no puede reproducir HLS.", "", null);
+      failed(ch, { title: "Este navegador no reproduce el canal", text: "Abra Nodo TV en otro navegador, o en la app de su TV." });
       return;
     }
     var p = video.play();
@@ -312,18 +478,168 @@
   video.addEventListener("playing", shown);
   video.addEventListener("timeupdate", shown);
 
-  // ---- what the viewer sees ----
-
-  function esc(s) {
-    return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
+  // Sin señal: nothing to do, we keep trying; meanwhile another channel.
+  function noSignal(ch) {
+    failed(ch, {
+      title: "Este canal vuelve en un momento",
+      text: "No hay que hacer nada: lo seguimos intentando solos.\nMientras tanto, puede ver otro canal.",
+      retry: true,
+      auto: true,
+    });
   }
 
-  // ---- the guide: what each channel shows now and next ----
+  function failed(ch, o) {
+    state.failed = true;
+    state.loading = false;
+    var other = alternative();
+    var actions = [];
+    if (other >= 0) actions.push({ label: "Ver " + state.channels[other].name, primary: true, ch: state.channels[other], run: function () { tune(other); } });
+    else if (o.retry) actions.push({ label: "Reintentar", primary: true, run: function () { tune(state.current); } });
+    if (state.channels.length > 1) actions.push({ label: "Elegir otro canal", run: function () { show(""); openList(); } });
+    showNotice({
+      title: o.title,
+      text: o.text,
+      actions: actions,
+      code: "C" + ch.num,
+      retry: o.auto ? function () { tune(state.current); } : null,
+    });
+  }
+
+  // alternative is the channel to offer when this one fails: the one before, else the first other.
+  function alternative() {
+    if (state.prev >= 0 && state.prev !== state.current && state.prev < state.channels.length) return state.prev;
+    for (var i = 0; i < state.channels.length; i++) if (i !== state.current) return i;
+    return -1;
+  }
+
+  // ---- screens ----
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  var SCREENS = ["boot", "login", "notice", "pay", "guide", "kids"];
+  function show(view) {
+    if (state.view === "notice" && view !== "notice") clearRetry();
+    state.view = view;
+    SCREENS.forEach(function (s) { $(s).hidden = s !== view; });
+    if (view) {
+      $("banner").hidden = true;
+      $("kids-banner").hidden = true;
+      closeList();
+    }
+  }
+
+  var retryState = { timer: 0, left: 0, run: null };
+  function clearRetry() {
+    clearInterval(retryState.timer);
+    retryState.timer = 0;
+    $("notice-retry").textContent = "";
+  }
+
+  // showNotice is the full screen of Sin señal and the other messages: what happened, what can be done, and a
+  // countdown when it keeps trying alone.
+  function showNotice(o) {
+    $("notice-title").textContent = o.title;
+    $("notice-text").textContent = o.text || "";
+    var box = $("notice-actions");
+    box.innerHTML = "";
+    (o.actions || []).forEach(function (a) {
+      var b = el("button", "btn " + (a.primary ? "primary" : "ghost"));
+      b.type = "button";
+      if (a.ch) b.appendChild(logoTile(a.ch, ""));
+      b.appendChild(document.createTextNode(a.label));
+      b.addEventListener("click", function () { a.run(); });
+      box.appendChild(b);
+    });
+    if (o.changeServer && fromApp) {
+      var c = el("button", "btn ghost", "Cambiar servidor");
+      c.type = "button";
+      c.addEventListener("click", function () { history.back(); });
+      box.appendChild(c);
+    }
+    var help = "";
+    if (state.support) help = "Si dura más de 10 minutos: llame al " + state.support + (o.code ? " y diga el código " + o.code : "");
+    $("notice-help").textContent = help;
+    show("notice");
+    clearRetry();
+    if (o.retry) {
+      retryState.run = o.retry;
+      retryState.left = o.quiet ? 60 : RETRY_SECONDS;
+      var tick = function () {
+        if (!o.quiet) $("notice-retry").textContent = "Reintentando… " + retryState.left + " s";
+        if (retryState.left-- <= 0) {
+          clearRetry();
+          retryState.run();
+        }
+      };
+      tick();
+      retryState.timer = setInterval(tick, 1000);
+    }
+    var first = box.querySelector("button");
+    if (first) first.focus();
+  }
+
+  // ---- what the viewer sees over the picture ----
+
+  function monogram(name) {
+    var words = String(name || "?").trim().split(/\s+/);
+    if (words.length === 1) {
+      var m = /^([A-Za-zÀ-ÿ])[A-Za-zÀ-ÿ]*(\d*)$/.exec(words[0]);
+      return (m ? m[1] + m[2] : words[0].slice(0, 3)).toUpperCase();
+    }
+    return words.map(function (w) { return /^\d+$/.test(w) ? w : w.charAt(0); }).join("").slice(0, 3).toUpperCase();
+  }
+
+  function colorOf(ch, palette) {
+    var p = palette || PALETTE;
+    var s = String(ch.key || ch.name), h = 0;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return p[h % p.length];
+  }
+
+  // logoTile is the channel's logo on a light tile, or its initials on a tile of its own colour.
+  function logoTile(ch, cls, palette) {
+    var base = "mono" + (cls ? " " + cls : "");
+    var t = el("span", base);
+    var initials = function () {
+      t.className = base;
+      t.textContent = monogram(ch.name);
+      t.style.background = colorOf(ch, palette); // through the CSSOM: the page's CSP refuses style attributes
+    };
+    if (ch.logo) {
+      t.className = base + " logo";
+      var img = el("img");
+      img.alt = "";
+      img.onerror = initials;
+      img.src = ch.logo;
+      t.appendChild(img);
+    } else {
+      initials();
+    }
+    return t;
+  }
 
   function hhmm(unix) {
     var d = new Date(unix * 1000);
     return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
   }
+
+  function clock() {
+    var t = hhmm(Date.now() / 1000);
+    Array.prototype.forEach.call(document.querySelectorAll(".clock"), function (c) { c.textContent = t; });
+  }
+  clock();
+  setInterval(function () {
+    clock();
+    var ch = state.channels[state.current];
+    if (ch && !$("banner").hidden) fillGuide(ch);
+  }, 15000);
+
+  // ---- the guide: what each channel shows now and next ----
 
   function nowOf(key) {
     var g = state.guide[key];
@@ -332,6 +648,11 @@
     // An ended programme gives way to the next one until the guide comes again.
     if (g.now && g.now.end && t > g.now.end && g.next && g.next.start && t >= g.next.start) return { now: g.next, next: null };
     return g;
+  }
+
+  function progress(p) {
+    if (!p || !p.start || !(p.end > p.start)) return -1;
+    return Math.max(0, Math.min(100, (Date.now() / 1000 - p.start) * 100 / (p.end - p.start)));
   }
 
   function loadGuide(force) {
@@ -345,177 +666,456 @@
       var ch = state.channels[state.current];
       if (ch && !$("banner").hidden) fillGuide(ch);
       if (!$("list").hidden) renderList();
+      if (state.view === "guide") renderGuide();
     }).catch(function () {});
   }
 
   function fillGuide(ch) {
     var g = nowOf(ch.key);
-    var now = $("banner-now");
-    now.innerHTML = "";
-    $("banner-next").textContent = "";
-    if (!g) return;
-    if (g.now) {
-      var line = (g.now.start && g.now.end ? hhmm(g.now.start) + "–" + hhmm(g.now.end) + "  " : "") + g.now.title;
-      now.appendChild(document.createTextNode(line));
-      if (g.now.start && g.now.end > g.now.start) {
-        var pct = Math.max(0, Math.min(100, (Date.now() / 1000 - g.now.start) * 100 / (g.now.end - g.now.start)));
-        var bar = document.createElement("span");
-        bar.className = "bar";
-        var fill = document.createElement("i");
-        fill.style.width = pct.toFixed(1) + "%"; // through the CSSOM: the page's CSP refuses style attributes
-        bar.appendChild(fill);
-        now.appendChild(bar);
-      }
-    }
-    if (g.next) $("banner-next").textContent = "Después" + (g.next.start ? " " + hhmm(g.next.start) : "") + ": " + g.next.title;
+    $("banner").className = "banner" + (g && g.now ? "" : " bare");
+    if (!g || !g.now) return;
+    $("banner-now").textContent = g.now.title;
+    $("banner-time").textContent = g.now.start && g.now.end ? hhmm(g.now.start) + " – " + hhmm(g.now.end) : "";
+    var pct = progress(g.now);
+    $("banner-bar").parentNode.hidden = pct < 0;
+    if (pct >= 0) $("banner-bar").style.width = pct.toFixed(1) + "%";
+    $("banner-next").textContent = g.next ? "Después: " + g.next.title + (g.next.start ? " · " + hhmm(g.next.start) : "") : "";
   }
 
   function banner(ch, note) {
-    $("banner-num").textContent = ch.num;
-    $("banner-name").textContent = ch.name;
-    fillGuide(ch);
-    loadGuide(false);
-    $("banner-state").textContent = note || "";
-    var logo = $("banner-logo");
-    if (ch.logo) {
-      logo.src = ch.logo;
-      logo.hidden = false;
-    } else {
-      logo.hidden = true;
-    }
-    $("banner").hidden = false;
     clearTimeout(state.bannerTimer);
-    if (!note) state.bannerTimer = setTimeout(function () { $("banner").hidden = true; }, 4000);
+    if (state.view) return;
+    if (kidsMode()) {
+      var logo = logoTile(ch, "round", KIDS_PALETTE);
+      logo.id = "kids-logo";
+      $("kids-banner").replaceChild(logo, $("kids-logo"));
+      $("kids-name").textContent = ch.name;
+      $("kids-banner").hidden = false;
+    } else {
+      $("banner-num").textContent = ch.num;
+      var tile = logoTile(ch, "");
+      tile.id = "banner-logo";
+      $("banner").replaceChild(tile, $("banner-logo"));
+      $("banner-name").textContent = ch.name;
+      fillGuide(ch);
+      loadGuide(false);
+      $("banner-state").textContent = note || "";
+      clock();
+      $("banner").hidden = false;
+    }
+    if (!note) state.bannerTimer = setTimeout(function () { $("banner").hidden = true; $("kids-banner").hidden = true; }, 5000);
   }
 
-  var retryAction = null;
-  function showNotice(title, text, extraHTML, retry) {
-    $("notice-title").textContent = title;
-    $("notice-text").textContent = text;
-    $("notice-extra").innerHTML = extraHTML || "";
-    retryAction = retry;
-    $("notice-retry").hidden = !retry;
-    $("notice").hidden = false;
-    $("banner").hidden = true;
-    if (retry) $("notice-retry").focus();
-  }
-  function hideNotice() {
-    $("notice").hidden = true;
-  }
-  $("notice-retry").addEventListener("click", function () {
-    hideNotice();
-    if (retryAction) retryAction();
-  });
+  // ---- favourites ----
 
-  // ---- the channel list ----
-
-  function fillCategories() {
-    var sel = $("list-cat");
-    var cats = (state.lineup && state.lineup.categories) || [];
-    sel.innerHTML = '<option value="">Todas</option>' + cats.map(function (c) { return '<option value="' + c.id + '">' + esc(c.name) + "</option>"; }).join("");
-    sel.value = state.category;
+  function readFavs() {
+    var f = {};
+    try { (JSON.parse(localStorage.getItem(KEY_FAV) || "[]") || []).forEach(function (k) { f[k] = true; }); } catch (e) { f = {}; }
+    return f;
   }
-  $("list-cat").addEventListener("change", function () {
-    state.category = this.value;
-    state.listSel = 0;
+  function toggleFav(ch) {
+    if (state.favs[ch.key]) delete state.favs[ch.key];
+    else state.favs[ch.key] = true;
+    localStorage.setItem(KEY_FAV, JSON.stringify(Object.keys(state.favs)));
     renderList();
-  });
+  }
+
+  // ---- Canales: the strip at the bottom ----
+
+  function categories() {
+    var cats = [{ id: "fav", name: "★ Favoritos" }, { id: "", name: "Todos" }];
+    ((state.lineup && state.lineup.categories) || []).forEach(function (c) {
+      for (var i = 0; i < state.channels.length; i++) {
+        if (String(state.channels[i].category) === String(c.id)) {
+          cats.push({ id: String(c.id), name: c.name });
+          return;
+        }
+      }
+    });
+    return cats;
+  }
 
   function visible() {
     var out = [];
     for (var i = 0; i < state.channels.length; i++) {
-      if (!state.category || String(state.channels[i].category) === state.category) out.push(i);
+      var c = state.channels[i];
+      if (state.category === "fav" ? state.favs[c.key] : !state.category || String(c.category) === state.category) out.push(i);
     }
     return out;
   }
 
   function renderList() {
-    var ul = $("list-items");
+    if ($("list").hidden) return;
+    var cbox = $("list-cats");
+    cbox.innerHTML = "";
+    cbox.className = "cats" + (state.listRow === "cats" ? " active" : "");
+    categories().forEach(function (c) {
+      var b = el("button", c.id === state.category ? "on" : "", c.name);
+      b.type = "button";
+      b.addEventListener("click", function () { pickCategory(c.id); });
+      cbox.appendChild(b);
+    });
+
     var idx = visible();
     if (state.listSel >= idx.length) state.listSel = Math.max(0, idx.length - 1);
-    ul.innerHTML = idx.map(function (i, pos) {
+    var box = $("list-tiles");
+    box.innerHTML = "";
+    box.className = "tiles" + (state.listRow === "tiles" ? " active" : "");
+    if (!idx.length) {
+      box.appendChild(el("div", "empty", state.category === "fav" ? "Todavía no hay favoritos: mantenga OK sobre un canal para guardarlo aquí." : "No hay canales en esta categoría."));
+      return;
+    }
+    var from = Math.max(0, Math.min(state.listSel - 2, idx.length - TILES));
+    idx.slice(from, from + TILES).forEach(function (i, k) {
       var c = state.channels[i];
-      var cls = (i === state.current ? "on " : "") + (pos === state.listSel ? "sel" : "");
-      var logo = c.logo ? '<img src="' + esc(c.logo) + '" alt="">' : "";
+      var t = el("button", "tile" + (i === state.current ? " on" : "") + (from + k === state.listSel ? " sel" : ""));
+      t.type = "button";
+      t.setAttribute("aria-label", "Canal " + c.num + ", " + c.name);
+      if (state.favs[c.key]) t.appendChild(el("span", "fav", "★"));
+      t.appendChild(logoTile(c, ""));
+      var label = el("span", "label");
+      label.appendChild(el("b", "", String(c.num)));
+      label.appendChild(document.createTextNode(" " + c.name));
+      t.appendChild(label);
       var g = nowOf(c.key);
-      var now = g && g.now ? "<small>" + esc(g.now.title) + "</small>" : "";
-      return '<li role="option" class="' + cls + '" data-i="' + i + '"><span class="n">' + c.num + "</span>" + logo + '<span class="t"><span>' + esc(c.name) + "</span>" + now + "</span></li>";
-    }).join("");
-    var sel = ul.querySelector(".sel");
-    if (sel && !$("list").hidden) sel.scrollIntoView({ block: "nearest" });
+      if (g && g.now) t.appendChild(el("span", "sub", g.now.title));
+      t.addEventListener("click", function () { closeList(true); tune(i); });
+      t.addEventListener("contextmenu", function (ev) { ev.preventDefault(); toggleFav(c); });
+      box.appendChild(t);
+    });
   }
-  $("list-items").addEventListener("click", function (ev) {
-    var li = ev.target.closest("li");
-    if (!li) return;
-    closeList();
-    tune(Number(li.getAttribute("data-i")));
-  });
+
+  function pickCategory(id) {
+    state.category = id;
+    var at = visible().indexOf(state.current);
+    state.listSel = at >= 0 ? at : 0;
+    renderList();
+  }
 
   function openList() {
+    if (!state.channels.length) return;
     var idx = visible();
+    if (state.category && idx.indexOf(state.current) < 0) {
+      state.category = "";
+      idx = visible();
+    }
     state.listSel = Math.max(0, idx.indexOf(state.current));
+    state.listRow = "tiles";
+    $("banner").hidden = true;
     $("list").hidden = false;
+    var ch = state.channels[state.current];
+    if (ch && !state.failed) {
+      $("chip-num").textContent = ch.num;
+      $("chip-name").textContent = ch.name + " · sigue sonando de fondo";
+      $("chip").hidden = false;
+    }
     renderList();
     loadGuide(false);
   }
-  function closeList() {
+  // closeList closes the strip; when the channel had failed and the viewer picked nothing, it tries it again.
+  function closeList(picked) {
+    var wasOpen = !$("list").hidden;
     $("list").hidden = true;
+    $("chip").hidden = true;
+    clearTimeout(okState.timer);
+    okState.timer = 0;
+    if (wasOpen && !picked && state.failed && !state.view) tune(state.current);
   }
   $("list-open").addEventListener("click", function () {
     if ($("list").hidden) openList(); else closeList();
   });
+  video.addEventListener("click", function () {
+    if (!state.view && $("list").hidden) openList();
+  });
+
+  // ---- Guía: now and next, nothing more ----
+
+  function openGuide() {
+    if (!state.channels.length) return;
+    state.guideSel = Math.max(0, state.current);
+    show("guide");
+    clock();
+    renderGuide();
+    loadGuide(true);
+  }
+
+  function renderGuide() {
+    var box = $("guide-rows");
+    box.innerHTML = "";
+    var n = state.channels.length;
+    var from = Math.max(0, Math.min(state.guideSel - 2, n - GUIDE_ROWS));
+    state.channels.slice(from, from + GUIDE_ROWS).forEach(function (c, k) {
+      var i = from + k;
+      var row = el("div", "grow" + (i === state.guideSel ? " sel" : ""));
+      row.appendChild(el("span", "n", String(c.num)));
+      row.appendChild(logoTile(c, ""));
+      row.appendChild(el("span", "cname", c.name));
+      var g = nowOf(c.key);
+      var now = el("div", "gnow");
+      now.appendChild(el("span", g && g.now ? "" : "none", g && g.now ? g.now.title : "Sin información de la programación"));
+      var pct = g && g.now ? progress(g.now) : -1;
+      if (pct >= 0) {
+        var bar = el("div", "bar");
+        var fill = el("i");
+        fill.style.width = pct.toFixed(1) + "%";
+        bar.appendChild(fill);
+        now.appendChild(bar);
+      }
+      row.appendChild(now);
+      var next = el("div", "gnext");
+      if (g && g.next) {
+        next.appendChild(el("small", "", "DESPUÉS" + (g.next.start ? " · " + hhmm(g.next.start) : "")));
+        next.appendChild(el("span", "", g.next.title));
+      }
+      row.appendChild(next);
+      row.addEventListener("click", function () { tune(i); });
+      box.appendChild(row);
+    });
+  }
+
+  // ---- Niños ----
+
+  function kidsMode() {
+    return !!(state.config && state.config.kids) && sessionStorage.getItem(KEY_KIDS_OFF) !== "1";
+  }
+
+  function showKids() {
+    stop();
+    if (state.current >= 0) state.kidsSel = state.current;
+    show("kids");
+    renderKids();
+  }
+
+  function renderKids() {
+    var box = $("kids-tiles");
+    box.innerHTML = "";
+    var per = 6;
+    var from = Math.floor(state.kidsSel / per) * per;
+    state.channels.slice(from, from + per).forEach(function (c, k) {
+      var i = from + k;
+      var t = el("button", "ktile" + (i === state.kidsSel ? " sel" : ""));
+      t.type = "button";
+      t.style.background = KIDS_PALETTE[i % KIDS_PALETTE.length];
+      t.appendChild(logoTile(c, "round", KIDS_PALETTE));
+      t.appendChild(el("span", "", c.name));
+      t.addEventListener("click", function () { tune(i); });
+      box.appendChild(t);
+    });
+  }
+
+  // Holding Back for 3 seconds leaves kids mode on this TV until the app is opened again.
+  var backState = { timer: 0, held: false };
+  function backDown() {
+    if (backState.timer) return;
+    backState.held = false;
+    $("kids-hint").className = "kids-hint on";
+    backState.timer = setTimeout(function () {
+      backState.held = true;
+      sessionStorage.setItem(KEY_KIDS_OFF, "1");
+      $("kids-hint").className = "kids-hint";
+      $("kids-banner").hidden = true;
+      if (state.view === "kids") {
+        show("");
+        tune(startIndex());
+      } else {
+        var ch = state.channels[state.current];
+        if (ch) banner(ch, "");
+      }
+    }, 3000);
+  }
+  function backUp() {
+    clearTimeout(backState.timer);
+    backState.timer = 0;
+    $("kids-hint").className = "kids-hint";
+    return !backState.held;
+  }
 
   // ---- remote control and keyboard ----
 
   function dialDigit(d) {
-    state.dial = (state.dial + d).slice(-4);
-    $("dial").textContent = state.dial;
-    $("dial").hidden = false;
+    var max = 0;
+    state.channels.forEach(function (c) { if (c.num > max) max = c.num; });
+    var width = Math.max(1, Math.min(4, String(max).length));
+    state.dial = (state.dial + d).slice(-width);
+    var box = $("dial");
+    box.innerHTML = "";
+    for (var k = 0; k < width; k++) box.appendChild(el("span", k < state.dial.length ? "" : "empty", state.dial.charAt(k)));
+    box.setAttribute("aria-label", "Número tecleado: " + state.dial);
+    box.hidden = false;
     clearTimeout(state.dialTimer);
     state.dialTimer = setTimeout(function () {
       var n = Number(state.dial);
       state.dial = "";
-      $("dial").hidden = true;
+      box.hidden = true;
       for (var i = 0; i < state.channels.length; i++) {
-        if (state.channels[i].num === n) return tune(i);
+        if (state.channels[i].num === n) {
+          closeList(true);
+          return tune(i);
+        }
       }
-    }, 1500);
+    }, state.dial.length >= width ? 400 : 1500);
   }
 
+  // Arrows move the focus between the buttons of a full screen (TV remotes have no Tab).
+  function moveFocus(screen, step) {
+    var items = Array.prototype.filter.call(screen.querySelectorAll("button, input, a[href]"), function (e) { return !e.hidden && e.offsetParent !== null; });
+    if (!items.length) return;
+    var at = items.indexOf(document.activeElement);
+    items[at < 0 ? 0 : Math.max(0, Math.min(items.length - 1, at + step))].focus();
+  }
+
+  var okState = { timer: 0, held: false };
   var BACK = { 8: true, 27: true, 461: true, 10009: true }; // Backspace, Escape, webOS Back, Tizen Return
+  var GUIDE = { 71: true, 458: true, 10073: true }; // g, webOS Guide, Tizen Guide
+
   document.addEventListener("keydown", function (ev) {
     if (video.muted) video.muted = false; // the first key gives the sound back
-    var tag = (ev.target && ev.target.tagName) || "";
-    if (tag === "INPUT" || tag === "SELECT") return;
-    if (!$("pair").hidden || !$("notice").hidden) return;
     var k = ev.keyCode;
+    var tag = (ev.target && ev.target.tagName) || "";
+    var typing = tag === "INPUT" || tag === "TEXTAREA";
+    // While typing only the arrows up and down (to move between fields) and the remote's Back leave the field.
+    if (typing && k !== 38 && k !== 40 && k !== 27 && k !== 461 && k !== 10009) return;
+
+    if (BACK[k] && kidsMode() && (state.view === "kids" || state.view === "")) {
+      if (!ev.repeat) backDown();
+      ev.preventDefault();
+      return; // the short press acts on key up
+    }
+
+    if (!$("remind").hidden) {
+      if (BACK[k]) { closeRemind(); ev.preventDefault(); }
+      else if (k === 37 || k === 39) { moveFocus($("remind"), k === 37 ? -1 : 1); ev.preventDefault(); }
+      return;
+    }
+
     if ((k >= 48 && k <= 57) || (k >= 96 && k <= 105)) {
+      if (state.view && state.view !== "guide" && state.view !== "notice") return;
       dialDigit(String(k >= 96 ? k - 96 : k - 48));
       ev.preventDefault();
       return;
     }
-    var listOpen = !$("list").hidden;
-    if (listOpen) {
-      var idx = visible();
-      if (k === 38) state.listSel = Math.max(0, state.listSel - 1);
-      else if (k === 40) state.listSel = Math.min(idx.length - 1, state.listSel + 1);
-      else if (k === 33) state.listSel = Math.max(0, state.listSel - 8);
-      else if (k === 34) state.listSel = Math.min(idx.length - 1, state.listSel + 8);
-      else if (k === 13) {
-        closeList();
-        if (idx.length) tune(idx[state.listSel]);
-      } else if (BACK[k] || k === 37) closeList();
-      else return;
-      ev.preventDefault();
-      renderList();
+
+    switch (state.view) {
+      case "boot":
+      case "pay":
+      case "notice":
+        if (k === 37 || k === 38) moveFocus($(state.view), -1);
+        else if (k === 39 || k === 40) moveFocus($(state.view), 1);
+        else if (BACK[k] && state.view === "pay" && state.payReminder) show("");
+        else return;
+        ev.preventDefault();
+        return;
+      case "login":
+        if (k === 38) moveFocus($("login"), -1);
+        else if (k === 40) moveFocus($("login"), 1);
+        else if (BACK[k]) $("login-back").click();
+        else return;
+        ev.preventDefault();
+        return;
+      case "guide":
+        var n = state.channels.length;
+        if (k === 38) state.guideSel = Math.max(0, state.guideSel - 1);
+        else if (k === 40) state.guideSel = Math.min(n - 1, state.guideSel + 1);
+        else if (k === 33) state.guideSel = Math.max(0, state.guideSel - GUIDE_ROWS);
+        else if (k === 34) state.guideSel = Math.min(n - 1, state.guideSel + GUIDE_ROWS);
+        else if (k === 13) { tune(state.guideSel); ev.preventDefault(); return; }
+        else if (BACK[k] || GUIDE[k]) {
+          show("");
+          var cur = state.channels[state.current];
+          if (cur) banner(cur, "");
+          ev.preventDefault();
+          return;
+        } else return;
+        renderGuide();
+        ev.preventDefault();
+        return;
+      case "kids":
+        var kn = state.channels.length;
+        if (k === 37) state.kidsSel = Math.max(0, state.kidsSel - 1);
+        else if (k === 39) state.kidsSel = Math.min(kn - 1, state.kidsSel + 1);
+        else if (k === 38) state.kidsSel = Math.max(0, state.kidsSel - 3);
+        else if (k === 40) state.kidsSel = Math.min(kn - 1, state.kidsSel + 3);
+        else if (k === 13) { tune(state.kidsSel); ev.preventDefault(); return; }
+        else return;
+        renderKids();
+        ev.preventDefault();
+        return;
+    }
+
+    if (!$("list").hidden) {
+      listKey(ev, k);
       return;
     }
     if (k === 38 || k === 33 || k === 427) tune(state.current + 1); // up, page up, ChannelUp
     else if (k === 40 || k === 34 || k === 428) tune(state.current - 1);
-    else if (k === 13) openList();
-    else if (k === 73) { var ch = state.channels[state.current]; if (ch) banner(ch, ""); } // i: info
+    else if (k === 13 || k === 39) openList();
+    else if (k === 37 || GUIDE[k]) openGuide();
+    else if (BACK[k]) {
+      if (state.prev >= 0 && state.prev !== state.current) tune(state.prev);
+    } else if (k === 73 || k === 457) { // i, Info
+      var ch = state.channels[state.current];
+      if (ch) banner(ch, "");
+    } else return;
+    ev.preventDefault();
+  });
+
+  function listKey(ev, k) {
+    var idx = visible();
+    if (state.listRow === "cats") {
+      var cats = categories();
+      var at = 0;
+      for (var c = 0; c < cats.length; c++) if (cats[c].id === state.category) at = c;
+      if (k === 37) { if (at > 0) pickCategory(cats[at - 1].id); }
+      else if (k === 39) { if (at < cats.length - 1) pickCategory(cats[at + 1].id); }
+      else if (k === 40 || k === 13) { state.listRow = "tiles"; renderList(); }
+      else if (BACK[k]) closeList();
+      else if (k !== 38) return;
+      ev.preventDefault();
+      return;
+    }
+    if (k === 37) state.listSel = Math.max(0, state.listSel - 1);
+    else if (k === 39) state.listSel = Math.min(idx.length - 1, state.listSel + 1);
+    else if (k === 33) state.listSel = Math.max(0, state.listSel - TILES);
+    else if (k === 34) state.listSel = Math.min(idx.length - 1, state.listSel + TILES);
+    else if (k === 38) state.listRow = "cats";
+    else if (k === 40) { closeList(true); openGuide(); ev.preventDefault(); return; }
+    else if (k === 13) {
+      ev.preventDefault();
+      if (!idx.length || ev.repeat || okState.timer) return;
+      // A long OK keeps the channel in ★ Favoritos; a short one tunes it (on key up).
+      okState.held = false;
+      okState.timer = setTimeout(function () {
+        okState.held = true;
+        okState.timer = 0;
+        toggleFav(state.channels[idx[state.listSel]]);
+      }, 700);
+      return;
+    } else if (BACK[k]) closeList();
     else return;
     ev.preventDefault();
+    renderList();
+  }
+
+  document.addEventListener("keyup", function (ev) {
+    var k = ev.keyCode;
+    if (BACK[k] && kidsMode() && (state.view === "kids" || state.view === "")) {
+      if (backUp() && state.view === "") showKids(); // a short Back goes back to the tiles
+      ev.preventDefault();
+      return;
+    }
+    if (k === 13 && !$("list").hidden && state.listRow === "tiles") {
+      var pending = okState.timer;
+      clearTimeout(okState.timer);
+      okState.timer = 0;
+      if (pending && !okState.held) {
+        var idx = visible();
+        if (idx.length) {
+          closeList(true);
+          tune(idx[state.listSel]);
+        }
+      }
+      ev.preventDefault();
+    }
   });
 
   start();

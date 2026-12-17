@@ -13,6 +13,8 @@ const (
 	sdtInterval = time.Second
 	// nitInterval keeps the NIT well inside the 10 s DVB allows, so a scan finds it fast.
 	nitInterval = 2 * time.Second
+	// eitInterval repeats the present/following events as EN 300 468 asks of the actual stream (at most 2 s).
+	eitInterval = 2 * time.Second
 )
 
 // Stabilizer turns the packets of whichever input is active into a stream with a fixed structure.
@@ -44,10 +46,15 @@ type Stabilizer struct {
 	lastDesc map[uint16][]byte
 
 	patCC, pmtCC, sdtCC, nitCC byte
-	pmtVersion                 byte
-	pmtBody                    []byte // last PMT built with version 0, to detect changes
-	lastPSI, lastSDT           time.Time
-	lastNIT                    time.Time
+	// The present/following EIT of the input's program goes out as the output service's (see takeEIT).
+	eitAsm           ts.Assembler
+	eitSec           [2][]byte
+	eitCC            byte
+	lastEIT          time.Time
+	pmtVersion       byte
+	pmtBody          []byte // last PMT built with version 0, to detect changes
+	lastPSI, lastSDT time.Time
+	lastNIT          time.Time
 
 	cbrStart time.Time
 	cbrSent  uint64
@@ -78,7 +85,7 @@ func New(profile Profile) (*Stabilizer, error) {
 	}
 	s := &Stabilizer{
 		next: map[uint16]byte{}, last: map[uint16]byte{}, seen: map[uint16]bool{},
-		pendingDisc: map[uint16]bool{}, lastType: map[uint16]byte{}, lastDesc: map[uint16][]byte{},
+		pendingDisc: map[uint16]bool{}, lastType: map[uint16]byte{}, lastDesc: map[uint16][]byte{}, eitAsm: ts.Assembler{Table: ts.TableEITPF},
 		raiSeen: map[uint16]bool{}, spsTail: map[uint16][]byte{}, captions: map[uint16]*ts.CaptionState{},
 	}
 	s.profile = profile
@@ -253,6 +260,10 @@ func (s *Stabilizer) Process(p []byte, now time.Time, emit func([]byte)) {
 	if s.clockMoved && in == s.pcrIn {
 		s.moveClock(p, now, emit)
 	}
+	if in == ts.PIDEIT {
+		s.takeEIT(p)
+		return
+	}
 	out, ok := s.byIn[in]
 	if !ok {
 		return // PSI, nulls and streams the profile does not ask for
@@ -418,6 +429,26 @@ func (s *Stabilizer) queue() *cbrMux {
 	return s.mux
 }
 
+// takeEIT keeps the present/following events of the program being played, rewritten for the output service, so a
+// receiver of this output (a set-top box, or another Nodo fed by this one) has the guide too. A new version goes out
+// at once; the others with the next repetition.
+func (s *Stabilizer) takeEIT(p []byte) {
+	if s.program == nil {
+		return
+	}
+	for _, sec := range s.eitAsm.Push(p) {
+		if len(sec) < 18 || uint16(sec[3])<<8|uint16(sec[4]) != s.program.Number || sec[6] > 1 {
+			continue
+		}
+		out := ts.RewriteEITPF(sec, s.profile.ServiceID, s.profile.ServiceID, 1)
+		if old := s.eitSec[sec[6]]; old != nil && old[5] == out[5] && len(old) == len(out) {
+			continue // the same version
+		}
+		s.eitSec[sec[6]] = out
+		s.lastEIT = time.Time{}
+	}
+}
+
 // sendTable sends a PSI/SI packet, or queues it for the next free slot of a constant rate.
 func (s *Stabilizer) sendTable(p []byte, emit func([]byte)) {
 	if s.profile.CBRKbps > 0 {
@@ -437,6 +468,18 @@ func (s *Stabilizer) Tick(now time.Time, emit func([]byte)) {
 		s.lastSDT = now
 		for _, p := range ts.SectionPackets(ts.PIDSDT, ts.BuildSDT(s.profile.ServiceID, 1, s.profile.ServiceID, s.profile.Provider, s.profile.Name), &s.sdtCC) {
 			s.sendTable(p, emit)
+		}
+	}
+	if s.eitSec[0] != nil || s.eitSec[1] != nil {
+		if s.lastEIT.IsZero() || now.Sub(s.lastEIT) >= eitInterval {
+			s.lastEIT = now
+			for _, sec := range s.eitSec {
+				if sec != nil {
+					for _, p := range ts.SectionPackets(ts.PIDEIT, sec, &s.eitCC) {
+						s.sendTable(p, emit)
+					}
+				}
+			}
 		}
 	}
 	if s.profile.LCN > 0 && (s.lastNIT.IsZero() || now.Sub(s.lastNIT) >= nitInterval) {

@@ -245,3 +245,31 @@ func (r *EITReader) Feed(p []byte) bool {
 
 // Current is what the reader knows. Without a start time, the present event lasts as long as the broadcaster keeps it.
 func (r *EITReader) Current() NowNext { return NowNext{Now: r.events[0], Next: r.events[1]} }
+
+// RewriteEITPF gives a present/following section of another stream as the section of a service of this one: its
+// service id and stream ids change, the events and their descriptors stay, and the CRC is computed again.
+func RewriteEITPF(sec []byte, service, tsid, onid uint16) []byte {
+	out := append([]byte(nil), sec[:len(sec)-4]...)
+	out[3], out[4] = byte(service>>8), byte(service)
+	out[8], out[9] = byte(tsid>>8), byte(tsid)
+	out[10], out[11] = byte(onid>>8), byte(onid)
+	return withCRC(out)
+}
+
+// BuildEITPF makes a present (number 0) or following (number 1) section with one event, with a short event
+// descriptor in Spanish. Text must already be in a DVB table (plain ASCII is).
+func BuildEITPF(service, tsid, onid uint16, version, number byte, e Event) []byte {
+	toBCD := func(v int) byte { return byte(v/10<<4 | v%10) }
+	start := e.Start.UTC()
+	mjd := int(start.Unix()/86400) + 40587
+	desc := append([]byte{0x4D, 0, 's', 'p', 'a', byte(len(e.Name))}, e.Name...)
+	desc = append(append(desc, byte(len(e.Text))), e.Text...)
+	desc[1] = byte(len(desc) - 2)
+	ev := []byte{byte(e.ID >> 8), byte(e.ID), byte(mjd >> 8), byte(mjd), toBCD(start.Hour()), toBCD(start.Minute()), toBCD(start.Second()),
+		toBCD(int(e.Duration.Hours())), toBCD(int(e.Duration.Minutes()) % 60), toBCD(int(e.Duration.Seconds()) % 60),
+		0x80 | byte(len(desc)>>8), byte(len(desc))}
+	sec := []byte{TableEITPF, 0xF0, 0, byte(service >> 8), byte(service), 0xC1 | version<<1, number, 1,
+		byte(tsid >> 8), byte(tsid), byte(onid >> 8), byte(onid), 1, TableEITPF}
+	sec = append(append(sec, ev...), desc...)
+	return withCRC(sec)
+}

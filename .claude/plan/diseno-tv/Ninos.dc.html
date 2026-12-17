@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Modo niños</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&amp;display=swap" rel="stylesheet">
+<style>body{margin:0;font-family:Nunito,system-ui,sans-serif}button{font-family:inherit;border:0}</style>
+</helmet>
+<div style="width: 1280px; height: 720px; box-sizing: border-box; background: #FFF4D6; padding: 48px 64px; display: flex; flex-direction: column; gap: 24px; color: #2B2112">
+  <div style="font-size: 44px; font-weight: 900; line-height: 1">¿Qué vemos?</div>
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; flex: 1">
+    <sc-for list="{{tiles}}" as="k" hint-placeholder-count="6">
+      <button aria-label="{{k.name}}" style="border-radius: 40px; background: {{k.color}}; color: #1B1508; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; {{k.ring}}">
+        <svg width="104" height="104" viewBox="0 0 24 24" fill="none" stroke="#1B1508" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <sc-if value="{{k.star}}" hint-placeholder-val="{{ false }}"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"></path></sc-if>
+          <sc-if value="{{k.fish}}" hint-placeholder-val="{{ false }}"><path d="M3 12c3-5 9-6 13-2l5-3v10l-5-3c-4 4-10 3-13-2z"></path><circle cx="8" cy="11" r="1"></circle></sc-if>
+          <sc-if value="{{k.smile}}" hint-placeholder-val="{{ false }}"><circle cx="12" cy="12" r="9"></circle><path d="M8 14c1.2 1.6 2.5 2.3 4 2.3s2.8-.7 4-2.3M9 9.5h.01M15 9.5h.01"></path></sc-if>
+          <sc-if value="{{k.book}}" hint-placeholder-val="{{ false }}"><path d="M3 5c3-1 6-1 9 1v14c-3-2-6-2-9-1zM21 5c-3-1-6-1-9 1v14c3-2 6-2 9-1z"></path></sc-if>
+          <sc-if value="{{k.sun}}" hint-placeholder-val="{{ false }}"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></sc-if>
+          <sc-if value="{{k.note}}" hint-placeholder-val="{{ false }}"><path d="M9 18V5l11-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="17" cy="16" r="3"></circle></sc-if>
+        </svg>
+        <span style="font-size: 30px; font-weight: 900">{{k.name}}</span>
+      </button>
+    </sc-for>
+  </div>
+  <div style="display: flex; justify-content: space-between; font-size: 18px; font-weight: 700; color: #5A4A20">
+    <span>Solo los canales que eligieron los padres · sin anuncios de otros canales</span>
+    <span>Para salir: mantén Atrás 3 segundos o el PIN</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const k = [['Peques','#FF9F43','star'],['Animalia','#7ED957','fish'],['Dibujos','#FF8A8A','smile'],['Cuentos','#5EC8F2','book'],['Ciencia','#C9A0FF','sun'],['Canciones','#FF8FB8','note']];
+    return { tiles: k.map((x, i) => ({ name: x[0], color: x[1], star: x[2] === 'star', fish: x[2] === 'fish', smile: x[2] === 'smile', book: x[2] === 'book', sun: x[2] === 'sun', note: x[2] === 'note',
+      ring: i === 0 ? 'outline: 8px solid #1B1508; outline-offset: 5px; transform: scale(1.04)' : 'outline: none' })) };
+  }
+}
+</script>
+</body>
+</html>

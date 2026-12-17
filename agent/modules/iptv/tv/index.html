@@ -7,61 +7,133 @@
 <link rel="stylesheet" href="tv.css">
 </head>
 <body>
+<!-- Nodo TV follows the design in .claude/plan/diseno-tv (Encendido, Login, Banner, Canales, Guia, SinSenal, Pago,
+     Recordatorio, Ninos). Sizes are in rem of a 1280x720 screen, so the same page fills any TV. -->
 <video id="video" playsinline autoplay></video>
 
-<!-- Waiting to be enabled: the code to give the operator, or the subscriber's user and password. -->
-<section id="pair" class="screen" hidden>
-  <div class="card">
-    <h1>Nodo TV</h1>
-    <p class="lead">Este equipo todavía no está habilitado.</p>
-    <p>Código del equipo</p>
-    <p id="pair-code" class="code">····-····</p>
-    <p class="muted">Dé este código a su proveedor, o empareje desde su teléfono con su usuario y contraseña.</p>
-    <form id="pair-form" autocomplete="off">
-      <p class="muted">O escriba aquí el usuario y la contraseña del abonado:</p>
-      <input id="pair-user" name="username" placeholder="Usuario" autocapitalize="off" spellcheck="false" required>
-      <input id="pair-pass" name="password" type="password" placeholder="Contraseña" required>
-      <button type="submit">Entrar</button>
-      <p id="pair-error" class="error" role="alert"></p>
+<!-- Encendido: the code to give the operator, while the TV waits to be enabled. -->
+<section id="boot" class="screen solid" hidden>
+  <div class="boot">
+    <div class="boot-main">
+      <div class="kicker">Hola. Vamos a encender su TV.</div>
+      <h1>Díganos este código por teléfono o en la app del móvil</h1>
+      <div id="boot-code" class="code-boxes" aria-live="polite"></div>
+      <div class="waiting"><span class="dot ok"></span>Esperando… la TV se enciende sola cuando el código esté confirmado</div>
+      <div class="row">
+        <button id="boot-login" class="btn ghost" type="button"><span class="ico user"></span>Ya tengo usuario y contraseña</button>
+        <button class="btn link change-server" type="button" hidden>Cambiar servidor</button>
+      </div>
+    </div>
+    <ol class="steps">
+      <li><span>1</span>Llame al operador o abra la app Nodo en su móvil</li>
+      <li><span>2</span>Diga o escriba el código de la pantalla</li>
+      <li><span>3</span>Listo: la TV arranca en el primer canal</li>
+    </ol>
+  </div>
+</section>
+
+<!-- Login: the subscriber's user and password enable this TV at once (the technician's shortcut). -->
+<section id="login" class="screen solid" hidden>
+  <div class="login">
+    <form id="login-form" class="login-main" autocomplete="off">
+      <button id="login-back" class="back-link" type="button">← Volver al código</button>
+      <h1>Usuario y contraseña del abonado</h1>
+      <label for="login-user">Usuario</label>
+      <input id="login-user" name="username" autocapitalize="off" spellcheck="false" required>
+      <label for="login-pass">Contraseña</label>
+      <input id="login-pass" name="password" type="password" required>
+      <p id="login-error" class="error" role="alert"></p>
+      <button class="btn primary big" type="submit">Entrar y habilitar este equipo</button>
     </form>
-    <button class="link change-server" type="button" hidden>Cambiar servidor</button>
+    <div class="notes">
+      <div><b>Queda a nombre del abonado</b>Con su paquete de canales, su límite de equipos y la configuración que el operador dejó en su cuenta.</div>
+      <div><b>Sin esperar al panel</b>El equipo arranca al momento y en el panel aparece ya habilitado.</div>
+      <div><b>La contraseña no se guarda</b>El servidor le da al equipo su propia llave; cambiar la contraseña no lo desconecta.</div>
+      <div><b>Protegido</b>Tras 5 intentos fallidos hay que esperar unos minutos.</div>
+    </div>
   </div>
 </section>
 
-<!-- A message for the viewer: no account access, screens in use, the channel cannot play. -->
-<section id="notice" class="screen" hidden>
-  <div class="card">
-    <h1 id="notice-title">Aviso</h1>
-    <p id="notice-text" class="lead"></p>
-    <div id="notice-extra" class="muted"></div>
-    <button id="notice-retry" type="button">Reintentar</button>
-    <button class="link change-server" type="button" hidden>Cambiar servidor</button>
+<!-- Sin señal, and the other messages over the picture: what happened, and what the viewer can do. -->
+<section id="notice" class="screen solid" hidden>
+  <div class="notice">
+    <svg class="notice-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="13" rx="2.5"/><path d="M8 21h8M9 2.5l3 2.5 3-2.5"/><circle cx="8.5" cy="11.5" r="0.6"/><circle cx="12" cy="11.5" r="0.6"/><circle cx="15.5" cy="11.5" r="0.6"/></svg>
+    <h1 id="notice-title"></h1>
+    <p id="notice-text"></p>
+    <div id="notice-actions" class="row center"></div>
+  </div>
+  <div class="foot"><span id="notice-help"></span><span id="notice-retry"></span></div>
+</section>
+
+<!-- Pago: the service is paused until the payment is registered. -->
+<section id="pay" class="screen solid" hidden>
+  <div class="pay">
+    <div class="pay-main">
+      <span id="pay-pause" class="pause"><i></i><i></i></span>
+      <h1 id="pay-title">Su servicio está en pausa</h1>
+      <p id="pay-text"></p>
+      <div id="pay-facts" class="facts"></div>
+      <div class="row">
+        <button id="pay-check" class="btn primary" type="button">Ya pagué: comprobar</button>
+        <button class="btn ghost change-server" type="button" hidden>Cambiar servidor</button>
+      </div>
+    </div>
+    <div id="pay-card" class="pay-card" hidden></div>
   </div>
 </section>
 
-<!-- The channel banner shown on each change. -->
-<div id="banner" class="banner" hidden>
-  <span id="banner-num" class="num"></span>
-  <img id="banner-logo" alt="" hidden>
-  <div class="what">
-    <span id="banner-name" class="name"></span>
-    <span id="banner-now" class="now"></span>
-    <span id="banner-next" class="next muted"></span>
-  </div>
-  <span id="banner-state" class="state"></span>
+<!-- Recordatorio: a payment is due; the channels keep playing. -->
+<div id="remind" class="remind" hidden>
+  <span class="cal"></span>
+  <div class="remind-text"><b id="remind-title"></b><span id="remind-sub"></span></div>
+  <button id="remind-ok" class="btn primary small" type="button">OK · Cómo pagar</button>
+  <button id="remind-close" class="btn ghost small" type="button">Atrás · Cerrar</button>
 </div>
 
+<!-- The channel banner of every change. -->
+<div id="banner" class="banner" hidden>
+  <div id="banner-num" class="num"></div>
+  <div id="banner-logo" class="mono"></div>
+  <div class="what">
+    <div id="banner-name" class="name"></div>
+    <div class="now-row"><span class="pill">AHORA</span><span id="banner-now" class="now-title"></span><span id="banner-time" class="time"></span></div>
+    <div class="bar"><i id="banner-bar"></i></div>
+    <div id="banner-next" class="next"></div>
+  </div>
+  <div class="side"><div class="clock"></div><div id="banner-state" class="state"></div></div>
+</div>
+
+<!-- Niños: the channel in a friendly pill. -->
+<div id="kids-banner" class="kids-banner" hidden><span id="kids-logo" class="mono round"></span><span id="kids-name"></span></div>
+
+<!-- The number being typed. -->
 <div id="dial" class="dial" hidden></div>
 
-<!-- The channel list (OK / Enter opens it). -->
-<aside id="list" class="list" hidden>
-  <header>
-    <strong>Canales</strong>
-    <select id="list-cat" aria-label="Categoría"></select>
-  </header>
-  <ul id="list-items" role="listbox"></ul>
-  <footer class="muted">↑ ↓ elegir · OK ver · Atrás cerrar · números para marcar</footer>
-</aside>
+<!-- What keeps playing behind the list. -->
+<div id="chip" class="chip" hidden><b id="chip-num"></b><span id="chip-name"></span></div>
+
+<!-- Canales: the strip at the bottom, with its categories. -->
+<div id="list" class="list" hidden>
+  <div id="list-cats" class="cats"></div>
+  <div id="list-tiles" class="tiles"></div>
+  <div class="hint"><span>◀ ▶ elegir · ▲ categorías · ▼ guía · OK ver · Atrás cerrar</span><span>Mantén OK sobre un canal para guardarlo en ★ Favoritos</span></div>
+</div>
+
+<!-- Guía: now and next of every channel, nothing more. -->
+<section id="guide" class="screen solid" hidden>
+  <div class="guide">
+    <div class="guide-head"><h1>Ahora y después</h1><span class="clock"></span></div>
+    <div id="guide-rows" class="guide-rows"></div>
+    <div class="hint">▲ ▼ recorrer · OK ver ahora · Atrás volver a la TV</div>
+  </div>
+</section>
+
+<!-- Niños: what to watch, in big friendly tiles. -->
+<section id="kids" class="screen kids" hidden>
+  <h1>¿Qué vemos?</h1>
+  <div id="kids-tiles" class="kids-tiles"></div>
+  <div id="kids-hint" class="kids-hint">Para salir: mantén Atrás 3 segundos</div>
+</section>
 
 <button id="list-open" class="fab" type="button" hidden>Canales</button>
 

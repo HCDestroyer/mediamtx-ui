@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Móvil inicio</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&amp;display=swap" rel="stylesheet">
+<style>body{margin:0;font-family:Nunito,system-ui,sans-serif}button{font-family:inherit;border:0}</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; padding: 20px; background: #101216; color: #F4F1EA; display: flex; flex-direction: column; gap: 16px; overflow: hidden">
+  <div style="height: 44px; display: flex; align-items: center; justify-content: space-between">
+    <h1 style="margin: 0; font-size: 26px; font-weight: 900">Mi TV</h1>
+    <button aria-label="Buscar canal" style="width: 44px; height: 44px; border-radius: 22px; background: #262B34; color: #F4F1EA; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg></button>
+  </div>
+  <button aria-label="Seguir viendo Deportes Uno" style="padding: 0; border-radius: 22px; overflow: hidden; background: #1A1D23; color: #F4F1EA; text-align: left">
+    <div style="position: relative; height: 197px; background: #1F5F5B; overflow: hidden">
+      <div aria-hidden="true" style="position: absolute; right: 18%; top: 14%; width: 56px; height: 56px; border-radius: 50%; background: #3DDC97"></div>
+      <div aria-hidden="true" style="position: absolute; left: -12%; bottom: -40%; width: 80%; height: 75%; border-radius: 50%; background: #143F3C"></div>
+      <div aria-hidden="true" style="position: absolute; right: -16%; bottom: -46%; width: 92%; height: 78%; border-radius: 50%; background: #0E2E2B"></div>
+      <div style="position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 72px; height: 72px; border-radius: 50%; background: #FFC83D; display: flex; align-items: center; justify-content: center"><svg width="30" height="30" viewBox="0 0 24 24" fill="#101216" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg></div>
+    </div>
+    <div style="padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 20px; font-weight: 900"><span style="color: #FFC83D">7</span> Deportes Uno</span>
+      <span style="font-size: 16px; font-weight: 700; color: #C3C8D2">Fútbol: partido de la tarde</span>
+    </div>
+  </button>
+  <div style="font-size: 18px; font-weight: 900; margin-top: 4px">Todos los canales</div>
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+      <button aria-label="Canal {{r.n}}, {{r.name}}" style="height: 72px; border-radius: 18px; background: #1A1D23; color: #F4F1EA; display: flex; align-items: center; gap: 14px; padding: 0 14px; text-align: left">
+        <span style="width: 48px; height: 48px; flex: none; border-radius: 14px; background: {{r.color}}; color: #101216; font-size: 17px; font-weight: 900; display: flex; align-items: center; justify-content: center">{{r.mono}}</span>
+        <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+          <span style="font-size: 18px; font-weight: 900"><span style="color: #FFC83D">{{r.n}}</span> {{r.name}}</span>
+          <span style="font-size: 15px; font-weight: 700; color: #C3C8D2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.now}}</span>
+        </span>
+      </button>
+    </sc-for>
+  </div>
+  <button style="position: absolute; right: 20px; bottom: 24px; height: 56px; padding: 0 22px; border-radius: 28px; background: #FF9F43; color: #101216; font-size: 18px; font-weight: 900; display: flex; align-items: center; gap: 10px; box-shadow: 0 6px 20px rgba(0,0,0,0.45)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"></path></svg>Niños</button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const r = [['1','Bienvenida','B','#F4F1EA','Bienvenidos a su TV'],['2','Canal Local','CL','#FFC83D','Noticias de la ciudad'],['5','Noticias 24','N24','#4DA3FF','Edición de la tarde'],['9','Cine Club','CC','#B48CFF','Película: El último tren'],['11','Peques','P','#FF9F43','Dibujos de la tarde']];
+    return { rows: r.map(x => ({ n: x[0], name: x[1], mono: x[2], color: x[3], now: x[4] })) };
+  }
+}
+</script>
+</body>
+</html>

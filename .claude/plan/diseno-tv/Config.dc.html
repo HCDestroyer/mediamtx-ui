@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Escribir el servidor</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&amp;display=swap" rel="stylesheet">
+<style>body{margin:0;font-family:Nunito,system-ui,sans-serif}button,input{font-family:inherit;border:0}</style>
+</helmet>
+<div style="position: relative; width: 1280px; height: 720px; box-sizing: border-box; padding: 48px 64px; background: #101216; color: #F4F1EA; display: flex; flex-direction: column; gap: 26px">
+  <div style="display: flex; justify-content: space-between; align-items: center; font-size: 18px; font-weight: 800; color: #C3C8D2">
+    <span>Primera vez · paso 1 de 2</span>
+    <span style="display: flex; gap: 8px" aria-hidden="true"><span style="width: 36px; height: 8px; border-radius: 4px; background: #FFC83D"></span><span style="width: 36px; height: 8px; border-radius: 4px; background: #3A404B"></span></span>
+  </div>
+  <h1 style="margin: 0; font-size: 48px; font-weight: 900; line-height: 1.1">¿A qué servidor se conecta?</h1>
+  <div style="display: flex; flex-direction: column; gap: 14px; width: 760px">
+    <label for="srv" style="font-size: 20px; font-weight: 800; color: #C3C8D2">Dirección del servidor Nodo (nombre o IP)</label>
+    <div style="display: flex; gap: 18px">
+      <input id="srv" value="nodo.sitio.example" style="flex: 1; height: 84px; border-radius: 20px; background: #1C2027; color: #F4F1EA; font-size: 32px; font-weight: 800; padding: 0 26px; outline: 5px solid #FFC83D; outline-offset: 3px">
+      <button style="width: 200px; height: 84px; border-radius: 42px; background: #FFC83D; color: #101216; font-size: 26px; font-weight: 900">Conectar</button>
+    </div>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin-top: auto">
+    <div style="background: #1A1D23; border-radius: 22px; padding: 22px; display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 20px; font-weight: 900; color: #FFC83D">Es lo único que se escribe</span>
+      <span style="font-size: 18px; font-weight: 700; color: #C3C8D2; line-height: 1.4">Con el teclado en pantalla, o con los números del control si es una IP.</span>
+    </div>
+    <div style="background: #1A1D23; border-radius: 22px; padding: 22px; display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 20px; font-weight: 900; color: #FFC83D">En equipos del operador, ni eso</span>
+      <span style="font-size: 18px; font-weight: 700; color: #C3C8D2; line-height: 1.4">El servidor viene grabado de fábrica: se enchufa y salta al paso 2.</span>
+    </div>
+    <div style="background: #1A1D23; border-radius: 22px; padding: 22px; display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 20px; font-weight: 900; color: #FFC83D">Solo servidores Nodo</span>
+      <span style="font-size: 18px; font-weight: 700; color: #C3C8D2; line-height: 1.4">Si la firma no es del operador: «Este servidor no es compatible». Sin listas de terceros.</span>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

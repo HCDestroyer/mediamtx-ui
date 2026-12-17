@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Primer encendido</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&amp;display=swap" rel="stylesheet">
+<style>body{margin:0;font-family:Nunito,system-ui,sans-serif}</style>
+</helmet>
+<div style="position: relative; width: 1280px; height: 720px; box-sizing: border-box; padding: 64px; background: #101216; color: #F4F1EA; display: flex; gap: 64px; align-items: center">
+  <div style="flex: 1; display: flex; flex-direction: column; gap: 22px">
+    <div style="font-size: 26px; font-weight: 800; color: #C3C8D2">Hola. Vamos a encender su TV.</div>
+    <h1 style="margin: 0; font-size: 44px; font-weight: 900; line-height: 1.15">Díganos este código por teléfono o en la app del móvil</h1>
+    <div style="display: flex; gap: 14px; margin-top: 8px" aria-label="Código A B C D, 1 2 3 4">
+      <sc-for list="{{code}}" as="c" hint-placeholder-count="9">
+        <span style="width: {{c.w}}px; height: 96px; border-radius: 18px; background: {{c.bg}}; color: #FFC83D; font-size: 60px; font-weight: 900; display: flex; align-items: center; justify-content: center">{{c.ch}}</span>
+      </sc-for>
+    </div>
+    <div style="display: flex; align-items: center; gap: 14px; font-size: 22px; font-weight: 700; color: #C3C8D2">
+      <span aria-hidden="true" style="width: 14px; height: 14px; border-radius: 50%; background: #3DDC97"></span>Esperando… la TV se enciende sola cuando el código esté confirmado
+    </div>
+  </div>
+  <div style="width: 380px; flex: none; display: flex; flex-direction: column; gap: 18px">
+    <sc-for list="{{steps}}" as="s" hint-placeholder-count="3">
+      <div style="display: flex; gap: 18px; align-items: center; background: #1A1D23; border-radius: 22px; padding: 20px">
+        <span style="width: 52px; height: 52px; flex: none; border-radius: 50%; background: #FFC83D; color: #101216; font-size: 26px; font-weight: 900; display: flex; align-items: center; justify-content: center">{{s.n}}</span>
+        <span style="font-size: 22px; font-weight: 800; line-height: 1.3">{{s.t}}</span>
+      </div>
+    </sc-for>
+  </div>
+  <div style="position: absolute; left: 64px; right: 64px; bottom: 36px; font-size: 18px; color: #C3C8D2">En los aparatos que instala el operador esta pantalla no aparece: entran solos por su MAC, la primera vez y siempre.</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const code = 'ABCD-1234'.split('').map(ch => ch === '-' ? { ch: '–', w: 30, bg: 'transparent' } : { ch: ch, w: 64, bg: '#1C2027' });
+    return { code: code, steps: [
+      { n: '1', t: 'Llame al operador o abra la app Nodo en su móvil' },
+      { n: '2', t: 'Diga o escriba el código de la pantalla' },
+      { n: '3', t: 'Listo: la TV arranca en el primer canal' }
+    ] };
+  }
+}
+</script>
+</body>
+</html>

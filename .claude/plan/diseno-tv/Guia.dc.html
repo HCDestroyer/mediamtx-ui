@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Guía ahora y después</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&amp;display=swap" rel="stylesheet">
+<style>body{margin:0;font-family:Nunito,system-ui,sans-serif}</style>
+</helmet>
+<div style="width: 1280px; height: 720px; box-sizing: border-box; padding: 36px 64px; background: #101216; color: #F4F1EA; display: flex; flex-direction: column; gap: 18px">
+  <div style="display: flex; align-items: baseline; justify-content: space-between; height: 56px">
+    <h1 style="margin: 0; font-size: 40px; font-weight: 900">Ahora y después</h1>
+    <span style="font-size: 28px; font-weight: 800">16:42</span>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 12px">
+    <sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+      <div style="height: 92px; box-sizing: border-box; border-radius: 22px; padding: 0 24px; display: flex; align-items: center; gap: 20px; {{r.style}}">
+        <span style="width: 52px; font-size: 34px; font-weight: 900; color: #FFC83D; text-align: center">{{r.n}}</span>
+        <span style="width: 60px; height: 60px; flex: none; border-radius: 16px; background: {{r.color}}; color: #101216; font-size: 22px; font-weight: 900; display: flex; align-items: center; justify-content: center">{{r.mono}}</span>
+        <span style="width: 200px; font-size: 22px; font-weight: 800">{{r.name}}</span>
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+          <span style="font-size: 22px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.now}}</span>
+          <div style="height: 6px; border-radius: 3px; background: #3A404B; overflow: hidden"><div style="height: 100%; width: {{r.p}}%; background: #FFC83D"></div></div>
+        </div>
+        <div style="width: 300px; display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 16px; font-weight: 800; color: #C3C8D2">{{r.at}}</span>
+          <span style="font-size: 20px; font-weight: 700; color: #DDE1E8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.next}}</span>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+  <div style="font-size: 18px; color: #C3C8D2">▲ ▼ recorrer · OK ver ahora · Atrás volver a la TV · solo dos programas por canal: nada de cuadrículas</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const r = [
+      ['2','CL','#FFC83D','Canal Local','Noticias de la ciudad',35,'17:00','El clima y la agenda'],
+      ['5','N24','#4DA3FF','Noticias 24','Edición de la tarde',70,'17:00','Entrevista central'],
+      ['7','D1','#3DDC97','Deportes Uno','Fútbol: partido de la tarde',45,'18:00','Resumen deportivo'],
+      ['9','CC','#B48CFF','Cine Club','Película: El último tren',20,'18:30','Película: Mar abierto'],
+      ['11','P','#FF9F43','Peques','Dibujos de la tarde',60,'17:15','Canciones para cantar']
+    ];
+    return { rows: r.map((x, k) => ({ n: x[0], mono: x[1], color: x[2], name: x[3], now: x[4], p: x[5], at: 'DESPUÉS · ' + x[6], next: x[7],
+      style: k === 2 ? 'background: #262B34; outline: 5px solid #FFC83D; outline-offset: 3px' : 'background: #1A1D23' })) };
+  }
+}
+</script>
+</body>
+</html>

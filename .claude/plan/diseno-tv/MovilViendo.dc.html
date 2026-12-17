@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Móvil viendo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&amp;display=swap" rel="stylesheet">
+<style>body{margin:0;font-family:Nunito,system-ui,sans-serif}button{font-family:inherit;border:0}</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding: 20px 20px 28px; background: #0B0D10; color: #F4F1EA; display: flex; flex-direction: column; gap: 22px">
+  <div style="height: 44px; display: flex; align-items: center; justify-content: space-between">
+    <button aria-label="Volver a la lista" style="width: 44px; height: 44px; border-radius: 22px; background: #262B34; color: #F4F1EA; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></button>
+    <span style="font-size: 16px; font-weight: 800; color: #C3C8D2">16:42</span>
+  </div>
+  <div style="position: relative; margin: 0 -20px; height: 219px; background: #1F5F5B; overflow: hidden">
+    <div aria-hidden="true" style="position: absolute; right: 18%; top: 14%; width: 60px; height: 60px; border-radius: 50%; background: #3DDC97"></div>
+    <div aria-hidden="true" style="position: absolute; left: -12%; bottom: -40%; width: 80%; height: 75%; border-radius: 50%; background: #143F3C"></div>
+    <div aria-hidden="true" style="position: absolute; right: -16%; bottom: -46%; width: 92%; height: 78%; border-radius: 50%; background: #0E2E2B"></div>
+  </div>
+  <div style="display: flex; align-items: center; gap: 14px">
+    <span style="width: 60px; height: 60px; flex: none; border-radius: 16px; background: #3DDC97; color: #101216; font-size: 22px; font-weight: 900; display: flex; align-items: center; justify-content: center">D1</span>
+    <div style="display: flex; flex-direction: column">
+      <span style="font-size: 24px; font-weight: 900"><span style="color: #FFC83D">7</span> Deportes Uno</span>
+      <span style="font-size: 17px; font-weight: 700; color: #C3C8D2">Fútbol: partido de la tarde</span>
+    </div>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <div style="height: 8px; border-radius: 4px; background: #3A404B; overflow: hidden"><div style="height: 100%; width: 45%; background: #FFC83D"></div></div>
+    <div style="display: flex; justify-content: space-between; font-size: 15px; font-weight: 700; color: #C3C8D2"><span>16:00</span><span>Después: Resumen deportivo · 18:00</span></div>
+  </div>
+  <div style="display: flex; gap: 14px; margin-top: auto">
+    <button style="flex: 1; height: 96px; border-radius: 26px; background: #262B34; color: #F4F1EA; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 16px; font-weight: 800"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 15l6-6 6 6"></path></svg>Canal 9</button>
+    <button style="flex: 1; height: 96px; border-radius: 26px; background: #262B34; color: #F4F1EA; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 16px; font-weight: 800"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>Canal 5</button>
+  </div>
+  <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 16px; font-weight: 700; color: #C3C8D2; text-align: center">
+    <span>Desliza el video hacia arriba o abajo para cambiar de canal</span>
+    <span>Gira el teléfono para verlo en grande</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

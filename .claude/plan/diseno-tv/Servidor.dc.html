@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Esperando que lo habiliten</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&amp;display=swap" rel="stylesheet">
+<style>body{margin:0;font-family:Nunito,system-ui,sans-serif}</style>
+</helmet>
+<div style="width: 1280px; height: 720px; box-sizing: border-box; padding: 48px 64px; background: #101216; color: #F4F1EA; display: flex; flex-direction: column; gap: 24px">
+  <div style="display: flex; justify-content: space-between; align-items: center; font-size: 18px; font-weight: 800; color: #C3C8D2">
+    <span>Primera vez · paso 2 de 2</span>
+    <span style="display: flex; gap: 8px" aria-hidden="true"><span style="width: 36px; height: 8px; border-radius: 4px; background: #FFC83D"></span><span style="width: 36px; height: 8px; border-radius: 4px; background: #FFC83D"></span></span>
+  </div>
+  <div style="display: flex; gap: 40px; flex: 1; min-height: 0">
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 22px">
+      <h1 style="margin: 0; font-size: 44px; font-weight: 900; line-height: 1.12">Listo. Ahora habilítelo en el panel de Nodo</h1>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <span style="font-size: 18px; font-weight: 800; color: #C3C8D2">MAC de este equipo</span>
+        <span style="font-size: 46px; font-weight: 900; color: #FFC83D; letter-spacing: 0.02em">AA:BB:CC:DD:EE:FF</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <span style="font-size: 18px; font-weight: 800; color: #C3C8D2">Código corto (para dictarlo por teléfono)</span>
+        <span style="font-size: 40px; font-weight: 900; letter-spacing: 0.06em">K7P-42Q</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 14px; font-size: 21px; font-weight: 700; color: #C3C8D2; margin-top: auto">
+        <span aria-hidden="true" style="width: 14px; height: 14px; flex: none; border-radius: 50%; background: #FFC83D"></span>Esperando… cuando llegue la configuración arranca solo
+      </div>
+      <a href="Login.dc.html" style="align-self: flex-start; height: 60px; padding: 0 28px; border-radius: 30px; background: #2E343F; color: #F4F1EA; font-size: 21px; font-weight: 800; display: flex; align-items: center; gap: 12px; text-decoration: none"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg>Ya tengo usuario y contraseña</a>
+    </div>
+    <div style="width: 430px; flex: none; background: #1A1D23; border-radius: 28px; padding: 26px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+      <div style="font-size: 22px; font-weight: 900">Lo que ya le informó al servidor</div>
+      <sc-for list="{{facts}}" as="f" hint-placeholder-count="6">
+        <div style="display: flex; align-items: center; gap: 12px">
+          <span style="width: 30px; height: 30px; flex: none; border-radius: 50%; background: #3DDC97; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#101216" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span>
+          <span style="display: flex; flex-direction: column">
+            <span style="font-size: 15px; font-weight: 800; color: #C3C8D2">{{f.k}}</span>
+            <span style="font-size: 19px; font-weight: 800">{{f.v}}</span>
+          </span>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { facts: [
+      { k: 'Servidor', v: 'Nodo verificado · [NOMBRE DEL SITIO]' },
+      { k: 'Tipo de equipo detectado', v: 'Televisor (Android TV)' },
+      { k: 'Multicast (UDP)', v: 'Llega a este equipo' },
+      { k: 'HTTP-TS', v: 'El servidor responde' },
+      { k: 'HLS', v: 'El servidor responde' },
+      { k: 'Red', v: 'Ethernet · 10.0.0.31' }
+    ] };
+  }
+}
+</script>
+</body>
+</html>

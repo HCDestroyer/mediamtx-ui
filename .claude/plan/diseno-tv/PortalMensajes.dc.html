@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Portal de operación: nuevo mensaje en pantalla</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&amp;display=swap" rel="stylesheet">
+<style>body{margin:0;font-family:Nunito,system-ui,sans-serif;background:#0B0D10}button,input,select{font-family:inherit}
+input,select{height:46px;border-radius:12px;border:1px solid #3A404B;background:#1C2027;color:#F4F1EA;font-size:16px;font-weight:700;padding:0 12px;width:100%;box-sizing:border-box}</style>
+</helmet>
+<div style="min-height: 800px; box-sizing: border-box; padding: 28px 24px; background: #0B0D10; color: #F4F1EA">
+<div style="max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px">
+  <h1 style="margin: 0; font-size: 28px; font-weight: 900">Nuevo mensaje en pantalla</h1>
+  <div style="display: flex; gap: 8px; flex-wrap: wrap">
+    <sc-for list="{{types}}" as="t" hint-placeholder-count="4">
+      <button onClick="{{t.pick}}" style="height: 44px; border-radius: 22px; padding: 0 18px; font-size: 16px; font-weight: 900; border: 0; {{t.style}}">{{t.label}}</button>
+    </sc-for>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start">
+    <section style="flex: 1 1 420px; min-width: 0; background: #14171C; border: 1px solid #2A2F38; border-radius: 20px; padding: 20px; box-sizing: border-box; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+      <label style="grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 800; color: #C3C8D2">Título<input value="{{title}}"></label>
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 800; color: #C3C8D2">Canal<select><option>4 · Deportes Uno</option></select></label>
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 800; color: #C3C8D2">Empieza<input value="Hoy 20:00"></label>
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 800; color: #C3C8D2">Para<select><option>Paquetes Hogar Plus y Deportes</option></select></label>
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 800; color: #C3C8D2">Se muestra<select><option>Desde hoy 12:00 · máx. 2 veces por equipo</option></select></label>
+      <div style="grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; background: #1C2027; border: 1px dashed #3A404B; border-radius: 14px; padding: 14px; font-size: 15px; font-weight: 800; color: #C3C8D2">
+        <span style="width: 90px; height: 50px; border-radius: 8px; background: #2C6E8F; flex: none"></span>Imagen del evento (16:9) · se guarda en los equipos con el lineup
+      </div>
+      <div style="grid-column: 1 / -1; font-size: 14px; font-weight: 700; color: #8E95A3; line-height: 1.5">Siempre: uno a la vez, nunca en modo niños ni al cambiar de canal, se cierra con OK o Atrás. Llega a unos <b style="color: #F4F1EA">1 120 equipos</b>.</div>
+      <div style="grid-column: 1 / -1; display: flex; gap: 10px; flex-wrap: wrap">
+        <button style="height: 46px; border: 0; border-radius: 23px; background: #FFC83D; color: #101216; font-size: 16px; font-weight: 900; padding: 0 22px">Programar mensaje</button>
+        <button style="height: 46px; border: 0; border-radius: 23px; background: #262B34; color: #F4F1EA; font-size: 16px; font-weight: 800; padding: 0 20px">Ver en mi equipo de prueba</button>
+      </div>
+    </section>
+    <section style="flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 10px">
+      <span style="font-size: 15px; font-weight: 800; color: #C3C8D2">Así se verá en la TV</span>
+      <div style="position: relative; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; background: #1F5A4A">
+        <div aria-hidden="true" style="position: absolute; left: -10%; bottom: -40%; width: 85%; height: 80%; border-radius: 50%; background: #17473A"></div>
+        <div style="{{previewStyle}}">
+          <span style="font-size: 12px; font-weight: 900; color: {{tagColor}}">{{tag}}</span>
+          <span style="font-size: 18px; font-weight: 900; line-height: 1.2">{{title}}</span>
+          <span style="font-size: 12px; font-weight: 800; color: #C3C8D2">{{hint}}</span>
+        </div>
+      </div>
+      <span style="font-size: 14px; font-weight: 700; color: #8E95A3">Programados: 3 · Activos ahora: 1 · Ayer: 2 310 vistos, 412 "Ver ahora"</span>
+    </section>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  state = { type: 0 };
+  renderVals() {
+    const defs = [
+      { label: 'Evento en vivo', title: 'Final del campeonato local', tag: 'EN VIVO HOY · 20:00', tagColor: '#FF7A7A', hint: 'OK · Recordarme   Atrás · Cerrar', box: 'right: 4%; top: 6%; width: 46%' },
+      { label: 'Banner', title: 'Internet de 300 Mb con TV incluida', tag: 'ANUNCIO', tagColor: '#8E95A3', hint: 'Se oculta solo en 8 s', box: 'left: 4%; right: 4%; bottom: 6%' },
+      { label: 'Recordatorio', title: 'Mantenimiento el domingo de 2:00 a 4:00', tag: 'AVISO', tagColor: '#FFC83D', hint: 'OK · Entendido', box: 'left: 4%; right: 4%; top: 6%' },
+      { label: 'Al encender', title: 'Bienvenido a [OPERADOR]', tag: 'UNA SOLA VEZ', tagColor: '#3DDC97', hint: 'OK para seguir', box: 'left: 0; right: 0; top: 0; bottom: 0; border-radius: 0; justify-content: center; align-items: center; text-align: center' }
+    ];
+    const d = defs[this.state.type];
+    return {
+      types: defs.map((t, i) => ({
+        label: t.label,
+        pick: () => this.setState({ type: i }),
+        style: i === this.state.type ? 'background: #FFC83D; color: #101216' : 'background: #1C2027; color: #C3C8D2'
+      })),
+      title: d.title, tag: d.tag, tagColor: d.tagColor, hint: d.hint,
+      previewStyle: 'position: absolute; ' + d.box + '; background: rgba(16,18,22,0.94); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box'
+    };
+  }
+}
+</script>
+</body>
+</html>

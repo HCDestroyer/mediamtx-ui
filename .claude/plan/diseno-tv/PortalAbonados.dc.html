@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Portal de operación: abonados</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&amp;display=swap" rel="stylesheet">
+<style>body{margin:0;font-family:Nunito,system-ui,sans-serif;background:#0B0D10}button,input{font-family:inherit}</style>
+</helmet>
+<div style="min-height: 800px; box-sizing: border-box; background: #0B0D10; color: #F4F1EA; display: flex">
+  <nav style="width: 210px; flex: none; background: #101216; border-right: 1px solid #22262E; padding: 24px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px">
+    <span style="font-size: 20px; font-weight: 900; padding: 0 10px 16px">Nodo · Operación</span>
+    <sc-for list="{{nav}}" as="n" hint-placeholder-count="8">
+      <span style="height: 40px; border-radius: 10px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; font-size: 16px; font-weight: 800; {{n.style}}">{{n.label}}<span style="font-size: 13px; font-weight: 900; color: #FFC83D">{{n.badge}}</span></span>
+    </sc-for>
+    <span style="margin-top: auto; font-size: 13px; font-weight: 700; color: #8E95A3; padding: 0 10px">Rol: atención</span>
+  </nav>
+  <main style="flex: 1; min-width: 0; padding: 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap">
+      <h1 style="margin: 0; font-size: 28px; font-weight: 900">Abonados</h1>
+      <input value="" placeholder="Buscar por nombre, usuario, MAC o ID de Argos" style="flex: 1 1 260px; height: 44px; border-radius: 12px; border: 1px solid #3A404B; background: #1C2027; color: #F4F1EA; font-size: 16px; font-weight: 700; padding: 0 14px">
+      <button style="height: 44px; border: 0; border-radius: 22px; background: #FFC83D; color: #101216; font-size: 16px; font-weight: 900; padding: 0 20px">+ Alta de abonado</button>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px">
+      <sc-for list="{{kpis}}" as="k" hint-placeholder-count="4">
+        <div style="background: #14171C; border: 1px solid #2A2F38; border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 14px; font-weight: 800; color: #C3C8D2">{{k.label}}</span>
+          <span style="font-size: 28px; font-weight: 900; color: {{k.color}}">{{k.value}}</span>
+        </div>
+      </sc-for>
+    </div>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap">
+      <sc-for list="{{filters}}" as="f" hint-placeholder-count="5">
+        <span style="height: 34px; border-radius: 17px; padding: 0 14px; display: flex; align-items: center; font-size: 15px; font-weight: 800; {{f.style}}">{{f.label}}</span>
+      </sc-for>
+    </div>
+    <div style="background: #14171C; border: 1px solid #2A2F38; border-radius: 18px; overflow: hidden">
+      <div style="display: grid; grid-template-columns: 1.6fr 1fr 1fr 0.9fr 0.8fr; gap: 12px; padding: 12px 18px; font-size: 13px; font-weight: 900; color: #8E95A3; border-bottom: 1px solid #2A2F38">
+        <span>Abonado</span><span>Paquete</span><span>Estado</span><span>Saldo</span><span>Equipos</span>
+      </div>
+      <sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+        <div style="display: grid; grid-template-columns: 1.6fr 1fr 1fr 0.9fr 0.8fr; gap: 12px; padding: 14px 18px; align-items: center; border-bottom: 1px solid #1F232A; {{r.rowStyle}}">
+          <span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 16px; font-weight: 900">{{r.name}}</span><span style="font-size: 13px; font-weight: 700; color: #8E95A3">{{r.sub}}</span></span>
+          <span style="font-size: 15px; font-weight: 800">{{r.pkg}}</span>
+          <span><span style="font-size: 13px; font-weight: 900; padding: 4px 10px; border-radius: 10px; {{r.stStyle}}">{{r.st}}</span></span>
+          <span style="font-size: 15px; font-weight: 800; color: {{r.balColor}}">{{r.bal}}</span>
+          <span style="font-size: 15px; font-weight: 800">{{r.dev}}</span>
+        </div>
+      </sc-for>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const on = 'background: #262B34; color: #F4F1EA', off = 'color: #C3C8D2';
+    const nav = [
+      ['Resumen', ''], ['Abonados', ''], ['Equipos', '2'], ['Paquetes', ''], ['Sitios y hoteles', ''],
+      ['Técnicos', ''], ['Facturación', ''], ['Mensajes', '']
+    ].map(([label, badge], i) => ({ label, badge, style: i === 1 ? on : off }));
+    const kpis = [
+      { label: 'Activos', value: '1 284', color: '#3DDC97' },
+      { label: 'Morosos', value: '73', color: '#FFC83D' },
+      { label: 'En corte', value: '21', color: '#FF7A7A' },
+      { label: 'Equipos en línea', value: '1 902', color: '#F4F1EA' }
+    ];
+    const filters = ['Todos', 'Al día', 'Morosos', 'En corte', 'Ligados a Argos'].map((label, i) => ({
+      label, style: i === 0 ? 'background: #F4F1EA; color: #101216' : 'background: #1C2027; color: #C3C8D2; border: 1px solid #3A404B'
+    }));
+    const st = {
+      ok: ['Al día', 'background: #173A2C; color: #3DDC97'],
+      late: ['Aviso de mora', 'background: #3A3015; color: #FFC83D'],
+      cut: ['Corte', 'background: #3D1C1E; color: #FF7A7A'],
+      down: ['Baja', 'background: #262B34; color: #8E95A3']
+    };
+    const rows = [
+      ['[ABONADO 1]', 'abonado-10482 · Argos 55120', 'Hogar Plus', 'late', 'Q [MONTO]', '2 de 3'],
+      ['[ABONADO 2]', 'abonado-10477 · Argos 55098', 'Básico', 'ok', 'Q 0', '1 de 2'],
+      ['[CORTESÍA]', 'cortesia-0007 · solo de Nodo', 'Hogar Plus', 'ok', 'Q 0', '1 de 5'],
+      ['[ABONADO 3]', 'abonado-10411 · Argos 54870', 'Hogar Plus', 'cut', 'Q [MONTO]', '3 de 3'],
+      ['[ABONADO 4]', 'abonado-10399', 'Deportes', 'ok', 'Q 0', '1 de 2'],
+      ['[ABONADO 5]', 'abonado-10305 · Argos 54402', 'Básico', 'down', '—', '0 de 2']
+    ].map(([name, sub, pkg, s, bal, dev], i) => ({
+      name, sub, pkg, st: st[s][0], stStyle: st[s][1], bal, dev,
+      balColor: bal === 'Q 0' || bal === '—' ? '#C3C8D2' : '#FFC83D',
+      rowStyle: i === 0 ? 'background: #1A1E25' : ''
+    }));
+    return { nav, kpis, filters, rows };
+  }
+}
+</script>
+</body>
+</html>

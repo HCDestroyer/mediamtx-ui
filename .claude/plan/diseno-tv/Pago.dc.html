@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Servicio en pausa: pantalla de pago</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&amp;display=swap" rel="stylesheet">
+<style>body{margin:0;font-family:Nunito,system-ui,sans-serif}button{font-family:inherit;border:0}</style>
+</helmet>
+<div style="width: 1280px; height: 720px; box-sizing: border-box; padding: 56px 64px; background: #101216; color: #F4F1EA; display: flex; gap: 56px; align-items: center">
+  <div style="flex: 1; display: flex; flex-direction: column; gap: 22px">
+    <span style="width: 72px; height: 72px; border-radius: 50%; background: #262B34; display: flex; align-items: center; justify-content: center"><svg width="34" height="34" viewBox="0 0 24 24" fill="#FFC83D" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2"></rect><rect x="14" y="5" width="4" height="14" rx="1.2"></rect></svg></span>
+    <h1 style="margin: 0; font-size: 48px; font-weight: 900; line-height: 1.1">Su servicio está en pausa</h1>
+    <p style="margin: 0; font-size: 24px; font-weight: 700; color: #C3C8D2; line-height: 1.4">Para volver a ver sus canales, pague el saldo pendiente. En cuanto se registre el pago, la TV vuelve sola.</p>
+    <div style="display: flex; gap: 18px">
+      <div style="background: #1A1D23; border-radius: 20px; padding: 16px 22px; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-size: 16px; font-weight: 800; color: #C3C8D2">Saldo pendiente</span>
+        <span style="font-size: 34px; font-weight: 900; color: #FFC83D">Q [MONTO]</span>
+      </div>
+      <div style="background: #1A1D23; border-radius: 20px; padding: 16px 22px; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-size: 16px; font-weight: 800; color: #C3C8D2">Venció el</span>
+        <span style="font-size: 34px; font-weight: 900">[FECHA]</span>
+      </div>
+    </div>
+    <div style="display: flex; gap: 16px; margin-top: 6px">
+      <button style="height: 68px; padding: 0 30px; border-radius: 34px; background: #FFC83D; color: #101216; font-size: 23px; font-weight: 900; outline: 5px solid #FFC83D; outline-offset: 4px">Ya pagué: comprobar</button>
+      <button style="height: 68px; padding: 0 28px; border-radius: 34px; background: #2E343F; color: #F4F1EA; font-size: 22px; font-weight: 800">Ver el canal del operador</button>
+    </div>
+  </div>
+  <div style="width: 380px; flex: none; background: #F4F1EA; color: #101216; border-radius: 32px; padding: 28px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 16px">
+    <span style="font-size: 22px; font-weight: 900">Pague desde su teléfono</span>
+    <div role="img" aria-label="Código QR de pago (ejemplo)" style="width: 230px; height: 230px; display: grid; grid-template-columns: repeat(21, minmax(0, 1fr)); background: #FFFFFF; padding: 10px; box-sizing: content-box; border-radius: 12px">
+      <sc-for list="{{qr}}" as="q" hint-placeholder-count="441"><span style="background: {{q}}"></span></sc-for>
+    </div>
+    <span style="font-size: 17px; font-weight: 700; text-align: center; line-height: 1.4">O en [BANCO O AGENCIAS] con la referencia <b>10482</b></span>
+    <span style="font-size: 16px; font-weight: 800; color: #4A4F59">¿Dudas? [TELÉFONO DE SOPORTE]</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const n = 21, out = [];
+    let s = 7;
+    const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+    const finder = (r, c) => {
+      for (const [R, C] of [[0, 0], [0, n - 7], [n - 7, 0]]) {
+        const y = r - R, x = c - C;
+        if (y >= 0 && y < 7 && x >= 0 && x < 7) return (y === 0 || y === 6 || x === 0 || x === 6 || (y >= 2 && y <= 4 && x >= 2 && x <= 4)) ? 1 : 0;
+        if (y >= -1 && y <= 7 && x >= -1 && x <= 7) return 0;
+      }
+      return -1;
+    };
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      const f = finder(r, c);
+      out.push((f === -1 ? rnd() < 0.5 : f === 1) ? '#101216' : '#FFFFFF');
+    }
+    return { qr: out };
+  }
+}
+</script>
+</body>
+</html>

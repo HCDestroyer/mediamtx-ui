@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Evento en vivo y banner del operador</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&amp;display=swap" rel="stylesheet">
+<style>body{margin:0;font-family:Nunito,system-ui,sans-serif}button{font-family:inherit;border:0}</style>
+</helmet>
+<div style="position: relative; width: 1280px; height: 720px; overflow: hidden; background: #1F5A4A; color: #F4F1EA">
+  <div aria-hidden="true" style="position: absolute; left: 8%; top: 10%; width: 120px; height: 120px; border-radius: 50%; background: #FFE08A; opacity: 0.85"></div>
+  <div aria-hidden="true" style="position: absolute; left: -10%; bottom: -40%; width: 85%; height: 80%; border-radius: 50%; background: #17473A"></div>
+  <div aria-hidden="true" style="position: absolute; right: -14%; bottom: -46%; width: 90%; height: 82%; border-radius: 50%; background: #10362C"></div>
+
+  <div style="position: absolute; right: 48px; top: 48px; width: 520px; background: rgba(16,18,22,0.94); border-radius: 28px; padding: 26px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px">
+    <div style="display: flex; align-items: center; gap: 12px">
+      <span style="display: flex; align-items: center; gap: 8px; background: #E5484D; color: #FFFFFF; font-size: 17px; font-weight: 900; padding: 6px 14px; border-radius: 16px"><span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; background: #FFFFFF"></span>EN VIVO HOY</span>
+      <span style="font-size: 20px; font-weight: 800; color: #C3C8D2">20:00 · canal 4</span>
+    </div>
+    <div style="height: 170px; border-radius: 18px; background: #2C6E8F; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 800; color: #DCEBF3">[IMAGEN DEL EVENTO]</div>
+    <span style="font-size: 32px; font-weight: 900; line-height: 1.15">Final del campeonato local</span>
+    <div style="display: flex; gap: 14px">
+      <button style="flex: 1; height: 60px; border-radius: 30px; background: #FFC83D; color: #101216; font-size: 21px; font-weight: 900; outline: 4px solid #FFC83D; outline-offset: 3px">OK · Recordarme</button>
+      <button style="flex: 1; height: 60px; border-radius: 30px; background: #2E343F; color: #F4F1EA; font-size: 20px; font-weight: 800">Atrás · Cerrar</button>
+    </div>
+    <span style="font-size: 16px; font-weight: 700; color: #C3C8D2">Cuando empiece: "Ya empezó, OK para ir al canal 4"</span>
+  </div>
+
+  <div style="position: absolute; left: 48px; right: 48px; bottom: 36px; height: 96px; background: rgba(16,18,22,0.9); border-radius: 22px; display: flex; align-items: center; gap: 20px; padding: 0 22px">
+    <div style="width: 150px; height: 66px; flex: none; border-radius: 12px; background: #F2A33A; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 900; color: #101216">[LOGO]</div>
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 23px; font-weight: 900">Internet de 300 Mb con TV incluida</span>
+      <span style="font-size: 17px; font-weight: 700; color: #C3C8D2">Banner del operador · se oculta solo en 8 s</span>
+    </div>
+    <span style="font-size: 15px; font-weight: 800; color: #8E95A3; border: 2px solid #3A404B; border-radius: 12px; padding: 4px 10px">Anuncio</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

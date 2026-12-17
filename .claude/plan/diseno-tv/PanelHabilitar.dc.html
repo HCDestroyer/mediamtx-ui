@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Panel Nodo: equipos por habilitar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&amp;display=swap" rel="stylesheet">
+<style>body{margin:0;font-family:Nunito,system-ui,sans-serif;background:#0B0D10}button,select{font-family:inherit}
+select{height:48px;border-radius:12px;border:1px solid #3A404B;background:#1C2027;color:#F4F1EA;font-size:17px;font-weight:700;padding:0 12px;width:100%}</style>
+</helmet>
+<div style="min-height: 720px; box-sizing: border-box; padding: 32px 24px; background: #0B0D10; color: #F4F1EA">
+<div style="max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px">
+  <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap">
+    <h1 style="margin: 0; font-size: 30px; font-weight: 900">Equipos por habilitar</h1>
+    <span style="background: #FFC83D; color: #101216; border-radius: 999px; padding: 2px 12px; font-size: 17px; font-weight: 900">2</span>
+    <span style="margin-left: auto; font-size: 16px; font-weight: 700; color: #C3C8D2">Aparecen solos cuando un equipo se conecta al servidor por primera vez</span>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start">
+    <div style="flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+      <sc-for list="{{devices}}" as="d" hint-placeholder-count="2">
+        <button style="text-align: left; border: 0; border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 6px; color: #F4F1EA; {{d.style}}">
+          <span style="font-size: 19px; font-weight: 900">{{d.kind}}</span>
+          <span style="font-size: 16px; font-weight: 700; color: #C3C8D2">{{d.id}}</span>
+          <span style="font-size: 15px; font-weight: 800; color: #3DDC97">{{d.ways}}</span>
+          <span style="font-size: 14px; font-weight: 700; color: #A9B0BC">{{d.when}}</span>
+        </button>
+      </sc-for>
+    </div>
+    <div style="flex: 999 1 560px; min-width: 0; background: #14171C; border: 1px solid #2A2F38; border-radius: 22px; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 22px; font-weight: 900">Televisor · AA:BB:CC:DD:EE:FF</span>
+        <span style="font-size: 16px; font-weight: 700; color: #C3C8D2">Código K7P-42Q · Android TV · Ethernet 10.0.0.31</span>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 15px; font-weight: 800; color: #C3C8D2">Pertenece a<select><option>[SITIO] · Habitación 204</option></select></label>
+        <div style="display: flex; flex-direction: column; gap: 6px; font-size: 15px; font-weight: 800; color: #C3C8D2">Modo
+          <div style="display: flex; gap: 6px; background: #1C2027; border: 1px solid #3A404B; border-radius: 12px; padding: 4px">
+            <button style="flex: 1; height: 38px; border: 0; border-radius: 9px; background: #FFC83D; color: #101216; font-size: 16px; font-weight: 900">Televisor</button>
+            <button style="flex: 1; height: 38px; border: 0; border-radius: 9px; background: transparent; color: #F4F1EA; font-size: 16px; font-weight: 800">Teléfono o tableta</button>
+          </div>
+        </div>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 15px; font-weight: 800; color: #C3C8D2">Entrega principal<select><option>Multicast (UDP) · llega ✓</option></select></label>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 15px; font-weight: 800; color: #C3C8D2">Respaldo si falla<select><option>HLS · responde ✓</option></select></label>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 15px; font-weight: 800; color: #C3C8D2">Canal de arranque<select><option>Último visto</option></select></label>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 15px; font-weight: 800; color: #C3C8D2">Modo niños<select><option>Desactivado</option></select></label>
+      </div>
+      <div style="font-size: 15px; font-weight: 700; color: #C3C8D2">Solo se ofrecen las formas de entrega que el equipo comprobó. Se puede cambiar después desde aquí, sin ir al sitio.</div>
+      <div style="display: flex; gap: 12px; flex-wrap: wrap">
+        <button style="height: 52px; padding: 0 26px; border: 0; border-radius: 26px; background: #FFC83D; color: #101216; font-size: 18px; font-weight: 900">Habilitar y enviar configuración</button>
+        <button style="height: 52px; padding: 0 22px; border: 1px solid #3A404B; border-radius: 26px; background: transparent; color: #F4F1EA; font-size: 18px; font-weight: 800">Rechazar</button>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { devices: [
+      { kind: 'Televisor (Android TV)', id: 'MAC AA:BB:CC:DD:EE:FF · código K7P-42Q', ways: 'Multicast ✓ · HTTP-TS ✓ · HLS ✓', when: 'Conectado hace 1 min', style: 'background: #262B34; outline: 3px solid #FFC83D' },
+      { kind: 'Teléfono (Android)', id: 'Código M3X-19D · los móviles no muestran su MAC', ways: 'HTTP-TS ✓ · HLS ✓', when: 'Conectado hace 6 min', style: 'background: #1A1D23' }
+    ] };
+  }
+}
+</script>
+</body>
+</html>
