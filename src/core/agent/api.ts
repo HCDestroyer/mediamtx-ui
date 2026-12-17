@@ -1,7 +1,7 @@
 import { encodePathName } from "../mediamtx/api";
 import { getTransport, isMixedContentBlocked, type Transport } from "../http";
 import type {
-  AgentInfo, AgentRole, DvbAdapter, DvbDetected, DvbView, SoftcamServerInput, SoftcamState, AgentUser, AuditEntry, BenchResult, AuditQuery, AstraConfigReport, AstraImportReport, NodeConfigDocument, NodeConfigReport, AgentService, AgentView, ProbeResult, SlateSettings, SlateState, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
+  AgentInfo, AgentRole, DvbAdapter, DvbDetected, DvbView, SoftcamServerInput, SoftcamState, AgentUser, AuditEntry, BenchResult, AuditQuery, AstraConfigReport, AstraImportReport, NodeConfigDocument, NodeConfigReport, AgentService, AgentView, ProbeResult, SlatePreviewCard, SlateSettings, SlateState, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
   NodeMetricsView, TunnelRemoteConfig, TunnelServerSettings, TunnelSite, TunnelSiteInput, TunnelView,
 } from "./types";
 
@@ -95,7 +95,7 @@ export interface AgentClient {
   /** A stored picture as a data: URL for a thumbnail. */
   slateImage(id: string): Promise<string>;
   /** The card the agent would draw, small, as a data URL. */
-  slatePreview(card: { title: string; text: string; background: string }): Promise<string>;
+  slatePreview(card: SlatePreviewCard): Promise<string>;
   /** Reads an input once (a few seconds at most) and returns its program, to copy its structure. */
   probe(url: string): Promise<ProbeResult>;
   slateDeleteImage(id: string): Promise<void>;
@@ -406,7 +406,7 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     mtxPathRemove: async (name) => void (await call("DELETE", `/api/v1/mediamtx/paths/${encodePathName(name)}`)),
     slate: () => call<SlateState>("GET", "/api/v1/slate"),
     slateSave: (settings) => call<SlateState>("PUT", "/api/v1/slate", settings),
-    slateUpload: async (base64) => (await call<{ id: string }>("POST", "/api/v1/slate/images", { data: base64 }, 30000)).id,
+    slateUpload: async (base64) => (await call<{ id: string }>("POST", "/api/v1/slate/images", { data: base64 }, 180000)).id, // a video is megabytes and is checked by FFmpeg
     slateImage: async (id) => {
       const r = await call<{ contentType: string; data: string }>("GET", `/api/v1/slate/images/${enc(id)}`);
       return `data:${r.contentType};base64,${r.data}`;

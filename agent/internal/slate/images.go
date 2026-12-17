@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/jpeg"
 	"image/png"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -65,6 +66,14 @@ func CheckImage(data []byte) (string, error) {
 	return ext, nil
 }
 
+// SaveMedia stores an uploaded picture or video, told apart by the file's own bytes.
+func (s *Store) SaveMedia(data []byte) (string, error) {
+	if ext := sniffVideo(data); ext != "" {
+		return s.saveVideo(data, ext)
+	}
+	return s.SaveImage(data)
+}
+
 // SaveImage stores a validated picture under an id derived from its content (the same file twice is one file).
 func (s *Store) SaveImage(data []byte) (string, error) {
 	ext, err := CheckImage(data)
@@ -100,7 +109,7 @@ func (s *Store) imagesLocked() []string {
 	return ids
 }
 
-// Images lists the ids of the uploaded pictures.
+// Images lists the ids of the uploaded pictures and videos.
 func (s *Store) Images() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -123,11 +132,57 @@ func (s *Store) ImagePath(id string) (string, error) {
 	return p, nil
 }
 
-// ReadImage returns the picture and its content type.
+// Frame draws what a spec shows, 1280x720: the card, or the uploaded picture with the title and the text over it
+// (unless the spec hides them).
+func (s *Store) Frame(sp Spec) (*image.RGBA, error) {
+	if sp.Image == "" {
+		return RenderCard(sp)
+	}
+	pic, err := s.decodeImage(sp.Image)
+	if err != nil {
+		return nil, err
+	}
+	return RenderPicture(sp, pic)
+}
+
+// WritePreview writes a small PNG of Frame, for the panel.
+func (s *Store) WritePreview(w io.Writer, sp Spec) error {
+	img, err := s.Frame(sp)
+	if err != nil {
+		return err
+	}
+	return writePreview(w, img)
+}
+
+// decodeImage reads an uploaded picture, or a video's poster. It was checked when it was saved (type, size,
+// dimensions).
+func (s *Store) decodeImage(id string) (image.Image, error) {
+	data, _, err := s.ReadImage(id)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := CheckImage(data); err != nil {
+		return nil, err
+	}
+	pic, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrImage, err)
+	}
+	return pic, nil
+}
+
+// ReadImage returns the picture and its content type; for a video, its poster.
 func (s *Store) ReadImage(id string) ([]byte, string, error) {
 	p, err := s.ImagePath(id)
 	if err != nil {
 		return nil, "", err
+	}
+	if IsVideoID(id) {
+		b, err := os.ReadFile(filepath.Join(s.dir, posterName(id)))
+		if err != nil {
+			return nil, "", fmt.Errorf("the slate video %s has no poster", id)
+		}
+		return b, "image/jpeg", nil
 	}
 	b, err := os.ReadFile(p)
 	if err != nil {
@@ -149,6 +204,9 @@ func (s *Store) DeleteImage(id string) error {
 	defer s.mu.Unlock()
 	if s.def.Image == id {
 		return ErrInUse
+	}
+	if IsVideoID(id) {
+		_ = os.Remove(filepath.Join(s.dir, posterName(id)))
 	}
 	if err := os.Remove(filepath.Join(s.dir, id)); err != nil {
 		if os.IsNotExist(err) {

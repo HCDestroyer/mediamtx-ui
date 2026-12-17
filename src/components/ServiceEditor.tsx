@@ -89,6 +89,8 @@ function EditorBody({ state, service, program, takenNumbers, onSave }: ServiceEd
   }, [client, canDescramble]);
   const errors = validateServiceForm(form, takenNumbers);
   const visible = shown ? errors : { inputs: [], outputs: [], streams: [] };
+  /** The waiting screen is this channel's own uploaded picture. */
+  const ownPicture = form.slateMode === "on" && form.slateBackground === "image";
 
   const patch = (changes: Partial<ServiceForm>) => setForm((f) => ({ ...f, ...changes }));
 
@@ -337,15 +339,20 @@ function EditorBody({ state, service, program, takenNumbers, onSave }: ServiceEd
               <p className="text-xs text-[var(--muted)]">{t.services.form.slateAfterHelp}</p>
               <SlateBackgroundPicker value={form.slateBackground} onChange={(slateBackground) => patch({ slateBackground })} allowInherit />
               {form.slateBackground === "image" && client ? <SlatePicture client={client} value={form.slateImage} onChange={(slateImage) => patch({ slateImage })} /> : null}
+              {form.slateBackground === "image" && form.slateImage ? (
+                <SwitchField label={t.slate.showText} help={t.slate.showTextHelp} isSelected={!form.slateHideText} onChange={(show) => patch({ slateHideText: !show })} />
+              ) : null}
               {visible.slate ? <p role="alert" className="text-xs text-[var(--danger)]">{message(visible.slate)}</p> : null}
             </>
           ) : null}
-          {form.slateMode !== "off" && form.slateBackground !== "image" && client ? (
+          {form.slateMode !== "off" && client && (!ownPicture || form.slateImage) ? (
             <SlatePreview
               client={client}
               title={form.slateTitle.trim() || form.name.trim() || t.slate.previewChannel}
               text={form.slateMode === "on" ? form.slateText.trim() : ""}
-              background={form.slateMode === "on" ? form.slateBackground : ""}
+              background={form.slateMode === "on" && !ownPicture ? form.slateBackground : ""}
+              image={ownPicture ? form.slateImage : undefined}
+              hideText={ownPicture && form.slateHideText}
             />
           ) : null}
         </fieldset>

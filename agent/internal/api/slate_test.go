@@ -174,6 +174,23 @@ func TestSlatePreview(t *testing.T) {
 	if resp, _ := do(t, srv, "POST", "/api/v1/slate/preview", "", `{}`); resp.StatusCode != 401 {
 		t.Fatalf("without signing in: %d", resp.StatusCode)
 	}
+	// With a picture: drawn with the text over it, or alone; a picture that does not exist is a 404.
+	pic := image.NewRGBA(image.Rect(0, 0, 64, 36))
+	var pb bytes.Buffer
+	_ = png.Encode(&pb, pic)
+	resp, body = do(t, srv, "POST", "/api/v1/slate/images", op, `{"data":"`+base64.StdEncoding.EncodeToString(pb.Bytes())+`"}`)
+	var up struct{ ID string }
+	if resp.StatusCode != 201 || json.Unmarshal([]byte(body), &up) != nil {
+		t.Fatalf("upload: %d %s", resp.StatusCode, body)
+	}
+	for _, hide := range []string{"false", "true"} {
+		if resp, body := do(t, srv, "POST", "/api/v1/slate/preview", op, `{"title":"Deportes HD","image":"`+up.ID+`","hideText":`+hide+`}`); resp.StatusCode != 200 {
+			t.Fatalf("picture, hideText %s: %d %s", hide, resp.StatusCode, body)
+		}
+	}
+	if resp, _ := do(t, srv, "POST", "/api/v1/slate/preview", op, `{"image":"0123456789abcdef.png"}`); resp.StatusCode != 404 {
+		t.Fatalf("missing picture: %d", resp.StatusCode)
+	}
 }
 
 func TestProbeRoute(t *testing.T) {

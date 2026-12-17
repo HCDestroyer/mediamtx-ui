@@ -236,9 +236,11 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
   const SLATE_BACKGROUNDS = ["dark", "bars", "gradient", "grid"];
   const tunnelRoutes = createDemoTunnels(now);
   let slateDefault: SlateSettings = { enabled: false };
-  const slateImages = new Map<string, string>();
+  /** Uploaded pictures and videos: the thumbnail each shows (a video's is a drawn poster). */
+  const slateImages = new Map<string, { contentType: string; data: string }>();
+  const videoPoster = btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#1e293b"/><polygon points="290,140 290,220 360,180" fill="#94a3b8"/></svg>`);
   const slateOn = (service: AgentService) => (service.slate?.mode === "on") || ((!service.slate?.mode || service.slate.mode === "inherit") && slateDefault.enabled);
-  const slateState = (): SlateState => ({ default: slateDefault, images: [...slateImages.keys()].sort(), available: true, maxBytes: 2 << 20, maxWidth: 1920, maxHeight: 1080 });
+  const slateState = (): SlateState => ({ default: slateDefault, images: [...slateImages.keys()].sort(), available: true, maxBytes: 2 << 20, maxWidth: 1920, maxHeight: 1080, maxVideoBytes: 40 << 20, maxVideoSec: 60 });
   const slateRoutes = (method: string, path: string, body: unknown): HttpResponse => {
     if (path === "/api/v1/slate" && method === "GET") return ok(slateState());
     if (path === "/api/v1/slate" && method === "PUT") {
@@ -251,24 +253,42 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
       return ok(slateState());
     }
     if (path === "/api/v1/slate/preview" && method === "POST") {
-      const card = body as { title?: string; text?: string; background?: string };
-      const fill = { bars: "#3f3f46", gradient: "#1e3a8a", grid: "#111827" }[card.background ?? ""] ?? "#0f172a";
+      const card = body as { title?: string; text?: string; background?: string; image?: string; hideText?: boolean };
+      // Like the agent: empty background and picture take the default's, its picture included.
+      const general = !card.background && !card.image;
+      const image = general ? slateDefault.image : card.image;
+      const hideText = general ? slateDefault.hideText : card.hideText;
+      if (image && !slateImages.has(image)) return fail(404, "no such picture");
+      const fill = { bars: "#3f3f46", gradient: "#1e3a8a", grid: "#111827" }[(general ? slateDefault.background : card.background) ?? ""] ?? "#0f172a";
       const esc = (v: string) => v.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270"><rect width="480" height="270" fill="${fill}"/>`
-        + `<text x="240" y="125" fill="#fff" font-family="sans-serif" font-size="28" font-weight="bold" text-anchor="middle">${esc(card.title ?? "")}</text>`
-        + `<text x="240" y="165" fill="#e5e7eb" font-family="sans-serif" font-size="16" text-anchor="middle">${esc(card.text || slateDefault.text || "Sin señal")}</text></svg>`;
+      const title = (y: number) => `<text x="240" y="${y}" fill="#fff" font-family="sans-serif" font-size="28" font-weight="bold" text-anchor="middle">${esc(card.title ?? "")}</text>`;
+      const line = (y: number) => `<text x="240" y="${y}" fill="#e5e7eb" font-family="sans-serif" font-size="16" text-anchor="middle">${esc(card.text || slateDefault.text || "Sin señal")}</text>`;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270">`
+        + (image
+          ? `<rect width="480" height="270" fill="#000"/><image href="data:${slateImages.get(image)?.contentType};base64,${slateImages.get(image)?.data}" width="480" height="270" preserveAspectRatio="xMidYMid meet"/>`
+            + (hideText ? "" : `<rect y="176" width="480" height="83" fill="rgba(0,0,0,0.6)"/>${title(210)}${line(242)}`)
+          : `<rect width="480" height="270" fill="${fill}"/>${title(125)}${line(165)}`)
+        + `</svg>`;
       const bytes = new TextEncoder().encode(svg);
       return ok({ contentType: "image/svg+xml", data: btoa(String.fromCharCode(...bytes)) });
     }
     if (path === "/api/v1/slate/images" && method === "POST") {
       const data = (body as { data?: string }).data ?? "";
       if (!data) return fail(422, "invalid image: empty file");
-      const id = `${Math.abs([...data].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)).toString(16).padStart(16, "0").slice(0, 16)}.png`;
-      slateImages.set(id, data);
+      // Like the agent, the file's own bytes say what it is: an MP4/MOV ("ftyp" at byte 4) or a transport stream is a video.
+      let head = "";
+      try {
+        head = atob(data.length > 1020 ? data.slice(0, 1020) : data);
+      } catch {
+        return fail(400, "the picture is not valid base64");
+      }
+      const ext = head.slice(4, 8) === "ftyp" ? "mp4" : head.charCodeAt(0) === 0x47 && head.charCodeAt(188) === 0x47 ? "mts" : "png";
+      const id = `${Math.abs([...data].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)).toString(16).padStart(16, "0").slice(0, 16)}.${ext}`;
+      slateImages.set(id, ext === "png" ? { contentType: "image/png", data } : { contentType: "image/svg+xml", data: videoPoster });
       return ok({ id }, 201);
     }
     const id = decodeURIComponent(path.slice("/api/v1/slate/images/".length));
-    if (method === "GET") return slateImages.has(id) ? ok({ contentType: "image/png", data: slateImages.get(id) }) : fail(404, "no such picture");
+    if (method === "GET") return slateImages.has(id) ? ok(slateImages.get(id)) : fail(404, "no such picture");
     if (method === "DELETE") {
       if (slateDefault.image === id) return fail(409, "the picture is the agent's default slate");
       if ([...sims.values()].some((sim) => sim.service.slate?.image === id)) return fail(409, "a service uses this picture; change its waiting screen first");

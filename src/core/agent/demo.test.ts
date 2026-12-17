@@ -113,9 +113,25 @@ describe("resolveMapping", () => {
     await expect(client.slateSave({ enabled: true, image: "0123456789abcdef.png" })).rejects.toMatchObject({ status: 422 });
     await client.slateSave({ enabled: true, text: "Pronto", image: id });
     expect((await client.list())[0]?.status.slate).toMatchObject({ active: false, ready: true, afterSec: 10 });
+    // The preview of a picture carries the title and the text over it, unless they are hidden.
+    const svg = async (url: string) => atob(url.replace(/^data:[^,]*,/, ""));
+    const withText = await svg(await client.slatePreview({ title: "Deportes HD", text: "", background: "", image: id }));
+    expect(withText).toContain("<image");
+    expect(withText).toContain("Deportes HD");
+    expect(withText).toContain("Pronto");
+    expect(await svg(await client.slatePreview({ title: "Deportes HD", text: "", background: "", image: id, hideText: true }))).not.toContain("Deportes HD");
+    // The general background is the default's picture.
+    expect(await svg(await client.slatePreview({ title: "C", text: "", background: "" }))).toContain("<image");
+    await expect(client.slatePreview({ title: "C", text: "", background: "", image: "0123456789abcdef.png" })).rejects.toMatchObject({ status: 404 });
+    // A video is told apart by its bytes ("ftyp" at byte 4) and shows a poster.
+    const video = await client.slateUpload(btoa("\0\0\0\x20ftypisom" + "x".repeat(64)));
+    expect(video).toMatch(/\.mp4$/);
+    expect(await client.slateImage(video)).toMatch(/^data:image\/svg\+xml;base64,/);
+    expect(await svg(await client.slatePreview({ title: "C", text: "", background: "", image: video }))).toContain("<image");
     await expect(client.slateDeleteImage(id)).rejects.toMatchObject({ status: 409 });
     await client.slateSave({ enabled: false });
     await client.slateDeleteImage(id);
+    await client.slateDeleteImage(video);
     expect((await client.slate()).images).toEqual([]);
   });
   it("sets up tunnels with one action and hides private keys", async () => {

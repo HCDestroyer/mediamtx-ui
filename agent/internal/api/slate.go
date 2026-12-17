@@ -22,11 +22,14 @@ type slateView struct {
 	MaxBytes  int    `json:"maxBytes"`
 	MaxWidth  int    `json:"maxWidth"`
 	MaxHeight int    `json:"maxHeight"`
+	// MaxVideoBytes and MaxVideoSec bound an uploaded video (a longer one is cut); absent on agents without videos.
+	MaxVideoBytes int `json:"maxVideoBytes"`
+	MaxVideoSec   int `json:"maxVideoSec"`
 }
 
 func (s *Server) slateView() slateView {
 	st := s.cfg.Slate
-	v := slateView{Default: st.Default(), Images: st.Images(), Available: true, MaxBytes: slate.MaxImageBytes, MaxWidth: slate.MaxWidth, MaxHeight: slate.MaxHeight}
+	v := slateView{Default: st.Default(), Images: st.Images(), Available: true, MaxBytes: slate.MaxImageBytes, MaxWidth: slate.MaxWidth, MaxHeight: slate.MaxHeight, MaxVideoBytes: slate.MaxVideoBytes, MaxVideoSec: slate.MaxVideoSec}
 	if err := st.Available(); err != nil {
 		v.Available, v.Error = false, err.Error()
 	}
@@ -50,14 +53,14 @@ func (s *Server) slatePut(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.slateView())
 }
 
-// slateUpload takes the picture as base64 in a JSON body ({"data": "..."}): the panel's transports (the browser and
-// the Android app) only speak JSON, and no multipart parser then sits in front of an untrusted file. The type is
-// decided by the file's own bytes, never by anything the client says.
+// slateUpload takes the picture or the video as base64 in a JSON body ({"data": "..."}): the panel's transports (the
+// browser and the Android app) only speak JSON, and no multipart parser then sits in front of an untrusted file. The
+// type is decided by the file's own bytes, never by anything the client says; a video is checked with FFmpeg.
 func (s *Server) slateUpload(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Data string `json:"data"`
 	}
-	if !decodeBodyMax(w, r, &body, slate.MaxImageBytes*4/3+1024) {
+	if !decodeBodyMax(w, r, &body, slate.MaxVideoBytes*4/3+1024) {
 		return
 	}
 	data, err := base64.StdEncoding.DecodeString(body.Data)
@@ -65,7 +68,7 @@ func (s *Server) slateUpload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "the picture is not valid base64")
 		return
 	}
-	id, err := s.cfg.Slate.SaveImage(data)
+	id, err := s.cfg.Slate.SaveMedia(data)
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
@@ -73,7 +76,7 @@ func (s *Server) slateUpload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]string{"id": id})
 }
 
-// slateImage returns a picture as {contentType, data (base64)} for the panel's thumbnail.
+// slateImage returns a picture (for a video, its poster) as {contentType, data (base64)} for the panel's thumbnail.
 func (s *Server) slateImage(w http.ResponseWriter, r *http.Request) {
 	data, ct, err := s.cfg.Slate.ReadImage(r.PathValue("id"))
 	if err != nil {
@@ -105,25 +108,34 @@ func (s *Server) slateDeleteImage(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// slatePreview draws the card a channel would show ({"title", "text", "background"}), small, for the panel. Nothing is
-// stored and FFmpeg is not involved: the agent draws the card itself.
+// slatePreview draws the card a channel would show ({"title", "text", "background", "image", "hideText"}), small, for
+// the panel. Empty background and image mean the agent's default (its picture included). Nothing is stored and FFmpeg
+// is not involved: the agent draws the card itself.
 func (s *Server) slatePreview(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Title      string `json:"title"`
 		Text       string `json:"text"`
 		Background string `json:"background"`
+		Image      string `json:"image"`
+		HideText   bool   `json:"hideText"`
 	}
 	if !decodeBodyMax(w, r, &body, 1<<12) {
 		return
 	}
-	c := slate.Channel{Mode: slate.On, Title: body.Title, Text: body.Text, Background: body.Background}
+	c := slate.Channel{Mode: slate.On, Title: body.Title, Text: body.Text, Background: body.Background, Image: body.Image, HideText: body.HideText}
 	if err := c.Validate(); err != nil {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
 	sp, _ := slate.Resolve(&c, s.cfg.Slate.Default(), "") // the panel sends the channel's name as title when it has none
+	if sp.Image != "" {
+		if _, err := s.cfg.Slate.ImagePath(sp.Image); err != nil {
+			writeError(w, http.StatusNotFound, "no such picture")
+			return
+		}
+	}
 	var buf bytes.Buffer
-	if err := slate.WritePreviewPNG(&buf, sp); err != nil {
+	if err := s.cfg.Slate.WritePreview(&buf, sp); err != nil {
 		writeError(w, http.StatusInternalServerError, "the preview could not be drawn")
 		return
 	}
