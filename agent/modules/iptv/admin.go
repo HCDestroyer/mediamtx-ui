@@ -58,6 +58,7 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("PUT /api/v1/iptv/devices/{id}", op(m.configureDevice))
 	r.Mux.HandleFunc("DELETE /api/v1/iptv/devices/{id}", op(m.deleteDevice))
 	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers/{id}/argos-password", op(m.askArgosPassword))
+	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers/{id}/link", op(m.linkSubscriber))
 	r.Mux.HandleFunc("GET /api/v1/iptv/argos/outbox", op(m.getOutbox))
 	r.Mux.HandleFunc("POST /api/v1/iptv/argos/outbox/retry", op(m.retryOutbox))
 	r.Mux.HandleFunc("GET /api/v1/iptv/sites", op(m.listSites))
@@ -74,6 +75,8 @@ func fail(w http.ResponseWriter, err error) {
 		httpx.WriteError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, ErrInvalid):
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, ErrArgos):
+		httpx.WriteError(w, http.StatusBadGateway, err.Error())
 	default:
 		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
 	}
@@ -734,4 +737,24 @@ func (m *Module) askArgosPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusAccepted, map[string]bool{"queued": true})
+}
+
+// linkSubscriber ties a subscriber of Nodo to an Argos service (contract §4.2); from then on Argos owns it.
+func (m *Module) linkSubscriber(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Service string `json:"service"`
+	}
+	if !httpx.DecodeBodyMax(w, r, &body, 1<<10) {
+		return
+	}
+	v, err := m.Link(r.Context(), id, body.Service)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, v)
 }

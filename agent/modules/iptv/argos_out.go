@@ -214,7 +214,9 @@ func (m *Module) deviceEvent(d Device, action string) {
 }
 
 // reportFirstLogin tells Argos when a linked subscriber logs in for the first time ever (idempotent on its side).
-func (m *Module) reportFirstLogin(sub Subscriber) {
+func (m *Module) reportFirstLogin(sub Subscriber) { m.reportFirstLoginAt(sub, m.store.now()) }
+
+func (m *Module) reportFirstLoginAt(sub Subscriber, at time.Time) {
 	if !sub.Linked() || !m.argosConnected() {
 		return
 	}
@@ -222,7 +224,7 @@ func (m *Module) reportFirstLogin(sub Subscriber) {
 	if company == "" {
 		company = m.config().Argos.CompanyID
 	}
-	body, _ := json.Marshal(map[string]string{"ocurrido_en": m.store.now().UTC().Format(time.RFC3339), "cliente_id": sub.ArgosClient, "empresa_id": company})
+	body, _ := json.Marshal(map[string]string{"ocurrido_en": at.UTC().Format(time.RFC3339), "cliente_id": sub.ArgosClient, "empresa_id": company})
 	path := "/iptv/abonados/" + url.PathEscape(sub.ArgosService) + "/primer-ingreso"
 	if err := m.store.Enqueue(path, "primer ingreso ("+sub.Username+")", body); err == nil {
 		m.kickOutbox()
@@ -308,12 +310,12 @@ func (m *Module) sendDue(ctx context.Context) {
 	}
 }
 
-func (m *Module) send(ctx context.Context, n OutNotice) {
+// callArgos makes one signed call to Argos and returns its status, headers and body (at most 64 KiB).
+func (m *Module) callArgos(ctx context.Context, method, path, key string, body []byte) (int, http.Header, []byte, error) {
 	a := m.config().Argos
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(a.URL, "/")+n.Path, bytes.NewReader(n.body))
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(a.URL, "/")+path, bytes.NewReader(body))
 	if err != nil {
-		m.store.noticeFailed(n, err.Error(), true, 0)
-		return
+		return 0, nil, nil, err
 	}
 	ts := strconv.FormatInt(time.Now().Unix(), 10)
 	req.Header.Set("Content-Type", "application/json")
@@ -321,25 +323,35 @@ func (m *Module) send(ctx context.Context, n OutNotice) {
 	if a.CompanyID != "" {
 		req.Header.Set("X-Empresa-Id", a.CompanyID)
 	}
-	req.Header.Set("Idempotency-Key", n.key)
-	req.Header.Set("X-Webhook-Id", n.key)
+	if key != "" {
+		req.Header.Set("Idempotency-Key", key)
+		req.Header.Set("X-Webhook-Id", key)
+	}
 	req.Header.Set("X-Webhook-Timestamp", ts)
-	req.Header.Set("X-Webhook-Signature", Sign(a.OutSecret, ts, n.body))
+	req.Header.Set("X-Webhook-Signature", Sign(a.OutSecret, ts, body))
 	resp, err := argosHTTP.Do(req)
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	return resp.StatusCode, resp.Header, data, nil
+}
+
+func (m *Module) send(ctx context.Context, n OutNotice) {
+	status, header, detail, err := m.callArgos(ctx, http.MethodPost, n.Path, n.key, n.body)
 	if err != nil {
 		if ctx.Err() == nil {
 			m.store.noticeFailed(n, "Argos no responde: "+err.Error(), false, 0)
 		}
 		return
 	}
-	defer resp.Body.Close()
-	detail, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
-	switch c := resp.StatusCode; {
+	switch c := status; {
 	case c >= 200 && c < 300:
 		m.store.noticeSent(n.ID)
 	case c == http.StatusTooManyRequests || c == http.StatusRequestTimeout || c >= 500:
 		wait := time.Duration(0)
-		if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 {
+		if s, err := strconv.Atoi(header.Get("Retry-After")); err == nil && s > 0 {
 			wait = time.Duration(s) * time.Second
 		}
 		m.store.noticeFailed(n, fmt.Sprintf("HTTP %d %s", c, problemDetail(detail)), false, wait)

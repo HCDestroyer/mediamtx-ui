@@ -295,6 +295,39 @@ webhooks:
                 empresa_id: { type: string }
       responses:
         "202": { description: Aceptado; la contraseña llega después por §4.1. }
+  vincular:
+    post:
+      operationId: vincular
+      summary: POST /iptv/vincular — ligar un abonado propio de Nodo a un servicio de Argos
+      description: |
+        Permiso `iptv.solicitar`. Es la única llamada de Nodo que espera respuesta en el momento (no pasa por la cola):
+        la hace el operador desde el panel. Argos responde con los datos del servicio, con la misma forma que el cuerpo
+        de `PUT /integracion/abonados/{servicio_id}` y sin credenciales. Nodo aplica nombre, plan, estado y `version`,
+        quita los grupos propios y la fecha de fin, y desde ahí manda Argos. El usuario y la contraseña siguen iguales:
+        Argos recibe el usuario y la contraseña nunca viaja a Argos; si quiere otra, la restablece por §4.1. Después Nodo
+        avisa los equipos que ya funcionan (`habilitado`) y el primer ingreso, si lo hubo.
+        Errores esperados: `404 servicio_no_existe`, `409 servicio_ya_vinculado`, `422` si el servicio no tiene IPTV.
+        Si el `plan_id` no está sincronizado en Nodo, Nodo no vincula y pide sincronizar el plan primero.
+        Los hoteles (sitios) no se vinculan.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [servicio_id, usuario, abonado_id]
+              properties:
+                servicio_id: { type: string }
+                usuario: { type: string, description: El usuario de TV que ya tiene en Nodo. }
+                abonado_id: { type: integer, format: int64, description: El id del abonado en Nodo. }
+                nombre: { type: string, description: Lo que Nodo tiene, solo como ayuda para comprobar. }
+                contacto: { type: string }
+      responses:
+        "200":
+          description: Los datos del servicio en Argos.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Abonado" }
 
 components:
   securitySchemes:

@@ -189,7 +189,7 @@ Mensajes en pantalla (plan §4.11):
 Integración con Argos (plan §4.12; contrato `contrato-nodo-iptv.md`, pedidos a Nodo N-N1 a N-N5):
 - [x] N-N1 · API `/integracion/` del contrato §4.1: abonados por `servicio_id`, estado con `aviso_mora`, credenciales, paquetes por `argos_plan_id`, catálogo de grupos de canales; `version`, firma v1, `Idempotency-Key`, RFC 9457 — hecho, apagado hasta generar token y secreto; OpenAPI 3.1 en `agent/modules/iptv/openapi.yaml`, servido en `GET /integracion/openapi.yaml` (incluye las llamadas de §4.2 como webhooks); la conciliación ya devuelve los equipos activos
 - [x] Grupos de canales en el catálogo de Nodo (son los bouquets); 409 si un plan o abonado lo usa
-- [ ] N-N2 · Abonados solo de Nodo (`argos_servicio_id` nulo) y vinculación con `POST /iptv/vincular`
+- [x] N-N2 · Abonados solo de Nodo (`argos_servicio_id` nulo) y vinculación con `POST /iptv/vincular` — botón "Vincular a Argos" en el abonado; Nodo aplica nombre, plan, estado y `version` de la respuesta, conserva usuario y contraseña, y avisa los equipos que ya funcionan y el primer ingreso; los sitios no se vinculan
 - [x] N-N3 · Llamadas a Argos (contrato §4.2): equipos (habilitado, configurado, revocado), primer ingreso y pedido de contraseña nueva (botón en el abonado de Argos); cola en `iptv.db` con firma v1, `Idempotency-Key`, reintentos 1 min → 12 h, en orden por abonado, rechazados visibles con "Reintentar"
 - [ ] N-N4 · TV según el contrato §6: `pendiente` con mensaje de instalación, recordatorio con `aviso_mora`, pantalla de pago con `estado-cuenta`, `baja` sin acceso
 - [ ] Ligados: Nodo no calcula mora ni cambia el estado; en el portal lo comercial se ve y se cambia en Argos

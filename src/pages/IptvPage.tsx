@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AlertDialog, Alert, Button, Card, Chip, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
-import { ArrowDown, ArrowUp, Copy, Download, KeyRound, Network, Pencil, Plus, Power, Trash2, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Download, KeyRound, Link2, Network, Pencil, Plus, Power, Trash2, Upload } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import {
   DELIVERIES, USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, fromDateInput, isOnline, normalizeCode, generatePassword, iptvApi, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword,
@@ -299,6 +299,38 @@ function PasswordForm({ state, api, sub, onDone }: { state: ReturnType<typeof us
   );
 }
 
+/** Ties a subscriber of Nodo to an Argos service; Argos answers with its data and owns it from then on. */
+function LinkForm({ state, api, sub, onDone }: { state: ReturnType<typeof useOverlayState>; api: IptvApi; sub: IptvSubscriber; onDone: () => void }) {
+  const [service, setService] = useState("");
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  return (
+    <ResponsiveOverlay state={state} title={fmt(T.sub.linkTitle, { name: sub.name || sub.username })}
+      footer={<Button variant="primary" isPending={pending} isDisabled={!service.trim()} onPress={async () => {
+        setPending(true);
+        try {
+          const v = await api.linkSubscriber(sub.id, service.trim());
+          toast.success(fmt(T.sub.linked, { service: v.argosServiceId ?? service.trim() }));
+          onDone();
+          state.close();
+        } catch (e) {
+          setError(errorText(e));
+          setPending(false);
+        }
+      }}>{T.sub.linkAction}</Button>}>
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-[var(--muted)]">{T.sub.linkHelp}</p>
+        {error ? <Danger>{error}</Danger> : null}
+        <TextField value={service} onChange={setService} autoFocus>
+          <Label>{T.sub.linkService}</Label>
+          <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} className="font-mono" />
+          <p className="text-xs text-[var(--muted)]">{T.sub.linkServiceHelp}</p>
+        </TextField>
+      </div>
+    </ResponsiveOverlay>
+  );
+}
+
 function AccessCard({ state, text }: { state: ReturnType<typeof useOverlayState>; text: string }) {
   return (
     <ResponsiveOverlay state={state} title={T.sub.shownOnce} footer={<Button variant="primary" onPress={() => void copy(text)}><Copy size={14} aria-hidden /> {T.sub.copyData}</Button>}>
@@ -321,6 +353,7 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
   const formState = useOverlayState();
   const passState = useOverlayState();
   const askState = useOverlayState();
+  const linkState = useOverlayState();
   const removeState = useOverlayState();
   const accessState = useOverlayState();
 
@@ -397,6 +430,9 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
                       <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.sub.askArgos}: ${s.username}`} onPress={() => { setTarget(s); askState.open(); }}><KeyRound size={14} /></Button>
                     )}
                     <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${s.username}`} onPress={() => { setEditing(s); formState.open(); }}><Pencil size={14} /></Button>
+                    {!s.argosServiceId && s.kind !== "sitio" ? (
+                      <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.sub.link}: ${s.username}`} onPress={() => { setTarget(s); linkState.open(); }}><Link2 size={14} /></Button>
+                    ) : null}
                     {!s.argosServiceId ? (
                       <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.remove}: ${s.username}`} onPress={() => { setTarget(s); removeState.open(); }}><Trash2 size={14} /></Button>
                     ) : null}
@@ -426,6 +462,7 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
         }} />
       ) : null}
       {accessState.isOpen ? <AccessCard state={accessState} text={access} /> : null}
+      {target && linkState.isOpen ? <LinkForm key={`link-${target.id}`} state={linkState} api={api} sub={target} onDone={() => { void load(); onChange(); }} /> : null}
       <Confirm state={askState} title={T.sub.askArgosTitle} body={fmt(T.sub.askArgosBody, { name: target?.name || target?.username || "" })} action={T.sub.askArgosAction} danger={false}
         onConfirm={async () => {
           if (!target) return;

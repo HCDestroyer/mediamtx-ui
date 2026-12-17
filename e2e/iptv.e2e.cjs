@@ -95,6 +95,15 @@ const xtream = async (path) => (await fetch(IPTV + path)).json();
   await page.keyboard.press('Escape');
   await page.getByTestId('iptv-sub-maria.lopez').waitFor();
 
+  // Linking to Argos needs the outgoing connection: without it the dialog says so and nothing changes.
+  await page.getByRole('button', { name: 'Vincular a Argos: maria.lopez' }).click();
+  const ldlg = page.getByRole('dialog', { name: /Vincular María López a Argos/ });
+  await ldlg.getByRole('textbox', { name: 'Servicio en Argos' }).fill('srv-100');
+  await ldlg.getByRole('button', { name: 'Vincular' }).click();
+  await ldlg.getByText(/does not know how to call Argos/).waitFor({ timeout: 5000 });
+  check('linking without the Argos connection is refused in the dialog', true);
+  await page.keyboard.press('Escape');
+
   // A player logs in on the listener and sees the package's channels.
   const info = await xtream(`/player_api.php?username=maria.lopez&password=${encodeURIComponent(pass)}`);
   check('Xtream login works with the panel credentials', info.user_info?.auth === 1 && info.user_info?.status === 'Active');
