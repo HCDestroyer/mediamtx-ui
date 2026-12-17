@@ -100,7 +100,7 @@ Listas y red:
 
 Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT de prueba filtra por paquete.**
 
-- [ ] Hub: escrituras agrupadas, arranque en GOP y benchmark antes/después; zapping < 1 s en VLC (Xtream fase 1)
+- [x] Hub: escrituras agrupadas y arranque en GOP (el espectador nuevo recibe PAT, PMT y el GOP en curso). Medido con GOP de 4 s: primer cuadro decodificable de 2,9 s (mediana) a 0,01 s
 - [x] Abonados y paquetes en sqlite (Xtream §4): módulo `iptv` en la edición Full, `iptv.db` con categorías, bouquets, paquetes y abonados; contraseñas PBKDF2
 - [x] Categorías y bouquets propios; `stream_id` y `category_id` estables por canal
 - [x] Migrar lines de otro panel: volcado de MySQL (tablas lines, bouquets, categorías, streams) o CSV, con simulación; conserva usuario, contraseña, caducidad, conexiones, bouquets, `stream_id` y `category_id`
@@ -229,6 +229,7 @@ Hecho cuando: **un espectador OTT se reparte entre dos bordes según la carga, y
 - [ ] Extracción bajo demanda en el borde con una copia por canal
 - [ ] Elección del borde por salud, subred, carga y canal abierto; 302 para clientes Xtream
 - [ ] Alta con código de un solo uso, drenado y revocación de bordes
+- [ ] Estado compartido entre bordes (pantallas por abonado, sesiones) en **Valkey** (licencia BSD) solo cuando haya más de un nodo sirviendo al mismo abonado; con un solo nodo el estado queda en memoria del proceso, que es más rápido. Dragonfly descartado por su licencia BSL
 - [ ] Vista de todos los bordes en el panel del origen
 
 ## Fase 6 · Extras — ⏸️

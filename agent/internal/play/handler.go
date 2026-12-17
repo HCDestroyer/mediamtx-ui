@@ -293,16 +293,35 @@ func (h *Handler) serveTS(w http.ResponseWriter, r *http.Request, id, user strin
 	rc := http.NewResponseController(w)
 	w.WriteHeader(http.StatusOK)
 	_ = rc.Flush()
+	var pending [][]byte
 	for {
 		select {
 		case data, open := <-sub.Data:
 			if !open {
 				return // the service stopped, or this viewer fell too far behind
 			}
+			// Whatever else is already queued goes out in the same write and flush: a viewer that is behind
+			// catches up with fewer system calls, and one that keeps up still gets each batch at once.
+			pending = append(pending[:0], data)
+			size, closed := len(data), false
+		drain:
+			for size < writeGroup {
+				select {
+				case more, ok := <-sub.Data:
+					if !ok {
+						closed = true
+						break drain
+					}
+					pending = append(pending, more)
+					size += len(more)
+				default:
+					break drain
+				}
+			}
 			_ = rc.SetWriteDeadline(h.now().Add(h.writeTimeout))
-			n, err := w.Write(data)
+			n, err := (*net.Buffers)(&pending).WriteTo(w)
 			c.bytes.Add(uint64(n))
-			if err != nil || rc.Flush() != nil {
+			if err != nil || rc.Flush() != nil || closed {
 				return
 			}
 		case <-r.Context().Done():
@@ -310,6 +329,9 @@ func (h *Handler) serveTS(w http.ResponseWriter, r *http.Request, id, user strin
 		}
 	}
 }
+
+// writeGroup is how much queued stream one write may carry.
+const writeGroup = 256 << 10
 
 // serveHLS answers an HLS playlist or segment of a channel.
 func (h *Handler) serveHLS(w http.ResponseWriter, r *http.Request, id, kind string, seq uint64, name string) {
