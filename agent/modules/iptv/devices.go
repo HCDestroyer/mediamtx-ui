@@ -36,7 +36,7 @@ const (
 var deliveries = []string{"multicast", "http-ts", "hls"}
 
 // Device kinds the app detects (contract: tipo).
-var deviceKinds = map[string]bool{"android_tv": true, "fire_tv": true, "webos": true, "tizen": true, "roku": true, "ios": true, "android_movil": true, "otro": true}
+var deviceKinds = map[string]bool{"android_tv": true, "fire_tv": true, "webos": true, "tizen": true, "roku": true, "ios": true, "android_movil": true, "navegador": true, "otro": true}
 
 // ErrMACInUse refuses a registration that reuses the MAC of an enabled device without its token.
 var ErrMACInUse = errors.New("this MAC belongs to an enabled device")
@@ -213,7 +213,7 @@ func cleanTests(t map[string]bool) map[string]bool {
 }
 
 // onlyHLS reports device kinds that can only play HLS.
-func onlyHLS(kind string) bool { return kind == "ios" || kind == "roku" }
+func onlyHLS(kind string) bool { return kind == "ios" || kind == "roku" || kind == "navegador" }
 
 // defaultMode is the interface a kind usually wants.
 func defaultMode(kind string) string {

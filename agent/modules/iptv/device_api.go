@@ -603,7 +603,7 @@ func (m *Module) deviceChannels(w http.ResponseWriter, r *http.Request) {
 		for _, it := range items {
 			c := AppChannel{Num: it.Num, LCN: it.Channel.Number, ID: it.Meta.StreamID, Key: it.Channel.ID, Name: it.Channel.Name,
 				Category: it.Category, Logo: it.Meta.Logo, EPG: epgID(it), Audio: nonNil(it.Channel.Audio), Subtitles: nonNil(it.Channel.Subtitles)}
-			if g, ok := groups[it.Channel.ID]; ok && d.Kind != "ios" && d.Kind != "roku" {
+			if g, ok := groups[it.Channel.ID]; ok && !onlyHLS(d.Kind) {
 				c.Deliveries = append(c.Deliveries, AppDelivery{Type: "multicast", URL: groupURL(g), Networks: networks})
 			}
 			if !onlyHLS(d.Kind) {

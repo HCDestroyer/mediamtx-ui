@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nodo TV</title>
+<link rel="stylesheet" href="tv.css">
+</head>
+<body>
+<video id="video" playsinline autoplay></video>
+
+<!-- Waiting to be enabled: the code to give the operator, or the subscriber's user and password. -->
+<section id="pair" class="screen" hidden>
+  <div class="card">
+    <h1>Nodo TV</h1>
+    <p class="lead">Este equipo todavía no está habilitado.</p>
+    <p>Código del equipo</p>
+    <p id="pair-code" class="code">····-····</p>
+    <p class="muted">Dé este código a su proveedor, o empareje desde su teléfono con su usuario y contraseña.</p>
+    <form id="pair-form" autocomplete="off">
+      <p class="muted">O escriba aquí el usuario y la contraseña del abonado:</p>
+      <input id="pair-user" name="username" placeholder="Usuario" autocapitalize="off" spellcheck="false" required>
+      <input id="pair-pass" name="password" type="password" placeholder="Contraseña" required>
+      <button type="submit">Entrar</button>
+      <p id="pair-error" class="error" role="alert"></p>
+    </form>
+  </div>
+</section>
+
+<!-- A message for the viewer: no account access, screens in use, the channel cannot play. -->
+<section id="notice" class="screen" hidden>
+  <div class="card">
+    <h1 id="notice-title">Aviso</h1>
+    <p id="notice-text" class="lead"></p>
+    <div id="notice-extra" class="muted"></div>
+    <button id="notice-retry" type="button">Reintentar</button>
+  </div>
+</section>
+
+<!-- The channel banner shown on each change. -->
+<div id="banner" class="banner" hidden>
+  <span id="banner-num" class="num"></span>
+  <img id="banner-logo" alt="" hidden>
+  <span id="banner-name" class="name"></span>
+  <span id="banner-state" class="state"></span>
+</div>
+
+<div id="dial" class="dial" hidden></div>
+
+<!-- The channel list (OK / Enter opens it). -->
+<aside id="list" class="list" hidden>
+  <header>
+    <strong>Canales</strong>
+    <select id="list-cat" aria-label="Categoría"></select>
+  </header>
+  <ul id="list-items" role="listbox"></ul>
+  <footer class="muted">↑ ↓ elegir · OK ver · Atrás cerrar · números para marcar</footer>
+</aside>
+
+<button id="list-open" class="fab" type="button" hidden>Canales</button>
+
+<script src="hls.light.min.js"></script>
+<script src="tv.js"></script>
+</body>
+</html>

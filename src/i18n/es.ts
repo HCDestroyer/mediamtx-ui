@@ -1822,7 +1822,7 @@ export const es = {
         empty: "Todavía no hay habitaciones. Enciende un TV del hotel con la app o preasigna sus MAC.",
         none: "No hay sitios. Crea un abonado de tipo Sitio en Abonados.",
       },
-      kinds: { android_tv: "Android TV", fire_tv: "Fire TV", webos: "LG webOS", tizen: "Samsung Tizen", roku: "Roku", ios: "iPhone o iPad", android_movil: "Android (móvil)", otro: "Otro" } as Record<string, string>,
+      kinds: { android_tv: "Android TV", fire_tv: "Fire TV", webos: "LG webOS", tizen: "Samsung Tizen", roku: "Roku", ios: "iPhone o iPad", android_movil: "Android (móvil)", navegador: "Navegador (Web TV)", otro: "Otro" } as Record<string, string>,
     },
     status: { activo: "Activo", moroso: "Moroso", vencido: "Vencido", corte: "En corte", pendiente: "Pendiente", baja: "De baja" },
     state: { activo: "Activo", pendiente: "Pendiente de instalación", corte: "En corte", baja: "De baja" },
