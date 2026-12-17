@@ -1,0 +1,439 @@
+openapi: 3.1.0
+info:
+  title: Nodo IPTV — API de equipos (Lineup API)
+  version: "1"
+  summary: Lo que llaman las apps de Nodo (Android, TV, Apple, Web TV, Roku) en el puerto de abonados.
+  description: |
+    Todas las rutas cuelgan de `/nodo/v1` en el puerto de abonados del módulo IPTV (el mismo de Xtream), nunca en el
+    del panel.
+
+    **Flujo de un equipo**
+    1. `GET /sitio`: descriptor del sitio firmado (Ed25519, cabecera `X-Nodo-Signature`); la app trae la clave pública
+       del operador y no sigue si la firma no valida.
+    2. `POST /equipos`: se registra con su MAC (o su id de instalación) y lo que probó (`tests`). Recibe su token de
+       equipo y su código de emparejamiento; queda `pendiente` hasta que lo habiliten.
+    3. Lo habilitan el panel (**Equipos por habilitar**), el técnico con el usuario y la contraseña del abonado
+       (`POST /equipo/acceso`) o el abonado desde el teléfono con el código (`POST /emparejar`). Mientras tanto la app
+       consulta `GET /equipo` cada `pollSeconds`.
+    4. Ya habilitado: `GET /canales` (con `If-None-Match`) y reproduce con las URLs de cada entrega.
+
+    **Autenticación**: `Authorization: Bearer <token de equipo>`. El token se entrega una sola vez; Nodo guarda solo su
+    SHA-256. Las URLs de reproducción llevan el token en la ruta, porque los reproductores no mandan cabeceras.
+
+    **Versión**: `apiVersion` en la lista de canales. Un campo nuevo no la cambia; un cambio que la app deba conocer la
+    sube. La app ignora los campos que no conoce.
+
+    **Errores**: RFC 9457 (`application/problem+json`) con `code` y, para lo que se muestra en la TV, `mensaje` en
+    español listo para el espectador.
+servers:
+  - url: http://nodo.ejemplo:8080/nodo/v1
+security:
+  - equipo: []
+paths:
+  /sitio:
+    get:
+      summary: Descriptor del sitio, firmado
+      security: []
+      responses:
+        "200":
+          description: Descriptor; la firma Ed25519 del cuerpo va en `X-Nodo-Signature` (base64).
+          headers:
+            X-Nodo-Signature: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Sitio" }
+              examples:
+                ftth: { $ref: "#/components/examples/SitioFTTH" }
+  /equipos:
+    post:
+      summary: Registro de un equipo
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Registro" }
+            examples:
+              stb:
+                value: { mac: "AA:BB:CC:00:00:01", kind: android_tv, model: "X96", appVersion: "1.0.0",
+                         tests: { multicast: true, http-ts: true, hls: true } }
+      responses:
+        "200": { $ref: "#/components/responses/Estado" }
+        "201": { $ref: "#/components/responses/Estado" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/Problema" }
+  /equipo:
+    get:
+      summary: Estado y configuración del equipo
+      description: El equipo pendiente lo consulta cada `pollSeconds`; el habilitado, al arrancar y tras un error.
+      responses:
+        "200": { $ref: "#/components/responses/Estado" }
+        "401": { $ref: "#/components/responses/Problema" }
+  /equipo/acceso:
+    post:
+      summary: Atajo del técnico con el usuario y la contraseña del abonado
+      description: |
+        Habilita el equipo pendiente a nombre del abonado, con la configuración por defecto de su cuenta. La contraseña
+        no se guarda en el equipo. Tras 5 intentos fallidos se bloquea 5 minutos (`429` con `Retry-After`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/Estado" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/Problema" }
+  /emparejar:
+    post:
+      summary: Emparejar una TV desde el teléfono con su código
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, username, password]
+              properties:
+                code: { type: string, examples: ["ACDE-2349"] }
+                username: { type: string }
+                password: { type: string }
+                label: { type: string, examples: ["Dormitorio"] }
+      responses:
+        "200": { $ref: "#/components/responses/Estado" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/Problema" }
+  /canales:
+    get:
+      summary: Lista de canales del equipo (lineup)
+      description: |
+        Con `If-None-Match: "<version>"` responde `304` si nada cambió. `watch: false` (cuenta en corte o sin acceso)
+        trae la lista vacía: la app muestra la pantalla que indique `GET /equipo/cuenta`.
+      parameters:
+        - name: If-None-Match
+          in: header
+          schema: { type: string }
+      responses:
+        "200":
+          description: La lista, con su versión también en `ETag`.
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Lineup" }
+              examples:
+                ftth: { $ref: "#/components/examples/LineupFTTH" }
+                hotel: { $ref: "#/components/examples/LineupHotel" }
+        "304": { description: Sin cambios }
+        "403": { $ref: "#/components/responses/Problema" }
+  /equipo/cuenta:
+    get:
+      summary: Estado de cuenta para la pantalla de pago o el recordatorio
+      responses:
+        "200":
+          description: La pantalla a mostrar y los montos.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EstadoCuenta" }
+        "403": { $ref: "#/components/responses/Problema" }
+  /equipo/multicast:
+    post:
+      summary: Permiso para ver un canal por multicast
+      description: |
+        Antes de unirse al grupo y cada `renewSeconds` mientras reproduce. Cuenta como una pantalla por equipo
+        (cambiar de canal no suma). Al pasarse del límite: `429 pantallas_ocupadas` con `mensaje`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [streamId]
+              properties:
+                streamId: { type: integer }
+      responses:
+        "200":
+          description: Permiso concedido.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  renewSeconds: { type: integer, examples: [60] }
+                  expiresSeconds: { type: integer, examples: [150] }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/Problema" }
+    delete:
+      summary: Soltar el permiso de multicast (dejó de ver o pasó a HTTP)
+      responses:
+        "204": { description: Soltado }
+  /live/{token}/{file}:
+    get:
+      summary: Reproducción por HTTP-TS (`<streamId>.ts`) o lista HLS (`<streamId>.m3u8`)
+      security: []
+      description: |
+        Las URLs vienen hechas en `deliveries` de la lista de canales; la app no las arma. Al pasarse del límite de
+        pantallas: `429 pantallas_ocupadas`; cuenta sin acceso: `403 cuenta_sin_acceso`, los dos con `mensaje`.
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+        - { name: file, in: path, required: true, schema: { type: string, examples: ["17.ts", "17.m3u8"] } }
+      responses:
+        "200": { description: "MPEG-TS continuo, o la lista HLS" }
+        "401": { description: Token inválido }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/Problema" }
+  /live/{token}/{id}/{seg}:
+    get:
+      summary: Segmento HLS
+      security: []
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: seg, in: path, required: true, schema: { type: string, examples: ["1234.ts"] } }
+      responses:
+        "200": { description: Segmento MPEG-TS }
+        "404": { description: El segmento ya no está }
+components:
+  securitySchemes:
+    equipo:
+      type: http
+      scheme: bearer
+      description: Token del equipo, entregado al registrarse.
+  responses:
+    Estado:
+      description: Estado del equipo.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/EstadoEquipo" }
+    Problema:
+      description: Error RFC 9457.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problema" }
+          examples:
+            pantallas:
+              value: { type: about:blank, title: Too Many Requests, status: 429, code: pantallas_ocupadas,
+                       detail: "the subscriber is watching on 2 screens", mensaje: "Ya se está viendo en 2 pantallas, el máximo de su plan. Cierre una para ver aquí." }
+  schemas:
+    Problema:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string, examples: [pantallas_ocupadas, cuenta_sin_acceso, limite_de_equipos, bloqueado, acceso_incorrecto] }
+        detail: { type: string }
+        mensaje: { type: string, description: Texto para el espectador, en español. }
+        pantalla: { type: string, description: "Con `cuenta_sin_acceso`: la pantalla a mostrar." }
+    Sitio:
+      type: object
+      required: [v, name, time, api, deliveries, recommended, key]
+      properties:
+        v: { type: integer }
+        name: { type: string }
+        time: { type: integer, description: Segundos Unix; la app rechaza un descriptor muy viejo. }
+        api: { type: string, description: Base de esta API. }
+        deliveries: { type: array, items: { $ref: "#/components/schemas/TipoEntrega" } }
+        recommended: { $ref: "#/components/schemas/TipoEntrega" }
+        multicast:
+          type: object
+          properties:
+            networks: { type: array, items: { type: string } }
+            testUrl: { type: string, description: Grupo para la prueba de multicast del equipo. }
+        support: { type: string }
+        key: { type: string, description: Id de la clave que firmó. }
+    TipoEntrega:
+      type: string
+      enum: [multicast, http-ts, hls]
+    Registro:
+      type: object
+      properties:
+        mac: { type: string }
+        serial: { type: string }
+        installId: { type: string, description: Equipos sin MAC (iPhone, navegador). }
+        kind: { type: string, examples: [android_tv, android_movil, ios, webos, tizen, roku, navegador, otro] }
+        model: { type: string }
+        appVersion: { type: string }
+        tests:
+          type: object
+          description: Las entregas que el equipo probó y funcionaron.
+          additionalProperties: { type: boolean }
+    EstadoEquipo:
+      type: object
+      required: [id, code, state]
+      properties:
+        id: { type: integer }
+        code: { type: string, description: Código de emparejamiento que muestra la TV. }
+        mac: { type: string }
+        state: { type: string, enum: [pendiente, habilitado] }
+        token: { type: string, description: Solo cuando se entrega (una vez). }
+        message: { type: string }
+        pollSeconds: { type: integer }
+        config: { $ref: "#/components/schemas/Configuracion" }
+        account: { $ref: "#/components/schemas/Cuenta" }
+    Configuracion:
+      type: object
+      properties:
+        mode: { type: string, enum: [stb, app], description: "stb: Televisor; app: Teléfono o tableta." }
+        label: { type: string }
+        delivery: { $ref: "#/components/schemas/TipoEntrega" }
+        fallback: { type: string, description: "Entrega de respaldo; vacía: sin respaldo." }
+        startChannel: { type: integer, description: streamId del canal de arranque. }
+        kids: { type: boolean }
+        channels: { type: string, description: URL de la lista de canales. }
+        room: { type: string }
+        link: { type: string, enum: [fibra, inalambrico], description: "En inalámbrico la app guarda más búfer." }
+        welcome: { type: string }
+        multicastPermit: { type: string, description: URL del permiso de multicast (si el equipo puede usarlo). }
+    Cuenta:
+      type: object
+      properties:
+        name: { type: string }
+        kind: { type: string, enum: [hogar, sitio] }
+        state: { type: string, enum: [pendiente, activo, corte, baja] }
+        overdue: { type: boolean }
+        expiresAt: { type: integer }
+        watch: { type: boolean }
+        support: { type: string }
+        screen: { type: string, enum: [instalacion, recordatorio, pago, sin_acceso] }
+        statement: { type: string, description: URL del estado de cuenta. }
+    EstadoCuenta:
+      type: object
+      properties:
+        screen: { type: string, enum: ["", instalacion, recordatorio, pago, sin_acceso] }
+        balance: { type: string }
+        currency: { type: string }
+        invoices:
+          type: array
+          items:
+            type: object
+            properties:
+              number: { type: string }
+              total: { type: string }
+              dueDate: { type: string }
+        paymentReference: { type: string }
+        paymentLink: { type: string, description: Solo https. }
+        support: { type: string }
+        expiresAt: { type: integer }
+        updatedAt: { type: integer }
+        stale: { type: boolean, description: Argos no respondió; es la última respuesta conocida. }
+        unavailable: { type: boolean }
+    Lineup:
+      type: object
+      required: [apiVersion, version, watch, categories, channels]
+      properties:
+        apiVersion: { type: integer, const: 1 }
+        version: { type: string, description: "Cambia con cualquier cambio de la lista; es el ETag sin comillas." }
+        watch: { type: boolean }
+        categories:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              sort: { type: integer }
+        channels:
+          type: array
+          items: { $ref: "#/components/schemas/Canal" }
+    Canal:
+      type: object
+      required: [num, id, key, name, audio, subtitles, deliveries]
+      properties:
+        num: { type: integer, description: El número que marca el espectador. }
+        lcn: { type: integer, description: "Número lógico del canal (el mismo de la NIT), si tiene." }
+        id: { type: integer, description: streamId, el mismo de Xtream. }
+        key: { type: string, description: "Id estable del canal: para favoritos y el último canal." }
+        name: { type: string }
+        category: { type: integer }
+        logo: { type: string }
+        epgId: { type: string }
+        audio: { type: array, items: { type: string }, description: "Idiomas ISO 639-2, en el orden del flujo." }
+        subtitles: { type: array, items: { type: string } }
+        deliveries:
+          type: array
+          description: En orden de preferencia; la app usa la de su configuración y cae a la siguiente.
+          items:
+            type: object
+            required: [type, url]
+            properties:
+              type: { $ref: "#/components/schemas/TipoEntrega" }
+              url: { type: string }
+              networks:
+                type: array
+                items: { type: string }
+                description: "Multicast: las redes donde llega; la app solo lo intenta si su IP está dentro."
+  examples:
+    SitioFTTH:
+      summary: Operador FTTH con VLAN de IPTV
+      value:
+        v: 1
+        name: "Cable Ejemplo"
+        time: 1797000000
+        api: "http://nodo.ejemplo:8080/nodo/v1"
+        deliveries: [multicast, http-ts, hls]
+        recommended: multicast
+        multicast: { networks: ["10.20.0.0/16"], testUrl: "udp://@239.10.0.1:1234" }
+        support: "Soporte 2222-0000"
+        key: "op-2026"
+    LineupFTTH:
+      summary: Abonado FTTH (Android TV) con dos canales
+      value:
+        apiVersion: 1
+        version: "5f1c0a9e3b7d2c41"
+        watch: true
+        categories: [{ id: 1, name: Noticias, sort: 1 }, { id: 2, name: Deportes, sort: 2 }]
+        channels:
+          - num: 2
+            lcn: 2
+            id: 17
+            key: canal-local
+            name: "Canal Local HD"
+            category: 1
+            logo: "https://nodo.ejemplo/logos/canal-local.png"
+            epgId: canal-local
+            audio: [spa, eng]
+            subtitles: [spa]
+            deliveries:
+              - { type: multicast, url: "udp://@239.10.0.2:1234", networks: ["10.20.0.0/16"] }
+              - { type: http-ts, url: "http://nodo.ejemplo:8080/nodo/v1/live/TOKEN/17.ts" }
+              - { type: hls, url: "http://nodo.ejemplo:8080/nodo/v1/live/TOKEN/17.m3u8" }
+          - num: 10
+            lcn: 10
+            id: 23
+            key: deportes
+            name: "Deportes FHD"
+            category: 2
+            audio: [spa]
+            subtitles: []
+            deliveries:
+              - { type: http-ts, url: "http://nodo.ejemplo:8080/nodo/v1/live/TOKEN/23.ts" }
+              - { type: hls, url: "http://nodo.ejemplo:8080/nodo/v1/live/TOKEN/23.m3u8" }
+    LineupHotel:
+      summary: TV de una habitación de hotel (sitio, solo HLS)
+      value:
+        apiVersion: 1
+        version: "a04e19c27b5f8d30"
+        watch: true
+        categories: [{ id: 1, name: Noticias, sort: 1 }]
+        channels:
+          - num: 1
+            lcn: 1
+            id: 17
+            key: canal-local
+            name: "Canal Local HD"
+            category: 1
+            audio: [spa, eng]
+            subtitles: []
+            deliveries:
+              - { type: hls, url: "http://hotel.ejemplo:8080/nodo/v1/live/TOKEN/17.m3u8" }

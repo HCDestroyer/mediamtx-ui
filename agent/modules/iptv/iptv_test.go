@@ -27,7 +27,7 @@ type fakeStreams struct {
 
 func (f *fakeStreams) Channels() []module.Channel {
 	return []module.Channel{
-		{ID: "canal-local", Name: "Canal Local HD", Number: 2, Running: true},
+		{ID: "canal-local", Name: "Canal Local HD", Number: 2, Running: true, Audio: []string{"spa", "eng"}, Subtitles: []string{"spa"}},
 		{ID: "noticias", Name: "Noticias 24", Number: 3, Running: true},
 		{ID: "oculto", Name: "Prueba", Running: true, Hidden: true},
 	}

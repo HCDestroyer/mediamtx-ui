@@ -43,6 +43,10 @@ func newDeviceLimits() deviceLimits {
 
 func (m *Module) deviceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+deviceAPI+"/sitio", m.siteDescriptor)
+	mux.HandleFunc("GET "+deviceAPI+"/openapi.yaml", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+		_, _ = w.Write(deviceOpenAPI)
+	})
 	mux.HandleFunc("POST "+deviceAPI+"/equipos", m.registerDevice)
 	mux.HandleFunc("GET "+deviceAPI+"/equipo", m.deviceStatus)
 	mux.HandleFunc("POST "+deviceAPI+"/equipo/acceso", m.deviceLogin)
@@ -520,19 +524,37 @@ func (m *Module) deviceFail(w http.ResponseWriter, err error) bool {
 
 // AppChannel is one channel of a device's lineup, with every way to receive it.
 type AppChannel struct {
-	Num        int           `json:"num"`
-	ID         int64         `json:"id"`
+	Num int   `json:"num"` // the number the viewer dials: the channel number, or the position when it has none
+	LCN int   `json:"lcn,omitempty"`
+	ID  int64 `json:"id"` // the stream id, the same as in Xtream
+	// Key is the service's own id: stable, for favorites and the last channel even when numbers change.
+	Key        string        `json:"key"`
 	Name       string        `json:"name"`
 	Category   int64         `json:"category,omitempty"`
 	Logo       string        `json:"logo,omitempty"`
 	EPG        string        `json:"epgId,omitempty"`
+	Audio      []string      `json:"audio"`     // ISO 639-2, in the order the stream carries them
+	Subtitles  []string      `json:"subtitles"` // ISO 639-2
 	Deliveries []AppDelivery `json:"deliveries"`
 }
 
 // AppDelivery is one way to receive a channel.
 type AppDelivery struct {
-	Type string `json:"type"`
+	Type string `json:"type"` // multicast, http-ts or hls
 	URL  string `json:"url"`
+	// Networks, on multicast, are where it arrives: the app tries it only from an address inside them (none: the
+	// device's own setup decides).
+	Networks []string `json:"networks,omitempty"`
+}
+
+// lineupAPIVersion is the version of the lineup's shape: a new field keeps it, a change an app must know raises it.
+const lineupAPIVersion = 1
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }
 
 // deviceChannels is the lineup of an enabled device, with a version (ETag) so the app refreshes only on changes.
@@ -556,11 +578,12 @@ func (m *Module) deviceChannels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := struct {
+		APIVersion int          `json:"apiVersion"`
 		Version    string       `json:"version"`
 		Watch      bool         `json:"watch"`
 		Categories []Category   `json:"categories"`
 		Channels   []AppChannel `json:"channels"`
-	}{Watch: m.store.CanWatch(sub), Categories: []Category{}, Channels: []AppChannel{}}
+	}{APIVersion: lineupAPIVersion, Watch: m.store.CanWatch(sub), Categories: []Category{}, Channels: []AppChannel{}}
 	if out.Watch {
 		items, err := m.lineup(sub)
 		if err != nil {
@@ -570,11 +593,13 @@ func (m *Module) deviceChannels(w http.ResponseWriter, r *http.Request) {
 		scheme, host, port := originOf(r)
 		base := scheme + "://" + net.JoinHostPort(strings.Trim(host, "[]"), port) + deviceAPI + "/live/" + tok + "/"
 		groups := m.groups()
+		networks := m.config().MulticastNetworks
 		used := map[int64]bool{}
 		for _, it := range items {
-			c := AppChannel{Num: it.Num, ID: it.Meta.StreamID, Name: it.Channel.Name, Category: it.Category, Logo: it.Meta.Logo, EPG: epgID(it)}
+			c := AppChannel{Num: it.Num, LCN: it.Channel.Number, ID: it.Meta.StreamID, Key: it.Channel.ID, Name: it.Channel.Name,
+				Category: it.Category, Logo: it.Meta.Logo, EPG: epgID(it), Audio: nonNil(it.Channel.Audio), Subtitles: nonNil(it.Channel.Subtitles)}
 			if g, ok := groups[it.Channel.ID]; ok && d.Kind != "ios" && d.Kind != "roku" {
-				c.Deliveries = append(c.Deliveries, AppDelivery{Type: "multicast", URL: groupURL(g)})
+				c.Deliveries = append(c.Deliveries, AppDelivery{Type: "multicast", URL: groupURL(g), Networks: networks})
 			}
 			if !onlyHLS(d.Kind) {
 				c.Deliveries = append(c.Deliveries, AppDelivery{Type: "http-ts", URL: base + strconv.FormatInt(c.ID, 10) + ".ts"})

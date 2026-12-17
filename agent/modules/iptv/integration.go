@@ -202,6 +202,11 @@ func writeStatusJSON(w http.ResponseWriter, status int, v any) {
 //go:embed openapi.yaml
 var openAPI []byte
 
+// deviceOpenAPI describes /nodo/v1, the API the apps call (served at /nodo/v1/openapi.yaml).
+//
+//go:embed device_openapi.yaml
+var deviceOpenAPI []byte
+
 // getOpenAPI serves the description while the integration is on; it holds no secret, so it needs no token.
 func (m *Module) getOpenAPI(w http.ResponseWriter, r *http.Request) {
 	if cfg := m.config().Argos; !cfg.Enabled || cfg.Token == "" || cfg.Secret == "" {

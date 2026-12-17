@@ -56,6 +56,8 @@ type Channel struct {
 	Number  int // channel number, 0 when none
 	Running bool
 	Hidden  bool // hidden services are never offered to viewers
+	// Audio and Subtitles are the languages the output announces (ISO 639-2), in PID order; empty when unknown.
+	Audio, Subtitles []string
 }
 
 // Streams is what a module that serves viewers gets once the services exist: the channels, and the core's streaming

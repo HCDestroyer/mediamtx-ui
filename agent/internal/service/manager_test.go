@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"nodo/agent/internal/media"
+	"nodo/agent/internal/stabilizer"
+	"nodo/agent/internal/ts"
 )
 
 type memStore struct {
@@ -209,5 +211,20 @@ func TestServiceWithoutOutputsSerializesEmptyLists(t *testing.T) {
 	raw, _ := json.Marshal(v)
 	if strings.Contains(string(raw), `"outputs":null`) || strings.Contains(string(raw), `"inputs":null`) {
 		t.Fatalf("a list is null in %s", raw)
+	}
+}
+
+func TestOutLanguages(t *testing.T) {
+	p := stabilizer.Profile{Streams: []stabilizer.OutStream{
+		{PID: 256, Selector: stabilizer.Selector{Kind: ts.KindVideo}},
+		{PID: 257, Selector: stabilizer.Selector{Kind: ts.KindAudio, Lang: "spa"}},
+		{PID: 258, Selector: stabilizer.Selector{Kind: ts.KindAudio, Lang: "eng"}, OutLang: "por"},
+		{PID: 259, Selector: stabilizer.Selector{Kind: ts.KindAudio}},
+		{PID: 260, Selector: stabilizer.Selector{Kind: ts.KindAudio, Lang: "fra"}, OutLang: stabilizer.LangNone},
+		{PID: 261, Selector: stabilizer.Selector{Kind: ts.KindSubtitle, Lang: "spa"}},
+	}}
+	audio, subs := outLanguages(p)
+	if strings.Join(audio, ",") != "spa,por" || strings.Join(subs, ",") != "spa" {
+		t.Fatal(audio, subs)
 	}
 }

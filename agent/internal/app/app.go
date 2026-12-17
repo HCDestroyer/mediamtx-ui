@@ -408,7 +408,7 @@ func (s moduleStreams) Channels() []module.Channel {
 	entries := s.mgr.PlayEntries()
 	out := make([]module.Channel, 0, len(entries))
 	for _, e := range entries {
-		out = append(out, module.Channel{ID: e.ID, Name: e.Name, Number: e.Number, Running: e.Running, Hidden: e.Hidden})
+		out = append(out, module.Channel{ID: e.ID, Name: e.Name, Number: e.Number, Running: e.Running, Hidden: e.Hidden, Audio: e.Audio, Subtitles: e.Subtitles})
 	}
 	return out
 }

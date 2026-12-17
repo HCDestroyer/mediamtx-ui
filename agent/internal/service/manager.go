@@ -11,6 +11,8 @@ import (
 
 	"nodo/agent/internal/media"
 	"nodo/agent/internal/slate"
+	"nodo/agent/internal/stabilizer"
+	"nodo/agent/internal/ts"
 )
 
 // Persister saves the list of definitions.
@@ -459,6 +461,30 @@ type PlayEntry struct {
 	Number int `json:"number,omitempty"`
 	// Hidden services are excluded from play and from playlists.
 	Hidden bool `json:"hidden"`
+	// Audio and Subtitles are the languages the output announces, from the service's structure.
+	Audio     []string `json:"audio,omitempty"`
+	Subtitles []string `json:"subtitles,omitempty"`
+}
+
+// outLanguages are the languages of a profile's audio and subtitle streams: the output language when set, else the
+// language the stream is chosen by. Streams with none are left out.
+func outLanguages(p stabilizer.Profile) (audio, subs []string) {
+	for _, s := range p.Streams {
+		lang := s.OutLang
+		if lang == "" {
+			lang = s.Lang
+		}
+		if lang == "" || lang == stabilizer.LangNone {
+			continue
+		}
+		switch s.Kind {
+		case ts.KindAudio:
+			audio = append(audio, lang)
+		case ts.KindSubtitle:
+			subs = append(subs, lang)
+		}
+	}
+	return audio, subs
 }
 
 // PlayEntries lists the services: numbered ones first by number, then the rest by name.
@@ -467,7 +493,9 @@ func (m *Manager) PlayEntries() []PlayEntry {
 	defer m.mu.Unlock()
 	out := make([]PlayEntry, 0, len(m.items))
 	for _, it := range m.items {
-		out = append(out, PlayEntry{ID: it.svc.ID, Name: it.svc.Name, Number: it.svc.Number, Running: it.rt != nil, Hidden: it.svc.NoPlay})
+		e := PlayEntry{ID: it.svc.ID, Name: it.svc.Name, Number: it.svc.Number, Running: it.rt != nil, Hidden: it.svc.NoPlay}
+		e.Audio, e.Subtitles = outLanguages(it.svc.Profile)
+		out = append(out, e)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]

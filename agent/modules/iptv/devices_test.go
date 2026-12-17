@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -143,6 +144,14 @@ func TestDeviceWaitsThenWatches(t *testing.T) {
 	_ = json.Unmarshal(w.Body.Bytes(), &lineup)
 	if w.Code != http.StatusOK || len(lineup.Channels) != 2 || lineup.Version == "" {
 		t.Fatalf("lineup %d %s", w.Code, w.Body.String())
+	}
+	first := lineup.Channels[0]
+	if first.Key != "canal-local" || first.LCN != 2 || !reflect.DeepEqual(first.Audio, []string{"spa", "eng"}) ||
+		!reflect.DeepEqual(first.Subtitles, []string{"spa"}) || lineup.Channels[1].Audio == nil {
+		t.Fatalf("channel model %+v / %+v", first, lineup.Channels[1])
+	}
+	if !strings.Contains(w.Body.String(), `"apiVersion":1`) {
+		t.Fatal(w.Body.String())
 	}
 	ts := lineup.Channels[0].Deliveries[0]
 	if ts.Type != "http-ts" || !strings.Contains(ts.URL, "/nodo/v1/live/"+a.token+"/") {

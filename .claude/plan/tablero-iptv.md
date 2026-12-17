@@ -57,15 +57,15 @@ El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los d
 
 Hecho cuando: **OpenAPI revisado y fixtures listos.**
 
-- [ ] Modelo de canal: `lcn`, logo, categoría, `epgId`, idiomas de audio, subtítulos, entregas (multicast, HTTP-TS, HLS) con `networks` (plan §4.5)
-- [ ] Idioma del audio de salida (base: se elige en Estructura y por entrada desde v0.6.2)
-- [ ] Número de canal (base: el M3U de `/play` ya lo lleva)
+- [x] Modelo de canal: `lcn`, `key` estable, logo, categoría, `epgId`, idiomas de audio, subtítulos, entregas (multicast, HTTP-TS, HLS) con `networks` (plan §4.5): `GET /nodo/v1/canales`, `apiVersion` 1
+- [x] Idioma del audio de salida (base: se elige en Estructura y por entrada desde v0.6.2): la lista de canales lleva los idiomas de audio y subtítulos que anuncia la salida
+- [x] Número de canal (base: el M3U de `/play` ya lo lleva): `num` (lo que marca el espectador) y `lcn` (el de la NIT)
 - [x] Modelo de cuentas: **abonado** (paquetes, caducidad, límites) y **sitio** (paquete único, habitaciones como dispositivos) (plan §4.6, Xtream §4)
 - [x] Modelo de dispositivo: emparejamiento por código, alta por MAC + token de dispositivo (plan §4.6): tabla `devices` en `iptv.db`, token de 32 bytes guardado como SHA-256
-- [ ] OpenAPI de la Lineup API con versión y ETag
+- [x] OpenAPI de la Lineup API con versión y ETag: `agent/modules/iptv/device_openapi.yaml`, servido en `/nodo/v1/openapi.yaml`; una prueba exige que cada ruta esté descrita
 - [x] Configuración que el panel envía al equipo: modo (Televisor o Teléfono/tableta), entrega principal y de respaldo, canal de arranque, modo niños (plan §4.5, §6.3): `GET /nodo/v1/equipo`
 - [x] Descriptor del sitio firmado (Ed25519) y endpoint de descubrimiento: sitio, versión, formas de entrega ofrecidas y la recomendada (plan §4.5): `GET /nodo/v1/sitio`, firma en `X-Nodo-Signature`
-- [ ] Fixtures: lineup de ejemplo, un abonado FTTH, un sitio hotel con habitaciones
+- [x] Fixtures: lineup de ejemplo, un abonado FTTH, un sitio hotel con habitaciones: ejemplos del OpenAPI (`SitioFTTH`, `LineupFTTH`, `LineupHotel`), comprobados contra los tipos del servidor
 - [ ] Revisión del OpenAPI
 - [ ] Cerrar al menos las decisiones 1 y 5 antes de empezar la fase 1
 
