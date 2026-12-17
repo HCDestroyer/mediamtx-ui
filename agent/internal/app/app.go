@@ -35,6 +35,7 @@ import (
 	"nodo/agent/internal/slate"
 	"nodo/agent/internal/store"
 	"nodo/agent/internal/supervisor"
+	"nodo/agent/internal/tunnel"
 	"nodo/agent/internal/web"
 )
 
@@ -78,51 +79,8 @@ func Main(ed Edition) {
 	if ed.Name != "" {
 		edition = ed
 	}
-	if len(os.Args) > 1 && os.Args[1] == "version" { // not a flag, but the first thing people type
-		fmt.Println(version)
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "init" {
-		if err := runInit(os.Args[2:], os.Stdout); err != nil {
-			fmt.Fprintln(os.Stderr, "init:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "uninstall" {
-		if err := runUninstall(os.Args[2:], os.Stdout); err != nil {
-			fmt.Fprintln(os.Stderr, "uninstall:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "update" {
-		if err := runUpdate(os.Args[2:], os.Stdout); err != nil {
-			fmt.Fprintln(os.Stderr, "update:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "rollback" {
-		if err := runRollback(os.Args[2:], os.Stdout); err != nil {
-			fmt.Fprintln(os.Stderr, "rollback:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "mediamtx" {
-		if err := runMediaMTX(os.Args[2:], os.Stdout); err != nil {
-			fmt.Fprintln(os.Stderr, "mediamtx:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "passwd" {
-		if err := runPasswd(os.Args[2:], os.Stdin, os.Stdout); err != nil {
-			fmt.Fprintln(os.Stderr, "passwd:", err)
-			os.Exit(1)
-		}
-		return
+	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
+		os.Exit(runCommand(os.Args[1], os.Args[2:]))
 	}
 	var (
 		listen    = flag.String("listen", "127.0.0.1:9980", "address of the web panel and API; bind to a LAN or VPN address only behind a firewall")
@@ -142,10 +100,16 @@ func Main(ed Edition) {
 		showVer   = flag.Bool("version", false, "print the version and exit")
 	)
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Usage:\n  nodo-agent [flags]            run the agent\n  nodo-agent init [port] [name] register it as a systemd service (see init -h)\n  nodo-agent passwd <user>      create a panel account or reset its password (-no2fa: turn two-factor off)\n  nodo-agent mediamtx ...       install and select MediaMTX versions (see mediamtx -h)\n  nodo-agent version            print the version\n  nodo-agent update [-check]    update to the latest release and restart the service\n  nodo-agent uninstall [name]   remove the systemd service (keeps your data)\n\nFlags:\n")
+		usage(os.Stderr)
+		fmt.Fprintln(os.Stderr, "\nFlags (to run the agent):")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
+	if flag.NArg() > 0 { // "nodo-agent -data x foo": a stray word must not start the agent silently
+		fmt.Fprintf(os.Stderr, "unknown argument %q\n\n", flag.Arg(0))
+		usage(os.Stderr)
+		os.Exit(2)
+	}
 	if *showVer {
 		fmt.Println(version)
 		return
@@ -253,6 +217,10 @@ func run(log *slog.Logger, o runOptions) error {
 		encoders  []string
 		encMu     sync.Mutex
 	)
+	// System settings chosen in the panel (CPU governor, rp_filter, UDP buffers) go back to their defaults on reboot.
+	for id, err := range host.Reapply("/", dataDir) {
+		log.Warn("could not apply a system setting chosen in the panel", "setting", id, "error", err)
+	}
 	monitor := host.NewMonitor("/", 2*time.Second, func() []host.ToolPresence {
 		toolMu.Lock()
 		defer toolMu.Unlock()
@@ -310,6 +278,26 @@ func run(log *slog.Logger, o runOptions) error {
 		return err
 	}
 	mgr.SetSlates(slates)
+	tunnelDB, err := tunnel.OpenDB(dataDir)
+	if err != nil {
+		return err
+	}
+	defer tunnelDB.Close()
+	tunnels, err := tunnel.New(tunnelDB, tunnel.System{})
+	if err != nil {
+		return err
+	}
+	defer tunnels.Close()
+	if err := tunnels.Restore(); err != nil {
+		log.Warn("WireGuard tunnel not restored (see Túneles in the panel)", "error", err)
+	}
+	// Consumption charts: a tunnel server records itself and its sites, a joined node reports to its server.
+	go tunnels.RunMetrics(supCtx, func() tunnel.HostReport {
+		v := monitor.View()
+		rx, tx := v.PhysicalRates()
+		return tunnel.HostReport{CPU: min(100, max(0, v.CPUUsage)), MemTotalKB: v.Memory.TotalKB, MemUsedKB: max(0, v.Memory.TotalKB-v.Memory.AvailableKB),
+			RxBps: rx, TxBps: tx, Version: version}
+	})
 	playHandler := play.NewHandler(playStore, mgr)
 	previewMgr := preview.New(ffmpeg, preview.FromManager(mgr), filepath.Join(dataDir, "preview"), preview.Options{})
 	defer previewMgr.Close()
@@ -326,7 +314,7 @@ func run(log *slog.Logger, o runOptions) error {
 	}
 	srv := &http.Server{
 		Addr: listen,
-		Handler: api.New(api.Config{Token: token, AllowOrigins: splitList(origins), Info: info, Panel: web.Handler(), Accounts: accounts, MediaMTX: mtx, Binaries: bins, Supervisor: sup, FFmpeg: ffmpeg, Host: monitor, Play: playHandler, PlayStore: playStore, Preview: previewMgr, Modules: mods, Audit: history, DataDir: dataDir, Slate: slates,
+		Handler: api.New(api.Config{Token: token, AllowOrigins: splitList(origins), Info: info, Panel: web.Handler(), Accounts: accounts, MediaMTX: mtx, Binaries: bins, Supervisor: sup, FFmpeg: ffmpeg, Host: monitor, Play: playHandler, PlayStore: playStore, Preview: previewMgr, Modules: mods, Audit: history, DataDir: dataDir, Slate: slates, Tunnels: tunnels,
 			MediaMTXAPI: gatewayURL, MediaMTXAPIUser: os.Getenv("NODO_MEDIAMTX_API_USER"), MediaMTXAPIPass: os.Getenv("NODO_MEDIAMTX_API_PASS")}, mgr),
 		ReadHeaderTimeout: 10 * time.Second,
 		// No WriteTimeout: /play streams for hours (it sets a deadline per write instead).

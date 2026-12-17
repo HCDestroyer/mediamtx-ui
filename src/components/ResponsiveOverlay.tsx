@@ -53,11 +53,14 @@ export function ResponsiveOverlay({ state, title, footer: action, children, size
         <Drawer.Content placement="bottom">
           <Drawer.Dialog>
             <Drawer.Handle />
-            <Drawer.Header>
+            {/* On a tablet the drawer spans the whole width: its content stays centred at a readable width. */}
+            <Drawer.Header className="mx-auto w-full max-w-2xl">
               <Drawer.Heading>{title}</Drawer.Heading>
             </Drawer.Header>
-            <Drawer.Body>{children}</Drawer.Body>
-            <Drawer.Footer>{footer}</Drawer.Footer>
+            <Drawer.Body>
+              <div className="mx-auto w-full max-w-2xl">{children}</div>
+            </Drawer.Body>
+            <Drawer.Footer className="mx-auto w-full max-w-2xl">{footer}</Drawer.Footer>
           </Drawer.Dialog>
         </Drawer.Content>
       </Drawer.Backdrop>

@@ -1,4 +1,4 @@
-import type { AgentInputSpec, AgentMapRule, AgentService, AgentStreamSpec, BackupMode, StreamKind } from "./types";
+import type { AgentInputSpec, AgentMapRule, AgentProgram, AgentService, AgentStreamSpec, BackupMode, SlateBackground, StreamKind } from "./types";
 
 /** One PID override of an input: feed `outPid` from the input PID `inPid`, or from the stream with this language / index. */
 export interface MapRow {
@@ -58,6 +58,10 @@ export interface ServiceForm {
   cbrKbps: string;
   /** Let the agent measure the stream and assign the constant bitrate. */
   cbrAuto: boolean;
+  /** Pace by the stream's own timestamps; only with a constant rate (cbrKbps or cbrAuto). */
+  paceByTimestamps: boolean;
+  /** Hide the closed captions of H.264 video. */
+  hideCaptions: boolean;
   streams: Array<{ pid: string; kind: StreamKind; lang: string; fallbackAny: boolean }>;
   outputs: Array<{ url: string }>;
   /** Hide the service from HTTP play. */
@@ -71,14 +75,19 @@ export interface ServiceForm {
   cam: string;
   /** Waiting screen: follow the agent's default, this service's own, or none. */
   slateMode: SlateMode;
+  /** Title of the card; empty uses the channel's name. Kept also while following the agent's default. */
+  slateTitle: string;
   slateText: string;
-  /** Id of an uploaded picture; empty draws the card. */
+  /** "" uses the agent's background, "image" the uploaded picture, else a drawn background. */
+  slateBackground: "" | SlateBackground | "image";
+  /** Id of an uploaded picture; only used when slateBackground is "image". */
   slateImage: string;
   slateAfterSec: string;
 }
 
 export type SlateMode = "inherit" | "on" | "off";
 export const SLATE_TEXT_MAX = 60;
+export const SLATE_TITLE_MAX = 32;
 export const SLATE_AFTER_MIN = 3;
 export const SLATE_AFTER_MAX = 300;
 
@@ -88,6 +97,32 @@ export const DEFAULT_STREAMS: ServiceForm["streams"] = [
   { pid: "257", kind: "audio", lang: "spa", fallbackAny: true },
   { pid: "258", kind: "audio", lang: "eng", fallbackAny: false },
 ];
+
+/** The output structure that copies an input's program: its number, PMT PID, and each stream's PID, kind and language. */
+export function structureFromProgram(p: AgentProgram): Pick<ServiceForm, "serviceId" | "pmtPid" | "streams"> {
+  let firstAudio = true;
+  return {
+    serviceId: String(p.number),
+    pmtPid: String(p.pmtPid),
+    streams: p.streams.map((st) => {
+      // The first audio also takes any language, as in the default structure, so a mislabelled track still plays.
+      const fallbackAny = st.kind === "audio" && firstAudio;
+      if (st.kind === "audio") firstAudio = false;
+      return { pid: String(st.pid), kind: st.kind, lang: st.lang ?? "", fallbackAny };
+    }),
+  };
+}
+
+/** Whether the form's structure already has the input's program number, PMT PID and stream PIDs. */
+export function structureMatches(f: Pick<ServiceForm, "serviceId" | "pmtPid" | "streams">, p: AgentProgram): boolean {
+  const want = structureFromProgram(p);
+  return (
+    int(f.serviceId) === p.number &&
+    int(f.pmtPid) === p.pmtPid &&
+    f.streams.length === want.streams.length &&
+    f.streams.every((st, i) => int(st.pid) === p.streams[i]?.pid && st.kind === p.streams[i]?.kind)
+  );
+}
 
 export const EMPTY_SERVICE_FORM: ServiceForm = {
   id: "",
@@ -103,6 +138,8 @@ export const EMPTY_SERVICE_FORM: ServiceForm = {
   provider: "",
   cbrKbps: "",
   cbrAuto: false,
+  paceByTimestamps: false,
+  hideCaptions: false,
   streams: DEFAULT_STREAMS.map((s) => ({ ...s })),
   // No output by default: the service can be watched through HTTP play right away.
   outputs: [],
@@ -112,7 +149,9 @@ export const EMPTY_SERVICE_FORM: ServiceForm = {
   qualityFailover: false,
   cam: "",
   slateMode: "inherit",
+  slateTitle: "",
   slateText: "",
+  slateBackground: "",
   slateImage: "",
   slateAfterSec: "",
 };
@@ -132,6 +171,8 @@ export function serviceToForm(s: AgentService): ServiceForm {
     provider: s.profile.provider ?? "",
     cbrKbps: s.profile.cbrKbps ? String(s.profile.cbrKbps) : "",
     cbrAuto: s.profile.cbrAuto === true,
+    paceByTimestamps: s.profile.paceByTimestamps === true,
+    hideCaptions: s.profile.hideCaptions === true,
     streams: s.profile.streams.map((st) => ({
       pid: String(st.pid), kind: st.kind, lang: st.lang ?? "", fallbackAny: st.fallbackAny === true,
     })),
@@ -142,7 +183,9 @@ export function serviceToForm(s: AgentService): ServiceForm {
     qualityFailover: s.qualityFailover === true,
     cam: s.cam ?? "",
     slateMode: s.slate?.mode ?? "inherit",
+    slateTitle: s.slate?.title ?? "",
     slateText: s.slate?.text ?? "",
+    slateBackground: s.slate?.image ? "image" : (s.slate?.background ?? ""),
     slateImage: s.slate?.image ?? "",
     slateAfterSec: s.slate?.afterSec ? String(s.slate.afterSec) : "",
   };
@@ -209,6 +252,9 @@ export function formToService(f: ServiceForm): Omit<AgentService, "id"> & { id?:
       name: f.name.trim(),
       ...(f.provider.trim() ? { provider: f.provider.trim() } : {}),
       ...(f.cbrAuto ? { cbrAuto: true } : f.cbrKbps.trim() ? { cbrKbps: int(f.cbrKbps) } : {}),
+      // The agent accepts it only with a constant rate; without one the switch is locked and nothing is sent.
+      ...(f.paceByTimestamps && hasConstantRate(f) ? { paceByTimestamps: true } : {}),
+      ...(f.hideCaptions ? { hideCaptions: true } : {}),
       streams,
     },
     outputs: f.outputs.map((o) => ({ url: o.url.trim() })),
@@ -224,13 +270,16 @@ export function formToService(f: ServiceForm): Omit<AgentService, "id"> & { id?:
 
 /** Saved only when it differs from "follow the agent's default", so a service that never touched it stays as it was. */
 function slateOf(f: ServiceForm): Pick<AgentService, "slate"> {
-  if (f.slateMode === "inherit") return {};
+  const title = f.slateTitle.trim() ? { title: f.slateTitle.trim() } : {};
+  if (f.slateMode === "inherit") return f.slateTitle.trim() ? { slate: title } : {};
   if (f.slateMode === "off") return { slate: { mode: "off" } };
   return {
     slate: {
       mode: "on",
+      ...title,
       ...(f.slateText.trim() ? { text: f.slateText.trim() } : {}),
-      ...(f.slateImage ? { image: f.slateImage } : {}),
+      ...(f.slateBackground === "image" && f.slateImage ? { image: f.slateImage } : {}),
+      ...(f.slateBackground !== "image" && f.slateBackground ? { background: f.slateBackground } : {}),
       ...(int(f.slateAfterSec) >= 1 ? { afterSec: int(f.slateAfterSec) } : {}),
     },
   };
@@ -256,7 +305,8 @@ export type ServiceFormErrorCode =
   | "buffer-invalid"
   | "slate-text-invalid"
   | "slate-after-invalid"
-  | "slate-passthrough"
+  | "slate-title-invalid"
+  | "slate-image-missing"
   | "map-out-invalid"
   | "map-in-invalid"
   | "map-duplicate"
@@ -278,6 +328,7 @@ export interface ServiceFormErrors {
   cbrKbps?: ServiceFormErrorCode;
   returnDelaySec?: ServiceFormErrorCode;
   bufferSec?: ServiceFormErrorCode;
+  slateTitle?: ServiceFormErrorCode;
   slateText?: ServiceFormErrorCode;
   slateAfterSec?: ServiceFormErrorCode;
   slate?: ServiceFormErrorCode;
@@ -304,6 +355,11 @@ const INPUT_SCHEMES = ["udp", "rtp", "http", "https", "mediamtx", "rtsp", "rtsps
 const OUTPUT_SCHEMES = ["udp", "rtp", "http", "mediamtx", "rtmp", "rtmps", "srt", "rtsp", "rtsps", "file"];
 
 /** Checks `type://address#options`; returns the problem or null. */
+/** The service pads to a constant rate (fixed or measured): what pacing by timestamps needs. */
+export function hasConstantRate(f: Pick<ServiceForm, "cbrAuto" | "cbrKbps">): boolean {
+  return f.cbrAuto || int(f.cbrKbps) >= 1;
+}
+
 export function checkAddress(text: string, schemes: readonly string[], kind: "input" | "output"): ServiceFormErrorCode | null {
   const match = /^([a-z][a-z0-9+.-]*):\/\/([^#]+)(#.*)?$/i.exec(text.trim());
   if (!match) return "address-invalid";
@@ -350,10 +406,11 @@ export function validateServiceForm(f: ServiceForm, taken: Record<number, string
   if (!validPid(pmt)) errors.pmtPid = "pid-invalid";
   if (!f.cbrAuto && f.cbrKbps.trim() && !(int(f.cbrKbps) >= 1)) errors.cbrKbps = "cbr-invalid";
   if (f.bufferSec.trim() && !(int(f.bufferSec) >= 0 && int(f.bufferSec) <= 30)) errors.bufferSec = "buffer-invalid";
+  if (f.slateMode !== "off" && ([...f.slateTitle].length > SLATE_TITLE_MAX || /[\u0000-\u001f\u007f]/.test(f.slateTitle))) errors.slateTitle = "slate-title-invalid";
   if (f.slateMode === "on") {
     if ([...f.slateText].length > SLATE_TEXT_MAX || /[\u0000-\u001f\u007f]/.test(f.slateText)) errors.slateText = "slate-text-invalid";
     if (f.slateAfterSec.trim() && !(int(f.slateAfterSec) >= SLATE_AFTER_MIN && int(f.slateAfterSec) <= SLATE_AFTER_MAX)) errors.slateAfterSec = "slate-after-invalid";
-    if (f.passthrough) errors.slate = "slate-passthrough";
+    if (f.slateBackground === "image" && !f.slateImage) errors.slate = "slate-image-missing";
   }
   if (f.backupMode === "active" && f.returnDelaySec.trim() && Number.isNaN(int(f.returnDelaySec))) errors.returnDelaySec = "delay-invalid";
 

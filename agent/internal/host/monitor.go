@@ -13,8 +13,34 @@ type InterfaceRate struct {
 	Interface
 	RxBps uint64 `json:"rxBps"`
 	TxBps uint64 `json:"txBps"`
-	// RecentErrors counts errors and drops over the last minute.
+	// RecentErrors counts real errors over the last minute: frames that arrived damaged or were lost because a
+	// queue overflowed, plus transmit errors and drops. It is the sum of the Recent* breakdown below (and of any
+	// receive error the driver does not break down).
 	RecentErrors uint64 `json:"recentErrors"`
+	// The breakdown: CRC and frame errors point at the cable or the switch port; FIFO and missed at a receive
+	// queue that overflowed (short rings or a busy CPU); TX at the transmit side.
+	RecentCRC    uint64 `json:"recentCrc"`
+	RecentFrame  uint64 `json:"recentFrame"`
+	RecentFIFO   uint64 `json:"recentFifo"`
+	RecentMissed uint64 `json:"recentMissed"`
+	RecentTx     uint64 `json:"recentTx"`
+	// RecentDrops counts plain receive drops over the last minute (rx_dropped): frames the kernel discarded
+	// because nothing wanted them, such as LAN multicast or broadcast without a subscriber. Not video loss.
+	RecentDrops uint64 `json:"recentDrops"`
+}
+
+// recentLoss fills the error and drop counters of r from the change between two readings of one interface.
+func (r *InterfaceRate) recentLoss(now, then Interface) {
+	r.RecentCRC = sub(now.RxCRCErrors, then.RxCRCErrors)
+	r.RecentFrame = sub(now.RxFrameErrors, then.RxFrameErrors)
+	r.RecentFIFO = sub(now.RxFIFOErrors, then.RxFIFOErrors)
+	r.RecentMissed = sub(now.RxMissedErrors, then.RxMissedErrors)
+	r.RecentTx = sub(now.TxErrors+now.TxDropped, then.TxErrors+then.TxDropped)
+	r.RecentDrops = sub(now.RxDropped, then.RxDropped)
+	// rx_errors usually already includes CRC, frame and FIFO (and with some drivers missed), so the larger of the
+	// two is counted rather than their sum; a driver that only reports rx_errors still shows up.
+	fine := r.RecentCRC + r.RecentFrame + r.RecentFIFO + r.RecentMissed
+	r.RecentErrors = max(fine, sub(now.RxErrors, then.RxErrors)) + r.RecentTx
 }
 
 // View is a snapshot plus what can only be known by watching: usage, rates and recent loss.
@@ -23,10 +49,26 @@ type View struct {
 	CPUUsage float64         `json:"cpuUsage"` // percent over the last interval
 	Rates    []InterfaceRate `json:"rates"`
 	// RecentUDPDrops counts UDP receive-buffer overflows over the last minute.
-	RecentUDPDrops uint64    `json:"recentUdpDrops"`
-	Findings       []Finding `json:"findings"`
+	RecentUDPDrops uint64 `json:"recentUdpDrops"`
+	// RecentUDPSendDrops counts UDP datagrams the host failed to send (send buffer full) over the last minute.
+	RecentUDPSendDrops uint64 `json:"recentUdpSendDrops"`
+	// Tunable lists the findings the agent can fix itself (POST /api/v1/host/tune/{id}).
+	Tunable  []string  `json:"tunable"`
+	Findings []Finding `json:"findings"`
 	// Disks are the filesystems the agent cares about (data directory, recordings).
 	Disks []Disk `json:"disks"`
+}
+
+// PhysicalRates adds up the traffic of the physical interfaces (bits per second). Virtual ones (tunnels, bridges,
+// veth) are left out: their traffic also crosses a physical card and would be counted twice.
+func (v View) PhysicalRates() (rx, tx uint64) {
+	for _, r := range v.Rates {
+		if !r.Virtual {
+			rx += r.RxBps
+			tx += r.TxBps
+		}
+	}
+	return rx, tx
 }
 
 // Disk is the free space of one watched path.
@@ -166,11 +208,13 @@ func buildView(samples []sample) View {
 			r.TxBps = uint64(float64(sub(ifc.TxBytes, p.TxBytes)) * 8 / secs)
 		}
 		if o, ok := old[ifc.Name]; ok {
-			r.RecentErrors = sub(ifc.RxErrors+ifc.RxDropped+ifc.TxErrors+ifc.TxDropped, o.RxErrors+o.RxDropped+o.TxErrors+o.TxDropped)
+			r.recentLoss(ifc, o)
 		}
 		v.Rates = append(v.Rates, r)
 	}
 	v.RecentUDPDrops = sub(last.snap.UDP.RcvbufErrors, oldest.snap.UDP.RcvbufErrors)
+	v.RecentUDPSendDrops = sub(last.snap.UDP.SndbufErrors, oldest.snap.UDP.SndbufErrors)
+	v.Tunable = TunableIDs()
 	return v
 }
 

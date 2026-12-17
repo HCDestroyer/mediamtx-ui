@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/datarhei/gosrt"
+	"github.com/datarhei/gosrt/circular"
 
 	"nodo/agent/internal/addr"
 	"nodo/agent/internal/ts"
@@ -233,18 +234,61 @@ func readSRT(ctx context.Context, conn srt.Conn, emit func([]byte), peers *peerS
 	defer peers.remove(conn)
 	defer conn.Close()
 	go func() { <-ctx.Done(); conn.Close() }()
-	buf := make([]byte, 2048)
 	var align Aligner
+	var last circular.Number
+	have, per := false, 7
 	for {
-		n, err := conn.Read(buf)
+		p, err := conn.ReadPacket()
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
 			}
 			return fmt.Errorf("SRT: %w", err)
 		}
-		align.Write(buf[:n], emit)
+		// Packets that never arrived in time are skipped by SRT without a word: their sequence numbers are missing
+		// here. Filling the hole with as many null packets keeps the stream's size between its PCRs right, so a
+		// modulator that restamps the clock from those bytes (and every program it multiplexes with this one) is
+		// not thrown off.
+		seq, data := p.Header().PacketSequenceNumber, p.Data()
+		if have {
+			if lost := lostPackets(last, seq, per); lost > 0 && align.Pending() == 0 {
+				emitNulls(lost, emit)
+				peers.filled.Add(uint64(lost))
+			}
+		}
+		last, have = seq, true
+		if n := len(data); n >= ts.PacketSize && n%ts.PacketSize == 0 {
+			per = n / ts.PacketSize
+		}
+		align.Write(data, emit)
+		p.Decommission()
 	}
+}
+
+// maxFill bounds the null packets put in for one hole: a longer outage is a gap, not a hole to fill.
+const maxFill = 7 * 64
+
+// lostPackets is how many TS packets were lost between two SRT packets delivered one after the other (sequence
+// numbers last and next), with per TS packets in each SRT packet.
+func lostPackets(last, next circular.Number, per int) int {
+	if !next.Gt(last) || per <= 0 {
+		return 0
+	}
+	missing := next.Distance(last) - 1
+	return int(min(missing, uint32(maxFill/per))) * per
+}
+
+var nullChunk = func() []byte {
+	b := make([]byte, 0, maxFill*ts.PacketSize)
+	for range maxFill {
+		b = append(b, ts.NullPacket()...)
+	}
+	return b
+}()
+
+// emitNulls sends n null packets.
+func emitNulls(n int, emit func([]byte)) {
+	emit(nullChunk[:min(n, maxFill)*ts.PacketSize])
 }
 
 // ---- output ----
@@ -252,7 +296,7 @@ func readSRT(ctx context.Context, conn srt.Conn, emit func([]byte), peers *peerS
 type srtOutput struct {
 	s     srtSettings
 	peers peerSet
-	// delay > 0 smooths the stream before it reaches SRT (see pacedBatches); 0 sends batches as they arrive.
+	// delay > 0 smooths the stream before it reaches SRT (see pump); 0 sends batches as they arrive.
 	delay time.Duration
 }
 
@@ -275,60 +319,79 @@ func newSRTOutput(a addr.Address) (Output, error) {
 	return &srtOutput{s: s, delay: delay}, nil
 }
 
-// pacedBatches puts the stream on its own clock before SRT sees it: a bursty source (an HLS download, a TCP
-// relay) would otherwise leave as bursts at line rate, which a receiver with a small socket buffer drops. The
-// returned channel closes when in does or ctx ends.
+// pump hands every batch of in to sink until in closes, ctx ends or sink fails. With delay > 0 the stream is put on
+// its own clock first: a bursty source (an HLS download, a TCP relay) would otherwise leave as bursts at line rate,
+// which a receiver with a small socket buffer drops. It runs in the caller's goroutine and sink is called
+// synchronously, so the batch it gets is only valid during the call.
+func pump(ctx context.Context, in <-chan []byte, delay time.Duration, sink func([]byte) error) error {
+	if delay <= 0 {
+		for {
+			select {
+			case <-ctx.Done():
+				return nil
+			case batch, ok := <-in:
+				if !ok {
+					return nil
+				}
+				if err := sink(batch); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	pz := newPacer(delay)
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	var due []byte
+	lastSent := time.Now()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case batch, ok := <-in:
+			if !ok {
+				return nil
+			}
+			pz.push(batch, time.Now())
+		case now := <-tick.C:
+			due = pz.pop(due, now)
+			if n := len(due) / srtPayload * srtPayload; n > 0 {
+				if err := sink(due[:n]); err != nil {
+					return err
+				}
+				due = append(due[:0], due[n:]...)
+				lastSent = now
+			}
+			if len(due) > 0 && now.Sub(lastSent) > 10*time.Millisecond { // a partial packet does not wait long
+				if err := sink(due); err != nil {
+					return err
+				}
+				due, lastSent = due[:0], now
+			}
+		}
+	}
+}
+
+// pacedBatches is pump with delay on a goroutine of its own, its output on a channel (tests).
 func pacedBatches(ctx context.Context, in <-chan []byte, delay time.Duration) <-chan []byte {
 	out := make(chan []byte, 64)
 	go func() {
 		defer close(out)
-		pz := newPacer(delay)
-		tick := time.NewTicker(5 * time.Millisecond)
-		defer tick.Stop()
-		var due []byte
-		lastSent := time.Now()
-		send := func(b []byte) bool {
+		_ = pump(ctx, in, delay, func(b []byte) error {
 			select {
 			case out <- append([]byte(nil), b...):
-				return true
+				return nil
 			case <-ctx.Done():
-				return false
+				return ctx.Err()
 			}
-		}
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case batch, ok := <-in:
-				if !ok {
-					return
-				}
-				pz.push(batch, time.Now())
-			case now := <-tick.C:
-				due = pz.pop(due, now)
-				if n := len(due) / srtPayload * srtPayload; n > 0 {
-					if !send(due[:n]) {
-						return
-					}
-					due = append(due[:0], due[n:]...)
-					lastSent = now
-				}
-				if len(due) > 0 && now.Sub(lastSent) > 10*time.Millisecond { // a partial packet does not wait long
-					if !send(due) {
-						return
-					}
-					due, lastSent = due[:0], now
-				}
-			}
-		}
+		})
 	}()
 	return out
 }
 
+// Run sends the stream. The pacing, the fan-out to the receivers and the hand-off to SRT all run in this one
+// goroutine (srt.Conn.Write only queues the packets in the connection's send buffer).
 func (o *srtOutput) Run(ctx context.Context, in <-chan []byte) error {
-	if o.delay > 0 {
-		in = pacedBatches(ctx, in, o.delay)
-	}
 	if o.s.listen {
 		return o.serve(ctx, in)
 	}
@@ -343,22 +406,11 @@ func (o *srtOutput) Run(ctx context.Context, in <-chan []byte) error {
 	defer o.peers.remove(conn)
 	defer conn.Close()
 	go func() { <-ctx.Done(); conn.Close() }()
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case batch, ok := <-in:
-			if !ok {
-				return nil
-			}
-			if err := writeSRT(conn, batch); err != nil {
-				if ctx.Err() != nil {
-					return nil
-				}
-				return fmt.Errorf("SRT: %w", err)
-			}
-		}
+	err = pump(ctx, in, o.delay, func(b []byte) error { return writeSRT(conn, b) })
+	if err != nil && ctx.Err() == nil {
+		return fmt.Errorf("SRT: %w", err)
 	}
+	return nil
 }
 
 func writeSRT(conn srt.Conn, batch []byte) error {
@@ -372,8 +424,10 @@ func writeSRT(conn srt.Conn, batch []byte) error {
 	return nil
 }
 
-// serve lets any number of receivers connect and sends each its own copy. A receiver that cannot keep up
-// loses batches instead of slowing the others (or the service) down.
+// serve lets any number of receivers connect and sends each its own copy. Each batch is written to every receiver
+// right here: srt.Conn.Write only hands the packets to that connection's send buffer (it never waits for the
+// network), so a receiver that cannot keep up loses packets in its own buffer instead of slowing the others down.
+// Before, every receiver had a queue and a goroutine, one more wake-up per batch and receiver.
 func (o *srtOutput) serve(ctx context.Context, in <-chan []byte) error {
 	ln, err := srt.Listen("srt", o.s.host, o.s.cfg)
 	if err != nil {
@@ -384,7 +438,7 @@ func (o *srtOutput) serve(ctx context.Context, in <-chan []byte) error {
 
 	var (
 		mu    sync.Mutex
-		peers = map[*srtPeer]struct{}{}
+		peers = map[srt.Conn]struct{}{}
 	)
 	go func() {
 		for {
@@ -396,67 +450,41 @@ func (o *srtOutput) serve(ctx context.Context, in <-chan []byte) error {
 			if err != nil {
 				continue
 			}
-			p := &srtPeer{conn: conn, q: make(chan []byte, 512)}
 			o.peers.add(conn)
 			mu.Lock()
-			peers[p] = struct{}{}
-			mu.Unlock()
-			go func() {
-				p.run(ctx)
-				o.peers.remove(conn)
-				mu.Lock()
-				delete(peers, p)
+			if ctx.Err() != nil {
 				mu.Unlock()
-			}()
+				o.peers.remove(conn)
+				conn.Close()
+				return
+			}
+			peers[conn] = struct{}{}
+			mu.Unlock()
 		}
 	}()
+	drop := func(conn srt.Conn) { // with mu held
+		delete(peers, conn)
+		o.peers.remove(conn)
+		conn.Close()
+	}
 	defer func() {
 		mu.Lock()
-		for p := range peers {
-			p.conn.Close()
+		for conn := range peers {
+			drop(conn)
 		}
 		mu.Unlock()
 	}()
 
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case batch, ok := <-in:
-			if !ok {
-				return nil
-			}
-			mu.Lock()
-			for p := range peers {
-				select {
-				case p.q <- batch:
-				default:
-					p.dropped.Add(1)
-				}
-			}
-			mu.Unlock()
-		}
-	}
-}
-
-type srtPeer struct {
-	conn    srt.Conn
-	q       chan []byte
-	dropped atomic.Int64
-}
-
-func (p *srtPeer) run(ctx context.Context) {
-	defer p.conn.Close()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case batch := <-p.q:
-			if err := writeSRT(p.conn, batch); err != nil {
-				return
+	return pump(ctx, in, o.delay, func(batch []byte) error {
+		mu.Lock()
+		for conn := range peers {
+			if err := writeSRT(conn, batch); err != nil {
+				drop(conn) // closed by the receiver, or broken
 			}
 		}
-	}
+		mu.Unlock()
+		return nil
+	})
 }
 
 // ---- link statistics ----
@@ -467,11 +495,16 @@ type LinkStats struct {
 	RTTMs      float64 `json:"rttMs"`
 	Mbps       float64 `json:"mbps"`
 	CapacityMb float64 `json:"capacityMbps,omitempty"`
-	// Lost and Retransmitted are totals since the connection began; LossPct is the share of resent packets.
-	Lost          uint64  `json:"lost"`
-	Retransmitted uint64  `json:"retransmitted"`
-	Dropped       uint64  `json:"dropped"`
-	LossPct       float64 `json:"lossPct"`
+	// Lost, Retransmitted and Dropped are totals since the connection began. LossPct is the share of resent
+	// packets over the last 60 seconds (the total only in the connection's first second): a total kept a link
+	// flagged long after a bad spell, one hour of storm left a connection at 61 % while it was losing nothing.
+	// Dropped counts only packets that never arrived in time; copies of packets that did arrive do not count.
+	Lost          uint64 `json:"lost"`
+	Retransmitted uint64 `json:"retransmitted"`
+	Dropped       uint64 `json:"dropped"`
+	// Filled is how many null packets took the place of dropped packets, so the stream keeps its timing.
+	Filled  uint64  `json:"filled,omitempty"`
+	LossPct float64 `json:"lossPct"`
 	// Win10 and Win60 are the health over the last 10 and 60 seconds (sampled once a second); unlike the
 	// totals above they show what the link does now. LatencyMs is the lowest negotiated delivery delay.
 	Win10     *Window `json:"win10,omitempty"`
@@ -504,7 +537,7 @@ type PeerInfo struct {
 	Since   int64   `json:"since"` // unix seconds
 	Mbps    float64 `json:"mbps"`
 	RTTMs   float64 `json:"rttMs"`
-	LossPct float64 `json:"lossPct"`
+	LossPct float64 `json:"lossPct"` // last 60 seconds, like LinkStats.LossPct
 
 	// Recent view of this peer (see srtstats.go). LatencyMs is the negotiated delivery delay, BufferMs the
 	// span of data waiting in the buffer and Flight the packets sent and not yet acknowledged.
@@ -531,6 +564,8 @@ type peerSet struct {
 	state map[srt.Conn]*peerState // per-second samples of each live connection
 	rej   map[string]*Rejection   // keyed by host+reason; bounded so a scan cannot grow it
 	stop  chan struct{}           // closes the sampler; nil while no connection is live
+	// filled counts the null packets put in for packets SRT dropped (input).
+	filled atomic.Uint64
 }
 
 // reject records a refused attempt. Only the address and a fixed reason are kept: never the stream id.
@@ -636,7 +671,7 @@ func (p *peerSet) stats(send bool) *LinkStats {
 		}
 		return &LinkStats{Rejected: rejected}
 	}
-	out := &LinkStats{Peers: len(p.conns), Rejected: rejected}
+	out := &LinkStats{Peers: len(p.conns), Rejected: rejected, Filled: p.filled.Load()}
 	var rtt, sent, resent float64
 	var w10, w60 counts
 	var latency uint64
@@ -673,6 +708,9 @@ func (p *peerSet) stats(send bool) *LinkStats {
 			ps.inst = st.Instantaneous // fresher than the last tick
 			c10, c60 := ps.counts(10, send), ps.counts(60, send)
 			pi.Win10, pi.Win60 = c10.window(), c60.window()
+			if c60.pkts > 0 {
+				pi.LossPct = pi.Win60.LossPct // what the link does now, see LinkStats.LossPct
+			}
 			w10.add(c10)
 			w60.add(c60)
 			pi.LatencyMs = ps.latencyMs(send)
@@ -715,8 +753,10 @@ func (p *peerSet) stats(send bool) *LinkStats {
 		}
 		return out.Findings[i].Code < out.Findings[j].Code
 	})
-	if sent > 0 {
-		out.LossPct = 100 * resent / sent
+	if w60.pkts > 0 {
+		out.LossPct = out.Win60.LossPct
+	} else if sent > 0 {
+		out.LossPct = 100 * resent / sent // first second of the connection: no window yet
 	}
 	return out
 }

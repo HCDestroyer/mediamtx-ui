@@ -1,7 +1,8 @@
 import { encodePathName } from "../mediamtx/api";
 import { getTransport, isMixedContentBlocked, type Transport } from "../http";
 import type {
-  AgentInfo, AgentRole, DvbAdapter, DvbDetected, DvbView, SoftcamServerInput, SoftcamState, AgentUser, AuditEntry, BenchResult, AuditQuery, AstraConfigReport, AstraImportReport, NodeConfigDocument, NodeConfigReport, AgentService, AgentView, SlateSettings, SlateState, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
+  AgentInfo, AgentRole, DvbAdapter, DvbDetected, DvbView, SoftcamServerInput, SoftcamState, AgentUser, AuditEntry, BenchResult, AuditQuery, AstraConfigReport, AstraImportReport, NodeConfigDocument, NodeConfigReport, AgentService, AgentView, ProbeResult, SlateSettings, SlateState, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
+  NodeMetricsView, TunnelRemoteConfig, TunnelServerSettings, TunnelSite, TunnelSiteInput, TunnelView,
 } from "./types";
 
 export class AgentError extends Error {
@@ -93,7 +94,30 @@ export interface AgentClient {
   slateUpload(base64: string): Promise<string>;
   /** A stored picture as a data: URL for a thumbnail. */
   slateImage(id: string): Promise<string>;
+  /** The card the agent would draw, small, as a data URL. */
+  slatePreview(card: { title: string; text: string; background: string }): Promise<string>;
+  /** Reads an input once (a few seconds at most) and returns its program, to copy its structure. */
+  probe(url: string): Promise<ProbeResult>;
   slateDeleteImage(id: string): Promise<void>;
+  /** Túneles (administrators): status with live counters per peer. */
+  tunnels(): Promise<TunnelView>;
+  /** Turns this node into the server, or changes its settings; an empty object lets the agent choose everything. */
+  tunnelServer(settings: TunnelServerSettings): Promise<TunnelView>;
+  /** Adds a site and returns its configuration, shown once. */
+  tunnelAddSite(input: TunnelSiteInput): Promise<{ site: TunnelSite; config: TunnelRemoteConfig }>;
+  /** New keys (and join code) for a site; the old ones stop working. */
+  tunnelRegenerate(id: string): Promise<TunnelRemoteConfig>;
+  tunnelRemoveSite(id: string): Promise<TunnelView>;
+  /** Joins a server with its code; `networks` absent = announce this host's LAN subnets. */
+  tunnelJoin(code: string, networks?: string[]): Promise<TunnelView>;
+  /** The networks this client offers the server; null goes back to the detected ones. */
+  tunnelAnnounce(networks: string[] | null): Promise<TunnelView>;
+  /** This host's LAN subnets, to prefill the forms. */
+  tunnelLocalNetworks(): Promise<string[]>;
+  /** Removes the interface and forgets the tunnel. */
+  tunnelDisable(): Promise<TunnelView>;
+  /** CPU, memory and network history of a tunnel server and its sites. Older agents answer 404. */
+  tunnelMetrics(): Promise<NodeMetricsView>;
   exportConfig(secrets: boolean): Promise<NodeConfigDocument>;
   /** Applies (or with `dryRun` only checks) a configuration file; `replace` makes the node equal to it. Admin only. */
   importConfig(document: unknown, options: { replace: boolean; dryRun: boolean }): Promise<NodeConfigReport>;
@@ -115,6 +139,8 @@ export interface AgentClient {
   host(): Promise<HostView>;
   /** Stresses the machine for a few seconds; the answer arrives when it is done. */
   benchmark(seconds?: number): Promise<BenchResult>;
+  /** Applies the agent's own fix for a recommendation; it is applied again at every start of the agent. */
+  tune(id: string): Promise<{ id: string; changed: number }>;
   audit(query?: AuditQuery): Promise<AuditEntry[]>;
   binaries(): Promise<BinariesState>;
   /** Asks the release server for the newest MediaMTX version. */
@@ -153,6 +179,13 @@ const enc = encodeURIComponent;
 /** Sessions kept in memory only, so recreating a client does not log in again. */
 const sessionCache = new Map<string, string>();
 const cacheKey = (base: string, creds?: { username: string; password: string }) => `${base}\n${creds?.username ?? ""}\n${creds?.password ?? ""}`;
+/**
+ * Credentials the agent turned down, in memory only. After a password change, a tab or saved server that still
+ * holds the old password would otherwise log in again on every refresh: each try costs a rate-limit attempt on
+ * the agent and ends in "too many attempts" for everyone behind the same address. Such a client now fails at
+ * once until the credentials change, the user signs in by hand, or the page reloads.
+ */
+const rejected = new Set<string>();
 
 /**
  * A session also survives a reload of the tab (sessionStorage), so two-factor is not asked again for every page
@@ -241,7 +274,15 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
   async function login(): Promise<void> {
     const creds = options.credentials;
     if (!creds) throw new AgentError(401, "no credentials", null);
-    const first = await send<{ token?: string; needs2fa?: boolean; challenge?: string }>("POST", "/api/v1/auth/login", creds, "");
+    if (rejected.has(key)) throw new AgentError(401, "credentials rejected", "Wrong username or password.");
+    let first: { token?: string; needs2fa?: boolean; challenge?: string };
+    try {
+      first = await send("POST", "/api/v1/auth/login", creds, "");
+    } catch (error) {
+      if (error instanceof AgentError && error.status === 401) rejected.add(key);
+      throw error;
+    }
+    rejected.delete(key);
     if (!first.needs2fa) {
       remember(first.token ?? "");
       return;
@@ -285,9 +326,13 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     setup: async (username, password) => {
       const reply = await send<{ token: string }>("POST", "/api/v1/auth/setup", { username, password }, options.token ?? "");
       session = reply.token;
+      rejected.delete(cacheKey(base, { username, password }));
       sessionCache.set(cacheKey(base, { username, password }), session);
     },
-    login: startSession,
+    login: () => {
+      rejected.delete(key); // signing in by hand always asks the agent again
+      return startSession();
+    },
     sessionToken: async () => {
       if (!session) await startSession();
       return session;
@@ -340,6 +385,7 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     setPlayConfig: (config) => call<PlayConfig>("PUT", "/api/v1/play/config", config),
     playClients: () => call<PlayClient[]>("GET", "/api/v1/play/clients"),
     host: () => call<HostView>("GET", "/api/v1/host"),
+    tune: (id) => call<{ id: string; changed: number }>("POST", `/api/v1/host/tune/${encodeURIComponent(id)}`),
     benchmark: (seconds = 9) => call<BenchResult>("POST", `/api/v1/host/benchmark?seconds=${seconds}`, undefined, (seconds + 15) * 1000),
     audit: async (query = {}) => {
       const qs = new URLSearchParams();
@@ -365,7 +411,22 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
       const r = await call<{ contentType: string; data: string }>("GET", `/api/v1/slate/images/${enc(id)}`);
       return `data:${r.contentType};base64,${r.data}`;
     },
+    probe: (url) => call<ProbeResult>("POST", "/api/v1/probe", { url }, 15000),
+    slatePreview: async (card) => {
+      const r = await call<{ contentType: string; data: string }>("POST", "/api/v1/slate/preview", card);
+      return `data:${r.contentType};base64,${r.data}`;
+    },
     slateDeleteImage: async (id) => void (await call("DELETE", `/api/v1/slate/images/${enc(id)}`)),
+    tunnels: () => call<TunnelView>("GET", "/api/v1/tunnels"),
+    tunnelServer: (settings) => call<TunnelView>("POST", "/api/v1/tunnels/server", settings),
+    tunnelAddSite: (input) => call<{ site: TunnelSite; config: TunnelRemoteConfig }>("POST", "/api/v1/tunnels/sites", input),
+    tunnelRegenerate: async (id) => (await call<{ config: TunnelRemoteConfig }>("POST", `/api/v1/tunnels/sites/${enc(id)}/regenerate`)).config,
+    tunnelRemoveSite: (id) => call<TunnelView>("DELETE", `/api/v1/tunnels/sites/${enc(id)}`),
+    tunnelJoin: (code, networks) => call<TunnelView>("POST", "/api/v1/tunnels/join", networks ? { code, networks } : { code }, 20000),
+    tunnelAnnounce: (networks) => call<TunnelView>("PUT", "/api/v1/tunnels/client/networks", { networks }),
+    tunnelLocalNetworks: async () => (await call<{ networks: string[] }>("GET", "/api/v1/tunnels/local-networks")).networks,
+    tunnelDisable: () => call<TunnelView>("DELETE", "/api/v1/tunnels"),
+    tunnelMetrics: () => call<NodeMetricsView>("GET", "/api/v1/tunnels/metrics"),
     exportConfig: (secrets) => call<NodeConfigDocument>("GET", `/api/v1/config/export?secrets=${secrets ? 1 : 0}`, undefined, 60000),
     importConfig: (document, { replace, dryRun }) =>
       call<NodeConfigReport>("POST", `/api/v1/config/import?mode=${replace ? "replace" : "merge"}&dryRun=${dryRun ? 1 : 0}${replace && !dryRun ? "&confirm=1" : ""}`, document, 120000),

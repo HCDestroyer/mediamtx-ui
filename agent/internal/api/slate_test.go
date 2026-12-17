@@ -145,3 +145,52 @@ func TestSlateRoutesAbsentWithoutStore(t *testing.T) {
 		t.Fatalf("got %d", resp.StatusCode)
 	}
 }
+
+// The panel's preview is drawn by the agent: a small PNG of exactly the card the channel would carry.
+func TestSlatePreview(t *testing.T) {
+	srv, accounts, _ := newSlateServer(t)
+	_ = accounts.Create("admin", "correct horse")
+	_ = accounts.Add("olga", "operator password", auth.RoleOperator)
+	_ = accounts.Add("vera", "viewer password!", auth.RoleViewer)
+	op, viewer := login(t, srv, "olga", "operator password"), login(t, srv, "vera", "viewer password!")
+	if resp, _ := do(t, srv, "POST", "/api/v1/slate/preview", viewer, `{}`); resp.StatusCode != 403 {
+		t.Fatalf("a viewer edits no channel: %d", resp.StatusCode)
+	}
+	resp, body := do(t, srv, "POST", "/api/v1/slate/preview", op, `{"title":"Deportes HD","text":"Volvemos","background":"bars"}`)
+	var out struct{ ContentType, Data string }
+	if resp.StatusCode != 200 || json.Unmarshal([]byte(body), &out) != nil || out.ContentType != "image/png" {
+		t.Fatalf("%d %.200s", resp.StatusCode, body)
+	}
+	raw, _ := base64.StdEncoding.DecodeString(out.Data)
+	img, err := png.Decode(bytes.NewReader(raw))
+	if err != nil || img.Bounds().Dx() != slate.PreviewWidth || img.Bounds().Dy() != slate.PreviewHeight {
+		t.Fatalf("%v %v", err, img)
+	}
+	for _, bad := range []string{`{"background":"plaid"}`, `{"title":"` + strings.Repeat("x", 40) + `"}`, `{"text":"a\nb"}`} {
+		if resp, _ := do(t, srv, "POST", "/api/v1/slate/preview", op, bad); resp.StatusCode != 422 {
+			t.Errorf("%s: %d", bad, resp.StatusCode)
+		}
+	}
+	if resp, _ := do(t, srv, "POST", "/api/v1/slate/preview", "", `{}`); resp.StatusCode != 401 {
+		t.Fatalf("without signing in: %d", resp.StatusCode)
+	}
+}
+
+func TestProbeRoute(t *testing.T) {
+	srv, accounts, _ := newSlateServer(t)
+	_ = accounts.Create("admin", "correct horse")
+	_ = accounts.Add("olga", "operator password", auth.RoleOperator)
+	_ = accounts.Add("vera", "viewer password!", auth.RoleViewer)
+	op, viewer := login(t, srv, "olga", "operator password"), login(t, srv, "vera", "viewer password!")
+	if resp, _ := do(t, srv, "POST", "/api/v1/probe", viewer, `{"url":"udp://239.1.1.1:1234"}`); resp.StatusCode != 403 {
+		t.Fatalf("a viewer cannot open inputs: %d", resp.StatusCode)
+	}
+	if resp, _ := do(t, srv, "POST", "/api/v1/probe", op, `{}`); resp.StatusCode != 400 {
+		t.Fatalf("empty body: %d", resp.StatusCode)
+	}
+	for _, bad := range []string{`{"url":"nope"}`, `{"url":"dvb://0#freq=11000"}`} {
+		if resp, body := do(t, srv, "POST", "/api/v1/probe", op, bad); resp.StatusCode != 422 {
+			t.Errorf("%s: %d %s", bad, resp.StatusCode, body)
+		}
+	}
+}

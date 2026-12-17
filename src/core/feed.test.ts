@@ -7,7 +7,8 @@ const target = (transport: Transport, serverId = "s1"): FeedTarget => ({
   serverId, baseUrl: DEMO_API_URL, username: "", password: "", transport,
 });
 
-function setup(transport: Transport) {
+/** A transport, or `{ withClock }` to build one on the test's clock (the demo's traffic follows the clock it is given). */
+function setup(transport: Transport | { withClock: (now: () => number) => Transport }) {
   const log = { snapshots: [] as Array<Parameters<FeedCallbacks["onSnapshot"]>[0]>, errors: [] as string[], results: [] as boolean[], meta: [] as unknown[], resets: 0 };
   let now = 1_700_000_000_000;
   const feed = new ChannelFeed(
@@ -24,7 +25,7 @@ function setup(transport: Transport) {
     now += ms;
     await vi.advanceTimersByTimeAsync(ms);
   };
-  feed.setTarget(target(transport));
+  feed.setTarget(target("withClock" in transport ? transport.withClock(() => now) : transport));
   return { feed, log, advance };
 }
 
@@ -39,7 +40,8 @@ describe("ChannelFeed", () => {
   });
 
   it("polls on an interval and computes bitrates from the second poll", async () => {
-    const { feed, log, advance } = setup(createDemoTransport());
+    // The demo runs on the test's clock: on the wall clock its traffic wobble made the rate depend on the time of day.
+    const { feed, log, advance } = setup({ withClock: (now) => createDemoTransport(now) });
     feed.subscribe();
     await advance(1);
     expect(log.snapshots).toHaveLength(1);

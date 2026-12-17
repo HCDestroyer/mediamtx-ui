@@ -37,6 +37,7 @@ type Client struct {
 type viewer struct {
 	Client
 	bytes atomic.Uint64
+	seen  atomic.Int64 // unix nanoseconds of the last request, for HLS viewers (which have no open connection)
 }
 
 // Handler serves /play/.
@@ -50,11 +51,16 @@ type Handler struct {
 	mu      sync.Mutex
 	clients map[int64]*viewer
 	nextID  int64
+
+	hls        map[string]*hlsSession // HLS segmenters by channel
+	hlsViewers map[string]*viewer     // HLS viewers by channel, address and user
+	hlsReaper  sync.Once
 }
 
 // NewHandler wires the handler.
 func NewHandler(store *Store, streams Streams) *Handler {
-	return &Handler{store: store, streams: streams, now: time.Now, writeTimeout: 10 * time.Second, clients: map[int64]*viewer{}}
+	return &Handler{store: store, streams: streams, now: time.Now, writeTimeout: 10 * time.Second, clients: map[int64]*viewer{},
+		hls: map[string]*hlsSession{}, hlsViewers: map[string]*viewer{}}
 }
 
 // Clients lists the connected viewers, oldest first.
@@ -143,15 +149,23 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/play/")
 	switch name {
 	case "playlist.m3u", "playlist.m3u8":
-		h.playlist(w, r)
+		h.playlist(w, r, false)
+	case "playlist-hls.m3u8", "playlist-hls.m3u":
+		h.playlist(w, r, true)
 	case "":
 		http.NotFound(w, r)
 	default:
+		if id, kind, seq := parseHLSPath(name); kind != "" {
+			h.serveHLS(w, r, id, kind, seq, name)
+			return
+		}
 		h.stream(w, r, strings.TrimSuffix(name, ".ts"))
 	}
 }
 
-func (h *Handler) playlist(w http.ResponseWriter, r *http.Request) {
+// playlist lists the channels. Each entry points to the continuous MPEG-TS of the channel, or with hls to its HLS
+// playlist (index.m3u8), for players and servers that want HLS.
+func (h *Handler) playlist(w http.ResponseWriter, r *http.Request, hls bool) {
 	user, token, ok := h.gate(w, r)
 	_ = user
 	if !ok {
@@ -165,6 +179,9 @@ func (h *Handler) playlist(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		link := fmt.Sprintf("%s://%s/play/%s", scheme, host, url.PathEscape(e.ID))
+		if hls {
+			link += "/index.m3u8"
+		}
 		if token != "" {
 			link += "?token=" + token
 		}
@@ -174,8 +191,12 @@ func (h *Handler) playlist(w http.ResponseWriter, r *http.Request) {
 		}
 		fmt.Fprintf(&b, "#EXTINF:-1 tvg-id=%q%s group-title=\"Nodo\",%s\n%s\n", e.ID, chno, cleanTitle(e.Name), link)
 	}
+	file := "nodo.m3u"
+	if hls {
+		file = "nodo-hls.m3u8"
+	}
 	w.Header().Set("Content-Type", "audio/x-mpegurl; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="nodo.m3u"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+file+`"`)
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write([]byte(b.String()))
 }
@@ -256,6 +277,9 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request, id string) {
 	w.Header().Set("Content-Type", "video/mp2t")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no")
+	// The stream goes out raw until the connection closes, as IPTV servers send it. Chunked transfer encoding is
+	// valid HTTP/1.1, but some IPTV clients read the chunk headers as part of the stream and give up on it.
+	w.Header().Set("Transfer-Encoding", "identity")
 	rc := http.NewResponseController(w)
 	w.WriteHeader(http.StatusOK)
 	_ = rc.Flush()
@@ -275,4 +299,106 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request, id string) {
 			return
 		}
 	}
+}
+
+// serveHLS answers an HLS playlist or segment of a channel.
+func (h *Handler) serveHLS(w http.ResponseWriter, r *http.Request, id, kind string, seq uint64, name string) {
+	user, _, ok := h.gate(w, r)
+	if !ok {
+		return
+	}
+	hidden := true
+	for _, e := range h.streams.PlayEntries() {
+		if e.ID == id {
+			hidden = e.Hidden
+		}
+	}
+	if hidden {
+		http.NotFound(w, r)
+		return
+	}
+	h.hlsReaper.Do(func() {
+		go func() {
+			for range time.Tick(5 * time.Second) {
+				h.reapHLS()
+			}
+		}()
+	})
+	ip, _ := clientIP(r)
+	v, ok := h.hlsViewer(id, ip.String(), user)
+	if !ok {
+		http.Error(w, "too many viewers", http.StatusServiceUnavailable)
+		return
+	}
+
+	if kind == "segment" {
+		h.mu.Lock()
+		s := h.hls[id]
+		h.mu.Unlock()
+		var data []byte
+		found := false
+		if s != nil {
+			s.touch()
+			data, found = s.segment(seq)
+		}
+		if !found {
+			http.NotFound(w, r) // gone from the window, or the session restarted
+			return
+		}
+		w.Header().Set("Content-Type", "video/mp2t")
+		w.Header().Set("Cache-Control", "max-age=60")
+		_ = http.NewResponseController(w).SetWriteDeadline(h.now().Add(4 * h.writeTimeout))
+		n, _ := w.Write(data)
+		v.bytes.Add(uint64(n))
+		return
+	}
+
+	s, err := h.hlsFor(id)
+	switch {
+	case errors.Is(err, service.ErrNotFound):
+		http.NotFound(w, r)
+		return
+	case err != nil:
+		w.Header().Set("Retry-After", "2")
+		http.Error(w, "the channel is not running", http.StatusServiceUnavailable)
+		return
+	}
+	s.touch()
+	s.wait(h.now().Add(hlsWaitFor), r.Context().Done())
+	prefix := ""
+	if !strings.Contains(name, "/") {
+		prefix = url.PathEscape(id) + "/" // /play/<id>.m3u8: segments live under /play/<id>/
+	}
+	query := ""
+	if t := r.URL.Query().Get("token"); t != "" {
+		query = "?token=" + url.QueryEscape(t)
+	}
+	text, ready := s.playlist(prefix, query)
+	if !ready {
+		w.Header().Set("Retry-After", "2")
+		http.Error(w, "the channel has no segment yet", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write([]byte(text))
+}
+
+// hlsViewer records an HLS request as a viewer of the channel; false when the limit of viewers is reached.
+func (h *Handler) hlsViewer(id, ip, user string) (*viewer, bool) {
+	key := id + "\x00" + ip + "\x00" + user
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	v, ok := h.hlsViewers[key]
+	if !ok {
+		if len(h.clients) >= h.store.Get().MaxViewers {
+			return nil, false
+		}
+		h.nextID++
+		v = &viewer{Client: Client{ID: h.nextID, Service: id, IP: ip, User: user, Since: h.now().Unix()}}
+		h.clients[v.ID] = v
+		h.hlsViewers[key] = v
+	}
+	v.seen.Store(h.now().UnixNano())
+	return v, true
 }

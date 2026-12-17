@@ -16,6 +16,7 @@ import { ENDPOINT_ORDER, SERVER_COLORS, type EndpointType, type Server, type Ser
 import { fmt, t } from "../i18n/es";
 import { EndpointProbeList } from "./EndpointProbeList";
 import { ResponsiveOverlay } from "./ResponsiveOverlay";
+import { FormTabs } from "./FormTabs";
 
 const FORM_ID = "server-form";
 
@@ -94,6 +95,7 @@ export function ServerFormOverlay({ state, server, onSave }: ServerFormOverlayPr
 function ServerFormBody({ state, server, onSave }: ServerFormOverlayProps) {
   const [fields, setFields] = useState<Fields>(() => fieldsFrom(server));
   const [errors, setErrors] = useState<Errors>({});
+  const [tab, setTab] = useState("mediamtx");
   const [results, setResults] = useState<ProbeResult[] | undefined>();
   const [testing, setTesting] = useState(false);
   const [agentResult, setAgentResult] = useState<{ ok: boolean; text: string } | undefined>();
@@ -109,7 +111,11 @@ function ServerFormBody({ state, server, onSave }: ServerFormOverlayProps) {
     event.preventDefault();
     const found = validate(fields);
     setErrors(found);
-    if (Object.keys(found).length > 0) return;
+    if (Object.keys(found).length > 0) {
+      // Take the person to the tab with the problem when it is not on screen.
+      setTab(found.agent && Object.keys(found).length === 1 ? "agent" : "mediamtx");
+      return;
+    }
     onSave(draftFrom(fields));
     state.close();
   };
@@ -117,7 +123,11 @@ function ServerFormBody({ state, server, onSave }: ServerFormOverlayProps) {
   const test = async () => {
     const found = validate(fields);
     setErrors(found);
-    if (found.endpoints || ENDPOINT_ORDER.some((type) => found[type])) return;
+    if (found.endpoints || ENDPOINT_ORDER.some((type) => found[type])) {
+      setTab("mediamtx");
+      return;
+    }
+    setTab("mediamtx"); // the results show under the addresses
     setTesting(true);
     setResults(await probeAll(draftFrom(fields)));
     setTesting(false);
@@ -223,136 +233,145 @@ function ServerFormBody({ state, server, onSave }: ServerFormOverlayProps) {
       footer={footer}
     >
       <Form id={FORM_ID} onSubmit={submit} className="flex flex-col gap-4" validationBehavior="aria">
-        <TextField
-          name="name"
-          value={fields.name}
-          onChange={(v) => set("name", v)}
-          isInvalid={!!errors.name}
-          autoFocus
-        >
-          <Label>{t.servers.form.name}</Label>
-          <Input placeholder={t.servers.form.namePlaceholder} />
-          <FieldError>{errors.name}</FieldError>
-        </TextField>
+        <FormTabs
+          selected={tab} onSelect={setTab} label={server ? t.servers.form.editTitle : t.servers.form.addTitle}
+          tabs={[
+            { id: "mediamtx", label: t.servers.form.tabs.mediamtx, invalid: !!errors.name || !!errors.endpoints || ENDPOINT_ORDER.some((type) => errors[type]), content: (<>
+              <TextField
+                name="name"
+                value={fields.name}
+                onChange={(v) => set("name", v)}
+                isInvalid={!!errors.name}
+                autoFocus
+              >
+                <Label>{t.servers.form.name}</Label>
+                <Input placeholder={t.servers.form.namePlaceholder} />
+                <FieldError>{errors.name}</FieldError>
+              </TextField>
 
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-sm font-medium">{t.servers.form.color}</legend>
-          <div className="flex gap-2">
-            {SERVER_COLORS.map((color) => (
-              <button
-                key={color}
-                type="button"
-                aria-label={color}
-                aria-pressed={fields.color === color}
-                onClick={() => set("color", color)}
-                className="size-7 rounded-full outline-offset-2 focus-visible:outline-2 focus-visible:outline-[var(--focus)] aria-pressed:outline aria-pressed:outline-2 aria-pressed:outline-[var(--foreground)]"
-                style={{ background: color }}
-              />
-            ))}
-          </div>
-        </fieldset>
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-1 text-sm font-medium">{t.servers.form.color}</legend>
+                <div className="flex gap-2">
+                  {SERVER_COLORS.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      aria-label={color}
+                      aria-pressed={fields.color === color}
+                      onClick={() => set("color", color)}
+                      className="size-7 rounded-full outline-offset-2 focus-visible:outline-2 focus-visible:outline-[var(--focus)] aria-pressed:outline aria-pressed:outline-2 aria-pressed:outline-[var(--foreground)]"
+                      style={{ background: color }}
+                    />
+                  ))}
+                </div>
+              </fieldset>
 
-        <fieldset className="flex flex-col gap-3">
-          <legend className="text-sm font-medium">{t.servers.form.endpoints}</legend>
-          <p className="-mt-1 text-xs text-[var(--muted)]">{t.servers.form.endpointsHelp}</p>
-          {errors.endpoints ? (
-            <p role="alert" className="text-xs text-[var(--danger)]">
-              {errors.endpoints}
-            </p>
-          ) : null}
-          {ENDPOINT_ORDER.map((type) => (
-            <TextField
-              key={type}
-              name={`endpoint-${type}`}
-              value={fields.urls[type]}
-              onChange={(v) => set("urls", { ...fields.urls, [type]: v })}
-              isInvalid={!!errors[type]}
-            >
-              <Label>{t.network[type]}</Label>
-              <Input
-                inputMode="url"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                placeholder={
-                  type === "lan" ? "192.168.1.20:9997" : type === "vpn" ? "10.8.0.2:9997" : "https://panel.ejemplo.net"
-                }
-              />
-              <FieldError>{errors[type]}</FieldError>
-            </TextField>
-          ))}
-        </fieldset>
+              <fieldset className="flex flex-col gap-3">
+                <legend className="text-sm font-medium">{t.servers.form.endpoints}</legend>
+                <p className="-mt-1 text-xs text-[var(--muted)]">{t.servers.form.endpointsHelp}</p>
+                {errors.endpoints ? (
+                  <p role="alert" className="text-xs text-[var(--danger)]">
+                    {errors.endpoints}
+                  </p>
+                ) : null}
+                {ENDPOINT_ORDER.map((type) => (
+                  <TextField
+                    key={type}
+                    name={`endpoint-${type}`}
+                    value={fields.urls[type]}
+                    onChange={(v) => set("urls", { ...fields.urls, [type]: v })}
+                    isInvalid={!!errors[type]}
+                  >
+                    <Label>{t.network[type]}</Label>
+                    <Input
+                      inputMode="url"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      placeholder={
+                        type === "lan" ? "192.168.1.20:9997" : type === "vpn" ? "10.8.0.2:9997" : "https://panel.ejemplo.net"
+                      }
+                    />
+                    <FieldError>{errors[type]}</FieldError>
+                  </TextField>
+                ))}
+              </fieldset>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <TextField name="username" value={fields.username} onChange={(v) => set("username", v)}>
-            <Label>{t.servers.form.username}</Label>
-            <Input autoCapitalize="none" autoComplete="off" />
-          </TextField>
-          <TextField name="password" type="password" value={fields.password} onChange={(v) => set("password", v)}>
-            <Label>{t.servers.form.password}</Label>
-            <Input autoComplete="off" />
-          </TextField>
-        </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <TextField name="username" value={fields.username} onChange={(v) => set("username", v)}>
+                  <Label>{t.servers.form.username}</Label>
+                  <Input autoCapitalize="none" autoComplete="off" />
+                </TextField>
+                <TextField name="password" type="password" value={fields.password} onChange={(v) => set("password", v)}>
+                  <Label>{t.servers.form.password}</Label>
+                  <Input autoComplete="off" />
+                </TextField>
+              </div>
 
-        <fieldset className="flex flex-col gap-3">
-          <legend className="text-sm font-medium">{t.servers.form.agent}</legend>
-          <p className="-mt-1 text-xs text-[var(--muted)]">{t.servers.form.agentHelp}</p>
-          <TextField
-            name="agent-url"
-            value={fields.agentUrl}
-            onChange={(v) => {
-              set("agentUrl", v);
-              setAgentResult(undefined);
-            }}
-            isInvalid={!!errors.agent}
-          >
-            <Label>{t.servers.form.agentUrl}</Label>
-            <Input inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="192.168.1.20:9980" />
-            <FieldError>{errors.agent}</FieldError>
-          </TextField>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <TextField name="agent-user" value={fields.agentUser} onChange={(v) => set("agentUser", v)}>
-              <Label>{t.servers.form.agentUser}</Label>
-              <Input autoCapitalize="none" autoComplete="off" />
-            </TextField>
-            <TextField name="agent-password" type="password" value={fields.agentPassword} onChange={(v) => set("agentPassword", v)}>
-              <Label>{t.servers.form.agentPassword}</Label>
-              <Input autoComplete="off" />
-            </TextField>
-          </div>
-          <TextField name="agent-token" type="password" value={fields.agentToken} onChange={(v) => set("agentToken", v)}>
-            <Label>{t.servers.form.agentToken}</Label>
-            <Input autoComplete="off" />
-          </TextField>
-          <p className="-mt-1 text-xs text-[var(--muted)]">{t.servers.form.agentTokenHelp}</p>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button size="sm" variant="secondary" onPress={testAgent} isPending={agentTesting} isDisabled={!fields.agentUrl.trim()}>
-              {t.servers.form.agentTest}
-            </Button>
-            {needsSetup ? (
-              <Button size="sm" variant="primary" onPress={createAgentUser} isPending={agentTesting}>
-                {t.servers.form.agentCreate}
-              </Button>
-            ) : null}
-            {agentResult ? (
-              <p role="status" className={`text-xs ${agentResult.ok ? "text-[var(--success)]" : "text-[var(--danger)]"}`}>
-                {agentResult.text}
-              </p>
-            ) : null}
-          </div>
-        </fieldset>
 
-        {results ? (
-          <div className="flex flex-col gap-2">
-            <EndpointProbeList endpoints={draftFrom(fields).endpoints} results={results} />
-            {results.find((r) => r.failure === "mixed-content") ? (
-              <p className="text-xs text-[var(--warning)]">{t.probeFailure["mixed-content"]}</p>
-            ) : null}
-            {results.find((r) => r.failure === "auth") ? (
-              <p className="text-xs text-[var(--warning)]">{t.probeFailure.auth}</p>
-            ) : null}
-          </div>
-        ) : null}
+              {results ? (
+                <div className="flex flex-col gap-2">
+                  <EndpointProbeList endpoints={draftFrom(fields).endpoints} results={results} />
+                  {results.find((r) => r.failure === "mixed-content") ? (
+                    <p className="text-xs text-[var(--warning)]">{t.probeFailure["mixed-content"]}</p>
+                  ) : null}
+                  {results.find((r) => r.failure === "auth") ? (
+                    <p className="text-xs text-[var(--warning)]">{t.probeFailure.auth}</p>
+                  ) : null}
+                </div>
+              ) : null}
+            </>) },
+            { id: "agent", label: t.servers.form.tabs.agent, invalid: !!errors.agent, content: (<>
+              <fieldset className="flex flex-col gap-3">
+                <legend className="sr-only">{t.servers.form.agent}</legend>
+                <p className="-mt-1 text-xs text-[var(--muted)]">{t.servers.form.agentHelp}</p>
+                <TextField
+                  name="agent-url"
+                  value={fields.agentUrl}
+                  onChange={(v) => {
+                    set("agentUrl", v);
+                    setAgentResult(undefined);
+                  }}
+                  isInvalid={!!errors.agent}
+                >
+                  <Label>{t.servers.form.agentUrl}</Label>
+                  <Input inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="192.168.1.20:9980" />
+                  <FieldError>{errors.agent}</FieldError>
+                </TextField>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <TextField name="agent-user" value={fields.agentUser} onChange={(v) => set("agentUser", v)}>
+                    <Label>{t.servers.form.agentUser}</Label>
+                    <Input autoCapitalize="none" autoComplete="off" />
+                  </TextField>
+                  <TextField name="agent-password" type="password" value={fields.agentPassword} onChange={(v) => set("agentPassword", v)}>
+                    <Label>{t.servers.form.agentPassword}</Label>
+                    <Input autoComplete="off" />
+                  </TextField>
+                </div>
+                <TextField name="agent-token" type="password" value={fields.agentToken} onChange={(v) => set("agentToken", v)}>
+                  <Label>{t.servers.form.agentToken}</Label>
+                  <Input autoComplete="off" />
+                </TextField>
+                <p className="-mt-1 text-xs text-[var(--muted)]">{t.servers.form.agentTokenHelp}</p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button size="sm" variant="secondary" onPress={testAgent} isPending={agentTesting} isDisabled={!fields.agentUrl.trim()}>
+                    {t.servers.form.agentTest}
+                  </Button>
+                  {needsSetup ? (
+                    <Button size="sm" variant="primary" onPress={createAgentUser} isPending={agentTesting}>
+                      {t.servers.form.agentCreate}
+                    </Button>
+                  ) : null}
+                  {agentResult ? (
+                    <p role="status" className={`text-xs ${agentResult.ok ? "text-[var(--success)]" : "text-[var(--danger)]"}`}>
+                      {agentResult.text}
+                    </p>
+                  ) : null}
+                </div>
+              </fieldset>
+            </>) },
+          ]}
+        />
       </Form>
     </ResponsiveOverlay>
   );

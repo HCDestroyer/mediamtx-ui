@@ -96,11 +96,21 @@ func TestWrongLoginsAreIndistinguishableAndRateLimited(t *testing.T) {
 	if r1.StatusCode != 401 || r2.StatusCode != 401 || b1 != b2 {
 		t.Fatalf("unknown user must look like a wrong password: %d %q / %d %q", r1.StatusCode, b1, r2.StatusCode, b2)
 	}
-	do(t, srv, "POST", "/api/v1/auth/login", "", `{"username":"admin","password":"nope nope"}`)
-	do(t, srv, "POST", "/api/v1/auth/login", "", `{"username":"admin","password":"nope nope"}`)
+	// Repeating the same wrong password (a stale tab after a password change) is not charged again...
+	for i := 0; i < 10; i++ {
+		do(t, srv, "POST", "/api/v1/auth/login", "", `{"username":"admin","password":"nope nope"}`)
+	}
+	if resp, _ := do(t, srv, "POST", "/api/v1/auth/login", "", `{"username":"admin","password":"correct horse"}`); resp.StatusCode != 200 {
+		t.Fatalf("a repeated stale password must not lock the right one out: %d", resp.StatusCode)
+	}
+	// ...but new guesses are.
+	do(t, srv, "POST", "/api/v1/auth/login", "", `{"username":"admin","password":"guess 1"}`)
+	do(t, srv, "POST", "/api/v1/auth/login", "", `{"username":"admin","password":"guess 2"}`)
+	do(t, srv, "POST", "/api/v1/auth/login", "", `{"username":"admin","password":"guess 3"}`)
+	do(t, srv, "POST", "/api/v1/auth/login", "", `{"username":"admin","password":"guess 4"}`)
 	resp, _ := do(t, srv, "POST", "/api/v1/auth/login", "", `{"username":"admin","password":"correct horse"}`)
 	if resp.StatusCode != 429 || resp.Header.Get("Retry-After") == "" {
-		t.Fatalf("after 3 failures even the right password waits: %d", resp.StatusCode)
+		t.Fatalf("after the free failures even the right password waits: %d", resp.StatusCode)
 	}
 }
 

@@ -27,7 +27,7 @@ export function FormTabs({ tabs, selected, onSelect, label }: Props) {
       <Tabs.ListContainer>
         <Tabs.List aria-label={label}>
           {tabs.map((tab) => (
-            <Tabs.Tab key={tab.id} id={tab.id} className="whitespace-nowrap">
+            <Tabs.Tab key={tab.id} id={tab.id} className="whitespace-nowrap px-2.5">
               {tab.label}
               {tab.invalid ? (
                 <span role="img" aria-label={t.common.needsAttention} className="ml-1.5 inline-block size-2 rounded-full bg-[var(--danger)]" />

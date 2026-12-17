@@ -4,6 +4,7 @@ import { AgentError, type AgentClient } from "../core/agent/api";
 import { SLATE_AFTER_MAX, SLATE_AFTER_MIN, SLATE_TEXT_MAX } from "../core/agent/form";
 import type { SlateState } from "../core/agent/types";
 import { fmt, t } from "../i18n/es";
+import { SlateBackgroundPicker, SlatePreview, type SlateChoice } from "./SlateBackgroundPicker";
 import { SlatePicture } from "./SlatePicture";
 import { SwitchField } from "./SwitchField";
 
@@ -14,6 +15,7 @@ export function SlateCard({ client, canEdit }: { client: AgentClient; canEdit: b
   const [text, setText] = useState("");
   const [after, setAfter] = useState("");
   const [image, setImage] = useState("");
+  const [background, setBackground] = useState<SlateChoice>("dark");
   const [saving, setSaving] = useState(false);
 
   const load = (s: SlateState) => {
@@ -22,6 +24,7 @@ export function SlateCard({ client, canEdit }: { client: AgentClient; canEdit: b
     setText(s.default.text ?? "");
     setAfter(s.default.afterSec ? String(s.default.afterSec) : "");
     setImage(s.default.image ?? "");
+    setBackground(s.default.image ? "image" : (s.default.background ?? "dark"));
   };
   useEffect(() => {
     let live = true;
@@ -34,6 +37,7 @@ export function SlateCard({ client, canEdit }: { client: AgentClient; canEdit: b
   if (!state) return null;
   const afterNum = Number(after);
   const textBad = [...text].length > SLATE_TEXT_MAX || /[\u0000-\u001f\u007f]/.test(text);
+  const imageMissing = background === "image" && !image;
   const afterBad = after.trim() !== "" && !(/^\d+$/.test(after.trim()) && afterNum >= SLATE_AFTER_MIN && afterNum <= SLATE_AFTER_MAX);
 
   const save = async () => {
@@ -43,7 +47,7 @@ export function SlateCard({ client, canEdit }: { client: AgentClient; canEdit: b
         await client.slateSave({
           enabled,
           ...(text.trim() ? { text: text.trim() } : {}),
-          ...(image ? { image } : {}),
+          ...(background === "image" ? { image } : { background: background || "dark" }),
           ...(after.trim() ? { afterSec: afterNum } : {}),
         }),
       );
@@ -75,6 +79,7 @@ export function SlateCard({ client, canEdit }: { client: AgentClient; canEdit: b
             <Label>{t.slate.text}</Label>
             <Input placeholder={t.slate.textPlaceholder} maxLength={SLATE_TEXT_MAX} />
             <FieldError>{t.slate.errors.text}</FieldError>
+            <p className="text-xs text-[var(--muted)]">{t.slate.textHelp}</p>
           </TextField>
           <TextField value={after} onChange={setAfter} isInvalid={afterBad} isDisabled={!canEdit}>
             <Label>{t.slate.after}</Label>
@@ -83,10 +88,15 @@ export function SlateCard({ client, canEdit }: { client: AgentClient; canEdit: b
           </TextField>
         </div>
         <p className="-mt-2 text-xs text-[var(--muted)]">{t.slate.afterHelp}</p>
-        <SlatePicture client={client} value={image} onChange={setImage} isDisabled={!canEdit} />
+        <SlateBackgroundPicker value={background} onChange={setBackground} isDisabled={!canEdit} />
+        {background === "image" ? (
+          <SlatePicture client={client} value={image} onChange={setImage} isDisabled={!canEdit} />
+        ) : (
+          <SlatePreview client={client} title={t.slate.previewChannel} text={text.trim()} background={background} />
+        )}
         {canEdit ? (
           <div>
-            <Button onPress={() => void save()} isPending={saving} isDisabled={textBad || afterBad}>
+            <Button onPress={() => void save()} isPending={saving} isDisabled={textBad || afterBad || imageMissing}>
               {t.slate.save}
             </Button>
           </div>

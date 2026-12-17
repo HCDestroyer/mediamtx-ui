@@ -79,6 +79,7 @@ func TestACKCursorMatchesFullScan(t *testing.T) {
 			}
 			wantNAK := naiveNAK(r)
 			r.lastPeriodicNAK = 0
+			clear(r.gaps) // every gap reported afresh: this compares the scan, not the repeat suppression
 			gotNAK := r.periodicNAK(now + 1)
 			if len(gotNAK) != len(wantNAK) {
 				t.Fatalf("round %d step %d: NAK %v, full scan says %v", round, step, gotNAK, wantNAK)

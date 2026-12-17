@@ -119,3 +119,73 @@ func TestPlayoutPlaysWholePacketsInOrder(t *testing.T) {
 		})
 	}
 }
+
+// vbrSegments builds a variable-bitrate stream with a PCR every 40 ms: 40 packets per interval, 400 in the first
+// interval of every 2 s (a large picture), cut into segments of segDur.
+func vbrSegments(total, segDur time.Duration) [][]byte {
+	pcrPkt := func(pcr uint64) []byte {
+		p := make([]byte, ts.PacketSize)
+		p[0], p[1], p[2], p[3] = 0x47, 0x01, 0x00, 0x20 // PID 0x100, adaptation only
+		p[4], p[5] = 183, 0x10
+		base, ext := pcr/300, pcr%300
+		p[6], p[7], p[8], p[9] = byte(base>>25), byte(base>>17), byte(base>>9), byte(base>>1)
+		p[10] = byte(base&1)<<7 | 0x7e | byte(ext>>8)
+		p[11] = byte(ext)
+		return p
+	}
+	data := make([]byte, ts.PacketSize)
+	data[0], data[1], data[2], data[3] = 0x47, 0x01, 0x01, 0x10 // PID 0x101, payload
+	var segs [][]byte
+	var cur []byte
+	step := 40 * time.Millisecond
+	for at := time.Duration(0); at < total; at += step {
+		if at > 0 && at%segDur == 0 {
+			segs, cur = append(segs, cur), nil
+		}
+		cur = append(cur, pcrPkt(uint64(at.Seconds()*27e6))...)
+		n := 40
+		if at%(2*time.Second) == 0 {
+			n = 400
+		}
+		for i := 0; i < n; i++ {
+			cur = append(cur, data...)
+		}
+	}
+	return append(segs, cur)
+}
+
+// A variable-bitrate stream delivered in whole segments must come out on its own clock: every PCR leaves at its
+// time, not spread evenly over the bytes (which put the clock off by hundreds of milliseconds at every large
+// picture and showed as a freeze on a modulator).
+func TestPlayoutPlaysAVariableBitrateStreamOnItsClock(t *testing.T) {
+	t0 := time.Unix(1_700_000_000, 0)
+	p := newPlayout(8 * time.Second)
+	segs := vbrSegments(40*time.Second, 6*time.Second)
+	var lat []float64
+	for at := time.Duration(0); at < 40*time.Second; at += 5 * time.Millisecond {
+		now := t0.Add(at)
+		if at%(6*time.Second) == 0 && at > 0 && int(at/(6*time.Second))-1 < len(segs) {
+			p.push(segs[int(at/(6*time.Second))-1], now, nil) // a segment is available once it is complete
+		}
+		p.pull(now, func(d []byte, _ *ts.Program) {
+			for o := 0; o+ts.PacketSize <= len(d); o += ts.PacketSize {
+				if pcr, ok := ts.PCR(d[o : o+ts.PacketSize]); ok {
+					lat = append(lat, at.Seconds()-float64(pcr)/27e6)
+				}
+			}
+		})
+	}
+	if len(lat) < 400 {
+		t.Fatalf("only %d PCRs played", len(lat))
+	}
+	lo, hi := lat[0], lat[0]
+	for _, l := range lat {
+		lo, hi = min(lo, l), max(hi, l)
+	}
+	if spread := hi - lo; spread > 0.05 { // a 5 ms tick and a gentle steer of the fill; before: seconds
+		t.Fatalf("the stream's clock strays %.0f ms from the wall clock", spread*1000)
+	}
+	if p.underruns != 0 {
+		t.Fatalf("underruns: %d", p.underruns)
+	}
+}

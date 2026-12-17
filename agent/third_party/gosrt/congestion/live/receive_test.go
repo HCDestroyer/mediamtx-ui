@@ -288,8 +288,9 @@ func TestRecvACK(t *testing.T) {
 
 	recv.Tick(20)
 
+	// Nodo: a gap is reported again only after 2*NAK interval (one RTT), not on every periodic NAK.
 	require.Equal(t, uint32(5), seqACK)
-	require.Equal(t, []uint32{5, 6, 10, 14}, seqNAK)
+	require.Equal(t, []uint32{10, 14}, seqNAK)
 	require.Equal(t, uint32(19), recv.maxSeenSequenceNumber.Val())
 	require.Equal(t, uint32(5), recv.lastACKSequenceNumber.Inc().Val())
 	require.Equal(t, uint32(5), recv.lastDeliveredSequenceNumber.Inc().Val())
@@ -298,7 +299,7 @@ func TestRecvACK(t *testing.T) {
 	recv.Tick(30)
 
 	require.Equal(t, uint32(5), seqACK)
-	require.Equal(t, []uint32{5, 6, 10, 14}, seqNAK)
+	require.Equal(t, []uint32{10, 14}, seqNAK)
 	require.Equal(t, uint32(19), recv.maxSeenSequenceNumber.Val())
 	require.Equal(t, uint32(5), recv.lastACKSequenceNumber.Inc().Val())
 	require.Equal(t, uint32(5), recv.lastDeliveredSequenceNumber.Inc().Val())
@@ -356,7 +357,9 @@ func TestRecvDropTooLate(t *testing.T) {
 
 	stats = recv.Stats()
 
-	require.Equal(t, uint64(1), stats.PktDrop)
+	// nodo: a copy of a delivered packet is no loss (upstream counted it in PktDrop)
+	require.Equal(t, uint64(0), stats.PktDrop)
+	require.Equal(t, uint64(1), stats.PktDuplicate)
 }
 
 func TestRecvDropAlreadyACK(t *testing.T) {
@@ -401,7 +404,9 @@ func TestRecvDropAlreadyACK(t *testing.T) {
 
 	stats = recv.Stats()
 
-	require.Equal(t, uint64(1), stats.PktDrop)
+	// nodo: a copy of an acknowledged packet is no loss (upstream counted it in PktDrop)
+	require.Equal(t, uint64(0), stats.PktDrop)
+	require.Equal(t, uint64(1), stats.PktDuplicate)
 }
 
 func TestRecvDropAlreadyRecvNoACK(t *testing.T) {
@@ -454,7 +459,45 @@ func TestRecvDropAlreadyRecvNoACK(t *testing.T) {
 
 	stats = recv.Stats()
 
-	require.Equal(t, uint64(1), stats.PktDrop)
+	// nodo: a second copy of a buffered packet is no loss (upstream counted it in PktDrop)
+	require.Equal(t, uint64(0), stats.PktDrop)
+	require.Equal(t, uint64(1), stats.PktDuplicate)
+}
+
+// Only packets the receiver gives up on are drops: a hole that is still missing when the packets after it are
+// due. A retransmission that arrives afterwards is a copy, not a second drop.
+func TestRecvDropOnlyWhatNeverArrived(t *testing.T) {
+	recv := mockLiveRecv(nil, nil, nil)
+	addr, _ := net.ResolveIPAddr("ip", "127.0.0.1")
+
+	push := func(seq uint32, tsbpd uint64) {
+		p := packet.NewPacket(addr)
+		p.Header().PacketSequenceNumber = circular.New(seq, packet.MAX_SEQUENCENUMBER)
+		p.Header().PktTsbpdTime = tsbpd
+		recv.Push(p)
+	}
+
+	for i := uint32(0); i < 10; i++ {
+		if i == 3 || i == 4 || i == 7 {
+			continue // never arrive in time
+		}
+		push(i, uint64(i+1))
+	}
+	push(4, 5) // a hole filled in time is no drop
+
+	recv.Tick(10) // everything is due: 3 and 7 are given up on
+
+	stats := recv.Stats()
+	require.Equal(t, uint32(9), recv.lastDeliveredSequenceNumber.Val())
+	require.Equal(t, uint64(2), stats.PktDrop)
+	require.Equal(t, uint64(0), stats.PktDuplicate)
+
+	push(3, 4) // the retransmission comes too late
+	push(5, 6) // and a needless copy of a packet that arrived
+
+	stats = recv.Stats()
+	require.Equal(t, uint64(2), stats.PktDrop, "a late copy is not counted again")
+	require.Equal(t, uint64(2), stats.PktDuplicate)
 }
 
 func TestRecvFlush(t *testing.T) {

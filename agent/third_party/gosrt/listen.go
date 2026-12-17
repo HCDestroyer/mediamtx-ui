@@ -142,6 +142,10 @@ type listener struct {
 	sndWake  chan struct{}
 	sndStop  chan struct{}
 
+	// src answers each peer from the local address it called (listener on 0.0.0.0 / ::); nil when bound to one
+	// address, off Linux, or with batched sending.
+	src *srcTracker
+
 	syncookie *srtnet.SYNCookie
 
 	shutdown     bool
@@ -201,6 +205,9 @@ func Listen(network, address string, config Config) (Listener, error) {
 		ln.batch = b
 		go ln.flusher()
 	}
+	if ln.batch == nil {
+		ln.src = newSrcTracker(pc)
+	}
 	ln.addr = pc.LocalAddr()
 	if ln.addr == nil {
 		return nil, fmt.Errorf("listen: no local address")
@@ -238,7 +245,14 @@ func Listen(network, address string, config Config) (Listener, error) {
 			}
 
 			ln.pc.SetReadDeadline(time.Now().Add(3 * time.Second))
-			n, addr, err := ln.pc.ReadFrom(buffer)
+			var n int
+			var addr net.Addr
+			var err error
+			if ln.src != nil {
+				n, addr, err = ln.src.read(ln.pc, buffer)
+			} else {
+				n, addr, err = ln.pc.ReadFrom(buffer)
+			}
 			if err != nil {
 				if errors.Is(err, os.ErrDeadlineExceeded) {
 					continue
@@ -492,7 +506,11 @@ func (ln *listener) send(p packet.Packet) {
 	ln.log("packet:send:dump", func() string { return p.Dump() })
 
 	// Write the packet's contents to the wire
-	ln.pc.WriteTo(buffer, p.Header().Addr)
+	if ln.src != nil {
+		ln.src.write(ln.pc, buffer, p.Header().Addr)
+	} else {
+		ln.pc.WriteTo(buffer, p.Header().Addr)
+	}
 
 	if p.Header().IsControlPacket {
 		// Control packets can be decommissioned because they will not be sent again (data packets might be retransferred)

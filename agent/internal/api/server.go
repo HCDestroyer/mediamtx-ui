@@ -27,6 +27,7 @@ import (
 	"nodo/agent/internal/service"
 	"nodo/agent/internal/slate"
 	"nodo/agent/internal/supervisor"
+	"nodo/agent/internal/tunnel"
 )
 
 // Info is shown by GET /api/v1/info.
@@ -78,6 +79,8 @@ type Config struct {
 	DataDir string
 	// Slate builds the waiting screens and keeps their pictures; nil disables /api/v1/slate.
 	Slate *slate.Store
+	// Tunnels runs the WireGuard tunnels to remote sites; nil disables /api/v1/tunnels.
+	Tunnels *tunnel.Manager
 	// Modules are the optional parts of this edition, already set up; each adds its routes.
 	Modules []module.Module
 }
@@ -124,11 +127,16 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 		s.mux.HandleFunc("GET /api/v1/slate", s.auth(s.slateGet))
 		s.mux.HandleFunc("PUT /api/v1/slate", s.admin(s.slatePut))
 		s.mux.HandleFunc("POST /api/v1/slate/images", s.auth(s.slateUpload))
+		s.mux.HandleFunc("POST /api/v1/slate/preview", s.auth(s.slatePreview))
 		s.mux.HandleFunc("GET /api/v1/slate/images/{id}", s.auth(s.slateImage))
 		s.mux.HandleFunc("DELETE /api/v1/slate/images/{id}", s.auth(s.slateDeleteImage))
 	}
+	if cfg.Tunnels != nil {
+		s.tunnelRoutes()
+	}
 	s.mux.HandleFunc("GET /api/v1/host", s.auth(s.hostView))
 	s.mux.HandleFunc("POST /api/v1/host/benchmark", s.auth(s.hostBenchmark))
+	s.mux.HandleFunc("POST /api/v1/host/tune/{id}", s.auth(s.hostTune))
 	s.mux.HandleFunc("GET /api/v1/binaries", s.auth(s.binList))
 	s.mux.HandleFunc("GET /api/v1/binaries/mediamtx/latest", s.auth(s.binLatest))
 	s.mux.HandleFunc("POST /api/v1/binaries/mediamtx/install", s.admin(s.binInstall))
@@ -156,6 +164,7 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 	s.mux.HandleFunc("DELETE /api/v1/services/{id}", s.auth(s.remove))
 	s.mux.HandleFunc("POST /api/v1/services/{id}/enable", s.auth(s.setEnabled(true)))
 	s.mux.HandleFunc("POST /api/v1/services/{id}/disable", s.auth(s.setEnabled(false)))
+	s.mux.HandleFunc("POST /api/v1/probe", s.operator(s.probe))
 	s.mux.HandleFunc("POST /api/v1/services/{id}/switch", s.auth(s.switchInput))
 	s.mux.HandleFunc("POST /api/v1/services/{id}/release", s.auth(s.releaseInput))
 	if cfg.Preview != nil {
@@ -596,7 +605,7 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, err.Error())
 		return
 	case err != nil:
-		s.cfg.Limiter.Fail(key)
+		s.cfg.Limiter.FailGuess(key, c.Username, c.Password)
 		s.cfg.Audit.Add(audit.Entry{Kind: audit.KindAuth, Level: "warn", Actor: c.Username, IP: key, Action: "auth.login.failed", Message: "failed login"})
 		writeError(w, http.StatusUnauthorized, "wrong username or password")
 		return
@@ -955,6 +964,22 @@ func (s *Server) hostBenchmark(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, res)
 	}
+}
+
+// hostTune applies the one-click fix of a recommendation (CPU governor, rp_filter, UDP buffers) and remembers it so the
+// agent applies it again at every start.
+func (s *Server) hostTune(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !host.Tunable(id) {
+		writeError(w, http.StatusNotFound, "that recommendation has no automatic fix")
+		return
+	}
+	n, err := host.Tune("/", s.cfg.DataDir, id)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "changed": n})
 }
 
 // ---- HTTP play ----

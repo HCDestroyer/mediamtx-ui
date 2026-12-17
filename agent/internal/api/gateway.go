@@ -96,7 +96,7 @@ func (s *Server) gatewayRole(r *http.Request) string {
 	}
 	epoch, err := s.cfg.Accounts.Verify(user, pass)
 	if err != nil {
-		s.cfg.Limiter.Fail(key)
+		s.cfg.Limiter.FailGuess(key, user, pass)
 		return ""
 	}
 	s.cfg.Limiter.Succeed(key)

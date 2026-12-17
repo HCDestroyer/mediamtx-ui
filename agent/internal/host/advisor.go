@@ -10,6 +10,7 @@ type Finding struct {
 
 const (
 	minRmem        = 8 << 20 // 8 MiB: enough for several HD multicast streams
+	minBacklog     = 5000    // the default 1000 overflows when one core takes hundreds of Mbps
 	lowMemoryRatio = 0.10
 )
 
@@ -64,9 +65,7 @@ func Advise(v View, tools []ToolPresence, encoders []string) []Finding {
 			continue
 		}
 		physicalUp++
-		if r.RecentErrors > 0 {
-			add("net-errors", "warn", map[string]any{"interface": r.Name, "count": r.RecentErrors})
-		}
+		netLoss(r, add)
 		if r.SpeedMbps > 0 {
 			use := float64(max(r.RxBps, r.TxBps)) / (float64(r.SpeedMbps) * 1e6) // rates are already bits per second
 			if use >= 0.8 {
@@ -82,6 +81,12 @@ func Advise(v View, tools []ToolPresence, encoders []string) []Finding {
 		add("net-rmem-low", "warn", map[string]any{"drops": v.RecentUDPDrops, "rmemMax": v.Tuning.RmemMax})
 	case v.Tuning.RmemMax > 0 && v.Tuning.RmemMax < minRmem:
 		add("net-rmem-low", "info", map[string]any{"rmemMax": v.Tuning.RmemMax})
+	}
+	if v.Tuning.Backlog > 0 && v.Tuning.Backlog < minBacklog {
+		add("net-backlog", "info", map[string]any{"backlog": v.Tuning.Backlog})
+	}
+	if v.RecentUDPSendDrops > 0 {
+		add("net-send-drops", "warn", map[string]any{"drops": v.RecentUDPSendDrops})
 	}
 	if v.Tuning.RpFilter == 1 && physicalUp >= 2 {
 		add("net-rpfilter", "info", map[string]any{"interfaces": physicalUp})
@@ -124,6 +129,29 @@ func Advise(v View, tools []ToolPresence, encoders []string) []Finding {
 		add("dvb-ready", "ok", map[string]any{"adapters": len(v.DVB)})
 	}
 	return out
+}
+
+// netLoss reports the errors of one interface by their likely cause, so the panel can say what to check:
+//   - net-errors-crc (warn): CRC or frame errors, frames that arrived damaged: cable, connector, switch port, duplex.
+//   - net-errors-queue (warn): FIFO or missed, the card's receive queue overflowed: short rings or a busy CPU.
+//   - net-errors (warn): anything else, transmit errors or receive errors the driver does not break down.
+//   - net-drops-benign (info): only plain drops, frames nobody wanted (multicast or broadcast without a
+//     subscriber). They do not touch the video, so they never raise a warning.
+func netLoss(r InterfaceRate, add func(id, level string, params map[string]any)) {
+	cable := r.RecentCRC + r.RecentFrame
+	queue := r.RecentFIFO + r.RecentMissed
+	if cable > 0 {
+		add("net-errors-crc", "warn", map[string]any{"interface": r.Name, "count": cable, "crc": r.RecentCRC, "frame": r.RecentFrame})
+	}
+	if queue > 0 {
+		add("net-errors-queue", "warn", map[string]any{"interface": r.Name, "count": queue, "fifo": r.RecentFIFO, "missed": r.RecentMissed})
+	}
+	if other := sub(r.RecentErrors, cable+queue); other > 0 {
+		add("net-errors", "warn", map[string]any{"interface": r.Name, "count": other, "tx": r.RecentTx})
+	}
+	if r.RecentErrors == 0 && r.RecentDrops > 0 {
+		add("net-drops-benign", "info", map[string]any{"interface": r.Name, "count": r.RecentDrops})
+	}
 }
 
 func firstOf(have, want []string) string {

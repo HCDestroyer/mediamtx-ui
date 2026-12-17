@@ -15,8 +15,9 @@ export function protoLabel(proto: ProtoKey): string {
   return proto === "srt-in" || proto === "srt-out" || proto === "play" ? t.connections.channels.kind[proto] : t.connections.protocols[proto];
 }
 
-const GRID_GROUPED = "lg:grid lg:grid-cols-[9.5rem_minmax(0,1fr)_6rem_5.5rem_5.5rem_2rem] lg:items-start lg:gap-x-3";
-const GRID_FLAT = "lg:grid lg:grid-cols-[9.5rem_minmax(0,.7fr)_minmax(0,1fr)_6rem_5.5rem_5.5rem_2rem] lg:items-start lg:gap-x-3";
+// The client column never goes below what an IPv4 address and port need, so "192.168.1.16:41050" stays on one line.
+const GRID_GROUPED = "lg:grid lg:grid-cols-[9.5rem_minmax(10.5rem,1fr)_6rem_5.5rem_5.5rem_2rem] lg:items-start lg:gap-x-3";
+const GRID_FLAT = "lg:grid lg:grid-cols-[9.5rem_minmax(0,.7fr)_minmax(10.5rem,1fr)_6rem_5.5rem_5.5rem_2rem] lg:items-start lg:gap-x-3";
 
 interface Props {
   groups: ConnGroup[] | null;
@@ -136,7 +137,7 @@ const Row = memo(function Row({ row: c, now, grouped, onKick }: { row: ConnRow; 
       )}
       <span role="cell" className="order-3 col-span-2 flex min-w-0 flex-col gap-1 lg:order-none lg:col-span-1">
         <span className="flex items-start gap-1">
-          <span className="min-w-0 break-all font-mono text-xs leading-6">{c.address}</span>
+          <span className="min-w-0 break-all font-mono text-xs leading-6 lg:truncate lg:break-normal" title={c.address}>{c.address}</span>
           <Button isIconOnly size="sm" variant="ghost" aria-label={t.connections.view.copy} onPress={copy} className="size-6 min-w-6 shrink-0" {...{ title: t.connections.view.copy }}>
             <Copy size={12} aria-hidden />
           </Button>

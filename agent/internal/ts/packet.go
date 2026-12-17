@@ -50,6 +50,20 @@ func PayloadOffset(p []byte) int {
 	return off
 }
 
+// pcrWrap is where the PCR wraps around: the 33-bit 90 kHz base, in 27 MHz ticks.
+const pcrWrap = (1 << 33) * 300
+
+// PCRStep returns b - a in seconds, across the wrap of the PCR.
+func PCRStep(a, b uint64) float64 {
+	d := (int64(b) - int64(a)) % pcrWrap
+	if d > pcrWrap/2 {
+		d -= pcrWrap
+	} else if d < -pcrWrap/2 {
+		d += pcrWrap
+	}
+	return float64(d) / 27e6
+}
+
 // PCR returns the program clock reference (27 MHz ticks) when the packet carries one.
 func PCR(p []byte) (uint64, bool) {
 	if !HasAdaptation(p) || p[4] < 7 || p[5]&0x10 == 0 {
@@ -58,6 +72,34 @@ func PCR(p []byte) (uint64, bool) {
 	base := uint64(p[6])<<25 | uint64(p[7])<<17 | uint64(p[8])<<9 | uint64(p[9])<<1 | uint64(p[10])>>7
 	ext := uint64(p[10]&0x01)<<8 | uint64(p[11])
 	return base*300 + ext, true
+}
+
+// PCRWrap is where the PCR wraps around, in 27 MHz ticks.
+const PCRWrap = pcrWrap
+
+// SetPCR rewrites the PCR of a packet that already carries one (see PCR). v is taken modulo the wrap.
+func SetPCR(p []byte, v uint64) {
+	v %= pcrWrap
+	base, ext := v/300, v%300
+	p[6] = byte(base >> 25)
+	p[7] = byte(base >> 17)
+	p[8] = byte(base >> 9)
+	p[9] = byte(base >> 1)
+	p[10] = byte(base<<7) | 0x7E | byte(ext>>8)
+	p[11] = byte(ext)
+}
+
+// PCRPacket builds an adaptation-only packet of the PID that carries just a PCR. It has no payload, so it repeats
+// the continuity counter cc of the packet sent before it on that PID.
+func PCRPacket(pid uint16, cc byte, v uint64) []byte {
+	p := make([]byte, PacketSize)
+	p[0], p[1], p[2], p[3] = SyncByte, byte(pid>>8)&0x1F, byte(pid), 0x20|cc&0x0F
+	p[4], p[5] = 183, 0x10
+	for i := 12; i < PacketSize; i++ {
+		p[i] = 0xFF
+	}
+	SetPCR(p, v)
+	return p
 }
 
 // SetDiscontinuity flags a discontinuity in the adaptation field. It returns false when the

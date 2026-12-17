@@ -37,12 +37,31 @@ type Profile struct {
 	Provider  string `json:"provider,omitempty"`
 	// PCRPID is the output PID that carries the clock; 0 uses the first video PID, or the first stream.
 	PCRPID  uint16      `json:"pcrPid,omitempty"`
+	// KeepPCRPID leaves the clock on the PID the source carries it on. By default a source that keeps it off the
+	// video (on the audio, or on a PID of its own) gets it moved to the first video PID.
+	KeepPCRPID bool `json:"keepPcrPid,omitempty"`
+	// KeepRandomAccess leaves the keyframes as the source marks them. By default, when the source does not set the
+	// random_access_indicator, it is set on the packet that starts each keyframe.
+	KeepRandomAccess bool `json:"keepRandomAccess,omitempty"`
+	// H264Level, when set (for example 40 for level 4.0), lowers the level an H.264 video declares in its sequence
+	// parameter sets to this value when it declares more. Some hardware decoders refuse 1080p above level 4.0 or
+	// 4.1 although the stream fits it; the pictures are not touched. Use it only when the stream really keeps
+	// within the lower level (a 1080p30 picture rate fits 4.0).
+	H264Level int `json:"h264Level,omitempty"`
 	Streams []OutStream `json:"streams"`
 	// CBRKbps pads with null packets up to a constant bitrate; 0 leaves the rate as it comes.
 	CBRKbps int `json:"cbrKbps,omitempty"`
 	// CBRAuto lets the service measure the stream and assign the constant bitrate by itself (CBRKbps must be 0).
 	// The stabilizer only pads to the rate it is given; the service updates it with SetCBR.
 	CBRAuto bool `json:"cbrAuto,omitempty"`
+	// PaceByTimestamps (with a constant rate) schedules each picture a fixed time before it is decoded and each audio
+	// frame a fixed time before it is played, interleaved by those times, instead of keeping the timing of the
+	// source's clock. For sources whose clock drifts against their pictures or whose audio runs far behind the video
+	// (some live HLS packagers): set-top boxes cope, some television sets stutter.
+	PaceByTimestamps bool `json:"paceByTimestamps,omitempty"`
+	// HideCaptions turns the closed captions (and AFD/bar data) an H.264 video carries in its SEI into data decoders
+	// skip, without re-encoding. Some television sets glitch on the captions of some sources, even with them off.
+	HideCaptions bool `json:"hideCaptions,omitempty"`
 }
 
 // Validate checks that the profile can be used.
@@ -56,8 +75,14 @@ func (p Profile) Validate() error {
 	if len(p.Streams) == 0 {
 		return fmt.Errorf("at least one stream is required")
 	}
+	if p.H264Level != 0 && (p.H264Level < 10 || p.H264Level > 62) {
+		return fmt.Errorf("h264Level must be a level such as 40 (4.0) or 41 (4.1)")
+	}
 	if p.CBRKbps < 0 {
 		return fmt.Errorf("cbrKbps cannot be negative")
+	}
+	if p.PaceByTimestamps && p.CBRKbps == 0 && !p.CBRAuto {
+		return fmt.Errorf("paceByTimestamps needs a constant rate (cbrKbps or cbrAuto)")
 	}
 	if p.CBRAuto && p.CBRKbps != 0 {
 		return fmt.Errorf("cbrAuto and cbrKbps are exclusive: leave cbrKbps empty to let the agent choose")

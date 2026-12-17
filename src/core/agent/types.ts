@@ -23,6 +23,10 @@ export interface AgentProfile {
   cbrKbps?: number;
   /** The agent measures the stream and assigns the constant bitrate (cbrKbps must be empty). */
   cbrAuto?: boolean;
+  /** With a constant rate: schedule pictures and audio by their own timestamps instead of the source clock. */
+  paceByTimestamps?: boolean;
+  /** Turn the closed captions of H.264 video into data decoders skip, without re-encoding. */
+  hideCaptions?: boolean;
 }
 
 /** Overrides how one output PID is fed from an input whose structure differs from the profile's selectors. */
@@ -98,10 +102,18 @@ export interface AgentService {
 }
 
 /** Waiting screen of one service. */
+/** Backgrounds the agent draws behind the waiting screen's text. */
+export type SlateBackground = "dark" | "bars" | "gradient" | "grid";
+
 export interface SlateChannel {
   /** "inherit" (or absent) follows the agent's default, "on" is this service's own, "off" disables it. */
   mode?: "inherit" | "on" | "off";
+  /** Big line of the card; absent uses the channel's name. */
+  title?: string;
+  /** Absent uses the agent's text (universal), then "Sin señal". */
   text?: string;
+  /** Absent uses the agent's background. */
+  background?: SlateBackground;
   /** Id of an uploaded picture; absent draws the card. */
   image?: string;
   /** Seconds every input must be down before the screen takes over (3-300, default 10). */
@@ -111,7 +123,9 @@ export interface SlateChannel {
 /** The agent-wide default waiting screen. */
 export interface SlateSettings {
   enabled: boolean;
+  /** The text of every waiting screen; a channel may write its own. */
   text?: string;
+  background?: SlateBackground;
   image?: string;
   afterSec?: number;
 }
@@ -155,6 +169,13 @@ export interface AgentProgram {
   streams: AgentProgramStream[];
 }
 
+/** What POST /probe found in an input: "running" when a channel already reads it (nothing was opened). */
+export interface ProbeResult {
+  program: AgentProgram;
+  programs?: number[];
+  source: "running" | "read";
+}
+
 export interface AgentInputStatus {
   index: number;
   url: string;
@@ -170,6 +191,8 @@ export interface AgentInputStatus {
   program?: AgentProgram;
   /** Network link of an SRT input. */
   link?: LinkStats;
+  /** Native HLS reader (default for .m3u8; #native=0 uses FFmpeg): counters, or the notice of the fallback to FFmpeg. */
+  hls?: HlsStats;
   /** Softcam work, present when the service asked to be descrambled. */
   descramble?: DescrambleStatus;
   /** How this input fits the output PIDs (every input, not only the active one). */
@@ -328,8 +351,19 @@ export interface HostInterface {
   txBytes: number;
   rxBps: number;
   txBps: number;
-  /** Errors and drops over the last minute. */
+  /**
+   * Real errors over the last minute: damaged frames (CRC, frame), queue overflows (FIFO, missed) and transmit
+   * errors. Older agents also counted plain drops here.
+   */
   recentErrors: number;
+  /** Breakdown of recentErrors. Absent on older agents. */
+  recentCrc?: number;
+  recentFrame?: number;
+  recentFifo?: number;
+  recentMissed?: number;
+  recentTx?: number;
+  /** Plain receive drops over the last minute (frames nobody wanted, such as multicast without a subscriber). */
+  recentDrops?: number;
 }
 
 export interface HostGpu {
@@ -374,6 +408,10 @@ export interface HostView {
   rates: HostInterface[];
   udp: { inDatagrams: number; inErrors: number; rcvbufErrors: number };
   recentUdpDrops: number;
+  /** UDP datagrams the host failed to send (send buffer full) over the last minute. Absent on older agents. */
+  recentUdpSendDrops?: number;
+  /** Findings the agent can fix itself with a click. Absent on older agents. */
+  tunable?: string[];
   gpus: HostGpu[];
   dvb: HostDvbAdapter[];
   pciCards: HostPciCard[];
@@ -517,6 +555,22 @@ export interface BenchResult {
 }
 
 /** Network link of an SRT input or output. */
+export interface HlsStats {
+  engine: "native" | "ffmpeg-fallback";
+  mediaSequence: number;
+  targetDuration: number;
+  segments: number;
+  skipped: number;
+  retries: number;
+  discontinuities: number;
+  reloads: number;
+  lastStatus?: number;
+  /** Segments of the playlist newer than the one being sent. */
+  lagSegments: number;
+  /** Why FFmpeg reads the input instead (fMP4, LL-HLS, encryption, separate audio). */
+  notice?: string;
+}
+
 export interface LinkStats {
   peers: number;
   rttMs: number;
@@ -685,4 +739,123 @@ export interface SoftcamServerStatus {
 export interface SoftcamState {
   servers: SoftcamServerPublic[];
   status: SoftcamServerStatus[];
+}
+
+/** Túneles (WireGuard between nodes). Private keys never come back from the agent. */
+export type TunnelMode = "" | "server" | "client";
+export type TunnelSiteKind = "nodo" | "mikrotik" | "linux";
+
+export interface TunnelPeer {
+  endpoint?: string;
+  /** Unix seconds of the last handshake; absent when there has been none. */
+  lastHandshake?: number;
+  up: boolean;
+  rxBytes: number;
+  txBytes: number;
+  rxMbps: number;
+  txMbps: number;
+}
+
+export interface TunnelSite extends TunnelPeer {
+  id: string;
+  name: string;
+  kind: TunnelSiteKind;
+  tunnelIP: string;
+  networks?: string[];
+  registered: boolean;
+  /** Networks the server refused at registration, and why. */
+  notice?: string;
+}
+
+export interface TunnelClient extends TunnelPeer {
+  allowed: string[];
+  announce?: string[];
+  autoNets: boolean;
+  registered: boolean;
+  notice?: string;
+}
+
+export interface TunnelView {
+  mode: TunnelMode;
+  available: boolean;
+  problem?: string;
+  interface: string;
+  publicKey?: string;
+  address?: string;
+  listenPort?: number;
+  endpoint?: string;
+  endpointDetected?: string;
+  endpointPrivate?: boolean;
+  networks?: string[];
+  networksAuto?: boolean;
+  sites?: TunnelSite[];
+  portForward?: string;
+  server?: TunnelClient;
+}
+
+/** Every field is optional: the agent chooses what is left out. `networks` absent = this host's LAN subnets. */
+export interface TunnelServerSettings {
+  listenPort?: number;
+  address?: string;
+  endpoint?: string;
+  networks?: string[];
+}
+
+export interface TunnelSiteInput {
+  name: string;
+  kind?: TunnelSiteKind;
+  /** MikroTik and Linux only: a Nodo announces its own. */
+  networks?: string[];
+}
+
+/** What a node says about its machine. Rates add up its physical interfaces, in bits per second. */
+export interface NodeHostReport {
+  cpu: number;
+  memUsedKB: number;
+  memTotalKB: number;
+  rxBps: number;
+  txBps: number;
+  version?: string;
+}
+
+/** One moment of a node. An absent field was not known then (no report, or no tunnel counters). */
+export interface NodeMetricsPoint {
+  /** Unix seconds. */
+  t: number;
+  cpu?: number;
+  /** Percent of memory in use. */
+  mem?: number;
+  rxBps?: number;
+  txBps?: number;
+  /** WireGuard traffic of the site seen from the site: tunRx is what the main node sent to it. */
+  tunRxBps?: number;
+  tunTxBps?: number;
+}
+
+export interface NodeMetrics {
+  /** Empty for the main node itself. */
+  id: string;
+  name: string;
+  kind: TunnelSiteKind;
+  self?: boolean;
+  /** The node sent its machine's figures recently. */
+  reporting: boolean;
+  last?: NodeHostReport;
+  lastAt?: number;
+  points: NodeMetricsPoint[];
+}
+
+/** Consumption history kept in memory by a tunnel server: itself and every site. */
+export interface NodeMetricsView {
+  intervalSec: number;
+  windowSec: number;
+  nodes: NodeMetrics[];
+}
+
+/** Shown once: it holds the remote's private key or join code. */
+export interface TunnelRemoteConfig {
+  kind: TunnelSiteKind;
+  text: string;
+  portForward: string;
+  warning?: string;
 }

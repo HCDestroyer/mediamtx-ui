@@ -1,5 +1,6 @@
 import type { HttpRequest, HttpResponse, Transport } from "../http";
 import { DEFAULT_PLAY_CONFIG, validatePlayConfig } from "./play";
+import { createDemoTunnels } from "./demoTunnels";
 import type {
   AgentUser,
   SoftcamServerInput,
@@ -232,6 +233,8 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
   });
 
   // Waiting screen: off unless turned on, like the real agent.
+  const SLATE_BACKGROUNDS = ["dark", "bars", "gradient", "grid"];
+  const tunnelRoutes = createDemoTunnels(now);
   let slateDefault: SlateSettings = { enabled: false };
   const slateImages = new Map<string, string>();
   const slateOn = (service: AgentService) => (service.slate?.mode === "on") || ((!service.slate?.mode || service.slate.mode === "inherit") && slateDefault.enabled);
@@ -243,8 +246,19 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
       if (next.afterSec && (next.afterSec < 3 || next.afterSec > 300)) return fail(422, "the slate delay must be between 3 and 300 seconds");
       if ((next.text ?? "").length > 60) return fail(422, "the slate text is limited to 60 characters");
       if (next.image && !slateImages.has(next.image)) return fail(422, `the slate image ${next.image} does not exist`);
+      if (next.background && !SLATE_BACKGROUNDS.includes(next.background)) return fail(422, `unknown slate background ${next.background}`);
       slateDefault = next;
       return ok(slateState());
+    }
+    if (path === "/api/v1/slate/preview" && method === "POST") {
+      const card = body as { title?: string; text?: string; background?: string };
+      const fill = { bars: "#3f3f46", gradient: "#1e3a8a", grid: "#111827" }[card.background ?? ""] ?? "#0f172a";
+      const esc = (v: string) => v.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270"><rect width="480" height="270" fill="${fill}"/>`
+        + `<text x="240" y="125" fill="#fff" font-family="sans-serif" font-size="28" font-weight="bold" text-anchor="middle">${esc(card.title ?? "")}</text>`
+        + `<text x="240" y="165" fill="#e5e7eb" font-family="sans-serif" font-size="16" text-anchor="middle">${esc(card.text || slateDefault.text || "Sin señal")}</text></svg>`;
+      const bytes = new TextEncoder().encode(svg);
+      return ok({ contentType: "image/svg+xml", data: btoa(String.fromCharCode(...bytes)) });
     }
     if (path === "/api/v1/slate/images" && method === "POST") {
       const data = (body as { data?: string }).data ?? "";
@@ -422,7 +436,31 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
     }
     if (path === "/api/v1/play/clients" && method === "GET") return ok(playClients());
     if (path === "/api/v1/softcam") return softcamRoute(method, request.body);
+    if (path === "/api/v1/tunnels" || path.startsWith("/api/v1/tunnels/")) return tunnelRoutes(method, path, request.body);
     if (path === "/api/v1/slate" || path.startsWith("/api/v1/slate/")) return slateRoutes(method, path, request.body);
+    if (path === "/api/v1/probe" && method === "POST") {
+      const url = String((request.body as { url?: string }).url ?? "").trim();
+      if (!/^[a-z]+:\/\//.test(url)) return fail(422, "invalid input address");
+      if (/[#&]pnr=102(&|$)/.test(url)) {
+        return ok({
+          source: "read",
+          programs: [101, 102],
+          program: { number: 102, pmtPid: 1431, pcrPid: 1432, version: 0, streams: [
+            { pid: 1432, type: 2, kind: "video", codec: "mpeg2" },
+            { pid: 1433, type: 3, kind: "audio", codec: "mp2", lang: "spa" },
+          ] },
+        });
+      }
+      return ok({
+        source: "read",
+        programs: [101, 102],
+        program: { number: 101, pmtPid: 1331, pcrPid: 1332, version: 0, streams: [
+          { pid: 1332, type: 27, kind: "video", codec: "h264" },
+          { pid: 1333, type: 15, kind: "audio", codec: "aac", lang: "spa" },
+          { pid: 1334, type: 15, kind: "audio", codec: "aac", lang: "eng" },
+        ] },
+      });
+    }
     if (path.startsWith("/api/v1/dvb/")) return dvbRoutes(method, path, request.body);
     if (path.startsWith("/api/v1/auth/")) return accountRoutes(method, path, request.body);
     if (path === "/api/v1/host" && method === "GET") return ok(hostView());

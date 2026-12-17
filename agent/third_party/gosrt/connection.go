@@ -178,11 +178,8 @@ type srtConn struct {
 	peerTsbpdDelay      uint64 // microseconds
 	dropThreshold       uint64 // microseconds
 
-	// Queue for packets that are coming from the network
-	networkQueue chan packet.Packet
-
-	// Queue for packets that are written with writePacket() and will be send to the network
-	writeQueue  chan packet.Packet
+	// Packets written with Write() and not sent yet
+	tickShard   *tickShard // the shared ticker this connection is on (tickhub.go)
 	writeBuffer bytes.Buffer
 	writeData   []byte
 
@@ -279,9 +276,6 @@ func newSRTConn(config srtConnConfig) *srtConn {
 		rttVar: float64((50 * time.Millisecond).Microseconds()),
 	}
 
-	c.networkQueue = make(chan packet.Packet, 1024)
-
-	c.writeQueue = make(chan packet.Packet, 1024)
 	if c.version == 4 {
 		// libsrt-1.2.3 receiver doesn't like it when the payload is larger than 7*188 bytes.
 		// Here we just take a multiple of a mpegts chunk size.
@@ -308,6 +302,7 @@ func newSRTConn(config srtConnConfig) *srtConn {
 		InitialSequenceNumber: c.initialPacketSequenceNumber,
 		PeriodicACKInterval:   10_000,
 		PeriodicNAKInterval:   20_000,
+		ReorderMax:            c.tsbpdDelay / 4,
 		OnSendACK:             c.sendACK,
 		OnSendNAK:             c.sendNAK,
 		OnDeliver:             c.deliver,
@@ -333,9 +328,7 @@ func newSRTConn(config srtConnConfig) *srtConn {
 
 	c.ctx, c.cancelCtx = context.WithCancel(context.Background())
 
-	go c.networkQueueReader(c.ctx)
-	go c.writeQueueReader(c.ctx)
-	go c.ticker(c.ctx)
+	hub.add(c)
 
 	c.debug.expectedRcvPacketSequenceNumber = c.initialPacketSequenceNumber
 	c.debug.expectedReadPacketSequenceNumber = c.initialPacketSequenceNumber
@@ -398,24 +391,12 @@ func (c *srtConn) Version() uint32 {
 
 // ticker invokes the congestion control in regular intervals with
 // the current connection time.
-func (c *srtConn) ticker(ctx context.Context) {
-	ticker := time.NewTicker(c.tick)
-	defer ticker.Stop()
-	defer func() {
-		c.log("connection:close", func() string { return "left ticker loop" })
-	}()
+// tickOnce is the periodic work of the connection, called every 10 ms by the shared ticker (tickhub.go).
+func (c *srtConn) tickOnce(t time.Time) {
+	tickTime := uint64(t.Sub(c.start).Microseconds())
 
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case t := <-ticker.C:
-			tickTime := uint64(t.Sub(c.start).Microseconds())
-
-			c.recv.Tick(c.tsbpdTimeBase + tickTime)
-			c.snd.Tick(tickTime)
-		}
-	}
+	c.recv.Tick(c.tsbpdTimeBase + tickTime)
+	c.snd.Tick(tickTime)
 }
 
 func (c *srtConn) ReadPacket() (packet.Packet, error) {
@@ -495,14 +476,12 @@ func (c *srtConn) Write(b []byte) (int, error) {
 		// Give the packet a deliver timestamp
 		p.Header().PktTsbpdTime = c.getTimestamp()
 
-		// Non-blocking write to the write queue
-		select {
-		case <-c.ctx.Done():
-			return 0, io.EOF
-		case c.writeQueue <- p:
-		default:
+		// Nodo: straight into the send congestion control (it has its own lock) instead of through a channel and a
+		// goroutine per connection that only called snd.Push.
+		if c.ctx.Err() != nil {
 			return 0, io.EOF
 		}
+		c.snd.Push(p)
 
 		if c.writeBuffer.Len() == 0 {
 			break
@@ -514,15 +493,15 @@ func (c *srtConn) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-// push puts a packet on the network queue. This is where packets go that came in from the network.
+// push handles a packet that came in from the network. Nodo: it is handled right here, in the goroutine that read
+// it from the socket, instead of through a channel and one more goroutine per connection. Each connection still
+// sees its packets in order from a single goroutine, and nothing in handlePacket blocks (deliveries to the read
+// queue drop when it is full, closing runs its waiting part in a goroutine).
 func (c *srtConn) push(p packet.Packet) {
-	// Non-blocking write to the network queue
-	select {
-	case <-c.ctx.Done():
-	case c.networkQueue <- p:
-	default:
-		c.log("connection:error", func() string { return "network queue is full" })
+	if c.ctx.Err() != nil {
+		return
 	}
+	c.handlePacket(p)
 }
 
 // getTimestamp returns the elapsed time since the start of the connection in microseconds.
@@ -585,41 +564,6 @@ func (c *srtConn) pop(p packet.Packet) {
 	c.onSend(p)
 }
 
-// networkQueueReader reads the packets from the network queue in order to process them.
-func (c *srtConn) networkQueueReader(ctx context.Context) {
-	defer func() {
-		c.log("connection:close", func() string { return "left network queue reader loop" })
-	}()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case p := <-c.networkQueue:
-			c.handlePacket(p)
-		}
-	}
-}
-
-// writeQueueReader reads the packets from the write queue and puts them into congestion
-// control for sending.
-func (c *srtConn) writeQueueReader(ctx context.Context) {
-	defer func() {
-		c.log("connection:close", func() string { return "left write queue reader loop" })
-	}()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case p := <-c.writeQueue:
-			// Put the packet into the send congestion control
-			c.snd.Push(p)
-		}
-	}
-}
-
-// deliver writes the packets to the read queue in order to be consumed by the Read function.
 func (c *srtConn) deliver(p packet.Packet) {
 	// Non-blocking write to the read queue
 	select {
@@ -796,6 +740,7 @@ func (c *srtConn) handleACK(p packet.Packet) {
 	if !cif.IsLite && !cif.IsSmall {
 		// 4.10.  Round-Trip Time Estimation
 		c.recalculateRTT(time.Duration(int64(cif.RTT)) * time.Microsecond)
+		c.snd.SetRTT(uint64(c.rtt.RTT()))
 
 		// Estimated Link Capacity (from packets/s to Mbps)
 		c.statisticsLock.Lock()
@@ -1406,6 +1351,7 @@ func (c *srtConn) close() {
 		c.log("connection:close", func() string { return "stopping all routines and channels" })
 
 		c.cancelCtx()
+		hub.remove(c)
 
 		c.log("connection:close", func() string { return "flushing congestion" })
 

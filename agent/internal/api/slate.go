@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"encoding/base64"
 	"errors"
 	"net/http"
@@ -102,4 +103,29 @@ func (s *Server) slateDeleteImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// slatePreview draws the card a channel would show ({"title", "text", "background"}), small, for the panel. Nothing is
+// stored and FFmpeg is not involved: the agent draws the card itself.
+func (s *Server) slatePreview(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Title      string `json:"title"`
+		Text       string `json:"text"`
+		Background string `json:"background"`
+	}
+	if !decodeBodyMax(w, r, &body, 1<<12) {
+		return
+	}
+	c := slate.Channel{Mode: slate.On, Title: body.Title, Text: body.Text, Background: body.Background}
+	if err := c.Validate(); err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	sp, _ := slate.Resolve(&c, s.cfg.Slate.Default(), "") // the panel sends the channel's name as title when it has none
+	var buf bytes.Buffer
+	if err := slate.WritePreviewPNG(&buf, sp); err != nil {
+		writeError(w, http.StatusInternalServerError, "the preview could not be drawn")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"contentType": "image/png", "data": base64.StdEncoding.EncodeToString(buf.Bytes())})
 }

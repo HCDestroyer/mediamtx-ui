@@ -88,7 +88,7 @@ func (c Config) mediaMTXPublishURL(path string) (string, error) {
 // NewInput builds the input for an address. The scheme decides how it is read:
 //
 //	udp://, rtp://      sockets, handled natively
-//	http://…, https://  MPEG-TS over HTTP, natively (an .m3u8 playlist goes through FFmpeg)
+//	http://…, https://  MPEG-TS over HTTP, natively; an .m3u8 playlist through the agent's HLS reader (#native=0 for FFmpeg)
 //	file://             a .ts file played in a loop at a given rate (tests and demos)
 //	dvb://<receiver>    a satellite receiver configured under Satélite (the whole transponder; use #pnr= to pick a program)
 //	mediamtx://<path>   a MediaMTX path, read over RTSP through FFmpeg: MediaMTX pulls any protocol
@@ -113,6 +113,13 @@ func NewInput(a addr.Address, cfg Config) (Input, error) {
 					return nil, err
 				}
 				fi.opts, fi.variant = o, a.Options["variant"]
+				native := a.Options["native"]
+				if err := ValidateNative(native); err != nil {
+					return nil, err
+				}
+				if native != "0" {
+					return newNativeHLSInput(fi, native == "strict"), nil
+				}
 			}
 			return in, err
 		}

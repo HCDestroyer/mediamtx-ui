@@ -30,7 +30,9 @@ and prints the address, the username and a random password (shown once). Then:
 | Upgrade | run the same command again; it keeps your accounts, services and configuration |
 | Pick a version / port / name | `... \| sudo NODO_VERSION=v0.1.1 bash -s -- 9980 nodo` |
 | Forgot the password | `sudo nodo-agent passwd admin` |
+| Restart | `sudo nodo-agent restart` (or `sudo systemctl restart nodo`) |
 | Status and logs | `systemctl status nodo` and `journalctl -u nodo -f` |
+| Every command | `nodo-agent help` |
 | Uninstall | `sudo nodo-agent uninstall` (add `-purge` to delete your data too) |
 
 You can also download a release tarball and run its `install.sh`. See [agent/README.md](agent/README.md) for every option.

@@ -382,7 +382,11 @@ type Limiter struct {
 type attempt struct {
 	failures int
 	until    time.Time
+	guesses  []string // fingerprints of the last wrong credentials, so a repeat is not charged again
 }
+
+// guessMemory is how many wrong credentials per key are remembered.
+const guessMemory = 8
 
 // NewLimiter allows `free` failures, then waits base, 2*base, 4*base… up to max.
 func NewLimiter(free int, base, max time.Duration) *Limiter {
@@ -420,6 +424,33 @@ func (l *Limiter) Fail(key string) {
 			wait = l.max
 		}
 		a.until = l.now().Add(wait)
+	}
+}
+
+// FailGuess records wrong credentials, charging them only the first time: a client that keeps sending the same
+// stale password (another tab or device after a password change, retrying on every refresh) learns nothing new
+// with each repeat and must not lock everyone behind the same address out. A new guess is charged as Fail does.
+func (l *Limiter) FailGuess(key, user, password string) {
+	sum := sha256.Sum256([]byte(user + "\x00" + password))
+	fp := encode(sum[:12])
+	l.mu.Lock()
+	if a := l.attempts[key]; a != nil {
+		for _, g := range a.guesses {
+			if g == fp {
+				l.mu.Unlock()
+				return
+			}
+		}
+	}
+	l.mu.Unlock()
+	l.Fail(key)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if a := l.attempts[key]; a != nil {
+		if len(a.guesses) >= guessMemory {
+			a.guesses = a.guesses[1:]
+		}
+		a.guesses = append(a.guesses, fp)
 	}
 }
 

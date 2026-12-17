@@ -42,8 +42,12 @@ const (
 type Channel struct {
 	// Mode is "" or "inherit" (use the agent's default), "on" (this service's own slate) or "off".
 	Mode string `json:"mode,omitempty"`
-	// Text is the line under the channel name; empty means DefaultText.
+	// Title is the big line of the card; empty means the channel's name.
+	Title string `json:"title,omitempty"`
+	// Text is the line under the title; empty means the agent's text, then DefaultText.
 	Text string `json:"text,omitempty"`
+	// Background is one of Backgrounds; empty means the agent's, then BgDark. Ignored when Image is set.
+	Background string `json:"background,omitempty"`
 	// Image is the id of an uploaded picture; empty draws the card.
 	Image string `json:"image,omitempty"`
 	// AfterSec is how long every input must have been down; 0 means DefaultAfter.
@@ -52,18 +56,20 @@ type Channel struct {
 
 // Settings is the agent-wide default, applied to every service that follows it. Off unless Enabled.
 type Settings struct {
-	Enabled  bool   `json:"enabled"`
-	Text     string `json:"text,omitempty"`
-	Image    string `json:"image,omitempty"`
-	AfterSec int    `json:"afterSec,omitempty"`
+	Enabled    bool   `json:"enabled"`
+	Text       string `json:"text,omitempty"`
+	Background string `json:"background,omitempty"`
+	Image      string `json:"image,omitempty"`
+	AfterSec   int    `json:"afterSec,omitempty"`
 }
 
 // Spec is what to play for one service, with every default resolved.
 type Spec struct {
-	Name     string
-	Text     string
-	Image    string
-	AfterSec int
+	Name       string // the title drawn on the card: the channel's own title, or its name
+	Text       string
+	Background string
+	Image      string
+	AfterSec   int
 }
 
 // After is the wait before the slate takes over.
@@ -96,9 +102,12 @@ func ValidateText(t string) error {
 	return nil
 }
 
-func validateCommon(text, image string, after int) error {
+func validateCommon(text, background, image string, after int) error {
 	if err := ValidateText(text); err != nil {
 		return err
+	}
+	if !ValidBackground(background) {
+		return fmt.Errorf("the slate background must be one of %v", Backgrounds)
 	}
 	if image != "" && !IsImageID(image) {
 		return fmt.Errorf("the slate image id is not valid")
@@ -119,11 +128,17 @@ func (c *Channel) Validate() error {
 	default:
 		return fmt.Errorf("the slate mode must be %q, %q or %q", Inherit, On, Off)
 	}
-	return validateCommon(c.Text, c.Image, c.AfterSec)
+	if utf8.RuneCountInString(c.Title) > MaxName {
+		return fmt.Errorf("the slate title is limited to %d characters", MaxName)
+	}
+	if err := ValidateText(c.Title); err != nil {
+		return err
+	}
+	return validateCommon(c.Text, c.Background, c.Image, c.AfterSec)
 }
 
 // Validate checks the default settings.
-func (s Settings) Validate() error { return validateCommon(s.Text, s.Image, s.AfterSec) }
+func (s Settings) Validate() error { return validateCommon(s.Text, s.Background, s.Image, s.AfterSec) }
 
 // Resolve says whether a service has a slate and what it shows. name is the service's name.
 func Resolve(c *Channel, def Settings, name string) (Spec, bool) {
@@ -136,12 +151,22 @@ func Resolve(c *Channel, def Settings, name string) (Spec, bool) {
 	case Off:
 		return Spec{}, false
 	case On:
-		sp = Spec{Text: c.Text, Image: c.Image, AfterSec: c.AfterSec}
+		sp = Spec{Text: c.Text, Background: c.Background, Image: c.Image, AfterSec: c.AfterSec}
+		// The text and the background are universal: a channel that leaves them empty takes the agent's.
+		if strings.TrimSpace(sp.Text) == "" {
+			sp.Text = def.Text
+		}
+		if sp.Background == "" && sp.Image == "" {
+			sp.Background = def.Background
+		}
 	default:
 		if !def.Enabled {
 			return Spec{}, false
 		}
-		sp = Spec{Text: def.Text, Image: def.Image, AfterSec: def.AfterSec}
+		sp = Spec{Text: def.Text, Background: def.Background, Image: def.Image, AfterSec: def.AfterSec}
+	}
+	if c != nil && strings.TrimSpace(c.Title) != "" {
+		name = c.Title // a channel may title its card itself, whether it follows the default or not
 	}
 	sp.Name = strings.TrimSpace(name)
 	if r := []rune(sp.Name); len(r) > MaxName {
@@ -153,13 +178,19 @@ func Resolve(c *Channel, def Settings, name string) (Spec, bool) {
 	if sp.AfterSec == 0 {
 		sp.AfterSec = DefaultAfter
 	}
+	if sp.Background == "" {
+		sp.Background = BgDark
+	}
+	if sp.Image != "" {
+		sp.Background = "" // the picture is the whole card
+	}
 	return sp, true
 }
 
 // Key identifies the clip a spec produces; equal keys share one cached file.
 func (s Spec) Key() string {
 	h := sha256.New()
-	fmt.Fprintf(h, "v%d\x00%s\x00%s\x00%s", encoderVersion, s.Name, s.Text, s.Image)
+	fmt.Fprintf(h, "v%d\x00%s\x00%s\x00%s\x00%s", encoderVersion, s.Name, s.Text, s.Image, s.Background)
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 

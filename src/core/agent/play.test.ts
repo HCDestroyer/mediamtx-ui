@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  agentPlayEntries, agentPlaylistUrl, DEFAULT_PLAY_CONFIG, hostRule, isAddressOrRange, moveRule, parseEntries, prependRule,
+  agentPlayEntries, agentPlaylistUrl, DEFAULT_PLAY_CONFIG, playlistFile, hostRule, isAddressOrRange, moveRule, parseEntries, prependRule,
   removePool, renamePool, renderM3u, validatePlayConfig,
 } from "./play";
 import type { AgentView, PlayConfig } from "./types";
@@ -91,6 +91,13 @@ describe("playlist", () => {
     expect(agentPlayEntries("http://h", [view("a b", "X", "running")], "t&k")[0]!.url).toBe("http://h/play/a%20b?token=t%26k");
     expect(agentPlaylistUrl("http://h:9980/", "abc")).toBe("http://h:9980/play/playlist.m3u?token=abc");
     expect(agentPlaylistUrl("http://h:9980", "")).toBe("http://h:9980/play/playlist.m3u");
+  });
+
+  it("links each channel to its HLS playlist in the HLS format", () => {
+    expect(agentPlayEntries("http://h/", [view("a b", "X", "running")], "t&k", "hls")[0]!.url).toBe("http://h/play/a%20b/index.m3u8?token=t%26k");
+    expect(agentPlaylistUrl("http://h:9980", "abc", "hls")).toBe("http://h:9980/play/playlist-hls.m3u8?token=abc");
+    expect(playlistFile("hls")).toBe("nodo-hls.m3u8");
+    expect(playlistFile("ts")).toBe("nodo.m3u");
   });
 
   it("an empty list is still a valid playlist", () => {

@@ -37,6 +37,16 @@ type pacer struct {
 	mWin    []mark  // bytes that arrived over the last measureWindow seconds
 	mBytes  int
 	early   uint64 // packets released ahead of schedule because the backlog passed its bound
+
+	// Burst cap. Packets that arrive late (after a stall of the source, a whole HLS segment at once, a jump of the
+	// clock) are already due and would all leave in the same tick: tens of Mbps for a fraction of a second, which
+	// overflows the buffer of a modulator whose carrier is near its capacity and corrupts every program on it. The
+	// release rate is held to a multiple of the stream's average rate instead, so the backlog drains smoothly.
+	avgWin   []mark  // bytes pushed over the last pacerWindow seconds
+	avgBytes int
+	credit   float64 // bytes that may still leave now
+	lastPop  float64 // seconds since epoch of the previous pop; -1 before the first
+	capped   uint64  // ticks in which the cap held packets back
 }
 
 // mark is a batch of bytes that arrived at a time (seconds since epoch).
@@ -63,9 +73,18 @@ const (
 	// shapeMaxLag bounds the lag of the rate shaper, and measureWindow is the history its measured rate comes from.
 	shapeMaxLag   = 300 * time.Millisecond
 	measureWindow = 2.0
+	// burstFactor is the release rate allowed over the stream's average; past burstLate seconds behind schedule the
+	// backlog may drain at burstCatchUp times the average so the latency does not keep growing. burstSlack is how
+	// many seconds of release at the capped rate may accumulate while nothing is due, and burstMinHistory how much
+	// history the average needs before the cap applies.
+	burstFactor     = 1.5
+	burstCatchUp    = 2.5
+	burstLate       = 2.0
+	burstSlack      = 0.005
+	burstMinHistory = 2.0
 )
 
-func newPacer(delay time.Duration) *pacer { return &pacer{delay: delay, pcrPID: -1} }
+func newPacer(delay time.Duration) *pacer { return &pacer{delay: delay, pcrPID: -1, lastPop: -1} }
 
 // newRatePacer paces at a fixed rate in kbps (0 follows the stream's PCR). With measure, a stream without PCR is
 // paced at the rate it has been arriving at.
@@ -111,6 +130,12 @@ func (z *pacer) push(batch []byte, now time.Time) {
 		z.lastSeen = now
 	}
 	arrival := now.Sub(z.epoch).Seconds()
+	z.avgWin = append(z.avgWin, mark{arrival, len(batch)})
+	z.avgBytes += len(batch)
+	for len(z.avgWin) > 1 && arrival-z.avgWin[0].at > pacerWindow {
+		z.avgBytes -= z.avgWin[0].n
+		z.avgWin = z.avgWin[1:]
+	}
 	measured := 0.0
 	if z.measure && z.rate <= 0 {
 		measured = z.measured(arrival, len(batch))
@@ -198,20 +223,64 @@ func (z *pacer) enqueue(pk paced, at float64) {
 	z.ready = append(z.ready, pk)
 }
 
-// pop returns the packets due at now, appended to dst.
+// averageRate is the stream's average arrival rate in bytes per second, 0 while there is too little history.
+func (z *pacer) averageRate() float64 {
+	if len(z.avgWin) < 2 {
+		return 0
+	}
+	span := z.avgWin[len(z.avgWin)-1].at - z.avgWin[0].at
+	if span < burstMinHistory {
+		return 0
+	}
+	return float64(z.avgBytes) / span
+}
+
+// pop returns the packets due at now, appended to dst. No more leaves than the burst cap allows.
 func (z *pacer) pop(dst []byte, now time.Time) []byte {
 	t := now.Sub(z.epoch).Seconds()
+	limit := -1.0 // bytes that may leave in this call; negative means no cap
+	if avg := z.averageRate(); avg > 0 && z.lastPop >= 0 {
+		factor := burstFactor
+		if z.head < len(z.ready) && t-z.ready[z.head].at > burstLate {
+			factor = burstCatchUp
+		}
+		rate := avg * factor
+		// What this call may send: the time since the last one at the capped rate, plus at most burstSlack of
+		// unused allowance carried over (so a slow caller is not starved and a fast one cannot save up a burst).
+		z.credit = min(z.credit, rate*burstSlack+ts.PacketSize) + rate*max(t-z.lastPop, 0)
+		limit = z.credit
+	}
+	z.lastPop = t
+	sent := 0.0
+	room := func() bool { return limit < 0 || sent+ts.PacketSize <= limit }
+	held := false
 	// A clock that runs slower than ours would let the backlog grow without end: past its bound the excess leaves
-	// at once (it is sent, not dropped, so the stream stays whole).
+	// ahead of time (it is sent, not dropped, so the stream stays whole).
 	bound := z.delay.Seconds() + pacerMaxAhead.Seconds()
 	for z.head < len(z.ready) && z.ready[len(z.ready)-1].at-t > bound {
+		if !room() {
+			held = true
+			break
+		}
 		dst = append(dst, z.ready[z.head].p[:]...)
 		z.head++
 		z.early++
+		sent += ts.PacketSize
 	}
 	for z.head < len(z.ready) && z.ready[z.head].at <= t {
+		if !room() {
+			held = true
+			break
+		}
 		dst = append(dst, z.ready[z.head].p[:]...)
 		z.head++
+		sent += ts.PacketSize
+	}
+	if limit >= 0 {
+		z.credit -= sent
+	}
+	if held {
+		z.capped++
 	}
 	if z.head > 4096 && z.head*2 > len(z.ready) {
 		z.ready = append(z.ready[:0], z.ready[z.head:]...)

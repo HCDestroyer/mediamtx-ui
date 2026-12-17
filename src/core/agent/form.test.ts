@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  checkAddress, DEFAULT_STREAMS, EMPTY_SERVICE_FORM, formToService, hasErrors, moveRow, serviceToForm, validateServiceForm,
+  checkAddress, DEFAULT_STREAMS, EMPTY_SERVICE_FORM, formToService, hasErrors, moveRow, serviceToForm, structureFromProgram, structureMatches, validateServiceForm,
   type ServiceForm,
 } from "./form";
 
@@ -80,6 +80,23 @@ describe("automatic constant bitrate", () => {
   it("does not validate a manual rate that is not used", () => {
     expect(validateServiceForm(valid({ cbrAuto: true, cbrKbps: "abc" })).cbrKbps).toBeUndefined();
     expect(validateServiceForm(valid({ cbrAuto: false, cbrKbps: "abc" })).cbrKbps).toBe("cbr-invalid");
+  });
+});
+
+describe("pacing by timestamps and hidden captions", () => {
+  const back = (f: Partial<Parameters<typeof valid>[0]>) => serviceToForm({ ...formToService(valid(f)), id: "x" } as never);
+  it("sends paceByTimestamps only with a constant rate", () => {
+    expect(formToService(valid({ paceByTimestamps: true, cbrKbps: "6000" })).profile.paceByTimestamps).toBe(true);
+    expect(formToService(valid({ paceByTimestamps: true, cbrAuto: true })).profile.paceByTimestamps).toBe(true);
+    expect(formToService(valid({ paceByTimestamps: true })).profile.paceByTimestamps).toBeUndefined();
+    expect(formToService(valid({ cbrKbps: "6000" })).profile.paceByTimestamps).toBeUndefined();
+    expect(back({ paceByTimestamps: true, cbrAuto: true }).paceByTimestamps).toBe(true);
+  });
+  it("sends hideCaptions when set and reads it back", () => {
+    expect(formToService(valid({ hideCaptions: true })).profile.hideCaptions).toBe(true);
+    expect(formToService(valid({})).profile.hideCaptions).toBeUndefined();
+    expect(back({ hideCaptions: true }).hideCaptions).toBe(true);
+    expect(back({}).hideCaptions).toBe(false);
   });
 });
 
@@ -214,7 +231,7 @@ describe("waiting screen", () => {
     expect(formToService(valid())).not.toHaveProperty("slate");
     expect(formToService(valid({ slateMode: "off" })).slate).toEqual({ mode: "off" });
     expect(formToService(valid({ slateMode: "on" })).slate).toEqual({ mode: "on" });
-    expect(formToService(valid({ slateMode: "on", slateText: " Mantenimiento ", slateImage: "0123456789abcdef.png", slateAfterSec: "20" })).slate)
+    expect(formToService(valid({ slateMode: "on", slateText: " Mantenimiento ", slateBackground: "image", slateImage: "0123456789abcdef.png", slateAfterSec: "20" })).slate)
       .toEqual({ mode: "on", text: "Mantenimiento", image: "0123456789abcdef.png", afterSec: 20 });
   });
 
@@ -232,7 +249,51 @@ describe("waiting screen", () => {
     expect(validateServiceForm(valid({ slateMode: "on", slateAfterSec: "3" })).slateAfterSec).toBeUndefined();
     expect(validateServiceForm(valid({ slateMode: "on", slateText: "x".repeat(61) })).slateText).toBe("slate-text-invalid");
     expect(validateServiceForm(valid({ slateMode: "on", slateText: "a\nb" })).slateText).toBe("slate-text-invalid");
-    expect(validateServiceForm(valid({ slateMode: "on", passthrough: true })).slate).toBe("slate-passthrough");
+    expect(validateServiceForm(valid({ slateMode: "on", passthrough: true })).slate).toBeUndefined();
+    expect(validateServiceForm(valid({ slateMode: "on", slateBackground: "image" })).slate).toBe("slate-image-missing");
+    expect(validateServiceForm(valid({ slateMode: "inherit", slateTitle: "x".repeat(33) })).slateTitle).toBe("slate-title-invalid");
+    expect(validateServiceForm(valid({ slateMode: "off", slateTitle: "x".repeat(33) })).slateTitle).toBeUndefined();
+  });
+
+  it("keeps a title and a drawn background", () => {
+    expect(formToService(valid({ slateMode: "inherit", slateTitle: " Canal 5 " })).slate).toEqual({ title: "Canal 5" });
+    expect(formToService(valid({ slateMode: "on", slateBackground: "bars", slateImage: "0123456789abcdef.png" })).slate)
+      .toEqual({ mode: "on", background: "bars" });
+    const form = serviceToForm({ id: "x", ...formToService(valid({ slateMode: "on", slateTitle: "T", slateBackground: "grid" })) } as Parameters<typeof serviceToForm>[0]);
+    expect([form.slateTitle, form.slateBackground]).toEqual(["T", "grid"]);
+  });
+});
+
+describe("structure from an input", () => {
+  const program = {
+    number: 101, pmtPid: 1331, pcrPid: 1332, version: 3,
+    streams: [
+      { pid: 1332, type: 27, kind: "video" as const, codec: "h264" },
+      { pid: 1333, type: 15, kind: "audio" as const, codec: "aac", lang: "spa" },
+      { pid: 1334, type: 15, kind: "audio" as const, codec: "aac", lang: "eng" },
+    ],
+  };
+
+  it("copies number, PMT and streams, the first audio taking any language", () => {
+    expect(structureFromProgram(program)).toEqual({
+      serviceId: "101", pmtPid: "1331",
+      streams: [
+        { pid: "1332", kind: "video", lang: "", fallbackAny: false },
+        { pid: "1333", kind: "audio", lang: "spa", fallbackAny: true },
+        { pid: "1334", kind: "audio", lang: "eng", fallbackAny: false },
+      ],
+    });
+    expect(hasErrors(validateServiceForm(valid(structureFromProgram(program))))).toBe(false);
+  });
+
+  it("tells whether the output already matches", () => {
+    expect(structureMatches(valid(structureFromProgram(program)), program)).toBe(true);
+    expect(structureMatches(valid(), program)).toBe(false);
+    expect(structureMatches(valid({ ...structureFromProgram(program), pmtPid: "4096" }), program)).toBe(false);
+    // Languages and the fallback switch are the user's choice: only numbers and kinds decide.
+    const mine = structureFromProgram(program);
+    mine.streams[2] = { ...mine.streams[2]!, lang: "por", fallbackAny: true };
+    expect(structureMatches(valid(mine), program)).toBe(true);
   });
 });
 

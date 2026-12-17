@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PageSections, useSection } from "../components/PageSections";
 import { Alert, Button, Card, Chip, EmptyState, Spinner } from "@heroui/react";
 import { Cpu } from "lucide-react";
 import { AgentError } from "../core/agent/api";
@@ -33,6 +34,7 @@ export default function SystemPage() {
   const pollMs = usePrefs((s) => s.pollIntervalMs);
   const [view, setView] = useState<HostView | null>(null);
   const [problem, setProblem] = useState<"unreachable" | "unauthorized" | "disabled" | null>(null);
+  const [section, setSection] = useSection("system", ["summary", "benchmark", "network", "hardware"]);
 
   useEffect(() => {
     if (!client) return;
@@ -104,19 +106,41 @@ export default function SystemPage() {
           </Alert.Content>
         </Alert>
       ) : null}
-      <Recommendations findings={view.findings} />
-      <Resources view={view} />
-      <Benchmark />
-      <Network view={view} />
-      <Hardware view={view} />
+      <PageSections
+        selected={section} onSelect={setSection} label={t.system.title}
+        sections={[
+          { id: "summary", label: t.system.sections.summary, content: (<>
+            <Recommendations findings={view.findings} tunable={view.tunable ?? []} />
+            <Resources view={view} />
+          </>) },
+          { id: "benchmark", label: t.system.sections.benchmark, content: <Benchmark /> },
+          { id: "network", label: t.system.sections.network, content: <Network view={view} /> },
+          { id: "hardware", label: t.system.sections.hardware, content: <Hardware view={view} /> },
+        ]}
+      />
     </Frame>
   );
 }
 
 type Dict = Record<string, { title: string; titleWarn?: string; why: string; action: string }>;
 
-function Recommendations({ findings }: { findings: HostFinding[] }) {
+function Recommendations({ findings, tunable }: { findings: HostFinding[]; tunable: string[] }) {
+  const { client } = useActiveAgent();
+  const [busy, setBusy] = useState("");
+  const [done, setDone] = useState<Record<string, string>>({});
   const texts = t.system.findings as Dict;
+  const tune = async (id: string) => {
+    if (!client) return;
+    setBusy(id);
+    try {
+      await client.tune(id);
+      setDone((d) => ({ ...d, [id]: t.system.applied }));
+    } catch (e) {
+      setDone((d) => ({ ...d, [id]: fmt(t.system.applyFailed, { error: e instanceof Error ? e.message : String(e) }) }));
+    } finally {
+      setBusy("");
+    }
+  };
   const shown = sortFindings(findings).filter((f) => texts[f.id]);
   return (
     <Card data-testid="recommendations">
@@ -143,12 +167,21 @@ function Recommendations({ findings }: { findings: HostFinding[] }) {
                 </div>
                 <p className="text-sm text-[var(--muted)]">
                   <span className="font-medium text-[var(--foreground)]">{t.system.why}: </span>
-                  {text.why}
+                  {fmt(text.why, params)}
                 </p>
                 <p className="text-sm">
                   <span className="font-medium">{t.system.action}: </span>
                   <span className="text-[var(--muted)]">{fmt(text.action, params)}</span>
                 </p>
+                {tunable.includes(f.id) ? (
+                  <div className="flex items-center gap-3">
+                    <Button size="sm" variant="secondary" isDisabled={busy !== ""} onPress={() => void tune(f.id)} data-testid={`apply-${f.id}`}>
+                      {busy === f.id ? <Spinner size="sm" /> : null}
+                      {t.system.apply}
+                    </Button>
+                    {done[f.id] ? <span role="status" className="text-sm text-[var(--muted)]">{done[f.id]}</span> : null}
+                  </div>
+                ) : null}
               </div>
             );
           })
@@ -216,12 +249,15 @@ function Network({ view }: { view: HostView }) {
       <td className="py-2 pr-3 text-right tabular-nums">{speedText(i)}</td>
       <td className="py-2 pr-3 text-right tabular-nums">{mbps(i.rxBps)}</td>
       <td className="py-2 pr-3 text-right tabular-nums">{mbps(i.txBps)}</td>
-      <td className={`py-2 text-right tabular-nums ${i.recentErrors > 0 ? "text-[var(--danger)]" : ""}`}>{i.recentErrors}</td>
+      <td className={`py-2 pr-3 text-right tabular-nums ${i.recentErrors > 0 ? "text-[var(--danger)]" : ""}`}>{i.recentErrors}</td>
+      <td className="py-2 text-right tabular-nums text-[var(--muted)]" title={t.system.dropsHint}>
+        {i.recentDrops ?? "—"}
+      </td>
     </tr>
   );
   const table = (rows: HostInterface[]) => (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[44rem] text-sm">
+      <table className="w-full min-w-[50rem] text-sm">
         <thead className="text-left text-xs text-[var(--muted)]">
           <tr>
             <th className="pb-2 pr-3 font-medium">{t.system.iface}</th>
@@ -230,7 +266,10 @@ function Network({ view }: { view: HostView }) {
             <th className="pb-2 pr-3 text-right font-medium">{t.system.speed}</th>
             <th className="pb-2 pr-3 text-right font-medium">{t.system.down} Mbps</th>
             <th className="pb-2 pr-3 text-right font-medium">{t.system.up} Mbps</th>
-            <th className="pb-2 text-right font-medium">{t.system.errors}</th>
+            <th className="pb-2 pr-3 text-right font-medium">{t.system.errors}</th>
+            <th className="pb-2 text-right font-medium" title={t.system.dropsHint}>
+              {t.system.drops}
+            </th>
           </tr>
         </thead>
         <tbody>{rows.map(row)}</tbody>
@@ -247,6 +286,11 @@ function Network({ view }: { view: HostView }) {
         {view.recentUdpDrops > 0 ? (
           <p role="status" className="text-sm text-[var(--warning)]">
             {fmt(t.system.udpDrops, { n: view.recentUdpDrops })}
+          </p>
+        ) : null}
+        {(view.recentUdpSendDrops ?? 0) > 0 ? (
+          <p role="status" className="text-sm text-[var(--warning)]">
+            {fmt(t.system.udpSendDrops, { n: view.recentUdpSendDrops ?? 0 })}
           </p>
         ) : null}
         {virtual.length > 0 ? (

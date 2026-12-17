@@ -154,6 +154,35 @@ describe("agent client with username and password", () => {
     expect(error).toMatchObject({ status: 401, detail: "wrong username or password" });
   });
 
+  it("stops sending a password the agent rejected until the user signs in by hand", async () => {
+    // After a password change, a tab still holding the old password must not log in on every refresh:
+    // each try costs a rate-limit attempt and ends in "too many attempts" for everyone behind that address.
+    const calls: HttpRequest[] = [];
+    let accepted = "new password";
+    const transport: Transport = async (r) => {
+      calls.push(r);
+      const path = new URL(r.url).pathname;
+      if (path === "/api/v1/auth/login") {
+        const ok = (r.body as { password: string }).password === accepted;
+        return ok ? { status: 200, ok: true, data: { token: "s" } } : { status: 401, ok: false, data: { error: "wrong username or password" } };
+      }
+      return { status: 200, ok: true, data: [] };
+    };
+    const stale = () => createAgentClient({ baseUrl: "http://10.9.9.6:9980", credentials: creds, transport, pageProtocol: "http:" });
+    const logins = () => calls.filter((c) => c.url.endsWith("/auth/login")).length;
+    for (let i = 0; i < 5; i++) await expect(stale().list()).rejects.toMatchObject({ status: 401 });
+    expect(logins()).toBe(1);
+    // Other credentials are asked as usual.
+    const fresh = createAgentClient({ baseUrl: "http://10.9.9.6:9980", credentials: { username: "admin", password: "new password" }, transport, pageProtocol: "http:" });
+    expect(await fresh.list()).toEqual([]);
+    expect(logins()).toBe(2);
+    // Signing in by hand asks the agent again (the password may have been set back).
+    accepted = creds.password;
+    await stale().login();
+    expect(await stale().list()).toEqual([]);
+    expect(logins()).toBe(3);
+  });
+
   it("prefers the API token when both are given", async () => {
     const calls: HttpRequest[] = [];
     const client = createAgentClient({

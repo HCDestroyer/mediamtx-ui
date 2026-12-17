@@ -42,6 +42,14 @@ type Interface struct {
 	RxDropped uint64 `json:"rxDropped"`
 	TxErrors  uint64 `json:"txErrors"`
 	TxDropped uint64 `json:"txDropped"`
+	// Fine receive counters from /sys/class/net/<name>/statistics. They tell a bad cable or switch port (CRC,
+	// frame) from a queue that overflowed because the CPU did not keep up (FIFO, missed). RxDropped alone, with
+	// none of these, is usually frames nobody wanted (multicast or broadcast without a subscriber, unknown
+	// protocols): harmless for video.
+	RxCRCErrors    uint64 `json:"rxCrcErrors"`
+	RxFrameErrors  uint64 `json:"rxFrameErrors"`
+	RxFIFOErrors   uint64 `json:"rxFifoErrors"`
+	RxMissedErrors uint64 `json:"rxMissedErrors"`
 }
 
 // UDP counters from /proc/net/snmp. RcvbufErrors counts datagrams dropped because the socket buffer was
@@ -50,6 +58,8 @@ type UDP struct {
 	InDatagrams  uint64 `json:"inDatagrams"`
 	InErrors     uint64 `json:"inErrors"`
 	RcvbufErrors uint64 `json:"rcvbufErrors"`
+	// SndbufErrors counts datagrams the host could not send because the socket's send buffer was full.
+	SndbufErrors uint64 `json:"sndbufErrors"`
 }
 
 // GPU found on the PCI bus.
@@ -88,6 +98,8 @@ type Tuning struct {
 	Governor  string `json:"governor"`
 	OpenFiles int64  `json:"openFiles"`
 	IPForward int    `json:"ipForward"`
+	// Backlog is net.core.netdev_max_backlog: packets a core may queue before the kernel drops them.
+	Backlog int64 `json:"netdevBacklog"`
 }
 
 // Snapshot is everything static plus the cumulative counters; rates come from comparing two snapshots.
@@ -240,6 +252,19 @@ func readInterfaces(root string) []Interface {
 			Name: name, RxBytes: num(0), RxErrors: num(2), RxDropped: num(3), TxBytes: num(8), TxErrors: num(10), TxDropped: num(11),
 		}
 		base := "sys/class/net/" + name
+		// /proc/net/dev folds rx_missed_errors into its drop column and CRC into its frame column; sysfs has each
+		// counter alone. Without sysfs (old kernels, tests) the /proc columns are the best there is.
+		stat := func(counter string, fallback uint64) uint64 {
+			if n, err := strconv.ParseUint(trim(readFile(root, base+"/statistics/"+counter)), 10, 64); err == nil {
+				return n
+			}
+			return fallback
+		}
+		ifc.RxDropped = stat("rx_dropped", ifc.RxDropped)
+		ifc.RxFIFOErrors = stat("rx_fifo_errors", num(4))
+		ifc.RxFrameErrors = stat("rx_frame_errors", num(5))
+		ifc.RxCRCErrors = stat("rx_crc_errors", 0)
+		ifc.RxMissedErrors = stat("rx_missed_errors", 0)
 		state := trim(readFile(root, base+"/operstate"))
 		ifc.Up = state == "up" || (state == "unknown" && name != "lo")
 		if n, err := strconv.Atoi(trim(readFile(root, base+"/speed"))); err == nil && n > 0 {
@@ -282,6 +307,8 @@ func readUDP(root string) UDP {
 			u.InErrors = n
 		case "RcvbufErrors":
 			u.RcvbufErrors = n
+		case "SndbufErrors":
+			u.SndbufErrors = n
 		}
 	}
 	return u
@@ -409,6 +436,7 @@ func readTuning(root string) Tuning {
 		IPForward: int(intOr(readFile(root, "proc/sys/net/ipv4/ip_forward"), -1)),
 		Governor:  trim(readFile(root, "sys/devices/system/cpu/cpu0/cpufreq/scaling_governor")),
 		OpenFiles: -1,
+		Backlog:   intOr(readFile(root, "proc/sys/net/core/netdev_max_backlog"), -1),
 	}
 	for _, line := range strings.Split(readFile(root, "proc/self/limits"), "\n") {
 		if strings.HasPrefix(line, "Max open files") {

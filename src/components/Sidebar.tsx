@@ -10,7 +10,7 @@ export interface NavItem {
   route: Exclude<Route["name"], "channel" | "not-found" | "profile">;
   label: string;
   icon: LucideIcon;
-  /** Shown in the bottom tabs too (default); reached from Settings on mobile when false. */
+  /** Shown in the bottom tabs too (default); reached from the "Más" menu of the bottom tabs when false. */
   mobile?: boolean;
   /** Module of the agent the page belongs to; hidden when the agent's edition does not have it. */
   module?: string;
@@ -28,7 +28,7 @@ export const NAV_ITEMS: NavItem[] = [
   { route: "users", label: t.nav.users, icon: Users, mobile: false },
   { route: "config", label: t.nav.config, icon: FileCog, mobile: false },
   { route: "binaries", label: t.nav.binaries, icon: Package, mobile: false },
-  { route: "servers", label: t.nav.servers, icon: Server },
+  { route: "servers", label: t.nav.servers, icon: Server, mobile: false },
   { route: "settings", label: t.nav.settings, icon: SlidersHorizontal },
 ];
 
@@ -37,19 +37,24 @@ export function isActive(item: NavItem, route: Route): boolean {
   return route.name === item.route || (item.route === "channels" && route.name === "channel");
 }
 
-const GROUPS: Array<{ title: string; items: NavItem["route"][] }> = [
+export const GROUPS: Array<{ title: string; items: NavItem["route"][] }> = [
   { title: t.nav.groupOperation, items: ["channels", "services", "play", "connections", "satellite", "softcam", "system", "audit"] },
   { title: t.nav.groupManagement, items: ["users", "config", "binaries", "servers", "settings"] },
 ];
 
-/** Desktop navigation: server selector on top, then the sections. */
-export function Sidebar() {
-  const route = useRoute();
+/** The entries this person may open. Only administrators manage users and the softcam; the API token counts as one. */
+export function useNavItems(): NavItem[] {
   const account = useAccount();
   const modules = useAgentInfo((s) => s.modules);
   // Only administrators manage users; the API token counts as one (it has no account to ask). Pages of modules the
   // agent's edition lacks are left out.
-  const items = NAV_ITEMS.filter((item) => hasModule(modules, item.module)).filter((item) => (item.route !== "users" && item.route !== "softcam") || account.status !== "ready" || account.user?.role === "admin");
+  return NAV_ITEMS.filter((item) => hasModule(modules, item.module)).filter((item) => (item.route !== "users" && item.route !== "softcam") || account.status !== "ready" || account.user?.role === "admin");
+}
+
+/** Desktop navigation: server selector on top, then the sections. */
+export function Sidebar() {
+  const route = useRoute();
+  const items = useNavItems();
   return (
     <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-5 overflow-y-auto overscroll-contain border-r border-[var(--border)] bg-[var(--surface)] p-4 pt-[calc(env(safe-area-inset-top,0px)+1rem)] lg:flex">
       <div className="flex items-center gap-2 px-1 font-bold">

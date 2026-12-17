@@ -80,7 +80,7 @@ fi
 
 # First account: only when there is none, so an upgrade never resets a password.
 password=""
-if [ ! -s "$data/users.json" ]; then
+if [ ! -s "$data/users.json" ] && [ ! -s "$data/nodo.db" ]; then # accounts live in nodo.db; users.json only on old installs
   if [ -n "${NODO_ADMIN_PASSWORD:-}" ]; then
     password="$NODO_ADMIN_PASSWORD"
   else
