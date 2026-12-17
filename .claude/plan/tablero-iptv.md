@@ -39,7 +39,7 @@ El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los d
 - [ ] 6. Roku: cuántos abonados y hoteles lo usan, y qué vía de distribución acepta hoy Roku (beta o tienda con certificación)
 - [ ] 7. Factura fiscal: emitir FEL desde Nodo (con qué certificador) o solo exportar los cobros
 - [ ] 8. Medios de pago: solo registro manual o también pago en línea (qué pasarela) para el QR de la pantalla de pago
-- [ ] 9. Argos: qué ofrece para integrarse (llamar a una URL o una API que Nodo consulte), quién genera las credenciales, y si apaga la facturación de Nodo
+- [ ] 9. Argos: documentación de su API (rutas, autenticación, avisos) para el mapeo de campos; si apaga la facturación de Nodo para todos o solo para sus abonados. Resuelto: se comunican por API en los dos sentidos
 
 ## M0 · Módulos y ediciones — ✅
 
@@ -179,14 +179,15 @@ Mensajes en pantalla (plan §4.11):
 - [ ] Reglas: uno a la vez, nunca en modo niños ni al zapear, se cierran con OK o Atrás
 - [ ] Imágenes subidas al portal y en caché en la app; métricas en el latido
 
-Integración con Argos (plan §4.12):
-- [ ] API de integración: token por sistema, firma HMAC, IPs permitidas, auditoría
-- [ ] Crear o actualizar abonado por ID de Argos (sin duplicar) y devolver las credenciales
-- [ ] Cambiar paquete, habilitar, moroso, corte, reactivar, baja, restablecer contraseña, consultar
-- [ ] Webhook firmado a Argos con reintentos: equipo habilitado (MAC), revocado, primer ingreso
-- [ ] Abonado externo: en el portal se ve pero no se edita lo que manda Argos; sin facturación propia de Nodo
-- [ ] Si Argos no responde, se mantiene el último estado; nunca corta por falta de comunicación
-- [ ] ⛔ Detalle de la conexión según lo que ofrezca Argos (decisión 9)
+Integración con Argos (plan §4.12), en los dos sentidos:
+- [ ] API de integración de Nodo (Argos → Nodo): token, firma HMAC, IPs permitidas, TLS, auditoría
+- [ ] Cliente de la API de Argos (Nodo → Argos) con cola de reintentos
+- [ ] ID de Argos como llave común; altas desde cualquiera de los dos lados sin duplicar; credenciales viajan al otro
+- [ ] Dueño por dato: Argos lo comercial (abonado, paquete, estado, cargos, pagos), Nodo los equipos
+- [ ] Cambio de un dato ajeno desde el portal: se pide al dueño por su API y se aplica lo que confirma
+- [ ] Versión por dato; conciliación nocturna y a pedido que muestra o corrige diferencias
+- [ ] Si Argos no responde: último estado y cola; nunca corta por falta de comunicación
+- [ ] ⛔ Mapeo de campos con la documentación de la API de Argos (decisión 9)
 
 Portal:
 - [ ] Resumen (activos, morosos, en corte, equipos en línea, cobros del mes)
