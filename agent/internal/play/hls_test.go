@@ -29,8 +29,13 @@ func TestSegmentsStartAtKeyframesWithTheTables(t *testing.T) {
 	if len(s.segs) < 2 {
 		t.Fatalf("%d segments from 14 s", len(s.segs))
 	}
-	for _, g := range s.segs {
-		if g.dur < hlsTarget.Seconds()-0.05 || g.dur > hlsTarget.Seconds()+1.1 {
+	for i, g := range s.segs {
+		// The first segment ends at the first keyframe after hlsFirst, so the first viewer waits less.
+		want := hlsTarget
+		if i == 0 {
+			want = hlsFirst
+		}
+		if g.dur < want.Seconds()-0.05 || g.dur > want.Seconds()+1.1 {
 			t.Errorf("segment %d lasts %.2f s", g.seq, g.dur)
 		}
 		if len(g.data)%ts.PacketSize != 0 || ts.PID(g.data) != ts.PIDPAT || ts.PID(g.data[ts.PacketSize:]) != s.pmtPID {

@@ -21,6 +21,7 @@ import (
 
 const (
 	hlsTarget  = 4 * time.Second // shortest segment; it ends at the first keyframe after this
+	hlsFirst   = time.Second     // the first segment of a session ends sooner: the first viewer waits less
 	hlsForce   = 3 * hlsTarget   // a segment this long ends at the next picture even without a keyframe
 	hlsListed  = 5               // segments in the playlist
 	hlsKept    = 7               // segments kept: a player may still fetch the ones just left out of the playlist
@@ -57,6 +58,7 @@ type hlsSession struct {
 	curPCR    float64 // PCR at the start of cur, in seconds; -1 unknown
 	lastPCR   float64
 	nextSeq   uint64
+	published int // segments added by this session
 	leftover  []byte
 	timeNow   func() time.Time
 	onSegment func() // tests
@@ -185,7 +187,11 @@ func (s *hlsSession) cutHere(p []byte, pid uint16, now time.Time) bool {
 		}
 		return ts.RandomAccess(p) || now.Sub(s.curStart) >= hlsForce
 	}
-	return (ts.RandomAccess(p) && elapsed >= hlsTarget) || elapsed >= hlsForce
+	target := hlsTarget
+	if s.published == 0 {
+		target = hlsFirst
+	}
+	return (ts.RandomAccess(p) && elapsed >= target) || elapsed >= hlsForce
 }
 
 func (s *hlsSession) cut(now time.Time) {
@@ -196,6 +202,7 @@ func (s *hlsSession) cut(now time.Time) {
 		}
 		s.add(hlsSegment{seq: s.nextSeq, dur: dur, data: s.cur})
 		s.nextSeq++
+		s.published++
 	}
 	s.cur = make([]byte, 0, 2<<20)
 	for _, t := range s.pat {

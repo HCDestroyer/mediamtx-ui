@@ -149,7 +149,7 @@ Hecho cuando: **FTTH piloto: zapping < 1 s por multicast en STB y cambio a HTTP 
 Hecho cuando: **un TV de hotel muestra "ahora/después" y la app corre en un LG y un Samsung reales con HLS.**
 
 - [ ] EIT presente/siguiente en el TS
-- [ ] Segmentador HLS de salida en memoria (base: `/play/<id>/index.m3u8` ya existe)
+- [x] Segmentador HLS de salida en memoria (base: `/play/<id>/index.m3u8` ya existe): uno por canal compartido por todos, arranca en el GOP guardado y el primer segmento corta al primer keyframe tras 1 s. Medido: canal frío con GOP 1 s, primera lista de 3,5 s a 0,5 s; 100 espectadores 20 s sin errores
 - [ ] Perfiles de transcodificación por canal, con aviso de qué canales los necesitan (decisión 2)
 - [ ] URLs firmadas con HMAC y caducidad
 - [ ] App Web TV (webOS, Tizen, navegador)
