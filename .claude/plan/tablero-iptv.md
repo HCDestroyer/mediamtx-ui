@@ -20,7 +20,7 @@ El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los d
 |---|---|---|---|---|
 | M0 | Módulos y ediciones | ✅ v0.6.0 (publicada en v0.6.2) | M | — |
 | 0 | Contrato: modelo de canal, cuentas, OpenAPI de Lineup | ⏭️ siguiente | S | — |
-| 1 | Headend IPTV: plan multicast, SDT/LCN, pasarela udpxy, mapa de canales hotel | ⏸️ | M | decisiones 1 y 5 (mapa de hotel) |
+| 1 | Headend IPTV: plan multicast, SDT/LCN, pasarela udpxy, mapa de canales hotel | 🔨 plan multicast y pasarela hechos (módulos `multicast` y `gateway`); faltan NIT/LCN, chequeo de red y mapas de hotel | M | decisiones 1 y 5 (mapa de hotel) |
 | 2 | Abonados, sitios, dispositivos, Xtream/M3U/XMLTV | 🔨 servidor Xtream y panel hechos (módulo `iptv`); faltan dispositivos, sitios y la prueba con TiviMate | M | fase 0 (para la app) |
 | 3 | App Android (móvil, TV, Fire OS) | ⏸️ | L | decisión 3 (STB), decisión 4 (marca) |
 | C | Operación comercial: facturación, moroso y corte, pantalla de pago, mensajes, Argos | ⏸️ después de la fase 3 | M | fase 2 (portal básico), fase 3 (app), decisiones 7, 8 y 9 |
@@ -51,6 +51,7 @@ El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los d
 - [x] `release.sh` y `nodo-agent update` por edición — v0.6.0
 - [x] Hecho cuando: Full igual que antes (tests + e2e) y Site sin `dvb`/`descramble`/`softcam`/`csa` — verificado para v0.6.0 y v0.6.2
 - [x] Desplegada v0.6.2 en headend y nodos (salvo uno sin acceso SSH) — 2026-12-17
+- [x] Edición TV `cmd/nodo-tv` (iptv, multicast y pasarela, sin `dvb`/`descramble`); `release.sh` construye full, site y tv
 
 ## Fase 0 · Contrato — ⏭️
 
@@ -68,28 +69,28 @@ Hecho cuando: **OpenAPI revisado y fixtures listos.**
 - [ ] Revisión del OpenAPI
 - [ ] Cerrar al menos las decisiones 1 y 5 antes de empezar la fase 1
 
-## Fase 1 · Headend IPTV — ⏸️
+## Fase 1 · Headend IPTV — 🔨
 
 Hecho cuando: **hotel piloto operando con TVs en modo hospitality; VLC, Kodi y TiviMate reproducen el multicast en LAN y por la
 pasarela en Wi-Fi.**
 
 Plan de multicast (§4.1):
-- [ ] Rango por sitio con asignación automática y estable por canal, editable a mano
-- [ ] Validación de colisiones grupo:puerto y avisos de TTL/interfaz
-- [ ] Casilla "Salida multicast" en el canal (debajo sigue siendo un `Output`; base: salida `udp://`/`rtp://` ya existe)
-- [ ] Exportación del plan en CSV/JSON para switches y OLT
+- [x] Rango por sitio con asignación automática y estable por canal, editable a mano (módulo `multicast`, página Multicast)
+- [x] Validación de colisiones grupo:puerto y avisos de TTL/interfaz (una interfaz que el equipo no tiene se rechaza)
+- [x] Casilla "Salida multicast" en el canal (debajo sigue siendo un `Output`), con "encender todos"
+- [x] Exportación del plan en CSV (y JSON por la API) para switches y OLT
 
 TS limpio (§4.2):
-- [ ] SDT con nombre y proveedor, `service_id` estable (base: el estabilizador ya emite SDT con nombre y proveedor)
+- [x] SDT con nombre y proveedor, `service_id` estable (el estabilizador; el plan muestra el SID)
 - [ ] NIT con LCN
 
 Pasarela multicast → HTTP (§4.3):
-- [ ] `GET /udp/<grupo>:<puerto>` y `/rtp/...` compatibles con udpxy
-- [ ] Una unión IGMP por grupo con fan-out por el hub; se suelta tras el último cliente
-- [ ] Solo con token o IP permitida, y solo grupos del plan del sitio
+- [x] `GET /udp/<grupo>:<puerto>` y `/rtp/...` compatibles con udpxy (módulo `gateway`, puerto propio)
+- [x] Una unión IGMP por grupo con fan-out; se suelta 3 s después del último cliente; límite de espectadores; probado con multicast real en Linux
+- [x] Solo con token o IP permitida, y solo grupos del plan del sitio (más redes extra de otro headend)
 
 Listas y red:
-- [ ] M3U con `udp://@` y `http://` (base: `/play/playlist.m3u8` y `playlist-hls.m3u8` ya existen)
+- [x] M3U con `udp://@` (plan) y `http://` (pasarela, lleva el token)
 - [ ] Página "chequeo de red": grupo de prueba y confirmación de recepción (§5)
 - [ ] ⛔ Mapa de canales para TV de hotel: LG Pro:Centric (decisión 1; verificar con un TV real)
 - [ ] ⛔ Mapa de canales para TV de hotel: Samsung hospitality (decisión 1; verificar con un TV real)

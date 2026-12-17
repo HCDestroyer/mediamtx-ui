@@ -64,6 +64,26 @@ type Streams interface {
 	ServeTS(w http.ResponseWriter, r *http.Request, id, user string)
 	// ServeHLS answers "<id>.m3u8", "<id>/index.m3u8" or "<id>/<n>.ts"; query is appended to segment links.
 	ServeHLS(w http.ResponseWriter, r *http.Request, name, user, query string)
+	// Outputs lists the output addresses of a service, for a module that manages some of them (the multicast plan).
+	Outputs(id string) ([]string, error)
+	// SetOutputs replaces the output addresses of a service and saves it; a running service restarts.
+	SetOutputs(id string, urls []string) error
+	// ServiceID is the program number (service_id) the service carries in its transport stream; 0 when unknown.
+	ServiceID(id string) int
+}
+
+// Group is a multicast group a channel is sent to.
+type Group struct {
+	Channel string // service id
+	IP      string
+	Port    int
+	RTP     bool
+}
+
+// GroupSource is a module that knows the site's multicast groups (the multicast plan). Other modules (the
+// multicast to HTTP gateway) find it among All() and ask it which groups exist.
+type GroupSource interface {
+	Groups() []Group
 }
 
 // Starter is a module that needs the services: Start runs once they are restored and the streaming is ready,

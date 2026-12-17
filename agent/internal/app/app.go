@@ -419,3 +419,37 @@ func (s moduleStreams) ServeTS(w http.ResponseWriter, r *http.Request, id, user 
 func (s moduleStreams) ServeHLS(w http.ResponseWriter, r *http.Request, name, user, query string) {
 	s.play.ServeHLS(w, r, name, user, query)
 }
+
+func (s moduleStreams) Outputs(id string) ([]string, error) {
+	v, err := s.mgr.Get(id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(v.Service.Outputs))
+	for _, o := range v.Service.Outputs {
+		out = append(out, o.URL)
+	}
+	return out, nil
+}
+
+func (s moduleStreams) SetOutputs(id string, urls []string) error {
+	v, err := s.mgr.Get(id)
+	if err != nil {
+		return err
+	}
+	svc := v.Service
+	svc.Outputs = make([]service.Output, 0, len(urls))
+	for _, u := range urls {
+		svc.Outputs = append(svc.Outputs, service.Output{URL: u})
+	}
+	_, err = s.mgr.Update(svc)
+	return err
+}
+
+func (s moduleStreams) ServiceID(id string) int {
+	v, err := s.mgr.Get(id)
+	if err != nil {
+		return 0
+	}
+	return int(v.Service.Profile.ServiceID)
+}
