@@ -1,0 +1,13 @@
+html, body { margin: 0; height: 100%; background: radial-gradient(circle at 30% 20%, #13233a, #05070b 70%); color: #f2f5fa;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: grid; place-items: center; }
+[hidden] { display: none !important; }
+.card { width: 640px; max-width: 92vw; padding: 3rem; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 20px; background: rgba(12, 17, 26, 0.92); text-align: center; }
+h1 { margin: 0 0 1.5rem; font-size: 2.4rem; }
+.lead { font-size: 1.5rem; }
+.muted { color: #9aa6b8; font-size: 1.1rem; }
+form { display: grid; gap: 0.9rem; text-align: left; }
+label { font-size: 1.3rem; }
+input, button { font: inherit; font-size: 1.5rem; color: #f2f5fa; background: #0d1420; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px; padding: 0.9rem 1.1rem; }
+input:focus, button:focus { outline: 4px solid #39b7ff; outline-offset: 2px; }
+button { background: #39b7ff; color: #001522; font-weight: 700; border: 0; }
+.error { color: #ff6b6b; min-height: 1.3em; margin: 0; }

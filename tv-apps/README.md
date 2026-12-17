@@ -1,0 +1,46 @@
+# Nodo TV para LG y Samsung
+
+La app de TV es solo un **lanzador**: pide una vez la dirección del servidor Nodo, la recuerda y abre la
+Nodo TV que el propio servidor sirve en `http://<servidor>:<puerto de abonados>/tv/`. Por eso la app no
+se vuelve a instalar cuando Nodo se actualiza: los cambios llegan con Nodo.
+
+- `launcher/`: la pantalla del lanzador (HTML, CSS y JS simples, sin compilar).
+- `webos/`: manifiesto `appinfo.json` e iconos de LG webOS.
+- `tizen/`: manifiesto `config.xml` e icono de Samsung Tizen.
+- `build.sh`: arma `build/webos` y `build/tizen` y, si están instaladas las herramientas, los paquetes.
+
+## Cómo la ve el abonado
+
+1. Abre **Nodo TV**. La primera vez escribe la dirección que le da el proveedor (por ejemplo `10.0.0.1:8080`).
+2. Aparece el código del equipo. El técnico lo habilita en el panel (**IPTV → Equipos por habilitar**) o
+   escribe en el TV el usuario y la contraseña del abonado.
+3. Las veces siguientes la app entra sola en 2,5 segundos. Para cambiar de servidor: una tecla durante
+   "Conectando…", o el enlace **Cambiar servidor** que muestra Nodo TV en las pantallas de código y de aviso.
+
+El equipo se registra con su tipo (`webos` o `tizen`), así el panel muestra qué TV es.
+
+## LG webOS
+
+1. Instalar el [webOS TV CLI](https://webostv.developer.lge.com/develop/tools/cli-installation) (`ares-*`).
+2. `bash tv-apps/build.sh` deja `tv-apps/build/com.nodo.tv_0.1.0_all.ipk`.
+3. En el TV: activar el **Developer Mode** (app de LG Content Store, con una cuenta de desarrollador LG),
+   después `ares-setup-device` con la IP del TV y `ares-install -d <tv> tv-apps/build/com.nodo.tv_0.1.0_all.ipk`.
+   El modo desarrollador caduca a las 50 horas y se renueva desde la misma app.
+4. Para muchos TV sin modo desarrollador, la vía es publicar la app en LG Content Store (privada o
+   pública) o el modo hotel/Pro:Centric del TV.
+
+## Samsung Tizen
+
+1. Instalar **Tizen Studio** con la extensión TV y crear un perfil de certificado Samsung
+   (Certificate Manager) con el DUID del TV.
+2. `TIZEN_PROFILE=<perfil> bash tv-apps/build.sh` deja `tv-apps/build/NodoTV.wgt` firmado.
+3. En el TV: Apps → teclear `12345` → **Developer mode** encendido con la IP del PC, reiniciar el TV;
+   luego `sdb connect <ip del tv>` y `tizen install -n tv-apps/build/NodoTV.wgt -t <tv>`.
+4. Para muchos TV, la vía es Samsung Apps TV Seller Office o el modo hotel (Samsung LYNK/HBU) del TV.
+
+## Qué hay que probar en un TV real
+
+- Que el video arranque: los TV reproducen HLS nativo; en los que no, Nodo TV usa hls.js.
+- Teclas del control: flechas, OK, Atrás, números y Canal +/−. En Samsung, los números y Canal +/−
+  se registran en el lanzador; hay que confirmar que siguen llegando dentro de la página del servidor.
+- Que el aviso de pantallas en uso y la pantalla de pago se lean bien a 3 metros.

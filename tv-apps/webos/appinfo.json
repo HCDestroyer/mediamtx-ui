@@ -1,0 +1,13 @@
+{
+  "id": "com.nodo.tv",
+  "version": "0.1.0",
+  "vendor": "Nodo",
+  "type": "web",
+  "main": "index.html",
+  "title": "Nodo TV",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "bgColor": "#05070b",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true
+}

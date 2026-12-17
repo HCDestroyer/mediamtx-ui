@@ -11,6 +11,13 @@
   var APP_VERSION = "web-0.1";
 
   var $ = function (id) { return document.getElementById(id); };
+  // Opened by the packaged app of a TV (?app=webos|tizen): the kind of device, and a way back to its launcher.
+  var fromApp = (/[?&]app=(webos|tizen|tv)\b/.exec(location.search) || [])[1] || "";
+  var kind = fromApp === "webos" || fromApp === "tizen" ? fromApp : /Web0S|webOS/i.test(navigator.userAgent) ? "webos" : /Tizen/i.test(navigator.userAgent) ? "tizen" : "navegador";
+  Array.prototype.forEach.call(document.querySelectorAll(".change-server"), function (b) {
+    b.hidden = !fromApp;
+    b.addEventListener("click", function () { history.back(); });
+  });
   var video = $("video");
   var state = {
     token: localStorage.getItem(KEY_TOKEN) || "",
@@ -62,7 +69,7 @@
   }
 
   function register() {
-    var reg = { installId: installId(), kind: "navegador", model: navigator.userAgent.slice(0, 80), appVersion: APP_VERSION, tests: { hls: true } };
+    var reg = { installId: installId(), kind: kind, model: navigator.userAgent.slice(0, 80), appVersion: APP_VERSION, tests: { hls: true } };
     return call("POST", "/equipos", reg).then(function (r) {
       if (r.status === 409) {
         // This installation is already enabled but lost its token: start as a new device.
