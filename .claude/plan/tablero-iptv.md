@@ -39,7 +39,7 @@ El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los d
 - [ ] 6. Roku: cuántos abonados y hoteles lo usan, y qué vía de distribución acepta hoy Roku (beta o tienda con certificación)
 - [ ] 7. Factura fiscal: emitir FEL desde Nodo (con qué certificador) o solo exportar los cobros
 - [ ] 8. Medios de pago: solo registro manual o también pago en línea (qué pasarela) para el QR de la pantalla de pago
-- [x] 9. Argos: resuelta por el contrato `contrato-nodo-iptv.md` 0.3.0 (17 dic), con las observaciones de Nodo aceptadas. Queda la P3 (hoteles) para el PM
+- [x] 9. Argos: resuelta por el contrato `contrato-nodo-iptv.md` 0.3.0 (17 dic), con las observaciones de Nodo aceptadas. P3 (hoteles) decidida; falta en el contrato
 
 ## M0 · Módulos y ediciones — ✅
 
@@ -193,7 +193,9 @@ Integración con Argos (plan §4.12; contrato `contrato-nodo-iptv.md`, pedidos a
 - [ ] Límites del plan: `pantallas` (reproducciones a la vez, mensaje en la TV al pasarse) y `equipos_max` (o `pantallas + 2`)
 - [ ] Estado de cuenta en caché unos minutos; respetar `429` con `Retry-After`; sin Argos, último dato y teléfono de soporte
 - [ ] Equipos a Argos con `equipo_id` de Nodo, `mac` o null, `tipo` opcional
-- [ ] ⛔ P3 del contrato (PM): hoteles en Argos o solo en Nodo, y cómo se modelan
+- [ ] Hotel = cliente corporativo con un servicio (P3, decisión del PM 17 dic): perfil `hotel`, habitaciones como equipos, `pantallas` = habitaciones
+- [ ] Perfil hotel en la TV: sin recordatorio de mora en habitaciones; en corte "consulte en recepción" sin montos ni QR; aviso al contacto del hotel
+- [ ] ⛔ Argos pasa la P3 y el campo `perfil` (`hogar` | `hotel`) al contrato
 
 Portal:
 - [ ] Resumen (activos, morosos, en corte, equipos en línea, cobros del mes)
