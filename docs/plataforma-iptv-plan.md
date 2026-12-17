@@ -5,6 +5,8 @@ Estado: planificación. Este documento manda sobre los demás planes. Los detall
 - [xtream-api-plan.md](xtream-api-plan.md): abonados, API Xtream, M3U, XMLTV y mejoras del hub (Go).
 - [hls-native-plan.md](hls-native-plan.md): lector HLS nativo de **entrada**.
 
+Avance de cada fase y sus tareas: [tablero-iptv.md](tablero-iptv.md).
+
 Regla de sala limpia (ver `xtream-api-plan.md` §0): nada de código de XC_VM, XUI.one ni Xtream Codes. Solo estándares públicos y
 comportamiento observable de los clientes.
 

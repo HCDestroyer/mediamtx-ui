@@ -1,0 +1,150 @@
+# Tablero: plataforma IPTV Nodo
+
+Seguimiento del [plan maestro](plataforma-iptv-plan.md) (fases en §8) y del [subplan Xtream](xtream-api-plan.md) (fases en §9).
+El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los dos chocan, manda el plan y se corrige el tablero.
+
+Última actualización: 2026-12-17 · Última versión publicada: **v0.6.2**
+
+## Cómo se usa
+
+- Cada tarea es una casilla. Se marca `[x]` en el **mismo commit o PR** que la termina, con la versión o el commit al lado.
+- Estados de fase: ✅ hecha · 🔨 en curso · ⏭️ siguiente · ⏸️ pendiente · ⛔ bloqueada (por una decisión de §10 o por hardware).
+- Una fase pasa a ✅ solo cuando se cumple su **"Hecho cuando"**, no cuando se marcan todas sus casillas.
+- `(base)` señala lo que el agente ya trae y la fase solo amplía.
+- Tareas nuevas: se agregan a su fase; si cambian el alcance, se cambia primero el plan.
+
+## Resumen
+
+| Fase | Qué | Estado | Tamaño | Bloqueada por |
+|---|---|---|---|---|
+| M0 | Módulos y ediciones | ✅ v0.6.0 (publicada en v0.6.2) | M | — |
+| 0 | Contrato: modelo de canal, cuentas, OpenAPI de Lineup | ⏭️ siguiente | S | — |
+| 1 | Headend IPTV: plan multicast, SDT/LCN, pasarela udpxy, mapa de canales hotel | ⏸️ | M | decisiones 1 y 5 (mapa de hotel) |
+| 2 | Abonados, sitios, dispositivos, Xtream/M3U/XMLTV | ⏸️ | M | fase 0 |
+| 3 | App Android (móvil, TV, Fire OS) | ⏸️ | L | decisión 3 (STB), decisión 4 (marca) |
+| 4 | EIT, HLS de salida con transcodificación, app Web TV | ⏸️ | L | decisión 2 (MPEG-2 y hardware) |
+| 5 | App Apple (iOS, tvOS) | ⏸️ | L | decisión 4 (marca) |
+| B | Balancer (bordes, URLs firmadas) | ⏸️ cuando la carga OTT lo pida | M | fase 2 |
+| 6 | QoE, FEC, PMS, facturación, MAG, catch-up | ⏸️ | M–L | según demanda |
+
+## Decisiones abiertas (plan §10)
+
+- [ ] 1. Marcas y modelos de TV de los hoteles, y modelo de OLT del FTTH
+- [ ] 2. Porcentaje de canales MPEG-2/MP2 y hardware de transcodificación en headend y nodos
+- [ ] 3. Modelo de STB Android para el modo operador
+- [ ] 4. Nombre y marca de las apps
+- [ ] 5. Si el nodo de sitio del hotel es siempre del operador o algún cliente querrá comprarlo
+
+## M0 · Módulos y ediciones — ✅
+
+- [x] Registro de módulos `internal/module` y puntos de extensión (`media.DescramblerFactory`, `configbundle.Extension`, `module.AstraImporter`) — v0.6.0
+- [x] `dvb` y `descramble` pasados a `agent/modules/`; programa común en `internal/app` — v0.6.0
+- [x] Ediciones `cmd/nodo-agent` (Full) y `cmd/nodo-site` (Site) — v0.6.0
+- [x] `edition` y `modules` en `/api/v1/info`; el panel oculta Satélite/Softcam sin su módulo — v0.6.0
+- [x] `release.sh` y `nodo-agent update` por edición — v0.6.0
+- [x] Hecho cuando: Full igual que antes (tests + e2e) y Site sin `dvb`/`descramble`/`softcam`/`csa` — verificado para v0.6.0 y v0.6.2
+- [x] Desplegada v0.6.2 en headend y nodos (salvo uno sin acceso SSH) — 2026-12-17
+
+## Fase 0 · Contrato — ⏭️
+
+Hecho cuando: **OpenAPI revisado y fixtures listos.**
+
+- [ ] Modelo de canal: `lcn`, logo, categoría, `epgId`, idiomas de audio, subtítulos, entregas (multicast, HTTP-TS, HLS) con `networks` (plan §4.5)
+- [ ] Idioma del audio de salida (base: se elige en Estructura y por entrada desde v0.6.2)
+- [ ] Número de canal (base: el M3U de `/play` ya lo lleva)
+- [ ] Modelo de cuentas: **abonado** (paquetes, caducidad, límites) y **sitio** (paquete único, habitaciones como dispositivos) (plan §4.6, Xtream §4)
+- [ ] Modelo de dispositivo: emparejamiento por código, alta por MAC + token de dispositivo (plan §4.6)
+- [ ] OpenAPI de la Lineup API con versión y ETag
+- [ ] Fixtures: lineup de ejemplo, un abonado FTTH, un sitio hotel con habitaciones
+- [ ] Revisión del OpenAPI
+- [ ] Cerrar al menos las decisiones 1 y 5 antes de empezar la fase 1
+
+## Fase 1 · Headend IPTV — ⏸️
+
+Hecho cuando: **hotel piloto operando con TVs en modo hospitality; VLC, Kodi y TiviMate reproducen el multicast en LAN y por la
+pasarela en Wi-Fi.**
+
+Plan de multicast (§4.1):
+- [ ] Rango por sitio con asignación automática y estable por canal, editable a mano
+- [ ] Validación de colisiones grupo:puerto y avisos de TTL/interfaz
+- [ ] Casilla "Salida multicast" en el canal (debajo sigue siendo un `Output`; base: salida `udp://`/`rtp://` ya existe)
+- [ ] Exportación del plan en CSV/JSON para switches y OLT
+
+TS limpio (§4.2):
+- [ ] SDT con nombre y proveedor, `service_id` estable (base: el estabilizador ya emite SDT con nombre y proveedor)
+- [ ] NIT con LCN
+
+Pasarela multicast → HTTP (§4.3):
+- [ ] `GET /udp/<grupo>:<puerto>` y `/rtp/...` compatibles con udpxy
+- [ ] Una unión IGMP por grupo con fan-out por el hub; se suelta tras el último cliente
+- [ ] Solo con token o IP permitida, y solo grupos del plan del sitio
+
+Listas y red:
+- [ ] M3U con `udp://@` y `http://` (base: `/play/playlist.m3u8` y `playlist-hls.m3u8` ya existen)
+- [ ] Página "chequeo de red": grupo de prueba y confirmación de recepción (§5)
+- [ ] ⛔ Mapa de canales para TV de hotel: LG Pro:Centric (decisión 1; verificar con un TV real)
+- [ ] ⛔ Mapa de canales para TV de hotel: Samsung hospitality (decisión 1; verificar con un TV real)
+- [ ] Hotel piloto
+
+## Fase 2 · Abonados y Xtream — ⏸️
+
+Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT de prueba filtra por paquete.**
+
+- [ ] Hub: escrituras agrupadas, arranque en GOP y benchmark antes/después; zapping < 1 s en VLC (Xtream fase 1)
+- [ ] Abonados y paquetes en sqlite (Xtream §4)
+- [ ] Sitios y habitaciones
+- [ ] Dispositivos: emparejamiento por código, revocación, límite por abonado
+- [ ] Alta por MAC con token de dispositivo, bloqueo de MAC repetida sin token, importación CSV
+- [ ] `player_api` (login, categorías, canales), `get.php`, `/live/*.ts` y límites de conexión (Xtream fase 2)
+- [ ] Altas y bajas de abonados desde el panel (Xtream fase 3)
+- [ ] EPG XMLTV: `xmltv.php` y `get_short_epg` (Xtream fase 4)
+- [ ] Salida HLS `.m3u8` por abonado (Xtream fase 5)
+- [ ] Exportar grupos por paquete para los perfiles IGMP de la OLT
+- [ ] Prueba con TiviMate, Smarters y Kodi
+
+## Fase 3 · App Android — ⏸️
+
+Hecho cuando: **FTTH piloto: zapping < 1 s por multicast en STB y cambio a HTTP solo fuera de casa.**
+
+- [ ] App móvil, Android TV y Fire OS sobre la Lineup API
+- [ ] Multicast con respaldo automático a HTTP-TS/HLS (1,5 s sin paquetes)
+- [ ] Modo operador en STB (app de sistema o *device owner*; alta por MAC)
+- [ ] Latido de la app cada 60 s (§4.8)
+- [ ] FTTH piloto
+
+## Fase 4 · EIT, HLS y Web TV — ⏸️
+
+Hecho cuando: **un TV de hotel muestra "ahora/después" y la app corre en un LG y un Samsung reales con HLS.**
+
+- [ ] EIT presente/siguiente en el TS
+- [ ] Segmentador HLS de salida en memoria (base: `/play/<id>/index.m3u8` ya existe)
+- [ ] Perfiles de transcodificación por canal, con aviso de qué canales los necesitan (decisión 2)
+- [ ] URLs firmadas con HMAC y caducidad
+- [ ] App Web TV (webOS, Tizen, navegador)
+
+## Fase 5 · App Apple — ⏸️
+
+Hecho cuando: **aprobada para distribución privada y AirPlay funcionando.**
+
+- [ ] App iOS y tvOS con HLS
+- [ ] Solicitud del permiso de multicast
+- [ ] Cuenta de demostración y documentación para la revisión
+
+## Fase B · Balancer — ⏸️
+
+Hecho cuando: **un espectador OTT se reparte entre dos bordes según la carga, y apagar un borde mueve a los nuevos sin intervención.**
+
+- [ ] Módulos `iptv/edge` e `iptv/balance` y edición Balancer
+- [ ] URLs firmadas con Ed25519; el borde solo verifica la firma
+- [ ] Extracción bajo demanda en el borde con una copia por canal
+- [ ] Elección del borde por salud, subred, carga y canal abierto; 302 para clientes Xtream
+- [ ] Alta con código de un solo uso, drenado y revocación de bordes
+- [ ] Vista de todos los bordes en el panel del origen
+
+## Fase 6 · Extras — ⏸️
+
+- [ ] Panel de QoE
+- [ ] SMPTE 2022-1 FEC
+- [ ] Integración PMS (hotel) y facturación (ISP)
+- [ ] Portal para MAG (`iptv/stalker`) y Vega OS, si hay demanda
+- [ ] Catch-up y timeshift
