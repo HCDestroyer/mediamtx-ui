@@ -5,7 +5,7 @@ import { AgentError } from "../core/agent/api";
 import {
   DELIVERIES, USERNAME_RE, byRoom, canDeliver, defaultDelivery, fromDateInput, isOnline, normalizeCode, generatePassword, iptvApi, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword,
   type Delivery, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
-  type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary,
+  type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary,
 } from "../core/agent/iptv";
 import { FormTabs } from "../components/FormTabs";
 import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
@@ -147,18 +147,18 @@ function Confirm({ state, title, body, action, onConfirm, danger = true }: {
 
 interface SubForm {
   name: string; username: string; password: string; contact: string; zone: string; note: string;
-  packageId: string; bouquets: number[]; screens: string; expires: string; state: IptvState; overdue: boolean; kind: "hogar" | "sitio";
+  packageId: string; bouquets: number[]; screens: string; expires: string; state: IptvState; overdue: boolean; kind: "hogar" | "sitio"; access: IptvAccess;
 }
 
 const blankSub = (packages: IptvPackage[]): SubForm => ({
   name: "", username: "", password: generatePassword(), contact: "", zone: "", note: "",
-  packageId: String(packages.find((p) => p.active && !p.argosPlanId)?.id ?? packages.find((p) => p.active)?.id ?? 0), bouquets: [], screens: "", expires: "", state: "activo", overdue: false, kind: "hogar",
+  packageId: String(packages.find((p) => p.active && !p.argosPlanId)?.id ?? packages.find((p) => p.active)?.id ?? 0), bouquets: [], screens: "", expires: "", state: "activo", overdue: false, kind: "hogar", access: "",
 });
 
 const subForm = (s: IptvSubscriber): SubForm => ({
   name: s.name ?? "", username: s.username, password: "", contact: s.contact ?? "", zone: s.zone ?? "", note: s.note ?? "",
   packageId: String(s.packageId ?? 0), bouquets: s.bouquets ?? [], screens: s.screens ? String(s.screens) : "", expires: toDateInput(s.expiresAt),
-  state: s.state, overdue: s.overdue, kind: s.kind,
+  state: s.state, overdue: s.overdue, kind: s.kind, access: s.access ?? "",
 });
 
 function SubscriberForm({ state, api, catalog, editing, taken, onDone }: {
@@ -184,7 +184,7 @@ function SubscriberForm({ state, api, catalog, editing, taken, onDone }: {
     const body = {
       name: f.name.trim(), contact: f.contact.trim(), zone: f.zone.trim(), note: f.note.trim(), kind: f.kind,
       packageId: Number(f.packageId) || 0, bouquets: f.bouquets, screens: Number.parseInt(f.screens, 10) || 0,
-      expiresAt: fromDateInput(f.expires), state: f.state, overdue: f.overdue,
+      expiresAt: fromDateInput(f.expires), state: f.state, overdue: f.overdue, access: f.access,
     };
     try {
       if (editing) {
@@ -243,6 +243,11 @@ function SubscriberForm({ state, api, catalog, editing, taken, onDone }: {
           <Field label={T.sub.zone} value={f.zone} onChange={set("zone")} disabled={linked} />
           <Pick label={T.sub.kind} value={f.kind} onChange={(v) => set("kind")(v as "hogar" | "sitio")} disabled={linked}
             options={[["hogar", T.sub.kindHome], ["sitio", T.sub.kindSite]]} />
+          <div>
+            <Pick label={T.sub.access} value={f.access} onChange={(v) => set("access")(v as IptvAccess)}
+              options={[["", T.sub.accessAuto], ["fibra", T.sub.accessFiber], ["inalambrico", T.sub.accessWireless]]} />
+            <p className="mt-1 text-xs text-[var(--muted)]">{T.sub.accessHelp}</p>
+          </div>
         </div>
         {!linked ? <SwitchField label={T.sub.overdue} isSelected={f.overdue} onChange={set("overdue")} /> : null}
         {!linked ? (
@@ -372,6 +377,8 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
                       <span className="font-semibold">{s.username}</span>
                       <Chip size="sm" variant="soft" color={STATUS_COLOR[status]}>{T.status[status]}</Chip>
                       {s.argosServiceId ? <Chip size="sm" variant="soft">{T.argos} · {s.argosServiceId}</Chip> : null}
+                      {s.access === "inalambrico" ? <Chip size="sm" variant="soft" color="warning">{T.sub.accessWireless}</Chip> : null}
+                      {s.access === "fibra" ? <Chip size="sm" variant="soft">{T.sub.accessFiber}</Chip> : null}
                     </div>
                     <p className="text-xs text-[var(--muted)]">
                       {[s.name, pkgName(s.packageId), s.expiresAt ? `${T.sub.expires} ${day(s.expiresAt)}` : "", s.zone].filter(Boolean).join(" · ")}
@@ -811,7 +818,9 @@ function DeviceForm({ state, api, catalog, device, onDone }: {
   useEffect(() => {
     void api.subscribers("", "", 2000).then(setSubs).catch(() => setSubs([]));
   }, [api]);
-  const isSite = subs.find((s) => String(s.id) === subscriberId)?.kind === "sitio";
+  const chosen = subs.find((s) => String(s.id) === subscriberId);
+  const isSite = chosen?.kind === "sitio";
+  const wireless = chosen?.access === "inalambrico" || (chosen?.access !== "fibra" && device.link === "inalambrico");
   const q = query.trim().toLowerCase();
   const shown = subs.filter((s) => s.state !== "baja" && (!q || s.username.includes(q) || (s.name ?? "").toLowerCase().includes(q) || String(s.id) === subscriberId)).slice(0, 200);
 
@@ -854,6 +863,9 @@ function DeviceForm({ state, api, catalog, device, onDone }: {
             options={[["", D.firstChannel], ...catalog.channels.filter((c) => !c.hidden).map((c): [string, string] => [c.serviceId, c.name])]} />
         </div>
         <p className="text-xs text-[var(--muted)]">{D.deliveryHelp}</p>
+        {wireless && (delivery === "multicast" || fallback === "multicast") ? (
+          <Alert status="warning" data-testid="iptv-dev-wireless-warn"><Alert.Indicator /><Alert.Content><Alert.Description>{D.wirelessMcast}</Alert.Description></Alert.Content></Alert>
+        ) : null}
         <SwitchField label={D.kids} isSelected={kids} onChange={setKids} />
       </Form>
     </ResponsiveOverlay>
@@ -1067,7 +1079,10 @@ function DevicesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Cat
                   <p className="text-xs text-[var(--muted)]">
                     {d.mac ? <span className="font-mono">{d.mac} · </span> : null}{fmt(D.registered, { when: when(d.lastSeen || d.created), ip: d.lastIp || d.ip || "—" })}
                   </p>
-                  <div className="flex flex-wrap items-center gap-1"><TestChips device={d} /></div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <TestChips device={d} />
+                    {d.link === "inalambrico" ? <Chip size="sm" variant="soft" color="warning">{D.wireless}</Chip> : null}
+                  </div>
                   <div className="flex gap-2">
                     <Button size="sm" variant="primary" onPress={() => { setEditing(d); formState.open(); }}>{D.enable}</Button>
                     <Button size="sm" variant="ghost" aria-label={`${D.remove}: ${d.code}`} onPress={() => { setTarget(d); removeState.open(); }}><Trash2 size={14} /></Button>
@@ -1095,6 +1110,7 @@ function DevicesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Cat
                     {d.state === "preasignado" ? <Chip size="sm" variant="soft" color="accent">{D.preset}</Chip> : null}
                     {d.delivery ? <Chip size="sm" variant="soft">{D.deliveries[d.delivery]}{d.fallback ? ` → ${D.deliveries[d.fallback]}` : ""}</Chip> : null}
                     {d.kids ? <Chip size="sm" variant="soft" color="warning">{D.kids}</Chip> : null}
+                    {d.link === "inalambrico" ? <Chip size="sm" variant="soft" color="warning">{D.wireless}</Chip> : null}
                     <span className="ml-auto flex gap-1">
                       <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${d.label || d.code}`} onPress={() => { setEditing(d); formState.open(); }}><Pencil size={14} /></Button>
                       <Button isIconOnly size="sm" variant="ghost" aria-label={`${D.remove}: ${d.label || d.code}`} onPress={() => { setTarget(d); removeState.open(); }}><Trash2 size={14} /></Button>
@@ -1243,6 +1259,7 @@ function SettingsSection({ api, config, isAdmin, host, onSaved }: { api: IptvApi
   const [c, setC] = useState(config);
   const [allow, setAllow] = useState((config.argos.allowIps ?? []).join("\n"));
   const [nets, setNets] = useState((config.multicastNetworks ?? []).join("\n"));
+  const [wnets, setWnets] = useState((config.wirelessNetworks ?? []).join("\n"));
   const [key, setKey] = useState<{ publicKey: string; keyId: string } | null>(null);
   const [seed, setSeed] = useState("");
   useEffect(() => {
@@ -1259,7 +1276,8 @@ function SettingsSection({ api, config, isAdmin, host, onSaved }: { api: IptvApi
     setPending(true);
     setError("");
     try {
-      const saved = await api.saveConfig({ ...c, multicastNetworks: nets.split(/\s+/).map((s) => s.trim()).filter(Boolean), argos: { ...c.argos, allowIps: allow.split(/\s+/).map((s) => s.trim()).filter(Boolean) } });
+      const saved = await api.saveConfig({ ...c, multicastNetworks: nets.split(/\s+/).map((s) => s.trim()).filter(Boolean),
+        wirelessNetworks: wnets.split(/\s+/).map((s) => s.trim()).filter(Boolean), argos: { ...c.argos, allowIps: allow.split(/\s+/).map((s) => s.trim()).filter(Boolean) } });
       setC(saved);
       onSaved(saved);
       toast.success(T.saved);
@@ -1290,6 +1308,11 @@ function SettingsSection({ api, config, isAdmin, host, onSaved }: { api: IptvApi
             <Label>{T.set.mcastNets}</Label>
             <TextArea rows={2} spellCheck={false} className="font-mono text-xs" placeholder="10.20.0.0/16" data-testid="iptv-mcast-nets" />
             <p className="text-xs text-[var(--muted)]">{T.set.mcastNetsHelp}</p>
+          </TextField>
+          <TextField value={wnets} onChange={setWnets} isDisabled={!isAdmin}>
+            <Label>{T.set.wirelessNets}</Label>
+            <TextArea rows={2} spellCheck={false} className="font-mono text-xs" placeholder="100.64.0.0/10" data-testid="iptv-wireless-nets" />
+            <p className="text-xs text-[var(--muted)]">{T.set.wirelessNetsHelp}</p>
           </TextField>
           {key ? (
             <dl className="grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1 text-xs">

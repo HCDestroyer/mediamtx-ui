@@ -425,8 +425,9 @@ func (m *Module) updateSubscriber(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if cur.Linked() {
-		// Argos owns the data, package and state of a linked subscriber (contract §1): only the note changes here.
-		cur.Note = v.Note
+		// Argos owns the data, package and state of a linked subscriber (contract §1): only the note and how it
+		// reaches the network (Nodo's) change here.
+		cur.Note, cur.Access = v.Note, v.Access
 		v = cur
 	}
 	v.ID, v.ArgosService, v.ArgosClient, v.ArgosCompany, v.Version = id, cur.ArgosService, cur.ArgosClient, cur.ArgosCompany, 0
@@ -506,6 +507,17 @@ func (m *Module) listDevices(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		fail(w, err)
 		return
+	}
+	subs := map[int64]Subscriber{}
+	for i, d := range list {
+		sub, ok := subs[d.SubscriberID] // a waiting device has none: its network decides
+		if !ok {
+			sub, _ = m.store.Subscriber(d.SubscriberID)
+			subs[d.SubscriberID] = sub
+		}
+		if m.store.Wireless(sub, d) {
+			list[i].Link = AccessWireless
+		}
 	}
 	httpx.WriteJSON(w, http.StatusOK, list)
 }

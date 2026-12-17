@@ -59,6 +59,7 @@ describe("iptv helpers", () => {
     expect(defaultDelivery({ kind: "android_tv", tests: {} })).toBe("http-ts");
     expect(defaultDelivery({ kind: "android_tv", tests: { multicast: true, "http-ts": true } })).toBe("multicast");
     expect(defaultDelivery({ kind: "ios", tests: {} })).toBe("hls");
+    expect(defaultDelivery({ kind: "android_tv", tests: { multicast: true, "http-ts": true }, link: "inalambrico" })).toBe("http-ts");
   });
 
   it("orders rooms the way a hotel reads them", () => {

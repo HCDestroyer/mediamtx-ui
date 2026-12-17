@@ -49,6 +49,15 @@ const (
 	KindSite = "sitio"
 )
 
+// How a subscriber reaches the network. Multicast suffers over a radio link (no retransmission, the lowest rate of
+// the link), so a wireless subscriber's devices get unicast by default. Empty means "by the network the device
+// calls from" (Config.WirelessNetworks).
+const (
+	AccessAuto     = ""
+	AccessFiber    = "fibra"
+	AccessWireless = "inalambrico"
+)
+
 // Category groups channels in the players' lists ("Deportes", "Noticias"). The id is what players save, so it never
 // changes once given; a migration keeps the ids of the old panel.
 type Category struct {
@@ -101,6 +110,7 @@ type Subscriber struct {
 	Zone      string  `json:"zone,omitempty"`
 	Note      string  `json:"note,omitempty"`
 	Kind      string  `json:"kind"`
+	Access    string  `json:"access,omitempty"` // fibra, inalambrico, or empty: by the device's network
 	State     string  `json:"state"`
 	Overdue   bool    `json:"overdue"`
 	PackageID int64   `json:"packageId,omitempty"`
@@ -190,6 +200,7 @@ var migrations = []string{
 	// Devices of the Nodo app (devices.go).
 	deviceMigration,
 	siteMigration,
+	`ALTER TABLE subscribers ADD COLUMN access TEXT NOT NULL DEFAULT '';`,
 }
 
 // passwordIterations is lower than the panel accounts': players send the password with every request. The cache of
@@ -220,6 +231,9 @@ type Store struct {
 
 	mu     sync.Mutex
 	logins map[[32]byte]cachedLogin
+
+	// wireless tells whether an address is in the wireless subscribers' networks; set by the module.
+	wireless func(ip string) bool
 }
 
 type cachedLogin struct {
@@ -699,13 +713,13 @@ func dedup(in []int64) []int64 {
 // ---- subscribers ----
 
 const subscriberCols = `id, username, name, contact, zone, note, kind, state, overdue, COALESCE(package_id, 0), screens, expires_at,
-	COALESCE(argos_service, ''), argos_client, argos_company, version, created, updated, first_login, last_seen, last_ip`
+	COALESCE(argos_service, ''), argos_client, argos_company, version, created, updated, first_login, last_seen, last_ip, access`
 
 func scanSubscriber(sc interface{ Scan(...any) error }) (Subscriber, error) {
 	var v Subscriber
 	var overdue int
 	err := sc.Scan(&v.ID, &v.Username, &v.Name, &v.Contact, &v.Zone, &v.Note, &v.Kind, &v.State, &overdue, &v.PackageID, &v.Screens,
-		&v.ExpiresAt, &v.ArgosService, &v.ArgosClient, &v.ArgosCompany, &v.Version, &v.Created, &v.Updated, &v.FirstLogin, &v.LastSeen, &v.LastIP)
+		&v.ExpiresAt, &v.ArgosService, &v.ArgosClient, &v.ArgosCompany, &v.Version, &v.Created, &v.Updated, &v.FirstLogin, &v.LastSeen, &v.LastIP, &v.Access)
 	v.Overdue = overdue == 1
 	return v, err
 }
@@ -790,6 +804,9 @@ func normalizeSubscriber(v *Subscriber) error {
 	if v.Kind != KindHome && v.Kind != KindSite {
 		return fmt.Errorf("%w: kind must be hogar or sitio", ErrInvalid)
 	}
+	if v.Access != AccessAuto && v.Access != AccessFiber && v.Access != AccessWireless {
+		return fmt.Errorf("%w: access must be fibra, inalambrico or empty", ErrInvalid)
+	}
 	if v.State == "" {
 		v.State = StateActive
 	}
@@ -858,9 +875,9 @@ func (s *Store) CreateSubscriber(v Subscriber, strict bool) (Subscriber, error) 
 		pkg = v.PackageID
 	}
 	res, err := tx.Exec(`INSERT INTO subscribers(username, salt, iterations, hash, name, contact, zone, note, kind, state, overdue, package_id,
-		screens, expires_at, argos_service, argos_client, argos_company, version, created, updated) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		screens, expires_at, argos_service, argos_client, argos_company, version, created, updated, access) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		v.Username, salt, passwordIterations, sum, v.Name, v.Contact, v.Zone, v.Note, v.Kind, v.State, b2i(v.Overdue), pkg,
-		v.Screens, v.ExpiresAt, nullable(v.ArgosService), v.ArgosClient, v.ArgosCompany, v.Version, v.Created, v.Updated)
+		v.Screens, v.ExpiresAt, nullable(v.ArgosService), v.ArgosClient, v.ArgosCompany, v.Version, v.Created, v.Updated, v.Access)
 	if err != nil {
 		msg := err.Error()
 		switch {
@@ -927,9 +944,9 @@ func (s *Store) UpdateSubscriber(v Subscriber) (Subscriber, error) {
 		pkg = v.PackageID
 	}
 	if _, err := tx.Exec(`UPDATE subscribers SET name = ?, contact = ?, zone = ?, note = ?, kind = ?, state = ?, overdue = ?, package_id = ?,
-		screens = ?, expires_at = ?, argos_service = ?, argos_client = ?, argos_company = ?, version = ?, updated = ? WHERE id = ?`,
+		screens = ?, expires_at = ?, argos_service = ?, argos_client = ?, argos_company = ?, version = ?, updated = ?, access = ? WHERE id = ?`,
 		v.Name, v.Contact, v.Zone, v.Note, v.Kind, v.State, b2i(v.Overdue), pkg, v.Screens, v.ExpiresAt,
-		nullable(v.ArgosService), v.ArgosClient, v.ArgosCompany, v.Version, v.Updated, v.ID); err != nil {
+		nullable(v.ArgosService), v.ArgosClient, v.ArgosCompany, v.Version, v.Updated, v.Access, v.ID); err != nil {
 		if strings.Contains(err.Error(), "FOREIGN KEY") {
 			return v, fmt.Errorf("%w: the package does not exist", ErrInvalid)
 		}

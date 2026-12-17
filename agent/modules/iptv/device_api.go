@@ -202,7 +202,8 @@ func (m *Module) siteDescriptor(w http.ResponseWriter, r *http.Request) {
 		if info.TestURL != "" {
 			d.Multicast = info
 			d.Deliveries = append([]string{"multicast"}, d.Deliveries...)
-			if inNetworks(remoteIP(r), cfg.MulticastNetworks) {
+			ip := remoteIP(r)
+			if inNetworks(ip, cfg.MulticastNetworks) && !inNetworks(ip, cfg.WirelessNetworks) {
 				d.Recommended = "multicast"
 			}
 		}
@@ -239,6 +240,9 @@ type DeviceView struct {
 	Kids         bool   `json:"kids"`
 	Channels     string `json:"channels"`
 	Room         string `json:"room,omitempty"`
+	// Link is fibra or inalambrico: on a wireless link the app keeps a longer buffer and waits longer before it
+	// gives up on the main delivery.
+	Link string `json:"link"`
 	// Welcome is the site's greeting, shown when the TV is switched on (hotels).
 	Welcome string `json:"welcome,omitempty"`
 }
@@ -294,7 +298,11 @@ func (m *Module) statusOf(d Device, tok string) DeviceStatus {
 			}
 		}
 		st.Config = view
+		view.Link = AccessFiber
 		if sub, err := m.store.Subscriber(d.SubscriberID); err == nil {
+			if m.store.Wireless(sub, d) {
+				view.Link = AccessWireless
+			}
 			st.Account = &AccountState{Name: sub.Name, Kind: sub.Kind, State: sub.State, Overdue: sub.Overdue, ExpiresAt: sub.ExpiresAt, Watch: m.store.CanWatch(sub), Support: cfg.SupportPhone}
 			if sub.Kind == KindSite {
 				if site, err := m.store.Site(sub.ID); err == nil {

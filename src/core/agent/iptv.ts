@@ -4,6 +4,7 @@ import type { AgentClient } from "./api";
 
 export type IptvState = "pendiente" | "activo" | "corte" | "baja";
 export type IptvKind = "hogar" | "sitio";
+export type IptvAccess = "" | "fibra" | "inalambrico";
 
 export interface IptvCategory { id: number; name: string; sort: number }
 
@@ -44,6 +45,8 @@ export interface IptvSubscriber {
   zone?: string;
   note?: string;
   kind: IptvKind;
+  /** How it reaches the network; empty = by the network its equipment calls from. */
+  access?: IptvAccess;
   state: IptvState;
   overdue: boolean;
   packageId?: number;
@@ -89,7 +92,7 @@ export interface IptvArgos {
   companyId?: string;
 }
 
-export interface IptvConfig { listen: string; serverName?: string; supportPhone?: string; multicastNetworks?: string[]; argos: IptvArgos }
+export interface IptvConfig { listen: string; serverName?: string; supportPhone?: string; multicastNetworks?: string[]; wirelessNetworks?: string[]; argos: IptvArgos }
 
 export type DeviceState = "pendiente" | "habilitado" | "preasignado";
 export type Delivery = "multicast" | "http-ts" | "hls";
@@ -125,6 +128,8 @@ export interface IptvDevice {
   conflictAt?: number;
   /** Room number when the device belongs to a site (hotel). */
   room?: string;
+  /** "inalambrico" when the device is on a wireless link. */
+  link?: string;
 }
 
 export interface IptvSite {
@@ -168,9 +173,10 @@ export function canDeliver(d: Pick<IptvDevice, "kind" | "tests">, delivery: Deli
   return tested ? d.tests[delivery] === true : true;
 }
 
-/** The delivery an operator starts from: multicast only when the device proved it reaches it (same rule as the agent). */
-export function defaultDelivery(d: Pick<IptvDevice, "kind" | "tests">): Delivery {
-  return DELIVERIES.find((x) => (x !== "multicast" || d.tests?.multicast === true) && canDeliver(d, x)) ?? (d.kind === "ios" || d.kind === "roku" ? "hls" : "http-ts");
+/** The delivery an operator starts from: multicast only when the device proved it reaches it and is not on a wireless link (same rule as the agent). */
+export function defaultDelivery(d: Pick<IptvDevice, "kind" | "tests" | "link">): Delivery {
+  const multicastOk = d.tests?.multicast === true && d.link !== "inalambrico";
+  return DELIVERIES.find((x) => (x !== "multicast" || multicastOk) && canDeliver(d, x)) ?? (d.kind === "ios" || d.kind === "roku" ? "hls" : "http-ts");
 }
 
 /** Spaced pairing codes are easier to read out over the phone. */

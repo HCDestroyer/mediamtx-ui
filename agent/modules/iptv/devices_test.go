@@ -267,3 +267,48 @@ func TestShortcutAndPairing(t *testing.T) {
 		t.Fatalf("list %+v", list)
 	}
 }
+
+func TestWirelessGetsUnicast(t *testing.T) {
+	m, _ := newModule(t)
+	sub := seed(t, m, 3)
+	if _, err := m.setConfig(Config{WirelessNetworks: []string{"100.64.0.0/10"}, MulticastNetworks: []string{"10.20.0.0/16", "100.64.0.0/10"}}); err != nil {
+		t.Fatal(err)
+	}
+	tests := map[string]bool{"multicast": true, "http-ts": true, "hls": true}
+
+	// From a wireless network: HTTP-TS then HLS, though the box reached multicast; the app is told its link.
+	radio := &app{t: t, h: m.Handler(), ip: "100.64.3.9"}
+	st := radio.status(radio.do(http.MethodPost, "/nodo/v1/equipos", Registration{MAC: "AA:BB:CC:60:00:01", Kind: "android_tv", Tests: tests}))
+	d, err := m.store.Configure(st.ID, DeviceConfig{SubscriberID: sub.ID})
+	if err != nil || d.Delivery != "http-ts" || d.Fallback != "hls" {
+		t.Fatalf("wireless %+v %v", d, err)
+	}
+	radio.token = st.Token
+	if st = radio.status(radio.do(http.MethodGet, "/nodo/v1/equipo", nil)); st.Config.Link != AccessWireless {
+		t.Fatalf("link %q", st.Config.Link)
+	}
+
+	// From the fiber network: multicast.
+	fiber := &app{t: t, h: m.Handler(), ip: "10.20.4.4"}
+	st = fiber.status(fiber.do(http.MethodPost, "/nodo/v1/equipos", Registration{MAC: "AA:BB:CC:60:00:02", Kind: "android_tv", Tests: tests}))
+	if d, _ = m.store.Configure(st.ID, DeviceConfig{SubscriberID: sub.ID}); d.Delivery != "multicast" {
+		t.Fatalf("fiber %+v", d)
+	}
+
+	// The subscriber's setting wins over the network: set to wireless, a fiber-network box gets unicast too.
+	sub.Access = AccessWireless
+	if _, err := m.store.UpdateSubscriber(sub); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ = m.store.Configure(st.ID, DeviceConfig{SubscriberID: sub.ID}); d.Delivery != "http-ts" {
+		t.Fatalf("subscriber setting %+v", d)
+	}
+	// The operator can still choose multicast by hand.
+	if d, err = m.store.Configure(st.ID, DeviceConfig{SubscriberID: sub.ID, Delivery: "multicast"}); err != nil || d.Delivery != "multicast" {
+		t.Fatalf("by hand %+v %v", d, err)
+	}
+	sub.Access = "satelite"
+	if _, err := m.store.UpdateSubscriber(sub); !errors.Is(err, ErrInvalid) {
+		t.Fatal("unknown access accepted")
+	}
+}

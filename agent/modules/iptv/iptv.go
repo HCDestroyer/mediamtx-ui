@@ -16,7 +16,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,6 +38,9 @@ type Config struct {
 	// MulticastNetworks are the networks multicast reaches (the IPTV VLANs): the app is told to prefer multicast
 	// when it asks from one of them.
 	MulticastNetworks []string `json:"multicastNetworks,omitempty"`
+	// WirelessNetworks are where the wireless subscribers' equipment calls from: their devices get unicast by
+	// default (HTTP-TS, then HLS), never multicast, unless the subscriber is set to fiber.
+	WirelessNetworks []string `json:"wirelessNetworks,omitempty"`
 	// Argos is the connection with Argos (contract Argos ↔ Nodo).
 	Argos ArgosConfig `json:"argos"`
 }
@@ -112,6 +114,7 @@ func (m *Module) Setup(h *module.Host) error {
 		return fmt.Errorf("%s: %w", configFile, err)
 	}
 	m.ctx, m.log, m.dir, m.store, m.cfg = h.Ctx, h.Log, h.DataDir, st, cfg
+	st.wireless = func(ip string) bool { return inNetworks(ip, m.config().WirelessNetworks) }
 	m.screens = newScreens()
 	m.limits = newDeviceLimits()
 	return nil
@@ -175,12 +178,12 @@ func (m *Module) setConfig(c Config) (Config, error) {
 	if err := validListen(c.Listen); err != nil {
 		return c, err
 	}
-	for i, n := range c.MulticastNetworks {
-		p, err := netip.ParsePrefix(strings.TrimSpace(n))
-		if err != nil {
-			return c, fmt.Errorf("%w: %q is not a network such as 10.20.0.0/16", ErrInvalid, n)
-		}
-		c.MulticastNetworks[i] = p.Masked().String()
+	var err error
+	if c.MulticastNetworks, err = normalizeNetworks(c.MulticastNetworks); err != nil {
+		return c, err
+	}
+	if c.WirelessNetworks, err = normalizeNetworks(c.WirelessNetworks); err != nil {
+		return c, err
 	}
 	for _, e := range c.Argos.AllowIPs {
 		if !allowedIP([]string{e}, strings.Split(e, "/")[0]) {

@@ -80,6 +80,8 @@ type Device struct {
 	ConflictAt int64  `json:"conflictAt,omitempty"`
 	// Room is the room number when the device belongs to a site (a hotel); unique within the site.
 	Room string `json:"room,omitempty"`
+	// Link is set in the panel's list: inalambrico when the device is on a wireless link.
+	Link string `json:"link,omitempty"`
 }
 
 // Registration is what the app sends when it registers.
@@ -241,10 +243,10 @@ func canDeliver(d Device, delivery string) bool {
 }
 
 // defaultDeliveries picks the first two deliveries the device can use. Multicast is picked only when the device
-// proved it reaches it: an untested box starts on HTTP, which works on any network.
-func defaultDeliveries(d Device) (primary, fallback string) {
+// proved it reaches it and it is not on a wireless link: an untested box starts on HTTP, which works on any network.
+func defaultDeliveries(d Device, wireless bool) (primary, fallback string) {
 	for _, x := range deliveries {
-		if x == "multicast" && !d.Tests[x] {
+		if x == "multicast" && (!d.Tests[x] || wireless) {
 			continue
 		}
 		if canDeliver(d, x) {
@@ -436,7 +438,8 @@ func (s *Store) fillDefaults(d Device) error {
 		mode = defaultMode(d.Kind)
 	}
 	if primary == "" || !canDeliver(d, primary) {
-		primary, fallback = defaultDeliveries(d)
+		sub, _ := s.Subscriber(d.SubscriberID)
+		primary, fallback = defaultDeliveries(d, s.Wireless(sub, d))
 	} else if fallback != "" && !canDeliver(d, fallback) {
 		fallback = ""
 	}
@@ -498,7 +501,7 @@ func (s *Store) Configure(id int64, c DeviceConfig) (Device, error) {
 		return d, fmt.Errorf("%w: the mode is stb or app", ErrInvalid)
 	}
 	if c.Delivery == "" {
-		c.Delivery, c.Fallback = defaultDeliveries(d)
+		c.Delivery, c.Fallback = defaultDeliveries(d, s.Wireless(sub, d))
 	}
 	if !canDeliver(d, c.Delivery) {
 		return d, fmt.Errorf("%w: the device cannot use %s (it only plays what it tested, and Apple and Roku only HLS)", ErrInvalid, c.Delivery)
@@ -619,4 +622,20 @@ func (s *Store) DeviceCounts() (map[string]int, error) {
 		out[st] = n
 	}
 	return out, rows.Err()
+}
+
+// Wireless tells whether a device of sub is on a wireless link: as the subscriber says, or else by the network it
+// calls from.
+func (s *Store) Wireless(sub Subscriber, d Device) bool {
+	switch sub.Access {
+	case AccessWireless:
+		return true
+	case AccessFiber:
+		return false
+	}
+	ip := d.LastIP
+	if ip == "" {
+		ip = d.IP
+	}
+	return ip != "" && s.wireless != nil && s.wireless(ip)
 }

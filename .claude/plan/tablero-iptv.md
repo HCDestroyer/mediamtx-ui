@@ -121,6 +121,7 @@ Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT 
 - [x] Altas y bajas de abonados desde el panel (Xtream fase 3): página IPTV con abonados, paquetes, bouquets, canales, categorías, en línea, migrar y ajustes; e2e `iptv.e2e.cjs` contra un agente real
 - [~] EPG XMLTV: `xmltv.php` y `get_short_epg` (Xtream fase 4): canales listos; la programación llega con la EIT (fase 4)
 - [x] Salida HLS `.m3u8` por abonado (Xtream fase 5), con los enlaces de segmento por `stream_id`
+- [x] Acceso por abonado (fibra o inalámbrico) y redes inalámbricas en Ajustes: en inalámbrico los equipos arrancan en HTTP-TS con respaldo HLS, nunca multicast por defecto; la app recibe `link` para ajustar su búfer
 - [ ] Exportar grupos por paquete para los perfiles IGMP de la OLT
 - [ ] Prueba con TiviMate, Smarters y Kodi
 

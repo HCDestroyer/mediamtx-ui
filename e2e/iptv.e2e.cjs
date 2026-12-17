@@ -198,6 +198,25 @@ const xtream = async (path) => (await fetch(IPTV + path)).json();
   await page.getByRole('tab', { name: 'Ajustes' }).click();
   check('settings show the site public key', (await page.getByTestId('iptv-site-key').innerText()).length >= 40);
 
+  // Wireless subscribers: devices from those networks are marked and get unicast.
+  await page.getByTestId('iptv-wireless-nets').fill('127.0.0.0/8');
+  await page.getByRole('button', { name: 'Guardar', exact: true }).last().click();
+  await page.waitForSelector('text=Guardado');
+  const radio = await app('POST', '/nodo/v1/equipos', { mac: 'aa:bb:cc:60:00:01', kind: 'android_tv', tests: { multicast: true, 'http-ts': true, hls: true } });
+  await page.getByRole('tab', { name: 'Equipos' }).click();
+  await page.waitForFunction((code) => (document.querySelector('[data-testid="iptv-dev-waiting"]')?.textContent || '').includes(code), radio.body.code, { timeout: 8000 });
+  const card = page.getByTestId('iptv-dev-waiting').locator('li', { hasText: radio.body.code });
+  check('a device on a wireless network is marked', /Inalámbrico/.test(await card.innerText()));
+  await card.getByRole('button', { name: 'Habilitar y enviar' }).click();
+  await page.getByTestId('iptv-dev-sub-search').fill('cliente');
+  await page.getByRole('dialog', { name: /Habilitar equipo/ }).getByRole('button', { name: /Elige el abonado/ }).click();
+  await page.getByRole('option', { name: 'cliente.viejo' }).click();
+  check('the wireless device starts on HTTP-TS', /HTTP \(MPEG-TS\)/.test(await page.getByRole('dialog', { name: /Habilitar equipo/ }).getByRole('button', { name: /Entrega principal/ }).innerText()));
+  await page.getByTestId('iptv-dev-save').click();
+  await page.waitForSelector('text=Guardado');
+  const rst = await app('GET', '/nodo/v1/equipo', null, radio.body.token);
+  check('the app is told it is on a wireless link', rst.body.config?.link === 'inalambrico' && rst.body.config?.delivery === 'http-ts');
+
   console.log(log.join('\n'));
   console.log('page errors:', errors.length ? errors.join(' | ') : 'none');
   await browser.close();
