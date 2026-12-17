@@ -39,7 +39,7 @@ El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los d
 - [ ] 6. Roku: cuántos abonados y hoteles lo usan, y qué vía de distribución acepta hoy Roku (beta o tienda con certificación)
 - [ ] 7. Factura fiscal: emitir FEL desde Nodo (con qué certificador) o solo exportar los cobros
 - [ ] 8. Medios de pago: solo registro manual o también pago en línea (qué pasarela) para el QR de la pantalla de pago
-- [x] 9. Argos: resuelta por el contrato `contrato-nodo-iptv.md` 0.3.0 (17 dic), con las observaciones de Nodo aceptadas. P3 (hoteles) decidida; falta en el contrato
+- [x] 9. Argos: resuelta por el contrato `contrato-nodo-iptv.md` 0.4.0 (17 dic): observaciones de Nodo aceptadas y hoteles fuera de la integración
 
 ## M0 · Módulos y ediciones — ✅
 
@@ -195,7 +195,6 @@ Integración con Argos (plan §4.12; contrato `contrato-nodo-iptv.md`, pedidos a
 - [ ] Equipos a Argos con `equipo_id` de Nodo, `mac` o null, `tipo` opcional
 - [ ] Hoteles fuera de la integración (P3, decisión del PM 17 dic): instancia de Nodo propia por hotel, sin conector de Argos
 - [ ] Abonado de tipo sitio en la TV: sin recordatorio ni pantalla de pago; en corte "consulte en recepción"
-- [ ] ⛔ Argos pasa la P3 a resueltas
 
 Portal:
 - [ ] Resumen (activos, morosos, en corte, equipos en línea, cobros del mes)

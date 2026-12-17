@@ -1,6 +1,6 @@
 # Contrato: Argos ↔ Nodo (plataforma IPTV)
 
-Versión **0.3.0-propuesta** (17 dic 2026; aceptada por Nodo con las observaciones de 0.3.0) · Lado Argos: líder (contrato), A1 (servicios y credenciales), A6 (conector y webhooks), A3 (estado de cuenta), A4 (pantallas) · Lado Nodo: sesión de Nodo.
+Versión **0.4.0-propuesta** (17 dic 2026; 0.3.0 aceptada por Nodo; 0.4.0 deja los hoteles fuera de la integración) · Lado Argos: líder (contrato), A1 (servicios y credenciales), A6 (conector y webhooks), A3 (estado de cuenta), A4 (pantallas) · Lado Nodo: sesión de Nodo.
 
 No confundir con `nodo-portal.md`, que trata del servidor remoto del portal del cliente de Argos.
 
@@ -17,6 +17,7 @@ Nodo es la plataforma IPTV del operador: headend, apps de TV y portal de operaci
 3. **Los planes de IPTV se arman en Argos y se sincronizan con Nodo** (§5): los dos sistemas tienen la misma información del plan.
 4. **El técnico puede crear el usuario y la contraseña de TV desde Iris y asignar el plan**, igual que en la instalación de internet (§7). Si Iris no los manda, Argos los genera.
 5. **Enviar las credenciales al cliente es opcional y lo decide el operador.** Iris puede enviarlas (§7).
+6. **Hoteles (0.4.0): fuera de la integración.** Cada hotel tiene su propia instancia de Nodo, operada por el equipo de Nodo, sin conector de Argos y con abonados solo de Nodo (§0.2). En Argos el hotel se factura como cliente corporativo, sin IPTV ligado: no hay `servicio_id` de IPTV ni sincronización. Si hay que suspender la TV de un hotel, lo hace el equipo de Nodo en su instancia.
 
 ## 1. Quién es dueño de qué
 
@@ -130,6 +131,7 @@ El estado lo decide solo `evaluarEstadoServicio` de Argos, con los días de grac
 
 En IPTV no existe `limitado`: el servicio pasa de `activo` a `suspendido` (`tipos-servicio.md`).
 
+
 ## 7. Con Iris (activación de la instalación)
 
 - Iris nunca habla con Nodo.
@@ -173,7 +175,7 @@ En IPTV no existe `limitado`: el servicio pasa de `activo` a `suspendido` (`tipo
 | N-A2 | Credenciales de TV: generar, guardar cifrada, restablecer, `iptv.ver_credenciales`; `servicio.config_cambiada` con `credenciales` | A1 |
 | N-A3 | Plan de IPTV con `pantallas` y `grupos[]`, sincronizado a Nodo; `422 iptv_plan_sin_sincronizar` | A1 |
 | N-A4 | Rutas `/iptv/*` de §4.2, permisos `iptv.*` y usuario de integración | A1 (equipos y vincular), A3 (estado de cuenta) |
-| N-A5 | Rol de equipo `decodificador` (equipos del cliente e inventario) | A1 |
+| N-A5 | Rol de equipo `decodificador` (equipos del cliente e inventario), con `equipo_id` de Nodo | A1 |
 | N-A6 | Paso Nodo en el aprovisionamiento (§7), con credenciales opcionales desde Iris y el ajuste `iptv.entrega_credenciales` | A1 (y A6 para el envío por notify) |
 | N-A7 | Pantallas: conector, tabla de paquetes, bloque IPTV en la ficha del servicio, conciliación | A4 |
 
@@ -188,9 +190,9 @@ En IPTV no existe `limitado`: el servicio pasa de `activo` a `suspendido` (`tipo
 
 ## 10. Preguntas
 
-- P3 (hoteles, pendiente del PM): ¿se facturan en Argos? Y si sí, ¿un servicio con N habitaciones (`pantallas` = habitaciones) o un servicio por habitación? Mientras se decide, Nodo los maneja como abonados solo de Nodo (§0.2).
-
 ### Resueltas
+
+- P3 (hoteles): los hoteles no entran en la integración: cada hotel tiene su propia instancia de Nodo, operada por el equipo de Nodo, con abonados solo de Nodo. En Argos el hotel se factura como cliente corporativo sin IPTV ligado. Decisión del PM, 17 dic.
 
 - P1 (pantallas): van en el plan de IPTV de Argos y se sincronizan a Nodo (§5). Decisión del PM, 17 dic.
 - P2 (envío de la contraseña): opcional, lo decide el operador, y puede hacerlo Iris (§7). Decisión del PM, 17 dic.

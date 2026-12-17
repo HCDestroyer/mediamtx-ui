@@ -330,7 +330,7 @@ sección es para los **abonados solo de Nodo**. Las pantallas de la TV (recordat
 
 ### 4.12 Integración con Argos
 
-**La fuente es el contrato [contrato-nodo-iptv.md](contrato-nodo-iptv.md)** (versión 0.3.0-propuesta, 17 dic 2026, aceptada por Nodo), copiado palabra
+**La fuente es el contrato [contrato-nodo-iptv.md](contrato-nodo-iptv.md)** (versión 0.4.0-propuesta, 17 dic 2026; 0.3.0 aceptada por Nodo, 0.4.0 deja los hoteles fuera), copiado palabra
 por palabra del lado de Argos; se cambia con cambios enlazados en los dos lados. Si este resumen y el contrato no coinciden, manda el
 contrato. Lo que implica para Nodo:
 
@@ -534,8 +534,8 @@ hace multicast sin restricciones.
 7. **Factura fiscal**: si Nodo debe emitir la factura electrónica (FEL, con qué certificador) o solo exportar los cobros a la
    contabilidad actual.
 8. **Medios de pago**: solo registro manual en el portal, o también pago en línea (qué pasarela) para el QR de la pantalla de pago.
-9. **Argos**: resuelta por el contrato 0.3.0 (§4.12). P3 (hoteles) decidida por el PM el 17 dic: los hoteles van en su propia
-   instancia de Nodo, fuera de la integración; falta que Argos la pase a resueltas.
+9. **Argos**: resuelta por el contrato 0.4.0 (§4.12), con las observaciones de Nodo aceptadas y los hoteles fuera de la integración
+   (P3, decisión del PM del 17 dic). No quedan preguntas abiertas en el contrato.
 
 Resuelto:
 - Nodo es cerrado y de operación propia. La v1 de las apps se distribuye de forma privada (§6.4).
