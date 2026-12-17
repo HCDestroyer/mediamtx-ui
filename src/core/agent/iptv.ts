@@ -47,6 +47,8 @@ export interface IptvSubscriber {
   kind: IptvKind;
   /** How it reaches the network; empty = by the network its equipment calls from. */
   access?: IptvAccess;
+  /** How a device starts when nobody chooses (password shortcut, pairing); empty = automatic. */
+  deviceDefaults?: { mode?: "stb" | "app"; delivery?: string; fallback?: string };
   state: IptvState;
   overdue: boolean;
   packageId?: number;

@@ -413,10 +413,17 @@ func (m *Module) createSubscriber(w http.ResponseWriter, r *http.Request) {
 	}
 	// The panel creates Nodo-only subscribers; a link to Argos comes through the integration (contract §4.2 vincular).
 	v.ArgosService, v.ArgosClient, v.ArgosCompany, v.Version = "", "", "", 0
+	defaults := v.Defaults
 	v, err := m.store.CreateSubscriber(v, true)
 	if err != nil {
 		fail(w, err)
 		return
+	}
+	if defaults != (DeviceDefaults{}) {
+		if v, err = m.store.SetDeviceDefaults(v.ID, defaults); err != nil {
+			fail(w, err)
+			return
+		}
 	}
 	httpx.WriteJSON(w, http.StatusCreated, v)
 }
@@ -430,6 +437,7 @@ func (m *Module) updateSubscriber(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeBodyMax(w, r, &v, 1<<16) {
 		return
 	}
+	defaults := v.Defaults // Nodo's own, for a linked subscriber too
 	cur, err := m.store.Subscriber(id)
 	if err != nil {
 		fail(w, err)
@@ -446,6 +454,12 @@ func (m *Module) updateSubscriber(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		fail(w, err)
 		return
+	}
+	if defaults != cur.Defaults {
+		if v, err = m.store.SetDeviceDefaults(id, defaults); err != nil {
+			fail(w, err)
+			return
+		}
 	}
 	if !m.store.CanWatch(v) {
 		m.screens.kick(v.ID)

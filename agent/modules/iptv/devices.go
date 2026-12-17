@@ -244,6 +244,28 @@ func canDeliver(d Device, delivery string) bool {
 
 // defaultDeliveries picks the first two deliveries the device can use. Multicast is picked only when the device
 // proved it reaches it and it is not on a wireless link: an untested box starts on HTTP, which works on any network.
+// accountDeliveries applies the subscriber's default deliveries to a device: each one the device can use (and no
+// multicast on a wireless link); what is left is chosen automatically.
+func accountDeliveries(def DeviceDefaults, d Device, wireless bool) (primary, fallback string) {
+	usable := func(x string) bool { return x != "" && canDeliver(d, x) && !(x == "multicast" && wireless) }
+	auto, autoFallback := defaultDeliveries(d, wireless)
+	switch {
+	case usable(def.Delivery) && usable(def.Fallback):
+		return def.Delivery, def.Fallback
+	case usable(def.Delivery):
+		if auto == def.Delivery {
+			return def.Delivery, autoFallback
+		}
+		return def.Delivery, auto
+	case usable(def.Fallback):
+		if auto == def.Fallback {
+			return auto, autoFallback
+		}
+		return auto, def.Fallback
+	}
+	return auto, autoFallback
+}
+
 func defaultDeliveries(d Device, wireless bool) (primary, fallback string) {
 	for _, x := range deliveries {
 		if x == "multicast" && (!d.Tests[x] || wireless) {
@@ -496,13 +518,16 @@ func (s *Store) Configure(id int64, c DeviceConfig) (Device, error) {
 		return d, err
 	}
 	if c.Mode == "" {
+		c.Mode = sub.Defaults.Mode
+	}
+	if c.Mode == "" {
 		c.Mode = defaultMode(d.Kind)
 	}
 	if c.Mode != ModeSTB && c.Mode != ModeApp {
 		return d, fmt.Errorf("%w: the mode is stb or app", ErrInvalid)
 	}
 	if c.Delivery == "" {
-		c.Delivery, c.Fallback = defaultDeliveries(d, s.Wireless(sub, d))
+		c.Delivery, c.Fallback = accountDeliveries(sub.Defaults, d, s.Wireless(sub, d))
 	}
 	if !canDeliver(d, c.Delivery) {
 		return d, fmt.Errorf("%w: the device cannot use %s (it only plays what it tested, and Apple and Roku only HLS)", ErrInvalid, c.Delivery)

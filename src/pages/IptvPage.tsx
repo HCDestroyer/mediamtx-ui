@@ -148,17 +148,19 @@ function Confirm({ state, title, body, action, onConfirm, danger = true }: {
 interface SubForm {
   name: string; username: string; password: string; contact: string; zone: string; note: string;
   packageId: string; bouquets: number[]; screens: string; expires: string; state: IptvState; overdue: boolean; kind: "hogar" | "sitio"; access: IptvAccess;
+  devMode: string; devDelivery: string; devFallback: string;
 }
 
 const blankSub = (packages: IptvPackage[]): SubForm => ({
   name: "", username: "", password: generatePassword(), contact: "", zone: "", note: "",
-  packageId: String(packages.find((p) => p.active && !p.argosPlanId)?.id ?? packages.find((p) => p.active)?.id ?? 0), bouquets: [], screens: "", expires: "", state: "activo", overdue: false, kind: "hogar", access: "",
+  packageId: String(packages.find((p) => p.active && !p.argosPlanId)?.id ?? packages.find((p) => p.active)?.id ?? 0), bouquets: [], screens: "", expires: "", state: "activo", overdue: false, kind: "hogar", access: "", devMode: "", devDelivery: "", devFallback: "",
 });
 
 const subForm = (s: IptvSubscriber): SubForm => ({
   name: s.name ?? "", username: s.username, password: "", contact: s.contact ?? "", zone: s.zone ?? "", note: s.note ?? "",
   packageId: String(s.packageId ?? 0), bouquets: s.bouquets ?? [], screens: s.screens ? String(s.screens) : "", expires: toDateInput(s.expiresAt),
   state: s.state, overdue: s.overdue, kind: s.kind, access: s.access ?? "",
+  devMode: s.deviceDefaults?.mode ?? "", devDelivery: s.deviceDefaults?.delivery ?? "", devFallback: s.deviceDefaults?.fallback ?? "",
 });
 
 function SubscriberForm({ state, api, catalog, editing, taken, onDone }: {
@@ -185,6 +187,7 @@ function SubscriberForm({ state, api, catalog, editing, taken, onDone }: {
       name: f.name.trim(), contact: f.contact.trim(), zone: f.zone.trim(), note: f.note.trim(), kind: f.kind,
       packageId: Number(f.packageId) || 0, bouquets: f.bouquets, screens: Number.parseInt(f.screens, 10) || 0,
       expiresAt: fromDateInput(f.expires), state: f.state, overdue: f.overdue, access: f.access,
+      deviceDefaults: { mode: (f.devMode || undefined) as "stb" | "app" | undefined, delivery: f.devDelivery || undefined, fallback: (f.devDelivery && f.devFallback) || undefined },
     };
     try {
       if (editing) {
@@ -249,6 +252,18 @@ function SubscriberForm({ state, api, catalog, editing, taken, onDone }: {
             <p className="mt-1 text-xs text-[var(--muted)]">{T.sub.accessHelp}</p>
           </div>
         </div>
+        <fieldset className="flex flex-col gap-2 rounded-lg border border-[var(--border)] p-3" data-testid="iptv-sub-defaults">
+          <legend className="px-1 text-sm font-medium">{T.sub.defaults}</legend>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Pick label={T.dev.mode} value={f.devMode} onChange={set("devMode")}
+              options={[["", T.sub.defaultAuto], ["stb", T.dev.modes.stb], ["app", T.dev.modes.app]]} />
+            <Pick label={T.dev.delivery} value={f.devDelivery} onChange={set("devDelivery")}
+              options={[["", T.sub.defaultAuto], ...(["multicast", "http-ts", "hls"] as const).map((d): [string, string] => [d, T.dev.deliveries[d]])]} />
+            <Pick label={T.dev.fallback} value={f.devFallback} onChange={set("devFallback")} disabled={!f.devDelivery}
+              options={[["", T.sub.defaultAuto], ...(["multicast", "http-ts", "hls"] as const).filter((d) => d !== f.devDelivery).map((d): [string, string] => [d, T.dev.deliveries[d]])]} />
+          </div>
+          <p className="text-xs text-[var(--muted)]">{T.sub.defaultsHelp}</p>
+        </fieldset>
         {!linked ? <SwitchField label={T.sub.overdue} isSelected={f.overdue} onChange={set("overdue")} /> : null}
         {!linked ? (
           <div>

@@ -88,8 +88,16 @@ const xtream = async (path) => (await fetch(IPTV + path)).json();
   await page.getByTestId('iptv-sub-name').fill('María López');
   check('the username is suggested from the name', (await page.getByTestId('iptv-sub-user').inputValue()) === 'maria.lopez');
   const pass = await page.getByTestId('iptv-sub-pass').inputValue();
+  const defaults = page.getByTestId('iptv-sub-defaults');
+  await defaults.getByRole('button', { name: /Entrega principal/ }).click();
+  await page.getByRole('option', { name: 'HTTP (MPEG-TS)' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click();
   await page.getByTestId('iptv-access').waitFor();
+  {
+    const r = await page.evaluate(async () => (await fetch('/api/v1/iptv/subscribers?q=maria.lopez', { headers: { Authorization: 'Bearer tok123' } })).json());
+    const s = (r.subscribers || r.items || r || [])[0] || {};
+    check('the account keeps the delivery for its new devices', s.deviceDefaults && s.deviceDefaults.delivery === 'http-ts', JSON.stringify(s.deviceDefaults));
+  }
   const access = await page.getByTestId('iptv-access').innerText();
   check('access data shows server, user and M3U', access.includes(`http://127.0.0.1:${PORT}`) && access.includes('maria.lopez') && access.includes('get.php'));
   await page.keyboard.press('Escape');

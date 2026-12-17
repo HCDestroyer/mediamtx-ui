@@ -312,3 +312,50 @@ func TestWirelessGetsUnicast(t *testing.T) {
 		t.Fatal("unknown access accepted")
 	}
 }
+
+func TestAccountDefaultsSetUpTheShortcut(t *testing.T) {
+	m, _ := newModule(t)
+	sub := seed(t, m, 3)
+	if _, err := m.store.SetDeviceDefaults(sub.ID, DeviceDefaults{Mode: "tv"}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("bad mode: %v", err)
+	}
+	if _, err := m.store.SetDeviceDefaults(sub.ID, DeviceDefaults{Mode: ModeSTB, Delivery: "http-ts", Fallback: "hls"}); err != nil {
+		t.Fatal(err)
+	}
+	// An Android box that tested everything starts as the account says, not multicast first.
+	box := &app{t: t, h: m.Handler(), ip: "10.20.0.31"}
+	box.token = box.status(box.do(http.MethodPost, "/nodo/v1/equipos", Registration{MAC: "AA:BB:CC:00:00:31", Kind: "android_tv",
+		Tests: map[string]bool{"multicast": true, "http-ts": true, "hls": true}})).Token
+	st := box.status(box.do(http.MethodPost, "/nodo/v1/equipo/acceso", map[string]string{"username": "abonado-1", "password": "clave-segura"}))
+	if st.State != DevEnabled || st.Config.Mode != ModeSTB || st.Config.Delivery != "http-ts" || st.Config.Fallback != "hls" {
+		t.Fatalf("%+v", st.Config)
+	}
+	// An iPhone cannot use HTTP-TS: it gets HLS, and the mode stays the account's.
+	ios := &app{t: t, h: m.Handler(), ip: "10.20.0.32"}
+	ios.token = ios.status(ios.do(http.MethodPost, "/nodo/v1/equipos", Registration{InstallID: "instalacion-ios-31", Kind: "ios"})).Token
+	st = ios.status(ios.do(http.MethodPost, "/nodo/v1/equipo/acceso", map[string]string{"username": "abonado-1", "password": "clave-segura"}))
+	if st.Config.Delivery != "hls" || st.Config.Fallback != "" || st.Config.Mode != ModeSTB {
+		t.Fatalf("%+v", st.Config)
+	}
+	// Argos's updates leave the defaults alone.
+	cur, _ := m.store.Subscriber(sub.ID)
+	cur.Name = "Otro nombre"
+	if v, err := m.store.UpdateSubscriber(cur); err != nil || v.Defaults.Delivery != "http-ts" {
+		t.Fatalf("%v %+v", err, v.Defaults)
+	}
+	again, _ := m.store.Subscriber(sub.ID)
+	if again.Defaults.Delivery != "http-ts" {
+		t.Fatalf("%+v", again.Defaults)
+	}
+}
+
+func TestAccountMulticastDefaultSkipsWireless(t *testing.T) {
+	d := Device{Kind: "android_tv", Tests: map[string]bool{"multicast": true, "http-ts": true, "hls": true}}
+	def := DeviceDefaults{Delivery: "multicast", Fallback: "http-ts"}
+	if p, f := accountDeliveries(def, d, false); p != "multicast" || f != "http-ts" {
+		t.Fatal(p, f)
+	}
+	if p, f := accountDeliveries(def, d, true); p == "multicast" || f == "multicast" || p == "" {
+		t.Fatal(p, f)
+	}
+}

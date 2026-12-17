@@ -115,7 +115,7 @@ Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT 
 - [ ] El central manda: abonados y paquetes en el central, copia de lo suyo en cada nodo de sitio
 - [x] Panel "Equipos por habilitar": asignar a abonado, sitio o habitación, modo, entrega principal y respaldo, canal de arranque, modo niños; "Habilitar y enviar" (pestaña Equipos de IPTV, con vista por sitio y cuadrícula de habitaciones)
 - [x] Cambiar la configuración de un equipo habilitado desde el panel, sin ir al sitio
-- [ ] Configuración por defecto en la cuenta del abonado (modo y entrega) para el atajo con usuario y contraseña
+- [x] Configuración por defecto en la cuenta del abonado (modo, entrega y respaldo) para el atajo con usuario y contraseña, el emparejamiento por código y el panel en automático; si el equipo no puede usarla (Apple/Roku, multicast por inalámbrico) se elige sola. Es de Nodo: Argos no la pisa
 - [x] `player_api` (login, categorías, canales), `get.php`, `/live/*.ts` y límites de conexión (Xtream fase 2); listener propio del módulo, separado del panel
 - [x] Límite de pantallas: el zapping desde la misma IP reemplaza la sesión vieja; otra IP se rechaza al pasarse
 - [x] Altas y bajas de abonados desde el panel (Xtream fase 3): página IPTV con abonados, paquetes, bouquets, canales, categorías, en línea, migrar y ajustes; e2e `iptv.e2e.cjs` contra un agente real

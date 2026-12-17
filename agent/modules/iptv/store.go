@@ -127,6 +127,17 @@ type Subscriber struct {
 	FirstLogin   int64  `json:"firstLogin,omitempty"`
 	LastSeen     int64  `json:"lastSeen,omitempty"`
 	LastIP       string `json:"lastIp,omitempty"`
+	// Defaults is how a device of this subscriber is set up when nobody chooses: the technician's shortcut with the
+	// subscriber's password, pairing by code, or the panel left on automatic. Nodo's own, kept apart from Argos's data.
+	Defaults DeviceDefaults `json:"deviceDefaults"`
+}
+
+// DeviceDefaults are the mode and deliveries a device of the subscriber starts with; empty means automatic (by the
+// kind of device, what it tested and how the subscriber reaches the network).
+type DeviceDefaults struct {
+	Mode     string `json:"mode,omitempty"`
+	Delivery string `json:"delivery,omitempty"`
+	Fallback string `json:"fallback,omitempty"`
 }
 
 // Linked reports whether Argos owns the subscriber.
@@ -203,6 +214,9 @@ var migrations = []string{
 	`ALTER TABLE subscribers ADD COLUMN access TEXT NOT NULL DEFAULT '';`,
 	outboxMigration,
 	syncMigration,
+	`ALTER TABLE subscribers ADD COLUMN device_mode TEXT NOT NULL DEFAULT '';
+	ALTER TABLE subscribers ADD COLUMN device_delivery TEXT NOT NULL DEFAULT '';
+	ALTER TABLE subscribers ADD COLUMN device_fallback TEXT NOT NULL DEFAULT '';`,
 }
 
 // passwordIterations is lower than the panel accounts': players send the password with every request. The cache of
@@ -717,13 +731,15 @@ func dedup(in []int64) []int64 {
 // ---- subscribers ----
 
 const subscriberCols = `id, username, name, contact, zone, note, kind, state, overdue, COALESCE(package_id, 0), screens, expires_at,
-	COALESCE(argos_service, ''), argos_client, argos_company, version, created, updated, first_login, last_seen, last_ip, access`
+	COALESCE(argos_service, ''), argos_client, argos_company, version, created, updated, first_login, last_seen, last_ip, access,
+	device_mode, device_delivery, device_fallback`
 
 func scanSubscriber(sc interface{ Scan(...any) error }) (Subscriber, error) {
 	var v Subscriber
 	var overdue int
 	err := sc.Scan(&v.ID, &v.Username, &v.Name, &v.Contact, &v.Zone, &v.Note, &v.Kind, &v.State, &overdue, &v.PackageID, &v.Screens,
-		&v.ExpiresAt, &v.ArgosService, &v.ArgosClient, &v.ArgosCompany, &v.Version, &v.Created, &v.Updated, &v.FirstLogin, &v.LastSeen, &v.LastIP, &v.Access)
+		&v.ExpiresAt, &v.ArgosService, &v.ArgosClient, &v.ArgosCompany, &v.Version, &v.Created, &v.Updated, &v.FirstLogin, &v.LastSeen, &v.LastIP, &v.Access,
+		&v.Defaults.Mode, &v.Defaults.Delivery, &v.Defaults.Fallback)
 	v.Overdue = overdue == 1
 	return v, err
 }
@@ -1136,4 +1152,29 @@ func sortCategories(ids []int64, cats []Category) {
 		}
 		return pi < pj
 	})
+}
+
+// SetDeviceDefaults stores how the subscriber's devices start (panel only: Argos does not send it, and its updates
+// leave it alone).
+func (s *Store) SetDeviceDefaults(id int64, d DeviceDefaults) (Subscriber, error) {
+	if d.Mode != "" && d.Mode != ModeSTB && d.Mode != ModeApp {
+		return Subscriber{}, fmt.Errorf("%w: the mode is stb, app or empty", ErrInvalid)
+	}
+	probe := Device{Kind: "otro"}
+	for _, x := range []string{d.Delivery, d.Fallback} {
+		if x != "" && !canDeliver(probe, x) {
+			return Subscriber{}, fmt.Errorf("%w: unknown delivery %q", ErrInvalid, x)
+		}
+	}
+	if d.Delivery == "" || d.Fallback == d.Delivery {
+		d.Fallback = ""
+	}
+	res, err := s.db.Exec(`UPDATE subscribers SET device_mode = ?, device_delivery = ?, device_fallback = ? WHERE id = ?`, d.Mode, d.Delivery, d.Fallback, id)
+	if err != nil {
+		return Subscriber{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return Subscriber{}, ErrNotFound
+	}
+	return s.Subscriber(id)
 }
