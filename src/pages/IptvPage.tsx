@@ -3,8 +3,8 @@ import { AlertDialog, Alert, Button, Card, Chip, Form, Input, Label, ListBox, Se
 import { ArrowDown, ArrowUp, Copy, KeyRound, Pencil, Plus, Power, Trash2, Upload } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import {
-  DELIVERIES, USERNAME_RE, canDeliver, defaultDelivery, fromDateInput, normalizeCode, generatePassword, iptvApi, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword,
-  type Delivery, type IptvApi, type IptvBouquet, type IptvDevice, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
+  DELIVERIES, USERNAME_RE, byRoom, canDeliver, defaultDelivery, fromDateInput, isOnline, normalizeCode, generatePassword, iptvApi, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword,
+  type Delivery, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
   type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary,
 } from "../core/agent/iptv";
 import { FormTabs } from "../components/FormTabs";
@@ -805,11 +805,13 @@ function DeviceForm({ state, api, catalog, device, onDone }: {
   const [fallback, setFallback] = useState<string>(device.fallback || "");
   const [start, setStart] = useState(device.startChannel ?? "");
   const [kids, setKids] = useState(device.kids);
+  const [room, setRoom] = useState(device.room ?? "");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   useEffect(() => {
     void api.subscribers("", "", 2000).then(setSubs).catch(() => setSubs([]));
   }, [api]);
+  const isSite = subs.find((s) => String(s.id) === subscriberId)?.kind === "sitio";
   const q = query.trim().toLowerCase();
   const shown = subs.filter((s) => s.state !== "baja" && (!q || s.username.includes(q) || (s.name ?? "").toLowerCase().includes(q) || String(s.id) === subscriberId)).slice(0, 200);
 
@@ -819,7 +821,7 @@ function DeviceForm({ state, api, catalog, device, onDone }: {
     try {
       await api.configureDevice(device.id, {
         subscriberId: Number(subscriberId), mode, label: label.trim(), delivery: delivery as Delivery,
-        fallback: (fallback === delivery ? "" : fallback) as Delivery | "", startChannel: start, kids,
+        fallback: (fallback === delivery ? "" : fallback) as Delivery | "", startChannel: start, kids, ...(isSite ? { room: room.trim() } : {}),
       });
       toast.success(T.saved);
       onDone();
@@ -842,6 +844,7 @@ function DeviceForm({ state, api, catalog, device, onDone }: {
           <Field label={D.subscriber} value={query} onChange={setQuery} placeholder={T.sub.search} testId="iptv-dev-sub-search" />
           <Pick label={D.chooseSubscriber} value={subscriberId} onChange={setSubscriberId}
             options={shown.map((s) => [String(s.id), s.name ? `${s.name} (${s.username})` : s.username])} />
+          {isSite ? <Field label={D.room} help={D.roomHelp} value={room} onChange={setRoom} testId="iptv-dev-room" /> : null}
           <Field label={D.label} help={D.labelHelp} value={label} onChange={setLabel} testId="iptv-dev-label" />
           <Pick label={D.mode} value={mode} onChange={(v) => setMode(v as "stb" | "app")} options={[["stb", D.modes.stb], ["app", D.modes.app]]} />
           <Pick label={D.delivery} value={delivery} onChange={setDelivery} options={usable.map((d) => [d, D.deliveries[d]])} />
@@ -924,8 +927,82 @@ function PresetForm({ state, api, onDone }: { state: ReturnType<typeof useOverla
   );
 }
 
+function SiteCard({ api, site, onSaved }: { api: IptvApi; site: IptvSite; onSaved: () => void }) {
+  const [nets, setNets] = useState(site.networks.join("\n"));
+  const [auto, setAuto] = useState(site.autoEnable);
+  const [welcome, setWelcome] = useState(site.welcome ?? "");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const save = async () => {
+    setPending(true);
+    setError("");
+    try {
+      await api.saveSite({ subscriberId: site.subscriberId, networks: nets.split(/\s+/).map((s) => s.trim()).filter(Boolean), autoEnable: auto, welcome: welcome.trim() });
+      toast.success(T.saved);
+      onSaved();
+    } catch (e) {
+      setError(errorText(e));
+    }
+    setPending(false);
+  };
+  return (
+    <Card data-testid="iptv-site">
+      <Card.Header>
+        <Card.Title>{fmt(D.site.title, { name: site.name || site.username })}</Card.Title>
+        <Card.Description>{D.site.help}</Card.Description>
+      </Card.Header>
+      <Card.Content className="flex flex-col gap-3">
+        {error ? <Danger>{error}</Danger> : null}
+        <div className="flex flex-wrap gap-2">
+          <Chip variant="soft">{fmt(D.site.rooms, { n: site.rooms })}</Chip>
+          {site.waiting ? <Chip variant="soft" color="accent">{fmt(D.site.waiting, { n: site.waiting })}</Chip> : null}
+          {site.state === "corte" ? <Chip variant="soft" color="danger">{T.status.corte}</Chip> : null}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextField value={nets} onChange={setNets}>
+            <Label>{D.site.networks}</Label>
+            <TextArea rows={2} spellCheck={false} className="font-mono text-xs" placeholder="10.50.0.0/16" data-testid="iptv-site-nets" />
+            <p className="text-xs text-[var(--muted)]">{D.site.networksHelp}</p>
+          </TextField>
+          <Field label={D.site.welcome} value={welcome} onChange={setWelcome} placeholder={D.site.welcomePh} testId="iptv-site-welcome" />
+        </div>
+        <SwitchField label={D.site.auto} help={D.site.autoHelp} isSelected={auto} onChange={setAuto} />
+        <div><Button variant="primary" isPending={pending} onPress={() => void save()} data-testid="iptv-site-save">{T.save}</Button></div>
+      </Card.Content>
+    </Card>
+  );
+}
+
+/** The hotel at a glance: a tile per room, green when its TV checked in lately. */
+function RoomGrid({ devices, onEdit }: { devices: IptvDevice[]; onEdit: (d: IptvDevice) => void }) {
+  if (devices.length === 0) return <p className="py-3 text-center text-sm text-[var(--muted)]">{D.site.empty}</p>;
+  return (
+    <ul className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-8" data-testid="iptv-rooms">
+      {byRoom(devices).map((d) => {
+        const on = isOnline(d);
+        return (
+          <li key={d.id}>
+            <button type="button" onClick={() => onEdit(d)} aria-label={`${T.edit}: ${d.room ? fmt(D.roomShort, { room: d.room }) : d.label || d.code}`}
+              className="flex w-full flex-col items-start gap-0.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-left hover:bg-[var(--surface-secondary)]">
+              <span className="flex w-full items-center gap-1.5">
+                <span className={`size-2 shrink-0 rounded-full ${on ? "bg-[var(--success)]" : "bg-[var(--muted)] opacity-40"}`} title={on ? D.online : D.offline} />
+                <span className="truncate text-base font-bold tabular-nums">{d.room || D.noRoom}</span>
+              </span>
+              <span className="w-full truncate text-xs text-[var(--muted)]">
+                {d.state === "preasignado" ? D.preset : d.label || D.kinds[d.kind] || d.kind}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function DevicesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Catalog; onChange: () => void }) {
   const [list, setList] = useState<IptvDevice[] | null>(null);
+  const [sites, setSites] = useState<IptvSite[]>([]);
+  const [view, setView] = useState("all");
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<IptvDevice | null>(null);
   const [target, setTarget] = useState<IptvDevice | null>(null);
@@ -934,7 +1011,9 @@ function DevicesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Cat
   const removeState = useOverlayState();
   const load = useCallback(async () => {
     try {
-      setList(await api.devices());
+      const [devices, s] = await Promise.all([api.devices(), api.sites()]);
+      setList(devices);
+      setSites(s);
     } catch {
       setList([]);
     }
@@ -949,8 +1028,11 @@ function DevicesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Cat
   if (list === null) return <div className="grid place-items-center py-8"><Spinner /></div>;
   const q = query.trim().toLowerCase();
   const match = (d: IptvDevice) => !q || [d.code, d.mac, d.username, d.subscriberName, d.label].some((v) => v?.toLowerCase().includes(q) || (v && normalizeCode(q) === v));
-  const waiting = list.filter((d) => d.state === "pendiente" && match(d));
-  const enabled = list.filter((d) => d.state !== "pendiente" && match(d));
+  const site = sites.find((s) => String(s.subscriberId) === view);
+  const inView = (d: IptvDevice) => !site || d.subscriberId === site.subscriberId;
+  const waiting = list.filter((d) => d.state === "pendiente" && inView(d) && match(d));
+  const enabled = list.filter((d) => d.state !== "pendiente" && inView(d) && match(d));
+  const edit = (d: IptvDevice) => { setEditing(d); formState.open(); };
   const name = (id?: string) => catalog.channels.find((c) => c.serviceId === id)?.name;
 
   return (
@@ -960,8 +1042,15 @@ function DevicesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Cat
         <SearchField value={query} onChange={setQuery} aria-label={D.search} className="min-w-60 flex-1">
           <SearchField.Group><SearchField.SearchIcon /><SearchField.Input placeholder={D.search} /><SearchField.ClearButton /></SearchField.Group>
         </SearchField>
+        {sites.length > 0 ? (
+          <div className="min-w-52">
+            <Pick label={D.view} value={view} onChange={setView}
+              options={[["all", D.all], ...sites.map((s): [string, string] => [String(s.subscriberId), s.name || s.username])]} />
+          </div>
+        ) : null}
         <Button variant="secondary" onPress={presetState.open}><Plus size={16} aria-hidden /> {D.presetAdd}</Button>
       </div>
+      {site ? <SiteCard key={site.subscriberId} api={api} site={site} onSaved={() => void load()} /> : null}
 
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold">{D.waiting} ({waiting.length})</h2>
@@ -990,7 +1079,8 @@ function DevicesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Cat
         </ul>
       </section>
 
-      <section className="flex flex-col gap-2">
+      {site ? <RoomGrid devices={enabled} onEdit={edit} /> : null}
+      <section className={site ? "hidden" : "flex flex-col gap-2"}>
         <h2 className="text-sm font-semibold">{D.enabled} ({enabled.length})</h2>
         {enabled.length === 0 ? <p className="py-3 text-center text-sm text-[var(--muted)]">{D.enabledEmpty}</p> : null}
         <ul className="flex flex-col gap-2" data-testid="iptv-dev-enabled">
@@ -999,7 +1089,8 @@ function DevicesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Cat
               <Card>
                 <Card.Content className="flex flex-col gap-1 text-left">
                   <div className="flex flex-row flex-wrap items-center gap-2">
-                    <span className="font-semibold">{d.label || d.code}</span>
+                    <span className="font-semibold">{d.room ? fmt(D.roomShort, { room: d.room }) : d.label || d.code}</span>
+                    {d.room && d.label ? <span className="text-sm text-[var(--muted)]">{d.label}</span> : null}
                     <span className="text-sm">· {d.subscriberName || d.username}</span>
                     {d.state === "preasignado" ? <Chip size="sm" variant="soft" color="accent">{D.preset}</Chip> : null}
                     {d.delivery ? <Chip size="sm" variant="soft">{D.deliveries[d.delivery]}{d.fallback ? ` → ${D.deliveries[d.fallback]}` : ""}</Chip> : null}

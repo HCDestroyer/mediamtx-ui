@@ -56,6 +56,8 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("POST /api/v1/iptv/devices/import", op(m.importDevices))
 	r.Mux.HandleFunc("PUT /api/v1/iptv/devices/{id}", op(m.configureDevice))
 	r.Mux.HandleFunc("DELETE /api/v1/iptv/devices/{id}", op(m.deleteDevice))
+	r.Mux.HandleFunc("GET /api/v1/iptv/sites", op(m.listSites))
+	r.Mux.HandleFunc("PUT /api/v1/iptv/sites/{id}", op(m.putSite))
 	r.Mux.HandleFunc("GET /api/v1/iptv/site-key", op(m.getSiteKey))
 	r.Mux.HandleFunc("PUT /api/v1/iptv/site-key", r.Admin(m.putSiteKey))
 }
@@ -540,14 +542,14 @@ func (m *Module) importDevices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rep := DeviceImportReport{Errors: []string{}}
-	byUser := map[string]int64{}
+	byUser := map[string]Subscriber{}
 	subs, err := m.store.Subscribers(SubscriberFilter{})
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	for _, s := range subs {
-		byUser[s.Username] = s.ID
+		byUser[s.Username] = s
 	}
 	for n, line := range strings.Split(strings.ReplaceAll(body.Data, "\r", ""), "\n") {
 		line = strings.TrimSpace(line)
@@ -559,16 +561,21 @@ func (m *Module) importDevices(w http.ResponseWriter, r *http.Request) {
 			rep.Errors = append(rep.Errors, fmt.Sprintf("line %d: mac,username[,label]", n+1))
 			continue
 		}
-		id, ok := byUser[strings.TrimSpace(f[1])]
+		sub, ok := byUser[strings.TrimSpace(f[1])]
 		if !ok {
 			rep.Errors = append(rep.Errors, fmt.Sprintf("line %d: no subscriber %q", n+1, strings.TrimSpace(f[1])))
 			continue
 		}
-		label := ""
+		c := DeviceConfig{SubscriberID: sub.ID}
 		if len(f) > 2 {
-			label = strings.TrimSpace(f[2])
+			// For a site the third field is the room; for a home, the device's name.
+			if sub.Kind == KindSite {
+				c.Room = strings.TrimSpace(f[2])
+			} else {
+				c.Label = strings.TrimSpace(f[2])
+			}
 		}
-		if _, err := m.store.Preset(f[0], DeviceConfig{SubscriberID: id, Label: label}); err != nil {
+		if _, err := m.store.Preset(f[0], c); err != nil {
 			rep.Errors = append(rep.Errors, fmt.Sprintf("line %d: %v", n+1, err))
 			continue
 		}
@@ -641,4 +648,34 @@ func (m *Module) putSiteKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, SiteKeyView{PublicKey: base64.StdEncoding.EncodeToString(pub), KeyID: keyID(pub)})
+}
+
+// ---- sites ----
+
+func (m *Module) listSites(w http.ResponseWriter, _ *http.Request) {
+	list, err := m.store.Sites()
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, list)
+}
+
+// putSite saves a hotel's networks, whether its TVs enable themselves, and its welcome.
+func (m *Module) putSite(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var v Site
+	if !httpx.DecodeBodyMax(w, r, &v, 1<<13) {
+		return
+	}
+	v.SubscriberID = id
+	saved, err := m.store.PutSite(v)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, saved)
 }

@@ -189,6 +189,7 @@ var migrations = []string{
 	`CREATE TABLE idempotency (key TEXT PRIMARY KEY, digest TEXT NOT NULL, status INTEGER NOT NULL, response TEXT NOT NULL, created INTEGER NOT NULL);`,
 	// Devices of the Nodo app (devices.go).
 	deviceMigration,
+	siteMigration,
 }
 
 // passwordIterations is lower than the panel accounts': players send the password with every request. The cache of
@@ -1066,6 +1067,10 @@ func (s *Store) AccessOf(v Subscriber) (Access, error) {
 	}
 	if screens == 0 {
 		screens = 1
+	}
+	if v.Kind == KindSite {
+		// A hotel's streams are counted per room: one per TV, however many screens the package says.
+		screens = max(screens, s.siteRooms(v.ID))
 	}
 	all, err := s.Bouquets()
 	if err != nil {

@@ -166,6 +166,35 @@ const xtream = async (path) => (await fetch(IPTV + path)).json();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Quitar equipo' }).click();
   await page.waitForFunction(() => !/Sala/.test(document.querySelector('[data-testid="iptv-dev-enabled"]')?.textContent || ''), null, { timeout: 5000 });
   check('a removed device loses access', (await app('GET', '/nodo/v1/equipo', null, reg.body.token)).status === 401);
+  // A hotel: its TVs register from its network, wait in the hotel and get a room.
+  await page.getByRole('tab', { name: 'Abonados' }).click();
+  await page.getByRole('button', { name: 'Nuevo abonado' }).click();
+  await page.getByTestId('iptv-sub-name').fill('Hotel Sol');
+  await page.getByRole('dialog').getByRole('button', { name: /Tipo/ }).click();
+  await page.getByRole('option', { name: /Sitio/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click();
+  await page.getByTestId('iptv-access').waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByTestId('iptv-sub-hotel.sol').waitFor();
+  await page.getByRole('tab', { name: 'Equipos' }).click();
+  await page.getByRole('button', { name: /Todos los equipos/ }).click();
+  await page.getByRole('option', { name: 'Hotel Sol' }).click();
+  await page.getByTestId('iptv-site').waitFor();
+  await page.getByTestId('iptv-site-nets').fill('127.0.0.0/8');
+  await page.getByTestId('iptv-site-welcome').fill('Bienvenido al Hotel Sol');
+  await page.getByTestId('iptv-site-save').click();
+  await page.waitForSelector('text=Guardado');
+  const room = await app('POST', '/nodo/v1/equipos', { mac: 'aa:bb:cc:50:00:01', kind: 'android_tv', tests: { 'http-ts': true, hls: true } });
+  check('a TV from the hotel network waits in the hotel', room.status === 201 && room.body.state === 'pendiente');
+  await page.waitForFunction((code) => (document.querySelector('[data-testid="iptv-dev-waiting"]')?.textContent || '').includes(code), room.body.code, { timeout: 8000 });
+  await page.getByTestId('iptv-dev-waiting').getByRole('button', { name: 'Habilitar y enviar' }).click();
+  await page.getByTestId('iptv-dev-room').fill('204');
+  await page.getByTestId('iptv-dev-save').click();
+  await page.waitForFunction(() => /204/.test(document.querySelector('[data-testid="iptv-rooms"]')?.textContent || ''), null, { timeout: 5000 });
+  check('the room shows in the hotel grid', true);
+  const rs = await app('GET', '/nodo/v1/equipo', null, room.body.token);
+  check('the TV knows its room and the welcome', rs.body.config?.room === '204' && rs.body.config?.welcome === 'Bienvenido al Hotel Sol' && rs.body.account?.kind === 'sitio');
+
   await page.getByRole('tab', { name: 'Ajustes' }).click();
   check('settings show the site public key', (await page.getByTestId('iptv-site-key').innerText()).length >= 40);
 

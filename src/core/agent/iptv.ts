@@ -123,6 +123,31 @@ export interface IptvDevice {
   conflicts?: number;
   conflictIp?: string;
   conflictAt?: number;
+  /** Room number when the device belongs to a site (hotel). */
+  room?: string;
+}
+
+export interface IptvSite {
+  subscriberId: number;
+  username: string;
+  name?: string;
+  state: IptvState;
+  networks: string[];
+  autoEnable: boolean;
+  welcome?: string;
+  rooms: number;
+  waiting: number;
+}
+
+/** A device counts as on when it called in the last 10 minutes (the app checks in every 5). */
+export function isOnline(d: Pick<IptvDevice, "lastSeen">, nowSec = Date.now() / 1000): boolean {
+  return Boolean(d.lastSeen && nowSec - d.lastSeen < 600);
+}
+
+/** Rooms in the order a hotel reads them: 101, 102, 201, Suite 1. */
+export function byRoom<T extends Pick<IptvDevice, "room" | "label" | "code">>(list: T[]): T[] {
+  const key = (d: T) => d.room || "\uffff" + (d.label || d.code);
+  return [...list].sort((a, b) => key(a).localeCompare(key(b), "es", { numeric: true }));
 }
 
 export interface DeviceConfig {
@@ -133,6 +158,7 @@ export interface DeviceConfig {
   fallback?: Delivery | "";
   startChannel?: string;
   kids?: boolean;
+  room?: string;
 }
 
 /** Whether a device may use a delivery: Apple and Roku only HLS; when it tested them, only one that worked (same rule as the agent). */
@@ -199,6 +225,8 @@ export function iptvApi(client: AgentClient) {
     importDevices: (data: string) => r<{ added: number; errors: string[] }>("POST", `${base}/devices/import`, { data }, 60_000),
     configureDevice: (id: number, c: DeviceConfig) => r<IptvDevice>("PUT", `${base}/devices/${id}`, c),
     deleteDevice: (id: number) => r<void>("DELETE", `${base}/devices/${id}`),
+    sites: () => r<IptvSite[]>("GET", `${base}/sites`),
+    saveSite: (s: Pick<IptvSite, "subscriberId" | "networks" | "autoEnable" | "welcome">) => r<IptvSite>("PUT", `${base}/sites/${s.subscriberId}`, s),
     siteKey: () => r<{ publicKey: string; keyId: string }>("GET", `${base}/site-key`),
     saveSiteKey: (privateKey: string) => r<{ publicKey: string; keyId: string }>("PUT", `${base}/site-key`, { privateKey }),
     importLines: (data: string, dryRun: boolean, map?: Record<string, string>, format?: "sql" | "csv") =>

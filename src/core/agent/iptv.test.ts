@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { USERNAME_RE, canDeliver, defaultDelivery, fromDateInput, normalizeCode, generatePassword, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword } from "./iptv";
+import { USERNAME_RE, byRoom, canDeliver, defaultDelivery, isOnline, fromDateInput, normalizeCode, generatePassword, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword } from "./iptv";
 
 describe("iptv helpers", () => {
   it("suggests a free username from a name", () => {
@@ -59,6 +59,14 @@ describe("iptv helpers", () => {
     expect(defaultDelivery({ kind: "android_tv", tests: {} })).toBe("http-ts");
     expect(defaultDelivery({ kind: "android_tv", tests: { multicast: true, "http-ts": true } })).toBe("multicast");
     expect(defaultDelivery({ kind: "ios", tests: {} })).toBe("hls");
+  });
+
+  it("orders rooms the way a hotel reads them", () => {
+    const list = [{ room: "201", code: "A" }, { room: "", label: "Lobby", code: "B" }, { room: "102", code: "C" }, { room: "1001", code: "D" }];
+    expect(byRoom(list).map((d) => d.code)).toEqual(["C", "A", "D", "B"]);
+    expect(isOnline({ lastSeen: 1000 }, 1300)).toBe(true);
+    expect(isOnline({ lastSeen: 1000 }, 1700)).toBe(false);
+    expect(isOnline({}, 1000)).toBe(false);
   });
 
   it("normalizes pairing codes", () => {

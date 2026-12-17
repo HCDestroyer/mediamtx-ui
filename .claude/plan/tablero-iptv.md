@@ -21,7 +21,7 @@ El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los d
 | M0 | Módulos y ediciones | ✅ v0.6.0 (publicada en v0.6.2) | M | — |
 | 0 | Contrato: modelo de canal, cuentas, OpenAPI de Lineup | ⏭️ siguiente | S | — |
 | 1 | Headend IPTV: plan multicast, SDT/LCN, pasarela udpxy, mapa de canales hotel | 🔨 plan multicast, pasarela, NIT/LCN y chequeo de red hechos; faltan los mapas de hotel (decisión 1) y el hotel piloto | M | decisiones 1 y 5 (mapa de hotel) |
-| 2 | Abonados, sitios, dispositivos, Xtream/M3U/XMLTV | 🔨 servidor Xtream, panel y equipos de la app hechos (módulo `iptv`); faltan sitios y la prueba con TiviMate | M | fase 0 (para la app) |
+| 2 | Abonados, sitios, dispositivos, Xtream/M3U/XMLTV | 🔨 servidor Xtream, panel, equipos de la app y sitios hechos (módulo `iptv`); faltan la prueba con TiviMate, el export para la OLT y el portal propio | M | fase 0 (para la app) |
 | 3 | App Android (móvil, TV, Fire OS) | ⏸️ | L | decisión 3 (STB), decisión 4 (marca) |
 | C | Operación comercial: facturación, moroso y corte, pantalla de pago, mensajes, Argos | ⏸️ después de la fase 3 | M | fase 2 (portal básico), fase 3 (app), decisiones 7, 8 y 9 |
 | 4 | EIT, HLS de salida con transcodificación, app Web TV | ⏸️ | L | decisión 2 (MPEG-2 y hardware) |
@@ -60,7 +60,7 @@ Hecho cuando: **OpenAPI revisado y fixtures listos.**
 - [ ] Modelo de canal: `lcn`, logo, categoría, `epgId`, idiomas de audio, subtítulos, entregas (multicast, HTTP-TS, HLS) con `networks` (plan §4.5)
 - [ ] Idioma del audio de salida (base: se elige en Estructura y por entrada desde v0.6.2)
 - [ ] Número de canal (base: el M3U de `/play` ya lo lleva)
-- [ ] Modelo de cuentas: **abonado** (paquetes, caducidad, límites) y **sitio** (paquete único, habitaciones como dispositivos) (plan §4.6, Xtream §4)
+- [x] Modelo de cuentas: **abonado** (paquetes, caducidad, límites) y **sitio** (paquete único, habitaciones como dispositivos) (plan §4.6, Xtream §4)
 - [x] Modelo de dispositivo: emparejamiento por código, alta por MAC + token de dispositivo (plan §4.6): tabla `devices` en `iptv.db`, token de 32 bytes guardado como SHA-256
 - [ ] OpenAPI de la Lineup API con versión y ETag
 - [x] Configuración que el panel envía al equipo: modo (Televisor o Teléfono/tableta), entrega principal y de respaldo, canal de arranque, modo niños (plan §4.5, §6.3): `GET /nodo/v1/equipo`
@@ -105,7 +105,7 @@ Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT 
 - [x] Categorías y bouquets propios; `stream_id` y `category_id` estables por canal
 - [x] Migrar lines de otro panel: volcado de MySQL (tablas lines, bouquets, categorías, streams) o CSV, con simulación; conserva usuario, contraseña, caducidad, conexiones, bouquets, `stream_id` y `category_id`
 - [x] Pantalla del panel para la migración (subir el volcado, ver la simulación, corregir canales sin pareja)
-- [ ] Sitios y habitaciones
+- [x] Sitios y habitaciones: abonado tipo sitio con sus redes, habilitación automática y bienvenida; habitación única por sitio; los TV que llegan desde la red del hotel entran a su sitio; un TV de sitio solo ve canales desde esas redes; el límite de un sitio es por habitación, no por pantallas
 - [x] Dispositivos: emparejamiento por código, revocación, límite por abonado (límite del paquete o pantallas + 2; `POST /nodo/v1/emparejar` desde el teléfono del abonado)
 - [x] Alta por MAC con token de dispositivo, bloqueo de MAC repetida sin token, importación CSV (la MAC preasignada se habilita sola al primer contacto; los intentos con MAC copiada quedan anotados)
 - [x] Endpoint de descubrimiento en el agente, firmado con la clave del operador; la clave privada fuera del repo (el nodo genera la suya y el panel importa la del operador; la recomendación de multicast sale de las redes configuradas)
@@ -113,7 +113,7 @@ Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT 
 - [ ] Portal de operación con listener propio y roles atención y técnico (plan §4.9)
 - [ ] Portal: abonados (alta, baja, suspender, paquete, límite de equipos), paquetes con sus canales, sitios y habitaciones
 - [ ] El central manda: abonados y paquetes en el central, copia de lo suyo en cada nodo de sitio
-- [~] Panel "Equipos por habilitar": asignar a abonado, sitio o habitación, modo, entrega principal y respaldo, canal de arranque, modo niños; "Habilitar y enviar" (pestaña Equipos de IPTV; faltan sitios y habitaciones)
+- [x] Panel "Equipos por habilitar": asignar a abonado, sitio o habitación, modo, entrega principal y respaldo, canal de arranque, modo niños; "Habilitar y enviar" (pestaña Equipos de IPTV, con vista por sitio y cuadrícula de habitaciones)
 - [x] Cambiar la configuración de un equipo habilitado desde el panel, sin ir al sitio
 - [ ] Configuración por defecto en la cuenta del abonado (modo y entrega) para el atajo con usuario y contraseña
 - [x] `player_api` (login, categorías, canales), `get.php`, `/live/*.ts` y límites de conexión (Xtream fase 2); listener propio del módulo, separado del panel

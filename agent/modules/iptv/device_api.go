@@ -238,11 +238,16 @@ type DeviceView struct {
 	StartChannel int64  `json:"startChannel,omitempty"` // stream id
 	Kids         bool   `json:"kids"`
 	Channels     string `json:"channels"`
+	Room         string `json:"room,omitempty"`
+	// Welcome is the site's greeting, shown when the TV is switched on (hotels).
+	Welcome string `json:"welcome,omitempty"`
 }
 
 // AccountState is what the TV shows about the subscriber: the payment screen when cut, a reminder when overdue.
 type AccountState struct {
-	Name      string `json:"name,omitempty"`
+	Name string `json:"name,omitempty"`
+	// Kind is hogar or sitio: a site's TV never shows the payment screen, it asks the guest to call reception.
+	Kind      string `json:"kind"`
 	State     string `json:"state"`
 	Overdue   bool   `json:"overdue"`
 	ExpiresAt int64  `json:"expiresAt,omitempty"`
@@ -281,7 +286,8 @@ func (m *Module) statusOf(d Device, tok string) DeviceStatus {
 			st.Message += " · MAC: " + d.MAC
 		}
 	case DevEnabled:
-		view := &DeviceView{Mode: d.Mode, Label: d.Label, Delivery: d.Delivery, Fallback: d.Fallback, Kids: d.Kids, Channels: deviceAPI + "/canales"}
+		st.PollSeconds = 300 // the app's heartbeat: it picks up changes made in the panel
+		view := &DeviceView{Mode: d.Mode, Label: d.Label, Delivery: d.Delivery, Fallback: d.Fallback, Kids: d.Kids, Channels: deviceAPI + "/canales", Room: d.Room}
 		if d.StartChannel != "" {
 			if metas, err := m.store.ChannelMetas([]string{d.StartChannel}); err == nil {
 				view.StartChannel = metas[d.StartChannel].StreamID
@@ -289,7 +295,12 @@ func (m *Module) statusOf(d Device, tok string) DeviceStatus {
 		}
 		st.Config = view
 		if sub, err := m.store.Subscriber(d.SubscriberID); err == nil {
-			st.Account = &AccountState{Name: sub.Name, State: sub.State, Overdue: sub.Overdue, ExpiresAt: sub.ExpiresAt, Watch: m.store.CanWatch(sub), Support: cfg.SupportPhone}
+			st.Account = &AccountState{Name: sub.Name, Kind: sub.Kind, State: sub.State, Overdue: sub.Overdue, ExpiresAt: sub.ExpiresAt, Watch: m.store.CanWatch(sub), Support: cfg.SupportPhone}
+			if sub.Kind == KindSite {
+				if site, err := m.store.Site(sub.ID); err == nil {
+					view.Welcome = site.Welcome
+				}
+			}
 		}
 	}
 	return st
@@ -327,6 +338,9 @@ func (m *Module) registerDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	if d.State == DevEnabled {
 		m.log.Info("preset device enabled itself", "mac", d.MAC, "subscriber", d.Username)
+	}
+	if d.State == DevPending && d.SubscriberID == 0 {
+		d = m.placeInSite(d, ip)
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusCreated)
@@ -420,6 +434,42 @@ func (m *Module) pairByCode(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"id": d.ID, "label": d.Label, "state": d.State})
 }
 
+// placeInSite puts a device that registered from a site's network in that site: enabled at once when the site says
+// so (the operator gives it a room later), otherwise waiting in the site's list.
+func (m *Module) placeInSite(d Device, ip string) Device {
+	site, ok := m.store.SiteForIP(ip)
+	if !ok {
+		return d
+	}
+	if site.AutoEnable {
+		nd, err := m.store.Configure(d.ID, DeviceConfig{SubscriberID: site.SubscriberID, Mode: ModeSTB})
+		if err == nil {
+			m.log.Info("device enabled in its site", "device", d.Code, "site", site.Username, "ip", ip)
+			return nd
+		}
+		m.log.Warn("device could not be enabled in its site", "device", d.Code, "site", site.Username, "error", err)
+	}
+	if err := m.store.SuggestSite(d.ID, site.SubscriberID); err == nil {
+		if nd, err := m.store.Device(d.ID); err == nil {
+			return nd
+		}
+	}
+	return d
+}
+
+// onSite tells whether a request may use a site's channels: a hotel TV plays only from the hotel's networks, so a
+// token copied out of the building is useless. Sites without networks and homes are not bound.
+func (m *Module) onSite(sub Subscriber, r *http.Request) bool {
+	if sub.Kind != KindSite {
+		return true
+	}
+	site, err := m.store.Site(sub.ID)
+	if err != nil || len(site.Networks) == 0 {
+		return true
+	}
+	return inNetworks(remoteIP(r), site.Networks)
+}
+
 func (m *Module) deviceFail(w http.ResponseWriter, err error) bool {
 	switch {
 	case err == nil:
@@ -466,6 +516,10 @@ func (m *Module) deviceChannels(w http.ResponseWriter, r *http.Request) {
 	sub, err := m.store.Subscriber(d.SubscriberID)
 	if err != nil {
 		problem(w, http.StatusForbidden, "sin_abonado", "the device has no subscriber")
+		return
+	}
+	if !m.onSite(sub, r) {
+		problem(w, http.StatusForbidden, "fuera_del_sitio", "this TV plays only from its site's network")
 		return
 	}
 	out := struct {
@@ -528,6 +582,13 @@ func (m *Module) deviceSubscriber(w http.ResponseWriter, r *http.Request) (Subsc
 	if err != nil {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return Subscriber{}, false
+	}
+	if !m.onSite(sub, r) {
+		http.Error(w, "outside the site", http.StatusForbidden)
+		return Subscriber{}, false
+	}
+	if r.PathValue("seg") == "" {
+		m.store.Touch(d.ID, remoteIP(r)) // the start of a stream, not each HLS segment
 	}
 	return sub, true
 }

@@ -78,6 +78,8 @@ type Device struct {
 	Conflicts  int    `json:"conflicts,omitempty"`
 	ConflictIP string `json:"conflictIp,omitempty"`
 	ConflictAt int64  `json:"conflictAt,omitempty"`
+	// Room is the room number when the device belongs to a site (a hotel); unique within the site.
+	Room string `json:"room,omitempty"`
 }
 
 // Registration is what the app sends when it registers.
@@ -100,6 +102,7 @@ type DeviceConfig struct {
 	Fallback     string `json:"fallback,omitempty"`
 	StartChannel string `json:"startChannel,omitempty"`
 	Kids         bool   `json:"kids,omitempty"`
+	Room         string `json:"room,omitempty"` // sites only
 }
 
 var deviceMigration = `CREATE TABLE devices (
@@ -264,7 +267,7 @@ func defaultDeliveries(d Device) (primary, fallback string) {
 const deviceCols = `d.id, d.code, d.mac, d.serial, d.install_id, d.kind, d.model, d.app_version, d.mode, d.state,
 	COALESCE(d.subscriber_id, 0), COALESCE(s.username, ''), COALESCE(s.name, ''), d.label, d.delivery, d.fallback,
 	d.start_channel, d.kids, d.tests, d.ip, d.last_ip, d.last_seen, d.created, d.enabled_at, d.conflicts,
-	d.conflict_ip, d.conflict_at`
+	d.conflict_ip, d.conflict_at, d.room`
 
 const deviceFrom = ` FROM devices d LEFT JOIN subscribers s ON s.id = d.subscriber_id `
 
@@ -274,7 +277,7 @@ func scanDevice(row interface{ Scan(...any) error }) (Device, error) {
 	var tests string
 	err := row.Scan(&d.ID, &d.Code, &d.MAC, &d.Serial, &d.InstallID, &d.Kind, &d.Model, &d.AppVersion, &d.Mode, &d.State,
 		&d.SubscriberID, &d.Username, &d.Subscriber, &d.Label, &d.Delivery, &d.Fallback, &d.StartChannel, &kids, &tests,
-		&d.IP, &d.LastIP, &d.LastSeen, &d.Created, &d.EnabledAt, &d.Conflicts, &d.ConflictIP, &d.ConflictAt)
+		&d.IP, &d.LastIP, &d.LastSeen, &d.Created, &d.EnabledAt, &d.Conflicts, &d.ConflictIP, &d.ConflictAt, &d.Room)
 	if errors.Is(err, sql.ErrNoRows) {
 		return d, ErrNotFound
 	}
@@ -452,6 +455,9 @@ func (s *Store) maxDevices(sub Subscriber) (int, error) {
 			return p.MaxDevices, nil
 		}
 	}
+	if sub.Kind == KindSite {
+		return maxRooms, nil // a hotel has as many TVs as rooms
+	}
 	return acc.Screens + 2, nil
 }
 
@@ -507,11 +513,15 @@ func (s *Store) Configure(id int64, c DeviceConfig) (Device, error) {
 	if state == DevPending {
 		state, enabledAt = DevEnabled, s.now().Unix()
 	}
-	_, err = s.db.Exec(`UPDATE devices SET subscriber_id = ?, mode = ?, label = ?, delivery = ?, fallback = ?, start_channel = ?, kids = ?,
-		state = ?, enabled_at = ? WHERE id = ?`, sub.ID, c.Mode, clean(c.Label, 60), c.Delivery, c.Fallback, clean(c.StartChannel, 64),
-		b2i(c.Kids), state, enabledAt, d.ID)
+	room, err := roomOf(sub, c.Room)
 	if err != nil {
 		return d, err
+	}
+	_, err = s.db.Exec(`UPDATE devices SET subscriber_id = ?, mode = ?, label = ?, delivery = ?, fallback = ?, start_channel = ?, kids = ?,
+		state = ?, enabled_at = ?, room = ? WHERE id = ?`, sub.ID, c.Mode, clean(c.Label, 60), c.Delivery, c.Fallback, clean(c.StartChannel, 64),
+		b2i(c.Kids), state, enabledAt, room, d.ID)
+	if err != nil {
+		return d, roomTaken(err, room)
 	}
 	return s.Device(d.ID)
 }
@@ -548,6 +558,10 @@ func (s *Store) Preset(mac string, c DeviceConfig) (Device, error) {
 	if c.Mode != ModeSTB && c.Mode != ModeApp {
 		return Device{}, fmt.Errorf("%w: the mode is stb or app", ErrInvalid)
 	}
+	room, err := roomOf(sub, c.Room)
+	if err != nil {
+		return Device{}, err
+	}
 	probe := Device{Kind: "otro"}
 	for _, x := range []string{c.Delivery, c.Fallback} {
 		if x != "" && !canDeliver(probe, x) {
@@ -555,12 +569,15 @@ func (s *Store) Preset(mac string, c DeviceConfig) (Device, error) {
 		}
 	}
 	for try := 0; try < 5; try++ {
-		res, err := s.db.Exec(`INSERT INTO devices (code, mac, kind, mode, state, subscriber_id, label, delivery, fallback, start_channel, kids, created)
-			VALUES (?, ?, 'otro', ?, ?, ?, ?, ?, ?, ?, ?, ?)`, newCode(), mac, c.Mode, DevPreset, sub.ID, clean(c.Label, 60), c.Delivery,
-			c.Fallback, clean(c.StartChannel, 64), b2i(c.Kids), s.now().Unix())
+		res, err := s.db.Exec(`INSERT INTO devices (code, mac, kind, mode, state, subscriber_id, label, delivery, fallback, start_channel, kids, created, room)
+			VALUES (?, ?, 'otro', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, newCode(), mac, c.Mode, DevPreset, sub.ID, clean(c.Label, 60), c.Delivery,
+			c.Fallback, clean(c.StartChannel, 64), b2i(c.Kids), s.now().Unix(), room)
 		if err != nil {
 			if strings.Contains(err.Error(), "devices.code") {
 				continue
+			}
+			if room != "" && strings.Contains(err.Error(), "devices.room") {
+				return Device{}, roomTaken(err, room)
 			}
 			if strings.Contains(err.Error(), "UNIQUE") {
 				return Device{}, fmt.Errorf("%w: the MAC %s is already registered", ErrExists, mac)
