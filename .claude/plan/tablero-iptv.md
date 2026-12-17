@@ -197,7 +197,7 @@ Integración con Argos (plan §4.12; contrato `contrato-nodo-iptv.md`, pedidos a
 - [x] Conciliación con `GET /iptv/abonados?actualizado_desde=`; si Argos no responde, último estado — cada 15 min lo cambiado, completa cada día y con «Conciliar ahora»; aplica versiones nuevas; anota en el panel los servicios sin abonado, los ligados que Argos no lista y los planes sin sincronizar; nunca crea ni corta
 - [ ] N-N5 · Entorno de prueba para Argos; credenciales por canal seguro
 - [x] Usuario de TV único por Nodo; `422 iptv_usuario_ocupado`
-- [ ] Límites del plan: `pantallas` (reproducciones a la vez, mensaje en la TV al pasarse) y `equipos_max` (o `pantallas + 2`)
+- [x] Límites del plan: `pantallas` (reproducciones a la vez, mensaje en la TV al pasarse) y `equipos_max` (o `pantallas + 2`) — la app recibe `mensaje` listo para mostrar (`pantallas_ocupadas`, `limite_de_equipos`, `cuenta_sin_acceso` con `pantalla`); los reproductores Xtream reciben la respuesta simple. Límite conocido: lo que se ve por multicast no pasa por Nodo y no cuenta como pantalla
 - [ ] Estado de cuenta en caché unos minutos; respetar `429` con `Retry-After`; sin Argos, último dato y teléfono de soporte
 - [ ] Equipos a Argos con `equipo_id` de Nodo, `mac` o null, `tipo` opcional
 - [ ] Hoteles fuera de la integración (P3, decisión del PM 17 dic): instancia de Nodo propia por hotel, sin conector de Argos

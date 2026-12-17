@@ -438,7 +438,7 @@ func (m *Module) live(w http.ResponseWriter, r *http.Request) {
 // else the continuous MPEG-TS. The caller has authenticated the subscriber.
 func (m *Module) serveLive(w http.ResponseWriter, r *http.Request, sub Subscriber, id, ext string) {
 	if !m.store.CanWatch(sub) {
-		http.Error(w, "account not active", http.StatusForbidden)
+		m.denyAccount(w, r, sub)
 		return
 	}
 	svc, ok := m.channelFor(sub, id)
@@ -453,7 +453,7 @@ func (m *Module) serveLive(w http.ResponseWriter, r *http.Request, sub Subscribe
 	}
 	if ext == ".m3u8" {
 		if _, ok := m.screens.acquire(sub, acc.Screens, svc, remoteIP(r), "hls", nil); !ok {
-			http.Error(w, "maximum connections reached", http.StatusForbidden)
+			m.denyScreens(w, r, sub, acc.Screens)
 			return
 		}
 		// Segments live under /live/<user>/<pass>/<stream_id>/<n>.ts, which is where relative links resolve.
@@ -465,7 +465,7 @@ func (m *Module) serveLive(w http.ResponseWriter, r *http.Request, sub Subscribe
 	defer cancel()
 	release, ok := m.screens.acquire(sub, acc.Screens, svc, remoteIP(r), "ts", cancel)
 	if !ok {
-		http.Error(w, "maximum connections reached", http.StatusForbidden)
+		m.denyScreens(w, r, sub, acc.Screens)
 		return
 	}
 	defer release()
@@ -502,7 +502,7 @@ func (m *Module) liveSegment(w http.ResponseWriter, r *http.Request) {
 // serveSegment answers one HLS segment of a channel of the subscriber's lineup.
 func (m *Module) serveSegment(w http.ResponseWriter, r *http.Request, sub Subscriber, id, seg string) {
 	if !m.store.CanWatch(sub) {
-		http.Error(w, "account not active", http.StatusForbidden)
+		m.denyAccount(w, r, sub)
 		return
 	}
 	svc, ok := m.channelFor(sub, id)
@@ -516,7 +516,7 @@ func (m *Module) serveSegment(w http.ResponseWriter, r *http.Request, sub Subscr
 		return
 	}
 	if _, ok := m.screens.acquire(sub, acc.Screens, svc, remoteIP(r), "hls", nil); !ok {
-		http.Error(w, "maximum connections reached", http.StatusForbidden)
+		m.denyScreens(w, r, sub, acc.Screens)
 		return
 	}
 	m.serveHLSAs(w, r, sub, id, svc, seg)

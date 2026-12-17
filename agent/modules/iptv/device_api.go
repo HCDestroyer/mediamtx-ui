@@ -498,7 +498,8 @@ func (m *Module) deviceFail(w http.ResponseWriter, err error) bool {
 	case err == nil:
 		return false
 	case errors.Is(err, ErrLimit):
-		problem(w, http.StatusConflict, "limite_de_equipos", err.Error())
+		tvProblem(w, http.StatusConflict, "limite_de_equipos", err.Error(),
+			"Esta cuenta ya tiene todos los equipos que permite su plan. Pida al operador que quite uno o que amplíe el plan.")
 	case errors.Is(err, ErrInvalid):
 		problem(w, http.StatusBadRequest, "datos_invalidos", err.Error())
 	default:
@@ -644,4 +645,51 @@ func (m *Module) deviceSegment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.serveSegment(w, r, sub, r.PathValue("id"), seg)
+}
+
+// tvProblem is an RFC 9457 answer with "mensaje": the text the TV shows as it is, for a viewer.
+func tvProblem(w http.ResponseWriter, status int, code, detail, message string) {
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"type": "about:blank", "title": code, "status": status, "detail": detail, "code": code, "mensaje": message})
+}
+
+// denyScreens refuses a stream beyond the plan's screens. A Nodo app gets a message to show and how many screens
+// are in use; an Xtream player gets the plain answer it understands.
+func (m *Module) denyScreens(w http.ResponseWriter, r *http.Request, sub Subscriber, limit int) {
+	if !strings.HasPrefix(r.URL.Path, deviceAPI+"/") {
+		http.Error(w, "maximum connections reached", http.StatusForbidden)
+		return
+	}
+	plural := "pantallas"
+	if limit == 1 {
+		plural = "pantalla"
+	}
+	msg := fmt.Sprintf("Su plan permite ver %d %s a la vez y ya están todas en uso. Apague otro televisor o teléfono y vuelva a intentar.", limit, plural)
+	if sub.Kind == KindSite {
+		msg = "Este canal no está disponible en este momento. Consulte en recepción."
+	}
+	tvProblem(w, http.StatusTooManyRequests, "pantallas_ocupadas", fmt.Sprintf("%d of %d screens in use", m.screens.count(sub.ID), limit), msg)
+}
+
+// denyAccount refuses a stream to an account that may not watch; a Nodo app gets the screen to show (contract §6).
+func (m *Module) denyAccount(w http.ResponseWriter, r *http.Request, sub Subscriber) {
+	if !strings.HasPrefix(r.URL.Path, deviceAPI+"/") {
+		http.Error(w, "account not active", http.StatusForbidden)
+		return
+	}
+	screen := screenFor(sub)
+	msg := "Este servicio no está disponible. Comuníquese con su proveedor."
+	switch {
+	case sub.Kind == KindSite:
+		msg = "La televisión no está disponible en este momento. Consulte en recepción."
+	case screen == ScreenInstall:
+		msg = "Su servicio todavía no está activo: se activa al terminar la instalación."
+	case screen == ScreenPayment:
+		msg = "Su servicio está suspendido por falta de pago. Pague para volver a ver los canales."
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(http.StatusForbidden)
+	_ = json.NewEncoder(w).Encode(map[string]any{"type": "about:blank", "title": "cuenta_sin_acceso", "status": http.StatusForbidden,
+		"detail": "account not active", "code": "cuenta_sin_acceso", "mensaje": msg, "pantalla": screen})
 }
