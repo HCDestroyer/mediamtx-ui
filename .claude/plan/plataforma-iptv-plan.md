@@ -293,6 +293,9 @@ Una vista **exclusiva para la operación comercial**, separada del panel técnic
 
 ### 4.10 Facturación, morosidad y corte
 
+Con Argos (§4.12) la facturación y el estado de los abonados ligados los lleva Argos y Nodo solo aplica el estado; lo de esta
+sección es para los **abonados solo de Nodo**. Las pantallas de la TV (recordatorio y pantalla de pago) son las mismas para los dos.
+
 - Cada paquete tiene precio; cada abonado, día de corte del ciclo y días de gracia. Nodo genera el **cargo** de cada ciclo, registra
   los **pagos** (manual en el portal: efectivo, depósito o transferencia; en línea cuando haya pasarela) y lleva el **saldo**.
 - **Estados del abonado**, automáticos según el saldo y las fechas, y también manuales desde el portal:
@@ -324,32 +327,43 @@ Una vista **exclusiva para la operación comercial**, separada del panel técnic
   sus anunciantes, sin redes de anuncios de terceros (la app sigue cerrada).
 - Métricas por mensaje en el latido (§4.8): veces mostrado, cerrado, "ver ahora" pulsado.
 
-### 4.12 Integración con Argos (sincronización en los dos sentidos)
+### 4.12 Integración con Argos
 
-**Argos y Nodo se comunican por API en los dos sentidos, para que los dos tengan la misma información.** Lo que se hace en uno
-aparece en el otro en segundos, sin cargar nada dos veces.
+**La fuente es el contrato [contrato-nodo-iptv.md](contrato-nodo-iptv.md)** (versión 0.3.0-propuesta, 17 dic 2026, aceptada por Nodo), copiado palabra
+por palabra del lado de Argos; se cambia con cambios enlazados en los dos lados. Si este resumen y el contrato no coinciden, manda el
+contrato. Lo que implica para Nodo:
 
-- **Nodo → Argos**: Nodo llama a la API de Argos en cada cambio hecho del lado de Nodo: alta o cambio de abonado desde el portal,
-  credenciales creadas o restablecidas, equipo habilitado (con su MAC), configurado o revocado, primer ingreso del abonado.
-- **Argos → Nodo**: Argos llama a la **API de integración** de Nodo (`/api/integracion/v1/`, en el listener del portal) en cada
-  cambio del lado de Argos: alta o cambio de abonado, paquete, habilitar, moroso, corte, reactivar, baja, restablecer contraseña. El
-  efecto en la TV es el de §4.10, al momento: recordatorio, pantalla de pago o vuelta a los canales.
-- **Un solo abonado en los dos**: el **ID de Argos** es la llave común; Nodo guarda el suyo y el de Argos. Repetir una llamada no
-  duplica nada. Al crear el abonado en cualquiera de los dos lados, las credenciales viajan al otro.
-- **Cada dato tiene un dueño**, para que nunca choquen dos cambios:
-  - **Argos**: datos del abonado, paquete, estado comercial (al día, moroso, corte, baja), cargos, pagos y saldo.
-  - **Nodo**: equipos (MAC, modo, entrega, canal de arranque), habilitaciones y lo técnico.
-  - Si alguien cambia en el portal de Nodo un dato de Argos (por ejemplo registra un pago o corta), Nodo **se lo pide a Argos** por
-    su API y aplica el resultado que Argos confirma. Lo mismo al revés con los equipos. Así los dos portales sirven, y la verdad de
-    cada dato está en un solo lado.
-- **Facturación**: con Argos conectado la lleva Argos; Nodo muestra cargos, pagos y saldo que recibe y aplica el estado. La
-  facturación propia de Nodo (§4.10) queda para operaciones sin Argos.
-- **Sin perder nada**: cada llamada lleva un número de versión del dato; las que fallan quedan en una cola con reintentos. Una
-  **conciliación** cada noche (y a pedido desde el portal) compara los dos lados y corrige o muestra las diferencias.
-- **Si Argos no responde**, Nodo sigue con el último estado recibido y encola lo suyo; **nunca corta por falta de comunicación**.
-- **Seguridad**: token por sistema en cada sentido, firma HMAC de cada petición, lista de IPs permitidas, TLS y registro en la
-  auditoría de Nodo.
-- Falta la documentación de la API de Argos (rutas, autenticación, avisos que emite) para fijar el mapeo de campos: decisión 9.
+- **Dos clases de abonado**: **ligado a Argos** (`argos_servicio_id` = `servicio_id` de Argos; un cliente puede tener varios servicios,
+  y estado y paquete son de cada servicio) y **solo de Nodo** (`argos_servicio_id` nulo: cortesías, hoteles o lo que factura Nodo).
+  Un abonado de Nodo se liga a Argos con `POST /iptv/vincular`; desde ahí manda Argos.
+- **Dueños** (contrato §1): para un ligado, Argos es dueño de datos, plan, estado comercial, **credenciales de TV** (las genera y
+  restablece Argos, o las escribe el técnico en Iris) y facturación. Nodo es dueño del catálogo de canales y **grupos de canales**,
+  de los equipos y del primer ingreso. **Nodo nunca cambia por su cuenta el estado comercial de un ligado**, ni lo da de alta en Argos.
+- **Argos → Nodo** (contrato §4.1), la API de integración de Nodo: `PUT /integracion/abonados/{servicio_id}` (alta y cambios, con
+  credenciales solo en el alta), `POST …/estado`, `POST …/credenciales`, `DELETE …`, `PUT /integracion/paquetes/{plan_id}`,
+  `GET /integracion/grupos-canales` y `GET /integracion/abonados/{servicio_id}`. **`version`** por servicio que solo sube: Nodo
+  descarta una llamada con versión menor o igual a la aplicada (así un corte atrasado nunca corta a quien ya pagó).
+- **Nodo → Argos** (contrato §4.2), con un usuario de integración de Argos: conciliación (`GET /iptv/abonados?actualizado_desde=`),
+  **estado de cuenta** para la pantalla de pago (Nodo lo guarda unos minutos; límite 1200/min por token y 30/min por servicio, `429`
+  con `Retry-After`), aviso de **equipos** habilitados, configurados o revocados (`equipo_id` de Nodo como llave, `mac` o null en
+  teléfonos, `modo` `stb` o `app`, `tipo` opcional), **primer ingreso**, pedir **restablecer credenciales** y **vincular**.
+- **Usuario de TV único por Nodo** (no solo por empresa): el inicio de sesión de la TV y de Xtream no lleva empresa. Argos lo revisa
+  entre las empresas que apuntan al mismo Nodo y Nodo responde `422 iptv_usuario_ocupado`.
+- **Planes** (contrato §5): el plan de IPTV se arma en Argos (nombre, precio, `pantallas` = reproducciones a la vez, `equipos_max` o null = `pantallas + 2`, `grupos[]` de Nodo) y llega a
+  Nodo como paquete con `argos_plan_id`. Nodo no deja un plan a medias: si un grupo de canales está en uso responde
+  `409 grupo_en_uso`. Los paquetes propios de Nodo siguen siendo para los abonados solo de Nodo.
+- **Estados** (contrato §6), calculados solo por Argos: `pendiente` (sin canales, mensaje de instalación), `activo` (canales),
+  `activo` con `aviso_mora` (canales y recordatorio de pago), `corte` (pantalla de pago con el estado de cuenta) y `baja` (sin
+  acceso). Para los ligados Nodo no calcula mora; la facturación propia de §4.10 queda solo para los abonados solo de Nodo.
+- **Seguridad** (contrato §3): `Authorization: Bearer` + TLS + lista de IPs; firma `X-Webhook-Signature: v1=<HMAC-SHA256 de
+  "timestamp.cuerpo">` con `X-Webhook-Id` y `X-Webhook-Timestamp` (máx. 5 min); `Idempotency-Key` en todo lo que cambia algo;
+  errores RFC 9457; reintentos a 1 min, 5 min, 30 min, 2 h y 12 h. **La contraseña de TV solo viaja de Argos a Nodo**, nunca en
+  avisos y en la auditoría queda `***`. Nodo la guarda con hash, como las cuentas del panel.
+- **Iris nunca habla con Nodo**: el alta en Nodo es un paso del aprovisionamiento de Argos (contrato §7). El técnico puede escribir
+  las credenciales de TV en Iris; luego las usa en el equipo con el atajo de usuario y contraseña (§4.5).
+- **Si Argos no responde**, Nodo conserva el último estado y nunca corta por falta de comunicación; conciliación cada noche (§8).
+- **Lo que Argos le pide a Nodo** (contrato §9, N-N1 a N-N5): la API de §4.1 con OpenAPI publicado, abonados solo de Nodo y
+  vinculación, las llamadas de §4.2, las pantallas de la TV de §6 y un entorno de prueba.
 
 ## 5. Red (requisitos para IPTV real)
 
@@ -513,8 +527,9 @@ hace multicast sin restricciones.
 7. **Factura fiscal**: si Nodo debe emitir la factura electrónica (FEL, con qué certificador) o solo exportar los cobros a la
    contabilidad actual.
 8. **Medios de pago**: solo registro manual en el portal, o también pago en línea (qué pasarela) para el QR de la pantalla de pago.
-9. **Argos**: la documentación de su API (rutas, autenticación, avisos que emite) para fijar el mapeo de campos, y si con Argos la
-   facturación de Nodo queda apagada para todos los abonados o solo para los que vienen de Argos.
+9. **Argos**: resuelta por el contrato 0.3.0 (§4.12), que acepta las observaciones de Nodo. Queda la P3 del contrato, para el PM:
+   si los hoteles se facturan en Argos y cómo (un servicio con N habitaciones o uno por habitación). Mientras tanto son abonados solo
+   de Nodo.
 
 Resuelto:
 - Nodo es cerrado y de operación propia. La v1 de las apps se distribuye de forma privada (§6.4).
@@ -523,5 +538,5 @@ Resuelto:
 - Plataformas de apps: Android (incluye Fire OS), Apple, webOS, Tizen y **Roku** (fase R, agregada 2026-12-17).
 - Habrá un **portal de operación** exclusivo (abonados, paquetes, equipos, facturación con moroso y corte, mensajes), separado del
   panel técnico (2026-12-17).
-- **Argos y Nodo se sincronizan por API en los dos sentidos** y tienen la misma información; Argos es dueño de lo comercial y Nodo
-  de los equipos (§4.12, 2026-12-17).
+- **Argos y Nodo se sincronizan por API en los dos sentidos** según el contrato `contrato-nodo-iptv.md`: Argos es dueño de lo
+  comercial y de las credenciales de TV, Nodo del catálogo, los grupos de canales y los equipos (§4.12, 2026-12-17).

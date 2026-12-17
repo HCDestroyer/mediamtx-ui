@@ -39,7 +39,7 @@ El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los d
 - [ ] 6. Roku: cuántos abonados y hoteles lo usan, y qué vía de distribución acepta hoy Roku (beta o tienda con certificación)
 - [ ] 7. Factura fiscal: emitir FEL desde Nodo (con qué certificador) o solo exportar los cobros
 - [ ] 8. Medios de pago: solo registro manual o también pago en línea (qué pasarela) para el QR de la pantalla de pago
-- [ ] 9. Argos: documentación de su API (rutas, autenticación, avisos) para el mapeo de campos; si apaga la facturación de Nodo para todos o solo para sus abonados. Resuelto: se comunican por API en los dos sentidos
+- [x] 9. Argos: resuelta por el contrato `contrato-nodo-iptv.md` 0.3.0 (17 dic), con las observaciones de Nodo aceptadas. Queda la P3 (hoteles) para el PM
 
 ## M0 · Módulos y ediciones — ✅
 
@@ -166,7 +166,7 @@ Facturación (plan §4.10):
 - [ ] Estados al día, moroso y corte, automáticos por fechas y manuales desde el portal
 - [ ] Corte aplicado en el servidor: la Lineup API no entrega canales y Xtream rechaza el login; canal del operador opcional
 - [ ] Reactivación automática al registrar el pago
-- [ ] Exportar cobros; ⛔ factura fiscal FEL (decisión 7)
+- [ ] Exportar cobros; ⛔ factura fiscal FEL (decisión 7). Todo esto es para los abonados solo de Nodo; los ligados los factura Argos
 - [ ] ⛔ Pago en línea con QR (decisión 8)
 
 App:
@@ -179,15 +179,21 @@ Mensajes en pantalla (plan §4.11):
 - [ ] Reglas: uno a la vez, nunca en modo niños ni al zapear, se cierran con OK o Atrás
 - [ ] Imágenes subidas al portal y en caché en la app; métricas en el latido
 
-Integración con Argos (plan §4.12), en los dos sentidos:
-- [ ] API de integración de Nodo (Argos → Nodo): token, firma HMAC, IPs permitidas, TLS, auditoría
-- [ ] Cliente de la API de Argos (Nodo → Argos) con cola de reintentos
-- [ ] ID de Argos como llave común; altas desde cualquiera de los dos lados sin duplicar; credenciales viajan al otro
-- [ ] Dueño por dato: Argos lo comercial (abonado, paquete, estado, cargos, pagos), Nodo los equipos
-- [ ] Cambio de un dato ajeno desde el portal: se pide al dueño por su API y se aplica lo que confirma
-- [ ] Versión por dato; conciliación nocturna y a pedido que muestra o corrige diferencias
-- [ ] Si Argos no responde: último estado y cola; nunca corta por falta de comunicación
-- [ ] ⛔ Mapeo de campos con la documentación de la API de Argos (decisión 9)
+Integración con Argos (plan §4.12; contrato `contrato-nodo-iptv.md`, pedidos a Nodo N-N1 a N-N5):
+- [ ] N-N1 · API `/integracion/` del contrato §4.1: abonados por `servicio_id`, estado con `aviso_mora`, credenciales, paquetes por `argos_plan_id`, catálogo de grupos de canales; `version`, firma v1, `Idempotency-Key`, RFC 9457; OpenAPI publicado
+- [ ] Grupos de canales en el catálogo de Nodo; `409 grupo_en_uso` si un plan lo usa
+- [ ] N-N2 · Abonados solo de Nodo (`argos_servicio_id` nulo) y vinculación con `POST /iptv/vincular`
+- [ ] N-N3 · Llamadas a Argos (contrato §4.2): equipos (habilitado, configurado, revocado), primer ingreso, restablecer credenciales; cola con reintentos
+- [ ] N-N4 · TV según el contrato §6: `pendiente` con mensaje de instalación, recordatorio con `aviso_mora`, pantalla de pago con `estado-cuenta`, `baja` sin acceso
+- [ ] Ligados: Nodo no calcula mora ni cambia el estado; en el portal lo comercial se ve y se cambia en Argos
+- [ ] Contraseña de TV solo de Argos a Nodo, guardada con hash, `***` en la auditoría
+- [ ] Conciliación con `GET /iptv/abonados?actualizado_desde=`; si Argos no responde, último estado
+- [ ] N-N5 · Entorno de prueba para Argos; credenciales por canal seguro
+- [ ] Usuario de TV único por Nodo; `422 iptv_usuario_ocupado`
+- [ ] Límites del plan: `pantallas` (reproducciones a la vez, mensaje en la TV al pasarse) y `equipos_max` (o `pantallas + 2`)
+- [ ] Estado de cuenta en caché unos minutos; respetar `429` con `Retry-After`; sin Argos, último dato y teléfono de soporte
+- [ ] Equipos a Argos con `equipo_id` de Nodo, `mac` o null, `tipo` opcional
+- [ ] ⛔ P3 del contrato (PM): hoteles en Argos o solo en Nodo, y cómo se modelan
 
 Portal:
 - [ ] Resumen (activos, morosos, en corte, equipos en línea, cobros del mes)
