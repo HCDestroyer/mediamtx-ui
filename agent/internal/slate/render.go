@@ -64,45 +64,88 @@ func loadFonts() error {
 }
 
 // RenderCard draws the card of a spec (background, channel name, text) as a 1280x720 picture.
-func RenderCard(sp Spec) (*image.RGBA, error) {
+func RenderCard(sp Spec) (*image.RGBA, error) { return render(sp, nil) }
+
+// RenderPicture draws a spec over an uploaded picture: the picture fitted into 1280x720 on black, with the title and
+// the text on a band across its lower part (where they hide the least of it), unless the spec hides them.
+func RenderPicture(sp Spec, pic image.Image) (*image.RGBA, error) { return render(sp, pic) }
+
+func render(sp Spec, pic image.Image) (*image.RGBA, error) {
 	if err := loadFonts(); err != nil {
 		return nil, err
 	}
 	img := image.NewRGBA(image.Rect(0, 0, cardW, cardH))
-	paintBackground(img, sp.Background)
-	// The text sits on a translucent band, so it reads on every background.
-	band := image.Rect(0, cardH/2-130, cardW, cardH/2+90)
-	draw.Draw(img, band, &image.Uniform{color.RGBA{0, 0, 0, 150}}, image.Point{}, draw.Over)
-	if err := drawCentered(img, titleFont, sp.Name, 72, cardH/2-40, color.White); err != nil {
-		return nil, err
+	titleY, textY := cardH/2-40, cardH/2+45 // baselines on the card: the middle
+	if pic == nil {
+		paintBackground(img, sp.Background)
+	} else {
+		fitPicture(img, pic)
+		if sp.HideText {
+			return img, nil
+		}
+		titleY, textY = lowerTitleY, lowerTextY
 	}
-	if err := drawCentered(img, textFont, sp.Text, 40, cardH/2+45, color.RGBA{0xcb, 0xd5, 0xe1, 0xff}); err != nil {
+	if err := drawText(img, sp, titleY, textY); err != nil {
 		return nil, err
 	}
 	return img, nil
 }
 
-// WritePNG writes the card of a spec as PNG.
-func WritePNG(w io.Writer, sp Spec) error {
-	img, err := RenderCard(sp)
-	if err != nil {
+// Baselines of the title and the text over a picture or a video: the lower third, where they hide the least of it.
+const lowerTitleY, lowerTextY = cardH - 160, cardH - 75
+
+// RenderTextLayer draws only the band with the title and the text, on a transparent 1280x720 picture, for FFmpeg to
+// lay over a video.
+func RenderTextLayer(sp Spec) (*image.RGBA, error) {
+	if err := loadFonts(); err != nil {
+		return nil, err
+	}
+	img := image.NewRGBA(image.Rect(0, 0, cardW, cardH))
+	if err := drawText(img, sp, lowerTitleY, lowerTextY); err != nil {
+		return nil, err
+	}
+	return img, nil
+}
+
+// drawText draws the title and the text with their baselines at titleY and textY.
+func drawText(img *image.RGBA, sp Spec, titleY, textY int) error {
+	// The text sits on a translucent band, so it reads on every background, picture and video.
+	band := image.Rect(0, titleY-90, cardW, textY+45)
+	draw.Draw(img, band, &image.Uniform{color.RGBA{0, 0, 0, 150}}, image.Point{}, draw.Over)
+	if err := drawCentered(img, titleFont, sp.Name, 72, titleY, color.White); err != nil {
 		return err
 	}
+	return drawCentered(img, textFont, sp.Text, 40, textY, color.RGBA{0xcb, 0xd5, 0xe1, 0xff})
+}
+
+// fitPicture paints pic as large as it fits in dst, centred, keeping its proportions, on black: what FFmpeg's
+// scale+pad did when it was handed the picture itself.
+func fitPicture(dst *image.RGBA, pic image.Image) {
+	draw.Draw(dst, dst.Bounds(), &image.Uniform{color.Black}, image.Point{}, draw.Src)
+	b := pic.Bounds()
+	if b.Dx() <= 0 || b.Dy() <= 0 {
+		return
+	}
+	w, h := cardW, b.Dy()*cardW/b.Dx()
+	if h > cardH {
+		w, h = b.Dx()*cardH/b.Dy(), cardH
+	}
+	r := image.Rect((cardW-w)/2, (cardH-h)/2, (cardW-w)/2+w, (cardH-h)/2+h)
+	xdraw.CatmullRom.Scale(dst, r, pic, b, xdraw.Over, nil)
+}
+
+func writePNG(w io.Writer, img image.Image) error {
 	return (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(w, img)
 }
 
 // PreviewWidth and PreviewHeight are the size of the picture the panel shows.
 const PreviewWidth, PreviewHeight = 480, 270
 
-// WritePreviewPNG writes a small copy of the card, for the panel to show what the channel will carry.
-func WritePreviewPNG(w io.Writer, sp Spec) error {
-	img, err := RenderCard(sp)
-	if err != nil {
-		return err
-	}
+// writePreview writes a small copy of a frame, for the panel to show what the channel will carry.
+func writePreview(w io.Writer, img image.Image) error {
 	small := image.NewRGBA(image.Rect(0, 0, PreviewWidth, PreviewHeight))
 	xdraw.ApproxBiLinear.Scale(small, small.Bounds(), img, img.Bounds(), xdraw.Src, nil)
-	return (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(w, small)
+	return writePNG(w, small)
 }
 
 func paintBackground(img *image.RGBA, bg string) {

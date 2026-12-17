@@ -1,6 +1,6 @@
 // Package slate makes the "waiting screen" a service plays while none of its inputs delivers anything: a short
-// looping MPEG-TS built once with FFmpeg (a card with the channel name and a text, or an uploaded picture) and kept in
-// the data directory. Nothing here runs unless the user turned the slate on.
+// looping MPEG-TS built once with FFmpeg (a card with the channel name and a text, an uploaded picture or an uploaded
+// video, the last two with the name and the text over them unless hidden) and kept in the data directory. Nothing here runs unless the user turned the slate on.
 package slate
 
 import (
@@ -46,10 +46,14 @@ type Channel struct {
 	Title string `json:"title,omitempty"`
 	// Text is the line under the title; empty means the agent's text, then DefaultText.
 	Text string `json:"text,omitempty"`
-	// Background is one of Backgrounds; empty means the agent's, then BgDark. Ignored when Image is set.
+	// Background is one of Backgrounds; empty means the agent's (its picture included), then BgDark. Ignored when
+	// Image is set.
 	Background string `json:"background,omitempty"`
-	// Image is the id of an uploaded picture; empty draws the card.
+	// Image is the id of an uploaded picture or video (see IsVideoID); empty draws the card.
 	Image string `json:"image,omitempty"`
+	// HideText shows the picture alone, without the title and the text over it (a picture that carries its own
+	// words). Only used with Image.
+	HideText bool `json:"hideText,omitempty"`
 	// AfterSec is how long every input must have been down; 0 means DefaultAfter.
 	AfterSec int `json:"afterSec,omitempty"`
 }
@@ -60,7 +64,9 @@ type Settings struct {
 	Text       string `json:"text,omitempty"`
 	Background string `json:"background,omitempty"`
 	Image      string `json:"image,omitempty"`
-	AfterSec   int    `json:"afterSec,omitempty"`
+	// HideText shows the picture alone, without the title and the text over it. Only used with Image.
+	HideText bool `json:"hideText,omitempty"`
+	AfterSec int  `json:"afterSec,omitempty"`
 }
 
 // Spec is what to play for one service, with every default resolved.
@@ -69,21 +75,23 @@ type Spec struct {
 	Text       string
 	Background string
 	Image      string
-	AfterSec   int
+	// HideText draws the picture alone; always false without Image.
+	HideText bool
+	AfterSec int
 }
 
 // After is the wait before the slate takes over.
 func (s Spec) After() time.Duration { return time.Duration(s.AfterSec) * time.Second }
 
 var (
-	imageRe = regexp.MustCompile(`^[0-9a-f]{16}\.(png|jpg)$`)
+	imageRe = regexp.MustCompile(`^[0-9a-f]{16}\.(png|jpg|mp4|mts)$`)
 	// ErrImage is returned for a picture that is not accepted.
 	ErrImage = errors.New("invalid image")
 	// ErrInUse is returned when a picture cannot be deleted because the agent's default slate uses it.
 	ErrInUse = errors.New("the picture is the agent's default slate")
 )
 
-// IsImageID reports whether id has the shape of an uploaded picture's id.
+// IsImageID reports whether id has the shape of an uploaded picture's or video's id.
 func IsImageID(id string) bool { return imageRe.MatchString(id) }
 
 // ValidateText checks the card text.
@@ -151,19 +159,20 @@ func Resolve(c *Channel, def Settings, name string) (Spec, bool) {
 	case Off:
 		return Spec{}, false
 	case On:
-		sp = Spec{Text: c.Text, Background: c.Background, Image: c.Image, AfterSec: c.AfterSec}
-		// The text and the background are universal: a channel that leaves them empty takes the agent's.
+		sp = Spec{Text: c.Text, Background: c.Background, Image: c.Image, HideText: c.HideText, AfterSec: c.AfterSec}
+		// The text and the background are universal: a channel that leaves them empty takes the agent's, and the
+		// agent's background may be its picture.
 		if strings.TrimSpace(sp.Text) == "" {
 			sp.Text = def.Text
 		}
 		if sp.Background == "" && sp.Image == "" {
-			sp.Background = def.Background
+			sp.Background, sp.Image, sp.HideText = def.Background, def.Image, def.HideText
 		}
 	default:
 		if !def.Enabled {
 			return Spec{}, false
 		}
-		sp = Spec{Text: def.Text, Background: def.Background, Image: def.Image, AfterSec: def.AfterSec}
+		sp = Spec{Text: def.Text, Background: def.Background, Image: def.Image, HideText: def.HideText, AfterSec: def.AfterSec}
 	}
 	if c != nil && strings.TrimSpace(c.Title) != "" {
 		name = c.Title // a channel may title its card itself, whether it follows the default or not
@@ -182,7 +191,9 @@ func Resolve(c *Channel, def Settings, name string) (Spec, bool) {
 		sp.Background = BgDark
 	}
 	if sp.Image != "" {
-		sp.Background = "" // the picture is the whole card
+		sp.Background = "" // the picture replaces the background; the title and the text go over it
+	} else {
+		sp.HideText = false
 	}
 	return sp, true
 }
@@ -190,7 +201,7 @@ func Resolve(c *Channel, def Settings, name string) (Spec, bool) {
 // Key identifies the clip a spec produces; equal keys share one cached file.
 func (s Spec) Key() string {
 	h := sha256.New()
-	fmt.Fprintf(h, "v%d\x00%s\x00%s\x00%s\x00%s", encoderVersion, s.Name, s.Text, s.Image, s.Background)
+	fmt.Fprintf(h, "v%d\x00%s\x00%s\x00%s\x00%s\x00%t", encoderVersion, s.Name, s.Text, s.Image, s.Background, s.HideText)
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 

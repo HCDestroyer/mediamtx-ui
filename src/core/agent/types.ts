@@ -114,8 +114,10 @@ export interface SlateChannel {
   text?: string;
   /** Absent uses the agent's background. */
   background?: SlateBackground;
-  /** Id of an uploaded picture; absent draws the card. */
+  /** Id of an uploaded picture or video (".mp4" / ".mts"); absent draws the card. */
   image?: string;
+  /** With a picture: show it alone, without the title and the text over it. */
+  hideText?: boolean;
   /** Seconds every input must be down before the screen takes over (3-300, default 10). */
   afterSec?: number;
 }
@@ -127,7 +129,18 @@ export interface SlateSettings {
   text?: string;
   background?: SlateBackground;
   image?: string;
+  /** With a picture: show it alone, without the title and the text over it. */
+  hideText?: boolean;
   afterSec?: number;
+}
+
+/** What the panel asks the agent to draw as a preview. Empty background and image mean the agent's default. */
+export interface SlatePreviewCard {
+  title: string;
+  text: string;
+  background: string;
+  image?: string;
+  hideText?: boolean;
 }
 
 export interface SlateState {
@@ -139,6 +152,9 @@ export interface SlateState {
   maxBytes: number;
   maxWidth: number;
   maxHeight: number;
+  /** Largest video accepted, and how much of it is played; absent on agents that take only pictures. */
+  maxVideoBytes?: number;
+  maxVideoSec?: number;
 }
 
 /** Waiting screen of a running service (only when one is turned on). */

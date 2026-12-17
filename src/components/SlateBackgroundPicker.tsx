@@ -70,18 +70,22 @@ interface PreviewProps {
   client: AgentClient;
   title: string;
   text: string;
-  /** Background to draw; empty uses the general one. */
+  /** Background to draw; empty (with no image) uses the general one. */
   background: string;
+  /** Id of an uploaded picture: drawn instead of the background, with the title and the text over it. */
+  image?: string;
+  /** With a picture: draw it alone. */
+  hideText?: boolean;
 }
 
 /** The card exactly as the agent will draw it, refreshed a moment after the fields stop changing. */
-export function SlatePreview({ client, title, text, background }: PreviewProps) {
+export function SlatePreview({ client, title, text, background, image, hideText }: PreviewProps) {
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
     const timer = window.setTimeout(() => {
-      client.slatePreview({ title, text, background }).then(
+      client.slatePreview({ title, text, background, ...(image ? { image, ...(hideText ? { hideText: true } : {}) } : {}) }).then(
         (url) => live && (setSrc(url), setFailed(false)),
         () => live && setFailed(true),
       );
@@ -90,7 +94,7 @@ export function SlatePreview({ client, title, text, background }: PreviewProps) 
       live = false;
       window.clearTimeout(timer);
     };
-  }, [client, title, text, background]);
+  }, [client, title, text, background, image, hideText]);
   if (failed) return null; // an older agent without previews: the gallery still shows the backgrounds
   return (
     <div className="flex flex-col gap-1">

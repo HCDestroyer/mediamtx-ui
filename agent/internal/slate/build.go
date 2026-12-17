@@ -13,7 +13,7 @@ import (
 )
 
 // encoderVersion goes into the cache key: raise it when the encoding changes, so old clips are not reused.
-const encoderVersion = 2
+const encoderVersion = 3 // 3: the title and the text are drawn over an uploaded picture
 
 const (
 	videoSize     = "1280x720"
@@ -27,6 +27,9 @@ type capabilities struct {
 	err   error
 	video string // "libx264"
 	audio string // "mp2" or "aac"
+	// initialDiscontinuity is true when the MPEG-TS muxer can mark the first packet of every PID as a
+	// discontinuity, so a decoder follows each stream's jump where the loop restarts.
+	initialDiscontinuity bool
 }
 
 // detect asks FFmpeg once what it can encode. Old builds (3.4 on Ubuntu 18.04) have libx264 and mp2. The card itself
@@ -69,6 +72,9 @@ func (s *Store) detect() capabilities {
 			s.caps = c
 			return
 		}
+		if mux, err := exec.CommandContext(ctx, s.ffmpeg, "-hide_banner", "-h", "muxer=mpegts").Output(); err == nil {
+			c.initialDiscontinuity = strings.Contains(string(mux), "initial_discontinuity")
+		}
 		s.caps = c
 	})
 	return s.caps
@@ -98,7 +104,7 @@ func (s *Store) Ensure(ctx context.Context, sp Spec) (Result, error) {
 	if sp.Image != "" {
 		if _, err := s.ImagePath(sp.Image); err != nil {
 			note = "the picture is missing: the card is used instead"
-			sp.Image, sp.Background = "", BgDark
+			sp.Image, sp.Background, sp.HideText = "", BgDark, false
 		}
 	}
 	caps := s.detect()
@@ -180,17 +186,25 @@ func (s *Store) encode(sp Spec, path string, caps capabilities) (Result, error) 
 	}
 	defer os.RemoveAll(work)
 
+	if IsVideoID(sp.Image) {
+		return s.encodeVideo(sp, path, caps, work)
+	}
 	imgPath := ""
-	if sp.Image != "" {
-		imgPath = filepath.Join(s.dir, sp.Image)
+	if sp.Image != "" && sp.HideText {
+		imgPath = filepath.Join(s.dir, sp.Image) // the picture alone: FFmpeg scales it
 	} else {
-		// The card is drawn here and handed to FFmpeg as a still picture.
+		// The card, or the picture with the title and the text over it, is drawn here and handed to FFmpeg as a
+		// still picture.
 		imgPath = filepath.Join(work, "card.png")
+		img, err := s.Frame(sp)
+		if err != nil {
+			return Result{}, fmt.Errorf("the waiting screen card could not be drawn: %w", err)
+		}
 		f, err := os.Create(imgPath)
 		if err != nil {
 			return Result{}, err
 		}
-		err = WritePNG(f, sp)
+		err = writePNG(f, img)
 		if cerr := f.Close(); err == nil {
 			err = cerr
 		}
@@ -198,10 +212,44 @@ func (s *Store) encode(sp Spec, path string, caps capabilities) (Result, error) 
 			return Result{}, fmt.Errorf("the waiting screen card could not be drawn: %w", err)
 		}
 	}
+	return s.run(buildArgs(caps, imgPath), work, path, buildTimeout)
+}
+
+// encodeVideo builds the clip of a video, with the title and the text drawn here and laid over it by FFmpeg.
+func (s *Store) encodeVideo(sp Spec, path string, caps capabilities, work string) (Result, error) {
+	src := filepath.Join(s.dir, sp.Image)
+	vi := s.probe(sp.Image, src)
+	if !vi.video {
+		return Result{}, fmt.Errorf("FFmpeg finds no video in the waiting screen's video %s", sp.Image)
+	}
+	overlay := ""
+	if !sp.HideText {
+		overlay = filepath.Join(work, "text.png")
+		img, err := RenderTextLayer(sp)
+		if err != nil {
+			return Result{}, fmt.Errorf("the waiting screen text could not be drawn: %w", err)
+		}
+		f, err := os.Create(overlay)
+		if err != nil {
+			return Result{}, err
+		}
+		err = writePNG(f, img)
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return Result{}, fmt.Errorf("the waiting screen text could not be drawn: %w", err)
+		}
+	}
+	return s.run(videoArgs(caps, sp.Image, src, overlay, vi), work, path, videoBuildTimeout)
+}
+
+// run runs FFmpeg in work, where it writes out.ts, and moves the result to path when it is a usable clip.
+func (s *Store) run(args []string, work, path string, timeout time.Duration) (Result, error) {
 	out := filepath.Join(work, "out.ts")
-	ctx, cancel := context.WithTimeout(context.Background(), buildTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, s.ffmpeg, buildArgs(caps, imgPath)...)
+	cmd := exec.CommandContext(ctx, s.ffmpeg, args...)
 	cmd.Dir = work
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -229,7 +277,7 @@ func tail(s string, n int) string {
 // buildArgs is the FFmpeg command line: a still picture (the drawn card or an uploaded one) looped for Duration, with
 // silent audio, written to out.ts in the working directory.
 func buildArgs(caps capabilities, imagePath string) []string {
-	return []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y",
 		"-loop", "1", "-framerate", "25", "-i", imagePath,
 		"-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
 		"-vf", "scale=w=1280:h=720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p",
@@ -238,5 +286,9 @@ func buildArgs(caps capabilities, imagePath string) []string {
 		"-g", "25", "-keyint_min", "25", "-sc_threshold", "0", "-threads", "2",
 		"-c:a", caps.audio, "-b:a", "96k", "-ar", "48000", "-ac", "2",
 		"-map", "0:v:0", "-map", "1:a:0", "-shortest",
-		"-f", "mpegts", "-muxdelay", "0", "-muxpreload", "0", "out.ts"}
+		"-f", "mpegts", "-muxdelay", "0", "-muxpreload", "0"}
+	if caps.initialDiscontinuity {
+		args = append(args, "-mpegts_flags", "+initial_discontinuity")
+	}
+	return append(args, "out.ts")
 }

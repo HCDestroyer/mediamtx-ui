@@ -15,6 +15,7 @@ export function SlateCard({ client, canEdit }: { client: AgentClient; canEdit: b
   const [text, setText] = useState("");
   const [after, setAfter] = useState("");
   const [image, setImage] = useState("");
+  const [hideText, setHideText] = useState(false);
   const [background, setBackground] = useState<SlateChoice>("dark");
   const [saving, setSaving] = useState(false);
 
@@ -24,6 +25,7 @@ export function SlateCard({ client, canEdit }: { client: AgentClient; canEdit: b
     setText(s.default.text ?? "");
     setAfter(s.default.afterSec ? String(s.default.afterSec) : "");
     setImage(s.default.image ?? "");
+    setHideText(!!(s.default.image && s.default.hideText));
     setBackground(s.default.image ? "image" : (s.default.background ?? "dark"));
   };
   useEffect(() => {
@@ -47,7 +49,7 @@ export function SlateCard({ client, canEdit }: { client: AgentClient; canEdit: b
         await client.slateSave({
           enabled,
           ...(text.trim() ? { text: text.trim() } : {}),
-          ...(background === "image" ? { image } : { background: background || "dark" }),
+          ...(background === "image" ? { image, ...(hideText ? { hideText: true } : {}) } : { background: background || "dark" }),
           ...(after.trim() ? { afterSec: afterNum } : {}),
         }),
       );
@@ -90,7 +92,15 @@ export function SlateCard({ client, canEdit }: { client: AgentClient; canEdit: b
         <p className="-mt-2 text-xs text-[var(--muted)]">{t.slate.afterHelp}</p>
         <SlateBackgroundPicker value={background} onChange={setBackground} isDisabled={!canEdit} />
         {background === "image" ? (
-          <SlatePicture client={client} value={image} onChange={setImage} isDisabled={!canEdit} />
+          <>
+            <SlatePicture client={client} value={image} onChange={setImage} isDisabled={!canEdit} />
+            {image ? (
+              <>
+                <SwitchField label={t.slate.showText} help={t.slate.showTextHelp} isSelected={!hideText} onChange={(show) => setHideText(!show)} isDisabled={!canEdit} />
+                <SlatePreview client={client} title={t.slate.previewChannel} text={text.trim()} background="" image={image} hideText={hideText} />
+              </>
+            ) : null}
+          </>
         ) : (
           <SlatePreview client={client} title={t.slate.previewChannel} text={text.trim()} background={background} />
         )}

@@ -82,6 +82,8 @@ export interface ServiceForm {
   slateBackground: "" | SlateBackground | "image";
   /** Id of an uploaded picture; only used when slateBackground is "image". */
   slateImage: string;
+  /** With a picture: show it alone, without the title and the text over it. */
+  slateHideText: boolean;
   slateAfterSec: string;
 }
 
@@ -90,6 +92,21 @@ export const SLATE_TEXT_MAX = 60;
 export const SLATE_TITLE_MAX = 32;
 export const SLATE_AFTER_MIN = 3;
 export const SLATE_AFTER_MAX = 300;
+
+/** Ids the agent gives to waiting-screen videos (MP4/MOV are stored as .mp4, transport streams as .mts). */
+export const isSlateVideo = (id: string) => /\.(mp4|mts)$/.test(id);
+
+/** What kind of file the user picked for a waiting screen, by its type or, when the browser gives none (a .ts often
+ * has none), by its name. The agent decides again from the file's own bytes. */
+export function slateFileKind(file: { type: string; name: string }): "image" | "video" | null {
+  if (/^image\/(png|jpeg)$/.test(file.type)) return "image";
+  if (/^video\/(mp4|quicktime|mp2t|vnd\.dlna\.mpeg-tts)$/.test(file.type)) return "video";
+  if (!file.type || file.type === "application/octet-stream") {
+    if (/\.(png|jpe?g)$/i.test(file.name)) return "image";
+    if (/\.(mp4|m4v|mov|ts|mts|m2ts)$/i.test(file.name)) return "video";
+  }
+  return null;
+}
 
 /** The structure the downstream device usually expects: one video and two audio languages. */
 export const DEFAULT_STREAMS: ServiceForm["streams"] = [
@@ -153,6 +170,7 @@ export const EMPTY_SERVICE_FORM: ServiceForm = {
   slateText: "",
   slateBackground: "",
   slateImage: "",
+  slateHideText: false,
   slateAfterSec: "",
 };
 
@@ -187,6 +205,7 @@ export function serviceToForm(s: AgentService): ServiceForm {
     slateText: s.slate?.text ?? "",
     slateBackground: s.slate?.image ? "image" : (s.slate?.background ?? ""),
     slateImage: s.slate?.image ?? "",
+    slateHideText: !!(s.slate?.image && s.slate.hideText),
     slateAfterSec: s.slate?.afterSec ? String(s.slate.afterSec) : "",
   };
 }
@@ -278,7 +297,7 @@ function slateOf(f: ServiceForm): Pick<AgentService, "slate"> {
       mode: "on",
       ...title,
       ...(f.slateText.trim() ? { text: f.slateText.trim() } : {}),
-      ...(f.slateBackground === "image" && f.slateImage ? { image: f.slateImage } : {}),
+      ...(f.slateBackground === "image" && f.slateImage ? { image: f.slateImage, ...(f.slateHideText ? { hideText: true } : {}) } : {}),
       ...(f.slateBackground !== "image" && f.slateBackground ? { background: f.slateBackground } : {}),
       ...(int(f.slateAfterSec) >= 1 ? { afterSec: int(f.slateAfterSec) } : {}),
     },

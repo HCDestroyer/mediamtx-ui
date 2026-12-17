@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  checkAddress, DEFAULT_STREAMS, EMPTY_SERVICE_FORM, formToService, hasErrors, moveRow, serviceToForm, structureFromProgram, structureMatches, validateServiceForm,
+  checkAddress, DEFAULT_STREAMS, EMPTY_SERVICE_FORM, formToService, hasErrors, isSlateVideo, moveRow, serviceToForm, slateFileKind, structureFromProgram, structureMatches, validateServiceForm,
   type ServiceForm,
 } from "./form";
 
@@ -261,6 +261,26 @@ describe("waiting screen", () => {
       .toEqual({ mode: "on", background: "bars" });
     const form = serviceToForm({ id: "x", ...formToService(valid({ slateMode: "on", slateTitle: "T", slateBackground: "grid" })) } as Parameters<typeof serviceToForm>[0]);
     expect([form.slateTitle, form.slateBackground]).toEqual(["T", "grid"]);
+  });
+
+  it("tells pictures from videos", () => {
+    expect(slateFileKind({ type: "image/png", name: "a.png" })).toBe("image");
+    expect(slateFileKind({ type: "video/mp4", name: "a.mp4" })).toBe("video");
+    expect(slateFileKind({ type: "video/quicktime", name: "a.mov" })).toBe("video");
+    expect(slateFileKind({ type: "", name: "canal.TS" })).toBe("video");
+    expect(slateFileKind({ type: "image/gif", name: "a.gif" })).toBeNull();
+    expect(slateFileKind({ type: "text/plain", name: "a.ts" })).toBeNull();
+    expect([isSlateVideo("0123456789abcdef.mp4"), isSlateVideo("0123456789abcdef.mts"), isSlateVideo("0123456789abcdef.png")]).toEqual([true, true, false]);
+  });
+
+  it("shows the text over a picture unless told not to", () => {
+    const pic = { slateMode: "on" as const, slateText: "Pronto", slateBackground: "image" as const, slateImage: "0123456789abcdef.png" };
+    expect(formToService(valid(pic)).slate).toEqual({ mode: "on", text: "Pronto", image: "0123456789abcdef.png" });
+    const hidden = formToService(valid({ ...pic, slateHideText: true }));
+    expect(hidden.slate).toEqual({ mode: "on", text: "Pronto", image: "0123456789abcdef.png", hideText: true });
+    expect(serviceToForm({ id: "x", ...hidden } as Parameters<typeof serviceToForm>[0]).slateHideText).toBe(true);
+    // Without a picture there is nothing to hide the text in front of.
+    expect(formToService(valid({ ...pic, slateBackground: "bars", slateHideText: true })).slate).toEqual({ mode: "on", text: "Pronto", background: "bars" });
   });
 });
 
