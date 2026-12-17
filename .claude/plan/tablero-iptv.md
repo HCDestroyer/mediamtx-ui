@@ -3,7 +3,7 @@
 Seguimiento del [plan maestro](plataforma-iptv-plan.md) (fases en §8) y del [subplan Xtream](xtream-api-plan.md) (fases en §9).
 El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los dos chocan, manda el plan y se corrige el tablero.
 
-Última actualización: 2026-12-17 (portal de operación, facturación con moroso y corte, mensajes en pantalla) · Última versión publicada: **v0.6.2**
+Última actualización: 2026-12-17 (portal de operación, facturación con moroso y corte, mensajes en pantalla, integración con Argos) · Última versión publicada: **v0.6.2**
 
 ## Cómo se usa
 
@@ -22,7 +22,7 @@ El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los d
 | 1 | Headend IPTV: plan multicast, SDT/LCN, pasarela udpxy, mapa de canales hotel | ⏸️ | M | decisiones 1 y 5 (mapa de hotel) |
 | 2 | Abonados, sitios, dispositivos, Xtream/M3U/XMLTV | ⏸️ | M | fase 0 |
 | 3 | App Android (móvil, TV, Fire OS) | ⏸️ | L | decisión 3 (STB), decisión 4 (marca) |
-| C | Operación comercial: facturación, moroso y corte, pantalla de pago, mensajes | ⏸️ después de la fase 3 | M | fase 2 (portal básico), fase 3 (app), decisiones 7 y 8 |
+| C | Operación comercial: facturación, moroso y corte, pantalla de pago, mensajes, Argos | ⏸️ después de la fase 3 | M | fase 2 (portal básico), fase 3 (app), decisiones 7, 8 y 9 |
 | 4 | EIT, HLS de salida con transcodificación, app Web TV | ⏸️ | L | decisión 2 (MPEG-2 y hardware) |
 | 5 | App Apple (iOS, tvOS) | ⏸️ | L | decisión 4 (marca) |
 | R | App Roku (HLS) | ⏸️ después de la fase 4 | L | fase 4 (HLS), decisión 6 (demanda y distribución) |
@@ -39,6 +39,7 @@ El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los d
 - [ ] 6. Roku: cuántos abonados y hoteles lo usan, y qué vía de distribución acepta hoy Roku (beta o tienda con certificación)
 - [ ] 7. Factura fiscal: emitir FEL desde Nodo (con qué certificador) o solo exportar los cobros
 - [ ] 8. Medios de pago: solo registro manual o también pago en línea (qué pasarela) para el QR de la pantalla de pago
+- [ ] 9. Argos: qué ofrece para integrarse (llamar a una URL o una API que Nodo consulte), quién genera las credenciales, y si apaga la facturación de Nodo
 
 ## M0 · Módulos y ediciones — ✅
 
@@ -177,6 +178,15 @@ Mensajes en pantalla (plan §4.11):
 - [ ] Segmentación por paquete, sitio, zona, estado o abonado; fechas, horario y frecuencia máxima
 - [ ] Reglas: uno a la vez, nunca en modo niños ni al zapear, se cierran con OK o Atrás
 - [ ] Imágenes subidas al portal y en caché en la app; métricas en el latido
+
+Integración con Argos (plan §4.12):
+- [ ] API de integración: token por sistema, firma HMAC, IPs permitidas, auditoría
+- [ ] Crear o actualizar abonado por ID de Argos (sin duplicar) y devolver las credenciales
+- [ ] Cambiar paquete, habilitar, moroso, corte, reactivar, baja, restablecer contraseña, consultar
+- [ ] Webhook firmado a Argos con reintentos: equipo habilitado (MAC), revocado, primer ingreso
+- [ ] Abonado externo: en el portal se ve pero no se edita lo que manda Argos; sin facturación propia de Nodo
+- [ ] Si Argos no responde, se mantiene el último estado; nunca corta por falta de comunicación
+- [ ] ⛔ Detalle de la conexión según lo que ofrezca Argos (decisión 9)
 
 Portal:
 - [ ] Resumen (activos, morosos, en corte, equipos en línea, cobros del mes)

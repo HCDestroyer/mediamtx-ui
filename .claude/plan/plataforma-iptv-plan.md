@@ -68,7 +68,7 @@ cuentas del panel, auditoría, host y panel.
 | `iptv/xtream` | `player_api.php`, `get.php`, `xmltv.php` |
 | `iptv/edge` | nodo de borde sin base de abonados: trae canales del origen **bajo demanda**, los sirve por HTTP-TS/HLS, valida tokens firmados y reporta su carga |
 | `iptv/balance` | en el middleware: elige el nodo de borde para cada espectador (carga, salud, subred) y lo redirige |
-| `iptv/comercial` | portal de operación: abonados, paquetes, equipos, roles de atención y técnico, facturación con morosidad y corte, mensajes en pantalla (§4.9–4.11). Solo en el central |
+| `iptv/comercial` | portal de operación: abonados, paquetes, equipos, roles de atención y técnico, facturación con morosidad y corte, mensajes en pantalla e integración con Argos (§4.9–4.12). Solo en el central |
 | `iptv/stalker` | portal compatible con STB MAG (protocolo Stalker/Ministra, autenticación por MAC). Solo si hay parque de MAG; escrito desde cero |
 
 HTTP play (`/play/`) no es un módulo: va en el núcleo, porque todas las ediciones lo llevan.
@@ -324,6 +324,27 @@ Una vista **exclusiva para la operación comercial**, separada del panel técnic
   sus anunciantes, sin redes de anuncios de terceros (la app sigue cerrada).
 - Métricas por mensaje en el latido (§4.8): veces mostrado, cerrado, "ver ahora" pulsado.
 
+### 4.12 Integración con Argos (sistema de gestión externo)
+
+Para que **Argos** maneje el ciclo comercial y Nodo solo obedezca, sin que nadie cargue lo mismo dos veces:
+
+- **Argos llama a Nodo** por una **API de integración** propia (`/api/integracion/v1/`), en el listener del portal, con un token por
+  sistema, firma HMAC de cada petición, lista de IPs permitidas y registro en la auditoría. Operaciones:
+  - **Crear o actualizar abonado** con el **ID de Argos** como llave (repetir la misma petición no duplica nada). Nodo crea las
+    credenciales (usuario y contraseña generados, o los que mande Argos) y las devuelve en la respuesta, para que Argos las entregue
+    al abonado o al técnico.
+  - **Cambiar paquete**, **habilitar**, **poner en moroso**, **cortar**, **reactivar** y **dar de baja**. El efecto en la TV es el
+    mismo de §4.10: recordatorio, pantalla de pago o vuelta a los canales, al momento.
+  - **Restablecer contraseña** y **consultar** el estado del abonado y sus equipos.
+- **Nodo avisa a Argos** (webhook firmado, con reintentos) cuando pasa algo que Argos debe saber: equipo habilitado (con su MAC),
+  equipo revocado, abonado que entró con sus credenciales por primera vez.
+- **Quién manda**: un abonado que viene de Argos queda **marcado como externo**. En el portal de Nodo su paquete, estado y facturación
+  se ven pero no se editan (se cambian en Argos); los equipos sí se habilitan y configuran en Nodo. Con Argos conectado, la facturación
+  propia de Nodo (§4.10) queda apagada para esos abonados: los cargos, pagos y fechas los lleva Argos y solo manda el estado.
+- **Si Argos no responde**, Nodo sigue con el último estado recibido; nunca corta por falta de comunicación.
+- Hace falta conocer qué ofrece Argos (si puede llamar a una URL al cambiar un estado, o si hay que consultarlo cada cierto tiempo por
+  su API) para cerrar el detalle: decisión 9.
+
 ## 5. Red (requisitos para IPTV real)
 
 - **VLAN IPTV** separada; **IGMP snooping** en todos los switches y **un querier** por VLAN (sin querier, el snooping deja de podar
@@ -446,7 +467,7 @@ Cada fase termina con algo usable.
 | 1 | Headend: plan multicast en el panel (§4.1), SDT/LCN (§4.2), pasarela udpxy (§4.3), M3U con `udp://@` y `http://`, chequeo de red (§5), **export del mapa de canales para TV de hotel** | **hotel piloto** operando con TVs en modo hospitality; VLC, Kodi y TiviMate reproducen el multicast en LAN y por la pasarela en Wi-Fi | M |
 | 2 | Cuentas abonado y sitio, dispositivos, emparejamiento por código y **alta por MAC** con token de dispositivo (§4.6), Xtream/M3U/XMLTV, mejoras del hub (`xtream-api-plan.md`), export de grupos por paquete para la OLT, **portal de operación básico** (abonados, paquetes, equipos por habilitar, roles; §4.9) | TiviMate y Smarters entran con abonado y respetan límites; OLT de prueba filtra por paquete | M |
 | 3 | **App Android** (móvil + TV + Fire OS) con multicast y respaldo HTTP, modo operador en STB | **FTTH piloto**: zapping < 1 s por multicast en STB, cambio solo a HTTP fuera de casa | L |
-| C | **Operación comercial** (§4.9–4.11): portal de operación con roles, facturación (cargos, pagos, saldo), estados al día, moroso y corte aplicados en el servidor, pantalla de pago y recordatorio en la app, mensajes en pantalla (eventos, banners, recordatorios). El portal básico de abonados y equipos nace en la fase 2; esto lo completa | un abonado pasa solo de al día a moroso y a corte según las fechas, ve la pantalla de pago en su TV y vuelve solo a los canales al registrar el pago; un evento anunciado aparece en los equipos de su paquete | M |
+| C | **Operación comercial** (§4.9–4.11): portal de operación con roles, facturación (cargos, pagos, saldo), estados al día, moroso y corte aplicados en el servidor, pantalla de pago y recordatorio en la app, mensajes en pantalla (eventos, banners, recordatorios), **integración con Argos** (§4.12): Argos crea credenciales, habilita, corta y reactiva. El portal básico de abonados y equipos nace en la fase 2; esto lo completa | un abonado pasa solo de al día a moroso y a corte según las fechas, ve la pantalla de pago en su TV y vuelve solo a los canales al registrar el pago; un evento anunciado aparece en los equipos de su paquete | M |
 | 4 | EIT ahora/después en el TS (adelantada: los TV de hotel no tienen guía sin ella); HLS de salida + perfiles de transcodificación (§4.4); **app Web TV** (webOS, Tizen, navegador) para huéspedes y abonados | TV de hotel muestra "ahora/después"; la app corre en un LG y un Samsung reales con HLS | L |
 | 5 | **App Apple** (iOS + tvOS) con HLS; solicitud del permiso de multicast | aprobada para distribución privada; AirPlay funcionando | L |
 | R | **App Roku** (BrightScript + SceneGraph) con HLS: lineup, zapping, guía, emparejamiento por código. Va **después de la fase 4** (necesita el HLS de salida y la transcodificación) y cuando se confirme la demanda y la vía de distribución (decisión 6) | la app corre en un Roku real con HLS, entra con abonado por código y hay una vía de distribución confirmada para los abonados | L |
@@ -486,6 +507,9 @@ hace multicast sin restricciones.
 7. **Factura fiscal**: si Nodo debe emitir la factura electrónica (FEL, con qué certificador) o solo exportar los cobros a la
    contabilidad actual.
 8. **Medios de pago**: solo registro manual en el portal, o también pago en línea (qué pasarela) para el QR de la pantalla de pago.
+9. **Argos**: qué ofrece para integrarse (llamar a una URL al cambiar un estado, o una API que Nodo consulte), si las credenciales
+   las genera Nodo o Argos, y si con Argos la facturación de Nodo queda apagada para todos los abonados o solo para los que vienen
+   de Argos.
 
 Resuelto:
 - Nodo es cerrado y de operación propia. La v1 de las apps se distribuye de forma privada (§6.4).
@@ -494,3 +518,4 @@ Resuelto:
 - Plataformas de apps: Android (incluye Fire OS), Apple, webOS, Tizen y **Roku** (fase R, agregada 2026-12-17).
 - Habrá un **portal de operación** exclusivo (abonados, paquetes, equipos, facturación con moroso y corte, mensajes), separado del
   panel técnico (2026-12-17).
+- **Argos** puede mandar en el ciclo comercial: crear credenciales, habilitar, moroso, corte, reactivar y baja (§4.12, 2026-12-17).
