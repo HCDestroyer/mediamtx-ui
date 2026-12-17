@@ -76,6 +76,20 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.waitForSelector('text=Escribe un nombre.');
   await dialog().getByLabel('Nombre').fill('Cámara Patio');
   check('five sections as tabs', (await dialog().getByRole('tab').allInnerTexts()).join('|').replace(/\s+/g, '') === 'Entradas|Respaldo|Sinseñal|Estructura|Salidas');
+  // the type can be picked from a list when nothing is typed: it fills a template and selects the part to change
+  const inType = dialog().getByRole('button', { name: /Tipo de entrada 1/ });
+  check('empty address offers the type list', /Elegir tipo/.test(await inType.innerText()));
+  await inType.click();
+  const offered = await page.getByRole('option').allInnerTexts();
+  check('the list has the agent types', ['UDP', 'SRT, llamar', 'HLS', 'RTSP', 'RTMP', 'MediaMTX', 'DVB', 'Archivo'].every((x) => offered.some((o) => o.includes(x))), offered.join('|'));
+  await page.getByRole('option', { name: 'SRT, llamar a un servidor' }).click();
+  const inAddr = dialog().getByRole('textbox', { name: 'Dirección 1', exact: true });
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Dirección 1');
+  check('picking SRT fills its template', (await inAddr.inputValue()) === 'srt://servidor:9000#mode=caller&latency=2000');
+  await page.keyboard.type('203.0.113.7:9000'); // the host is selected: typing replaces it
+  check('typing replaces the selected host', (await inAddr.inputValue()) === 'srt://203.0.113.7:9000#mode=caller&latency=2000');
+  await inAddr.fill('https://cdn.example.com/canal/index.m3u8');
+  check('the list follows what is typed', /HLS/.test(await inType.innerText()));
   await dialog().getByRole('textbox', { name: 'Dirección 1', exact: true }).fill('ftp://nope');
   await dialog().getByRole('button', { name: 'Guardar' }).click();
   await page.waitForSelector('text=Ese tipo no se admite como entrada.');
@@ -83,6 +97,9 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   // outputs live in their own tab; the dialog keeps one size
   await dialog().getByRole('tab', { name: 'Salidas' }).click();
   await dialog().getByRole('button', { name: 'Agregar salida' }).click();
+  await dialog().getByRole('button', { name: /Tipo de salida 1/ }).click();
+  await page.getByRole('option', { name: 'SRT, esperar receptores' }).click();
+  check('outputs have their own type list', (await dialog().getByRole('textbox', { name: 'Dirección 1', exact: true }).inputValue()) === 'srt://:9100#mode=listener&latency=2000');
   await dialog().getByRole('textbox', { name: 'Dirección 1', exact: true }).fill('udp://239.2.2.2:1234');
   await page.screenshot({ path: `${SHOTS}/services-editor.png` });
   await dialog().getByLabel('Número de canal').fill('101');

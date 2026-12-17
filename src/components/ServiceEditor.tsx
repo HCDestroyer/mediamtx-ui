@@ -20,6 +20,7 @@ import { InputAdvanced } from "./InputAdvanced";
 import { AddressOptionsButton } from "./AddressOptionsOverlay";
 import { InputPidsButton } from "./InputPidsOverlay";
 import { useHasModule } from "../store/agentInfo";
+import { AddressField } from "./AddressField";
 import { LanguageSelect } from "./LanguageSelect";
 
 const FORM_ID = "service-form";
@@ -264,18 +265,21 @@ function EditorBody({ state, service, program, status, takenNumbers, onSave }: S
                 <span className="text-sm font-semibold">
                   {i === 0 ? t.services.form.primary : fmt(t.services.form.backupN, { n: i })}
                 </span>
-                <div className="flex items-start gap-2">
-                  <TextField className="min-w-0 flex-1" value={input.url} onChange={(url) => updateAt("inputs", i, { url })} isInvalid={!!visible.inputs[i]?.url} aria-label={`${t.services.form.address} ${i + 1}`}>
-                    <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="udp://eth0@239.1.1.1:1234" onBlur={i === 0 ? () => detect(input.url) : undefined} />
-                    <FieldError>{message(visible.inputs[i]?.url)}</FieldError>
-                  </TextField>
-                  <AddressOptionsButton url={input.url} side="input" index={i} onChange={(url) => updateAt("inputs", i, { url })} />
-                  <InputPidsButton url={input.url} index={i} onUseStructure={form.passthrough ? undefined : (program) => patch(structureFromProgram(program))} />
-                  <TextField className="w-24 shrink-0" value={input.timeoutSec} onChange={(timeoutSec) => updateAt("inputs", i, { timeoutSec })} isInvalid={!!visible.inputs[i]?.timeoutSec} aria-label={t.services.form.timeout}>
-                    <Input inputMode="numeric" placeholder={t.services.form.timeout} />
-                    <FieldError>{message(visible.inputs[i]?.timeoutSec)}</FieldError>
-                  </TextField>
-                </div>
+                <AddressField
+                  role="input" n={i + 1} value={input.url} onChange={(url) => updateAt("inputs", i, { url })}
+                  placeholder="udp://eth0@239.1.1.1:1234" error={message(visible.inputs[i]?.url)}
+                  onBlur={i === 0 ? () => detect(input.url) : undefined}
+                  aside={(
+                    <>
+                      <AddressOptionsButton url={input.url} side="input" index={i} onChange={(url) => updateAt("inputs", i, { url })} />
+                      <InputPidsButton url={input.url} index={i} onUseStructure={form.passthrough ? undefined : (program) => patch(structureFromProgram(program))} />
+                      <TextField className="ml-auto w-24 shrink-0" value={input.timeoutSec} onChange={(timeoutSec) => updateAt("inputs", i, { timeoutSec })} isInvalid={!!visible.inputs[i]?.timeoutSec} aria-label={t.services.form.timeout}>
+                        <Input inputMode="numeric" placeholder={t.services.form.timeout} />
+                        <FieldError>{message(visible.inputs[i]?.timeoutSec)}</FieldError>
+                      </TextField>
+                    </>
+                  )}
+                />
                 {i === 0 && probe ? (
                   <p className={`text-xs ${probe.state === "failed" ? "text-[var(--warning)]" : "text-[var(--muted)]"}`} role="status" data-testid="probe-status">
                     {probe.state === "running" ? t.services.form.probeRunning
@@ -515,14 +519,18 @@ function EditorBody({ state, service, program, status, takenNumbers, onSave }: S
           <p className="text-xs text-[var(--muted)]">{t.services.form.outputsHelp} <button type="button" onClick={() => useHelp.getState().show("output")} className="ml-1 font-medium text-[var(--accent)] underline">{t.help.open}</button></p>
           {form.outputs.map((output, i) => (
             <div key={i} className="flex items-start gap-2">
-              <TextField className="min-w-0 flex-1" value={output.url} onChange={(url) => updateAt("outputs", i, { url })} isInvalid={!!visible.outputs[i]?.url} aria-label={`${t.services.form.address} ${i + 1}`}>
-                <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="udp://239.2.2.2:1234#ttl=32" />
-                <FieldError>{message(visible.outputs[i]?.url)}</FieldError>
-              </TextField>
-              <AddressOptionsButton url={output.url} side="output" index={i} onChange={(url) => updateAt("outputs", i, { url })} />
-              <Button isIconOnly size="sm" variant="ghost" aria-label={t.services.form.removeRow} onPress={() => removeAt("outputs", i)} >
-                <Trash2 size={14} aria-hidden />
-              </Button>
+              <AddressField
+                role="output" n={i + 1} value={output.url} onChange={(url) => updateAt("outputs", i, { url })}
+                placeholder="udp://239.2.2.2:1234#ttl=32" error={message(visible.outputs[i]?.url)}
+                aside={(
+                  <>
+                    <AddressOptionsButton url={output.url} side="output" index={i} onChange={(url) => updateAt("outputs", i, { url })} />
+                    <Button isIconOnly size="sm" variant="ghost" className="ml-auto" aria-label={t.services.form.removeRow} onPress={() => removeAt("outputs", i)}>
+                      <Trash2 size={14} aria-hidden />
+                    </Button>
+                  </>
+                )}
+              />
             </div>
           ))}
           {form.outputs.length === 0 ? <p className="text-xs text-[var(--muted)]">{t.services.form.noOutputs}</p> : null}
