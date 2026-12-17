@@ -241,6 +241,7 @@ const xtream = async (path) => (await fetch(IPTV + path)).json();
   await page.getByTestId('iptv-olt-ranges').waitFor({ timeout: 5000 });
   const ranges = await page.getByTestId('iptv-olt-ranges').innerText();
   check('the package groups come as ranges for the OLT', /^239\.10\.0\.\d+(-239\.10\.0\.\d+)?/.test(ranges.trim()) && /Canal Local HD[\s\S]*udp:\/\/239\.10\.0\.\d+:1234/.test(await page.getByTestId('iptv-olt').innerText()), ranges);
+  check('the OLT dialog gives the max groups per ONT', /Máximo de grupos a la vez por ONT: \d+/.test(await page.getByTestId('iptv-olt-max').innerText()));
   await page.keyboard.press('Escape');
 
   console.log(log.join('\n'));

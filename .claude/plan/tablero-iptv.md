@@ -141,7 +141,7 @@ Hecho cuando: **FTTH piloto: zapping < 1 s por multicast en STB y cambio a HTTP 
 - [ ] Interfaz del lienzo "App Nodo TV: diseño": banner, lista con OK, guía ahora/después, modo niños, errores sin jerga
 - [ ] Diagnóstico dentro del menú técnico (señal, entrega en uso, red, versión)
 - [ ] Modo operador en STB (app de sistema o *device owner*; alta por MAC)
-- [ ] Latido de la app cada 60 s (§4.8)
+- [ ] Latido de la app cada 60 s (§4.8); en multicast, pedir y renovar el permiso (`multicastPermit`) y soltarlo al parar o pasar a HTTP
 - [ ] FTTH piloto
 
 ## Fase 4 · EIT, HLS y Web TV — ⏸️
@@ -197,7 +197,7 @@ Integración con Argos (plan §4.12; contrato `contrato-nodo-iptv.md`, pedidos a
 - [x] Conciliación con `GET /iptv/abonados?actualizado_desde=`; si Argos no responde, último estado — cada 15 min lo cambiado, completa cada día y con «Conciliar ahora»; aplica versiones nuevas; anota en el panel los servicios sin abonado, los ligados que Argos no lista y los planes sin sincronizar; nunca crea ni corta
 - [ ] N-N5 · Entorno de prueba para Argos; credenciales por canal seguro
 - [x] Usuario de TV único por Nodo; `422 iptv_usuario_ocupado`
-- [x] Límites del plan: `pantallas` (reproducciones a la vez, mensaje en la TV al pasarse) y `equipos_max` (o `pantallas + 2`) — la app recibe `mensaje` listo para mostrar (`pantallas_ocupadas`, `limite_de_equipos`, `cuenta_sin_acceso` con `pantalla`); los reproductores Xtream reciben la respuesta simple. Límite conocido: lo que se ve por multicast no pasa por Nodo y no cuenta como pantalla
+- [x] Límites del plan: `pantallas` (reproducciones a la vez, mensaje en la TV al pasarse) y `equipos_max` (o `pantallas + 2`) — la app recibe `mensaje` listo para mostrar (`pantallas_ocupadas`, `limite_de_equipos`, `cuenta_sin_acceso` con `pantalla`); los reproductores Xtream reciben la respuesta simple. En multicast la pantalla se cuenta por equipo: la app pide permiso a `POST /nodo/v1/equipo/multicast` antes de unirse y lo renueva cada 60 s (zapear en el mismo equipo no suma); el freno duro es el perfil IGMP de la OLT, con el máximo de grupos por ONT que da la exportación del paquete (y los abonados con otras pantallas)
 - [x] Estado de cuenta en caché unos minutos; respetar `429` con `Retry-After`; sin Argos, último dato y teléfono de soporte
 - [x] Equipos a Argos con `equipo_id` de Nodo, `mac` o null, `tipo` opcional
 - [x] Hoteles fuera de la integración (P3, decisión del PM 17 dic): instancia de Nodo propia por hotel, sin conector de Argos — un sitio no se vincula

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestTVMessagesWhenOutOfScreensOrCut(t *testing.T) {
@@ -40,5 +41,57 @@ func TestTVMessagesWhenOutOfScreensOrCut(t *testing.T) {
 	code, body = decode("/nodo/v1/live/" + a.token + "/" + itoa(int(meta["canal-local"].StreamID)) + ".m3u8")
 	if code != http.StatusForbidden || body["pantalla"] != ScreenPayment || !strings.Contains(body["mensaje"].(string), "suspendido") {
 		t.Fatalf("%d %v", code, body)
+	}
+}
+
+func TestMulticastCountsPerDevice(t *testing.T) {
+	m, _ := newModule(t)
+	m.haltOutbox()
+	sub := seed(t, m, 2)
+	meta, _ := m.store.ChannelMetas([]string{"canal-local", "noticias"})
+	local, news := int(meta["canal-local"].StreamID), int(meta["noticias"].StreamID)
+	box := func(mac, ip string) *app {
+		d, _, _ := m.store.Register(Registration{MAC: mac, Tests: map[string]bool{"multicast": true}}, ip)
+		a := &app{t: t, h: m.Handler(), ip: ip}
+		a.token = a.status(a.do(http.MethodPost, "/nodo/v1/equipos", Registration{MAC: mac, Tests: map[string]bool{"multicast": true}})).Token
+		if _, err := m.store.Configure(d.ID, DeviceConfig{SubscriberID: sub.ID, Delivery: "multicast"}); err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	sala, cuarto, cocina := box("AA:BB:CC:B0:00:01", "10.0.0.5"), box("AA:BB:CC:B0:00:02", "10.0.0.5"), box("AA:BB:CC:B0:00:03", "10.0.0.5")
+	if st := sala.status(sala.do(http.MethodGet, "/nodo/v1/equipo", nil)); st.Config == nil || st.Config.MulticastPermit != "/nodo/v1/equipo/multicast" {
+		t.Fatalf("%+v", st.Config)
+	}
+	lease := func(a *app, id int) int {
+		return a.do(http.MethodPost, "/nodo/v1/equipo/multicast", map[string]int{"streamId": id}).Code
+	}
+	if lease(sala, local) != http.StatusOK || lease(cuarto, news) != http.StatusOK {
+		t.Fatal("two screens")
+	}
+	// Zapping on the same device keeps its one screen; renewing too.
+	if lease(sala, news) != http.StatusOK || lease(sala, news) != http.StatusOK || m.screens.count(sub.ID) != 2 {
+		t.Fatalf("%d screens", m.screens.count(sub.ID))
+	}
+	// A third device is refused, with the TV message, even from the same address.
+	w := cocina.do(http.MethodPost, "/nodo/v1/equipo/multicast", map[string]int{"streamId": local})
+	if w.Code != http.StatusTooManyRequests || !strings.Contains(w.Body.String(), "pantallas_ocupadas") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	// One stops: the third may watch. A permit not renewed expires.
+	if code := cuarto.do(http.MethodDelete, "/nodo/v1/equipo/multicast", nil).Code; code != http.StatusNoContent {
+		t.Fatal(code)
+	}
+	if lease(cocina, local) != http.StatusOK {
+		t.Fatal("freed screen")
+	}
+	now := m.screens.now()
+	m.screens.now = func() time.Time { return now.Add(3 * time.Minute) }
+	if m.screens.count(sub.ID) != 0 {
+		t.Fatal("permits did not expire")
+	}
+	// A channel outside the lineup is refused.
+	if code := lease(sala, 99999); code != http.StatusNotFound {
+		t.Fatal(code)
 	}
 }

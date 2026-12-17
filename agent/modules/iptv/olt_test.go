@@ -24,7 +24,11 @@ func TestIPRanges(t *testing.T) {
 
 func TestPackageGroups(t *testing.T) {
 	m, _ := newModule(t)
-	seed(t, m, 1) // package Hogar: canal-local, noticias, oculto
+	sub := seed(t, m, 1) // package Hogar: canal-local, noticias, oculto
+	sub.Screens = 3      // this one pays for three
+	if _, err := m.store.UpdateSubscriber(sub); err != nil {
+		t.Fatal(err)
+	}
 	m.groupsFn = func() []module.Group {
 		return []module.Group{
 			{Channel: "canal-local", IP: "239.10.0.1", Port: 1234, RTP: true},
@@ -42,5 +46,8 @@ func TestPackageGroups(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got.Ranges, []string{"239.10.0.1"}) || !reflect.DeepEqual(got.Missing, []string{"Noticias 24"}) {
 		t.Fatalf("%+v %+v", got.Ranges, got.Missing)
+	}
+	if got.MaxGroups != 1 || len(got.Exceptions) != 1 || got.Exceptions[0].Username != "abonado-1" || got.Exceptions[0].Screens != 3 {
+		t.Fatalf("max %d %+v", got.MaxGroups, got.Exceptions)
 	}
 }

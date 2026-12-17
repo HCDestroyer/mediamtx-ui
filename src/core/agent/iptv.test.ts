@@ -71,7 +71,7 @@ describe("iptv helpers", () => {
   });
 
   it("writes a package's groups as CSV for the OLT", () => {
-    const csv = groupsCsv({ package: "Hogar", ranges: [], missing: [], groups: [
+    const csv = groupsCsv({ package: "Hogar", ranges: [], missing: [], maxGroups: 2, exceptions: [], groups: [
       { channel: "a", name: "Canal, Local", streamId: 7, ip: "239.10.0.1", port: 1234, rtp: true },
       { channel: "b", name: "Noticias", ip: "239.10.0.2", port: 1234 },
     ] });

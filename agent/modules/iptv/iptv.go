@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -245,7 +246,7 @@ type Session struct {
 	Username   string `json:"username"`
 	Channel    string `json:"channel"`
 	IP         string `json:"ip"`
-	Kind       string `json:"kind"` // ts or hls
+	Kind       string `json:"kind"` // ts, hls or multicast
 	Since      int64  `json:"since"`
 }
 
@@ -256,14 +257,18 @@ type session struct {
 }
 
 // screens counts the streams of each subscriber. A TS stream counts while its connection is open; an HLS stream
-// while its playlist or segments keep being asked for.
+// while its playlist or segments keep being asked for; a multicast one, which Nodo sends once to the network for
+// everyone, per device, while the app keeps renewing its permit.
 type screens struct {
 	mu   sync.Mutex
 	now  func() time.Time
 	byID map[int64]map[string]*session
 }
 
-const hlsIdle = 30 * time.Second
+const (
+	hlsIdle   = 30 * time.Second
+	mcastIdle = 150 * time.Second // the app renews every 60 s
+)
 
 func newScreens() *screens {
 	return &screens{now: time.Now, byID: map[int64]map[string]*session{}}
@@ -271,7 +276,7 @@ func newScreens() *screens {
 
 func (s *screens) expire(list map[string]*session, now time.Time) {
 	for k, v := range list {
-		if v.Kind == "hls" && now.Sub(v.seen) > hlsIdle {
+		if (v.Kind == "hls" && now.Sub(v.seen) > hlsIdle) || (v.Kind == kindMulticast && now.Sub(v.seen) > mcastIdle) {
 			delete(list, k)
 		}
 	}
@@ -321,6 +326,47 @@ func (s *screens) acquire(sub Subscriber, limit int, channel, ip, kind string, c
 			}
 		}
 	}, true
+}
+
+const kindMulticast = "multicast"
+
+func mcastKey(device int64) string { return kindMulticast + "\x00" + strconv.FormatInt(device, 10) }
+
+// lease is a device's permit to play a channel by multicast. It is one screen per device: changing channel on the
+// same device keeps it, and renewing it keeps it alive. At the limit it is refused; it never pushes out another
+// device, since a multicast player cannot be stopped from here.
+func (s *screens) lease(sub Subscriber, limit int, device int64, channel, ip string) bool {
+	key := mcastKey(device)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	list := s.byID[sub.ID]
+	if list == nil {
+		list = map[string]*session{}
+		s.byID[sub.ID] = list
+	}
+	s.expire(list, now)
+	if cur, ok := list[key]; ok {
+		cur.seen, cur.Channel, cur.IP = now, channel, ip
+		return true
+	}
+	if len(list) >= limit {
+		return false
+	}
+	list[key] = &session{Session: Session{Subscriber: sub.ID, Username: sub.Username, Channel: channel, IP: ip, Kind: kindMulticast, Since: now.Unix()}, seen: now}
+	return true
+}
+
+// unlease gives a device's multicast screen back (the app stopped or moved to HTTP).
+func (s *screens) unlease(sub int64, device int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if l := s.byID[sub]; l != nil {
+		delete(l, mcastKey(device))
+		if len(l) == 0 {
+			delete(s.byID, sub)
+		}
+	}
 }
 
 // count is the number of streams of a subscriber now.

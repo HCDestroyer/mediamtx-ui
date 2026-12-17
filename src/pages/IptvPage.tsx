@@ -575,6 +575,25 @@ function OltGroups({ state, api, pkg }: { state: ReturnType<typeof useOverlaySta
             </div>
           </>
         ) : null}
+        {data && data.groups.length > 0 ? (
+          <div className="flex flex-col gap-1" data-testid="iptv-olt-max">
+            <span className="text-sm font-medium">{fmt(T.pkg.oltMax, { n: data.maxGroups })}</span>
+            <span className="text-xs text-[var(--muted)]">{T.pkg.oltMaxHelp}</span>
+            {data.exceptions.length > 0 ? (
+              <>
+                <span className="mt-2 text-sm font-medium">{fmt(T.pkg.oltExceptions, { n: data.exceptions.length })}</span>
+                <ul className="max-h-32 overflow-y-auto text-sm">
+                  {data.exceptions.map((e) => (
+                    <li key={e.username} className="flex gap-3 border-b border-[var(--border)] py-1 last:border-0">
+                      <span className="min-w-0 flex-1 truncate">{e.name || e.username}</span>
+                      <span className="font-mono text-xs">{e.screens}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+          </div>
+        ) : null}
         {data && data.missing.length > 0 ? (
           <Alert status="warning"><Alert.Indicator /><Alert.Content><Alert.Description>{fmt(T.pkg.oltMissing, { names: data.missing.join(", ") })}</Alert.Description></Alert.Content></Alert>
         ) : null}

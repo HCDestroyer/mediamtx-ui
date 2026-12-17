@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/netip"
@@ -46,6 +47,8 @@ func (m *Module) deviceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+deviceAPI+"/equipo", m.deviceStatus)
 	mux.HandleFunc("POST "+deviceAPI+"/equipo/acceso", m.deviceLogin)
 	mux.HandleFunc("GET "+deviceAPI+"/equipo/cuenta", m.deviceAccount)
+	mux.HandleFunc("POST "+deviceAPI+"/equipo/multicast", m.multicastLease)
+	mux.HandleFunc("DELETE "+deviceAPI+"/equipo/multicast", m.multicastRelease)
 	mux.HandleFunc("POST "+deviceAPI+"/emparejar", m.pairByCode)
 	mux.HandleFunc("GET "+deviceAPI+"/canales", m.deviceChannels)
 	mux.HandleFunc("GET "+deviceAPI+"/live/{token}/{file}", m.deviceLive)
@@ -252,6 +255,9 @@ type DeviceView struct {
 	Link string `json:"link"`
 	// Welcome is the site's greeting, shown when the TV is switched on (hotels).
 	Welcome string `json:"welcome,omitempty"`
+	// MulticastPermit is where the app asks before joining a group and renews every 60 s while it plays: a
+	// multicast screen is counted per device. Present when the device may play by multicast.
+	MulticastPermit string `json:"multicastPermit,omitempty"`
 }
 
 // AccountState is what the TV shows about the subscriber: the payment screen when cut, a reminder when overdue.
@@ -310,6 +316,9 @@ func (m *Module) statusOf(d Device, tok string) DeviceStatus {
 		}
 		st.Config = view
 		view.Link = AccessFiber
+		if d.Delivery == "multicast" || d.Fallback == "multicast" {
+			view.MulticastPermit = deviceAPI + "/equipo/multicast"
+		}
 		if sub, err := m.store.Subscriber(d.SubscriberID); err == nil {
 			if m.store.Wireless(sub, d) {
 				view.Link = AccessWireless
@@ -692,4 +701,60 @@ func (m *Module) denyAccount(w http.ResponseWriter, r *http.Request, sub Subscri
 	w.WriteHeader(http.StatusForbidden)
 	_ = json.NewEncoder(w).Encode(map[string]any{"type": "about:blank", "title": "cuenta_sin_acceso", "status": http.StatusForbidden,
 		"detail": "account not active", "code": "cuenta_sin_acceso", "mensaje": msg, "pantalla": screen})
+}
+
+// multicastLease answers POST /nodo/v1/equipo/multicast {"streamId": n}: the app asks before joining a channel's
+// group, and again every 60 s while it plays (the heartbeat). Nodo sends the group once to the network and the
+// network copies it, so this permit is how a multicast screen is counted, per device. Refused at the limit with the
+// same message as HTTP. The OLT's IGMP profile (max groups per ONT) is the hard limit for a device that is not ours.
+func (m *Module) multicastLease(w http.ResponseWriter, r *http.Request) {
+	d, ok := m.device(w, r, bearer(r))
+	if !ok {
+		return
+	}
+	if d.State != DevEnabled || d.SubscriberID == 0 {
+		problem(w, http.StatusConflict, "equipo_no_habilitado", "the device is not enabled for a subscriber")
+		return
+	}
+	var body struct {
+		StreamID int64 `json:"streamId"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<10)).Decode(&body); err != nil || body.StreamID <= 0 {
+		problem(w, http.StatusBadRequest, "datos_invalidos", "streamId is required")
+		return
+	}
+	sub, err := m.store.Subscriber(d.SubscriberID)
+	if err != nil || !m.onSite(sub, r) {
+		problem(w, http.StatusForbidden, "fuera_de_red", "the device is not where its subscriber watches")
+		return
+	}
+	if !m.store.CanWatch(sub) {
+		m.denyAccount(w, r, sub)
+		return
+	}
+	svc, ok := m.channelFor(sub, strconv.FormatInt(body.StreamID, 10))
+	if !ok {
+		problem(w, http.StatusNotFound, "canal_no_disponible", "the channel is not in the subscriber's lineup")
+		return
+	}
+	acc, err := m.store.AccessOf(sub)
+	if err != nil {
+		problem(w, http.StatusInternalServerError, "error", "server error")
+		return
+	}
+	if !m.screens.lease(sub, acc.Screens, d.ID, svc, remoteIP(r)) {
+		m.denyScreens(w, r, sub, acc.Screens)
+		return
+	}
+	writeStatusJSON(w, http.StatusOK, map[string]int{"renewSeconds": 60, "expiresSeconds": int(mcastIdle.Seconds())})
+}
+
+// multicastRelease answers DELETE /nodo/v1/equipo/multicast: the app stopped playing by multicast.
+func (m *Module) multicastRelease(w http.ResponseWriter, r *http.Request) {
+	d, ok := m.device(w, r, bearer(r))
+	if !ok {
+		return
+	}
+	m.screens.unlease(d.SubscriberID, d.ID)
+	w.WriteHeader(http.StatusNoContent)
 }

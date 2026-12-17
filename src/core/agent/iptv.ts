@@ -165,6 +165,10 @@ export interface PackageGroups {
   ranges: string[];
   /** Channels of the package with no multicast group. */
   missing: string[];
+  /** Most groups an ONT of the package may join at once: its screens. */
+  maxGroups: number;
+  /** Subscribers of the package with their own screens: their ONT needs that maximum. */
+  exceptions: Array<{ username: string; name?: string; screens: number }>;
 }
 
 /** CSV of a package's groups for the OLT: canal,stream_id,grupo,puerto,protocolo. */

@@ -32,6 +32,37 @@ type PackageGroups struct {
 	Ranges []string `json:"ranges"`
 	// Missing are channels of the package without a multicast group: an ONT cannot get them by multicast.
 	Missing []string `json:"missing"`
+	// MaxGroups is the most groups an ONT of this package may join at once: the package's screens. The OLT enforces
+	// it for multicast, which Nodo sends once per group and the network copies, so Nodo alone cannot count it.
+	MaxGroups int `json:"maxGroups"`
+	// Exceptions are subscribers of the package with their own number of screens: their ONT needs that maximum.
+	Exceptions []ScreensException `json:"exceptions"`
+}
+
+// ScreensException is a subscriber whose screens differ from its package's.
+type ScreensException struct {
+	Username string `json:"username"`
+	Name     string `json:"name,omitempty"`
+	Screens  int    `json:"screens"`
+}
+
+// screensExceptions lists the subscribers of a package whose own screens differ from the package's.
+func (s *Store) screensExceptions(p Package, screens int) ([]ScreensException, error) {
+	rows, err := s.db.Query(`SELECT username, name, screens FROM subscribers WHERE package_id = ? AND screens > 0 AND screens != ? AND kind != ?
+		ORDER BY username LIMIT 500`, p.ID, screens, KindSite)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []ScreensException{}
+	for rows.Next() {
+		var e ScreensException
+		if err := rows.Scan(&e.Username, &e.Name, &e.Screens); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
 }
 
 // packageChannels lists a package's channels in its bouquets' order, without repeats.
@@ -58,9 +89,12 @@ func (s *Store) packageChannels(p Package) ([]string, error) {
 }
 
 func (m *Module) packageGroups(p Package) (PackageGroups, error) {
-	out := PackageGroups{Package: p.Name, Groups: []PackageGroup{}, Ranges: []string{}, Missing: []string{}}
+	out := PackageGroups{Package: p.Name, Groups: []PackageGroup{}, Ranges: []string{}, Missing: []string{}, MaxGroups: max(p.Screens, 1)}
 	channels, err := m.store.packageChannels(p)
 	if err != nil {
+		return out, err
+	}
+	if out.Exceptions, err = m.store.screensExceptions(p, out.MaxGroups); err != nil {
 		return out, err
 	}
 	names := map[string]string{}
