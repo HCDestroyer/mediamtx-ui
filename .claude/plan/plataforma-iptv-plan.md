@@ -194,9 +194,20 @@ en orden de preferencia**:
 ```
 
 - `networks` indica en qué subredes el multicast llega. La app solo lo intenta si su IP está dentro.
-- **La forma de entrega la elige el técnico del operador en cada equipo**, desde el menú técnico oculto de la app (§6.3); no la
-  decide el servidor ni el usuario. El técnico elige la entrega principal (multicast UDP, HTTP-TS o HLS) y una de respaldo. El
-  middleware solo publica en `delivery` las URLs que cada canal tiene; Apple y Roku solo pueden usar HLS.
+- **Descubrimiento del servidor**: el técnico escribe en la app la dirección del servidor Nodo (nombre o IP). El agente responde
+  con un **descriptor del sitio firmado** (Ed25519, con la clave del operador; la app trae la clave pública): nombre del sitio,
+  versión, formas de entrega que ofrece (multicast con sus redes, HTTP-TS, HLS) y la recomendada para esa red. La app verifica la
+  firma y **prueba cada forma desde el equipo** (un grupo multicast de prueba, una petición HTTP y una HLS). El endpoint y el
+  formato del descriptor se fijan en la fase 0.
+- **Registro y habilitación remota**: tras verificar el servidor, el equipo se registra como **pendiente** con su MAC (o un
+  identificador en móviles, que no muestran la MAC), un código corto, el tipo de equipo detectado y el resultado de cada prueba de
+  entrega, y muestra la MAC y el código en pantalla. En el panel de Nodo aparece en **Equipos por habilitar**; el operador o el
+  técnico elige a quién pertenece (abonado, sitio o habitación), el modo (Televisor o Teléfono/tableta, sugerido por el tipo
+  detectado), la entrega principal y la de respaldo (solo entre las que el equipo comprobó), el canal de arranque y el modo niños, y
+  pulsa **Habilitar y enviar**. El equipo recibe su configuración y su token de dispositivo (§4.6) y arranca solo. Así el control
+  casi no se toca: solo para escribir el servidor, y ni eso en los equipos del operador, que lo traen grabado.
+- **La forma de entrega la decide el operador**, en el panel al habilitar el equipo o después, sin ir al sitio; el usuario nunca la
+  elige. Apple y Roku solo pueden usar HLS.
 - **Respaldo automático**: si la principal no trae paquetes en 1,5 s, la app pasa a la de respaldo y vuelve a probar la principal
   más tarde. Lo que pasó lo informa en el latido (§4.8), para que el operador lo vea en el panel.
 - Cambios del lineup con versión y ETag. Las apps se refrescan sin reiniciar.
@@ -305,15 +316,16 @@ Multiplatform queda como opción para compartir lógica entre Android e iOS si e
 ### 6.3 Funciones comunes (v1)
 
 - Emparejamiento por código (TV) o usuario y contraseña (móvil); varios perfiles por cuenta, opcional.
-- **Primera configuración: Televisor o Teléfono/tableta.** La elige el técnico la primera vez y define cómo se comporta la app y
-  qué opciones ofrece. Después ya no se pregunta.
+- **Primera vez, en dos pantallas**: (1) dirección del servidor Nodo (ya grabada en los equipos del operador); (2) "Listo, ahora
+  habilítelo en el panel de Nodo" con la MAC y el código, mientras el equipo espera su configuración (§4.5). El modo Televisor o
+  Teléfono/tableta llega en esa configuración y define cómo se comporta la app y qué opciones ofrece.
 - **Modo Televisor**: arranca a pantalla completa en el último canal (o el de bienvenida), sin menús, usuario ni contraseña, y no se
   sale de ella. **Modo Teléfono/tableta**: app normal con lista de canales, deslizar para cambiar de canal y girar para pantalla
   completa.
 - **Menú técnico oculto** (para el técnico, con PIN técnico): en TV se abre con la lista de canales abierta y la secuencia
-  ▼ ▼ ▼ ▼ ▼ OK en menos de 3 s; en el móvil, tocando 7 veces la versión en "Acerca de". Ahí se cambian el modo (TV o móvil), la
-  entrega principal y la de respaldo, el servidor, la interfaz de multicast, el canal de arranque y el modo niños, y se ve un
-  diagnóstico (señal, entrega en uso, red, versión).
+  ▼ ▼ ▼ ▼ ▼ OK en menos de 3 s; en el móvil, tocando 7 veces la versión en "Acerca de". Sirve para diagnóstico y cambios en sitio
+  cuando no hay acceso al panel: modo, entrega, servidor, interfaz de multicast, canal de arranque y modo niños, más el diagnóstico
+  (señal, entrega en uso, red, versión). Lo que se cambia ahí se informa al servidor y se ve en el panel.
 - Tres teclas bastan: ▲ ▼ cambian de canal, OK abre la lista, Atrás vuelve al canal anterior. Teclas numéricas y favoritos.
 - Nada depende de leer: número grande, color y logo por canal; un solo color de foco visible desde el sofá.
 - Guía simple de "ahora y después" por canal (sin cuadrícula) y banner al cambiar de canal.
@@ -321,7 +333,7 @@ Multiplatform queda como opción para compartir lógica entre Android e iOS si e
 - Errores sin jerga: "Este canal vuelve en un momento", reintento solo y un canal alternativo; código corto solo para soporte.
 - Pistas de audio (spa/eng) y subtítulos DVB/teletexto donde el reproductor lo soporte (Media3 sí; AVPlayer y Roku solo los de HLS).
 - PIN parental por categoría o canal.
-- Entrega elegida por el técnico (§4.5) con respaldo y reconexión solos. El usuario nunca ve el tipo de entrega.
+- Entrega decidida por el operador (§4.5) con respaldo y reconexión solos. El usuario nunca ve el tipo de entrega.
 - Latido de QoE (§4.8), configuración remota y aviso de actualización obligatoria.
 - Español e inglés.
 - Diseño de referencia: lienzo "App Nodo TV: diseño" (prototipo con control remoto, pantallas de TV y de móvil).
@@ -344,6 +356,10 @@ Al ser operación propia, la v1 se distribuye **de forma privada**, sin publicar
 
 - Si alguna vez se publica en una tienda abierta, piden **prueba de derechos sobre el contenido** y una cuenta de demostración. Las apps
   no dejan cargar listas ajenas: solo el middleware Nodo.
+- **Apps cerradas**: solo se conectan a servidores Nodo cuyo descriptor verifica con la clave pública del operador. No aceptan
+  M3U, Xtream ni URLs de terceros, así que no son un "reproductor IPTV genérico" (la categoría que las tiendas revisan con lupa) y
+  no sirven para ver contenido ajeno. Esto cierra la app; los **derechos de los canales** que el operador emite siguen siendo
+  responsabilidad aparte del operador.
 - **Licencias en las apps** (son lo único que se distribuye): Media3 (Apache-2.0), hls.js y mpegts.js (Apache-2.0) no imponen nada
   más que el aviso. libVLC y VLCKit son LGPL-2.1: en Android se puede enlazar dinámicamente con aviso y permitiendo reemplazar la
   biblioteca; en iOS el enlace estático lo complica, otra razón para usar HLS en Apple. **Nada GPL dentro de las apps**. El código del
@@ -356,6 +372,8 @@ Al ser operación propia, la v1 se distribuye **de forma privada**, sin publicar
 - Tokens por dispositivo, revocables; HTTPS obligatorio fuera de la LAN; URLs HLS y HTTP firmadas y con caducidad.
 - Límite de dispositivos y de conexiones simultáneas por abonado (detalle en `xtream-api-plan.md` §5–6).
 - Multicast protegido por la red (§4.6), no por la app.
+- Descriptor del sitio firmado con la clave del operador; la app rechaza cualquier servidor que no la verifique. La clave privada no
+  sale de los equipos del operador y se puede rotar publicando una nueva clave en una versión de la app.
 - Los listeners públicos (middleware, pasarela, HLS) van separados del panel de administración.
 
 ## 8. Fases

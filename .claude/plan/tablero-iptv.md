@@ -3,7 +3,7 @@
 Seguimiento del [plan maestro](plataforma-iptv-plan.md) (fases en §8) y del [subplan Xtream](xtream-api-plan.md) (fases en §9).
 El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los dos chocan, manda el plan y se corrige el tablero.
 
-Última actualización: 2026-12-17 (entrega elegida por el técnico, menú oculto y diseño de la app) · Última versión publicada: **v0.6.2**
+Última actualización: 2026-12-17 (servidor verificado, habilitación remota de equipos por MAC, menú oculto y diseño de la app) · Última versión publicada: **v0.6.2**
 
 ## Cómo se usa
 
@@ -57,7 +57,8 @@ Hecho cuando: **OpenAPI revisado y fixtures listos.**
 - [ ] Modelo de cuentas: **abonado** (paquetes, caducidad, límites) y **sitio** (paquete único, habitaciones como dispositivos) (plan §4.6, Xtream §4)
 - [ ] Modelo de dispositivo: emparejamiento por código, alta por MAC + token de dispositivo (plan §4.6)
 - [ ] OpenAPI de la Lineup API con versión y ETag
-- [ ] Configuración del equipo: modo (Televisor o Teléfono/tableta), entrega principal y de respaldo, servidor, canal de arranque (plan §4.5, §6.3)
+- [ ] Configuración que el panel envía al equipo: modo (Televisor o Teléfono/tableta), entrega principal y de respaldo, canal de arranque, modo niños (plan §4.5, §6.3)
+- [ ] Descriptor del sitio firmado (Ed25519) y endpoint de descubrimiento: sitio, versión, formas de entrega ofrecidas y la recomendada (plan §4.5)
 - [ ] Fixtures: lineup de ejemplo, un abonado FTTH, un sitio hotel con habitaciones
 - [ ] Revisión del OpenAPI
 - [ ] Cerrar al menos las decisiones 1 y 5 antes de empezar la fase 1
@@ -98,6 +99,10 @@ Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT 
 - [ ] Sitios y habitaciones
 - [ ] Dispositivos: emparejamiento por código, revocación, límite por abonado
 - [ ] Alta por MAC con token de dispositivo, bloqueo de MAC repetida sin token, importación CSV
+- [ ] Endpoint de descubrimiento en el agente, firmado con la clave del operador; la clave privada fuera del repo
+- [ ] Registro de equipos pendientes (MAC o identificador, código corto, tipo detectado, pruebas de entrega)
+- [ ] Panel "Equipos por habilitar": asignar a abonado, sitio o habitación, modo, entrega principal y respaldo, canal de arranque, modo niños; "Habilitar y enviar"
+- [ ] Cambiar la configuración de un equipo habilitado desde el panel, sin ir al sitio
 - [ ] `player_api` (login, categorías, canales), `get.php`, `/live/*.ts` y límites de conexión (Xtream fase 2)
 - [ ] Altas y bajas de abonados desde el panel (Xtream fase 3)
 - [ ] EPG XMLTV: `xmltv.php` y `get_short_epg` (Xtream fase 4)
@@ -110,9 +115,12 @@ Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT 
 Hecho cuando: **FTTH piloto: zapping < 1 s por multicast en STB y cambio a HTTP solo fuera de casa.**
 
 - [ ] App móvil, Android TV y Fire OS sobre la Lineup API
-- [ ] Primera configuración: el técnico elige Televisor o Teléfono/tableta
+- [ ] Primera vez: escribir el servidor (grabado de fábrica en los equipos del operador), verificar la firma y probar cada forma de uso
+- [ ] Pantalla de espera con MAC y código; arranca sola al recibir la configuración
+- [ ] Modo Televisor o Teléfono/tableta según la configuración recibida
+- [ ] App cerrada: rechaza servidores que no sean Nodo verificados; sin M3U, Xtream ni URLs de terceros
 - [ ] Menú técnico oculto con PIN: en TV ▼ ▼ ▼ ▼ ▼ OK con la lista abierta; en móvil 7 toques en la versión
-- [ ] Entrega elegida por el técnico (multicast, HTTP-TS o HLS) con respaldo automático (1,5 s sin paquetes); sin selector para el usuario
+- [ ] Entrega decidida por el operador (multicast, HTTP-TS o HLS) con respaldo automático (1,5 s sin paquetes); sin selector para el usuario
 - [ ] Modo Televisor: arranque a pantalla completa en el último canal, sin menús ni salida de la app
 - [ ] Interfaz del lienzo "App Nodo TV: diseño": banner, lista con OK, guía ahora/después, modo niños, errores sin jerga
 - [ ] Diagnóstico dentro del menú técnico (señal, entrega en uso, red, versión)
