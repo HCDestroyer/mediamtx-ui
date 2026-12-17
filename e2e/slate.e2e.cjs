@@ -34,14 +34,16 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await card.getByLabel('Entra tras (s sin entradas)').fill('2');
   check('an out-of-range delay blocks saving', await card.getByRole('button', { name: 'Guardar' }).isDisabled());
   await card.getByLabel('Entra tras (s sin entradas)').fill('15');
-  // the picture upload shows once the "Imagen propia" background is chosen
-  await card.getByLabel('Imagen propia', { exact: true }).click();
+  // the upload shows once the "Imagen o video" background is chosen
+  await card.getByLabel('Imagen o video', { exact: true }).click();
   await card.getByTestId('slate-file').setInputFiles(txt);
-  await page.waitForSelector('text=Elige un archivo PNG o JPG');
-  check('a file that is not a picture is refused', true);
+  await page.waitForSelector('text=Elige una imagen PNG o JPG, o un video MP4, MOV o TS.');
+  check('a file that is neither a picture nor a video is refused', true);
   await card.getByTestId('slate-file').setInputFiles(png);
   await page.waitForSelector('text=Imagen subida');
   check('the picture shows as a thumbnail', await card.locator('img[alt="Imagen de la pantalla de espera"]').isVisible());
+  const showText = card.getByRole('switch', { name: 'Mostrar el título y el texto encima' });
+  check('with a picture, the title and text over it are on by default', await showText.isChecked());
   await card.getByRole('button', { name: 'Guardar' }).click();
   await page.waitForSelector('text=Pantalla de espera guardada');
   await page.screenshot({ path: `${SHOTS}/slate-settings.png` });
