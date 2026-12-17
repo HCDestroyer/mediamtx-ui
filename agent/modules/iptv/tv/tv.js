@@ -190,6 +190,7 @@
       var a = r.data || {};
       var extra = "";
       if (a.balance) extra += "Saldo pendiente: <strong>" + esc(a.currency || "") + " " + esc(a.balance) + "</strong><br>";
+      if (a.expiresAt) extra += "Vencimiento: " + esc(new Date(a.expiresAt * 1000).toLocaleDateString("es")) + "<br>"; // billed by Nodo itself
       if (a.paymentReference) extra += "Referencia de pago: " + esc(a.paymentReference) + "<br>";
       if (a.paymentLink && /^https:\/\//.test(a.paymentLink)) extra += '<a href="' + esc(a.paymentLink) + '" target="_blank" rel="noopener">Pagar en línea</a><br>';
       if (a.support) extra += "Soporte: " + esc(a.support);
