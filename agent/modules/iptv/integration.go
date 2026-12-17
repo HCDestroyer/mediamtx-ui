@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	_ "embed"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -193,7 +194,23 @@ func writeStatusJSON(w http.ResponseWriter, status int, v any) {
 }
 
 // integrationRoutes adds the routes of contract §4.1 to the IPTV listener's mux.
+// openAPI describes /integracion/ and the calls Nodo makes to Argos, for the Argos team (contract N-N1).
+//
+//go:embed openapi.yaml
+var openAPI []byte
+
+// getOpenAPI serves the description while the integration is on; it holds no secret, so it needs no token.
+func (m *Module) getOpenAPI(w http.ResponseWriter, r *http.Request) {
+	if cfg := m.config().Argos; !cfg.Enabled || cfg.Token == "" || cfg.Secret == "" {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+	_, _ = w.Write(openAPI)
+}
+
 func (m *Module) integrationRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /integracion/openapi.yaml", m.getOpenAPI)
 	mux.HandleFunc("PUT /integracion/abonados/{servicio}", m.intPutSubscriber)
 	mux.HandleFunc("POST /integracion/abonados/{servicio}/estado", m.intState)
 	mux.HandleFunc("POST /integracion/abonados/{servicio}/credenciales", m.intCredentials)
@@ -224,17 +241,41 @@ type intSubscriber struct {
 
 // intView is what Nodo answers about a linked subscriber (and GET returns for reconciliation).
 type intView struct {
-	ServicioID     string    `json:"servicio_id"`
-	Usuario        string    `json:"usuario"`
-	Estado         string    `json:"estado"`
-	AvisoMora      bool      `json:"aviso_mora"`
-	PlanID         string    `json:"plan_id"`
-	Version        int64     `json:"version"`
-	PrimerIngreso  *string   `json:"primer_ingreso"`
-	UltimaConexion *string   `json:"ultima_conexion"`
-	Equipos        []any     `json:"equipos"`
-	Aplicado       bool      `json:"aplicado"` // false when the version was not newer and nothing changed
-	ActualizadoEn  time.Time `json:"actualizado_en"`
+	ServicioID     string      `json:"servicio_id"`
+	Usuario        string      `json:"usuario"`
+	Estado         string      `json:"estado"`
+	AvisoMora      bool        `json:"aviso_mora"`
+	PlanID         string      `json:"plan_id"`
+	Version        int64       `json:"version"`
+	PrimerIngreso  *string     `json:"primer_ingreso"`
+	UltimaConexion *string     `json:"ultima_conexion"`
+	Equipos        []intDevice `json:"equipos"`
+	Aplicado       bool        `json:"aplicado"` // false when the version was not newer and nothing changed
+	ActualizadoEn  time.Time   `json:"actualizado_en"`
+}
+
+// intDevice is a working device of a linked subscriber, as GET /integracion/abonados reports it for reconciliation.
+type intDevice struct {
+	EquipoID     int64   `json:"equipo_id"`
+	MAC          *string `json:"mac"`
+	Serie        *string `json:"serie"`
+	Modo         string  `json:"modo"`
+	Tipo         string  `json:"tipo"`
+	HabilitadoEn *string `json:"habilitado_en"`
+	UltimaVezEn  *string `json:"ultima_conexion"`
+}
+
+func (m *Module) workingDevices(sub int64) []intDevice {
+	out := []intDevice{}
+	ds, err := m.store.Devices(DeviceFilter{State: DevEnabled, Subscriber: sub})
+	if err != nil {
+		return out
+	}
+	for _, d := range ds {
+		out = append(out, intDevice{EquipoID: d.ID, MAC: nullable2(d.MAC), Serie: nullable2(d.Serial), Modo: d.Mode, Tipo: d.Kind,
+			HabilitadoEn: rfc3339(d.EnabledAt), UltimaVezEn: rfc3339(d.LastSeen)})
+	}
+	return out
 }
 
 func rfc3339(unix int64) *string {
@@ -253,7 +294,7 @@ func (m *Module) view(v Subscriber, applied bool) intView {
 		}
 	}
 	return intView{ServicioID: v.ArgosService, Usuario: v.Username, Estado: v.State, AvisoMora: v.Overdue, PlanID: plan, Version: v.Version,
-		PrimerIngreso: rfc3339(v.FirstLogin), UltimaConexion: rfc3339(v.LastSeen), Equipos: []any{}, Aplicado: applied,
+		PrimerIngreso: rfc3339(v.FirstLogin), UltimaConexion: rfc3339(v.LastSeen), Equipos: m.workingDevices(v.ID), Aplicado: applied,
 		ActualizadoEn: time.Unix(v.Updated, 0).UTC()}
 }
 
