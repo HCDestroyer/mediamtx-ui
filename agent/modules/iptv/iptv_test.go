@@ -386,3 +386,26 @@ func TestNormName(t *testing.T) {
 		}
 	}
 }
+
+func TestXtreamAcceptsAForm(t *testing.T) {
+	m, _ := newModule(t)
+	seed(t, m, 2)
+	h := m.Handler()
+	post := func(path, form string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.RemoteAddr = "10.0.0.6:5000"
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	if w := post("/player_api.php", "username=abonado-1&password=clave-segura"); !strings.Contains(w.Body.String(), `"auth":1`) {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	if w := post("/player_api.php", "username=abonado-1&password=clave-segura&action=get_live_categories"); !strings.HasPrefix(w.Body.String(), "[{") {
+		t.Fatalf("%s", w.Body.String())
+	}
+	if w := post("/get.php", "username=abonado-1&password=clave-segura&type=m3u_plus"); !strings.HasPrefix(w.Body.String(), "#EXTM3U") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}

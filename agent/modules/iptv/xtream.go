@@ -30,6 +30,11 @@ func (m *Module) Handler() http.Handler {
 	mux.HandleFunc("GET /panel_api.php", m.playerAPI)
 	mux.HandleFunc("GET /get.php", m.getPlaylist)
 	mux.HandleFunc("GET /xmltv.php", m.xmltv)
+	// Some players (Smarters among them) send the same fields as a form.
+	mux.HandleFunc("POST /player_api.php", m.playerAPI)
+	mux.HandleFunc("POST /panel_api.php", m.playerAPI)
+	mux.HandleFunc("POST /get.php", m.getPlaylist)
+	mux.HandleFunc("POST /xmltv.php", m.xmltv)
 	mux.HandleFunc("GET /live/{user}/{pass}/{file}", m.live)
 	mux.HandleFunc("GET /live/{user}/{pass}/{id}/{seg}", m.liveSegment)
 	mux.HandleFunc("GET /{user}/{pass}/{file}", m.live) // the short form some players use
@@ -158,7 +163,7 @@ func originOf(r *http.Request) (scheme, host, port string) {
 }
 
 func (m *Module) playerAPI(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
+	q := xtreamParams(r)
 	user, pass := q.Get("username"), q.Get("password")
 	sub, ok := m.login(w, r, user, pass)
 	if !ok {
@@ -298,7 +303,7 @@ func m3uEscape(s string) string {
 
 // getPlaylist is get.php: the M3U of the subscriber with ts (default) or HLS links.
 func (m *Module) getPlaylist(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
+	q := xtreamParams(r)
 	user, pass := q.Get("username"), q.Get("password")
 	sub, ok := m.login(w, r, user, pass)
 	if !ok {
@@ -352,7 +357,7 @@ func (m *Module) getPlaylist(w http.ResponseWriter, r *http.Request) {
 // xmltv is the guide of the subscriber's channels. Programmes come with the EPG sources (later phase); the channel
 // list already lets players match names and logos.
 func (m *Module) xmltv(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
+	q := xtreamParams(r)
 	sub, ok := m.login(w, r, q.Get("username"), q.Get("password"))
 	if !ok {
 		if w.Header().Get("Retry-After") == "" {
@@ -549,4 +554,19 @@ func (h *hlsRewriter) flush() {
 	}
 	h.ResponseWriter.WriteHeader(h.status)
 	_, _ = h.ResponseWriter.Write(body)
+}
+
+// xtreamParams are the fields of an Xtream request: the query, and for a POST the form too (the form wins).
+func xtreamParams(r *http.Request) url.Values {
+	q := r.URL.Query()
+	if r.Method != http.MethodPost {
+		return q
+	}
+	r.Body = http.MaxBytesReader(nil, r.Body, 1<<14)
+	if err := r.ParseForm(); err == nil {
+		for k, v := range r.PostForm {
+			q[k] = v
+		}
+	}
+	return q
 }
