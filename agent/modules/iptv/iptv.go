@@ -9,12 +9,14 @@ package iptv
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,6 +36,9 @@ type Config struct {
 	ServerName string `json:"serverName,omitempty"`
 	// SupportPhone appears on the TV when the service is cut and the account data cannot be read.
 	SupportPhone string `json:"supportPhone,omitempty"`
+	// MulticastNetworks are the networks multicast reaches (the IPTV VLANs): the app is told to prefer multicast
+	// when it asks from one of them.
+	MulticastNetworks []string `json:"multicastNetworks,omitempty"`
 	// Argos is the connection with Argos (contract Argos ↔ Nodo).
 	Argos ArgosConfig `json:"argos"`
 }
@@ -84,10 +89,12 @@ type Module struct {
 	screens *screens
 	// webhooks are the X-Webhook-Id values Argos sent lately (replay guard).
 	webhooks replays
+	limits   deviceLimits
 
 	mu     sync.Mutex
 	cfg    Config
 	server *http.Server
+	key    ed25519.PrivateKey // signs the site descriptor (device_api.go)
 }
 
 // Name is the module's id.
@@ -106,6 +113,7 @@ func (m *Module) Setup(h *module.Host) error {
 	}
 	m.ctx, m.log, m.dir, m.store, m.cfg = h.Ctx, h.Log, h.DataDir, st, cfg
 	m.screens = newScreens()
+	m.limits = newDeviceLimits()
 	return nil
 }
 
@@ -166,6 +174,13 @@ func (m *Module) setConfig(c Config) (Config, error) {
 	c.SupportPhone = clean(c.SupportPhone, 40)
 	if err := validListen(c.Listen); err != nil {
 		return c, err
+	}
+	for i, n := range c.MulticastNetworks {
+		p, err := netip.ParsePrefix(strings.TrimSpace(n))
+		if err != nil {
+			return c, fmt.Errorf("%w: %q is not a network such as 10.20.0.0/16", ErrInvalid, n)
+		}
+		c.MulticastNetworks[i] = p.Masked().String()
 	}
 	for _, e := range c.Argos.AllowIPs {
 		if !allowedIP([]string{e}, strings.Split(e, "/")[0]) {

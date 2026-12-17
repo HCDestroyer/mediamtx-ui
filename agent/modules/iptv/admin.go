@@ -1,9 +1,13 @@
 package iptv
 
 import (
+	"crypto/ed25519"
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"nodo/agent/internal/httpx"
 	"nodo/agent/internal/module"
@@ -46,6 +50,14 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("DELETE /api/v1/iptv/subscribers/{id}", op(m.deleteSubscriber))
 
 	r.Mux.HandleFunc("POST /api/v1/iptv/import", r.Admin(m.importLines))
+
+	r.Mux.HandleFunc("GET /api/v1/iptv/devices", op(m.listDevices))
+	r.Mux.HandleFunc("POST /api/v1/iptv/devices", op(m.presetDevice))
+	r.Mux.HandleFunc("POST /api/v1/iptv/devices/import", op(m.importDevices))
+	r.Mux.HandleFunc("PUT /api/v1/iptv/devices/{id}", op(m.configureDevice))
+	r.Mux.HandleFunc("DELETE /api/v1/iptv/devices/{id}", op(m.deleteDevice))
+	r.Mux.HandleFunc("GET /api/v1/iptv/site-key", op(m.getSiteKey))
+	r.Mux.HandleFunc("PUT /api/v1/iptv/site-key", r.Admin(m.putSiteKey))
 }
 
 func fail(w http.ResponseWriter, err error) {
@@ -136,6 +148,9 @@ type Summary struct {
 	Linked      int  `json:"linked"` // to Argos
 	Streams     int  `json:"streams"`
 	Listening   bool `json:"listening"`
+	// Devices of the app: waiting to be enabled, and enabled or preset.
+	DevicesPending int `json:"devicesPending"`
+	Devices        int `json:"devices"`
 }
 
 func (m *Module) summary(w http.ResponseWriter, _ *http.Request) {
@@ -149,6 +164,9 @@ func (m *Module) summary(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	s.Streams = len(m.screens.list())
+	if counts, err := m.store.DeviceCounts(); err == nil {
+		s.DevicesPending, s.Devices = counts[DevPending], counts[DevEnabled]+counts[DevPreset]
+	}
 	m.mu.Lock()
 	s.Listening = m.server != nil
 	m.mu.Unlock()
@@ -465,4 +483,162 @@ func (m *Module) deleteSubscriber(w http.ResponseWriter, r *http.Request) {
 	}
 	m.screens.kick(id)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---- devices ----
+
+func deviceFail(w http.ResponseWriter, err error) {
+	if errors.Is(err, ErrLimit) {
+		httpx.WriteError(w, http.StatusConflict, err.Error())
+		return
+	}
+	fail(w, err)
+}
+
+func (m *Module) listDevices(w http.ResponseWriter, r *http.Request) {
+	f := DeviceFilter{State: r.URL.Query().Get("state")}
+	if v := r.URL.Query().Get("subscriber"); v != "" {
+		f.Subscriber, _ = strconv.ParseInt(v, 10, 64)
+	}
+	list, err := m.store.Devices(f)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, list)
+}
+
+// presetDevice enters the MAC of a box for a subscriber before it is installed.
+func (m *Module) presetDevice(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		DeviceConfig
+		MAC string `json:"mac"`
+	}
+	if !httpx.DecodeBodyMax(w, r, &body, 1<<12) {
+		return
+	}
+	d, err := m.store.Preset(body.MAC, body.DeviceConfig)
+	if err != nil {
+		deviceFail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusCreated, d)
+}
+
+// DeviceImportReport says what a list of MACs did.
+type DeviceImportReport struct {
+	Added  int      `json:"added"`
+	Errors []string `json:"errors"`
+}
+
+// importDevices reads "mac,username[,label]" lines (the list that comes with a batch of boxes, with their owners).
+func (m *Module) importDevices(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Data string `json:"data"`
+	}
+	if !httpx.DecodeBodyMax(w, r, &body, 2<<20) {
+		return
+	}
+	rep := DeviceImportReport{Errors: []string{}}
+	byUser := map[string]int64{}
+	subs, err := m.store.Subscribers(SubscriberFilter{})
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	for _, s := range subs {
+		byUser[s.Username] = s.ID
+	}
+	for n, line := range strings.Split(strings.ReplaceAll(body.Data, "\r", ""), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(strings.ToLower(line), "mac") || strings.HasPrefix(line, "#") {
+			continue
+		}
+		f := strings.FieldsFunc(line, func(r rune) bool { return r == ',' || r == ';' || r == '\t' })
+		if len(f) < 2 {
+			rep.Errors = append(rep.Errors, fmt.Sprintf("line %d: mac,username[,label]", n+1))
+			continue
+		}
+		id, ok := byUser[strings.TrimSpace(f[1])]
+		if !ok {
+			rep.Errors = append(rep.Errors, fmt.Sprintf("line %d: no subscriber %q", n+1, strings.TrimSpace(f[1])))
+			continue
+		}
+		label := ""
+		if len(f) > 2 {
+			label = strings.TrimSpace(f[2])
+		}
+		if _, err := m.store.Preset(f[0], DeviceConfig{SubscriberID: id, Label: label}); err != nil {
+			rep.Errors = append(rep.Errors, fmt.Sprintf("line %d: %v", n+1, err))
+			continue
+		}
+		rep.Added++
+		if len(rep.Errors) > 200 {
+			break
+		}
+	}
+	httpx.WriteJSON(w, http.StatusOK, rep)
+}
+
+// configureDevice enables a waiting device or changes an enabled one.
+func (m *Module) configureDevice(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var c DeviceConfig
+	if !httpx.DecodeBodyMax(w, r, &c, 1<<12) {
+		return
+	}
+	d, err := m.store.Configure(id, c)
+	if err != nil {
+		deviceFail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, d)
+}
+
+// deleteDevice revokes a device (its token stops working) and frees its MAC to register again.
+func (m *Module) deleteDevice(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := m.store.DeleteDevice(id); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// SiteKeyView shows the public half of the signing key, which the app must carry.
+type SiteKeyView struct {
+	PublicKey string `json:"publicKey"`
+	KeyID     string `json:"keyId"`
+}
+
+func (m *Module) getSiteKey(w http.ResponseWriter, _ *http.Request) {
+	key, err := m.siteKey()
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	pub := key.Public().(ed25519.PublicKey)
+	httpx.WriteJSON(w, http.StatusOK, SiteKeyView{PublicKey: base64.StdEncoding.EncodeToString(pub), KeyID: keyID(pub)})
+}
+
+// putSiteKey imports the operator's key, so every node signs with the key the app trusts.
+func (m *Module) putSiteKey(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		PrivateKey string `json:"privateKey"`
+	}
+	if !httpx.DecodeBodyMax(w, r, &body, 1<<12) {
+		return
+	}
+	pub, err := m.importKey(body.PrivateKey)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, SiteKeyView{PublicKey: base64.StdEncoding.EncodeToString(pub), KeyID: keyID(pub)})
 }

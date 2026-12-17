@@ -34,6 +34,7 @@ func (m *Module) Handler() http.Handler {
 	mux.HandleFunc("GET /live/{user}/{pass}/{id}/{seg}", m.liveSegment)
 	mux.HandleFunc("GET /{user}/{pass}/{file}", m.live) // the short form some players use
 	m.integrationRoutes(mux)
+	m.deviceRoutes(mux)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = w.Write([]byte("Nodo IPTV\n"))
@@ -429,6 +430,12 @@ func (m *Module) live(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	m.serveLive(w, r, sub, id, ext)
+}
+
+// serveLive streams a channel of the subscriber's lineup by stream id: ".m3u8" answers the HLS playlist, anything
+// else the continuous MPEG-TS. The caller has authenticated the subscriber.
+func (m *Module) serveLive(w http.ResponseWriter, r *http.Request, sub Subscriber, id, ext string) {
 	if !m.store.CanWatch(sub) {
 		http.Error(w, "account not active", http.StatusForbidden)
 		return
@@ -488,6 +495,11 @@ func (m *Module) liveSegment(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	m.serveSegment(w, r, sub, id, seg)
+}
+
+// serveSegment answers one HLS segment of a channel of the subscriber's lineup.
+func (m *Module) serveSegment(w http.ResponseWriter, r *http.Request, sub Subscriber, id, seg string) {
 	if !m.store.CanWatch(sub) {
 		http.Error(w, "account not active", http.StatusForbidden)
 		return

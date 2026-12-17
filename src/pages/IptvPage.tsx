@@ -3,8 +3,8 @@ import { AlertDialog, Alert, Button, Card, Chip, Form, Input, Label, ListBox, Se
 import { ArrowDown, ArrowUp, Copy, KeyRound, Pencil, Plus, Power, Trash2, Upload } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import {
-  USERNAME_RE, fromDateInput, generatePassword, iptvApi, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword,
-  type IptvApi, type IptvBouquet, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
+  DELIVERIES, USERNAME_RE, canDeliver, defaultDelivery, fromDateInput, normalizeCode, generatePassword, iptvApi, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword,
+  type Delivery, type IptvApi, type IptvBouquet, type IptvDevice, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
   type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary,
 } from "../core/agent/iptv";
 import { FormTabs } from "../components/FormTabs";
@@ -788,6 +788,252 @@ function SessionsSection({ api, catalog }: { api: IptvApi; catalog: Catalog }) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Devices
+
+const D = T.dev;
+
+function DeviceForm({ state, api, catalog, device, onDone }: {
+  state: ReturnType<typeof useOverlayState>; api: IptvApi; catalog: Catalog; device: IptvDevice; onDone: () => void;
+}) {
+  const [subs, setSubs] = useState<IptvSubscriber[]>([]);
+  const [query, setQuery] = useState("");
+  const [subscriberId, setSubscriberId] = useState(String(device.subscriberId ?? ""));
+  const [mode, setMode] = useState<"stb" | "app">(device.mode);
+  const [label, setLabel] = useState(device.label ?? "");
+  const usable = DELIVERIES.filter((d) => canDeliver(device, d));
+  const [delivery, setDelivery] = useState<string>(device.delivery || defaultDelivery(device));
+  const [fallback, setFallback] = useState<string>(device.fallback || "");
+  const [start, setStart] = useState(device.startChannel ?? "");
+  const [kids, setKids] = useState(device.kids);
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  useEffect(() => {
+    void api.subscribers("", "", 2000).then(setSubs).catch(() => setSubs([]));
+  }, [api]);
+  const q = query.trim().toLowerCase();
+  const shown = subs.filter((s) => s.state !== "baja" && (!q || s.username.includes(q) || (s.name ?? "").toLowerCase().includes(q) || String(s.id) === subscriberId)).slice(0, 200);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setPending(true);
+    try {
+      await api.configureDevice(device.id, {
+        subscriberId: Number(subscriberId), mode, label: label.trim(), delivery: delivery as Delivery,
+        fallback: (fallback === delivery ? "" : fallback) as Delivery | "", startChannel: start, kids,
+      });
+      toast.success(T.saved);
+      onDone();
+      state.close();
+    } catch (e) {
+      setError(errorText(e));
+      setPending(false);
+    }
+  };
+  const title = fmt(device.state === "pendiente" ? D.enableTitle : D.editTitle, { code: device.code });
+  return (
+    <ResponsiveOverlay state={state} title={title} size="lg"
+      footer={<Button variant="primary" type="submit" form="iptv-dev" isPending={pending} isDisabled={!Number(subscriberId)} data-testid="iptv-dev-save">{device.state === "pendiente" ? D.enable : T.save}</Button>}>
+      <Form id="iptv-dev" onSubmit={submit} className="flex flex-col gap-4" validationBehavior="aria">
+        {error ? <Danger>{error}</Danger> : null}
+        <p className="text-sm text-[var(--muted)]">
+          {D.kinds[device.kind] ?? device.kind}{device.model ? ` · ${device.model}` : ""}{device.mac ? ` · ${device.mac}` : ""}
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={D.subscriber} value={query} onChange={setQuery} placeholder={T.sub.search} testId="iptv-dev-sub-search" />
+          <Pick label={D.chooseSubscriber} value={subscriberId} onChange={setSubscriberId}
+            options={shown.map((s) => [String(s.id), s.name ? `${s.name} (${s.username})` : s.username])} />
+          <Field label={D.label} help={D.labelHelp} value={label} onChange={setLabel} testId="iptv-dev-label" />
+          <Pick label={D.mode} value={mode} onChange={(v) => setMode(v as "stb" | "app")} options={[["stb", D.modes.stb], ["app", D.modes.app]]} />
+          <Pick label={D.delivery} value={delivery} onChange={setDelivery} options={usable.map((d) => [d, D.deliveries[d]])} />
+          <Pick label={D.fallback} value={fallback} onChange={setFallback}
+            options={[["", D.noFallback], ...usable.filter((d) => d !== delivery).map((d): [string, string] => [d, D.deliveries[d]])]} />
+          <Pick label={D.startChannel} value={start} onChange={setStart}
+            options={[["", D.firstChannel], ...catalog.channels.filter((c) => !c.hidden).map((c): [string, string] => [c.serviceId, c.name])]} />
+        </div>
+        <p className="text-xs text-[var(--muted)]">{D.deliveryHelp}</p>
+        <SwitchField label={D.kids} isSelected={kids} onChange={setKids} />
+      </Form>
+    </ResponsiveOverlay>
+  );
+}
+
+function TestChips({ device }: { device: IptvDevice }) {
+  const tests = Object.entries(device.tests ?? {}) as Array<[Delivery, boolean]>;
+  if (tests.length === 0) return <Chip size="sm" variant="soft" color="default">{D.untested}</Chip>;
+  return (
+    <>
+      {tests.map(([k, ok]) => <Chip key={k} size="sm" variant="soft" color={ok ? "success" : "danger"}>{ok ? "✓" : "✗"} {D.deliveries[k] ?? k}</Chip>)}
+    </>
+  );
+}
+
+function PresetForm({ state, api, onDone }: { state: ReturnType<typeof useOverlayState>; api: IptvApi; onDone: () => void }) {
+  const [subs, setSubs] = useState<IptvSubscriber[]>([]);
+  const [mac, setMac] = useState("");
+  const [subscriberId, setSubscriberId] = useState("");
+  const [label, setLabel] = useState("");
+  const [csv, setCsv] = useState("");
+  const [report, setReport] = useState<{ added: number; errors: string[] } | null>(null);
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  useEffect(() => {
+    void api.subscribers("", "activo", 2000).then(setSubs).catch(() => setSubs([]));
+  }, [api]);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setPending(true);
+    setError("");
+    try {
+      if (csv.trim()) {
+        const r = await api.importDevices(csv);
+        setReport(r);
+        toast.success(fmt(D.imported, { n: r.added }));
+        onDone();
+        if (r.errors.length === 0) state.close();
+      } else {
+        await api.presetDevice(mac, { subscriberId: Number(subscriberId), label: label.trim() });
+        toast.success(T.saved);
+        onDone();
+        state.close();
+      }
+    } catch (e) {
+      setError(errorText(e));
+    }
+    setPending(false);
+  };
+  return (
+    <ResponsiveOverlay state={state} title={D.presetTitle} size="lg"
+      footer={<Button variant="primary" type="submit" form="iptv-preset" isPending={pending} isDisabled={!csv.trim() && (!mac.trim() || !Number(subscriberId))}>{csv.trim() ? D.import : T.save}</Button>}>
+      <Form id="iptv-preset" onSubmit={submit} className="flex flex-col gap-4" validationBehavior="aria">
+        {error ? <Danger>{error}</Danger> : null}
+        <p className="text-sm text-[var(--muted)]">{D.presetHelp}</p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label={D.mac} value={mac} onChange={setMac} placeholder="AA:BB:CC:DD:EE:FF" testId="iptv-preset-mac" disabled={Boolean(csv.trim())} />
+          <Pick label={D.subscriber} value={subscriberId} onChange={setSubscriberId} disabled={Boolean(csv.trim())}
+            options={subs.map((s) => [String(s.id), s.name ? `${s.name} (${s.username})` : s.username])} />
+          <Field label={D.label} value={label} onChange={setLabel} disabled={Boolean(csv.trim())} />
+        </div>
+        <TextField value={csv} onChange={setCsv}>
+          <Label>{D.importTitle}</Label>
+          <TextArea rows={4} spellCheck={false} className="font-mono text-xs" placeholder={"aa:bb:cc:dd:ee:01,abonado-1,Sala\naa:bb:cc:dd:ee:02,abonado-2"} data-testid="iptv-preset-csv" />
+          <p className="text-xs text-[var(--muted)]">{D.importHelp}</p>
+        </TextField>
+        {report && report.errors.length > 0 ? <Danger><ul className="list-disc pl-4">{report.errors.slice(0, 20).map((e) => <li key={e}>{e}</li>)}</ul></Danger> : null}
+      </Form>
+    </ResponsiveOverlay>
+  );
+}
+
+function DevicesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Catalog; onChange: () => void }) {
+  const [list, setList] = useState<IptvDevice[] | null>(null);
+  const [query, setQuery] = useState("");
+  const [editing, setEditing] = useState<IptvDevice | null>(null);
+  const [target, setTarget] = useState<IptvDevice | null>(null);
+  const formState = useOverlayState();
+  const presetState = useOverlayState();
+  const removeState = useOverlayState();
+  const load = useCallback(async () => {
+    try {
+      setList(await api.devices());
+    } catch {
+      setList([]);
+    }
+  }, [api]);
+  useEffect(() => {
+    void load();
+    // Devices waiting to be enabled show up on their own: the technician is usually standing by the TV.
+    const timer = window.setInterval(() => void load(), 5000);
+    return () => window.clearInterval(timer);
+  }, [load]);
+  const changed = () => { void load(); onChange(); };
+  if (list === null) return <div className="grid place-items-center py-8"><Spinner /></div>;
+  const q = query.trim().toLowerCase();
+  const match = (d: IptvDevice) => !q || [d.code, d.mac, d.username, d.subscriberName, d.label].some((v) => v?.toLowerCase().includes(q) || (v && normalizeCode(q) === v));
+  const waiting = list.filter((d) => d.state === "pendiente" && match(d));
+  const enabled = list.filter((d) => d.state !== "pendiente" && match(d));
+  const name = (id?: string) => catalog.channels.find((c) => c.serviceId === id)?.name;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-sm text-[var(--muted)]">{D.help}</p>
+      <div className="flex flex-wrap items-end gap-2">
+        <SearchField value={query} onChange={setQuery} aria-label={D.search} className="min-w-60 flex-1">
+          <SearchField.Group><SearchField.SearchIcon /><SearchField.Input placeholder={D.search} /><SearchField.ClearButton /></SearchField.Group>
+        </SearchField>
+        <Button variant="secondary" onPress={presetState.open}><Plus size={16} aria-hidden /> {D.presetAdd}</Button>
+      </div>
+
+      <section className="flex flex-col gap-2">
+        <h2 className="text-sm font-semibold">{D.waiting} ({waiting.length})</h2>
+        {waiting.length === 0 ? <p className="py-3 text-center text-sm text-[var(--muted)]">{D.waitingEmpty}</p> : null}
+        <ul className="grid gap-2 sm:grid-cols-2" data-testid="iptv-dev-waiting">
+          {waiting.map((d) => (
+            <li key={d.id}>
+              <Card>
+                <Card.Content className="flex flex-col gap-2 text-left">
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono text-2xl font-bold tracking-widest" data-testid="iptv-dev-code">{d.code}</span>
+                    <span className="ml-auto text-xs text-[var(--muted)]">{D.kinds[d.kind] ?? d.kind}{d.model ? ` · ${d.model}` : ""}</span>
+                  </div>
+                  <p className="text-xs text-[var(--muted)]">
+                    {d.mac ? <span className="font-mono">{d.mac} · </span> : null}{fmt(D.registered, { when: when(d.lastSeen || d.created), ip: d.lastIp || d.ip || "—" })}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1"><TestChips device={d} /></div>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="primary" onPress={() => { setEditing(d); formState.open(); }}>{D.enable}</Button>
+                    <Button size="sm" variant="ghost" aria-label={`${D.remove}: ${d.code}`} onPress={() => { setTarget(d); removeState.open(); }}><Trash2 size={14} /></Button>
+                  </div>
+                </Card.Content>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h2 className="text-sm font-semibold">{D.enabled} ({enabled.length})</h2>
+        {enabled.length === 0 ? <p className="py-3 text-center text-sm text-[var(--muted)]">{D.enabledEmpty}</p> : null}
+        <ul className="flex flex-col gap-2" data-testid="iptv-dev-enabled">
+          {enabled.map((d) => (
+            <li key={d.id}>
+              <Card>
+                <Card.Content className="flex flex-col gap-1 text-left">
+                  <div className="flex flex-row flex-wrap items-center gap-2">
+                    <span className="font-semibold">{d.label || d.code}</span>
+                    <span className="text-sm">· {d.subscriberName || d.username}</span>
+                    {d.state === "preasignado" ? <Chip size="sm" variant="soft" color="accent">{D.preset}</Chip> : null}
+                    {d.delivery ? <Chip size="sm" variant="soft">{D.deliveries[d.delivery]}{d.fallback ? ` → ${D.deliveries[d.fallback]}` : ""}</Chip> : null}
+                    {d.kids ? <Chip size="sm" variant="soft" color="warning">{D.kids}</Chip> : null}
+                    <span className="ml-auto flex gap-1">
+                      <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${d.label || d.code}`} onPress={() => { setEditing(d); formState.open(); }}><Pencil size={14} /></Button>
+                      <Button isIconOnly size="sm" variant="ghost" aria-label={`${D.remove}: ${d.label || d.code}`} onPress={() => { setTarget(d); removeState.open(); }}><Trash2 size={14} /></Button>
+                    </span>
+                  </div>
+                  <p className="text-xs text-[var(--muted)]">
+                    {D.kinds[d.kind] ?? d.kind}{d.mac ? ` · ${d.mac}` : ""} · {d.state === "preasignado" ? D.presetHint : fmt(D.lastSeen, { when: when(d.lastSeen) })}
+                    {d.lastIp ? ` · ${d.lastIp}` : ""}{d.startChannel && name(d.startChannel) ? ` · ${D.startChannel}: ${name(d.startChannel)}` : ""}
+                  </p>
+                  {d.conflicts ? <p className="text-xs text-[var(--warning)]">{fmt(D.conflicts, { n: d.conflicts, ip: d.conflictIp ?? "—" })}</p> : null}
+                </Card.Content>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {formState.isOpen && editing ? <DeviceForm key={editing.id} state={formState} api={api} catalog={catalog} device={editing} onDone={changed} /> : null}
+      {presetState.isOpen ? <PresetForm state={presetState} api={api} onDone={changed} /> : null}
+      <Confirm state={removeState} title={D.removeTitle} body={D.removeBody} action={D.remove} onConfirm={async () => {
+        if (!target) return;
+        await api.deleteDevice(target.id);
+        toast.success(T.removed);
+        changed();
+      }} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Migration
 
 function ImportSection({ api, catalog, isAdmin, onChange }: { api: IptvApi; catalog: Catalog; isAdmin: boolean; onChange: () => void }) {
@@ -905,6 +1151,12 @@ function ImportSection({ api, catalog, isAdmin, onChange }: { api: IptvApi; cata
 function SettingsSection({ api, config, isAdmin, host, onSaved }: { api: IptvApi; config: IptvConfig; isAdmin: boolean; host: string; onSaved: (c: IptvConfig) => void }) {
   const [c, setC] = useState(config);
   const [allow, setAllow] = useState((config.argos.allowIps ?? []).join("\n"));
+  const [nets, setNets] = useState((config.multicastNetworks ?? []).join("\n"));
+  const [key, setKey] = useState<{ publicKey: string; keyId: string } | null>(null);
+  const [seed, setSeed] = useState("");
+  useEffect(() => {
+    void api.siteKey().then(setKey).catch(() => setKey(null));
+  }, [api]);
   const [shown, setShown] = useState<{ token: string; secret: string } | null>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -916,7 +1168,7 @@ function SettingsSection({ api, config, isAdmin, host, onSaved }: { api: IptvApi
     setPending(true);
     setError("");
     try {
-      const saved = await api.saveConfig({ ...c, argos: { ...c.argos, allowIps: allow.split(/\s+/).map((s) => s.trim()).filter(Boolean) } });
+      const saved = await api.saveConfig({ ...c, multicastNetworks: nets.split(/\s+/).map((s) => s.trim()).filter(Boolean), argos: { ...c.argos, allowIps: allow.split(/\s+/).map((s) => s.trim()).filter(Boolean) } });
       setC(saved);
       onSaved(saved);
       toast.success(T.saved);
@@ -935,6 +1187,42 @@ function SettingsSection({ api, config, isAdmin, host, onSaved }: { api: IptvApi
           <Field label={T.set.listen} help={T.set.listenHelp} value={c.listen} onChange={(v) => setC({ ...c, listen: v })} disabled={!isAdmin} placeholder=":8080" testId="iptv-listen" />
           <Field label={T.set.serverName} value={c.serverName ?? ""} onChange={(v) => setC({ ...c, serverName: v })} disabled={!isAdmin} />
           <Field label={T.set.supportPhone} help={T.set.supportHelp} value={c.supportPhone ?? ""} onChange={(v) => setC({ ...c, supportPhone: v })} disabled={!isAdmin} />
+        </Card.Content>
+      </Card>
+      <Card>
+        <Card.Header>
+          <Card.Title>{T.set.appTitle}</Card.Title>
+          <Card.Description>{T.set.appHelp}</Card.Description>
+        </Card.Header>
+        <Card.Content className="flex flex-col gap-3">
+          <TextField value={nets} onChange={setNets} isDisabled={!isAdmin}>
+            <Label>{T.set.mcastNets}</Label>
+            <TextArea rows={2} spellCheck={false} className="font-mono text-xs" placeholder="10.20.0.0/16" data-testid="iptv-mcast-nets" />
+            <p className="text-xs text-[var(--muted)]">{T.set.mcastNetsHelp}</p>
+          </TextField>
+          {key ? (
+            <dl className="grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1 text-xs">
+              <dt>{T.set.siteKey}</dt><dd className="break-all font-mono" data-testid="iptv-site-key">{key.publicKey}</dd>
+              <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.sub.copied}: ${T.set.siteKey}`} onPress={() => void copy(key.publicKey)}><Copy size={12} /></Button>
+              <dt>{T.set.siteKeyId}</dt><dd className="font-mono">{key.keyId}</dd><span />
+            </dl>
+          ) : null}
+          {isAdmin ? (
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="min-w-60 flex-1">
+                <Field label={T.set.importKey} help={T.set.importKeyHelp} value={seed} onChange={setSeed} type="password" />
+              </div>
+              <Button variant="secondary" isDisabled={!seed.trim()} onPress={async () => {
+                try {
+                  setKey(await api.saveSiteKey(seed.trim()));
+                  setSeed("");
+                  toast.success(T.set.keyImported);
+                } catch (e) {
+                  setError(errorText(e));
+                }
+              }}><KeyRound size={14} aria-hidden /> {T.set.importKey}</Button>
+            </div>
+          ) : null}
         </Card.Content>
       </Card>
       <Card>
@@ -1050,6 +1338,7 @@ export default function IptvPage() {
 
   const tabs = catalog ? [
     { id: "subscribers", label: T.tabs.subscribers, content: <SubscribersSection api={api} catalog={catalog} config={config} host={host} onChange={() => void load()} /> },
+    { id: "devices", label: T.tabs.devices, invalid: Boolean(summary?.devicesPending), content: <DevicesSection api={api} catalog={catalog} onChange={() => void load()} /> },
     { id: "packages", label: T.tabs.packages, content: <PackagesSection api={api} catalog={catalog} onChange={() => void load()} /> },
     { id: "bouquets", label: T.tabs.bouquets, content: <BouquetsSection api={api} catalog={catalog} onChange={() => void load()} /> },
     { id: "channels", label: T.tabs.channels, content: <ChannelsSection api={api} catalog={catalog} onChange={() => void load()} /> },
@@ -1076,6 +1365,11 @@ export default function IptvPage() {
             <Kpi label={T.kpi.streams} value={summary.streams} />
             <Kpi label={T.kpi.linked} value={summary.linked} />
           </div>
+          {summary.devicesPending ? (
+            <button type="button" className="self-start text-sm text-[var(--accent)] underline" onClick={() => setTab("devices")} data-testid="iptv-dev-pending">
+              {T.kpi.devicesPending}: {summary.devicesPending}
+            </button>
+          ) : null}
           {summary.listening && config ? (
             <p className="text-xs text-[var(--muted)]">{fmt(T.on, { address: playerUrls(config.listen, host, "", "").server })}</p>
           ) : (

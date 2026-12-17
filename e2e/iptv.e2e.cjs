@@ -124,6 +124,51 @@ const xtream = async (path) => (await fetch(IPTV + path)).json();
   const old = await xtream('/player_api.php?username=cliente.viejo&password=clave-vieja');
   check('a migrated line logs in with its old password', old.user_info?.auth === 1 && old.user_info?.max_connections === '2');
 
+  // Devices: the app registers, waits with its code, the operator enables it, and it gets its lineup.
+  const app = async (method, path, body, tok) => {
+    const r = await fetch(IPTV + path, { method, headers: { 'Content-Type': 'application/json', ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, headers: r.headers, body: r.status === 204 || r.status === 304 ? null : await r.json() };
+  };
+  const site = await app('GET', '/nodo/v1/sitio');
+  check('the site descriptor is signed', site.status === 200 && site.body.api === '/nodo/v1' && (site.headers.get('x-nodo-signature') || '').length > 40);
+  const reg = await app('POST', '/nodo/v1/equipos', { mac: 'aa:bb:cc:10:20:30', kind: 'android_tv', model: 'Caja X', tests: { multicast: false, 'http-ts': true, hls: true } });
+  check('a device registers and waits with a code', reg.status === 201 && reg.body.state === 'pendiente' && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(reg.body.code));
+  await page.getByRole('tab', { name: 'Equipos' }).click();
+  await page.waitForFunction((code) => (document.querySelector('[data-testid="iptv-dev-waiting"]')?.textContent || '').includes(code), reg.body.code, { timeout: 8000 });
+  check('the waiting device shows its code, MAC and tests', /AA:BB:CC:10:20:30[\s\S]*HTTP \(MPEG-TS\)/.test(await page.getByTestId('iptv-dev-waiting').innerText()));
+  await page.getByTestId('iptv-dev-waiting').getByRole('button', { name: 'Habilitar y enviar' }).click();
+  const ddlg = page.getByRole('dialog', { name: /Habilitar equipo/ });
+  await page.getByTestId('iptv-dev-sub-search').fill('cliente');
+  await ddlg.getByRole('button', { name: /Elige el abonado/ }).click();
+  await page.getByRole('option', { name: 'cliente.viejo' }).click();
+  await page.getByTestId('iptv-dev-label').fill('Sala');
+  check('the delivery offers only what the device passed', !(await ddlg.innerText()).includes('Multicast (UDP)'));
+  await page.getByTestId('iptv-dev-save').click();
+  await page.waitForFunction(() => /Sala[\s\S]*cliente\.viejo/.test(document.querySelector('[data-testid="iptv-dev-enabled"]')?.textContent || ''), null, { timeout: 5000 });
+  const st = await app('GET', '/nodo/v1/equipo', null, reg.body.token);
+  check('the device gets its configuration', st.body.state === 'habilitado' && st.body.config?.delivery === 'http-ts' && st.body.config?.label === 'Sala');
+  const lineup = await app('GET', '/nodo/v1/canales', null, reg.body.token);
+  const url = lineup.body.channels?.[0]?.deliveries?.find((d) => d.type === 'http-ts')?.url || '';
+  check('the device lineup has stream URLs with its token', lineup.body.channels?.length > 0 && url.includes('/nodo/v1/live/' + reg.body.token + '/'));
+  const copy = await app('POST', '/nodo/v1/equipos', { mac: 'AA-BB-CC-10-20-30' });
+  check('a copied MAC is refused', copy.status === 409);
+
+  // A batch of boxes preset by MAC enables itself on first contact.
+  await page.getByRole('button', { name: 'Preasignar MAC' }).click();
+  await page.getByTestId('iptv-preset-csv').fill('mac,usuario,nombre\naa:bb:cc:10:20:31,cliente.viejo,Hab. 204\n');
+  await page.getByRole('dialog').getByRole('button', { name: 'Importar' }).click();
+  await page.waitForFunction(() => /Hab\. 204[\s\S]*Preasignado/.test(document.querySelector('[data-testid="iptv-dev-enabled"]')?.textContent || ''), null, { timeout: 5000 });
+  const preset = await app('POST', '/nodo/v1/equipos', { mac: 'aa:bb:cc:10:20:31', kind: 'android_tv' });
+  check('a preset box enables itself', preset.status === 201 && preset.body.state === 'habilitado' && preset.body.config?.label === 'Hab. 204');
+
+  // Removing a device revokes its token.
+  await page.getByRole('button', { name: 'Quitar equipo: Sala' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Quitar equipo' }).click();
+  await page.waitForFunction(() => !/Sala/.test(document.querySelector('[data-testid="iptv-dev-enabled"]')?.textContent || ''), null, { timeout: 5000 });
+  check('a removed device loses access', (await app('GET', '/nodo/v1/equipo', null, reg.body.token)).status === 401);
+  await page.getByRole('tab', { name: 'Ajustes' }).click();
+  check('settings show the site public key', (await page.getByTestId('iptv-site-key').innerText()).length >= 40);
+
   console.log(log.join('\n'));
   console.log('page errors:', errors.length ? errors.join(' | ') : 'none');
   await browser.close();

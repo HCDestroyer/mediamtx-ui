@@ -1,0 +1,269 @@
+package iptv
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+// app sends requests the way the Nodo app does.
+type app struct {
+	t     *testing.T
+	h     http.Handler
+	ip    string
+	token string
+}
+
+func (a *app) do(method, path string, body any) *httptest.ResponseRecorder {
+	a.t.Helper()
+	var data []byte
+	if body != nil {
+		data, _ = json.Marshal(body)
+	}
+	r := httptest.NewRequest(method, path, bytes.NewReader(data))
+	r.RemoteAddr = a.ip + ":41000"
+	if a.token != "" {
+		r.Header.Set("Authorization", "Bearer "+a.token)
+	}
+	w := httptest.NewRecorder()
+	a.h.ServeHTTP(w, r)
+	return w
+}
+
+func (a *app) status(w *httptest.ResponseRecorder) DeviceStatus {
+	a.t.Helper()
+	var st DeviceStatus
+	if err := json.Unmarshal(w.Body.Bytes(), &st); err != nil {
+		a.t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	return st
+}
+
+func TestNormalizeMACAndCode(t *testing.T) {
+	for _, in := range []string{"aa:bb:cc:dd:ee:01", "AA-BB-CC-DD-EE-01", "aabb.ccdd.ee01", "aabbccddee01"} {
+		if got, err := NormalizeMAC(in); err != nil || got != "AA:BB:CC:DD:EE:01" {
+			t.Fatalf("%s -> %s %v", in, got, err)
+		}
+	}
+	for _, bad := range []string{"", "aa:bb", "00:00:00:00:00:00", "zz:bb:cc:dd:ee:ff"} {
+		if _, err := NormalizeMAC(bad); err == nil {
+			t.Fatalf("%q accepted", bad)
+		}
+	}
+	c := newCode()
+	if len(c) != 9 || c[4] != '-' || strings.ContainsAny(c, "01OILSB58") || NormalizeCode(strings.ToLower(strings.ReplaceAll(c, "-", ""))) != c {
+		t.Fatalf("code %q", c)
+	}
+}
+
+func TestSiteDescriptorIsSigned(t *testing.T) {
+	m, _ := newModule(t)
+	a := &app{t: t, h: m.Handler(), ip: "10.20.0.5"}
+	w := a.do(http.MethodGet, "/nodo/v1/sitio", nil)
+	if w.Code != http.StatusOK {
+		t.Fatal(w.Code)
+	}
+	key, _ := m.siteKey()
+	sig, _ := base64.StdEncoding.DecodeString(w.Header().Get("X-Nodo-Signature"))
+	if !ed25519.Verify(key.Public().(ed25519.PublicKey), w.Body.Bytes(), sig) {
+		t.Fatal("bad signature")
+	}
+	var d SiteDescriptor
+	_ = json.Unmarshal(w.Body.Bytes(), &d)
+	if d.API != "/nodo/v1" || d.Recommended != "http-ts" || d.Multicast != nil || d.Key != keyID(key.Public().(ed25519.PublicKey)) {
+		t.Fatalf("%+v", d)
+	}
+	// The operator's key replaces the node's own, and survives a restart.
+	seed := bytes.Repeat([]byte{7}, 32)
+	if _, err := m.importKey(base64.StdEncoding.EncodeToString(seed)); err != nil {
+		t.Fatal(err)
+	}
+	m.key = nil
+	again, _ := m.siteKey()
+	if !bytes.Equal(again.Seed(), seed) {
+		t.Fatal("imported key not kept")
+	}
+	if _, err := m.importKey("corto"); !errors.Is(err, ErrInvalid) {
+		t.Fatal("bad key accepted")
+	}
+}
+
+func TestDeviceWaitsThenWatches(t *testing.T) {
+	m, _ := newModule(t)
+	sub := seed(t, m, 1) // one screen: three devices at most
+	a := &app{t: t, h: m.Handler(), ip: "10.20.0.7"}
+
+	w := a.do(http.MethodPost, "/nodo/v1/equipos", Registration{MAC: "aa-bb-cc-00-00-01", Kind: "android_tv", Model: "X96", Tests: map[string]bool{"multicast": false, "http-ts": true, "hls": true}})
+	if w.Code != http.StatusCreated {
+		t.Fatalf("register: %d %s", w.Code, w.Body.String())
+	}
+	st := a.status(w)
+	if st.State != DevPending || st.Token == "" || st.MAC != "AA:BB:CC:00:00:01" || !strings.Contains(st.Message, st.Code) || st.Config != nil {
+		t.Fatalf("%+v", st)
+	}
+	a.token = st.Token
+	if w := a.do(http.MethodGet, "/nodo/v1/canales", nil); w.Code != http.StatusForbidden {
+		t.Fatalf("channels while waiting: %d", w.Code)
+	}
+	// Registering again while waiting keeps the code and gives a new token; the old one stops working.
+	again := a.status(a.do(http.MethodPost, "/nodo/v1/equipos", Registration{MAC: "AA:BB:CC:00:00:01", Kind: "android_tv", Tests: map[string]bool{"multicast": false, "http-ts": true, "hls": true}}))
+	if again.Code != st.Code || again.Token == st.Token {
+		t.Fatalf("re-register %+v", again)
+	}
+	if w := a.do(http.MethodGet, "/nodo/v1/equipo", nil); w.Code != http.StatusUnauthorized {
+		t.Fatalf("old token: %d", w.Code)
+	}
+	a.token = again.Token
+
+	// The operator cannot pick a delivery the device did not pass, then enables it.
+	if _, err := m.store.Configure(st.ID, DeviceConfig{SubscriberID: sub.ID, Delivery: "multicast"}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("untested delivery accepted: %v", err)
+	}
+	d, err := m.store.Configure(st.ID, DeviceConfig{SubscriberID: sub.ID, Label: "Sala", StartChannel: "noticias"})
+	if err != nil || d.State != DevEnabled || d.Delivery != "http-ts" || d.Fallback != "hls" || d.Mode != ModeSTB {
+		t.Fatalf("configure %+v %v", d, err)
+	}
+	st = a.status(a.do(http.MethodGet, "/nodo/v1/equipo", nil))
+	if st.Config == nil || st.Config.Delivery != "http-ts" || st.Config.Label != "Sala" || st.Config.StartChannel == 0 || st.Account == nil || !st.Account.Watch {
+		t.Fatalf("enabled status %+v %+v", st.Config, st.Account)
+	}
+
+	// The lineup has every way to receive each channel; the stream URLs carry the token and play.
+	w = a.do(http.MethodGet, "/nodo/v1/canales", nil)
+	var lineup struct {
+		Version  string       `json:"version"`
+		Channels []AppChannel `json:"channels"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &lineup)
+	if w.Code != http.StatusOK || len(lineup.Channels) != 2 || lineup.Version == "" {
+		t.Fatalf("lineup %d %s", w.Code, w.Body.String())
+	}
+	ts := lineup.Channels[0].Deliveries[0]
+	if ts.Type != "http-ts" || !strings.Contains(ts.URL, "/nodo/v1/live/"+a.token+"/") {
+		t.Fatalf("delivery %+v", ts)
+	}
+	path := ts.URL[strings.Index(ts.URL, "/nodo/v1/"):]
+	tok := a.token
+	a.token = ""
+	if w := a.do(http.MethodGet, path, nil); w.Code != http.StatusOK || !strings.HasPrefix(w.Body.String(), "TS:canal-local:abonado-1") {
+		t.Fatalf("stream %d %s", w.Code, w.Body.String())
+	}
+	hls := lineup.Channels[1].Deliveries[1].URL
+	hlsPath := hls[strings.Index(hls, "/nodo/v1/"):]
+	if w := a.do(http.MethodGet, hlsPath, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "/7.ts") {
+		t.Fatalf("hls %d %s", w.Code, w.Body.String())
+	}
+	segPath := strings.TrimSuffix(hlsPath, ".m3u8") + "/7.ts"
+	if w := a.do(http.MethodGet, segPath, nil); w.Code != http.StatusOK || w.Body.String() != "SEG:noticias/7.ts" {
+		t.Fatalf("segment %d %s", w.Code, w.Body.String())
+	}
+	a.token = tok
+	// Unchanged lineup: 304.
+	r := httptest.NewRequest(http.MethodGet, "/nodo/v1/canales", nil)
+	r.Header.Set("Authorization", "Bearer "+tok)
+	r.Header.Set("If-None-Match", `"`+lineup.Version+`"`)
+	rw := httptest.NewRecorder()
+	a.h.ServeHTTP(rw, r)
+	if rw.Code != http.StatusNotModified {
+		t.Fatalf("etag: %d", rw.Code)
+	}
+
+	// The same MAC without the token is refused and noted; deleting the device frees it.
+	other := &app{t: t, h: m.Handler(), ip: "10.99.0.1"}
+	if w := other.do(http.MethodPost, "/nodo/v1/equipos", Registration{MAC: "aabbcc000001"}); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "mac_en_uso") {
+		t.Fatalf("copied MAC: %d %s", w.Code, w.Body.String())
+	}
+	d, _ = m.store.Device(st.ID)
+	if d.Conflicts != 1 || d.ConflictIP != "10.99.0.1" {
+		t.Fatalf("conflict not noted %+v", d)
+	}
+	if err := m.store.DeleteDevice(st.ID); err != nil {
+		t.Fatal(err)
+	}
+	if w := a.do(http.MethodGet, path, nil); w.Code != http.StatusUnauthorized {
+		t.Fatalf("revoked token still streams: %d", w.Code)
+	}
+	if w := other.do(http.MethodPost, "/nodo/v1/equipos", Registration{MAC: "aabbcc000001"}); w.Code != http.StatusCreated {
+		t.Fatalf("freed MAC: %d", w.Code)
+	}
+}
+
+func TestPresetMACEnablesItself(t *testing.T) {
+	m, _ := newModule(t)
+	sub := seed(t, m, 1)
+	if _, err := m.store.Preset("AA:BB:CC:00:00:09", DeviceConfig{SubscriberID: sub.ID, Label: "Hab. 204", Delivery: "multicast"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.store.Preset("aa:bb:cc:00:00:09", DeviceConfig{SubscriberID: sub.ID}); !errors.Is(err, ErrExists) {
+		t.Fatalf("repeated MAC: %v", err)
+	}
+	a := &app{t: t, h: m.Handler(), ip: "10.20.0.9"}
+	st := a.status(a.do(http.MethodPost, "/nodo/v1/equipos", Registration{MAC: "aa:bb:cc:00:00:09", Kind: "android_tv", Tests: map[string]bool{"multicast": true, "http-ts": true, "hls": true}}))
+	if st.State != DevEnabled || st.Config == nil || st.Config.Delivery != "multicast" || st.Config.Label != "Hab. 204" {
+		t.Fatalf("%+v %+v", st, st.Config)
+	}
+	// A preset box that did not pass the chosen delivery gets one it can use.
+	if _, err := m.store.Preset("AA:BB:CC:00:00:0A", DeviceConfig{SubscriberID: sub.ID, Delivery: "multicast"}); err != nil {
+		t.Fatal(err)
+	}
+	st = a.status(a.do(http.MethodPost, "/nodo/v1/equipos", Registration{MAC: "AA:BB:CC:00:00:0A", Tests: map[string]bool{"multicast": false, "http-ts": true}}))
+	if st.Config == nil || st.Config.Delivery != "http-ts" {
+		t.Fatalf("%+v", st.Config)
+	}
+	// The limit: one screen gives three devices; the third preset is the last.
+	if _, err := m.store.Preset("AA:BB:CC:00:00:0B", DeviceConfig{SubscriberID: sub.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.store.Preset("AA:BB:CC:00:00:0C", DeviceConfig{SubscriberID: sub.ID}); !errors.Is(err, ErrLimit) {
+		t.Fatalf("over the limit: %v", err)
+	}
+}
+
+func TestShortcutAndPairing(t *testing.T) {
+	m, _ := newModule(t)
+	seed(t, m, 3)
+	tv := &app{t: t, h: m.Handler(), ip: "10.20.0.11"}
+	st := tv.status(tv.do(http.MethodPost, "/nodo/v1/equipos", Registration{InstallID: "instalacion-tv-1", Kind: "ios"}))
+	tv.token = st.Token
+	// Five wrong passwords lock the shortcut.
+	for i := 0; i < 5; i++ {
+		if w := tv.do(http.MethodPost, "/nodo/v1/equipo/acceso", map[string]string{"username": "abonado-1", "password": "mala-clave"}); w.Code != http.StatusUnauthorized {
+			t.Fatalf("try %d: %d", i, w.Code)
+		}
+	}
+	if w := tv.do(http.MethodPost, "/nodo/v1/equipo/acceso", map[string]string{"username": "abonado-1", "password": "clave-segura"}); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("not locked: %d", w.Code)
+	}
+	m.limits = newDeviceLimits()
+	w := tv.do(http.MethodPost, "/nodo/v1/equipo/acceso", map[string]string{"username": "abonado-1", "password": "clave-segura"})
+	st = tv.status(w)
+	if st.State != DevEnabled || st.Config.Delivery != "hls" || st.Config.Mode != ModeApp {
+		t.Fatalf("shortcut: %d %+v", w.Code, st.Config)
+	}
+
+	// A second TV is paired from the subscriber's phone with its code.
+	tv2 := &app{t: t, h: m.Handler(), ip: "10.20.0.12"}
+	st2 := tv2.status(tv2.do(http.MethodPost, "/nodo/v1/equipos", Registration{MAC: "AA:BB:CC:00:00:22", Kind: "webos"}))
+	phone := &app{t: t, h: m.Handler(), ip: "10.30.0.2"}
+	if w := phone.do(http.MethodPost, "/nodo/v1/emparejar", map[string]string{"code": "ZZZZ-9999", "username": "abonado-1", "password": "clave-segura"}); w.Code != http.StatusNotFound {
+		t.Fatalf("unknown code: %d", w.Code)
+	}
+	w = phone.do(http.MethodPost, "/nodo/v1/emparejar", map[string]string{"code": strings.ToLower(st2.Code), "username": "abonado-1", "password": "clave-segura", "label": "Dormitorio"})
+	if w.Code != http.StatusOK {
+		t.Fatalf("pair: %d %s", w.Code, w.Body.String())
+	}
+	tv2.token = st2.Token
+	st2 = tv2.status(tv2.do(http.MethodGet, "/nodo/v1/equipo", nil))
+	if st2.State != DevEnabled || st2.Config.Label != "Dormitorio" || st2.Config.Mode != ModeSTB || st2.Config.Delivery != "http-ts" {
+		t.Fatalf("paired %+v", st2.Config)
+	}
+	if list, _ := m.store.Devices(DeviceFilter{State: DevEnabled}); len(list) != 2 || list[0].Username != "abonado-1" {
+		t.Fatalf("list %+v", list)
+	}
+}

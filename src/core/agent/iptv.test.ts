@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { USERNAME_RE, fromDateInput, generatePassword, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword } from "./iptv";
+import { USERNAME_RE, canDeliver, defaultDelivery, fromDateInput, normalizeCode, generatePassword, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword } from "./iptv";
 
 describe("iptv helpers", () => {
   it("suggests a free username from a name", () => {
@@ -44,5 +44,26 @@ describe("iptv helpers", () => {
     expect(move(["a", "b", "c"], 0, 1)).toEqual(["b", "a", "c"]);
     expect(move(["a", "b", "c"], 0, -1)).toEqual(["a", "b", "c"]);
     expect(move(["a", "b", "c"], 2, -2)).toEqual(["c", "a", "b"]);
+  });
+
+  it("offers only the deliveries a device can use", () => {
+    expect(canDeliver({ kind: "android_tv", tests: {} }, "multicast")).toBe(true);
+    expect(canDeliver({ kind: "android_tv", tests: { multicast: false, "http-ts": true } }, "multicast")).toBe(false);
+    expect(canDeliver({ kind: "android_tv", tests: { multicast: false, "http-ts": true } }, "http-ts")).toBe(true);
+    expect(canDeliver({ kind: "android_tv", tests: { multicast: false, "http-ts": true } }, "hls")).toBe(false);
+    expect(canDeliver({ kind: "ios", tests: {} }, "http-ts")).toBe(false);
+    expect(canDeliver({ kind: "roku", tests: { hls: true } }, "hls")).toBe(true);
+  });
+
+  it("starts on multicast only when the device reached it", () => {
+    expect(defaultDelivery({ kind: "android_tv", tests: {} })).toBe("http-ts");
+    expect(defaultDelivery({ kind: "android_tv", tests: { multicast: true, "http-ts": true } })).toBe("multicast");
+    expect(defaultDelivery({ kind: "ios", tests: {} })).toBe("hls");
+  });
+
+  it("normalizes pairing codes", () => {
+    expect(normalizeCode("acde 2349")).toBe("ACDE-2349");
+    expect(normalizeCode("ACDE-2349")).toBe("ACDE-2349");
+    expect(normalizeCode(" ab ")).toBe("AB");
   });
 });

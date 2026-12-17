@@ -187,6 +187,8 @@ var migrations = []string{
 	);`,
 	// Idempotency-Key of the integration API (contract §3): the answer of each key for 48 hours.
 	`CREATE TABLE idempotency (key TEXT PRIMARY KEY, digest TEXT NOT NULL, status INTEGER NOT NULL, response TEXT NOT NULL, created INTEGER NOT NULL);`,
+	// Devices of the Nodo app (devices.go).
+	deviceMigration,
 }
 
 // passwordIterations is lower than the panel accounts': players send the password with every request. The cache of

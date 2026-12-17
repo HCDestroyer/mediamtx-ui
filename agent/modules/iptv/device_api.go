@@ -1,0 +1,563 @@
+package iptv
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"nodo/agent/internal/auth"
+	"nodo/agent/internal/module"
+)
+
+// The API the Nodo app speaks, under /nodo/v1 on the subscribers' listener. Everything after registration goes with
+// the device's token (Authorization: Bearer, or in the path of a stream so players can follow HLS links).
+
+const deviceAPI = "/nodo/v1"
+
+// deviceLimits are the module's brakes on the device API.
+type deviceLimits struct {
+	// registrations slows down a script registering devices from one address; a hotel behind one address gets
+	// plenty before the first wait.
+	registrations *auth.Limiter
+	// logins locks the user-and-password shortcut of a device for 5 minutes after 5 wrong tries.
+	logins *auth.Limiter
+}
+
+func newDeviceLimits() deviceLimits {
+	return deviceLimits{registrations: auth.NewLimiter(60, time.Second, time.Minute), logins: auth.NewLimiter(4, 5*time.Minute, 5*time.Minute)}
+}
+
+func (m *Module) deviceRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET "+deviceAPI+"/sitio", m.siteDescriptor)
+	mux.HandleFunc("POST "+deviceAPI+"/equipos", m.registerDevice)
+	mux.HandleFunc("GET "+deviceAPI+"/equipo", m.deviceStatus)
+	mux.HandleFunc("POST "+deviceAPI+"/equipo/acceso", m.deviceLogin)
+	mux.HandleFunc("POST "+deviceAPI+"/emparejar", m.pairByCode)
+	mux.HandleFunc("GET "+deviceAPI+"/canales", m.deviceChannels)
+	mux.HandleFunc("GET "+deviceAPI+"/live/{token}/{file}", m.deviceLive)
+	mux.HandleFunc("GET "+deviceAPI+"/live/{token}/{id}/{seg}", m.deviceSegment)
+}
+
+// ---- the site key ----
+
+// keyFile holds the Ed25519 key the site descriptor is signed with. Every node of the operator should carry the same
+// key (imported from the panel), whose public half is built into the app; a node without one makes its own.
+const keyFile = "iptv-site.key"
+
+// siteKey returns the signing key, creating it on first use.
+func (m *Module) siteKey() (ed25519.PrivateKey, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.key != nil {
+		return m.key, nil
+	}
+	path := filepath.Join(m.dir, keyFile)
+	data, err := os.ReadFile(path)
+	if err == nil {
+		seed, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(data)))
+		if err != nil || len(seed) != ed25519.SeedSize {
+			return nil, fmt.Errorf("%s: not an Ed25519 key", keyFile)
+		}
+		m.key = ed25519.NewKeyFromSeed(seed)
+		return m.key, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	if err := writeKey(path, key); err != nil {
+		return nil, err
+	}
+	m.key = key
+	return key, nil
+}
+
+func writeKey(path string, key ed25519.PrivateKey) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(base64.StdEncoding.EncodeToString(key.Seed())+"\n"), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// importKey replaces the signing key with the operator's (its 32-byte seed, base64).
+func (m *Module) importKey(seed string) (ed25519.PublicKey, error) {
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(seed))
+	if err != nil || len(raw) != ed25519.SeedSize {
+		return nil, fmt.Errorf("%w: the key is the 32-byte Ed25519 seed in base64", ErrInvalid)
+	}
+	key := ed25519.NewKeyFromSeed(raw)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := writeKey(filepath.Join(m.dir, keyFile), key); err != nil {
+		return nil, err
+	}
+	m.key = key
+	return key.Public().(ed25519.PublicKey), nil
+}
+
+// keyID names a public key briefly: the first 8 bytes of its SHA-256.
+func keyID(pub ed25519.PublicKey) string {
+	h := sha256.Sum256(pub)
+	return hex.EncodeToString(h[:8])
+}
+
+// ---- site descriptor ----
+
+// SiteDescriptor tells the app what this server is and how it can deliver the channels. It is signed: the body goes
+// as it is, and X-Nodo-Signature carries the Ed25519 signature of those exact bytes (base64).
+type SiteDescriptor struct {
+	V           int            `json:"v"`
+	Name        string         `json:"name"`
+	Time        int64          `json:"time"`
+	API         string         `json:"api"`
+	Deliveries  []string       `json:"deliveries"`
+	Recommended string         `json:"recommended"`
+	Multicast   *MulticastInfo `json:"multicast,omitempty"`
+	Support     string         `json:"support,omitempty"`
+	Key         string         `json:"key"`
+}
+
+// MulticastInfo says where multicast arrives and which group to try.
+type MulticastInfo struct {
+	Networks []string `json:"networks"`
+	// TestURL is a group of the lineup the app joins for a moment to see whether multicast reaches it.
+	TestURL string `json:"testUrl"`
+}
+
+// groups maps each channel to its multicast group, from the multicast module when the edition has it.
+func (m *Module) groups() map[string]module.Group {
+	out := map[string]module.Group{}
+	for _, other := range module.All() {
+		if src, ok := other.(module.GroupSource); ok {
+			for _, g := range src.Groups() {
+				if _, seen := out[g.Channel]; !seen {
+					out[g.Channel] = g
+				}
+			}
+		}
+	}
+	return out
+}
+
+func groupURL(g module.Group) string {
+	scheme := "udp"
+	if g.RTP {
+		scheme = "rtp"
+	}
+	return fmt.Sprintf("%s://@%s:%d", scheme, g.IP, g.Port)
+}
+
+func inNetworks(ip string, nets []string) bool {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return false
+	}
+	a = a.Unmap()
+	for _, n := range nets {
+		if p, err := netip.ParsePrefix(n); err == nil && p.Contains(a) {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Module) siteDescriptor(w http.ResponseWriter, r *http.Request) {
+	key, err := m.siteKey()
+	if err != nil {
+		m.log.Error("site key", "error", err)
+		http.Error(w, "server error", http.StatusInternalServerError)
+		return
+	}
+	cfg := m.config()
+	d := SiteDescriptor{V: 1, Name: cfg.ServerName, Time: m.store.now().Unix(), API: deviceAPI, Deliveries: []string{"http-ts", "hls"},
+		Recommended: "http-ts", Support: cfg.SupportPhone, Key: keyID(key.Public().(ed25519.PublicKey))}
+	if d.Name == "" {
+		d.Name = "Nodo"
+	}
+	if groups := m.groups(); len(groups) > 0 {
+		info := &MulticastInfo{Networks: append([]string{}, cfg.MulticastNetworks...)}
+		for _, c := range m.streams.Channels() {
+			if g, ok := groups[c.ID]; ok && !c.Hidden {
+				info.TestURL = groupURL(g)
+				break
+			}
+		}
+		if info.TestURL != "" {
+			d.Multicast = info
+			d.Deliveries = append([]string{"multicast"}, d.Deliveries...)
+			if inNetworks(remoteIP(r), cfg.MulticastNetworks) {
+				d.Recommended = "multicast"
+			}
+		}
+	}
+	body, _ := json.Marshal(d)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Nodo-Signature", base64.StdEncoding.EncodeToString(ed25519.Sign(key, body)))
+	_, _ = w.Write(body)
+}
+
+// ---- devices ----
+
+// DeviceStatus is what a device learns about itself.
+type DeviceStatus struct {
+	ID          int64         `json:"id"`
+	Code        string        `json:"code"`
+	MAC         string        `json:"mac,omitempty"`
+	State       string        `json:"state"`
+	Token       string        `json:"token,omitempty"` // only when it is issued
+	Message     string        `json:"message,omitempty"`
+	PollSeconds int           `json:"pollSeconds,omitempty"`
+	Config      *DeviceView   `json:"config,omitempty"`
+	Account     *AccountState `json:"account,omitempty"`
+}
+
+// DeviceView is how an enabled device must work.
+type DeviceView struct {
+	Mode         string `json:"mode"`
+	Label        string `json:"label,omitempty"`
+	Delivery     string `json:"delivery"`
+	Fallback     string `json:"fallback,omitempty"`
+	StartChannel int64  `json:"startChannel,omitempty"` // stream id
+	Kids         bool   `json:"kids"`
+	Channels     string `json:"channels"`
+}
+
+// AccountState is what the TV shows about the subscriber: the payment screen when cut, a reminder when overdue.
+type AccountState struct {
+	Name      string `json:"name,omitempty"`
+	State     string `json:"state"`
+	Overdue   bool   `json:"overdue"`
+	ExpiresAt int64  `json:"expiresAt,omitempty"`
+	Watch     bool   `json:"watch"`
+	Support   string `json:"support,omitempty"`
+}
+
+func bearer(r *http.Request) string {
+	h := r.Header.Get("Authorization")
+	if len(h) > 7 && strings.EqualFold(h[:7], "Bearer ") {
+		return strings.TrimSpace(h[7:])
+	}
+	return ""
+}
+
+// device finds the caller's device by its token; it answers 401 itself when there is none, which tells the app to
+// register again (the device was deleted).
+func (m *Module) device(w http.ResponseWriter, r *http.Request, tok string) (Device, bool) {
+	d, err := m.store.DeviceByToken(tok)
+	if err != nil {
+		problem(w, http.StatusUnauthorized, "equipo_desconocido", "the device token is not valid: register again")
+		return Device{}, false
+	}
+	m.store.Touch(d.ID, remoteIP(r))
+	return d, true
+}
+
+func (m *Module) statusOf(d Device, tok string) DeviceStatus {
+	st := DeviceStatus{ID: d.ID, Code: d.Code, MAC: d.MAC, State: d.State, Token: tok}
+	cfg := m.config()
+	switch d.State {
+	case DevPending:
+		st.PollSeconds = 5
+		st.Message = fmt.Sprintf("Para ver los canales, pida al operador que habilite este equipo. Código: %s", d.Code)
+		if d.MAC != "" {
+			st.Message += " · MAC: " + d.MAC
+		}
+	case DevEnabled:
+		view := &DeviceView{Mode: d.Mode, Label: d.Label, Delivery: d.Delivery, Fallback: d.Fallback, Kids: d.Kids, Channels: deviceAPI + "/canales"}
+		if d.StartChannel != "" {
+			if metas, err := m.store.ChannelMetas([]string{d.StartChannel}); err == nil {
+				view.StartChannel = metas[d.StartChannel].StreamID
+			}
+		}
+		st.Config = view
+		if sub, err := m.store.Subscriber(d.SubscriberID); err == nil {
+			st.Account = &AccountState{Name: sub.Name, State: sub.State, Overdue: sub.Overdue, ExpiresAt: sub.ExpiresAt, Watch: m.store.CanWatch(sub), Support: cfg.SupportPhone}
+		}
+	}
+	return st
+}
+
+func (m *Module) registerDevice(w http.ResponseWriter, r *http.Request) {
+	ip := remoteIP(r)
+	if d := m.limits.registrations.Wait(ip); d > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
+		problem(w, http.StatusTooManyRequests, "demasiados_registros", "too many registrations from this address")
+		return
+	}
+	m.limits.registrations.Fail(ip)
+	var reg Registration
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<13)).Decode(&reg); err != nil {
+		problem(w, http.StatusBadRequest, "cuerpo_invalido", "the body is not the JSON of a registration")
+		return
+	}
+	d, tok, err := m.store.Register(reg, ip)
+	switch {
+	case errors.Is(err, ErrMACInUse):
+		m.log.Warn("device registration with the MAC of an enabled device", "mac", reg.MAC, "ip", ip)
+		problem(w, http.StatusConflict, "mac_en_uso", "this MAC belongs to an enabled device; the operator must free it in the panel")
+		return
+	case errors.Is(err, ErrInvalid):
+		problem(w, http.StatusBadRequest, "datos_invalidos", err.Error())
+		return
+	case errors.Is(err, ErrInUse):
+		problem(w, http.StatusServiceUnavailable, "demasiados_pendientes", err.Error())
+		return
+	case err != nil:
+		m.log.Error("device registration", "error", err)
+		problem(w, http.StatusInternalServerError, "error", "server error")
+		return
+	}
+	if d.State == DevEnabled {
+		m.log.Info("preset device enabled itself", "mac", d.MAC, "subscriber", d.Username)
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(m.statusOf(d, tok))
+}
+
+func (m *Module) deviceStatus(w http.ResponseWriter, r *http.Request) {
+	d, ok := m.device(w, r, bearer(r))
+	if !ok {
+		return
+	}
+	writeJSON(w, m.statusOf(d, ""))
+}
+
+// deviceLogin is the technician's shortcut: the subscriber's user and password typed on the waiting screen enable
+// the device for that subscriber. The password is not kept on the device.
+func (m *Module) deviceLogin(w http.ResponseWriter, r *http.Request) {
+	d, ok := m.device(w, r, bearer(r))
+	if !ok {
+		return
+	}
+	key := "device:" + strconv.FormatInt(d.ID, 10)
+	if wait := m.limits.logins.Wait(key); wait > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		problem(w, http.StatusTooManyRequests, "bloqueado", "too many wrong passwords: wait a few minutes")
+		return
+	}
+	var body struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&body); err != nil {
+		problem(w, http.StatusBadRequest, "cuerpo_invalido", "send username and password")
+		return
+	}
+	if d.State != DevPending {
+		problem(w, http.StatusConflict, "ya_habilitado", "the device is already enabled")
+		return
+	}
+	sub, err := m.store.Login(body.Username, body.Password)
+	if err != nil {
+		m.limits.logins.Fail(key)
+		problem(w, http.StatusUnauthorized, "acceso_incorrecto", "wrong user or password")
+		return
+	}
+	m.limits.logins.Succeed(key)
+	d, err = m.store.EnableFor(d.ID, sub)
+	if m.deviceFail(w, err) {
+		return
+	}
+	m.log.Info("device enabled with the subscriber's password", "device", d.Code, "subscriber", sub.Username)
+	writeJSON(w, m.statusOf(d, ""))
+}
+
+// pairByCode lets a subscriber enable a TV from a phone: the code the TV shows, with the subscriber's user and password.
+func (m *Module) pairByCode(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Code     string `json:"code"`
+		Username string `json:"username"`
+		Password string `json:"password"`
+		Label    string `json:"label"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&body); err != nil {
+		problem(w, http.StatusBadRequest, "cuerpo_invalido", "send code, username and password")
+		return
+	}
+	ip := remoteIP(r)
+	if d := guesses.Wait(ip); d > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
+		problem(w, http.StatusTooManyRequests, "bloqueado", "too many attempts")
+		return
+	}
+	sub, err := m.store.Login(body.Username, body.Password)
+	if err != nil {
+		guesses.FailGuess(ip, body.Username, body.Password)
+		problem(w, http.StatusUnauthorized, "acceso_incorrecto", "wrong user or password")
+		return
+	}
+	d, err := m.store.DeviceByCode(body.Code)
+	if err != nil || d.State != DevPending {
+		guesses.Fail(ip) // codes are guessable one by one: charge the misses too
+		problem(w, http.StatusNotFound, "codigo_desconocido", "no device is waiting with that code")
+		return
+	}
+	guesses.Succeed(ip)
+	d, err = m.store.Configure(d.ID, DeviceConfig{SubscriberID: sub.ID, Label: body.Label})
+	if m.deviceFail(w, err) {
+		return
+	}
+	m.log.Info("device paired by code", "device", d.Code, "subscriber", sub.Username)
+	writeJSON(w, map[string]any{"id": d.ID, "label": d.Label, "state": d.State})
+}
+
+func (m *Module) deviceFail(w http.ResponseWriter, err error) bool {
+	switch {
+	case err == nil:
+		return false
+	case errors.Is(err, ErrLimit):
+		problem(w, http.StatusConflict, "limite_de_equipos", err.Error())
+	case errors.Is(err, ErrInvalid):
+		problem(w, http.StatusBadRequest, "datos_invalidos", err.Error())
+	default:
+		m.log.Error("device", "error", err)
+		problem(w, http.StatusInternalServerError, "error", "server error")
+	}
+	return true
+}
+
+// AppChannel is one channel of a device's lineup, with every way to receive it.
+type AppChannel struct {
+	Num        int           `json:"num"`
+	ID         int64         `json:"id"`
+	Name       string        `json:"name"`
+	Category   int64         `json:"category,omitempty"`
+	Logo       string        `json:"logo,omitempty"`
+	EPG        string        `json:"epgId,omitempty"`
+	Deliveries []AppDelivery `json:"deliveries"`
+}
+
+// AppDelivery is one way to receive a channel.
+type AppDelivery struct {
+	Type string `json:"type"`
+	URL  string `json:"url"`
+}
+
+// deviceChannels is the lineup of an enabled device, with a version (ETag) so the app refreshes only on changes.
+func (m *Module) deviceChannels(w http.ResponseWriter, r *http.Request) {
+	tok := bearer(r)
+	d, ok := m.device(w, r, tok)
+	if !ok {
+		return
+	}
+	if d.State != DevEnabled {
+		problem(w, http.StatusForbidden, "pendiente", "the device is not enabled yet")
+		return
+	}
+	sub, err := m.store.Subscriber(d.SubscriberID)
+	if err != nil {
+		problem(w, http.StatusForbidden, "sin_abonado", "the device has no subscriber")
+		return
+	}
+	out := struct {
+		Version    string       `json:"version"`
+		Watch      bool         `json:"watch"`
+		Categories []Category   `json:"categories"`
+		Channels   []AppChannel `json:"channels"`
+	}{Watch: m.store.CanWatch(sub), Categories: []Category{}, Channels: []AppChannel{}}
+	if out.Watch {
+		items, err := m.lineup(sub)
+		if err != nil {
+			problem(w, http.StatusInternalServerError, "error", "server error")
+			return
+		}
+		scheme, host, port := originOf(r)
+		base := scheme + "://" + net.JoinHostPort(strings.Trim(host, "[]"), port) + deviceAPI + "/live/" + tok + "/"
+		groups := m.groups()
+		used := map[int64]bool{}
+		for _, it := range items {
+			c := AppChannel{Num: it.Num, ID: it.Meta.StreamID, Name: it.Channel.Name, Category: it.Category, Logo: it.Meta.Logo, EPG: epgID(it)}
+			if g, ok := groups[it.Channel.ID]; ok && d.Kind != "ios" && d.Kind != "roku" {
+				c.Deliveries = append(c.Deliveries, AppDelivery{Type: "multicast", URL: groupURL(g)})
+			}
+			if !onlyHLS(d.Kind) {
+				c.Deliveries = append(c.Deliveries, AppDelivery{Type: "http-ts", URL: base + strconv.FormatInt(c.ID, 10) + ".ts"})
+			}
+			c.Deliveries = append(c.Deliveries, AppDelivery{Type: "hls", URL: base + strconv.FormatInt(c.ID, 10) + ".m3u8"})
+			out.Channels = append(out.Channels, c)
+			used[it.Category] = true
+		}
+		if cats, err := m.store.Categories(); err == nil {
+			for _, c := range cats {
+				if used[c.ID] {
+					out.Categories = append(out.Categories, c)
+				}
+			}
+		}
+	}
+	body, _ := json.Marshal(out)
+	sum := sha256.Sum256(body)
+	out.Version = hex.EncodeToString(sum[:8])
+	etag := `"` + out.Version + `"`
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "no-cache")
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	writeJSON(w, out)
+}
+
+// deviceSubscriber resolves the token in a stream path to the subscriber of an enabled device.
+func (m *Module) deviceSubscriber(w http.ResponseWriter, r *http.Request) (Subscriber, bool) {
+	d, err := m.store.DeviceByToken(r.PathValue("token"))
+	if err != nil || d.State != DevEnabled {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return Subscriber{}, false
+	}
+	sub, err := m.store.Subscriber(d.SubscriberID)
+	if err != nil {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return Subscriber{}, false
+	}
+	return sub, true
+}
+
+func (m *Module) deviceLive(w http.ResponseWriter, r *http.Request) {
+	file := r.PathValue("file")
+	id, ext := file, ""
+	if i := strings.LastIndexByte(file, '.'); i > 0 {
+		id, ext = file[:i], file[i:]
+	}
+	if ext != ".ts" && ext != ".m3u8" {
+		http.NotFound(w, r)
+		return
+	}
+	sub, ok := m.deviceSubscriber(w, r)
+	if !ok {
+		return
+	}
+	m.serveLive(w, r, sub, id, ext)
+}
+
+func (m *Module) deviceSegment(w http.ResponseWriter, r *http.Request) {
+	seg := r.PathValue("seg")
+	if !strings.HasSuffix(seg, ".ts") {
+		http.NotFound(w, r)
+		return
+	}
+	sub, ok := m.deviceSubscriber(w, r)
+	if !ok {
+		return
+	}
+	m.serveSegment(w, r, sub, r.PathValue("id"), seg)
+}

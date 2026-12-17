@@ -71,6 +71,8 @@ export interface IptvSummary {
   linked: number;
   streams: number;
   listening: boolean;
+  devicesPending?: number;
+  devices?: number;
 }
 
 export interface IptvSession { subscriberId: number; username: string; channel: string; ip: string; kind: "ts" | "hls"; since: number }
@@ -87,7 +89,69 @@ export interface IptvArgos {
   companyId?: string;
 }
 
-export interface IptvConfig { listen: string; serverName?: string; supportPhone?: string; argos: IptvArgos }
+export interface IptvConfig { listen: string; serverName?: string; supportPhone?: string; multicastNetworks?: string[]; argos: IptvArgos }
+
+export type DeviceState = "pendiente" | "habilitado" | "preasignado";
+export type Delivery = "multicast" | "http-ts" | "hls";
+export const DELIVERIES: Delivery[] = ["multicast", "http-ts", "hls"];
+
+export interface IptvDevice {
+  id: number;
+  code: string;
+  mac?: string;
+  serial?: string;
+  installId?: string;
+  kind: string;
+  model?: string;
+  appVersion?: string;
+  mode: "stb" | "app";
+  state: DeviceState;
+  subscriberId?: number;
+  username?: string;
+  subscriberName?: string;
+  label?: string;
+  delivery?: Delivery | "";
+  fallback?: Delivery | "";
+  startChannel?: string;
+  kids: boolean;
+  tests: Partial<Record<Delivery, boolean>>;
+  ip?: string;
+  lastIp?: string;
+  lastSeen?: number;
+  created: number;
+  enabledAt?: number;
+  conflicts?: number;
+  conflictIp?: string;
+  conflictAt?: number;
+}
+
+export interface DeviceConfig {
+  subscriberId: number;
+  mode?: "stb" | "app";
+  label?: string;
+  delivery?: Delivery | "";
+  fallback?: Delivery | "";
+  startChannel?: string;
+  kids?: boolean;
+}
+
+/** Whether a device may use a delivery: Apple and Roku only HLS; when it tested them, only one that worked (same rule as the agent). */
+export function canDeliver(d: Pick<IptvDevice, "kind" | "tests">, delivery: Delivery): boolean {
+  if ((d.kind === "ios" || d.kind === "roku") && delivery !== "hls") return false;
+  const tested = Object.keys(d.tests ?? {}).length > 0;
+  return tested ? d.tests[delivery] === true : true;
+}
+
+/** The delivery an operator starts from: multicast only when the device proved it reaches it (same rule as the agent). */
+export function defaultDelivery(d: Pick<IptvDevice, "kind" | "tests">): Delivery {
+  return DELIVERIES.find((x) => (x !== "multicast" || d.tests?.multicast === true) && canDeliver(d, x)) ?? (d.kind === "ios" || d.kind === "roku" ? "hls" : "http-ts");
+}
+
+/** Spaced pairing codes are easier to read out over the phone. */
+export function normalizeCode(s: string): string {
+  const c = s.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return c.length === 8 ? `${c.slice(0, 4)}-${c.slice(4)}` : s.trim().toUpperCase();
+}
 
 export interface IptvImportReport {
   dryRun: boolean;
@@ -130,6 +194,13 @@ export function iptvApi(client: AgentClient) {
     updateSubscriber: (s: IptvSubscriber) => r<IptvSubscriber>("PUT", `${base}/subscribers/${s.id}`, s),
     setPassword: (id: number, password: string, username?: string) => r<void>("POST", `${base}/subscribers/${id}/password`, { password, ...(username ? { username } : {}) }),
     deleteSubscriber: (id: number) => r<void>("DELETE", `${base}/subscribers/${id}`),
+    devices: (state = "") => r<IptvDevice[]>("GET", `${base}/devices${state ? `?state=${enc(state)}` : ""}`),
+    presetDevice: (mac: string, c: DeviceConfig) => r<IptvDevice>("POST", `${base}/devices`, { mac, ...c }),
+    importDevices: (data: string) => r<{ added: number; errors: string[] }>("POST", `${base}/devices/import`, { data }, 60_000),
+    configureDevice: (id: number, c: DeviceConfig) => r<IptvDevice>("PUT", `${base}/devices/${id}`, c),
+    deleteDevice: (id: number) => r<void>("DELETE", `${base}/devices/${id}`),
+    siteKey: () => r<{ publicKey: string; keyId: string }>("GET", `${base}/site-key`),
+    saveSiteKey: (privateKey: string) => r<{ publicKey: string; keyId: string }>("PUT", `${base}/site-key`, { privateKey }),
     importLines: (data: string, dryRun: boolean, map?: Record<string, string>, format?: "sql" | "csv") =>
       r<IptvImportReport>("POST", `${base}/import`, { data, dryRun, ...(map ? { map } : {}), ...(format ? { format } : {}) }, 120_000),
   };
