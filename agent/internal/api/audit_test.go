@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -63,5 +64,24 @@ func TestBenchmarkEndpoint(t *testing.T) {
 	resp, body := do(t, srv, "POST", "/api/v1/host/benchmark?seconds=3", "Bearer "+token, "")
 	if resp.StatusCode != 200 || !strings.Contains(body, `"channels8Mbps"`) {
 		t.Fatalf("%d %s", resp.StatusCode, body)
+	}
+}
+
+func TestDescribeIPTV(t *testing.T) {
+	for _, c := range []struct{ method, path, action string }{
+		{http.MethodPost, "/api/v1/iptv/subscribers", "iptv.subscribers.create"},
+		{http.MethodPut, "/api/v1/iptv/subscribers/4", "iptv.subscribers.put"},
+		{http.MethodPost, "/api/v1/iptv/subscribers/4/password", "iptv.subscriber.password"},
+		{http.MethodPost, "/api/v1/iptv/subscribers/4/link", "iptv.subscriber.link"},
+		{http.MethodDelete, "/api/v1/iptv/devices/9", "iptv.devices.delete"},
+		{http.MethodPost, "/api/v1/iptv/argos/sync", "iptv.argos.sync"},
+	} {
+		action, _, msg := describe(c.method, c.path)
+		if action != c.action || msg == "" {
+			t.Errorf("%s %s: %q %q", c.method, c.path, action, msg)
+		}
+	}
+	if _, _, msg := describe(http.MethodPost, "/api/v1/iptv/subscribers/4/password"); !strings.Contains(msg, "***") {
+		t.Errorf("password change reads %q", msg)
 	}
 }

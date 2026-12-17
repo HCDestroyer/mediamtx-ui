@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"nodo/agent/internal/audit"
 	"nodo/agent/internal/module"
 )
 
@@ -99,6 +100,7 @@ type Module struct {
 	outboxDone chan struct{}      // closed when it has ended
 	sendMu     sync.Mutex         // one round of sending at a time
 	accounts   statements         // Argos account statements, kept a few minutes
+	audit      *audit.Log         // the agent's history, for changes Argos makes
 	syncMu     sync.Mutex         // one reconciliation at a time
 
 	mu     sync.Mutex
@@ -121,7 +123,7 @@ func (m *Module) Setup(h *module.Host) error {
 		_ = st.Close()
 		return fmt.Errorf("%s: %w", configFile, err)
 	}
-	m.ctx, m.log, m.dir, m.store, m.cfg = h.Ctx, h.Log, h.DataDir, st, cfg
+	m.ctx, m.log, m.dir, m.store, m.cfg, m.audit = h.Ctx, h.Log, h.DataDir, st, cfg, h.Audit
 	st.wireless = func(ip string) bool { return inNetworks(ip, m.config().WirelessNetworks) }
 	st.deviceEvent = m.deviceEvent
 	m.outboxKick = make(chan struct{}, 1)

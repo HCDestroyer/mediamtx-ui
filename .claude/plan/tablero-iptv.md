@@ -192,16 +192,16 @@ Integración con Argos (plan §4.12; contrato `contrato-nodo-iptv.md`, pedidos a
 - [x] N-N2 · Abonados solo de Nodo (`argos_servicio_id` nulo) y vinculación con `POST /iptv/vincular` — botón "Vincular a Argos" en el abonado; Nodo aplica nombre, plan, estado y `version` de la respuesta, conserva usuario y contraseña, y avisa los equipos que ya funcionan y el primer ingreso; los sitios no se vinculan
 - [x] N-N3 · Llamadas a Argos (contrato §4.2): equipos (habilitado, configurado, revocado), primer ingreso y pedido de contraseña nueva (botón en el abonado de Argos); cola en `iptv.db` con firma v1, `Idempotency-Key`, reintentos 1 min → 12 h, en orden por abonado, rechazados visibles con "Reintentar"
 - [~] N-N4 · TV según el contrato §6: `pendiente` con mensaje de instalación, recordatorio con `aviso_mora`, pantalla de pago con `estado-cuenta`, `baja` sin acceso — lado Nodo hecho: el estado del equipo trae `screen` (instalacion, recordatorio, pago, sin_acceso) y `GET /nodo/v1/equipo/cuenta` lee `estado-cuenta` de Argos con caché de 5 min y último dato si Argos no responde; faltan las pantallas en la app
-- [ ] Ligados: Nodo no calcula mora ni cambia el estado; en el portal lo comercial se ve y se cambia en Argos
-- [~] Contraseña de TV solo de Argos a Nodo, guardada con hash (hecho); `***` en la auditoría
+- [x] Ligados: Nodo no calcula mora ni cambia el estado; en el portal lo comercial se ve y se cambia en Argos — en un ligado el panel solo cambia nota y acceso
+- [x] Contraseña de TV solo de Argos a Nodo, guardada con hash; `***` en la auditoría — los cambios de Argos (actor `argos`) y los del panel de IPTV quedan en la bitácora del agente, la contraseña solo como `***`
 - [x] Conciliación con `GET /iptv/abonados?actualizado_desde=`; si Argos no responde, último estado — cada 15 min lo cambiado, completa cada día y con «Conciliar ahora»; aplica versiones nuevas; anota en el panel los servicios sin abonado, los ligados que Argos no lista y los planes sin sincronizar; nunca crea ni corta
 - [ ] N-N5 · Entorno de prueba para Argos; credenciales por canal seguro
 - [x] Usuario de TV único por Nodo; `422 iptv_usuario_ocupado`
 - [x] Límites del plan: `pantallas` (reproducciones a la vez, mensaje en la TV al pasarse) y `equipos_max` (o `pantallas + 2`) — la app recibe `mensaje` listo para mostrar (`pantallas_ocupadas`, `limite_de_equipos`, `cuenta_sin_acceso` con `pantalla`); los reproductores Xtream reciben la respuesta simple. Límite conocido: lo que se ve por multicast no pasa por Nodo y no cuenta como pantalla
-- [ ] Estado de cuenta en caché unos minutos; respetar `429` con `Retry-After`; sin Argos, último dato y teléfono de soporte
-- [ ] Equipos a Argos con `equipo_id` de Nodo, `mac` o null, `tipo` opcional
-- [ ] Hoteles fuera de la integración (P3, decisión del PM 17 dic): instancia de Nodo propia por hotel, sin conector de Argos
-- [ ] Abonado de tipo sitio en la TV: sin recordatorio ni pantalla de pago; en corte "consulte en recepción"
+- [x] Estado de cuenta en caché unos minutos; respetar `429` con `Retry-After`; sin Argos, último dato y teléfono de soporte
+- [x] Equipos a Argos con `equipo_id` de Nodo, `mac` o null, `tipo` opcional
+- [x] Hoteles fuera de la integración (P3, decisión del PM 17 dic): instancia de Nodo propia por hotel, sin conector de Argos — un sitio no se vincula
+- [x] Abonado de tipo sitio en la TV: sin recordatorio ni pantalla de pago; en corte "consulte en recepción"
 
 Portal:
 - [ ] Resumen (activos, morosos, en corte, equipos en línea, cobros del mes)

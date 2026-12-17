@@ -250,9 +250,15 @@ func run(log *slog.Logger, o runOptions) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	history, err := audit.Open(dataDir)
+	if err != nil {
+		return err
+	}
+	defer history.Close() // after the modules close: they may write to it while closing
+
 	// The edition's modules plug into the host before the services are built (dvb:// inputs, descrambling).
 	mods := module.All()
-	host := &module.Host{Ctx: ctx, Log: log, DataDir: dataDir, Media: &cfg}
+	host := &module.Host{Ctx: ctx, Log: log, DataDir: dataDir, Media: &cfg, Audit: history}
 	for _, m := range mods {
 		if err := m.Setup(host); err != nil {
 			return fmt.Errorf("module %s: %w", m.Name(), err)
@@ -263,11 +269,6 @@ func run(log *slog.Logger, o runOptions) error {
 	}
 	log.Info("edition", "name", edition.Name, "modules", strings.Join(module.Names(mods), ","))
 
-	history, err := audit.Open(dataDir)
-	if err != nil {
-		return err
-	}
-	defer history.Close()
 	history.Add(audit.Entry{Kind: audit.KindSystem, Action: "agent.start", Message: "agent started, version " + version})
 	cfg.Notify = func(id, level, msg string) {
 		history.Add(audit.Entry{Kind: audit.KindService, Level: level, Service: id, Message: msg})

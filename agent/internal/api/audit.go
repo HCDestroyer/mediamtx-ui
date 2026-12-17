@@ -150,6 +150,8 @@ func describe(method, path string) (action, service, msg string) {
 		return "softcam.config", "", "softcam servers saved"
 	case parts[0] == "dvb":
 		return "dvb." + strings.ToLower(method), "", "satellite adapter: " + strings.Join(parts[1:], "/")
+	case parts[0] == "iptv" && len(parts) >= 2:
+		return describeIPTV(method, parts[1:])
 	case parts[0] == "auth" && len(parts) == 2 && parts[1] == "password":
 		return "auth.password", "", "password changed"
 	case parts[0] == "auth" && len(parts) >= 2 && parts[1] == "users":
@@ -201,4 +203,39 @@ func (s *Server) auditList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"entries": s.cfg.Audit.List(audit.Query{
 		Service: q.Get("service"), Kind: q.Get("kind"), Level: q.Get("level"), Search: q.Get("q"), Before: before, Limit: lim,
 	})})
+}
+
+// describeIPTV names a change made in the IPTV pages. Passwords never reach the history: only that one changed.
+func describeIPTV(method string, parts []string) (action, service, msg string) {
+	what := map[string]string{"subscribers": "subscriber", "packages": "package", "bouquets": "channel group", "categories": "category",
+		"channels": "channel", "devices": "device", "sites": "site", "config": "IPTV settings", "site-key": "site key"}
+	verb := map[string]string{http.MethodPost: "created", http.MethodPut: "changed", http.MethodPatch: "changed", http.MethodDelete: "deleted"}[method]
+	noun := what[parts[0]]
+	if noun == "" {
+		noun = parts[0]
+	}
+	id := ""
+	if len(parts) >= 2 {
+		id = " " + parts[1]
+	}
+	switch {
+	case parts[0] == "subscribers" && len(parts) == 3 && parts[2] == "password":
+		return "iptv.subscriber.password", "", "password of subscriber" + id + " changed (***)"
+	case parts[0] == "subscribers" && len(parts) == 3 && parts[2] == "argos-password":
+		return "iptv.subscriber.argos_password", "", "new password of subscriber" + id + " asked to Argos"
+	case parts[0] == "subscribers" && len(parts) == 3 && parts[2] == "link":
+		return "iptv.subscriber.link", "", "subscriber" + id + " linked to Argos"
+	case parts[0] == "argos" && len(parts) >= 2:
+		return "iptv.argos." + parts[1], "", "Argos: " + strings.Join(parts[1:], " ")
+	case parts[0] == "import" || (len(parts) == 2 && parts[1] == "import"):
+		return "iptv." + parts[0] + ".import", "", "IPTV import: " + strings.Join(parts, " ")
+	case len(parts) >= 3:
+		return "iptv." + strings.ReplaceAll(parts[0], "-", "_") + "." + parts[2], "", noun + id + ": " + strings.Join(parts[2:], " ")
+	case verb == "":
+		return "", "", ""
+	}
+	if len(parts) == 1 && method == http.MethodPost {
+		return "iptv." + strings.ReplaceAll(parts[0], "-", "_") + ".create", "", noun + " created"
+	}
+	return "iptv." + strings.ReplaceAll(parts[0], "-", "_") + "." + strings.ToLower(method), "", noun + id + " " + verb
 }

@@ -15,6 +15,7 @@ import (
 	"sort"
 	"sync"
 
+	"nodo/agent/internal/audit"
 	"nodo/agent/internal/media"
 )
 
@@ -26,6 +27,8 @@ type Host struct {
 	// Media is what inputs and outputs know about the host. A module may plug an input source (DVB) or a
 	// descrambler into it; the services are built with it afterwards.
 	Media *media.Config
+	// Audit is the agent's history; a module records there the changes made outside the panel (a nil log discards).
+	Audit *audit.Log
 }
 
 // Router adds HTTP routes with the core API's access levels (and its history of changes): Auth lets any signed-in

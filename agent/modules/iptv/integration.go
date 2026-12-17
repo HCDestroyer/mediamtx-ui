@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -18,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"nodo/agent/internal/audit"
 )
 
 // The integration API Argos calls (contract Argos ↔ Nodo, .claude/plan/contrato-nodo-iptv.md §3, §4.1). It lives on
@@ -357,6 +360,7 @@ func (m *Module) intPutSubscriber(w http.ResponseWriter, r *http.Request) {
 			problem(w, http.StatusUnprocessableEntity, "rechazado", err.Error())
 			return
 		}
+		m.recordArgos(r, "iptv.argos.subscriber.create", "Argos created subscriber "+v.Username+" (service "+in.ServicioID+")", "credenciales: ***")
 		reply(http.StatusCreated, m.view(v, true))
 	case err != nil:
 		problem(w, http.StatusInternalServerError, "error_interno", err.Error())
@@ -388,6 +392,11 @@ func (m *Module) intPutSubscriber(w http.ResponseWriter, r *http.Request) {
 		if !m.store.CanWatch(v) {
 			m.screens.kick(v.ID)
 		}
+		detail := []string{"estado: " + v.State, fmt.Sprintf("version: %d", v.Version)}
+		if in.Credencial != nil {
+			detail = append(detail, "credenciales: ***")
+		}
+		m.recordArgos(r, "iptv.argos.subscriber.update", "Argos changed subscriber "+v.Username+" (service "+in.ServicioID+")", detail...)
 		reply(http.StatusOK, m.view(v, true))
 	}
 }
@@ -445,6 +454,8 @@ func (m *Module) intState(w http.ResponseWriter, r *http.Request) {
 	if !m.store.CanWatch(v) {
 		m.screens.kick(v.ID)
 	}
+	m.recordArgos(r, "iptv.argos.subscriber.state", fmt.Sprintf("Argos set subscriber %s to %s", v.Username, v.State),
+		fmt.Sprintf("aviso_mora: %v", v.Overdue), fmt.Sprintf("version: %d", v.Version))
 	reply(http.StatusOK, m.view(v, true))
 }
 
@@ -494,6 +505,7 @@ func (m *Module) intCredentials(w http.ResponseWriter, r *http.Request) {
 	}
 	m.screens.kick(cur.ID)
 	v, _ := m.store.Subscriber(cur.ID)
+	m.recordArgos(r, "iptv.argos.subscriber.credentials", "Argos reset the password of subscriber "+v.Username, "contrasena: ***")
 	reply(http.StatusOK, m.view(v, true))
 }
 
@@ -520,6 +532,7 @@ func (m *Module) intDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.screens.kick(cur.ID)
+	m.recordArgos(r, "iptv.argos.subscriber.delete", "Argos deleted subscriber "+cur.Username+" (service "+cur.ArgosService+")")
 	reply(http.StatusOK, map[string]any{"eliminado": true})
 }
 
@@ -586,6 +599,7 @@ func (m *Module) intPutPackage(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusUnprocessableEntity, "paquete_invalido", err.Error(), field)
 		return
 	}
+	m.recordArgos(r, "iptv.argos.package", "Argos synchronized plan "+plan+" as package "+p.Name, fmt.Sprintf("version: %d", p.Version))
 	reply(http.StatusOK, map[string]any{"plan_id": plan, "paquete_id": p.ID, "version": p.Version, "aplicado": true})
 }
 
@@ -603,4 +617,10 @@ func (m *Module) intGroups(w http.ResponseWriter, r *http.Request) {
 		out = append(out, map[string]any{"id": b.ID, "nombre": b.Name, "canales": len(b.Channels)})
 	}
 	writeStatusJSON(w, http.StatusOK, out)
+}
+
+// recordArgos writes a change Argos made to the agent's history. Passwords never go there: only "***".
+func (m *Module) recordArgos(r *http.Request, action, msg string, detail ...string) {
+	host, _, _ := net.SplitHostPort(r.RemoteAddr)
+	m.audit.Add(audit.Entry{Kind: audit.KindChange, Actor: "argos", IP: host, Action: action, Message: msg, Detail: detail})
 }
