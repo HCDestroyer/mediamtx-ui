@@ -260,6 +260,7 @@ export function iptvApi(client: AgentClient) {
     importDevices: (data: string) => r<{ added: number; errors: string[] }>("POST", `${base}/devices/import`, { data }, 60_000),
     configureDevice: (id: number, c: DeviceConfig) => r<IptvDevice>("PUT", `${base}/devices/${id}`, c),
     deleteDevice: (id: number) => r<void>("DELETE", `${base}/devices/${id}`),
+    askArgosPassword: (id: number) => r<{ queued: boolean }>("POST", `${base}/subscribers/${id}/argos-password`),
     argosOutbox: () => r<ArgosOutbox>("GET", `${base}/argos/outbox`),
     retryArgosOutbox: () => r<{ retried: number }>("POST", `${base}/argos/outbox/retry`),
     packageGroups: (id: number) => r<PackageGroups>("GET", `${base}/packages/${id}/groups`),

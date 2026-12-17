@@ -94,8 +94,14 @@ func TestDeviceNoticesReachArgos(t *testing.T) {
 	if _, err := m.store.Configure(d.ID, DeviceConfig{SubscriberID: sub.ID, Label: "Sala", Kids: true}); err != nil {
 		t.Fatal(err)
 	}
+	if v := m.view(sub, true); len(v.Equipos) != 1 || v.Equipos[0].EquipoID != d.ID || *v.Equipos[0].MAC != "AA:BB:CC:70:00:01" || v.Equipos[0].HabilitadoEn == nil {
+		t.Fatalf("reconciliation does not see the device: %+v", v.Equipos)
+	}
 	if err := m.store.DeleteDevice(d.ID); err != nil {
 		t.Fatal(err)
+	}
+	if v := m.view(sub, true); len(v.Equipos) != 0 {
+		t.Fatal("a revoked device is not reported")
 	}
 	m.sendDue(ctx)
 	calls := f.got()
@@ -168,6 +174,22 @@ func TestNoticesRetryInOrder(t *testing.T) {
 	}
 	if calls[0].key != calls[2].key {
 		t.Fatal("a retry must keep its idempotency key")
+	}
+}
+
+func TestAskArgosForAPassword(t *testing.T) {
+	m, f, sub, _ := linkedSetup(t)
+	if err := m.requestNewPassword(sub, "nodo"); err != nil {
+		t.Fatal(err)
+	}
+	m.sendDue(context.Background())
+	calls := f.got()
+	if len(calls) != 1 || calls[0].path != "/iptv/abonados/srv-9/restablecer-credenciales" || !calls[0].signed || calls[0].body["contrasena"] != nil {
+		t.Fatalf("%+v", calls)
+	}
+	own, _ := m.store.CreateSubscriber(Subscriber{Username: "solo-nodo", Password: "clave-segura-2"}, true)
+	if err := m.requestNewPassword(own, "nodo"); err == nil {
+		t.Fatal("a subscriber of Nodo has no password in Argos")
 	}
 }
 

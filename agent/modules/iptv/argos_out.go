@@ -229,6 +229,29 @@ func (m *Module) reportFirstLogin(sub Subscriber) {
 	}
 }
 
+// requestNewPassword asks Argos for a new TV password for a linked subscriber (§4.2): Argos makes it and sends it
+// to Nodo through §4.1, so the password never goes the other way.
+func (m *Module) requestNewPassword(sub Subscriber, by string) error {
+	if !sub.Linked() {
+		return fmt.Errorf("%w: only a subscriber of Argos gets its password from Argos", ErrInvalid)
+	}
+	if !m.argosConnected() {
+		return fmt.Errorf("%w: Nodo does not know how to call Argos yet (URL, outgoing token and secret)", ErrInvalid)
+	}
+	company := sub.ArgosCompany
+	if company == "" {
+		company = m.config().Argos.CompanyID
+	}
+	body, _ := json.Marshal(map[string]string{"solicitado_en": m.store.now().UTC().Format(time.RFC3339), "solicitado_por": by,
+		"cliente_id": sub.ArgosClient, "empresa_id": company})
+	path := "/iptv/abonados/" + url.PathEscape(sub.ArgosService) + "/restablecer-credenciales"
+	if err := m.store.Enqueue(path, "contraseña nueva ("+sub.Username+")", body); err != nil {
+		return err
+	}
+	m.kickOutbox()
+	return nil
+}
+
 // ---- the sender ----
 
 // haltOutbox stops the sender and waits for it to end.

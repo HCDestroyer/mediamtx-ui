@@ -57,6 +57,7 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("POST /api/v1/iptv/devices/import", op(m.importDevices))
 	r.Mux.HandleFunc("PUT /api/v1/iptv/devices/{id}", op(m.configureDevice))
 	r.Mux.HandleFunc("DELETE /api/v1/iptv/devices/{id}", op(m.deleteDevice))
+	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers/{id}/argos-password", op(m.askArgosPassword))
 	r.Mux.HandleFunc("GET /api/v1/iptv/argos/outbox", op(m.getOutbox))
 	r.Mux.HandleFunc("POST /api/v1/iptv/argos/outbox/retry", op(m.retryOutbox))
 	r.Mux.HandleFunc("GET /api/v1/iptv/sites", op(m.listSites))
@@ -715,4 +716,22 @@ func (m *Module) retryOutbox(w http.ResponseWriter, _ *http.Request) {
 	}
 	m.kickOutbox()
 	httpx.WriteJSON(w, http.StatusOK, map[string]int{"retried": n})
+}
+
+// askArgosPassword asks Argos for a new password of a subscriber of Argos; the answer comes later through §4.1.
+func (m *Module) askArgosPassword(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	sub, err := m.store.Subscriber(id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if err := m.requestNewPassword(sub, "nodo"); err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusAccepted, map[string]bool{"queued": true})
 }

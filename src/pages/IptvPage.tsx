@@ -320,6 +320,7 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
   const [access, setAccess] = useState("");
   const formState = useOverlayState();
   const passState = useOverlayState();
+  const askState = useOverlayState();
   const removeState = useOverlayState();
   const accessState = useOverlayState();
 
@@ -392,7 +393,9 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
                       onPress={() => void copy(playerUrls(config?.listen ?? "", host, s.username, "CONTRASEÑA").m3u)}><Copy size={14} /></Button>
                     {!s.argosServiceId ? (
                       <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.sub.changePassword}: ${s.username}`} onPress={() => { setTarget(s); passState.open(); }}><KeyRound size={14} /></Button>
-                    ) : null}
+                    ) : (
+                      <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.sub.askArgos}: ${s.username}`} onPress={() => { setTarget(s); askState.open(); }}><KeyRound size={14} /></Button>
+                    )}
                     <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${s.username}`} onPress={() => { setEditing(s); formState.open(); }}><Pencil size={14} /></Button>
                     {!s.argosServiceId ? (
                       <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.remove}: ${s.username}`} onPress={() => { setTarget(s); removeState.open(); }}><Trash2 size={14} /></Button>
@@ -423,6 +426,12 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
         }} />
       ) : null}
       {accessState.isOpen ? <AccessCard state={accessState} text={access} /> : null}
+      <Confirm state={askState} title={T.sub.askArgosTitle} body={fmt(T.sub.askArgosBody, { name: target?.name || target?.username || "" })} action={T.sub.askArgosAction} danger={false}
+        onConfirm={async () => {
+          if (!target) return;
+          await api.askArgosPassword(target.id);
+          toast.success(T.sub.askArgosSent);
+        }} />
       <Confirm state={removeState} title={T.sub.removeTitle} body={fmt(T.sub.removeBody, { name: target?.name || target?.username || "" })} action={T.remove}
         onConfirm={async () => {
           if (!target) return;
