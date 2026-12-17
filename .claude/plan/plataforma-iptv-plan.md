@@ -68,6 +68,7 @@ cuentas del panel, auditoría, host y panel.
 | `iptv/xtream` | `player_api.php`, `get.php`, `xmltv.php` |
 | `iptv/edge` | nodo de borde sin base de abonados: trae canales del origen **bajo demanda**, los sirve por HTTP-TS/HLS, valida tokens firmados y reporta su carga |
 | `iptv/balance` | en el middleware: elige el nodo de borde para cada espectador (carga, salud, subred) y lo redirige |
+| `iptv/comercial` | portal de operación: abonados, paquetes, equipos, roles de atención y técnico, facturación con morosidad y corte, mensajes en pantalla (§4.9–4.11). Solo en el central |
 | `iptv/stalker` | portal compatible con STB MAG (protocolo Stalker/Ministra, autenticación por MAC). Solo si hay parque de MAG; escrito desde cero |
 
 HTTP play (`/play/`) no es un módulo: va en el núcleo, porque todas las ediciones lo llevan.
@@ -274,6 +275,55 @@ replica sola.
 - **Latido de las apps** cada 60 s: canal, entrega usada (multicast/HTTP/HLS), rebuffers, errores y versión de la app. El panel
   muestra quién ve qué, por qué vía y con qué calidad.
 
+### 4.9 Portal de operación (módulo `iptv/comercial`)
+
+Una vista **exclusiva para la operación comercial**, separada del panel técnico, dentro del mismo agente y con la misma base de datos:
+
+- **Listener propio** (como el de Xtream, §3 de `xtream-api-plan.md`): se puede abrir a la oficina o a Internet sin exponer el panel
+  técnico. Quien entra ahí no ve canales, entradas, túneles ni nada del headend.
+- **Roles nuevos**, además de `admin`, `operator` y `viewer`: **atención** (altas, bajas, suspender, renovar, cambiar paquete,
+  registrar pagos, ver y revocar equipos) y **técnico** (equipos por habilitar y sus instalaciones asignadas). `admin` además crea
+  paquetes, precios y mensajes, y gestiona las cuentas de los empleados. Todo queda en la auditoría.
+- Secciones: **Resumen** (activos, morosos, en corte, equipos en línea, cobros del mes), **Abonados** (ficha con datos, paquete,
+  estado, facturación y equipos), **Equipos** (por habilitar y habilitados, cambio de modo o entrega a distancia), **Paquetes**
+  (canales y precio), **Sitios y hoteles** (habitaciones como equipos), **Técnicos** (instalaciones y credenciales asignadas),
+  **Facturación** (§4.10) y **Mensajes** (§4.11).
+- **El headend central manda**: abonados, paquetes, facturación y mensajes viven en el central (edición Full o TV central). Los nodos
+  de sitio reciben una copia de lo suyo y siguen funcionando si se corta el enlace; los cambios se hacen solo en el central.
+
+### 4.10 Facturación, morosidad y corte
+
+- Cada paquete tiene precio; cada abonado, día de corte del ciclo y días de gracia. Nodo genera el **cargo** de cada ciclo, registra
+  los **pagos** (manual en el portal: efectivo, depósito o transferencia; en línea cuando haya pasarela) y lleva el **saldo**.
+- **Estados del abonado**, automáticos según el saldo y las fechas, y también manuales desde el portal:
+  - **Al día**: todo normal.
+  - **Moroso** (venció y está en los días de gracia): los canales siguen; la app muestra un **recordatorio de pago** al encender y
+    un banner discreto, que se cierra con OK.
+  - **Corte** (pasaron los días de gracia, o corte manual): el servidor **deja de entregar los canales** a ese abonado (la Lineup API
+    no da URLs ni tokens, Xtream rechaza el login) y la app muestra la **pantalla de pago**, como las apps de streaming: monto,
+    cómo pagar (QR o enlace al pago en línea, depósito, agencias) y "Ya pagué: comprobar". Se puede dejar abierto un canal del
+    operador (bienvenida o informativo).
+  - **Reactivación automática** en cuanto se registra el pago que cubre el saldo; la app vuelve sola al último canal.
+- El corte se aplica **en el servidor**, no solo en la app. En FTTH el multicast lo controla la red: el corte también debe quitar el
+  perfil IGMP del abonado en la OLT (integración en la fase 6; hasta entonces, la app cerrada no reproduce, pero un equipo ajeno en la
+  VLAN sí podría unirse a un grupo).
+- Hoteles: se factura al sitio, no a cada habitación.
+- La **factura fiscal** (en Guatemala, FEL con un certificador autorizado) no la emite Nodo en la v1: el portal exporta los cobros y
+  se integra con el certificador cuando se decida (decisión 7).
+
+### 4.11 Mensajes en pantalla: eventos, banners y recordatorios
+
+- **Tipos**: **evento en vivo** (tarjeta "Hoy 20:00, en vivo" con "Ver ahora" o "Recordarme"; al empezar, aviso con "OK para ir al
+  canal"), **banner** propio del operador (imagen o texto, abajo, se oculta solo), **recordatorio** (pago, mantenimiento, avisos) y
+  **anuncio al encender** (pantalla completa una sola vez, se salta con OK).
+- **A quién**: todos, por paquete, por sitio u hotel, por zona, por estado (por ejemplo solo morosos) o a un abonado.
+- **Cuándo**: fecha y hora de inicio y fin, horario del día, frecuencia máxima por equipo.
+- **Reglas que protegen la experiencia**: nunca en modo niños (salvo los marcados para niños), nunca tapan el número de canal al
+  zapear, nunca cortan el audio, como mucho un mensaje a la vez y se cierran siempre con OK o Atrás.
+- Las imágenes las sube el operador al portal; la app las descarga con el lineup y las guarda en caché. Solo publicidad propia o de
+  sus anunciantes, sin redes de anuncios de terceros (la app sigue cerrada).
+- Métricas por mensaje en el latido (§4.8): veces mostrado, cerrado, "ver ahora" pulsado.
+
 ## 5. Red (requisitos para IPTV real)
 
 - **VLAN IPTV** separada; **IGMP snooping** en todos los switches y **un querier** por VLAN (sin querier, el snooping deja de podar
@@ -341,6 +391,9 @@ Multiplatform queda como opción para compartir lógica entre Android e iOS si e
 - PIN parental por categoría o canal.
 - Entrega decidida por el operador (§4.5) con respaldo y reconexión solos. El usuario nunca ve el tipo de entrega.
 - Latido de QoE (§4.8), configuración remota y aviso de actualización obligatoria.
+- **Estados comerciales** (§4.10): recordatorio de pago si el abonado está moroso; **pantalla de pago** en lugar de los canales si
+  está en corte, y vuelta sola al último canal al registrarse el pago.
+- **Mensajes** (§4.11): eventos en vivo con "Ver ahora" o "Recordarme", banners del operador y recordatorios, con sus reglas.
 - Español e inglés.
 - Diseño de referencia: lienzo "App Nodo TV: diseño" (prototipo con control remoto, pantallas de TV y de móvil).
 
@@ -391,13 +444,14 @@ Cada fase termina con algo usable.
 | M0 ✅ | **Refactor a módulos y ediciones** (§1.2): registro de módulos (`internal/module`), puntos de extensión (`media.DescramblerFactory`, `configbundle.Extension`, `module.AstraImporter`), `dvb` y `descramble` pasados a `agent/modules/`, programa común en `internal/app`, `cmd/nodo-agent` (Full) y `cmd/nodo-site` (Site), `edition` y `modules` en `/api/v1/info`, panel que oculta Satélite/Softcam sin su módulo, `release.sh` y `update` por edición. Headend nace cuando exista el primer módulo `iptv/*` (hoy sería idéntica a Full) | la edición Full se comporta **exactamente igual** que la versión actual (tests + e2e); Site compila sin `dvb`, `descramble`, `softcam` ni `csa` (verificado con `go list -deps` y sin símbolos de `csa` en el binario) | M |
 | 0 | Contrato: modelo de canal (LCN, logo, categoría, `epg_id`, multicast), cuentas abonado y sitio, OpenAPI de la Lineup API, decisiones abiertas (§10) | OpenAPI revisado y fixtures listos | S |
 | 1 | Headend: plan multicast en el panel (§4.1), SDT/LCN (§4.2), pasarela udpxy (§4.3), M3U con `udp://@` y `http://`, chequeo de red (§5), **export del mapa de canales para TV de hotel** | **hotel piloto** operando con TVs en modo hospitality; VLC, Kodi y TiviMate reproducen el multicast en LAN y por la pasarela en Wi-Fi | M |
-| 2 | Cuentas abonado y sitio, dispositivos, emparejamiento por código y **alta por MAC** con token de dispositivo (§4.6), Xtream/M3U/XMLTV, mejoras del hub (`xtream-api-plan.md`), export de grupos por paquete para la OLT | TiviMate y Smarters entran con abonado y respetan límites; OLT de prueba filtra por paquete | M |
+| 2 | Cuentas abonado y sitio, dispositivos, emparejamiento por código y **alta por MAC** con token de dispositivo (§4.6), Xtream/M3U/XMLTV, mejoras del hub (`xtream-api-plan.md`), export de grupos por paquete para la OLT, **portal de operación básico** (abonados, paquetes, equipos por habilitar, roles; §4.9) | TiviMate y Smarters entran con abonado y respetan límites; OLT de prueba filtra por paquete | M |
 | 3 | **App Android** (móvil + TV + Fire OS) con multicast y respaldo HTTP, modo operador en STB | **FTTH piloto**: zapping < 1 s por multicast en STB, cambio solo a HTTP fuera de casa | L |
+| C | **Operación comercial** (§4.9–4.11): portal de operación con roles, facturación (cargos, pagos, saldo), estados al día, moroso y corte aplicados en el servidor, pantalla de pago y recordatorio en la app, mensajes en pantalla (eventos, banners, recordatorios). El portal básico de abonados y equipos nace en la fase 2; esto lo completa | un abonado pasa solo de al día a moroso y a corte según las fechas, ve la pantalla de pago en su TV y vuelve solo a los canales al registrar el pago; un evento anunciado aparece en los equipos de su paquete | M |
 | 4 | EIT ahora/después en el TS (adelantada: los TV de hotel no tienen guía sin ella); HLS de salida + perfiles de transcodificación (§4.4); **app Web TV** (webOS, Tizen, navegador) para huéspedes y abonados | TV de hotel muestra "ahora/después"; la app corre en un LG y un Samsung reales con HLS | L |
 | 5 | **App Apple** (iOS + tvOS) con HLS; solicitud del permiso de multicast | aprobada para distribución privada; AirPlay funcionando | L |
 | R | **App Roku** (BrightScript + SceneGraph) con HLS: lineup, zapping, guía, emparejamiento por código. Va **después de la fase 4** (necesita el HLS de salida y la transcodificación) y cuando se confirme la demanda y la vía de distribución (decisión 6) | la app corre en un Roku real con HLS, entra con abonado por código y hay una vía de distribución confirmada para los abonados | L |
 | B | **Balancer** (§4.7): módulos `iptv/edge` e `iptv/balance`, URLs firmadas, alta y drenado de bordes. Se hace **cuando la carga OTT lo pida**, en cualquier momento después de la fase 2 | un espectador OTT se reparte entre dos bordes según la carga; apagar un borde mueve a los nuevos espectadores sin intervención | M |
-| 6 | Panel de QoE, SMPTE 2022-1 FEC, integración PMS (hotel) y facturación (ISP), portal para MAG (`iptv/stalker`) y Vega OS si hay demanda; después catch-up/timeshift | según fase | M–L |
+| 6 | Panel de QoE, SMPTE 2022-1 FEC, integración PMS (hotel), factura fiscal (FEL) y corte en la OLT (ISP), portal para MAG (`iptv/stalker`) y Vega OS si hay demanda; después catch-up/timeshift | según fase | M–L |
 
 M0 va antes que todo: así cada fase siguiente nace como módulo opcional y no engorda a los nodos que no la necesitan.
 Las fases 1 y 2 son del agente (Go) y desbloquean a los terceros desde el primer día. **Los hoteles operan desde la fase 1**, porque
@@ -413,6 +467,8 @@ hace multicast sin restricciones.
 | Apple niega el permiso de multicast | ya está previsto: Apple usa HLS |
 | Revisión de Apple incluso en distribución privada | cuenta de demostración y documentación de derechos listas antes de enviar |
 | Roku cierra o cambia la distribución privada | verificar sus condiciones antes de la fase R; si solo queda la tienda, preparar certificación, cuenta de demostración y prueba de derechos |
+| Corte que solo bloquea la app mientras el multicast sigue abierto en la VLAN | el corte se aplica en el servidor y, en FTTH, quitando el perfil IGMP en la OLT (fase 6) |
+| Mensajes que molestan y hacen que la gente deje de usar la app | reglas fijas (§4.11): uno a la vez, nunca en modo niños ni al zapear, siempre se cierran con OK, frecuencia máxima |
 | Fragmentación de modelos webOS/Tizen | adaptadores de reproductor y una matriz de TVs de prueba (mínimo 2 años de modelos por marca) |
 | CSA derivado de libdvbcsa (GPL-2.0+) dentro del agente | sin riesgo mientras el agente solo corra en equipos propios (la GPL obliga al distribuir). Regla: el binario del agente no se entrega a terceros (ni a un hotel cliente como equipo suyo) y el código de `internal/csa` no entra en ninguna app. Si eso cambiara, reescribir CSA antes |
 
@@ -427,9 +483,14 @@ hace multicast sin restricciones.
    cliente querrá comprarlo.
 6. **Roku**: cuántos abonados FTTH (y hoteles) lo usan, y qué vía de distribución acepta hoy Roku para una app de operador
    (beta o tienda con certificación).
+7. **Factura fiscal**: si Nodo debe emitir la factura electrónica (FEL, con qué certificador) o solo exportar los cobros a la
+   contabilidad actual.
+8. **Medios de pago**: solo registro manual en el portal, o también pago en línea (qué pasarela) para el QR de la pantalla de pago.
 
 Resuelto:
 - Nodo es cerrado y de operación propia. La v1 de las apps se distribuye de forma privada (§6.4).
 - Clientes objetivo: **hoteles y FTTH/ISP propio, los dos** (§1.1).
 - IPTV y STB multicast no siempre hacen falta: van como **módulos opcionales** y Nodo sale en ediciones Site, Headend, TV, Balancer y Full (§1.2).
 - Plataformas de apps: Android (incluye Fire OS), Apple, webOS, Tizen y **Roku** (fase R, agregada 2026-12-17).
+- Habrá un **portal de operación** exclusivo (abonados, paquetes, equipos, facturación con moroso y corte, mensajes), separado del
+  panel técnico (2026-12-17).

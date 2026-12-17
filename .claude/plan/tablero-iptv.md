@@ -3,7 +3,7 @@
 Seguimiento del [plan maestro](plataforma-iptv-plan.md) (fases en §8) y del [subplan Xtream](xtream-api-plan.md) (fases en §9).
 El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los dos chocan, manda el plan y se corrige el tablero.
 
-Última actualización: 2026-12-17 (servidor verificado, habilitación remota de equipos por MAC, menú oculto y diseño de la app) · Última versión publicada: **v0.6.2**
+Última actualización: 2026-12-17 (portal de operación, facturación con moroso y corte, mensajes en pantalla) · Última versión publicada: **v0.6.2**
 
 ## Cómo se usa
 
@@ -22,6 +22,7 @@ El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los d
 | 1 | Headend IPTV: plan multicast, SDT/LCN, pasarela udpxy, mapa de canales hotel | ⏸️ | M | decisiones 1 y 5 (mapa de hotel) |
 | 2 | Abonados, sitios, dispositivos, Xtream/M3U/XMLTV | ⏸️ | M | fase 0 |
 | 3 | App Android (móvil, TV, Fire OS) | ⏸️ | L | decisión 3 (STB), decisión 4 (marca) |
+| C | Operación comercial: facturación, moroso y corte, pantalla de pago, mensajes | ⏸️ después de la fase 3 | M | fase 2 (portal básico), fase 3 (app), decisiones 7 y 8 |
 | 4 | EIT, HLS de salida con transcodificación, app Web TV | ⏸️ | L | decisión 2 (MPEG-2 y hardware) |
 | 5 | App Apple (iOS, tvOS) | ⏸️ | L | decisión 4 (marca) |
 | R | App Roku (HLS) | ⏸️ después de la fase 4 | L | fase 4 (HLS), decisión 6 (demanda y distribución) |
@@ -36,6 +37,8 @@ El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los d
 - [ ] 4. Nombre y marca de las apps
 - [ ] 5. Si el nodo de sitio del hotel es siempre del operador o algún cliente querrá comprarlo
 - [ ] 6. Roku: cuántos abonados y hoteles lo usan, y qué vía de distribución acepta hoy Roku (beta o tienda con certificación)
+- [ ] 7. Factura fiscal: emitir FEL desde Nodo (con qué certificador) o solo exportar los cobros
+- [ ] 8. Medios de pago: solo registro manual o también pago en línea (qué pasarela) para el QR de la pantalla de pago
 
 ## M0 · Módulos y ediciones — ✅
 
@@ -101,6 +104,9 @@ Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT 
 - [ ] Alta por MAC con token de dispositivo, bloqueo de MAC repetida sin token, importación CSV
 - [ ] Endpoint de descubrimiento en el agente, firmado con la clave del operador; la clave privada fuera del repo
 - [ ] Registro de equipos pendientes (MAC o identificador, código corto, tipo detectado, pruebas de entrega)
+- [ ] Portal de operación con listener propio y roles atención y técnico (plan §4.9)
+- [ ] Portal: abonados (alta, baja, suspender, paquete, límite de equipos), paquetes con sus canales, sitios y habitaciones
+- [ ] El central manda: abonados y paquetes en el central, copia de lo suyo en cada nodo de sitio
 - [ ] Panel "Equipos por habilitar": asignar a abonado, sitio o habitación, modo, entrega principal y respaldo, canal de arranque, modo niños; "Habilitar y enviar"
 - [ ] Cambiar la configuración de un equipo habilitado desde el panel, sin ir al sitio
 - [ ] Configuración por defecto en la cuenta del abonado (modo y entrega) para el atajo con usuario y contraseña
@@ -147,6 +153,34 @@ Hecho cuando: **aprobada para distribución privada y AirPlay funcionando.**
 - [ ] App iOS y tvOS con HLS
 - [ ] Solicitud del permiso de multicast
 - [ ] Cuenta de demostración y documentación para la revisión
+
+## Fase C · Operación comercial — ⏸️
+
+Hecho cuando: **un abonado pasa solo de al día a moroso y a corte, ve la pantalla de pago en su TV y vuelve solo a los canales al
+registrar el pago; un evento anunciado aparece en los equipos de su paquete.**
+
+Facturación (plan §4.10):
+- [ ] Precio por paquete; día de corte y días de gracia por abonado
+- [ ] Cargos por ciclo, registro de pagos en el portal y saldo
+- [ ] Estados al día, moroso y corte, automáticos por fechas y manuales desde el portal
+- [ ] Corte aplicado en el servidor: la Lineup API no entrega canales y Xtream rechaza el login; canal del operador opcional
+- [ ] Reactivación automática al registrar el pago
+- [ ] Exportar cobros; ⛔ factura fiscal FEL (decisión 7)
+- [ ] ⛔ Pago en línea con QR (decisión 8)
+
+App:
+- [ ] Recordatorio de pago al encender y banner discreto en moroso
+- [ ] Pantalla de pago en corte (monto, cómo pagar, "Ya pagué: comprobar") y vuelta sola al último canal
+
+Mensajes en pantalla (plan §4.11):
+- [ ] Tipos: evento en vivo ("Ver ahora" / "Recordarme"), banner, recordatorio, anuncio al encender
+- [ ] Segmentación por paquete, sitio, zona, estado o abonado; fechas, horario y frecuencia máxima
+- [ ] Reglas: uno a la vez, nunca en modo niños ni al zapear, se cierran con OK o Atrás
+- [ ] Imágenes subidas al portal y en caché en la app; métricas en el latido
+
+Portal:
+- [ ] Resumen (activos, morosos, en corte, equipos en línea, cobros del mes)
+- [ ] Ficha del abonado con facturación y equipos; sección Mensajes
 
 ## Fase R · App Roku — ⏸️
 
