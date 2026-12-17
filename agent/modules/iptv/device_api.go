@@ -45,6 +45,7 @@ func (m *Module) deviceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+deviceAPI+"/equipos", m.registerDevice)
 	mux.HandleFunc("GET "+deviceAPI+"/equipo", m.deviceStatus)
 	mux.HandleFunc("POST "+deviceAPI+"/equipo/acceso", m.deviceLogin)
+	mux.HandleFunc("GET "+deviceAPI+"/equipo/cuenta", m.deviceAccount)
 	mux.HandleFunc("POST "+deviceAPI+"/emparejar", m.pairByCode)
 	mux.HandleFunc("GET "+deviceAPI+"/canales", m.deviceChannels)
 	mux.HandleFunc("GET "+deviceAPI+"/live/{token}/{file}", m.deviceLive)
@@ -263,6 +264,10 @@ type AccountState struct {
 	ExpiresAt int64  `json:"expiresAt,omitempty"`
 	Watch     bool   `json:"watch"`
 	Support   string `json:"support,omitempty"`
+	// Screen is what the TV shows over the channels (contract §6): instalacion, recordatorio, pago, sin_acceso or "".
+	Screen string `json:"screen,omitempty"`
+	// Statement is where the app reads the amounts for the reminder and the payment screen.
+	Statement string `json:"statement,omitempty"`
 }
 
 func bearer(r *http.Request) string {
@@ -309,7 +314,11 @@ func (m *Module) statusOf(d Device, tok string) DeviceStatus {
 			if m.store.Wireless(sub, d) {
 				view.Link = AccessWireless
 			}
-			st.Account = &AccountState{Name: sub.Name, Kind: sub.Kind, State: sub.State, Overdue: sub.Overdue, ExpiresAt: sub.ExpiresAt, Watch: m.store.CanWatch(sub), Support: cfg.SupportPhone}
+			st.Account = &AccountState{Name: sub.Name, Kind: sub.Kind, State: sub.State, Overdue: sub.Overdue, ExpiresAt: sub.ExpiresAt, Watch: m.store.CanWatch(sub),
+				Support: cfg.SupportPhone, Screen: screenFor(sub)}
+			if s := st.Account.Screen; s == ScreenPayment || s == ScreenReminder {
+				st.Account.Statement = deviceAPI + "/equipo/cuenta"
+			}
 			if sub.Kind == KindSite {
 				if site, err := m.store.Site(sub.ID); err == nil {
 					view.Welcome = site.Welcome

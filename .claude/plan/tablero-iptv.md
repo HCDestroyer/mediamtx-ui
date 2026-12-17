@@ -191,7 +191,7 @@ Integración con Argos (plan §4.12; contrato `contrato-nodo-iptv.md`, pedidos a
 - [x] Grupos de canales en el catálogo de Nodo (son los bouquets); 409 si un plan o abonado lo usa
 - [x] N-N2 · Abonados solo de Nodo (`argos_servicio_id` nulo) y vinculación con `POST /iptv/vincular` — botón "Vincular a Argos" en el abonado; Nodo aplica nombre, plan, estado y `version` de la respuesta, conserva usuario y contraseña, y avisa los equipos que ya funcionan y el primer ingreso; los sitios no se vinculan
 - [x] N-N3 · Llamadas a Argos (contrato §4.2): equipos (habilitado, configurado, revocado), primer ingreso y pedido de contraseña nueva (botón en el abonado de Argos); cola en `iptv.db` con firma v1, `Idempotency-Key`, reintentos 1 min → 12 h, en orden por abonado, rechazados visibles con "Reintentar"
-- [ ] N-N4 · TV según el contrato §6: `pendiente` con mensaje de instalación, recordatorio con `aviso_mora`, pantalla de pago con `estado-cuenta`, `baja` sin acceso
+- [~] N-N4 · TV según el contrato §6: `pendiente` con mensaje de instalación, recordatorio con `aviso_mora`, pantalla de pago con `estado-cuenta`, `baja` sin acceso — lado Nodo hecho: el estado del equipo trae `screen` (instalacion, recordatorio, pago, sin_acceso) y `GET /nodo/v1/equipo/cuenta` lee `estado-cuenta` de Argos con caché de 5 min y último dato si Argos no responde; faltan las pantallas en la app
 - [ ] Ligados: Nodo no calcula mora ni cambia el estado; en el portal lo comercial se ve y se cambia en Argos
 - [~] Contraseña de TV solo de Argos a Nodo, guardada con hash (hecho); `***` en la auditoría
 - [ ] Conciliación con `GET /iptv/abonados?actualizado_desde=`; si Argos no responde, último estado

@@ -98,6 +98,7 @@ type Module struct {
 	stopOutbox context.CancelFunc // ends it
 	outboxDone chan struct{}      // closed when it has ended
 	sendMu     sync.Mutex         // one round of sending at a time
+	accounts   statements         // Argos account statements, kept a few minutes
 
 	mu     sync.Mutex
 	cfg    Config

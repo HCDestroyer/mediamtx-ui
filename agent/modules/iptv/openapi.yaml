@@ -295,6 +295,39 @@ webhooks:
                 empresa_id: { type: string }
       responses:
         "202": { description: Aceptado; la contraseña llega después por §4.1. }
+  estado-cuenta:
+    get:
+      operationId: estadoCuenta
+      summary: GET /iptv/abonados/{servicio_id}/estado-cuenta — lo que muestra la pantalla de pago de la TV
+      description: |
+        Permiso `iptv.ver`. Firmado con cuerpo vacío y sin Idempotency-Key. Nodo lo pide solo cuando la TV muestra el
+        recordatorio (`activo` con `aviso_mora`) o la pantalla de pago (`corte`), y guarda la respuesta 5 minutos por
+        servicio, con una sola llamada a la vez por servicio: queda muy por debajo de 30 por minuto por servicio. Si
+        Argos no responde, la TV muestra la última respuesta marcada como vieja, y el teléfono de soporte.
+        Montos como número JSON (Nodo los pasa tal cual, sin redondear). `enlace_pago` solo se usa si es `https://`
+        (la TV lo muestra como QR). Nodo también acepta `facturas` en lugar de `facturas_vencidas`.
+      responses:
+        "200":
+          description: El estado de cuenta.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [saldo, facturas_vencidas, referencia_pago, enlace_pago]
+                properties:
+                  saldo: { type: number }
+                  moneda: { type: string, example: COP }
+                  facturas_vencidas:
+                    type: array
+                    items:
+                      type: object
+                      required: [numero, total, vencimiento]
+                      properties:
+                        numero: { type: string }
+                        total: { type: number }
+                        vencimiento: { type: string, format: date }
+                  referencia_pago: { type: string }
+                  enlace_pago: { type: [string, "null"], format: uri, description: null si la empresa no tiene pasarela. }
   vincular:
     post:
       operationId: vincular
