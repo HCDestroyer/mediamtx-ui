@@ -7,6 +7,7 @@ const (
 	SyncByte   = 0x47
 
 	PIDPAT  = 0x0000
+	PIDNIT  = 0x0010
 	PIDSDT  = 0x0011
 	PIDNull = 0x1FFF
 )

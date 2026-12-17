@@ -7,6 +7,7 @@
 package multicast
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,7 +22,9 @@ import (
 	"sync"
 
 	"nodo/agent/internal/addr"
+	"nodo/agent/internal/media"
 	"nodo/agent/internal/module"
+	"nodo/agent/internal/ts"
 )
 
 func init() { module.Register(&Module{}) }
@@ -43,6 +46,9 @@ type Plan struct {
 	RTP bool `json:"rtp,omitempty"`
 	// DSCP marks the packets for the network's QoS (34 is AF41, usual for video); 0 leaves them unmarked.
 	DSCP int `json:"dscp,omitempty"`
+	// LCN gives every channel that is on its channel number as the logical channel number of its transport
+	// stream (a NIT), so television sets order the channels by themselves after a scan.
+	LCN bool `json:"lcn,omitempty"`
 	// Channels holds the group of each service by service id.
 	Channels map[string]Assignment `json:"channels"`
 }
@@ -68,9 +74,16 @@ func defaultPlan() Plan {
 
 // Module is the multicast plan.
 type Module struct {
+	ctx     context.Context
 	log     *slog.Logger
 	dir     string
+	media   *media.Config
 	streams module.Streams
+
+	// The network check: the test group being sent, and a limit on concurrent listens.
+	testMu    sync.Mutex
+	test      *testSender
+	listeners chan struct{}
 
 	mu   sync.Mutex
 	plan Plan
@@ -80,6 +93,7 @@ func (m *Module) Name() string { return "multicast" }
 
 func (m *Module) Setup(h *module.Host) error {
 	m.log = h.Log.With("module", "multicast")
+	m.ctx, m.media, m.listeners = h.Ctx, h.Media, make(chan struct{}, maxListeners)
 	m.dir = h.DataDir
 	p, err := loadPlan(filepath.Join(m.dir, planFile))
 	if err != nil {
@@ -289,6 +303,8 @@ type ChannelView struct {
 	On bool `json:"on"`
 	// Others are the service's other multicast outputs, written by hand.
 	Others []string `json:"others,omitempty"`
+	// LCN is the logical channel number the channel's transport stream carries; 0 when none.
+	LCN int `json:"lcn,omitempty"`
 	// Conflict names the service that also sends to this group:port.
 	Conflict string `json:"conflict,omitempty"`
 }
@@ -301,6 +317,7 @@ type View struct {
 	Interface string        `json:"interface,omitempty"`
 	RTP       bool          `json:"rtp"`
 	DSCP      int           `json:"dscp"`
+	LCN       bool          `json:"lcn"`
 	Channels  []ChannelView `json:"channels"`
 	Warnings  []Warning     `json:"warnings"`
 	Capacity  int           `json:"capacity"` // groups the range holds
@@ -315,7 +332,7 @@ func (m *Module) view() (View, error) {
 		}
 	}
 	p := m.plan
-	v := View{Range: p.Range, Port: p.Port, TTL: p.TTL, Interface: p.Interface, RTP: p.RTP, DSCP: p.DSCP, Channels: []ChannelView{}, Warnings: append([]Warning{}, warnings(p)...)}
+	v := View{Range: p.Range, Port: p.Port, TTL: p.TTL, Interface: p.Interface, RTP: p.RTP, DSCP: p.DSCP, LCN: p.LCN, Channels: []ChannelView{}, Warnings: append([]Warning{}, warnings(p)...)}
 	if prefix, err := netip.ParsePrefix(p.Range); err == nil {
 		v.Capacity = capacity(prefix)
 	}
@@ -324,7 +341,7 @@ func (m *Module) view() (View, error) {
 	}
 	used := m.used()
 	for _, c := range m.streams.Channels() {
-		cv := ChannelView{ID: c.ID, Name: c.Name, Number: c.Number, Running: c.Running, Hidden: c.Hidden, ServiceID: m.streams.ServiceID(c.ID)}
+		cv := ChannelView{ID: c.ID, Name: c.Name, Number: c.Number, Running: c.Running, Hidden: c.Hidden, ServiceID: m.streams.ServiceID(c.ID), LCN: m.streams.LCN(c.ID)}
 		a, ok := p.Channels[c.ID]
 		if ok {
 			cv.IP, cv.Port, cv.Manual = a.IP, a.Port, a.Manual
@@ -344,6 +361,9 @@ func (m *Module) view() (View, error) {
 			default:
 				cv.Others = append(cv.Others, u)
 			}
+		}
+		if p.LCN && cv.On && !c.Hidden && (c.Number < 1 || c.Number > ts.MaxLCN) {
+			v.Warnings = append(v.Warnings, Warning{Code: WarnNoLCN, Value: c.Name})
 		}
 		v.Channels = append(v.Channels, cv)
 	}
@@ -375,6 +395,7 @@ const (
 	WarnIfaceDown      = "interface_down"     // the interface is down
 	WarnIfaceNoMcast   = "interface_no_mcast" // the interface does not do multicast
 	WarnUpdateFailed   = "update_failed"      // a channel's output could not be changed
+	WarnNoLCN          = "no_lcn"             // a channel that is on has no number a NIT can carry (1-1023)
 )
 
 // warnings are settings that work but often mean a mistake.
@@ -431,7 +452,7 @@ func (m *Module) setSettings(in Plan, reassign bool) (View, error) {
 	old := m.plan
 	on := m.onLocked()
 	next := old
-	next.Range, next.Port, next.TTL, next.Interface, next.RTP, next.DSCP = in.Range, in.Port, in.TTL, in.Interface, in.RTP, in.DSCP
+	next.Range, next.Port, next.TTL, next.Interface, next.RTP, next.DSCP, next.LCN = in.Range, in.Port, in.TTL, in.Interface, in.RTP, in.DSCP, in.LCN
 	next.Channels = map[string]Assignment{}
 	prefix := netip.MustParsePrefix(in.Range)
 	for id, a := range old.Channels {
@@ -450,8 +471,9 @@ func (m *Module) setSettings(in Plan, reassign bool) (View, error) {
 	}
 	// Rewrite the outputs of the channels that were on: the address, TTL or interface may have changed.
 	var errs []string
+	lcnOff := old.LCN && !next.LCN
 	for id, oldA := range on {
-		if err := m.replaceOutputLocked(id, oldA, true); err != nil {
+		if err := m.replaceOutputLocked(id, oldA, true, lcnOff); err != nil {
 			errs = append(errs, fmt.Sprintf("%s: %v", id, err))
 		}
 	}
@@ -488,10 +510,25 @@ func (m *Module) onLocked() map[string]Assignment {
 }
 
 // replaceOutputLocked removes the output of the old group (old settings) and, when on, adds the current one.
-func (m *Module) replaceOutputLocked(id string, oldA Assignment, on bool) error {
+// With the plan's LCN on, a channel turned on also gets its number as the LCN; lcnOff (the plan's LCN was just
+// turned off) removes the LCN the plan had put.
+func (m *Module) replaceOutputLocked(id string, oldA Assignment, on, lcnOff bool) error {
 	urls, err := m.streams.Outputs(id)
 	if err != nil {
 		return err
+	}
+	number := 0
+	for _, c := range m.streams.Channels() {
+		if c.ID == id {
+			number = c.Number
+		}
+	}
+	cur, lcn := m.streams.LCN(id), -1
+	switch {
+	case on && m.plan.LCN && number >= 1 && number <= ts.MaxLCN:
+		lcn = number
+	case lcnOff && cur != 0 && cur == number:
+		lcn = 0
 	}
 	next := make([]string, 0, len(urls)+1)
 	for _, u := range urls {
@@ -507,10 +544,10 @@ func (m *Module) replaceOutputLocked(id string, oldA Assignment, on bool) error 
 		}
 		next = append(next, m.plan.outputURL(a))
 	}
-	if equal(urls, next) {
+	if equal(urls, next) && (lcn < 0 || lcn == cur) {
 		return nil
 	}
-	return m.streams.SetOutputs(id, next)
+	return m.streams.SetOutputs(id, next, lcn)
 }
 
 func equal(a, b []string) bool {
@@ -590,7 +627,7 @@ func (m *Module) setChannel(id string, ch ChannelChange) (ChannelView, error) {
 		m.mu.Unlock()
 		return ChannelView{}, err
 	}
-	if err := m.replaceOutputLocked(id, old, on); err != nil {
+	if err := m.replaceOutputLocked(id, old, on, false); err != nil {
 		if had {
 			m.plan.Channels[id] = old
 		}

@@ -85,8 +85,6 @@ func (r *replays) fresh(id string, now time.Time) bool {
 	return true
 }
 
-var seenWebhooks replays
-
 // Sign is the v1 signature of a call: hex HMAC-SHA256 of "timestamp.body".
 func Sign(secret, timestamp string, body []byte) string {
 	mac := hmac.New(sha256.New, []byte(secret))
@@ -149,7 +147,7 @@ func (m *Module) integration(w http.ResponseWriter, r *http.Request) ([]byte, bo
 		problem(w, http.StatusUnauthorized, "firma_invalida", "X-Webhook-Signature does not match")
 		return nil, false
 	}
-	if id := r.Header.Get("X-Webhook-Id"); id != "" && !seenWebhooks.fresh(id, now) {
+	if id := r.Header.Get("X-Webhook-Id"); id != "" && !m.webhooks.fresh(id, now) {
 		problem(w, http.StatusConflict, "llamada_repetida", "this X-Webhook-Id was already received")
 		return nil, false
 	}

@@ -19,6 +19,7 @@ type fakeStreams struct {
 	mu      sync.Mutex
 	chans   []module.Channel
 	outputs map[string][]string
+	lcn     map[string]int
 	sets    int
 }
 
@@ -38,10 +39,22 @@ func (f *fakeStreams) Outputs(id string) ([]string, error) {
 	return nil, service.ErrNotFound
 }
 
-func (f *fakeStreams) SetOutputs(id string, urls []string) error {
+func (f *fakeStreams) LCN(id string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lcn[id]
+}
+
+func (f *fakeStreams) SetOutputs(id string, urls []string, lcn int) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.outputs[id] = urls
+	if lcn >= 0 {
+		if f.lcn == nil {
+			f.lcn = map[string]int{}
+		}
+		f.lcn[id] = lcn
+	}
 	f.sets++
 	return nil
 }
@@ -198,5 +211,55 @@ func TestExports(t *testing.T) {
 	mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/multicast/playlist.m3u", nil))
 	if !strings.Contains(w.Body.String(), "tvg-chno=\"2\",Dos\nudp://@239.10.0.2:1234") {
 		t.Fatalf("m3u: %s", w.Body.String())
+	}
+}
+
+func TestLCNFollowsTheChannelNumber(t *testing.T) {
+	m, f := newPlan(t, nil)
+	on := true
+	if _, err := m.setChannel("dos", ChannelChange{On: &on}); err != nil {
+		t.Fatal(err)
+	}
+	if f.LCN("dos") != 0 {
+		t.Fatal("LCN set while the plan's LCN is off")
+	}
+	in := m.plan
+	in.LCN = true
+	v, err := m.setSettings(in, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !v.LCN || f.LCN("dos") != 2 {
+		t.Fatalf("lcn %v, dos %d", v.LCN, f.LCN("dos"))
+	}
+	if _, err := m.setChannel("tres", ChannelChange{On: &on}); err != nil || f.LCN("tres") != 3 {
+		t.Fatalf("tres %d %v", f.LCN("tres"), err)
+	}
+	// A channel without a number has nothing to send, and the plan says so.
+	f.mu.Lock()
+	f.chans = append(f.chans, module.Channel{ID: "sin", Name: "Sin número"})
+	f.mu.Unlock()
+	if _, err := m.setChannel("sin", ChannelChange{On: &on}); err != nil || f.LCN("sin") != 0 {
+		t.Fatalf("sin %d %v", f.LCN("sin"), err)
+	}
+	v, _ = m.view()
+	found := false
+	for _, w := range v.Warnings {
+		found = found || w.Code == WarnNoLCN && w.Value == "Sin número"
+	}
+	if !found {
+		t.Fatalf("warnings %v", v.Warnings)
+	}
+	// Turning the plan's LCN off removes the numbers it put, not one written by hand.
+	f.mu.Lock()
+	f.lcn["tres"] = 300
+	f.mu.Unlock()
+	in = m.plan
+	in.LCN = false
+	if _, err := m.setSettings(in, false); err != nil {
+		t.Fatal(err)
+	}
+	if f.LCN("dos") != 0 || f.LCN("tres") != 300 {
+		t.Fatalf("dos %d tres %d", f.LCN("dos"), f.LCN("tres"))
 	}
 }

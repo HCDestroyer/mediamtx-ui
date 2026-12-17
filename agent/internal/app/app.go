@@ -432,7 +432,7 @@ func (s moduleStreams) Outputs(id string) ([]string, error) {
 	return out, nil
 }
 
-func (s moduleStreams) SetOutputs(id string, urls []string) error {
+func (s moduleStreams) SetOutputs(id string, urls []string, lcn int) error {
 	v, err := s.mgr.Get(id)
 	if err != nil {
 		return err
@@ -442,8 +442,19 @@ func (s moduleStreams) SetOutputs(id string, urls []string) error {
 	for _, u := range urls {
 		svc.Outputs = append(svc.Outputs, service.Output{URL: u})
 	}
+	if lcn >= 0 {
+		svc.Profile.LCN = uint16(lcn)
+	}
 	_, err = s.mgr.Update(svc)
 	return err
+}
+
+func (s moduleStreams) LCN(id string) int {
+	v, err := s.mgr.Get(id)
+	if err != nil {
+		return 0
+	}
+	return int(v.Service.Profile.LCN)
 }
 
 func (s moduleStreams) ServiceID(id string) int {

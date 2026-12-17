@@ -20,6 +20,8 @@ export interface AgentProfile {
   pmtPid: number;
   name?: string;
   provider?: string;
+  /** Logical channel number sent in a NIT (1-1023); absent sends no NIT. */
+  lcn?: number;
   pcrPid?: number;
   streams: AgentStreamSpec[];
   cbrKbps?: number;

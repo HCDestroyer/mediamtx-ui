@@ -14,6 +14,14 @@ const valid = (over: Partial<ServiceForm> = {}): ServiceForm => ({
 });
 
 describe("form <-> service", () => {
+  it("sends the logical channel number only when set, and keeps it within 1-1023", () => {
+    expect(formToService(valid({ lcn: "105" })).profile.lcn).toBe(105);
+    expect("lcn" in formToService(valid()).profile).toBe(false);
+    expect(serviceToForm({ id: "x", ...formToService(valid({ lcn: "7" })) } as never).lcn).toBe("7");
+    expect(validateServiceForm(valid({ lcn: "1024" })).lcn).toBe("lcn-invalid");
+    expect(validateServiceForm(valid({ lcn: "" })).lcn).toBeUndefined();
+  });
+
   it("builds the JSON the agent expects", () => {
     const service = formToService(valid({ provider: "Nodo", cbrKbps: "4000" }));
     expect(service).toEqual({

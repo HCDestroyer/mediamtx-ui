@@ -188,6 +188,52 @@ func BuildPAT(tsid uint16, version byte, program, pmtPID uint16) []byte {
 	return withCRC(sec)
 }
 
+// BuildPATWithNIT serializes a single-program PAT that also names the PID of the network information table
+// (program 0), as receivers that read the NIT for channel numbers expect.
+func BuildPATWithNIT(tsid uint16, version byte, program, pmtPID, nitPID uint16) []byte {
+	sec := []byte{
+		0x00, 0xB0, 0x00,
+		byte(tsid >> 8), byte(tsid),
+		0xC1 | version&0x1F<<1, 0x00, 0x00,
+		0x00, 0x00, 0xE0 | byte(nitPID>>8)&0x1F, byte(nitPID),
+		byte(program >> 8), byte(program), 0xE0 | byte(pmtPID>>8)&0x1F, byte(pmtPID),
+	}
+	return withCRC(sec)
+}
+
+// MaxLCN is the highest logical channel number the EACEM/NorDig descriptor can carry (10 bits).
+const MaxLCN = 1023
+
+// BuildNIT serializes a NIT (actual network) for one transport stream with one service. It names the network,
+// lists the service and gives it a logical channel number: the EACEM logical_channel_descriptor (0x83) after a
+// private_data_specifier for EACEM, which is what most television sets and hospitality sets read to order the
+// channels after a scan.
+func BuildNIT(networkID uint16, networkName string, tsid, originalNetwork, service uint16, serviceType byte, lcn uint16) []byte {
+	netDesc := []byte{0x40, byte(len(networkName))}
+	netDesc = append(netDesc, networkName...)
+	tsDesc := []byte{
+		0x41, 0x03, byte(service >> 8), byte(service), serviceType, // service_list_descriptor
+		0x5F, 0x04, 0x00, 0x00, 0x00, 0x28, // private_data_specifier: EACEM
+		0x83, 0x04, byte(service >> 8), byte(service), 0xFC | byte(lcn>>8)&0x03, byte(lcn), // visible, LCN
+	}
+	loop := []byte{
+		byte(tsid >> 8), byte(tsid),
+		byte(originalNetwork >> 8), byte(originalNetwork),
+		0xF0 | byte(len(tsDesc)>>8)&0x0F, byte(len(tsDesc)),
+	}
+	loop = append(loop, tsDesc...)
+	sec := []byte{
+		0x40, 0xF0, 0x00,
+		byte(networkID >> 8), byte(networkID),
+		0xC1, 0x00, 0x00,
+		0xF0 | byte(len(netDesc)>>8)&0x0F, byte(len(netDesc)),
+	}
+	sec = append(sec, netDesc...)
+	sec = append(sec, 0xF0|byte(len(loop)>>8)&0x0F, byte(len(loop)))
+	sec = append(sec, loop...)
+	return withCRC(sec)
+}
+
 // BuildPMT serializes a PMT.
 func BuildPMT(p PMT) []byte {
 	sec := []byte{

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bytesText, gatewayUrl, lines } from "./multicast";
+import { bytesText, checkVerdict, gatewayUrl, lines, type CheckResult } from "./multicast";
 
 describe("multicast helpers", () => {
   it("builds udpxy-style gateway addresses on the gateway's port", () => {
@@ -10,6 +10,14 @@ describe("multicast helpers", () => {
 
   it("reads lists typed one per line or with commas", () => {
     expect(lines(" 10.0.0.0/24\n\n192.168.1.5, 172.16.0.1 ")).toEqual(["10.0.0.0/24", "192.168.1.5", "172.16.0.1"]);
+  });
+
+  it("judges a network check", () => {
+    const base: CheckResult = { group: "239.1.1.1:1234", seconds: 5, firstMs: -1, datagrams: 0, packets: 0, kbps: 0, ccErrors: 0, rtp: false, sources: [] };
+    expect(checkVerdict(base)).toBe("none");
+    expect(checkVerdict({ ...base, datagrams: 10, firstMs: 5 })).toBe("ok");
+    expect(checkVerdict({ ...base, datagrams: 10, test: { received: 9, lost: 1, lossPct: 10, delayMs: 0 } })).toBe("lossy");
+    expect(checkVerdict({ ...base, datagrams: 10, ccErrors: 2 })).toBe("lossy");
   });
 
   it("writes byte counts briefly", () => {

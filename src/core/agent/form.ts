@@ -61,6 +61,7 @@ export interface ServiceForm {
   serviceId: string;
   pmtPid: string;
   provider: string;
+  lcn: string;
   cbrKbps: string;
   /** Let the agent measure the stream and assign the constant bitrate. */
   cbrAuto: boolean;
@@ -163,6 +164,7 @@ export const EMPTY_SERVICE_FORM: ServiceForm = {
   serviceId: "100",
   pmtPid: "4096",
   provider: "",
+  lcn: "",
   cbrKbps: "",
   cbrAuto: false,
   paceByTimestamps: false,
@@ -197,6 +199,7 @@ export function serviceToForm(s: AgentService): ServiceForm {
     serviceId: String(s.profile.serviceId),
     pmtPid: String(s.profile.pmtPid),
     provider: s.profile.provider ?? "",
+    lcn: s.profile.lcn ? String(s.profile.lcn) : "",
     cbrKbps: s.profile.cbrKbps ? String(s.profile.cbrKbps) : "",
     cbrAuto: s.profile.cbrAuto === true,
     paceByTimestamps: s.profile.paceByTimestamps === true,
@@ -297,6 +300,7 @@ export function formToService(f: ServiceForm): Omit<AgentService, "id"> & { id?:
       pmtPid: int(f.pmtPid),
       name: f.name.trim(),
       ...(f.provider.trim() ? { provider: f.provider.trim() } : {}),
+      ...(int(f.lcn) >= 1 ? { lcn: int(f.lcn) } : {}),
       ...(f.cbrAuto ? { cbrAuto: true } : f.cbrKbps.trim() ? { cbrKbps: int(f.cbrKbps) } : {}),
       // The agent accepts it only with a constant rate; without one the switch is locked and nothing is sent.
       ...(f.paceByTimestamps && hasConstantRate(f) ? { paceByTimestamps: true } : {}),
@@ -344,6 +348,7 @@ export type ServiceFormErrorCode =
   | "timeout-invalid"
   | "service-id-invalid"
   | "pid-invalid"
+  | "lcn-invalid"
   | "pid-duplicate"
   | "lang-invalid"
   | "cbr-invalid"
@@ -371,6 +376,7 @@ export interface ServiceFormErrors {
   number?: ServiceFormErrorCode;
   serviceId?: ServiceFormErrorCode;
   pmtPid?: ServiceFormErrorCode;
+  lcn?: ServiceFormErrorCode;
   cbrKbps?: ServiceFormErrorCode;
   returnDelaySec?: ServiceFormErrorCode;
   bufferSec?: ServiceFormErrorCode;
@@ -450,6 +456,7 @@ export function validateServiceForm(f: ServiceForm, taken: Record<number, string
   if (!(serviceId >= 1 && serviceId <= 65535)) errors.serviceId = "service-id-invalid";
   const pmt = int(f.pmtPid);
   if (!validPid(pmt)) errors.pmtPid = "pid-invalid";
+  if (f.lcn.trim() && !(int(f.lcn) >= 1 && int(f.lcn) <= 1023)) errors.lcn = "lcn-invalid";
   if (!f.cbrAuto && f.cbrKbps.trim() && !(int(f.cbrKbps) >= 1)) errors.cbrKbps = "cbr-invalid";
   if (f.bufferSec.trim() && !(int(f.bufferSec) >= 0 && int(f.bufferSec) <= 30)) errors.bufferSec = "buffer-invalid";
   if (f.slateMode !== "off" && ([...f.slateTitle].length > SLATE_TITLE_MAX || /[\u0000-\u001f\u007f]/.test(f.slateTitle))) errors.slateTitle = "slate-title-invalid";

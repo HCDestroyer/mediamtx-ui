@@ -429,6 +429,11 @@ function EditorBody({ state, service, program, status, takenNumbers, onSave }: S
               <Label>{t.services.form.provider}</Label>
               <Input />
             </TextField>
+            <TextField value={form.lcn} onChange={(lcn) => patch({ lcn })} isInvalid={!!visible.lcn}>
+              <Label>{t.services.form.lcn}</Label>
+              <Input inputMode="numeric" placeholder={t.services.form.lcnHelp} />
+              <FieldError>{message(visible.lcn)}</FieldError>
+            </TextField>
             <TextField value={form.cbrAuto ? "" : form.cbrKbps} onChange={(cbrKbps) => patch({ cbrKbps })} isInvalid={!!visible.cbrKbps} isDisabled={form.cbrAuto}>
               <Label>{t.services.form.cbr}</Label>
               <Input inputMode="numeric" placeholder={t.services.form.cbrHelp} />

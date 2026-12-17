@@ -82,6 +82,8 @@ type Module struct {
 	store   *Store
 	streams module.Streams
 	screens *screens
+	// webhooks are the X-Webhook-Id values Argos sent lately (replay guard).
+	webhooks replays
 
 	mu     sync.Mutex
 	cfg    Config

@@ -48,9 +48,10 @@ func (f *fakeStreams) ServeTS(w http.ResponseWriter, r *http.Request, id, user s
 	}
 }
 
-func (f *fakeStreams) Outputs(string) ([]string, error)  { return nil, nil }
-func (f *fakeStreams) SetOutputs(string, []string) error { return nil }
-func (f *fakeStreams) ServiceID(string) int              { return 0 }
+func (f *fakeStreams) Outputs(string) ([]string, error)       { return nil, nil }
+func (f *fakeStreams) SetOutputs(string, []string, int) error { return nil }
+func (f *fakeStreams) LCN(string) int                         { return 0 }
+func (f *fakeStreams) ServiceID(string) int                   { return 0 }
 
 func (f *fakeStreams) ServeHLS(w http.ResponseWriter, r *http.Request, name, user, query string) {
 	if strings.HasSuffix(name, ".m3u8") {

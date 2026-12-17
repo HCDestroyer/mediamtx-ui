@@ -45,8 +45,14 @@ type Profile struct {
 	PMTPID    uint16 `json:"pmtPid"`
 	Name      string `json:"name,omitempty"`
 	Provider  string `json:"provider,omitempty"`
+	// LCN, when set, makes the stream carry a NIT (on PID 16, named in the PAT) that gives the service this logical
+	// channel number, so television sets that scan the cable (through a modulator) or the multicast order the
+	// channels by themselves. 0 sends no NIT.
+	LCN uint16 `json:"lcn,omitempty"`
+	// NetworkName is the network the NIT names; empty uses the provider, or "Nodo".
+	NetworkName string `json:"networkName,omitempty"`
 	// PCRPID is the output PID that carries the clock; 0 uses the first video PID, or the first stream.
-	PCRPID  uint16      `json:"pcrPid,omitempty"`
+	PCRPID uint16 `json:"pcrPid,omitempty"`
 	// KeepPCRPID leaves the clock on the PID the source carries it on. By default a source that keeps it off the
 	// video (on the audio, or on a PID of its own) gets it moved to the first video PID.
 	KeepPCRPID bool `json:"keepPcrPid,omitempty"`
@@ -57,8 +63,8 @@ type Profile struct {
 	// parameter sets to this value when it declares more. Some hardware decoders refuse 1080p above level 4.0 or
 	// 4.1 although the stream fits it; the pictures are not touched. Use it only when the stream really keeps
 	// within the lower level (a 1080p30 picture rate fits 4.0).
-	H264Level int `json:"h264Level,omitempty"`
-	Streams []OutStream `json:"streams"`
+	H264Level int         `json:"h264Level,omitempty"`
+	Streams   []OutStream `json:"streams"`
 	// CBRKbps pads with null packets up to a constant bitrate; 0 leaves the rate as it comes.
 	CBRKbps int `json:"cbrKbps,omitempty"`
 	// CBRAuto lets the service measure the stream and assign the constant bitrate by itself (CBRKbps must be 0).
@@ -97,7 +103,13 @@ func (p Profile) Validate() error {
 	if p.CBRAuto && p.CBRKbps != 0 {
 		return fmt.Errorf("cbrAuto and cbrKbps are exclusive: leave cbrKbps empty to let the agent choose")
 	}
-	used := map[uint16]bool{p.PMTPID: true, ts.PIDPAT: true, ts.PIDSDT: true}
+	if p.LCN > ts.MaxLCN {
+		return fmt.Errorf("lcn must be between 1 and %d", ts.MaxLCN)
+	}
+	if len(p.NetworkName) > 200 {
+		return fmt.Errorf("networkName is too long")
+	}
+	used := map[uint16]bool{p.PMTPID: true, ts.PIDPAT: true, ts.PIDSDT: true, ts.PIDNIT: true}
 	for _, s := range p.Streams {
 		if s.PID < 0x20 || s.PID > 0x1FFE {
 			return fmt.Errorf("stream pid %d must be between 32 and 8190", s.PID)

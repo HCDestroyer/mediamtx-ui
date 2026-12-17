@@ -11,6 +11,8 @@ import (
 const (
 	psiInterval = 100 * time.Millisecond // PAT and PMT, ETSI TR 101 211
 	sdtInterval = time.Second
+	// nitInterval keeps the NIT well inside the 10 s DVB allows, so a scan finds it fast.
+	nitInterval = 2 * time.Second
 )
 
 // Stabilizer turns the packets of whichever input is active into a stream with a fixed structure.
@@ -26,8 +28,8 @@ type Stabilizer struct {
 	// instead of the PID it came on: some players and HLS packagers only follow a clock on the video.
 	pcrIn      uint16
 	clockMoved bool
-	videoType  map[uint16]byte // input PID -> stream_type, for the inputs that feed a video PID
-	raiSeen    map[uint16]bool // the source marks its keyframes itself on this input PID
+	videoType  map[uint16]byte   // input PID -> stream_type, for the inputs that feed a video PID
+	raiSeen    map[uint16]bool   // the source marks its keyframes itself on this input PID
 	spsTail    map[uint16][]byte // end of the previous payload of each video input PID, for the level rewrite
 	captions   map[uint16]*ts.CaptionState
 
@@ -41,10 +43,11 @@ type Stabilizer struct {
 	lastType map[uint16]byte
 	lastDesc map[uint16][]byte
 
-	patCC, pmtCC, sdtCC byte
-	pmtVersion          byte
-	pmtBody             []byte // last PMT built with version 0, to detect changes
-	lastPSI, lastSDT    time.Time
+	patCC, pmtCC, sdtCC, nitCC byte
+	pmtVersion                 byte
+	pmtBody                    []byte // last PMT built with version 0, to detect changes
+	lastPSI, lastSDT           time.Time
+	lastNIT                    time.Time
 
 	cbrStart time.Time
 	cbrSent  uint64
@@ -436,6 +439,12 @@ func (s *Stabilizer) Tick(now time.Time, emit func([]byte)) {
 			s.sendTable(p, emit)
 		}
 	}
+	if s.profile.LCN > 0 && (s.lastNIT.IsZero() || now.Sub(s.lastNIT) >= nitInterval) {
+		s.lastNIT = now
+		for _, p := range ts.SectionPackets(ts.PIDNIT, s.buildNIT(), &s.nitCC) {
+			s.sendTable(p, emit)
+		}
+	}
 	if s.profile.CBRKbps > 0 {
 		s.pad(now, emit)
 	} else if s.mux != nil {
@@ -472,12 +481,27 @@ func (s *Stabilizer) send(p []byte, emit func([]byte)) {
 
 func (s *Stabilizer) emitPSI(emit func([]byte)) {
 	pat := ts.BuildPAT(s.profile.ServiceID, 0, s.profile.ServiceID, s.profile.PMTPID)
+	if s.profile.LCN > 0 {
+		pat = ts.BuildPATWithNIT(s.profile.ServiceID, 0, s.profile.ServiceID, s.profile.PMTPID, ts.PIDNIT)
+	}
 	for _, p := range ts.SectionPackets(ts.PIDPAT, pat, &s.patCC) {
 		s.sendTable(p, emit)
 	}
 	for _, p := range ts.SectionPackets(s.profile.PMTPID, s.buildPMT(), &s.pmtCC) {
 		s.sendTable(p, emit)
 	}
+}
+
+// buildNIT writes the network table that carries the service's logical channel number.
+func (s *Stabilizer) buildNIT() []byte {
+	name := s.profile.NetworkName
+	if name == "" {
+		name = s.profile.Provider
+	}
+	if name == "" {
+		name = "Nodo"
+	}
+	return ts.BuildNIT(1, name, s.profile.ServiceID, 1, s.profile.ServiceID, 0x01, s.profile.LCN)
 }
 
 // buildPMT writes the PMT of the profile. Streams without a source keep their entry (with the last

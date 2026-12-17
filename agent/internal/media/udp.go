@@ -306,3 +306,27 @@ func (o *udpOutput) Run(ctx context.Context, in <-chan []byte) error {
 		}
 	}
 }
+
+// ListenUDP opens the socket a udp:// or rtp:// input reads from (joining the group when it is multicast), for
+// callers that need the sender of each datagram, such as a network check. RTPPayload strips RTP from what it reads.
+func ListenUDP(u addr.UDP) (*net.UDPConn, error) {
+	ifi, err := findInterface(u.Interface)
+	if err != nil {
+		return nil, err
+	}
+	local := &net.UDPAddr{IP: u.IP, Port: u.Port}
+	var conn *net.UDPConn
+	if u.Multicast() {
+		conn, err = listenMulticast(ifi, local)
+	} else {
+		conn, err = net.ListenUDP("udp4", local)
+	}
+	if err != nil {
+		return nil, err
+	}
+	setReadBuffer(conn, 8<<20)
+	return conn, nil
+}
+
+// RTPPayload returns the transport stream an RTP datagram carries; nil when it is not RTP.
+func RTPPayload(p []byte) []byte { return rtpPayload(p) }

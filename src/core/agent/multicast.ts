@@ -14,6 +14,7 @@ export interface McChannel {
   manual?: boolean;
   on: boolean;
   others?: string[];
+  lcn?: number;
   conflict?: string;
 }
 
@@ -24,6 +25,7 @@ export interface McSettings {
   interface?: string;
   rtp: boolean;
   dscp: number;
+  lcn?: boolean;
 }
 
 export interface McWarning { code: string; value?: string }
@@ -48,6 +50,33 @@ export interface GatewayView extends GatewayConfig {
   plan: boolean;
 }
 
+export interface TestStatus { active: boolean; group?: string; url?: string; kbps?: number; until?: number; packets?: number; error?: string; suggested?: string }
+
+export interface CheckResult {
+  group: string;
+  interface?: string;
+  seconds: number;
+  firstMs: number;
+  datagrams: number;
+  packets: number;
+  kbps: number;
+  ccErrors: number;
+  rtp: boolean;
+  sources: string[];
+  service?: string;
+  provider?: string;
+  lcn?: number;
+  streams?: string[];
+  test?: { received: number; lost: number; lossPct: number; delayMs: number };
+}
+
+/** How a check went, for the badge: nothing arrived, arrived with losses or errors, or clean. */
+export function checkVerdict(r: CheckResult): "none" | "lossy" | "ok" {
+  if (r.datagrams === 0) return "none";
+  if ((r.test && r.test.lost > 0) || r.ccErrors > 0) return "lossy";
+  return "ok";
+}
+
 export interface GatewayGroup { group: string; rtp: boolean; viewers: string[]; since: number; bytes: number; error?: string }
 
 export function multicastApi(client: AgentClient) {
@@ -59,6 +88,11 @@ export function multicastApi(client: AgentClient) {
     setAll: (on: boolean) => r<McPlan>("POST", "/api/v1/multicast/all", { on }),
     exportCsv: () => r<string>("GET", "/api/v1/multicast/export.csv"),
     playlist: () => r<string>("GET", "/api/v1/multicast/playlist.m3u"),
+    check: (group: string, iface: string, seconds: number) =>
+      r<CheckResult>("POST", "/api/v1/multicast/check", { group, interface: iface, seconds }, (seconds + 10) * 1000),
+    testStatus: () => r<TestStatus>("GET", "/api/v1/multicast/test"),
+    startTest: (group: string, kbps: number, minutes: number) => r<TestStatus>("POST", "/api/v1/multicast/test", { group, kbps, minutes }),
+    stopTest: () => r<TestStatus>("DELETE", "/api/v1/multicast/test"),
     gateway: () => r<GatewayView>("GET", "/api/v1/gateway"),
     saveGateway: (c: GatewayConfig) => r<GatewayView>("PUT", "/api/v1/gateway", c),
     rotateGatewayToken: () => r<{ token: string }>("POST", "/api/v1/gateway/token"),

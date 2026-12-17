@@ -66,8 +66,11 @@ type Streams interface {
 	ServeHLS(w http.ResponseWriter, r *http.Request, name, user, query string)
 	// Outputs lists the output addresses of a service, for a module that manages some of them (the multicast plan).
 	Outputs(id string) ([]string, error)
-	// SetOutputs replaces the output addresses of a service and saves it; a running service restarts.
-	SetOutputs(id string, urls []string) error
+	// SetOutputs replaces the output addresses of a service and saves it; a running service restarts. lcn sets the
+	// logical channel number its transport stream carries in a NIT at the same time: -1 leaves it, 0 removes it.
+	SetOutputs(id string, urls []string, lcn int) error
+	// LCN is the logical channel number the service's transport stream carries; 0 when none.
+	LCN(id string) int
 	// ServiceID is the program number (service_id) the service carries in its transport stream; 0 when unknown.
 	ServiceID(id string) int
 }

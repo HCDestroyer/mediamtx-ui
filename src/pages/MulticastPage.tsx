@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AlertDialog, Alert, Button, Card, Chip, Input, Label, Spinner, Switch, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
-import { Copy, Download, KeyRound, Pencil } from "lucide-react";
+import { Copy, Download, KeyRound, Pencil, Radio, Square } from "lucide-react";
 import { AgentError } from "../core/agent/api";
-import { bytesText, download, gatewayUrl, lines, multicastApi, type GatewayView, type GatewayGroup, type McChannel, type McPlan, type McWarning, type MulticastApi } from "../core/agent/multicast";
+import { bytesText, checkVerdict, download, gatewayUrl, lines, multicastApi, type CheckResult, type GatewayView, type GatewayGroup, type McChannel, type McPlan, type McWarning, type MulticastApi, type TestStatus } from "../core/agent/multicast";
 import { FormTabs } from "../components/FormTabs";
 import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
 import { SwitchField } from "../components/SwitchField";
@@ -152,7 +152,7 @@ function ChannelsSection({ api, plan, reload, gateway, host }: { api: MulticastA
       <div className="overflow-x-auto">
         <table className="w-full text-sm" data-testid="mc-channels">
           <thead className="text-left text-xs text-[var(--muted)]">
-            <tr><th className="p-2">#</th><th className="p-2">{T.channels}</th><th className="p-2">{T.group}</th><th className="p-2">SID</th><th className="p-2">{T.on}</th><th className="p-2" /></tr>
+            <tr><th className="p-2">#</th><th className="p-2">{T.channels}</th><th className="p-2">{T.group}</th><th className="p-2">SID</th>{plan.lcn ? <th className="p-2">{T.lcnCol}</th> : null}<th className="p-2">{T.on}</th><th className="p-2" /></tr>
           </thead>
           <tbody>
             {visible.map((c) => (
@@ -168,6 +168,7 @@ function ChannelsSection({ api, plan, reload, gateway, host }: { api: MulticastA
                   {c.manual ? <Chip size="sm" variant="soft" className="ml-1">{T.manual}</Chip> : null}
                 </td>
                 <td className="p-2 tabular-nums text-xs text-[var(--muted)]">{c.serviceId || ""}</td>
+                {plan.lcn ? <td className="p-2 tabular-nums text-xs" data-testid={`mc-lcn-${c.id}`}>{c.lcn || "—"}</td> : null}
                 <td className="p-2">
                   <Switch isSelected={c.on} isDisabled={busy !== null || !c.ip || Boolean(c.conflict)} onChange={(v) => void toggle(c, v)} aria-label={`${T.on}: ${c.name}`}>
                     <Switch.Content className="flex flex-row items-center"><Switch.Control><Switch.Thumb /></Switch.Control></Switch.Content>
@@ -207,6 +208,7 @@ function SettingsSection({ api, plan, isAdmin, onSaved }: { api: MulticastApi; p
   const [ttl, setTtl] = useState(String(plan.ttl));
   const [iface, setIface] = useState(plan.interface ?? "");
   const [rtp, setRtp] = useState(plan.rtp);
+  const [lcn, setLcn] = useState(Boolean(plan.lcn));
   const [dscp, setDscp] = useState(plan.dscp ? String(plan.dscp) : "");
   const [reassign, setReassign] = useState(false);
   const [error, setError] = useState("");
@@ -223,13 +225,14 @@ function SettingsSection({ api, plan, isAdmin, onSaved }: { api: MulticastApi; p
         <Field label={T.dscp} help={T.dscpHelp} value={dscp} onChange={setDscp} mode="numeric" disabled={!isAdmin} placeholder="34" />
       </div>
       <SwitchField label={T.rtp} help={T.rtpHelp} isSelected={rtp} onChange={setRtp} isDisabled={!isAdmin} />
+      <SwitchField label={T.lcn} help={T.lcnHelp} isSelected={lcn} onChange={setLcn} isDisabled={!isAdmin} />
       <SwitchField label={T.reassign} help={T.reassignHelp} isSelected={reassign} onChange={setReassign} isDisabled={!isAdmin} />
       <div>
         <Button variant="primary" isPending={pending} isDisabled={!isAdmin} onPress={async () => {
           setPending(true);
           setError("");
           try {
-            await api.saveSettings({ range: range.trim(), port: Number.parseInt(port, 10) || 0, ttl: Number.parseInt(ttl, 10) || 0, interface: iface.trim(), rtp, dscp: Number.parseInt(dscp, 10) || 0 }, reassign);
+            await api.saveSettings({ range: range.trim(), port: Number.parseInt(port, 10) || 0, ttl: Number.parseInt(ttl, 10) || 0, interface: iface.trim(), rtp, lcn, dscp: Number.parseInt(dscp, 10) || 0 }, reassign);
             toast.success(T.saved);
             onSaved();
           } catch (e) {
@@ -363,6 +366,151 @@ function GatewaySection({ api, isAdmin, host, plan }: { api: MulticastApi; isAdm
   );
 }
 
+function CheckResultCard({ r }: { r: CheckResult }) {
+  const C = T.chk;
+  const verdict = checkVerdict(r);
+  if (verdict === "none") {
+    return <Alert status="danger" data-testid="chk-result"><Alert.Indicator /><Alert.Content><Alert.Description>{fmt(C.none, { s: Math.round(r.seconds) })}</Alert.Description></Alert.Content></Alert>;
+  }
+  const facts = [
+    fmt(C.rate, { kbps: r.kbps }),
+    fmt(C.firstAfter, { ms: r.firstMs }),
+    r.sources.length ? fmt(C.from, { list: r.sources.join(", ") }) : "",
+    r.rtp ? C.rtpNote : "",
+    r.ccErrors ? fmt(C.cc, { n: r.ccErrors }) : "",
+  ].filter(Boolean);
+  const about = [
+    r.service ? fmt(C.channel, { name: r.service }) : "",
+    r.provider ? fmt(C.provider, { name: r.provider }) : "",
+    r.lcn ? fmt(C.lcn, { n: r.lcn }) : "",
+    r.streams?.length ? fmt(C.streams, { list: r.streams.join(", ") }) : "",
+  ].filter(Boolean);
+  return (
+    <Card data-testid="chk-result">
+      <Card.Content className="flex flex-col gap-2 text-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <Chip variant="soft" color={verdict === "ok" ? "success" : "warning"}>{verdict === "ok" ? C.ok : C.lossy}</Chip>
+          <span className="font-mono text-xs">{r.group}{r.interface ? ` · ${r.interface}` : ""}</span>
+        </div>
+        <p className="text-[var(--muted)]">{facts.join(" · ")}</p>
+        {about.length ? <p>{about.join(" · ")}</p> : null}
+        {r.test ? (
+          <p data-testid="chk-test">
+            {fmt(C.test, { received: r.test.received, lost: r.test.lost, pct: r.test.lossPct })}
+            {r.test.delayMs > 0 ? ` · ${fmt(C.delay, { ms: r.test.delayMs })}` : ""}
+          </p>
+        ) : null}
+      </Card.Content>
+    </Card>
+  );
+}
+
+function CheckSection({ api, isAdmin, plan }: { api: MulticastApi; isAdmin: boolean; plan: McPlan }) {
+  const C = T.chk;
+  const firstOn = plan.channels.find((c) => c.on && c.ip);
+  const [group, setGroup] = useState(firstOn ? `${firstOn.ip}:${firstOn.port}` : "");
+  const [iface, setIface] = useState("");
+  const [seconds, setSeconds] = useState("5");
+  const [running, setRunning] = useState(0);
+  const [result, setResult] = useState<CheckResult | null>(null);
+  const [error, setError] = useState("");
+  const [test, setTest] = useState<TestStatus | null>(null);
+  const [testGroup, setTestGroup] = useState("");
+  const [kbps, setKbps] = useState("2000");
+  const [minutes, setMinutes] = useState("10");
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    let first = true;
+    const poll = () => void api.testStatus().then((s) => {
+      setTest(s);
+      if (first && s.suggested) setTestGroup(s.active && s.group ? s.group : s.suggested);
+      first = false;
+    }).catch(() => undefined);
+    poll();
+    const timer = window.setInterval(poll, 3000);
+    return () => window.clearInterval(timer);
+  }, [api]);
+
+  const listen = async (g = group) => {
+    const s = Math.min(30, Math.max(1, Number.parseInt(seconds, 10) || 5));
+    setRunning(s);
+    setError("");
+    setResult(null);
+    try {
+      setResult(await api.check(g.trim(), iface.trim(), s));
+    } catch (e) {
+      setError(errorText(e));
+    }
+    setRunning(0);
+  };
+
+  return (
+    <div className="flex max-w-2xl flex-col gap-6">
+      <section className="flex flex-col gap-3">
+        <div>
+          <h2 className="font-semibold">{C.listenTitle}</h2>
+          <p className="text-sm text-[var(--muted)]">{C.listenHelp}</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-[1fr_8rem_6rem]">
+          <Field label={C.group} value={group} onChange={setGroup} placeholder="239.10.0.1:1234" testId="chk-group" />
+          <Field label={C.iface} help={C.ifaceHelp} value={iface} onChange={setIface} placeholder={plan.interface || "eth1"} />
+          <Field label={C.seconds} value={seconds} onChange={setSeconds} mode="numeric" />
+        </div>
+        <div>
+          <Button variant="primary" isPending={running > 0} isDisabled={!group.trim()} onPress={() => void listen()}>
+            {running > 0 ? fmt(C.listening, { n: running }) : C.listen}
+          </Button>
+        </div>
+        {error ? <Alert status="danger"><Alert.Indicator /><Alert.Content><Alert.Description>{error}</Alert.Description></Alert.Content></Alert> : null}
+        {result ? <CheckResultCard r={result} /> : null}
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <div>
+          <h2 className="font-semibold">{C.sendTitle}</h2>
+          <p className="text-sm text-[var(--muted)]">{C.sendHelp}</p>
+        </div>
+        {test?.active ? (
+          <Alert status="accent" data-testid="chk-sending">
+            <Alert.Indicator />
+            <Alert.Content>
+              <Alert.Description>{fmt(C.sending, { group: test.group ?? "", kbps: test.kbps ?? 0, until: new Date((test.until ?? 0) * 1000).toLocaleTimeString(), packets: test.packets ?? 0 })}</Alert.Description>
+            </Alert.Content>
+          </Alert>
+        ) : null}
+        {test?.error ? <Alert status="danger"><Alert.Indicator /><Alert.Content><Alert.Description>{test.error}</Alert.Description></Alert.Content></Alert> : null}
+        <div className="grid gap-3 sm:grid-cols-[1fr_8rem_6rem]">
+          <Field label={C.group} value={testGroup} onChange={setTestGroup} disabled={!isAdmin || test?.active} testId="chk-test-group" />
+          <Field label={C.kbps} value={kbps} onChange={setKbps} mode="numeric" disabled={!isAdmin || test?.active} />
+          <Field label={C.minutes} value={minutes} onChange={setMinutes} mode="numeric" disabled={!isAdmin || test?.active} />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {test?.active ? (
+            <Button variant="danger" isDisabled={!isAdmin} onPress={async () => {
+              try { setTest(await api.stopTest()); } catch (e) { setError(errorText(e)); }
+            }}><Square size={14} aria-hidden /> {C.stop}</Button>
+          ) : (
+            <Button variant="secondary" isPending={pending} isDisabled={!isAdmin} onPress={async () => {
+              setPending(true);
+              setError("");
+              try {
+                setTest(await api.startTest(testGroup.trim(), Number.parseInt(kbps, 10) || 0, Number.parseInt(minutes, 10) || 0));
+              } catch (e) {
+                setError(errorText(e));
+              }
+              setPending(false);
+            }}><Radio size={14} aria-hidden /> {C.start}</Button>
+          )}
+          {test?.active && test.group ? (
+            <Button variant="ghost" isDisabled={running > 0} onPress={() => { setGroup(test.group!); void listen(test.group!); }}>{C.useHere}</Button>
+          ) : null}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export default function MulticastPage() {
   const { client, agent } = useActiveAgent();
   const account = useAccount();
@@ -403,6 +551,7 @@ export default function MulticastPage() {
   const tabs = plan ? [
     { id: "channels", label: T.tabs.channels, content: <ChannelsSection api={api} plan={plan} reload={() => void load()} gateway={gateway} host={host} /> },
     { id: "settings", label: T.tabs.settings, invalid: plan.warnings.length > 0, content: <SettingsSection api={api} plan={plan} isAdmin={isAdmin} onSaved={() => void load()} /> },
+    { id: "check", label: T.tabs.check, content: <CheckSection api={api} isAdmin={isAdmin} plan={plan} /> },
     ...(hasGateway ? [{ id: "gateway", label: T.tabs.gateway, content: <GatewaySection api={api} isAdmin={isAdmin} host={host} plan={plan} /> }] : []),
   ] : [];
 

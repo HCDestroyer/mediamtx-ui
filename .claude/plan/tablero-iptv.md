@@ -20,7 +20,7 @@ El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los d
 |---|---|---|---|---|
 | M0 | Módulos y ediciones | ✅ v0.6.0 (publicada en v0.6.2) | M | — |
 | 0 | Contrato: modelo de canal, cuentas, OpenAPI de Lineup | ⏭️ siguiente | S | — |
-| 1 | Headend IPTV: plan multicast, SDT/LCN, pasarela udpxy, mapa de canales hotel | 🔨 plan multicast y pasarela hechos (módulos `multicast` y `gateway`); faltan NIT/LCN, chequeo de red y mapas de hotel | M | decisiones 1 y 5 (mapa de hotel) |
+| 1 | Headend IPTV: plan multicast, SDT/LCN, pasarela udpxy, mapa de canales hotel | 🔨 plan multicast, pasarela, NIT/LCN y chequeo de red hechos; faltan los mapas de hotel (decisión 1) y el hotel piloto | M | decisiones 1 y 5 (mapa de hotel) |
 | 2 | Abonados, sitios, dispositivos, Xtream/M3U/XMLTV | 🔨 servidor Xtream y panel hechos (módulo `iptv`); faltan dispositivos, sitios y la prueba con TiviMate | M | fase 0 (para la app) |
 | 3 | App Android (móvil, TV, Fire OS) | ⏸️ | L | decisión 3 (STB), decisión 4 (marca) |
 | C | Operación comercial: facturación, moroso y corte, pantalla de pago, mensajes, Argos | ⏸️ después de la fase 3 | M | fase 2 (portal básico), fase 3 (app), decisiones 7, 8 y 9 |
@@ -82,7 +82,7 @@ Plan de multicast (§4.1):
 
 TS limpio (§4.2):
 - [x] SDT con nombre y proveedor, `service_id` estable (el estabilizador; el plan muestra el SID)
-- [ ] NIT con LCN
+- [x] NIT con LCN: descriptor EACEM 0x83 en el PID 16, nombrado en el PAT; el plan multicast copia el número de canal al LCN (1-1023)
 
 Pasarela multicast → HTTP (§4.3):
 - [x] `GET /udp/<grupo>:<puerto>` y `/rtp/...` compatibles con udpxy (módulo `gateway`, puerto propio)
@@ -91,7 +91,7 @@ Pasarela multicast → HTTP (§4.3):
 
 Listas y red:
 - [x] M3U con `udp://@` (plan) y `http://` (pasarela, lleva el token)
-- [ ] Página "chequeo de red": grupo de prueba y confirmación de recepción (§5)
+- [x] Página "chequeo de red": grupo de prueba numerado (pérdidas exactas) y escucha de cualquier grupo con origen, tasa, errores, canal y LCN; probado con multicast real en Linux
 - [ ] ⛔ Mapa de canales para TV de hotel: LG Pro:Centric (decisión 1; verificar con un TV real)
 - [ ] ⛔ Mapa de canales para TV de hotel: Samsung hospitality (decisión 1; verificar con un TV real)
 - [ ] Hotel piloto

@@ -23,6 +23,11 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("POST /api/v1/multicast/all", r.Auth(m.postAll))
 	r.Mux.HandleFunc("GET /api/v1/multicast/export.csv", r.Auth(m.exportCSV))
 	r.Mux.HandleFunc("GET /api/v1/multicast/playlist.m3u", r.Auth(m.playlist))
+	// Network check: listening is harmless and for anyone signed in; sending traffic is for administrators.
+	r.Mux.HandleFunc("POST /api/v1/multicast/check", r.Auth(m.postCheck))
+	r.Mux.HandleFunc("GET /api/v1/multicast/test", r.Auth(m.getTest))
+	r.Mux.HandleFunc("POST /api/v1/multicast/test", r.Admin(m.postTest))
+	r.Mux.HandleFunc("DELETE /api/v1/multicast/test", r.Admin(m.deleteTest))
 }
 
 func fail(w http.ResponseWriter, err error) {
@@ -152,4 +157,39 @@ func (m *Module) playlist(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "audio/x-mpegurl; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="multicast.m3u"`)
 	_, _ = w.Write([]byte(b.String()))
+}
+
+func (m *Module) postCheck(w http.ResponseWriter, r *http.Request) {
+	var req CheckRequest
+	if !httpx.DecodeBodyMax(w, r, &req, 1<<12) {
+		return
+	}
+	res, err := m.check(r.Context(), req)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, res)
+}
+
+func (m *Module) getTest(w http.ResponseWriter, _ *http.Request) {
+	httpx.WriteJSON(w, http.StatusOK, m.testStatus())
+}
+
+func (m *Module) postTest(w http.ResponseWriter, r *http.Request) {
+	var req TestRequest
+	if !httpx.DecodeBodyMax(w, r, &req, 1<<12) {
+		return
+	}
+	st, err := m.startTest(req)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, st)
+}
+
+func (m *Module) deleteTest(w http.ResponseWriter, _ *http.Request) {
+	m.stopTest()
+	httpx.WriteJSON(w, http.StatusOK, m.testStatus())
 }
