@@ -35,6 +35,8 @@
     listSel: 0,
     category: "",
     attempt: 0,
+    guide: {}, // now and next by channel key, from /guia
+    guideAt: 0,
     attached: 0, // the attempt whose source the video element plays
     loading: false,
   };
@@ -316,9 +318,63 @@
     return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
   }
 
+  // ---- the guide: what each channel shows now and next ----
+
+  function hhmm(unix) {
+    var d = new Date(unix * 1000);
+    return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+  }
+
+  function nowOf(key) {
+    var g = state.guide[key];
+    if (!g) return null;
+    var t = Date.now() / 1000;
+    // An ended programme gives way to the next one until the guide comes again.
+    if (g.now && g.now.end && t > g.now.end && g.next && g.next.start && t >= g.next.start) return { now: g.next, next: null };
+    return g;
+  }
+
+  function loadGuide(force) {
+    if (!force && Date.now() - state.guideAt < 60000) return;
+    state.guideAt = Date.now();
+    call("GET", "/guia").then(function (r) {
+      if (r.status !== 200 || !r.data) return;
+      var g = {};
+      (r.data.channels || []).forEach(function (c) { g[c.key] = c; });
+      state.guide = g;
+      var ch = state.channels[state.current];
+      if (ch && !$("banner").hidden) fillGuide(ch);
+      if (!$("list").hidden) renderList();
+    }).catch(function () {});
+  }
+
+  function fillGuide(ch) {
+    var g = nowOf(ch.key);
+    var now = $("banner-now");
+    now.innerHTML = "";
+    $("banner-next").textContent = "";
+    if (!g) return;
+    if (g.now) {
+      var line = (g.now.start && g.now.end ? hhmm(g.now.start) + "–" + hhmm(g.now.end) + "  " : "") + g.now.title;
+      now.appendChild(document.createTextNode(line));
+      if (g.now.start && g.now.end > g.now.start) {
+        var pct = Math.max(0, Math.min(100, (Date.now() / 1000 - g.now.start) * 100 / (g.now.end - g.now.start)));
+        var bar = document.createElement("span");
+        bar.className = "bar";
+        var fill = document.createElement("i");
+        fill.style.width = pct.toFixed(1) + "%"; // through the CSSOM: the page's CSP refuses style attributes
+        bar.appendChild(fill);
+        now.appendChild(bar);
+      }
+    }
+    if (g.next) $("banner-next").textContent = "Después" + (g.next.start ? " " + hhmm(g.next.start) : "") + ": " + g.next.title;
+  }
+
   function banner(ch, note) {
     $("banner-num").textContent = ch.num;
     $("banner-name").textContent = ch.name;
+    fillGuide(ch);
+    loadGuide(false);
     $("banner-state").textContent = note || "";
     var logo = $("banner-logo");
     if (ch.logo) {
@@ -381,7 +437,9 @@
       var c = state.channels[i];
       var cls = (i === state.current ? "on " : "") + (pos === state.listSel ? "sel" : "");
       var logo = c.logo ? '<img src="' + esc(c.logo) + '" alt="">' : "";
-      return '<li role="option" class="' + cls + '" data-i="' + i + '"><span class="n">' + c.num + "</span>" + logo + "<span>" + esc(c.name) + "</span></li>";
+      var g = nowOf(c.key);
+      var now = g && g.now ? "<small>" + esc(g.now.title) + "</small>" : "";
+      return '<li role="option" class="' + cls + '" data-i="' + i + '"><span class="n">' + c.num + "</span>" + logo + '<span class="t"><span>' + esc(c.name) + "</span>" + now + "</span></li>";
     }).join("");
     var sel = ul.querySelector(".sel");
     if (sel && !$("list").hidden) sel.scrollIntoView({ block: "nearest" });
@@ -398,6 +456,7 @@
     state.listSel = Math.max(0, idx.indexOf(state.current));
     $("list").hidden = false;
     renderList();
+    loadGuide(false);
   }
   function closeList() {
     $("list").hidden = true;

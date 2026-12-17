@@ -31,6 +31,9 @@ func CRC32(data []byte) uint32 {
 type Assembler struct {
 	buf     []byte
 	started bool
+	// Table, when set, keeps only the sections of that table_id: the others are dropped without their CRC (a PID
+	// such as the EIT's carries many tables one reader does not want).
+	Table int
 }
 
 // Push feeds one packet of the PID and returns every complete, CRC-valid section found.
@@ -82,6 +85,10 @@ func (a *Assembler) drain() [][]byte {
 		}
 		if len(a.buf) < length {
 			break
+		}
+		if a.Table != 0 && int(a.buf[0]) != a.Table {
+			a.buf = a.buf[length:]
+			continue
 		}
 		section := append([]byte(nil), a.buf[:length]...)
 		a.buf = a.buf[length:]

@@ -35,6 +35,7 @@ import (
 	"nodo/agent/internal/slate"
 	"nodo/agent/internal/store"
 	"nodo/agent/internal/supervisor"
+	"nodo/agent/internal/ts"
 	"nodo/agent/internal/tunnel"
 	"nodo/agent/internal/web"
 )
@@ -411,6 +412,17 @@ func (s moduleStreams) Channels() []module.Channel {
 		out = append(out, module.Channel{ID: e.ID, Name: e.Name, Number: e.Number, Running: e.Running, Hidden: e.Hidden, Audio: e.Audio, Subtitles: e.Subtitles})
 	}
 	return out
+}
+
+func (s moduleStreams) NowNext(id string) (now, next *module.Programme) {
+	g := s.mgr.Guide(id)
+	conv := func(e *ts.Event) *module.Programme {
+		if e == nil || e.Name == "" {
+			return nil
+		}
+		return &module.Programme{Title: e.Name, Description: e.Text, Lang: e.Lang, Start: e.Start, Duration: e.Duration}
+	}
+	return conv(g.Now), conv(g.Next)
 }
 
 func (s moduleStreams) ServeTS(w http.ResponseWriter, r *http.Request, id, user string) {

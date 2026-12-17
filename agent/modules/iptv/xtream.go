@@ -181,7 +181,7 @@ func (m *Module) playerAPI(w http.ResponseWriter, r *http.Request) {
 	case "get_live_streams":
 		m.liveStreams(w, sub, q.Get("category_id"))
 	case "get_short_epg", "get_simple_data_table":
-		writeJSON(w, map[string]any{"epg_listings": []any{}})
+		m.shortEPG(w, sub, q.Get("stream_id"))
 	case "get_vod_categories", "get_vod_streams", "get_series_categories", "get_series":
 		writeJSON(w, []any{}) // no video on demand yet
 	case "get_vod_info", "get_series_info":
@@ -355,8 +355,7 @@ func (m *Module) getPlaylist(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(b.String()))
 }
 
-// xmltv is the guide of the subscriber's channels. Programmes come with the EPG sources (later phase); the channel
-// list already lets players match names and logos.
+// xmltv is the guide of the subscriber's channels: each with what it shows now and next, from the EIT of its source.
 func (m *Module) xmltv(w http.ResponseWriter, r *http.Request) {
 	q := xtreamParams(r)
 	sub, ok := m.login(w, r, q.Get("username"), q.Get("password"))
@@ -374,10 +373,22 @@ func (m *Module) xmltv(w http.ResponseWriter, r *http.Request) {
 		Name string `xml:"display-name"`
 		Icon *icon  `xml:"icon,omitempty"`
 	}
+	type text struct {
+		Lang  string `xml:"lang,attr,omitempty"`
+		Value string `xml:",chardata"`
+	}
+	type programme struct {
+		Start   string `xml:"start,attr"`
+		Stop    string `xml:"stop,attr,omitempty"`
+		Channel string `xml:"channel,attr"`
+		Title   text   `xml:"title"`
+		Desc    *text  `xml:"desc,omitempty"`
+	}
 	type tv struct {
-		XMLName   xml.Name  `xml:"tv"`
-		Generator string    `xml:"generator-info-name,attr"`
-		Channels  []channel `xml:"channel"`
+		XMLName    xml.Name    `xml:"tv"`
+		Generator  string      `xml:"generator-info-name,attr"`
+		Channels   []channel   `xml:"channel"`
+		Programmes []programme `xml:"programme"`
 	}
 	doc := tv{Generator: "Nodo"}
 	if m.store.CanWatch(sub) {
@@ -392,6 +403,21 @@ func (m *Module) xmltv(w http.ResponseWriter, r *http.Request) {
 				c.Icon = &icon{Src: it.Meta.Logo}
 			}
 			doc.Channels = append(doc.Channels, c)
+			now, next := m.nowNext(it.Channel.ID)
+			for _, p := range []*module.Programme{now, next} {
+				if p == nil || p.Start.IsZero() {
+					continue
+				}
+				lang := iso639to1(p.Lang)
+				pr := programme{Start: xmltvTime(p.Start), Channel: c.ID, Title: text{Lang: lang, Value: p.Title}}
+				if p.Duration > 0 {
+					pr.Stop = xmltvTime(p.Start.Add(p.Duration))
+				}
+				if p.Description != "" {
+					pr.Desc = &text{Lang: lang, Value: p.Description}
+				}
+				doc.Programmes = append(doc.Programmes, pr)
+			}
 		}
 	}
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")

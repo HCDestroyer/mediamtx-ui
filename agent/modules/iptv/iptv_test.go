@@ -23,6 +23,14 @@ type fakeStreams struct {
 	mu      sync.Mutex
 	hold    bool
 	started chan string
+	guide   map[string][2]*module.Programme // now and next, by service
+}
+
+func (f *fakeStreams) NowNext(id string) (now, next *module.Programme) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	g := f.guide[id]
+	return g[0], g[1]
 }
 
 func (f *fakeStreams) Channels() []module.Channel {

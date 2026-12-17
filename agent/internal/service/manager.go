@@ -487,6 +487,17 @@ func outLanguages(p stabilizer.Profile) (audio, subs []string) {
 	return audio, subs
 }
 
+// Guide is what a running service shows now and next, from its source's EIT.
+func (m *Manager) Guide(id string) ts.NowNext {
+	m.mu.Lock()
+	it, ok := m.items[id]
+	m.mu.Unlock()
+	if !ok || it.rt == nil {
+		return ts.NowNext{}
+	}
+	return it.rt.Guide()
+}
+
 // PlayEntries lists the services: numbered ones first by number, then the rest by name.
 func (m *Manager) PlayEntries() []PlayEntry {
 	m.mu.Lock()

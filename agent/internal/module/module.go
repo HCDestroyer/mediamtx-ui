@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"sort"
 	"sync"
+	"time"
 
 	"nodo/agent/internal/audit"
 	"nodo/agent/internal/media"
@@ -78,6 +79,20 @@ type Streams interface {
 	LCN(id string) int
 	// ServiceID is the program number (service_id) the service carries in its transport stream; 0 when unknown.
 	ServiceID(id string) int
+}
+
+// Programme is an event of a channel's guide.
+type Programme struct {
+	Title, Description string
+	Lang               string // ISO 639-2, when the broadcaster said
+	Start              time.Time
+	Duration           time.Duration
+}
+
+// GuideSource is a Streams that knows what each channel shows now and next (from the EIT of its source). A module
+// type-asserts its Streams to find it.
+type GuideSource interface {
+	NowNext(id string) (now, next *Programme)
 }
 
 // Group is a multicast group a channel is sent to.

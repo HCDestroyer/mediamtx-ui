@@ -119,7 +119,7 @@ Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT 
 - [x] `player_api` (login, categorías, canales), `get.php`, `/live/*.ts` y límites de conexión (Xtream fase 2); listener propio del módulo, separado del panel
 - [x] Límite de pantallas: el zapping desde la misma IP reemplaza la sesión vieja; otra IP se rechaza al pasarse
 - [x] Altas y bajas de abonados desde el panel (Xtream fase 3): página IPTV con abonados, paquetes, bouquets, canales, categorías, en línea, migrar y ajustes; e2e `iptv.e2e.cjs` contra un agente real
-- [~] EPG XMLTV: `xmltv.php` y `get_short_epg` (Xtream fase 4): canales listos; la programación llega con la EIT (fase 4)
+- [x] EPG XMLTV: `xmltv.php` y `get_short_epg` con ahora/después de la EIT de cada canal; `GET /nodo/v1/guia` para las apps; Nodo TV lo muestra en el banner (con barra de avance) y en la lista
 - [x] Salida HLS `.m3u8` por abonado (Xtream fase 5), con los enlaces de segmento por `stream_id`
 - [x] Acceso por abonado (fibra o inalámbrico) y redes inalámbricas en Ajustes: en inalámbrico los equipos arrancan en HTTP-TS con respaldo HLS, nunca multicast por defecto; la app recibe `link` para ajustar su búfer
 - [x] Exportar grupos por paquete para los perfiles IGMP de la OLT: botón "Grupos para la OLT" en cada paquete, con rangos compactos, lista de canales, canales sin grupo y CSV (sin comandos de fabricante hasta probarlos con la OLT real)
@@ -148,7 +148,7 @@ Hecho cuando: **FTTH piloto: zapping < 1 s por multicast en STB y cambio a HTTP 
 
 Hecho cuando: **un TV de hotel muestra "ahora/después" y la app corre en un LG y un Samsung reales con HLS.**
 
-- [ ] EIT presente/siguiente en el TS
+- [~] EIT presente/siguiente: Nodo la lee de la entrada activa de cada servicio (tabla 0x4E, texto DVB ISO 6937/8859/UTF-8). Falta: reenviarla en la salida de los servicios no passthrough, para que los nodos alimentados por la principal también tengan guía; y la programación completa (EIT schedule, días) más adelante
 - [x] Segmentador HLS de salida en memoria (base: `/play/<id>/index.m3u8` ya existe): uno por canal compartido por todos, arranca en el GOP guardado y el primer segmento corta al primer keyframe tras 1 s. Medido: canal frío con GOP 1 s, primera lista de 3,5 s a 0,5 s; 100 espectadores 20 s sin errores
 - [ ] Perfiles de transcodificación por canal, con aviso de qué canales los necesitan (decisión 2)
 - [x] URLs firmadas con HMAC y caducidad: las URLs de la lista de canales llevan un ticket (equipo + vencimiento, 1 a 2 días, cambia una vez al día para no romper el ETag), nunca el token del equipo; la clave sale de la clave del sitio, así que todos los nodos del operador aceptan el mismo ticket

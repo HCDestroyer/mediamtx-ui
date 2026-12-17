@@ -157,6 +157,11 @@ type Runtime struct {
 	slateDownSince time.Time
 	slateSince     time.Time
 	slateReason    string
+
+	// eit reads what the active input says the service shows now and next; guide is the last of it, for any reader.
+	eit     *ts.EITReader
+	eitFrom *inputRun
+	guide   atomic.Pointer[ts.NowNext]
 }
 
 // Start launches a service. The context bounds its life; Stop also ends it.
@@ -455,6 +460,9 @@ func (r *Runtime) onChunk(c chunk) {
 	for off := 0; off+ts.PacketSize <= len(data); off += ts.PacketSize {
 		p := data[off : off+ts.PacketSize]
 		changedProgram := in.an.Feed(p)
+		if c.idx == r.active && c.idx != r.slateIdx && ts.PID(p) == ts.PIDEIT {
+			r.feedEIT(in, p)
+		}
 		if in.qual != nil {
 			if changedProgram {
 				in.qual.setProgram(in.an.Current(), c.at)
@@ -509,6 +517,29 @@ func (r *Runtime) onChunk(c chunk) {
 			r.dispatch()
 		}
 	}
+}
+
+// feedEIT follows the present/following EIT of the active input for the program it plays.
+func (r *Runtime) feedEIT(in *inputRun, p []byte) {
+	prog := in.an.Current()
+	if prog == nil || prog.Number == 0 {
+		return
+	}
+	if r.eit == nil || r.eitFrom != in || r.eit.Service() != prog.Number {
+		r.eit, r.eitFrom = ts.NewEITReader(prog.Number), in
+	}
+	if r.eit.Feed(p) {
+		nn := r.eit.Current()
+		r.guide.Store(&nn)
+	}
+}
+
+// Guide is what the service shows now and next, as its source's EIT tells; empty when the source sends none.
+func (r *Runtime) Guide() ts.NowNext {
+	if g := r.guide.Load(); g != nil {
+		return *g
+	}
+	return ts.NowNext{}
 }
 
 // drain plays the active input's buffer at the pace it was measured.

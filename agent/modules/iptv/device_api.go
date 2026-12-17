@@ -55,6 +55,7 @@ func (m *Module) deviceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE "+deviceAPI+"/equipo/multicast", m.multicastRelease)
 	mux.HandleFunc("POST "+deviceAPI+"/emparejar", m.pairByCode)
 	mux.HandleFunc("GET "+deviceAPI+"/canales", m.deviceChannels)
+	mux.HandleFunc("GET "+deviceAPI+"/guia", m.deviceGuide)
 	mux.HandleFunc("GET "+deviceAPI+"/live/{token}/{file}", m.deviceLive)
 	mux.HandleFunc("GET "+deviceAPI+"/live/{token}/{id}/{seg}", m.deviceSegment)
 }

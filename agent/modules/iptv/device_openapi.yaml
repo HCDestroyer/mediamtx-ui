@@ -136,6 +136,20 @@ paths:
                 hotel: { $ref: "#/components/examples/LineupHotel" }
         "304": { description: Sin cambios }
         "403": { $ref: "#/components/responses/Problema" }
+  /guia:
+    get:
+      summary: Qué da cada canal ahora y qué sigue
+      description: |
+        Sale de la EIT (presente/siguiente) de la señal de cada canal. Cambia con la programación, por eso va aparte de
+        la lista: la app la pide al mostrar el banner o la lista (no más de una vez por minuto). Los canales sin datos
+        no aparecen; con `watch: false` viene vacía.
+      responses:
+        "200":
+          description: Ahora y después, por `key` del canal.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Guia" }
+        "403": { $ref: "#/components/responses/Problema" }
   /equipo/cuenta:
     get:
       summary: Estado de cuenta para la pantalla de pago o el recordatorio
@@ -375,6 +389,27 @@ components:
                 type: array
                 items: { type: string }
                 description: "Multicast: las redes donde llega; la app solo lo intenta si su IP está dentro."
+    Guia:
+      type: object
+      required: [channels]
+      properties:
+        channels:
+          type: array
+          items:
+            type: object
+            required: [key]
+            properties:
+              key: { type: string, description: "El `key` del canal en la lista." }
+              now: { $ref: "#/components/schemas/Programa" }
+              next: { $ref: "#/components/schemas/Programa" }
+    Programa:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+        description: { type: string }
+        start: { type: integer, description: "Inicio en segundos unix; falta si el canal no lo informa." }
+        end: { type: integer }
   examples:
     SitioFTTH:
       summary: Operador FTTH con VLAN de IPTV
