@@ -94,7 +94,12 @@ export interface IptvArgos {
   companyId?: string;
 }
 
-export interface IptvConfig { listen: string; serverName?: string; supportPhone?: string; multicastNetworks?: string[]; wirelessNetworks?: string[]; argos: IptvArgos }
+/** An account subscribers pay into, shown on the TV's payment screen. */
+export interface IptvPayAccount { bank: string; kind?: string; number: string; holder?: string }
+/** How subscribers pay: Argos's own data wins for its subscribers, field by field. */
+export interface IptvPayment { instructions?: string; accounts?: IptvPayAccount[]; qr?: string; qrImage?: string }
+
+export interface IptvConfig { listen: string; serverName?: string; supportPhone?: string; payment?: IptvPayment; multicastNetworks?: string[]; wirelessNetworks?: string[]; argos: IptvArgos }
 
 export type DeviceState = "pendiente" | "habilitado" | "preasignado";
 export type Delivery = "multicast" | "http-ts" | "hls";

@@ -1,5 +1,8 @@
 /* Nodo TV, after the design in .claude/plan/diseno-tv. 1rem is 16px of a 1280x720 screen: the page scales with the
-   TV, whatever its resolution. Nunito is used when the device has it; otherwise a rounded system face. */
+   TV, whatever its resolution. Nunito travels with the app (nunito-latin.woff2, SIL OFL 1.1): a TV that cannot load
+   it falls back to a rounded system face. */
+@font-face { font-family: "Nunito TV"; font-style: normal; font-weight: 200 1000; font-display: swap; src: url(nunito-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 :root {
   --ink: #101216; --panel: rgba(16, 18, 22, 0.9); --card: #1A1D23; --tile: #1C2027; --chip: #262B34;
   --btn: #2E343F; --track: #3A404B; --text: #F4F1EA; --muted: #C3C8D2; --soft: #DDE1E8; --gold: #FFC83D;
@@ -8,7 +11,7 @@
 html { font-size: 1.25vw; }
 @supports (font-size: min(1vw, 1vh)) { html { font-size: min(1.25vw, 2.2222vh); } }
 html, body { margin: 0; height: 100%; background: #000; color: var(--text); overflow: hidden;
-  font-family: Nunito, "Nunito Sans", "Varela Round", "SF Pro Rounded", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  font-family: "Nunito TV", Nunito, "Nunito Sans", "Varela Round", "SF Pro Rounded", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   font-weight: 700; -webkit-font-smoothing: antialiased; }
 [hidden] { display: none !important; }
 video { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; object-fit: contain; }
@@ -149,14 +152,17 @@ button { cursor: pointer; border: 0; }
 .cats { display: flex; gap: 0.75rem; overflow: hidden; padding: 0.4rem; margin: -0.4rem; }
 .cats button { height: 2.625rem; padding: 0 1.25rem; border-radius: 1.3125rem; font-size: 1.1875rem; font-weight: 800; background: var(--chip); flex: none; }
 .cats button.on { background: var(--text); color: var(--ink); }
-.cats.active button.on { outline: 0.25rem solid var(--gold); outline-offset: 0.2rem; }
-.tiles { display: flex; gap: 1.375rem; align-items: center; overflow: hidden; padding: 0.9rem 0.6rem; margin: -0.9rem -0.6rem; }
-.tile { width: 10.625rem; height: 11.5rem; flex: none; border-radius: 1.5rem; background: var(--tile); display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 0.75rem; transition: transform 0.15s; position: relative; padding: 0 0.5rem; box-sizing: border-box; }
-.tile .mono { width: 5.75rem; height: 5.75rem; border-radius: 1.5rem; }
-.tile .label { font-size: 1.1875rem; font-weight: 800; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cats.active button.focus { outline: 0.25rem solid var(--gold); outline-offset: 0.2rem; }
+.cats button.act { background: transparent; border: 0.15rem solid var(--btn); color: var(--muted); }
+.tiles { display: flex; gap: 1.375rem; align-items: center; overflow: hidden; padding: 1.1rem 0.9rem; margin: -1.1rem -0.9rem; }
+.tile { width: 10.625rem; height: 12.25rem; flex: none; border-radius: 1.5rem; background: var(--tile); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 0.5rem; transition: transform 0.15s; position: relative; padding: 0.5rem 0.625rem; box-sizing: border-box; }
+.tile .mono { width: 5rem; height: 5rem; flex: none; border-radius: 1.375rem; font-size: 1.75rem; }
+.tile .label { font-size: 1.0625rem; font-weight: 800; line-height: 1.2; max-width: 100%; text-align: center; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
 .tile .label b { color: var(--gold); }
-.tile .sub { font-size: 0.875rem; color: var(--muted); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: -0.5rem; }
+.tile .sub { font-size: 0.8125rem; line-height: 1.2; color: var(--muted); max-width: 100%; text-align: center; overflow: hidden; flex: none;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
 .tile .fav { position: absolute; right: 0.75rem; top: 0.5rem; color: var(--gold); font-size: 1.25rem; }
 .tile.on::after { content: ""; position: absolute; left: 50%; bottom: 0.6rem; width: 1.5rem; height: 0.25rem; margin-left: -0.75rem; border-radius: 0.125rem; background: var(--gold); }
 .tiles.active .tile.sel { outline: 0.3125rem solid var(--gold); outline-offset: 0.25rem; transform: scale(1.06); }
@@ -193,6 +199,61 @@ button { cursor: pointer; border: 0; }
 .kids-hint { font-size: 1.125rem; color: #5A4A20; align-self: flex-start; border-radius: 0.625rem; padding: 0.375rem 0.75rem; margin-left: -0.75rem; }
 .kids-hint.on { color: var(--ink); background: var(--gold); }
 
-.fab { position: fixed; top: 1.25rem; right: 1.25rem; z-index: 5; height: 3rem; padding: 0 1.25rem; border-radius: 1.5rem; background: var(--panel);
-  color: var(--text); font-size: 1.125rem; font-weight: 800; opacity: 0; transition: opacity 0.2s; }
-body:hover .fab, .fab:focus-visible { opacity: 1; }
+/* With a mouse */
+.mousebar { position: fixed; top: 1.25rem; right: 1.25rem; z-index: 40; display: flex; gap: 0.5rem; }
+.mousebar button { height: 2.75rem; padding: 0 1.125rem; border-radius: 1.375rem; background: var(--panel); color: var(--text); font-size: 1.0625rem; font-weight: 800; }
+.mousebar button:hover { background: var(--gold); color: var(--ink); }
+
+/* Banner: language and subtitles */
+.tags { display: flex; gap: 0.375rem; }
+.tag { font-size: 0.9375rem; font-weight: 800; color: var(--text); background: var(--btn); border-radius: 0.5rem; padding: 0.125rem 0.5rem; white-space: nowrap; }
+
+/* Subtitles inside the picture */
+video::cue { font-family: "Nunito TV", Nunito, sans-serif; font-size: 1.75rem; font-weight: 700; color: #fff; background: rgba(0, 0, 0, 0.78); }
+.subs-big video::cue { font-size: 2.375rem; }
+
+/* Pago: instructions, accounts and the QR */
+.instr { font-size: 1.25rem !important; color: var(--text) !important; }
+.accounts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; }
+.accounts.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.acct { background: var(--card); border-radius: 1.125rem; padding: 0.75rem 1.125rem; display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; }
+.acct .bank { font-size: 1rem; font-weight: 800; color: var(--muted); }
+.acct b { font-size: 1.625rem; font-weight: 900; letter-spacing: 0.02em; color: var(--gold); word-break: break-all; }
+.acct .holder { font-size: 0.9375rem; color: var(--muted); }
+.pay-card .qr { width: 13.5rem; height: 13.5rem; image-rendering: pixelated; background: #fff; border-radius: 0.75rem; padding: 0.5rem; }
+#pay-card p { color: #3A3F48; font-weight: 700; }
+.pay-card .small { font-size: 0.9375rem; color: #4A4F59; word-break: break-all; }
+
+/* Ajustes, after the technician menu of the design */
+.settings { height: 100%; box-sizing: border-box; padding: 2.25rem 4rem; display: flex; flex-direction: column; gap: 1.25rem; background: #0B0D10; }
+.settings-head { display: flex; align-items: center; justify-content: space-between; min-height: 3.125rem; }
+.settings-head h1 { font-size: 2.125rem; }
+.settings-body { display: flex; gap: 2rem; flex: 1; min-height: 0; }
+.settings-rows { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; overflow: hidden; padding: 0.4rem; margin: -0.4rem; }
+.srow { min-height: 3.5rem; flex: none; border-radius: 1rem; padding: 0.5rem 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  font-size: 1.25rem; font-weight: 800; background: var(--card); text-align: left; }
+.srow.sel { background: var(--chip); outline: 0.3125rem solid var(--gold); outline-offset: 0.1875rem; }
+.srow.act { color: var(--muted); }
+.srow.act.sel { color: var(--text); }
+.slabel { min-width: 0; }
+.sval { display: flex; align-items: center; gap: 0.625rem; flex: none; color: var(--gold); }
+.sval .arrow { font-style: normal; font-size: 0.875rem; color: var(--muted); visibility: hidden; }
+.srow.sel .arrow { visibility: visible; }
+.me { width: 23.75rem; flex: none; background: var(--card); border-radius: 1.5rem; padding: 1.5rem; box-sizing: border-box; display: flex; flex-direction: column; gap: 0.875rem; overflow: hidden; }
+.me h2 { margin: 0; font-size: 1.375rem; font-weight: 900; }
+.me-facts { display: flex; flex-direction: column; gap: 0.75rem; }
+.me-facts div { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; }
+.me-facts span { font-size: 0.9375rem; font-weight: 800; color: var(--muted); }
+.me-facts b { font-size: 1.125rem; font-weight: 700; word-break: break-word; }
+
+/* A phone or tablet held upright: larger type, and the two columns of each screen one under the other. */
+@media (orientation: portrait) {
+  html { font-size: 2.6vw; }
+  .boot, .login, .pay { flex-direction: column; align-items: stretch; padding: 2.5rem 2rem; gap: 2rem; overflow-y: auto; }
+  .steps, .notes, .pay-card { width: auto; }
+  .settings { padding: 2rem; overflow-y: auto; }
+  .settings-body { flex-direction: column; flex: none; }
+  .settings-rows { flex: none; }
+  .me { width: auto; }
+  .accounts.two { grid-template-columns: minmax(0, 1fr); }
+}

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // The TV's account screens (contract §6). The device status tells the app which screen a subscriber's state calls
@@ -57,11 +58,16 @@ type Statement struct {
 	Invoices    []Invoice `json:"invoices"`
 	Reference   string    `json:"paymentReference,omitempty"`
 	PaymentLink string    `json:"paymentLink,omitempty"` // empty when the company has no payment gateway
-	Support     string    `json:"support,omitempty"`
-	ExpiresAt   int64     `json:"expiresAt,omitempty"` // subscribers of Nodo: when the service ends
-	UpdatedAt   int64     `json:"updatedAt,omitempty"`
-	Stale       bool      `json:"stale,omitempty"` // Argos did not answer: this is the last known answer
-	Unavailable bool      `json:"unavailable,omitempty"`
+	// Instructions, Accounts and the QR come from Argos when it sends them, else from Nodo's payment setup.
+	Instructions string       `json:"instructions,omitempty"`
+	Accounts     []PayAccount `json:"accounts,omitempty"`
+	QR           string       `json:"qr,omitempty"`      // text the TV shows as a QR code
+	QRImage      string       `json:"qrImage,omitempty"` // a QR picture (data: URL), shown as it is
+	Support      string       `json:"support,omitempty"`
+	ExpiresAt    int64        `json:"expiresAt,omitempty"` // subscribers of Nodo: when the service ends
+	UpdatedAt    int64        `json:"updatedAt,omitempty"`
+	Stale        bool         `json:"stale,omitempty"` // Argos did not answer: this is the last known answer
+	Unavailable  bool         `json:"unavailable,omitempty"`
 }
 
 // argosStatement is the answer of GET /iptv/abonados/{servicio_id}/estado-cuenta.
@@ -72,6 +78,18 @@ type argosStatement struct {
 	Facturas2 []argosBill `json:"facturas"` // accepted too, in case Argos names it so
 	Ref       string      `json:"referencia_pago"`
 	Enlace    *string     `json:"enlace_pago"`
+	// Optional (proposed for the contract): how the company takes payments, so the TV shows Argos's own data.
+	Telefono      string         `json:"telefono_soporte"`
+	Instrucciones string         `json:"instrucciones_pago"`
+	Cuentas       []argosAccount `json:"cuentas_pago"`
+	QR            string         `json:"qr_pago"`
+}
+
+type argosAccount struct {
+	Banco   string `json:"banco"`
+	Tipo    string `json:"tipo"`
+	Numero  string `json:"numero"`
+	Titular string `json:"titular"`
 }
 
 type argosBill struct {
@@ -121,8 +139,13 @@ func (s *statements) put(service string, c cachedStatement) {
 	s.cache[service] = c
 }
 
-// statement builds what the payment screens show for a subscriber.
+// statement builds what the payment screens show for a subscriber: Argos's answer (or Nodo's own data), completed
+// with the payment setup.
 func (m *Module) statement(ctx context.Context, sub Subscriber) Statement {
+	return m.withPayment(m.accountStatement(ctx, sub), sub)
+}
+
+func (m *Module) accountStatement(ctx context.Context, sub Subscriber) Statement {
 	st := Statement{Screen: screenFor(sub), Invoices: []Invoice{}, Support: m.config().SupportPhone}
 	if st.Screen != ScreenPayment && st.Screen != ScreenReminder {
 		return st // nothing to pay: Argos is not asked
@@ -157,9 +180,12 @@ func (m *Module) statement(ctx context.Context, sub Subscriber) Statement {
 	return withScreen(fresh, st)
 }
 
-// withScreen puts the current screen and support phone on a kept answer.
+// withScreen puts the current screen on a kept answer, and the support phone when Argos sent none.
 func withScreen(kept, now Statement) Statement {
-	kept.Screen, kept.Support = now.Screen, now.Support
+	kept.Screen = now.Screen
+	if kept.Support == "" {
+		kept.Support = now.Support
+	}
 	return kept
 }
 
@@ -185,6 +211,18 @@ func (m *Module) fetchStatement(ctx context.Context, sub Subscriber) (Statement,
 	out := Statement{Balance: in.Saldo.String(), Currency: clean(in.Moneda, 8), Reference: clean(in.Ref, 64), Invoices: make([]Invoice, 0, len(bills))}
 	if in.Enlace != nil && validLink(*in.Enlace) {
 		out.PaymentLink = *in.Enlace
+	}
+	out.Support, out.Instructions = clean(in.Telefono, 40), clean(in.Instrucciones, 200)
+	if utf8.RuneCountInString(in.QR) <= maxQRText {
+		out.QR = clean(in.QR, maxQRText)
+	}
+	for _, a := range in.Cuentas {
+		if len(out.Accounts) == maxPayAccounts {
+			break
+		}
+		if acc := (PayAccount{Bank: clean(a.Banco, 60), Kind: clean(a.Tipo, 30), Number: clean(a.Numero, 40), Holder: clean(a.Titular, 80)}); acc.Number != "" {
+			out.Accounts = append(out.Accounts, acc)
+		}
 	}
 	for i, b := range bills {
 		if i == 24 {

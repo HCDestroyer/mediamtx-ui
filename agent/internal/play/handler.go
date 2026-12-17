@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"nodo/agent/internal/ts"
 	"sort"
 	"strings"
 	"sync"
@@ -358,8 +359,13 @@ func (h *Handler) ServeHLS(w http.ResponseWriter, r *http.Request, name, user, q
 	h.serveHLSAs(w, r, id, kind, seq, name, user, query, 0)
 }
 
-// serveHLSAs answers the request for user; limit caps the viewers of the whole handler (0: no cap).
+// serveHLSAs answers the request for user; limit caps the viewers of the whole handler (0: no cap). ?audio=<ISO
+// 639-2> asks for one audio language: the playlist carries it to its segments, and each segment keeps only that audio.
 func (h *Handler) serveHLSAs(w http.ResponseWriter, r *http.Request, id, kind string, seq uint64, name, user, query string, limit int) {
+	audio := r.URL.Query().Get("audio")
+	if !ts.ValidLanguage(audio) {
+		audio = ""
+	}
 	hidden := true
 	for _, e := range h.streams.PlayEntries() {
 		if e.ID == id {
@@ -398,6 +404,9 @@ func (h *Handler) serveHLSAs(w http.ResponseWriter, r *http.Request, id, kind st
 			http.NotFound(w, r) // gone from the window, or the session restarted
 			return
 		}
+		if audio != "" {
+			data = ts.KeepAudio(data, audio)
+		}
 		w.Header().Set("Content-Type", "video/mp2t")
 		w.Header().Set("Cache-Control", "max-age=60")
 		_ = http.NewResponseController(w).SetWriteDeadline(h.now().Add(4 * h.writeTimeout))
@@ -421,6 +430,13 @@ func (h *Handler) serveHLSAs(w http.ResponseWriter, r *http.Request, id, kind st
 	prefix := ""
 	if !strings.Contains(name, "/") {
 		prefix = url.PathEscape(id) + "/" // /play/<id>.m3u8: segments live under /play/<id>/
+	}
+	if audio != "" {
+		if query == "" {
+			query = "?audio=" + audio
+		} else {
+			query += "&audio=" + audio
+		}
 	}
 	text, ready := s.playlist(prefix, query)
 	if !ready {

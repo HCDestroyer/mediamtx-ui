@@ -119,7 +119,7 @@ func (m *Module) getConfig(w http.ResponseWriter, _ *http.Request) {
 // body changes nothing); the token and secret Argos gives Nodo are replaced only when a new value comes.
 func (m *Module) putConfig(w http.ResponseWriter, r *http.Request) {
 	var c Config
-	if !httpx.DecodeBodyMax(w, r, &c, 1<<16) {
+	if !httpx.DecodeBodyMax(w, r, &c, 1<<18) { // room for the bank's QR picture
 		return
 	}
 	cur := m.config()

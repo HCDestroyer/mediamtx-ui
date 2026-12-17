@@ -268,6 +268,8 @@ type DeviceView struct {
 // AccountState is what the TV shows about the subscriber: the payment screen when cut, a reminder when overdue.
 type AccountState struct {
 	Name string `json:"name,omitempty"`
+	// User is the subscriber's user name, shown on the TV's Ajustes when there is no name.
+	User string `json:"user,omitempty"`
 	// Kind is hogar or sitio: a site's TV never shows the payment screen, it asks the guest to call reception.
 	Kind      string `json:"kind"`
 	State     string `json:"state"`
@@ -328,7 +330,7 @@ func (m *Module) statusOf(d Device, tok string) DeviceStatus {
 			if m.store.Wireless(sub, d) {
 				view.Link = AccessWireless
 			}
-			st.Account = &AccountState{Name: sub.Name, Kind: sub.Kind, State: sub.State, Overdue: sub.Overdue, ExpiresAt: sub.ExpiresAt, Watch: m.store.CanWatch(sub),
+			st.Account = &AccountState{Name: sub.Name, User: sub.Username, Kind: sub.Kind, State: sub.State, Overdue: sub.Overdue, ExpiresAt: sub.ExpiresAt, Watch: m.store.CanWatch(sub),
 				Support: cfg.SupportPhone, Screen: screenFor(sub)}
 			if s := st.Account.Screen; s == ScreenPayment || s == ScreenReminder {
 				st.Account.Statement = deviceAPI + "/equipo/cuenta"

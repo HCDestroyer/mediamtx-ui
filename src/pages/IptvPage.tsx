@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, Copy, Download, KeyRound, Link2, Network, Pencil, P
 import { AgentError } from "../core/agent/api";
 import {
   DELIVERIES, USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, fromDateInput, isOnline, normalizeCode, generatePassword, iptvApi, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword,
-  type ArgosOutbox, type ArgosSync, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
+  type ArgosOutbox, type ArgosSync, type IptvPayAccount, type IptvPayment, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
   type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary,
 } from "../core/agent/iptv";
 import { FormTabs } from "../components/FormTabs";
@@ -69,6 +69,66 @@ function Field({ label, value, onChange, help, mode = "text", disabled, placehol
       <Input inputMode={mode} type={type} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder={placeholder} data-testid={testId} />
       {help ? <p className="text-xs text-[var(--muted)]">{help}</p> : null}
     </TextField>
+  );
+}
+
+// PaymentCard edits how subscribers pay: a line of instructions, the accounts, and the QR (text or the bank's picture).
+function PaymentCard({ value, onChange, disabled }: { value: IptvPayment; onChange: (p: IptvPayment) => void; disabled: boolean }) {
+  const file = useRef<HTMLInputElement>(null);
+  const accounts = value.accounts ?? [];
+  const setAccount = (i: number, a: Partial<IptvPayAccount>) => onChange({ ...value, accounts: accounts.map((x, k) => (k === i ? { ...x, ...a } : x)) });
+  const pick = (f: File | undefined) => {
+    if (!f) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(f.type)) {
+      toast.danger(T.set.payQrType);
+      return;
+    }
+    if (f.size > 110 * 1024) {
+      toast.danger(T.set.payQrTooBig);
+      return;
+    }
+    const r = new FileReader();
+    r.onload = () => onChange({ ...value, qrImage: String(r.result) });
+    r.readAsDataURL(f);
+  };
+  return (
+    <Card>
+      <Card.Header>
+        <Card.Title>{T.set.payTitle}</Card.Title>
+        <Card.Description>{T.set.payHelp}</Card.Description>
+      </Card.Header>
+      <Card.Content className="flex flex-col gap-3">
+        <Field label={T.set.payInstr} help={T.set.payInstrHelp} value={value.instructions ?? ""} onChange={(v) => onChange({ ...value, instructions: v })} disabled={disabled} testId="iptv-pay-instr" />
+        <div className="flex flex-col gap-2">
+          <Label>{T.set.payAccounts}</Label>
+          {accounts.map((a, i) => (
+            <div key={i} className="grid items-end gap-2 sm:grid-cols-[1fr_7rem_1fr_1fr_auto]">
+              <Field label={T.set.payBank} value={a.bank} onChange={(v) => setAccount(i, { bank: v })} disabled={disabled} />
+              <Field label={T.set.payKind} value={a.kind ?? ""} onChange={(v) => setAccount(i, { kind: v })} disabled={disabled} />
+              <Field label={T.set.payNumber} value={a.number} onChange={(v) => setAccount(i, { number: v })} disabled={disabled} testId={`iptv-pay-number-${i}`} />
+              <Field label={T.set.payHolder} value={a.holder ?? ""} onChange={(v) => setAccount(i, { holder: v })} disabled={disabled} />
+              <Button isIconOnly size="sm" variant="ghost" aria-label={T.set.payRemove} isDisabled={disabled} onPress={() => onChange({ ...value, accounts: accounts.filter((_, k) => k !== i) })}><Trash2 size={14} /></Button>
+            </div>
+          ))}
+          {accounts.length < 6 ? (
+            <Button size="sm" variant="secondary" className="self-start" isDisabled={disabled} onPress={() => onChange({ ...value, accounts: [...accounts, { bank: "", number: "" }] })} data-testid="iptv-pay-add">
+              <Plus size={14} aria-hidden /> {T.set.payAdd}
+            </Button>
+          ) : null}
+        </div>
+        <Field label={T.set.payQr} help={T.set.payQrHelp} value={value.qr ?? ""} onChange={(v) => onChange({ ...value, qr: v })} disabled={disabled} placeholder="https://" testId="iptv-pay-qr" />
+        <div className="flex flex-col gap-2">
+          <Label>{T.set.payQrImage}</Label>
+          <p className="text-xs text-[var(--muted)]">{T.set.payQrImageHelp}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            {value.qrImage ? <img src={value.qrImage} alt={T.set.payQrImage} className="size-24 rounded bg-white object-contain p-1" /> : null}
+            <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
+            <Button size="sm" variant="secondary" isDisabled={disabled} onPress={() => file.current?.click()}><Upload size={14} aria-hidden /> {T.set.payQrPick}</Button>
+            {value.qrImage ? <Button size="sm" variant="ghost" isDisabled={disabled} onPress={() => onChange({ ...value, qrImage: "" })}><Trash2 size={14} aria-hidden /> {T.set.payQrRemove}</Button> : null}
+          </div>
+        </div>
+      </Card.Content>
+    </Card>
   );
 }
 
@@ -1552,6 +1612,7 @@ function SettingsSection({ api, config, isAdmin, host, onSaved }: { api: IptvApi
           <Field label={T.set.supportPhone} help={T.set.supportHelp} value={c.supportPhone ?? ""} onChange={(v) => setC({ ...c, supportPhone: v })} disabled={!isAdmin} />
         </Card.Content>
       </Card>
+      <PaymentCard value={c.payment ?? {}} onChange={(payment) => setC({ ...c, payment })} disabled={!isAdmin} />
       <Card>
         <Card.Header>
           <Card.Title>{T.set.appTitle}</Card.Title>

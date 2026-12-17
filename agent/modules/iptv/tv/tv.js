@@ -12,7 +12,14 @@
   var KEY_FAV = "nodo.tv.fav";
   var KEY_REMIND = "nodo.tv.remind";
   var KEY_KIDS_OFF = "nodo.tv.kidsOff";
-  var APP_VERSION = "web-0.2";
+  var KEY_PREFS = "nodo.tv.prefs";
+  var APP_VERSION = "web-0.3";
+  // ISO 639-2 codes as the viewer reads them.
+  var LANGS = { spa: "Español", esl: "Español", eng: "Inglés", por: "Portugués", fra: "Francés", fre: "Francés", deu: "Alemán", ger: "Alemán",
+    ita: "Italiano", jpn: "Japonés", kor: "Coreano", zho: "Chino", chi: "Chino", rus: "Ruso", ara: "Árabe", heb: "Hebreo", nld: "Neerlandés",
+    dut: "Neerlandés", qaa: "Original", und: "Sin indicar", mul: "Varios" };
+  var KINDS = { navegador: "Navegador", webos: "LG webOS", tizen: "Samsung Tizen" };
+  function langName(c) { return LANGS[c] || (c ? c.toUpperCase() : "Original"); }
   var PALETTE = ["#FFC83D", "#4DA3FF", "#3DDC97", "#B48CFF", "#FF9F43", "#FFB27A", "#FF8FB8", "#5EC8F2", "#7ED957"];
   var KIDS_PALETTE = ["#FF9F43", "#FF8A8A", "#5EC8F2", "#C9A0FF", "#FF8FB8", "#7ED957"];
   var TILES = 6; // tiles in the strip of a 1280x720 screen
@@ -27,6 +34,13 @@
     b.hidden = !fromApp;
     b.addEventListener("click", function () { history.back(); });
   });
+  // A Samsung TV hands the colour and channel keys to the app only once it asks for them.
+  try {
+    if (window.tizen && window.tizen.tvinputdevice) {
+      window.tizen.tvinputdevice.registerKeyBatch(["ColorF0Red", "ColorF1Green", "ColorF2Yellow", "ColorF3Blue", "ChannelUp", "ChannelDown", "Info", "Guide",
+        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+    }
+  } catch (e) { /* older firmware: the remote's basic keys still work */ }
   var video = $("video");
   var state = {
     token: localStorage.getItem(KEY_TOKEN) || "",
@@ -58,6 +72,10 @@
     failed: false, // the channel tuned did not play: the notice is up, or the viewer went to pick another
     payReminder: false,
     favs: readFavs(),
+    prefs: readPrefs(), // audio: default language ("" = as the channel comes); audioBy: per channel key; subs; subSize; start
+    code: "",
+    settingsSel: 0,
+    catFocus: -1, // in the categories row: the button with the focus
     view: "", // the full screen shown: boot, login, notice, pay, guide, kids; "" is the picture
   };
 
@@ -142,6 +160,7 @@
     }
     state.config = st.config || {};
     state.account = st.account || null;
+    state.code = st.code || "";
     if (state.account && state.account.support) state.support = state.account.support;
     if (state.view === "boot" || state.view === "login") show("");
     return loadLineup(true);
@@ -215,7 +234,6 @@
         showNotice({ title: "Todavía no hay canales", text: "Su paquete todavía no tiene canales. En cuanto el operador los agregue, aparecen solos.", retry: function () { loadLineup(true); }, quiet: true });
         return;
       }
-      $("list-open").hidden = false;
       if (state.view === "pay" || state.view === "notice") show("");
       if (kidsMode() && (play || state.current < 0)) {
         showKids();
@@ -231,7 +249,7 @@
   }
 
   function startIndex() {
-    var last = localStorage.getItem(KEY_LAST);
+    var last = state.prefs.start === "first" ? "" : localStorage.getItem(KEY_LAST);
     var i;
     for (i = 0; last && i < state.channels.length; i++) if (state.channels[i].key === last) return i;
     var first = state.config && state.config.startChannel;
@@ -264,7 +282,6 @@
 
   function showAccount() {
     stop();
-    $("list-open").hidden = true;
     var again = function () { state.etag = ""; loadLineup(true); };
     statement().then(function (a) {
       if (a.support) state.support = a.support;
@@ -299,32 +316,21 @@
     if (a.balance) facts.appendChild(fact("Saldo pendiente", money(a), true));
     var due = dueOf(a);
     if (due) facts.appendChild(fact(due.past ? "Venció el" : "Vence el", due.text));
-    var card = $("pay-card");
-    card.innerHTML = "";
-    var link = a.paymentLink && /^https:\/\//.test(a.paymentLink) ? a.paymentLink : "";
-    if (a.paymentReference || link || state.support) {
-      card.appendChild(el("h2", "", "Cómo pagar"));
-      if (a.paymentReference) {
-        card.appendChild(el("p", "", "En el banco o en agencias, con la referencia"));
-        card.appendChild(el("div", "ref", a.paymentReference));
-      }
-      if (link) {
-        var p = el("p", "", "En línea: ");
-        var anchor = el("a", "", link.replace(/^https:\/\//, ""));
-        anchor.href = link;
-        anchor.target = "_blank";
-        anchor.rel = "noopener";
-        p.appendChild(anchor);
-        card.appendChild(p);
-      }
-      if (a.paymentReference || link) {
-        if (state.support) card.appendChild(el("span", "help", "¿Dudas? " + state.support));
-      } else {
-        card.appendChild(el("p", "", "Llame y le decimos dónde pagar"));
-        card.appendChild(el("div", "ref", state.support));
-      }
-    }
-    card.hidden = !card.firstChild;
+    $("pay-instr").textContent = a.instructions || "";
+    $("pay-instr").hidden = !a.instructions;
+    var accts = $("pay-accounts");
+    accts.innerHTML = "";
+    (a.accounts || []).slice(0, 4).forEach(function (x) {
+      var row = el("div", "acct");
+      row.appendChild(el("span", "bank", x.bank + (x.kind ? " · " + x.kind : "")));
+      row.appendChild(el("b", "", x.number));
+      if (x.holder) row.appendChild(el("span", "holder", "A nombre de " + x.holder));
+      accts.appendChild(row);
+    });
+    accts.className = "accounts" + ((a.accounts || []).length > 2 ? " two" : "");
+    accts.hidden = !accts.firstChild;
+    var oldCard = $("pay-card");
+    oldCard.parentNode.replaceChild(payCard(a), oldCard);
     $("pay-check").textContent = fromReminder ? "Volver a la TV" : "Ya pagué: comprobar";
     state.payReminder = fromReminder;
     show("pay");
@@ -334,6 +340,51 @@
       state.pollTimer = setTimeout(function () { if (state.view === "pay") { state.etag = ""; loadLineup(true); } }, 60000);
     }
   }
+  // payCard is the light card of the payment screen: a QR to pay from the phone, the payment reference, the phone.
+  function payCard(a) {
+    var card = el("div", "pay-card");
+    card.id = "pay-card";
+    var link = a.paymentLink && /^https:\/\//.test(a.paymentLink) ? a.paymentLink : "";
+    var qr = a.qrImage && /^data:image\/(png|jpeg|webp);base64,/.test(a.qrImage) ? a.qrImage : a.qr ? qrPicture(a.qr) : "";
+    if (qr) {
+      card.appendChild(el("h2", "", "Pague desde su teléfono"));
+      var img = el("img", "qr");
+      img.alt = "Código QR de pago";
+      img.src = qr;
+      card.appendChild(img);
+      if (a.qr && a.qr === link) card.appendChild(el("p", "small", link.replace(/^https:\/\//, "")));
+    } else if (link) {
+      card.appendChild(el("h2", "", "Pague en línea"));
+      card.appendChild(el("p", "", link.replace(/^https:\/\//, "")));
+    }
+    if (a.paymentReference) {
+      card.appendChild(el(qr ? "p" : "h2", "", qr ? "Su referencia de pago" : "Su referencia de pago"));
+      card.appendChild(el("div", "ref", a.paymentReference));
+    }
+    if (!qr && !link && !a.paymentReference && state.support) {
+      card.appendChild(el("h2", "", "¿Cómo pago?"));
+      card.appendChild(el("p", "", "Llame y le decimos dónde pagar"));
+      card.appendChild(el("div", "ref", state.support));
+    } else if (state.support) {
+      card.appendChild(el("span", "help", "¿Dudas? " + state.support));
+    }
+    card.hidden = !card.firstChild;
+    return card;
+  }
+
+  // qrPicture draws text as a QR code (qrcode.js, MIT), as a picture the CSP lets in (data:).
+  function qrPicture(text) {
+    try {
+      var q = window.qrcode(0, "M");
+      window.qrcode.stringToBytes = window.qrcode.stringToBytesFuncs["UTF-8"];
+      q.addData(text, "Byte");
+      q.make();
+      return q.createDataURL(8, 2);
+    } catch (e) {
+      return "";
+    }
+  }
+
   $("pay-check").addEventListener("click", function () {
     show("");
     if (state.payReminder) return;
@@ -373,9 +424,23 @@
 
   // ---- playing ----
 
+  // hlsURL is the channel's HLS address, asking for the audio language chosen for it (Nodo then sends only that
+  // audio, so every player plays it).
   function hlsURL(ch) {
-    for (var i = 0; i < ch.deliveries.length; i++) if (ch.deliveries[i].type === "hls") return ch.deliveries[i].url;
-    return "";
+    var url = "";
+    for (var i = 0; i < ch.deliveries.length; i++) if (ch.deliveries[i].type === "hls") url = ch.deliveries[i].url;
+    var lang = audioOf(ch);
+    if (url && lang && ch.audio && ch.audio.length > 1 && ch.audio[0] !== lang) url += (url.indexOf("?") < 0 ? "?" : "&") + "audio=" + lang;
+    return url;
+  }
+
+  // audioOf is the language the channel plays in: the one chosen for it, else the default one when it has it.
+  function audioOf(ch) {
+    var audio = ch.audio || [];
+    var own = state.prefs.audioBy[ch.key];
+    if (own && audio.indexOf(own) >= 0) return own;
+    if (state.prefs.audio && audio.indexOf(state.prefs.audio) >= 0) return state.prefs.audio;
+    return audio[0] || "";
   }
 
   function stop() {
@@ -432,7 +497,7 @@
     stop();
     state.attached = attempt;
     if (window.Hls && window.Hls.isSupported()) {
-      var hls = new window.Hls({ enableWorker: false, lowLatencyMode: false, backBufferLength: 30 });
+      var hls = new window.Hls({ enableWorker: false, lowLatencyMode: false, backBufferLength: 30, enableCEA708Captions: true, renderTextTracksNatively: true });
       state.hls = hls;
       hls.on(window.Hls.Events.ERROR, function (_, data) {
         if (!data.fatal || attempt !== state.attempt) return;
@@ -478,6 +543,25 @@
   video.addEventListener("playing", shown);
   video.addEventListener("timeupdate", shown);
 
+  // ---- subtitles: the captions that come inside the picture (CEA-608/708) ----
+
+  function captionTracks() {
+    var out = [];
+    for (var i = 0; i < video.textTracks.length; i++) {
+      var tr = video.textTracks[i];
+      if (tr.kind === "captions" || tr.kind === "subtitles") out.push(tr);
+    }
+    return out;
+  }
+  function applySubs() {
+    var tracks = captionTracks();
+    tracks.forEach(function (tr, i) { tr.mode = state.prefs.subs && i === 0 ? "showing" : "hidden"; });
+    document.body.className = state.prefs.subSize === "big" ? "subs-big" : "";
+    var ch = state.channels[state.current];
+    if (ch && !$("banner").hidden) bannerTags(ch);
+  }
+  if (video.textTracks && video.textTracks.addEventListener) video.textTracks.addEventListener("addtrack", applySubs);
+
   // Sin señal: nothing to do, we keep trying; meanwhile another channel.
   function noSignal(ch) {
     failed(ch, {
@@ -521,7 +605,7 @@
     return e;
   }
 
-  var SCREENS = ["boot", "login", "notice", "pay", "guide", "kids"];
+  var SCREENS = ["boot", "login", "notice", "pay", "guide", "kids", "settings"];
   function show(view) {
     if (state.view === "notice" && view !== "notice") clearRetry();
     state.view = view;
@@ -700,10 +784,30 @@
       fillGuide(ch);
       loadGuide(false);
       $("banner-state").textContent = note || "";
+      bannerTags(ch);
       clock();
       $("banner").hidden = false;
     }
     if (!note) state.bannerTimer = setTimeout(function () { $("banner").hidden = true; $("kids-banner").hidden = true; }, 5000);
+  }
+
+  // ---- the viewer's choices, kept on this TV ----
+
+  function readPrefs() {
+    var p = {};
+    try { p = JSON.parse(localStorage.getItem(KEY_PREFS) || "{}") || {}; } catch (e) { p = {}; }
+    return { audio: p.audio || "", audioBy: p.audioBy || {}, subs: !!p.subs, subSize: p.subSize || "normal", start: p.start || "last" };
+  }
+  function savePrefs() {
+    localStorage.setItem(KEY_PREFS, JSON.stringify(state.prefs));
+  }
+
+  // bannerTags says the language playing when the channel has more than one, and whether subtitles are on.
+  function bannerTags(ch) {
+    var box = $("banner-tags");
+    box.innerHTML = "";
+    if (ch.audio && ch.audio.length > 1) box.appendChild(el("span", "tag", "Audio: " + langName(audioOf(ch))));
+    if (state.prefs.subs && captionTracks().length) box.appendChild(el("span", "tag", "CC"));
   }
 
   // ---- favourites ----
@@ -735,6 +839,11 @@
     return cats;
   }
 
+  function catIndex(cats) {
+    for (var c = 0; c < cats.length; c++) if (cats[c].id === state.category) return c;
+    return 0;
+  }
+
   function visible() {
     var out = [];
     for (var i = 0; i < state.channels.length; i++) {
@@ -749,12 +858,18 @@
     var cbox = $("list-cats");
     cbox.innerHTML = "";
     cbox.className = "cats" + (state.listRow === "cats" ? " active" : "");
-    categories().forEach(function (c) {
-      var b = el("button", c.id === state.category ? "on" : "", c.name);
+    var cats = categories();
+    var focus = state.catFocus >= 0 ? state.catFocus : catIndex(cats);
+    cats.forEach(function (c, k) {
+      var b = el("button", (c.id === state.category ? "on" : "") + (k === focus ? " focus" : ""), c.name);
       b.type = "button";
       b.addEventListener("click", function () { pickCategory(c.id); });
       cbox.appendChild(b);
     });
+    var gear = el("button", "act" + (focus === cats.length ? " focus" : ""), "Ajustes");
+    gear.type = "button";
+    gear.addEventListener("click", function () { closeList(true); openSettings(); });
+    cbox.appendChild(gear);
 
     var idx = visible();
     if (state.listSel >= idx.length) state.listSel = Math.max(0, idx.length - 1);
@@ -801,6 +916,7 @@
     }
     state.listSel = Math.max(0, idx.indexOf(state.current));
     state.listRow = "tiles";
+    state.catFocus = -1;
     $("banner").hidden = true;
     $("list").hidden = false;
     var ch = state.channels[state.current];
@@ -821,12 +937,138 @@
     okState.timer = 0;
     if (wasOpen && !picked && state.failed && !state.view) tune(state.current);
   }
-  $("list-open").addEventListener("click", function () {
+  // With a mouse, moving it shows a bar with the three doors the remote has.
+  var mouseTimer = 0;
+  document.addEventListener("mousemove", function () {
+    if (state.view && state.view !== "guide") return;
+    $("mousebar").hidden = false;
+    clearTimeout(mouseTimer);
+    mouseTimer = setTimeout(function () { $("mousebar").hidden = true; }, 3000);
+  });
+  $("mb-list").addEventListener("click", function () {
+    if (state.view) show("");
     if ($("list").hidden) openList(); else closeList();
   });
+  $("mb-guide").addEventListener("click", function () { closeList(true); if (state.view === "guide") show(""); else openGuide(); });
+  $("mb-settings").addEventListener("click", function () { closeList(true); openSettings(); });
   video.addEventListener("click", function () {
     if (!state.view && $("list").hidden) openList();
   });
+
+  // ---- Ajustes ----
+
+  function lineupLanguages() {
+    var out = [];
+    state.channels.forEach(function (c) {
+      (c.audio || []).forEach(function (l) { if (out.indexOf(l) < 0 && l !== "und") out.push(l); });
+    });
+    return out;
+  }
+
+  function settingRows() {
+    var ch = state.channels[state.current];
+    var rows = [];
+    var retune = function () { if (state.current >= 0) tune(state.current); };
+    var langs = lineupLanguages();
+    if (langs.length > 1) {
+      rows.push({ label: "Idioma del audio", values: [""].concat(langs), get: function () { return state.prefs.audio; },
+        set: function (v) { state.prefs.audio = v; }, show: function (v) { return v ? langName(v) : "Como venga el canal"; }, apply: retune });
+    }
+    if (ch && ch.audio && ch.audio.length > 1) {
+      rows.push({ label: "Audio de " + ch.name, values: [""].concat(ch.audio), get: function () { return state.prefs.audioBy[ch.key] || ""; },
+        set: function (v) { if (v) state.prefs.audioBy[ch.key] = v; else delete state.prefs.audioBy[ch.key]; },
+        show: function (v) { return v ? langName(v) : "Como el predeterminado"; }, apply: retune });
+    }
+    rows.push({ label: "Subtítulos", values: [false, true], get: function () { return state.prefs.subs; }, set: function (v) { state.prefs.subs = v; },
+      show: function (v) { return v ? "Encendidos" : "Apagados"; }, apply: applySubs });
+    rows.push({ label: "Tamaño de los subtítulos", values: ["normal", "big"], get: function () { return state.prefs.subSize; },
+      set: function (v) { state.prefs.subSize = v; }, show: function (v) { return v === "big" ? "Grande" : "Normal"; }, apply: applySubs });
+    rows.push({ label: "Al encender la TV", values: ["last", "first"], get: function () { return state.prefs.start; },
+      set: function (v) { state.prefs.start = v; }, show: function (v) { return v === "first" ? "Primer canal" : "Último canal visto"; } });
+    if (state.account && state.account.screen === "recordatorio") {
+      rows.push({ label: "Ver cómo pagar", action: function () { statement().then(function (a) { showPay(a, true); }).catch(function () {}); } });
+    }
+    if (fromApp) rows.push({ label: "Cambiar servidor", action: function () { history.back(); } });
+    rows.push({ label: "Volver a la TV", action: closeSettings });
+    return rows;
+  }
+
+  function openSettings() {
+    if (!state.config) return;
+    state.settingsSel = 0;
+    show("settings");
+    clock();
+    renderSettings();
+  }
+
+  function closeSettings() {
+    show("");
+    var ch = state.channels[state.current];
+    if (ch) banner(ch, "");
+  }
+
+  function renderSettings() {
+    var rows = settingRows();
+    if (state.settingsSel >= rows.length) state.settingsSel = rows.length - 1;
+    var box = $("settings-rows");
+    box.innerHTML = "";
+    rows.forEach(function (r, i) {
+      var b = el("button", "srow" + (i === state.settingsSel ? " sel" : "") + (r.action ? " act" : ""));
+      b.type = "button";
+      b.appendChild(el("span", "slabel", r.label));
+      if (!r.action) {
+        var v = el("span", "sval");
+        v.appendChild(el("i", "arrow", "◀"));
+        v.appendChild(el("span", "", r.show(r.get())));
+        v.appendChild(el("i", "arrow", "▶"));
+        b.appendChild(v);
+      }
+      b.addEventListener("click", function () {
+        state.settingsSel = i;
+        settingStep(1);
+      });
+      box.appendChild(b);
+    });
+    renderMe();
+  }
+
+  // settingStep changes the value of the selected row (or runs its action).
+  function settingStep(step) {
+    var r = settingRows()[state.settingsSel];
+    if (!r) return;
+    if (r.action) {
+      if (step > 0) r.action();
+      return;
+    }
+    var at = 0;
+    for (var i = 0; i < r.values.length; i++) if (r.values[i] === r.get()) at = i;
+    r.set(r.values[(at + step + r.values.length) % r.values.length]);
+    savePrefs();
+    if (r.apply) r.apply();
+    if (state.view === "settings") renderSettings();
+  }
+
+  function renderMe() {
+    var box = $("me-facts");
+    box.innerHTML = "";
+    var add = function (k, v) {
+      if (!v) return;
+      var d = el("div");
+      d.appendChild(el("span", "", k));
+      d.appendChild(el("b", "", v));
+      box.appendChild(d);
+    };
+    var a = state.account || {};
+    var states = { activo: a.overdue ? "Activo · pago pendiente" : "Activo", corte: "En pausa por pago", pendiente: "Por activar", baja: "De baja" };
+    add("Abonado", a.name ? a.name + (a.user ? " (" + a.user + ")" : "") : a.user || "");
+    add("Estado", states[a.state] || a.state || "");
+    if (a.expiresAt) add("Servicio hasta", new Date(a.expiresAt * 1000).toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" }));
+    add("Este equipo", (KINDS[kind] || kind) + (state.config && state.config.label ? " · " + state.config.label : ""));
+    add("Código del equipo", state.code);
+    add("Servidor", location.host);
+    add("Canales", String(state.channels.length));
+    add("Versión", APP_VERSION);
+  }
 
   // ---- Guía: now and next, nothing more ----
 
@@ -1029,6 +1271,17 @@
         renderGuide();
         ev.preventDefault();
         return;
+      case "settings":
+        var sn = settingRows().length;
+        if (k === 38) state.settingsSel = Math.max(0, state.settingsSel - 1);
+        else if (k === 40) state.settingsSel = Math.min(sn - 1, state.settingsSel + 1);
+        else if (k === 37) { settingStep(-1); ev.preventDefault(); return; }
+        else if (k === 39 || k === 13) { settingStep(1); ev.preventDefault(); return; }
+        else if (BACK[k] || k === 77 || k === 406) { closeSettings(); ev.preventDefault(); return; }
+        else return;
+        renderSettings();
+        ev.preventDefault();
+        return;
       case "kids":
         var kn = state.channels.length;
         if (k === 37) state.kidsSel = Math.max(0, state.kidsSel - 1);
@@ -1040,6 +1293,21 @@
         renderKids();
         ev.preventDefault();
         return;
+    }
+
+    // Colour keys, and letters on a keyboard: blue/m Ajustes, green/a audio, red/c subtitles, yellow guide.
+    if ((k === 406 || k === 77) && !state.view) { closeList(true); openSettings(); ev.preventDefault(); return; }
+    if (k === 405 && !state.view) { closeList(true); openGuide(); ev.preventDefault(); return; }
+    if ((k === 404 || k === 65) && !state.view) { cycleAudio(); ev.preventDefault(); return; }
+    if ((k === 403 || k === 67) && !state.view) {
+      state.prefs.subs = !state.prefs.subs;
+      savePrefs();
+      applySubs();
+      var cur = state.channels[state.current];
+      if (cur) banner(cur, state.prefs.subs ? (captionTracks().length ? "Subtítulos encendidos" : "Subtítulos encendidos · este canal no trae") : "Subtítulos apagados");
+      if (cur) state.bannerTimer = setTimeout(function () { $("banner").hidden = true; }, 3000);
+      ev.preventDefault();
+      return;
     }
 
     if (!$("list").hidden) {
@@ -1059,14 +1327,32 @@
     ev.preventDefault();
   });
 
+  // cycleAudio plays the channel in its next language and remembers it for that channel.
+  function cycleAudio() {
+    var ch = state.channels[state.current];
+    if (!ch || !ch.audio || ch.audio.length < 2) {
+      if (ch) banner(ch, "Este canal tiene un solo audio");
+      if (ch) state.bannerTimer = setTimeout(function () { $("banner").hidden = true; }, 3000);
+      return;
+    }
+    var at = ch.audio.indexOf(audioOf(ch));
+    state.prefs.audioBy[ch.key] = ch.audio[(at + 1) % ch.audio.length];
+    savePrefs();
+    tune(state.current);
+  }
+
   function listKey(ev, k) {
     var idx = visible();
     if (state.listRow === "cats") {
+      // The row is the categories and, last, the door to Ajustes.
       var cats = categories();
-      var at = 0;
-      for (var c = 0; c < cats.length; c++) if (cats[c].id === state.category) at = c;
-      if (k === 37) { if (at > 0) pickCategory(cats[at - 1].id); }
-      else if (k === 39) { if (at < cats.length - 1) pickCategory(cats[at + 1].id); }
+      var at = state.catFocus >= 0 ? state.catFocus : catIndex(cats);
+      state.catFocus = -1;
+      if (k === 37) { if (at > 0) pickCategory(cats[Math.min(at, cats.length) - 1].id); }
+      else if (k === 39) {
+        if (at < cats.length - 1) pickCategory(cats[at + 1].id);
+        else { state.catFocus = cats.length; renderList(); }
+      } else if (k === 13 && at === cats.length) { closeList(true); openSettings(); }
       else if (k === 40 || k === 13) { state.listRow = "tiles"; renderList(); }
       else if (BACK[k]) closeList();
       else if (k !== 38) return;

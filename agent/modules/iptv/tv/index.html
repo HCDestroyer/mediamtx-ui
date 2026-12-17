@@ -73,6 +73,8 @@
       <h1 id="pay-title">Su servicio está en pausa</h1>
       <p id="pay-text"></p>
       <div id="pay-facts" class="facts"></div>
+      <p id="pay-instr" class="instr" hidden></p>
+      <div id="pay-accounts" class="accounts" hidden></div>
       <div class="row">
         <button id="pay-check" class="btn primary" type="button">Ya pagué: comprobar</button>
         <button class="btn ghost change-server" type="button" hidden>Cambiar servidor</button>
@@ -100,7 +102,7 @@
     <div class="bar"><i id="banner-bar"></i></div>
     <div id="banner-next" class="next"></div>
   </div>
-  <div class="side"><div class="clock"></div><div id="banner-state" class="state"></div></div>
+  <div class="side"><div class="clock"></div><div id="banner-tags" class="tags"></div><div id="banner-state" class="state"></div></div>
 </div>
 
 <!-- Niños: the channel in a friendly pill. -->
@@ -116,7 +118,7 @@
 <div id="list" class="list" hidden>
   <div id="list-cats" class="cats"></div>
   <div id="list-tiles" class="tiles"></div>
-  <div class="hint"><span>◀ ▶ elegir · ▲ categorías · ▼ guía · OK ver · Atrás cerrar</span><span>Mantén OK sobre un canal para guardarlo en ★ Favoritos</span></div>
+  <div class="hint"><span>◀ ▶ elegir · ▲ categorías y ajustes · ▼ guía · OK ver · Atrás cerrar</span><span>Mantén OK sobre un canal para guardarlo en ★ Favoritos</span></div>
 </div>
 
 <!-- Guía: now and next of every channel, nothing more. -->
@@ -135,9 +137,30 @@
   <div id="kids-hint" class="kids-hint">Para salir: mantén Atrás 3 segundos</div>
 </section>
 
-<button id="list-open" class="fab" type="button" hidden>Canales</button>
+<!-- Ajustes: language, subtitles, how the TV starts, and the account and this device. -->
+<section id="settings" class="screen solid" hidden>
+  <div class="settings">
+    <div class="settings-head"><h1>Ajustes</h1><span class="clock"></span></div>
+    <div class="settings-body">
+      <div id="settings-rows" class="settings-rows"></div>
+      <div class="me">
+        <h2>Mi cuenta y este equipo</h2>
+        <div id="me-facts" class="me-facts"></div>
+      </div>
+    </div>
+    <div class="hint">▲ ▼ moverse · ◀ ▶ cambiar · OK elegir · Atrás volver a la TV</div>
+  </div>
+</section>
+
+<!-- With a mouse: the same three doors the remote has. -->
+<div id="mousebar" class="mousebar" hidden>
+  <button id="mb-list" type="button">Canales</button>
+  <button id="mb-guide" type="button">Guía</button>
+  <button id="mb-settings" type="button">Ajustes</button>
+</div>
 
 <script src="hls.light.min.js"></script>
+<script src="qrcode.js"></script>
 <script src="tv.js"></script>
 </body>
 </html>

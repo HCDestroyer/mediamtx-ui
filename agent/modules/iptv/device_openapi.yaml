@@ -203,6 +203,12 @@ paths:
       parameters:
         - { name: token, in: path, required: true, description: Ticket firmado de la lista de canales., schema: { type: string } }
         - { name: file, in: path, required: true, schema: { type: string, examples: ["17.ts", "17.m3u8"] } }
+        - name: audio
+          in: query
+          description: |
+            Solo HLS. Idioma del audio (ISO 639-2, uno de `audio` del canal): cada segmento lleva solo esa pista, así
+            cualquier reproductor la toca. Sin el parámetro, o si el canal no lo tiene, va el audio tal como llega.
+          schema: { type: string, examples: ["eng"] }
       responses:
         "200": { description: "MPEG-TS continuo, o la lista HLS" }
         "401": { description: "Ticket inválido o vencido: pedir de nuevo la lista de canales" }
@@ -315,6 +321,7 @@ components:
       type: object
       properties:
         name: { type: string }
+        user: { type: string, description: Usuario del abonado; la app lo muestra si no hay nombre. }
         kind: { type: string, enum: [hogar, sitio] }
         state: { type: string, enum: [pendiente, activo, corte, baja] }
         overdue: { type: boolean }
@@ -339,6 +346,20 @@ components:
               dueDate: { type: string }
         paymentReference: { type: string }
         paymentLink: { type: string, description: Solo https. }
+        instructions: { type: string, description: "Cómo pagar, en una línea (de Argos o de la configuración de Nodo)." }
+        accounts:
+          type: array
+          description: Cuentas para depositar; las de Argos, o si no manda, las de la configuración de Nodo.
+          items:
+            type: object
+            required: [bank, number]
+            properties:
+              bank: { type: string }
+              kind: { type: string }
+              number: { type: string }
+              holder: { type: string }
+        qr: { type: string, description: "Texto que la app dibuja como QR: el de Argos, el enlace de pago o el de la configuración." }
+        qrImage: { type: string, description: "QR del banco como imagen (data:image/png|jpeg|webp;base64); se muestra tal cual." }
         support: { type: string }
         expiresAt: { type: integer }
         updatedAt: { type: integer }

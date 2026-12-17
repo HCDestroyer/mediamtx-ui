@@ -43,6 +43,8 @@ type Config struct {
 	// WirelessNetworks are where the wireless subscribers' equipment calls from: their devices get unicast by
 	// default (HTTP-TS, then HLS), never multicast, unless the subscriber is set to fiber.
 	WirelessNetworks []string `json:"wirelessNetworks,omitempty"`
+	// Payment is how subscribers pay, for the TV's payment screen and reminder (Argos's data wins when it sends it).
+	Payment PaymentConfig `json:"payment"`
 	// Argos is the connection with Argos (contract Argos ↔ Nodo).
 	Argos ArgosConfig `json:"argos"`
 }
@@ -206,6 +208,9 @@ func (m *Module) setConfig(c Config) (Config, error) {
 		return c, err
 	}
 	var err error
+	if c.Payment, err = cleanPayment(c.Payment); err != nil {
+		return c, err
+	}
 	if c.MulticastNetworks, err = normalizeNetworks(c.MulticastNetworks); err != nil {
 		return c, err
 	}

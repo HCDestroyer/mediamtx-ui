@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
-import { Spinner, ToastProvider } from "@heroui/react";
+import { ToastProvider } from "@heroui/react";
+import { ErrorBoundary, Loading } from "./components/ErrorBoundary";
 import { AppShell } from "./components/AppShell";
 import { useAutoLock } from "./hooks/useAutoLock";
 import { useConnectionManager } from "./hooks/useActiveConnection";
@@ -35,11 +36,6 @@ const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 const SetupScreen = lazy(() => import("./components/auth/SetupScreen"));
 const LockScreen = lazy(() => import("./components/auth/LockScreen"));
 
-const Loading = () => (
-  <div className="grid place-items-center py-24">
-    <Spinner />
-  </div>
-);
 
 /** A page of an optional module: an agent whose edition lacks the module answers "not found" for it. */
 function ModulePage({ module, children }: { module: string; children: ReactNode }) {
@@ -125,28 +121,43 @@ function Gate({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/** useHash is the address after #, kept current. */
+function useHash() {
+  const [hash, setHash] = useState(window.location.hash);
+  useEffect(() => {
+    const on = () => setHash(window.location.hash);
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  return hash;
+}
+
 function Panel() {
   useConnectionManager();
   useAccountLoader();
   useAgentInfoLoader();
   useAutoLock();
+  const route = useHash();
   return (
     <AppShell>
-      <Suspense fallback={<Loading />}>
-        <Page />
-      </Suspense>
+      {/* Keyed by the address: going to another page clears an error of the last one. */}
+      <ErrorBoundary inline key={route}>
+        <Suspense fallback={<Loading />}>
+          <Page />
+        </Suspense>
+      </ErrorBoundary>
     </AppShell>
   );
 }
 
 export default function App() {
   return (
-    <>
+    <ErrorBoundary>
       <Gate>
         <Panel />
       </Gate>
       <TwoFactorPrompt />
       <ToastProvider placement="bottom end" />
-    </>
+    </ErrorBoundary>
   );
 }
