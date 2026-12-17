@@ -201,6 +201,7 @@ var migrations = []string{
 	deviceMigration,
 	siteMigration,
 	`ALTER TABLE subscribers ADD COLUMN access TEXT NOT NULL DEFAULT '';`,
+	outboxMigration,
 }
 
 // passwordIterations is lower than the panel accounts': players send the password with every request. The cache of
@@ -234,6 +235,8 @@ type Store struct {
 
 	// wireless tells whether an address is in the wireless subscribers' networks; set by the module.
 	wireless func(ip string) bool
+	// deviceEvent is told when a device is enabled, changed or revoked (the module reports it to Argos).
+	deviceEvent func(d Device, action string)
 }
 
 type cachedLogin struct {

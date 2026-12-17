@@ -132,6 +132,20 @@ export interface IptvDevice {
   link?: string;
 }
 
+export interface ArgosNotice {
+  id: number;
+  path: string;
+  what: string;
+  created: number;
+  attempts: number;
+  nextAt?: number;
+  doneAt?: number;
+  failed: boolean;
+  lastError?: string;
+}
+
+export interface ArgosOutbox { pending: number; failed: number; sentDay: number; items: ArgosNotice[] }
+
 export interface PackageGroups {
   package: string;
   groups: Array<{ channel: string; name: string; streamId?: number; ip: string; port: number; rtp?: boolean }>;
@@ -246,6 +260,8 @@ export function iptvApi(client: AgentClient) {
     importDevices: (data: string) => r<{ added: number; errors: string[] }>("POST", `${base}/devices/import`, { data }, 60_000),
     configureDevice: (id: number, c: DeviceConfig) => r<IptvDevice>("PUT", `${base}/devices/${id}`, c),
     deleteDevice: (id: number) => r<void>("DELETE", `${base}/devices/${id}`),
+    argosOutbox: () => r<ArgosOutbox>("GET", `${base}/argos/outbox`),
+    retryArgosOutbox: () => r<{ retried: number }>("POST", `${base}/argos/outbox/retry`),
     packageGroups: (id: number) => r<PackageGroups>("GET", `${base}/packages/${id}/groups`),
     sites: () => r<IptvSite[]>("GET", `${base}/sites`),
     saveSite: (s: Pick<IptvSite, "subscriberId" | "networks" | "autoEnable" | "welcome">) => r<IptvSite>("PUT", `${base}/sites/${s.subscriberId}`, s),

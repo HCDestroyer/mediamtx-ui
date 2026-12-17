@@ -57,6 +57,8 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("POST /api/v1/iptv/devices/import", op(m.importDevices))
 	r.Mux.HandleFunc("PUT /api/v1/iptv/devices/{id}", op(m.configureDevice))
 	r.Mux.HandleFunc("DELETE /api/v1/iptv/devices/{id}", op(m.deleteDevice))
+	r.Mux.HandleFunc("GET /api/v1/iptv/argos/outbox", op(m.getOutbox))
+	r.Mux.HandleFunc("POST /api/v1/iptv/argos/outbox/retry", op(m.retryOutbox))
 	r.Mux.HandleFunc("GET /api/v1/iptv/sites", op(m.listSites))
 	r.Mux.HandleFunc("PUT /api/v1/iptv/sites/{id}", op(m.putSite))
 	r.Mux.HandleFunc("GET /api/v1/iptv/site-key", op(m.getSiteKey))
@@ -691,4 +693,26 @@ func (m *Module) putSite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, saved)
+}
+
+// ---- notices to Argos ----
+
+func (m *Module) getOutbox(w http.ResponseWriter, _ *http.Request) {
+	v, err := m.store.Outbox()
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, v)
+}
+
+// retryOutbox sends again the notices Argos refused, once the cause is fixed.
+func (m *Module) retryOutbox(w http.ResponseWriter, _ *http.Request) {
+	n, err := m.store.RetryFailed()
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	m.kickOutbox()
+	httpx.WriteJSON(w, http.StatusOK, map[string]int{"retried": n})
 }

@@ -75,6 +75,7 @@ func (m *Module) login(w http.ResponseWriter, r *http.Request, user, pass string
 // firstLogin is told the first time a subscriber ever logs in (the Argos connector reports it).
 func (m *Module) firstLogin(sub Subscriber) {
 	m.log.Info("IPTV subscriber logged in for the first time", "user", sub.Username)
+	m.reportFirstLogin(sub)
 }
 
 // lineupItem is a channel a subscriber may watch.

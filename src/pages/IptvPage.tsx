@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, Copy, Download, KeyRound, Network, Pencil, Plus, Po
 import { AgentError } from "../core/agent/api";
 import {
   DELIVERIES, USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, fromDateInput, isOnline, normalizeCode, generatePassword, iptvApi, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword,
-  type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
+  type ArgosOutbox, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
   type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary,
 } from "../core/agent/iptv";
 import { FormTabs } from "../components/FormTabs";
@@ -1313,6 +1313,69 @@ function ImportSection({ api, catalog, isAdmin, onChange }: { api: IptvApi; cata
 // ---------------------------------------------------------------------------------------------------------------
 // Settings
 
+/** The notices to Argos: what is queued, what Argos refused, and a way to send those again. */
+function ArgosOutboxCard({ api, connected }: { api: IptvApi; connected: boolean }) {
+  const [v, setV] = useState<ArgosOutbox | null>(null);
+  const load = useCallback(async () => {
+    try {
+      setV(await api.argosOutbox());
+    } catch {
+      setV(null);
+    }
+  }, [api]);
+  useEffect(() => {
+    void load();
+    const timer = window.setInterval(() => void load(), 15_000);
+    return () => window.clearInterval(timer);
+  }, [load]);
+  return (
+    <Card data-testid="iptv-outbox">
+      <Card.Header>
+        <Card.Title>{T.set.outTitle}</Card.Title>
+        <Card.Description>{T.set.outHelp}</Card.Description>
+      </Card.Header>
+      <Card.Content className="flex flex-col gap-3">
+        {!connected ? <Alert status="warning"><Alert.Indicator /><Alert.Content><Alert.Description>{T.set.outNotConnected}</Alert.Description></Alert.Content></Alert> : null}
+        {v ? (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <Chip variant="soft">{fmt(T.set.outPending, { n: v.pending })}</Chip>
+              <Chip variant="soft" color={v.failed ? "danger" : "default"}>{fmt(T.set.outFailed, { n: v.failed })}</Chip>
+              <Chip variant="soft" color="success">{fmt(T.set.outSent, { n: v.sentDay })}</Chip>
+              {v.failed ? (
+                <Button size="sm" variant="secondary" className="ml-auto" onPress={async () => {
+                  try {
+                    const r = await api.retryArgosOutbox();
+                    toast.success(fmt(T.set.outRetried, { n: r.retried }));
+                    void load();
+                  } catch (e) {
+                    toast.danger(errorText(e));
+                  }
+                }}>{T.set.outRetry}</Button>
+              ) : null}
+            </div>
+            {v.items.length === 0 ? <p className="text-sm text-[var(--muted)]">{T.set.outEmpty}</p> : (
+              <ul className="max-h-60 overflow-y-auto text-sm">
+                {v.items.map((n) => (
+                  <li key={n.id} className="flex flex-col border-b border-[var(--border)] py-1 last:border-0">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate">{n.what}</span>
+                      <span className={`text-xs ${n.failed ? "text-[var(--danger)]" : "text-[var(--muted)]"}`}>
+                        {n.failed ? T.set.outRefused : n.doneAt ? fmt(T.set.outDone, { when: when(n.doneAt) }) : fmt(T.set.outNext, { when: when(n.nextAt) })}
+                      </span>
+                    </span>
+                    {n.lastError && !n.doneAt ? <span className="text-xs text-[var(--muted)]">{n.lastError}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        ) : null}
+      </Card.Content>
+    </Card>
+  );
+}
+
 function SettingsSection({ api, config, isAdmin, host, onSaved }: { api: IptvApi; config: IptvConfig; isAdmin: boolean; host: string; onSaved: (c: IptvConfig) => void }) {
   const [c, setC] = useState(config);
   const [allow, setAllow] = useState((config.argos.allowIps ?? []).join("\n"));
@@ -1451,6 +1514,7 @@ function SettingsSection({ api, config, isAdmin, host, onSaved }: { api: IptvApi
         </Card.Content>
       </Card>
       <div><Button variant="primary" isPending={pending} isDisabled={!isAdmin} onPress={() => void save()}>{T.save}</Button></div>
+      <ArgosOutboxCard api={api} connected={Boolean(config.argos.url && config.argos.outToken === "set" && config.argos.outSecret === "set")} />
     </div>
   );
 }

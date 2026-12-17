@@ -403,6 +403,7 @@ func (s *Store) Register(reg Registration, ip string) (Device, string, error) {
 		if err == nil && d.State == DevEnabled && existing.State == DevPreset {
 			err = s.fillDefaults(d)
 			d, _ = s.Device(existing.ID)
+			s.reportChange(existing, d)
 		}
 		return d, tok, err
 	}
@@ -526,7 +527,11 @@ func (s *Store) Configure(id int64, c DeviceConfig) (Device, error) {
 	if err != nil {
 		return d, roomTaken(err, room)
 	}
-	return s.Device(d.ID)
+	after, err := s.Device(d.ID)
+	if err == nil {
+		s.reportChange(d, after)
+	}
+	return after, err
 }
 
 // EnableFor enables a waiting device for a subscriber with the defaults (the code typed by the subscriber, or its
@@ -595,6 +600,7 @@ func (s *Store) Preset(mac string, c DeviceConfig) (Device, error) {
 
 // DeleteDevice removes a device: its token stops working and its MAC is free to register again.
 func (s *Store) DeleteDevice(id int64) error {
+	before, _ := s.Device(id)
 	res, err := s.db.Exec(`DELETE FROM devices WHERE id = ?`, id)
 	if err != nil {
 		return err
@@ -602,7 +608,29 @@ func (s *Store) DeleteDevice(id int64) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
+	if before.State == DevEnabled && s.deviceEvent != nil {
+		s.deviceEvent(before, ActRevoked)
+	}
 	return nil
+}
+
+// reportChange tells deviceEvent what a change did: a device that starts working is enabled, one that keeps
+// working is configured, and one that moves to another subscriber is revoked for the old one and enabled for the new.
+// Devices waiting or preset are not reported: they are not working yet.
+func (s *Store) reportChange(before, after Device) {
+	if s.deviceEvent == nil {
+		return
+	}
+	wasOn, isOn := before.State == DevEnabled, after.State == DevEnabled
+	switch {
+	case wasOn && isOn && before.SubscriberID != after.SubscriberID:
+		s.deviceEvent(before, ActRevoked)
+		s.deviceEvent(after, ActEnabled)
+	case !wasOn && isOn:
+		s.deviceEvent(after, ActEnabled)
+	case wasOn && isOn:
+		s.deviceEvent(after, ActConfigured)
+	}
 }
 
 // DeviceCounts is the number of devices by state, for the summary.

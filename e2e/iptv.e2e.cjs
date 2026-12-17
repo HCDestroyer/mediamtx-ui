@@ -197,6 +197,7 @@ const xtream = async (path) => (await fetch(IPTV + path)).json();
 
   await page.getByRole('tab', { name: 'Ajustes' }).click();
   check('settings show the site public key', (await page.getByTestId('iptv-site-key').innerText()).length >= 40);
+  check('the Argos notice queue shows it is not connected yet', /faltan su URL, el token y el secreto de salida[\s\S]*En cola: 0/.test(await page.getByTestId('iptv-outbox').innerText()));
 
   // Wireless subscribers: devices from those networks are marked and get unicast.
   await page.getByTestId('iptv-wireless-nets').fill('127.0.0.0/8');

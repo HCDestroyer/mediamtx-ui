@@ -94,6 +94,11 @@ type Module struct {
 	limits   deviceLimits
 	groupsFn func() []module.Group // replaces the multicast plan in tests
 
+	outboxKick chan struct{}      // wakes the sender of notices to Argos
+	stopOutbox context.CancelFunc // ends it
+	outboxDone chan struct{}      // closed when it has ended
+	sendMu     sync.Mutex         // one round of sending at a time
+
 	mu     sync.Mutex
 	cfg    Config
 	server *http.Server
@@ -116,6 +121,8 @@ func (m *Module) Setup(h *module.Host) error {
 	}
 	m.ctx, m.log, m.dir, m.store, m.cfg = h.Ctx, h.Log, h.DataDir, st, cfg
 	st.wireless = func(ip string) bool { return inNetworks(ip, m.config().WirelessNetworks) }
+	st.deviceEvent = m.deviceEvent
+	m.outboxKick = make(chan struct{}, 1)
 	m.screens = newScreens()
 	m.limits = newDeviceLimits()
 	return nil
@@ -124,6 +131,12 @@ func (m *Module) Setup(h *module.Host) error {
 // Start opens the subscribers' listener once the channels exist.
 func (m *Module) Start(s module.Streams) error {
 	m.streams = s
+	ctx, cancel := context.WithCancel(m.ctx)
+	m.stopOutbox, m.outboxDone = cancel, make(chan struct{})
+	go func() {
+		defer close(m.outboxDone)
+		m.runOutbox(ctx)
+	}()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.listen(m.cfg.Listen)
@@ -157,6 +170,7 @@ func (m *Module) listen(addr string) error {
 
 // Close stops the listener and closes the database.
 func (m *Module) Close() {
+	m.haltOutbox()
 	m.mu.Lock()
 	_ = m.listen("")
 	m.mu.Unlock()
