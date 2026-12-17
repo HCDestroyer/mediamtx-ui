@@ -3,7 +3,7 @@
 Estado: planificación. Este documento manda sobre los demás planes. Los detalles de cada parte van en subplanes:
 
 - [xtream-api-plan.md](xtream-api-plan.md): abonados, API Xtream, M3U, XMLTV y mejoras del hub (Go).
-- [hls-native-plan.md](hls-native-plan.md): lector HLS nativo de **entrada**.
+- [hls-native-plan.md](../../docs/hls-native-plan.md): lector HLS nativo de **entrada**.
 
 Avance de cada fase y sus tareas: [tablero-iptv.md](tablero-iptv.md).
 

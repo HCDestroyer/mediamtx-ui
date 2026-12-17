@@ -1,7 +1,7 @@
 # Plan: API compatible con Xtream en el agente (módulo `iptv/xtream`)
 
 Estado: planificación. No hay código todavía. Opcional y apagado por defecto.
-Regla de diseño: **práctico, seguro, fluido y robusto**, igual que `hls-native-plan.md`.
+Regla de diseño: **práctico, seguro, fluido y robusto**, igual que `docs/hls-native-plan.md`.
 Subplan de [plataforma-iptv-plan.md](plataforma-iptv-plan.md), que manda sobre este documento. Se implementa como módulos
 opcionales `iptv/lineup` e `iptv/xtream` (plan maestro §1.2): donde aquí dice `internal/xtream`, léase `modules/iptv/xtream`. Las
 mejoras del hub (§1.2 de este documento) sí van al núcleo.
