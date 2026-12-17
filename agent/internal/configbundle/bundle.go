@@ -1,11 +1,13 @@
 // Package configbundle exports the whole configuration of a node as one JSON document and imports it into another
-// (or the same) node: services, HTTP Play, satellite receivers, card servers and accounts. It is how a node is
+// (or the same) node: services, HTTP Play, accounts and the sections of the node's modules (satellite receivers, card
+// servers...). It is how a node is
 // backed up, moved or replicated. A document made with secrets carries the passwords it needs (the accounts' password
 // hashes, softcam passwords, passphrases and tokens inside addresses, Play tokens) and must be stored like a key; one
 // made without them has every secret removed. The signing secret and the API token never leave the node.
 package configbundle
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"sort"
@@ -13,11 +15,9 @@ import (
 	"time"
 
 	"nodo/agent/internal/auth"
-	"nodo/agent/internal/dvb"
 	"nodo/agent/internal/media"
 	"nodo/agent/internal/play"
 	"nodo/agent/internal/service"
-	"nodo/agent/internal/softcam"
 )
 
 const (
@@ -27,11 +27,6 @@ const (
 	// placeholder is what Redact leaves where a secret was.
 	placeholder = "***"
 )
-
-// SoftcamSection holds the card servers.
-type SoftcamSection struct {
-	Servers []softcam.Setting `json:"servers"`
-}
 
 // Document is the file. A section that is nil is absent: an import leaves that part of the node alone.
 type Document struct {
@@ -44,17 +39,27 @@ type Document struct {
 
 	Services *[]service.Service    `json:"services,omitempty"`
 	Play     *play.Config          `json:"play,omitempty"`
-	DVB      *[]dvb.Adapter        `json:"dvb,omitempty"`
-	Softcam  *SoftcamSection       `json:"softcam,omitempty"`
 	Accounts *[]auth.AccountExport `json:"accounts,omitempty"`
+
+	// Sections are the modules' parts of the file ("dvb", "softcam"...), kept as they are. They sit at the top level
+	// of the JSON next to the core sections.
+	Sections map[string]json.RawMessage `json:"-"`
 }
 
-// SoftcamTarget is the card servers' store plus the call that reconnects to the saved ones.
-type SoftcamTarget interface {
-	Settings() []softcam.Setting
-	Validate([]softcam.Setting) error
-	Replace([]softcam.Setting) error
-	Apply()
+// Step is one change an import makes once every section is valid.
+type Step = func() error
+
+// Extension is a module's part of the configuration file.
+type Extension interface {
+	// Key is the section's name at the top level of the file ("dvb").
+	Key() string
+	// Export is the section's value; with secrets false it carries no password or key.
+	Export(secrets bool) any
+	// Plan checks the file's section and queues its changes: early ones run before the core sections (in the order
+	// of the keys), late ones after everything else. Problems go to s; any error in any section changes nothing.
+	Plan(raw json.RawMessage, opt Options, s *Section, early, late *[]Step)
+	// PrepareServices lets the services of the same file refer to what Plan creates (dvb:// receivers).
+	PrepareServices(raw json.RawMessage, opt Options, cfg *media.Config)
 }
 
 // Node is what an export reads and an import changes. Any part may be nil: that section is then not exported and a
@@ -62,10 +67,10 @@ type SoftcamTarget interface {
 type Node struct {
 	Services *service.Manager
 	Play     *play.Store
-	DVB      *dvb.Registry
-	Softcam  SoftcamTarget
 	Accounts *auth.Store
 	Version  string
+	// Extensions are the sections of the node's modules.
+	Extensions []Extension
 }
 
 // Export builds the document. With secrets false every secret is removed or replaced by "***".
@@ -99,21 +104,15 @@ func (n Node) Export(secrets bool) Document {
 		}
 		doc.Play = &c
 	}
-	if n.DVB != nil {
-		list := []dvb.Adapter{}
-		for _, v := range n.DVB.List() {
-			list = append(list, v.Adapter)
+	for _, e := range n.Extensions {
+		raw, err := json.Marshal(e.Export(secrets))
+		if err != nil {
+			continue // a section that cannot be written is left out rather than breaking the whole file
 		}
-		doc.DVB = &list
-	}
-	if n.Softcam != nil {
-		servers := n.Softcam.Settings()
-		if !secrets {
-			for i := range servers {
-				servers[i].Password, servers[i].Key = "", ""
-			}
+		if doc.Sections == nil {
+			doc.Sections = map[string]json.RawMessage{}
 		}
-		doc.Softcam = &SoftcamSection{Servers: servers}
+		doc.Sections[e.Key()] = raw
 	}
 	if n.Accounts != nil {
 		list := n.Accounts.ExportAccounts(secrets)
@@ -152,7 +151,10 @@ type Report struct {
 
 func newSection() *Section { return &Section{Warnings: []string{}, Errors: []string{}} }
 
-func (s *Section) fail(err error) { s.Errors = append(s.Errors, err.Error()) }
+// Fail records an error: the import then changes nothing.
+func (s *Section) Fail(err error) { s.Errors = append(s.Errors, err.Error()) }
+
+func (s *Section) fail(err error) { s.Fail(err) }
 
 // Check refuses a document that is not one of ours or comes from a newer format.
 func (d Document) Check() error {
@@ -165,7 +167,7 @@ func (d Document) Check() error {
 	return nil
 }
 
-type step func() error
+type step = Step
 
 // Import validates the whole document and, when nothing is wrong and it is not a dry run, applies it. A document
 // with any error in any section changes nothing.
@@ -179,26 +181,29 @@ func (n Node) Import(doc Document, opt Options) Report {
 		rep.Errors = append(rep.Errors, err.Error())
 		return rep
 	}
-	var early, late []step // dvb first and its removals last; the rest in between
+	var early, late []step // the modules' sections first and their removals last; the core sections in between
 
-	var extra map[string]bool
-	if doc.DVB != nil {
-		s := newSection()
-		rep.Sections["dvb"] = s
-		if n.DVB == nil {
-			s.Warnings = append(s.Warnings, "this node has no satellite receivers: the section was ignored")
-		} else {
-			extra = n.planDVB(*doc.DVB, opt, s, &early, &late)
-		}
+	byKey := map[string]Extension{}
+	for _, e := range n.Extensions {
+		byKey[e.Key()] = e
 	}
-	if doc.Softcam != nil {
+	keys := make([]string, 0, len(doc.Sections))
+	for k := range doc.Sections {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var prepare []func(*media.Config)
+	for _, k := range keys {
+		raw := doc.Sections[k]
 		s := newSection()
-		rep.Sections["softcam"] = s
-		if n.Softcam == nil {
-			s.Warnings = append(s.Warnings, "this node has no card servers: the section was ignored")
-		} else {
-			n.planSoftcam(doc.Softcam.Servers, opt, s, &early)
+		rep.Sections[k] = s
+		e, ok := byKey[k]
+		if !ok {
+			s.Warnings = append(s.Warnings, missing(k))
+			continue
 		}
+		e.Plan(raw, opt, s, &early, &late)
+		prepare = append(prepare, func(cfg *media.Config) { e.PrepareServices(raw, opt, cfg) })
 	}
 	if doc.Play != nil {
 		s := newSection()
@@ -224,7 +229,7 @@ func (n Node) Import(doc Document, opt Options) Report {
 		if n.Services == nil {
 			s.Warnings = append(s.Warnings, "this node has no services: the section was ignored")
 		} else {
-			n.planServices(*doc.Services, opt, s, extra, &early)
+			n.planServices(*doc.Services, opt, s, prepare, &early)
 		}
 	}
 
@@ -279,23 +284,10 @@ func resolveSecrets(svc *service.Service, current *service.Service) bool {
 	return unresolved
 }
 
-type withReceivers struct {
-	media.DVBSource
-	extra   map[string]bool
-	replace bool
-}
-
-func (w withReceivers) Has(id string) bool {
-	if w.extra[id] {
-		return true
-	}
-	return !w.replace && w.DVBSource != nil && w.DVBSource.Has(id)
-}
-
-func (n Node) planServices(list []service.Service, opt Options, s *Section, extra map[string]bool, steps *[]step) {
+func (n Node) planServices(list []service.Service, opt Options, s *Section, prepare []func(*media.Config), steps *[]step) {
 	cfg := n.Services.MediaConfig()
-	if extra != nil {
-		cfg.DVB = withReceivers{DVBSource: cfg.DVB, extra: extra, replace: opt.Replace}
+	for _, p := range prepare {
+		p(&cfg)
 	}
 	ready := make([]service.Service, 0, len(list))
 	skipped := 0
@@ -408,135 +400,6 @@ func (n Node) planPlay(in play.Config, opt Options, s *Section, steps *[]step) {
 		if _, err := n.Play.Set(norm); err != nil {
 			return fmt.Errorf("play: %w", err)
 		}
-		return nil
-	})
-}
-
-// ---- dvb ----
-
-func (n Node) planDVB(list []dvb.Adapter, opt Options, s *Section, early, late *[]step) map[string]bool {
-	have := map[string]dvb.Adapter{}
-	for _, v := range n.DVB.List() {
-		have[v.Adapter.ID] = v.Adapter
-	}
-	ids := map[string]bool{}
-	var create, update []dvb.Adapter
-	for _, a := range list {
-		a.Normalize()
-		if err := a.Validate(); err != nil {
-			s.fail(fmt.Errorf("receiver %q: %w", a.ID, err))
-			continue
-		}
-		if ids[a.ID] {
-			s.fail(fmt.Errorf("receiver %q is repeated", a.ID))
-			continue
-		}
-		ids[a.ID] = true
-		switch cur, ok := have[a.ID]; {
-		case !ok:
-			create = append(create, a)
-		case reflect.DeepEqual(cur, a):
-			s.Skipped++
-		default:
-			update = append(update, a)
-		}
-	}
-	var remove []string
-	if opt.Replace {
-		for id := range have {
-			if !ids[id] {
-				remove = append(remove, id)
-			}
-		}
-		sort.Strings(remove)
-	}
-	s.Created, s.Updated, s.Removed = len(create), len(update), len(remove)
-	*early = append(*early, func() error {
-		for _, a := range create {
-			if _, err := n.DVB.Create(a); err != nil {
-				return fmt.Errorf("receiver %q: %w", a.ID, err)
-			}
-		}
-		for _, a := range update {
-			if _, err := n.DVB.Update(a); err != nil {
-				return fmt.Errorf("receiver %q: %w", a.ID, err)
-			}
-		}
-		return nil
-	})
-	if len(remove) > 0 {
-		*late = append(*late, func() error {
-			for _, id := range remove {
-				if err := n.DVB.Delete(id); err != nil {
-					s.Warnings = append(s.Warnings, fmt.Sprintf("receiver %q could not be removed: %v", id, err))
-				}
-			}
-			return nil
-		})
-	}
-	return ids
-}
-
-// ---- softcam ----
-
-func (n Node) planSoftcam(list []softcam.Setting, opt Options, s *Section, steps *[]step) {
-	cur := n.Softcam.Settings()
-	byID := map[string]softcam.Setting{}
-	for _, c := range cur {
-		byID[c.ID] = c
-	}
-	var want []softcam.Setting
-	seen := map[string]bool{}
-	for _, v := range list {
-		if _, known := byID[v.ID]; !known && v.Password == "" {
-			s.Warnings = append(s.Warnings, fmt.Sprintf("card server %q was skipped: the file has no password for it (add it in the Softcam page)", v.ID))
-			s.Skipped++
-			continue
-		}
-		seen[v.ID] = true
-		want = append(want, v)
-	}
-	if !opt.Replace {
-		for _, c := range cur {
-			if !seen[c.ID] {
-				want = append(want, c)
-			}
-		}
-	}
-	if err := n.Softcam.Validate(want); err != nil {
-		s.fail(err)
-		return
-	}
-	for _, v := range want {
-		if !seen[v.ID] {
-			continue
-		}
-		c, known := byID[v.ID]
-		switch {
-		case !known:
-			s.Created++
-		case (v.Password == "" || v.Password == c.Password) && (v.Key == "" || v.Key == c.Key) &&
-			v.Name == c.Name && v.Host == c.Host && v.Port == c.Port && v.User == c.User:
-			s.Skipped++
-		default:
-			s.Updated++
-		}
-	}
-	if opt.Replace {
-		for _, c := range cur {
-			if !seen[c.ID] {
-				s.Removed++
-			}
-		}
-	}
-	if s.Created+s.Updated+s.Removed == 0 {
-		return
-	}
-	*steps = append(*steps, func() error {
-		if err := n.Softcam.Replace(want); err != nil {
-			return fmt.Errorf("softcam: %w", err)
-		}
-		n.Softcam.Apply()
 		return nil
 	})
 }

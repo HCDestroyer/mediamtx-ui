@@ -411,7 +411,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
     const path = new URL(request.url).pathname;
     if (request.headers?.Authorization !== `Bearer ${DEMO_AGENT_TOKEN}`) return fail(401, "missing or wrong token");
 
-    if (path === "/api/v1/info") return ok({ version: "0.1.0-demo", ffmpeg: "ffmpeg version 6.1.1", mediamtx: true, startedAt: Math.floor(now() / 1000) });
+    if (path === "/api/v1/info") return ok({ version: "0.1.0-demo", ffmpeg: "ffmpeg version 6.1.1", mediamtx: true, startedAt: Math.floor(now() / 1000), edition: "full", modules: ["descramble", "dvb"] });
     if (path === "/api/v1/play/config" && method === "GET") return ok(play);
     if (path === "/api/v1/play/config" && method === "PUT") {
       const next = request.body as PlayConfig;

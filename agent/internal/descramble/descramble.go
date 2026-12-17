@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"nodo/agent/internal/csa"
+	"nodo/agent/internal/media"
 	"nodo/agent/internal/softcam"
 	"nodo/agent/internal/ts"
 )
@@ -20,15 +21,23 @@ type Requester interface {
 }
 
 // Stats counts what the descrambler did.
-type Stats struct {
-	Descrambled uint64 // packets whose scrambling was removed
-	Dropped     uint64 // scrambled packets thrown away because no key was available yet
-	ECMs        uint64 // ECMs sent
-	ECMFailed   uint64 // ECMs the servers did not answer
-	CAID        uint16 // CAID in use, 0 when the program is not scrambled or no server offers it
-	Scrambled   bool   // the program carries CA descriptors
-	LastKeyAt   time.Time
-	LastError   string
+type Stats = media.DescrambleStats
+
+// Factory makes the descramblers of the services that ask for one; it is the media.DescramblerFactory of the agent.
+type Factory struct {
+	Req Requester
+}
+
+// NewDescrambler descrambles program pnr with control words from Req. A service that picked a card server (cam) only
+// asks that one, when Req can narrow its servers down.
+func (f Factory) NewDescrambler(pnr uint16, cam string) media.Descrambler {
+	req := f.Req
+	if only, ok := req.(interface {
+		Only(id string) softcam.Selection
+	}); ok && cam != "" {
+		req = only.Only(cam)
+	}
+	return New(pnr, req)
 }
 
 const ecmTimeout = 3500 * time.Millisecond

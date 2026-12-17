@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"nodo/agent/internal/descramble"
 	"runtime/debug"
 	"sync"
 	"sync/atomic"
@@ -13,7 +12,6 @@ import (
 	"nodo/agent/internal/addr"
 	"nodo/agent/internal/media"
 	"nodo/agent/internal/slate"
-	"nodo/agent/internal/softcam"
 	"nodo/agent/internal/stabilizer"
 	"nodo/agent/internal/ts"
 )
@@ -81,7 +79,7 @@ type inputRun struct {
 	rateMark   uint64
 	kbps       float64
 	lastErr    string
-	desc       *descramble.Descrambler
+	desc       media.Descrambler
 	// qual judges the stream when the service asked for quality failover; nil otherwise.
 	qual *qualityMonitor
 	// play is the continuity buffer; nil when the service has none.
@@ -190,14 +188,8 @@ func StartWithSlate(parent context.Context, svc Service, cfg media.Config, log *
 		pnr, _ := a.Int("pnr", 0)
 		run := &inputRun{cfg: in, addr: a, source: src, an: ts.NewAnalyzer(uint16(pnr)), timeout: in.InputTimeout(a)}
 		run.liveFrom, run.liveTo, _ = in.Live.window() // validated when the service was saved
-		if svc.Descramble && cfg.Softcam != nil {
-			req := cfg.Softcam
-			if only, ok := cfg.Softcam.(interface {
-				Only(id string) softcam.Selection
-			}); ok && svc.Cam != "" {
-				req = only.Only(svc.Cam)
-			}
-			run.desc = descramble.New(uint16(pnr), req)
+		if svc.Descramble && cfg.Descramble != nil {
+			run.desc = cfg.Descramble.NewDescrambler(uint16(pnr), svc.Cam)
 		}
 		if svc.QualityFailover {
 			run.qual = &qualityMonitor{}
@@ -870,7 +862,7 @@ func (r *Runtime) snapshot(now time.Time) Status {
 }
 
 // linkOf reports the network link of an input or output that can describe it.
-func descrambleOf(d *descramble.Descrambler, now time.Time) *DescrambleStatus {
+func descrambleOf(d media.Descrambler, now time.Time) *DescrambleStatus {
 	if d == nil {
 		return nil
 	}

@@ -1,6 +1,7 @@
 import { Cpu, PlayCircle, FileCog, Package, Radio, Link2, Server, Waypoints, ScrollText, Users, SlidersHorizontal, Satellite, KeyRound, type LucideIcon } from "lucide-react";
 import { t } from "../i18n/es";
 import { useAccount } from "../store/account";
+import { hasModule, useAgentInfo } from "../store/agentInfo";
 import { hrefFor, useRoute, type Route } from "../router";
 import { NavLink } from "./NavLink";
 import { ServerSelector } from "./ServerSelector";
@@ -11,6 +12,8 @@ export interface NavItem {
   icon: LucideIcon;
   /** Shown in the bottom tabs too (default); reached from Settings on mobile when false. */
   mobile?: boolean;
+  /** Module of the agent the page belongs to; hidden when the agent's edition does not have it. */
+  module?: string;
 }
 
 export const NAV_ITEMS: NavItem[] = [
@@ -19,8 +22,8 @@ export const NAV_ITEMS: NavItem[] = [
   { route: "services", label: t.nav.services, icon: Waypoints },
   { route: "play", label: t.nav.play, icon: PlayCircle, mobile: false },
   { route: "system", label: t.nav.system, icon: Cpu, mobile: false },
-  { route: "satellite", label: t.nav.satellite, icon: Satellite, mobile: false },
-  { route: "softcam", label: t.nav.softcam, icon: KeyRound, mobile: false },
+  { route: "satellite", label: t.nav.satellite, icon: Satellite, mobile: false, module: "dvb" },
+  { route: "softcam", label: t.nav.softcam, icon: KeyRound, mobile: false, module: "descramble" },
   { route: "audit", label: t.nav.audit, icon: ScrollText, mobile: false },
   { route: "users", label: t.nav.users, icon: Users, mobile: false },
   { route: "config", label: t.nav.config, icon: FileCog, mobile: false },
@@ -43,8 +46,10 @@ const GROUPS: Array<{ title: string; items: NavItem["route"][] }> = [
 export function Sidebar() {
   const route = useRoute();
   const account = useAccount();
-  // Only administrators manage users; the API token counts as one (it has no account to ask).
-  const items = NAV_ITEMS.filter((item) => (item.route !== "users" && item.route !== "softcam") || account.status !== "ready" || account.user?.role === "admin");
+  const modules = useAgentInfo((s) => s.modules);
+  // Only administrators manage users; the API token counts as one (it has no account to ask). Pages of modules the
+  // agent's edition lacks are left out.
+  const items = NAV_ITEMS.filter((item) => hasModule(modules, item.module)).filter((item) => (item.route !== "users" && item.route !== "softcam") || account.status !== "ready" || account.user?.role === "admin");
   return (
     <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-5 overflow-y-auto overscroll-contain border-r border-[var(--border)] bg-[var(--surface)] p-4 pt-[calc(env(safe-area-inset-top,0px)+1rem)] lg:flex">
       <div className="flex items-center gap-2 px-1 font-bold">

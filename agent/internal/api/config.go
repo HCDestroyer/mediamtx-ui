@@ -8,23 +8,16 @@ import (
 
 	"nodo/agent/internal/audit"
 	"nodo/agent/internal/configbundle"
-	"nodo/agent/internal/softcam"
 )
 
 const maxConfigImport = 32 << 20
 
-// softcamTarget adapts the backend to what a configuration import changes.
-type softcamTarget struct{ b *SoftcamBackend }
-
-func (t softcamTarget) Settings() []softcam.Setting        { return t.b.Store.Settings() }
-func (t softcamTarget) Validate(l []softcam.Setting) error { return t.b.Store.Validate(l) }
-func (t softcamTarget) Replace(l []softcam.Setting) error  { return t.b.Store.Replace(l) }
-func (t softcamTarget) Apply()                             { t.b.Apply(nil) }
-
 func (s *Server) node() configbundle.Node {
-	n := configbundle.Node{Services: s.mgr, Play: s.cfg.PlayStore, DVB: s.cfg.DVB, Accounts: s.cfg.Accounts, Version: s.cfg.Info.Version}
-	if s.cfg.Softcam != nil {
-		n.Softcam = softcamTarget{s.cfg.Softcam}
+	n := configbundle.Node{Services: s.mgr, Play: s.cfg.PlayStore, Accounts: s.cfg.Accounts, Version: s.cfg.Info.Version}
+	for _, m := range s.cfg.Modules {
+		if e, ok := m.(configbundle.Extension); ok {
+			n.Extensions = append(n.Extensions, e)
+		}
 	}
 	return n
 }

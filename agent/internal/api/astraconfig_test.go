@@ -11,8 +11,11 @@ import (
 	"nodo/agent/internal/audit"
 	"nodo/agent/internal/dvb"
 	"nodo/agent/internal/media"
+	"nodo/agent/internal/module"
 	"nodo/agent/internal/service"
 	"nodo/agent/internal/softcam"
+	descramblemod "nodo/agent/modules/descramble"
+	dvbmod "nodo/agent/modules/dvb"
 )
 
 func TestImportAstraConfigReceiversAndServers(t *testing.T) {
@@ -21,8 +24,8 @@ func TestImportAstraConfigReceiversAndServers(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	mgr := service.NewManager(ctx, media.Config{}, slog.New(slog.NewTextHandler(io.Discard, nil)), nopStore{})
 	reg := dvb.NewRegistry(ctx, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), func([]dvb.Adapter) error { return nil })
-	srv := httptest.NewServer(New(Config{Token: token, Audit: hist, DVB: reg,
-		Softcam: &SoftcamBackend{Store: st, Holder: &softcam.Holder{}}}, mgr))
+	srv := httptest.NewServer(New(Config{Token: token, Audit: hist,
+		Modules: []module.Module{descramblemod.New(st, &softcam.Holder{}), dvbmod.New(reg)}}, mgr))
 	t.Cleanup(func() { srv.Close(); mgr.StopAll(); cancel() })
 	auth := "Bearer " + token
 	doc := `{"dvb_tune":[
@@ -60,7 +63,7 @@ func TestServicesImportKnowsTheReceiversOfTheSameFile(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	reg := dvb.NewRegistry(ctx, nil, log, func([]dvb.Adapter) error { return nil })
 	mgr := service.NewManager(ctx, media.Config{DVB: reg}, log, nopStore{})
-	srv := httptest.NewServer(New(Config{Token: token, Audit: hist, DVB: reg}, mgr))
+	srv := httptest.NewServer(New(Config{Token: token, Audit: hist, Modules: []module.Module{dvbmod.New(reg)}}, mgr))
 	t.Cleanup(func() { srv.Close(); mgr.StopAll(); cancel() })
 	doc := `{"dvb_tune":[{"id":"11050","adapter":7,"type":"S2","frequency":"11050","polarization":"V","symbolrate":"27900","modulation":"PSK8","fec":"2/3"}],
 	 "make_stream":[{"id":"a","name":"A","type":"spts","input":["dvb://11050#pnr=100"],"output":["udp://239.255.9.9:1234"],"map":"pmt=1000, audio=1001, video=1009","set_pnr":"100"}]}`

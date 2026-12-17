@@ -15,6 +15,7 @@ import { SwitchField, WhyDisabled } from "./SwitchField";
 import { ResponsiveOverlay } from "./ResponsiveOverlay";
 import { SlatePicture } from "./SlatePicture";
 import { InputAdvanced } from "./InputAdvanced";
+import { useHasModule } from "../store/agentInfo";
 
 const FORM_ID = "service-form";
 const KINDS: StreamKind[] = ["video", "audio", "subtitle", "data"];
@@ -56,13 +57,15 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
   const [serverError, setServerError] = useState<string | null>(null);
   const { client } = useActiveAgent();
   const [cams, setCams] = useState<SoftcamServerPublic[]>([]);
+  // Descrambling is a module: an edition without it has no card servers to ask.
+  const canDescramble = useHasModule("descramble");
   useEffect(() => {
     // Only administrators can read the card servers; for anyone else the list stays empty and every server is used.
-    if (!client) return;
+    if (!client || !canDescramble) return;
     let live = true;
     client.softcam().then((r) => live && setCams(r.servers)).catch(() => undefined);
     return () => { live = false; };
-  }, [client]);
+  }, [client, canDescramble]);
   const errors = validateServiceForm(form, takenNumbers);
   const visible = shown ? errors : { inputs: [], outputs: [], streams: [] };
 
@@ -318,8 +321,10 @@ function EditorBody({ state, service, takenNumbers, onSave }: ServiceEditorProps
 
         <SwitchField label={t.services.form.noPlay} isSelected={form.noPlay} onChange={(noPlay) => patch({ noPlay })} />
         <SwitchField label={t.services.form.passthrough} help={t.services.form.passthroughHelp} isSelected={form.passthrough} onChange={(passthrough) => patch({ passthrough })} />
-        <SwitchField label={t.services.form.descramble} help={t.services.form.descrambleHelp} isSelected={form.descramble} onChange={(descramble) => patch({ descramble })} />
-        {form.descramble && (cams.length > 0 || form.cam) ? (
+        {canDescramble || form.descramble ? (
+          <SwitchField label={t.services.form.descramble} help={t.services.form.descrambleHelp} isSelected={form.descramble} onChange={(descramble) => patch({ descramble })} />
+        ) : null}
+        {canDescramble && form.descramble && (cams.length > 0 || form.cam) ? (
           <Select selectedKey={form.cam || "any"} onSelectionChange={(key) => patch({ cam: key === "any" ? "" : String(key) })} aria-label={t.services.form.cam}>
             <Label>{t.services.form.cam}</Label>
             <Select.Trigger>

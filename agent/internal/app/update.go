@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"archive/tar"
@@ -131,7 +131,7 @@ func fetchBinary(client *http.Client, base, ver, arch string) (string, error) {
 	if arch != "amd64" && arch != "arm64" {
 		return "", fmt.Errorf("unsupported architecture %s", arch)
 	}
-	file := fmt.Sprintf("nodo-agent_%s_linux_%s.tar.gz", ver, arch)
+	file := fmt.Sprintf("%s_%s_linux_%s.tar.gz", assetPrefix(), ver, arch)
 	root := strings.TrimRight(base, "/") + "/download/" + ver + "/"
 	sums, err := httpBytes(client, root+"SHA256SUMS")
 	if err != nil {

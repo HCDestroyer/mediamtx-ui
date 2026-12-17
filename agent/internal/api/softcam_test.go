@@ -12,8 +12,10 @@ import (
 
 	"nodo/agent/internal/audit"
 	"nodo/agent/internal/media"
+	"nodo/agent/internal/module"
 	"nodo/agent/internal/service"
 	"nodo/agent/internal/softcam"
+	descramblemod "nodo/agent/modules/descramble"
 )
 
 func TestSoftcamSettingsNeverLeakSecrets(t *testing.T) {
@@ -25,7 +27,7 @@ func TestSoftcamSettingsNeverLeakSecrets(t *testing.T) {
 	hist, _ := audit.Open("")
 	ctx, cancel := context.WithCancel(context.Background())
 	mgr := service.NewManager(ctx, media.Config{}, slog.New(slog.NewTextHandler(io.Discard, nil)), nopStore{})
-	srv := httptest.NewServer(New(Config{Token: token, Audit: hist, Softcam: &SoftcamBackend{Store: st, Holder: &softcam.Holder{}}}, mgr))
+	srv := httptest.NewServer(New(Config{Token: token, Audit: hist, Modules: []module.Module{descramblemod.New(st, &softcam.Holder{})}}, mgr))
 	t.Cleanup(func() { srv.Close(); mgr.StopAll(); cancel() })
 	auth := "Bearer " + token
 

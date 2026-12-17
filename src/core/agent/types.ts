@@ -251,6 +251,10 @@ export interface AgentInfo {
   ffmpeg: string;
   mediamtx: boolean;
   startedAt: number;
+  /** Build of the agent: "full", "site"... Absent on agents older than editions. */
+  edition?: string;
+  /** Optional modules of the agent ("dvb", "descramble"...). Absent on agents older than editions, which have them all. */
+  modules?: string[];
 }
 
 /** State of the additional MediaMTX configuration file (GET /api/v1/mediamtx/config). */

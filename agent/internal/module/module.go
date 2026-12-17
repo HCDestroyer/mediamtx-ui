@@ -1,0 +1,98 @@
+// Package module is how optional parts of the agent plug into it. A module is a package under agent/modules that
+// registers itself from init(); an edition of the agent (agent/cmd/...) decides which modules it carries by importing
+// them. A module that is not imported is not in the binary: no code, no routes, no listeners.
+//
+// The core never imports a module. A module reaches the core only through what this package hands it: the Host when
+// the agent starts and the Router when the API is built. Optional interfaces (Closer, AstraImporter and
+// configbundle.Extension) add more.
+package module
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"sort"
+	"sync"
+
+	"nodo/agent/internal/media"
+)
+
+// Host is what a module receives when the agent starts, before the services are restored.
+type Host struct {
+	Ctx     context.Context
+	Log     *slog.Logger
+	DataDir string
+	// Media is what inputs and outputs know about the host. A module may plug an input source (DVB) or a
+	// descrambler into it; the services are built with it afterwards.
+	Media *media.Config
+}
+
+// Router adds HTTP routes with the core API's access levels (and its history of changes): Auth lets any signed-in
+// caller read and operators change things, Operator is for routes sensitive even to read, Admin requires an
+// administrator.
+type Router struct {
+	Mux                   *http.ServeMux
+	Auth, Operator, Admin func(http.HandlerFunc) http.HandlerFunc
+}
+
+// Module is an optional part of the agent.
+type Module interface {
+	// Name is the module's id ("dvb", "descramble"): /api/v1/info lists it and the panel shows its pages.
+	Name() string
+	// Setup opens the module's files and plugs it into the host. An error stops the agent.
+	Setup(h *Host) error
+	// Routes adds the module's API.
+	Routes(r Router)
+}
+
+// Closer is a module that holds something to release when the agent stops.
+type Closer interface {
+	Close()
+}
+
+// AstraImporter is a module that takes its part of an Astra JSON export (POST /api/v1/import/astra-config).
+type AstraImporter interface {
+	// AstraKey names the part in the answer: the items go under the key and the number created under <key>Created.
+	AstraKey() string
+	// ImportAstraConfig creates what the file brings (nothing when dryRun) and reports every item.
+	ImportAstraConfig(data []byte, dryRun bool) (created int, items any, err error)
+	// PrepareAstraServices lets the services of the same file refer to what ImportAstraConfig would create.
+	PrepareAstraServices(data []byte, cfg *media.Config)
+}
+
+var (
+	mu       sync.Mutex
+	registry = map[string]Module{}
+)
+
+// Register adds a module; modules call it from init(). Two modules with the same name are a programming error.
+func Register(m Module) {
+	mu.Lock()
+	defer mu.Unlock()
+	if _, dup := registry[m.Name()]; dup {
+		panic(fmt.Sprintf("module %q registered twice", m.Name()))
+	}
+	registry[m.Name()] = m
+}
+
+// All lists the registered modules by name.
+func All() []Module {
+	mu.Lock()
+	defer mu.Unlock()
+	out := make([]Module, 0, len(registry))
+	for _, m := range registry {
+		out = append(out, m)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name() < out[j].Name() })
+	return out
+}
+
+// Names lists the names of modules.
+func Names(list []Module) []string {
+	out := make([]string, 0, len(list))
+	for _, m := range list {
+		out = append(out, m.Name())
+	}
+	return out
+}

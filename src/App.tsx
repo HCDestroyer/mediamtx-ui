@@ -23,6 +23,7 @@ const SystemPage = lazy(() => import("./pages/SystemPage"));
 const PlayPage = lazy(() => import("./pages/PlayPage"));
 import { TwoFactorPrompt } from "./components/TwoFactorPrompt";
 import { useAccountLoader } from "./store/account";
+import { useAgentInfoLoader, useHasModule } from "./store/agentInfo";
 const AuditPage = lazy(() => import("./pages/AuditPage"));
 const SatellitePage = lazy(() => import("./pages/SatellitePage"));
 const SoftcamPage = lazy(() => import("./pages/SoftcamPage"));
@@ -37,6 +38,11 @@ const Loading = () => (
     <Spinner />
   </div>
 );
+
+/** A page of an optional module: an agent whose edition lacks the module answers "not found" for it. */
+function ModulePage({ module, children }: { module: string; children: ReactNode }) {
+  return useHasModule(module) ? <>{children}</> : <NotFoundPage />;
+}
 
 function Page() {
   const route = useRoute();
@@ -58,9 +64,9 @@ function Page() {
     case "audit":
       return <AuditPage />;
     case "softcam":
-      return <SoftcamPage />;
+      return <ModulePage module="descramble"><SoftcamPage /></ModulePage>;
     case "satellite":
-      return <SatellitePage />;
+      return <ModulePage module="dvb"><SatellitePage /></ModulePage>;
     case "users":
       return <UsersPage />;
     case "profile":
@@ -116,6 +122,7 @@ function Gate({ children }: { children: ReactNode }) {
 function Panel() {
   useConnectionManager();
   useAccountLoader();
+  useAgentInfoLoader();
   useAutoLock();
   return (
     <AppShell>

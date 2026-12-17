@@ -16,9 +16,12 @@ import (
 	"nodo/agent/internal/configbundle"
 	"nodo/agent/internal/dvb"
 	"nodo/agent/internal/media"
+	"nodo/agent/internal/module"
 	"nodo/agent/internal/play"
 	"nodo/agent/internal/service"
 	"nodo/agent/internal/softcam"
+	descramblemod "nodo/agent/modules/descramble"
+	dvbmod "nodo/agent/modules/dvb"
 )
 
 // Secrets planted in every place a node keeps one.
@@ -56,8 +59,9 @@ func newTestNode(t *testing.T) *testNode {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	n.dvb = dvb.NewRegistry(ctx, nil, log, func([]dvb.Adapter) error { return nil })
 	n.mgr = service.NewManager(ctx, media.Config{DVB: n.dvb}, log, nopStore{})
-	cfg := Config{Token: token, Info: Info{Version: "test"}, Accounts: n.accounts, PlayStore: n.play, DVB: n.dvb, Audit: n.audit,
-		Softcam: &SoftcamBackend{Store: n.soft, Holder: &softcam.Holder{}}, Limiter: auth.NewLimiter(50, time.Millisecond, time.Millisecond)}
+	cfg := Config{Token: token, Info: Info{Version: "test"}, Accounts: n.accounts, PlayStore: n.play, Audit: n.audit,
+		Modules: []module.Module{descramblemod.New(n.soft, &softcam.Holder{}), dvbmod.New(n.dvb)},
+		Limiter: auth.NewLimiter(50, time.Millisecond, time.Millisecond)}
 	n.srv = httptest.NewServer(New(cfg, n.mgr))
 	t.Cleanup(func() { n.srv.Close(); n.mgr.StopAll(); cancel() })
 	return n

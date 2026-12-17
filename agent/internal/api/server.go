@@ -12,8 +12,7 @@ import (
 	"net/url"
 	"nodo/agent/internal/astra"
 	"nodo/agent/internal/audit"
-	"nodo/agent/internal/dvb"
-	"nodo/agent/internal/media"
+	"nodo/agent/internal/module"
 	"regexp"
 	"strconv"
 	"strings"
@@ -36,6 +35,10 @@ type Info struct {
 	FFmpeg    string `json:"ffmpeg"` // version line, empty when not found
 	MediaMTX  bool   `json:"mediamtx"`
 	StartedAt int64  `json:"startedAt"`
+	// Edition is the build of the agent ("full", "site"...); Modules its optional parts. The panel shows only the
+	// pages of the modules present.
+	Edition string   `json:"edition,omitempty"`
+	Modules []string `json:"modules"`
 }
 
 // Config wires the server.
@@ -60,8 +63,6 @@ type Config struct {
 	// Play is HTTP play (/play/<id>, /play/playlist.m3u); PlayStore holds its access configuration.
 	Play      *play.Handler
 	PlayStore *play.Store
-	// DVB manages the satellite receivers; nil disables /api/v1/dvb.
-	DVB *dvb.Registry
 	// MediaMTXAPI is where MediaMTX's Control API listens (normally http://127.0.0.1:9997); the agent forwards
 	// /mediamtx/v3/... to it for authenticated callers. Nil disables the gateway.
 	MediaMTXAPI     *url.URL
@@ -69,8 +70,6 @@ type Config struct {
 	MediaMTXAPIPass string
 	// FFmpeg is the FFmpeg binary (or name) reported by /binaries.
 	FFmpeg string
-	// Softcam holds the card servers' settings and their live connections; nil disables /api/v1/softcam.
-	Softcam *SoftcamBackend
 	// Audit records changes and events; nil keeps no history.
 	Audit *audit.Log
 	// Preview turns a running service into a small HLS stream for the panel; nil disables the preview routes.
@@ -79,6 +78,8 @@ type Config struct {
 	DataDir string
 	// Slate builds the waiting screens and keeps their pictures; nil disables /api/v1/slate.
 	Slate *slate.Store
+	// Modules are the optional parts of this edition, already set up; each adds its routes.
+	Modules []module.Module
 }
 
 // Server holds the routes.
@@ -107,16 +108,8 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 	s.mux.HandleFunc("PUT /api/v1/mediamtx/paths/{name...}", s.auth(s.mtxPath("set")))
 	s.mux.HandleFunc("PATCH /api/v1/mediamtx/paths/{name...}", s.auth(s.mtxPath("patch")))
 	s.mux.HandleFunc("DELETE /api/v1/mediamtx/paths/{name...}", s.auth(s.mtxPath("remove")))
-	if cfg.DVB != nil {
-		s.mux.HandleFunc("GET /api/v1/dvb/devices", s.auth(s.dvbDevices))
-		s.mux.HandleFunc("GET /api/v1/dvb/adapters", s.auth(s.dvbList))
-		s.mux.HandleFunc("POST /api/v1/dvb/adapters", s.auth(s.dvbCreate))
-		s.mux.HandleFunc("PUT /api/v1/dvb/adapters/{id}", s.auth(s.dvbUpdate))
-		s.mux.HandleFunc("DELETE /api/v1/dvb/adapters/{id}", s.auth(s.dvbDelete))
-	}
-	if cfg.Softcam != nil {
-		s.mux.HandleFunc("GET /api/v1/softcam", s.admin(s.softcamGet))
-		s.mux.HandleFunc("PUT /api/v1/softcam", s.admin(s.softcamPut))
+	for _, m := range cfg.Modules {
+		m.Routes(module.Router{Mux: s.mux, Auth: s.auth, Operator: s.operator, Admin: s.admin})
 	}
 	if cfg.Play != nil {
 		// Not behind s.auth: viewers are not panel users. The handler applies address rules and tokens itself.
@@ -329,7 +322,9 @@ func slug(name string) string {
 // ---- handlers ----
 
 func (s *Server) info(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, s.cfg.Info)
+	info := s.cfg.Info
+	info.Modules = module.Names(s.cfg.Modules)
+	writeJSON(w, http.StatusOK, info)
 }
 
 func (s *Server) list(w http.ResponseWriter, _ *http.Request) {
@@ -372,15 +367,12 @@ func (s *Server) importAstra(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	mediaCfg := s.mgr.MediaConfig()
-	// The receivers of the same file are created first when it is imported, so dvb:// inputs that point at them are valid.
-	if recv, err := astra.ConvertReceivers(data); err == nil && len(recv) > 0 && mediaCfg.DVB != nil {
-		extra := map[string]bool{}
-		for _, it := range recv {
-			if it.Adapter != nil && it.Status == astra.StatusOK {
-				extra[it.Adapter.ID] = true
-			}
+	// What the modules create from the same file (receivers) comes first when it is imported, so inputs that point at
+	// it (dvb://) are valid.
+	for _, m := range s.cfg.Modules {
+		if im, ok := m.(module.AstraImporter); ok {
+			im.PrepareAstraServices(data, &mediaCfg)
 		}
-		mediaCfg.DVB = withReceivers{mediaCfg.DVB, extra}
 	}
 	res, err := astra.Convert(data, astra.Options{
 		Media: mediaCfg,
@@ -988,89 +980,3 @@ func (s *Server) playSetConfig(w http.ResponseWriter, r *http.Request) {
 func (s *Server) playClients(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, s.cfg.Play.Clients())
 }
-
-// ---- DVB receivers ----
-
-func dvbFailure(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, dvb.ErrNotFound):
-		writeError(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, dvb.ErrExists):
-		writeError(w, http.StatusConflict, err.Error())
-	default:
-		writeError(w, http.StatusBadRequest, err.Error())
-	}
-}
-
-func (s *Server) dvbDevices(w http.ResponseWriter, _ *http.Request) {
-	found := dvb.Detect()
-	if found == nil {
-		found = []dvb.Found{}
-	}
-	writeJSON(w, http.StatusOK, found)
-}
-
-func (s *Server) dvbList(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, s.cfg.DVB.List())
-}
-
-func decodeAdapter(w http.ResponseWriter, r *http.Request) (dvb.Adapter, bool) {
-	var a dvb.Adapter
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&a); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
-		return a, false
-	}
-	return a, true
-}
-
-func (s *Server) dvbCreate(w http.ResponseWriter, r *http.Request) {
-	a, ok := decodeAdapter(w, r)
-	if !ok {
-		return
-	}
-	if a.ID == "" {
-		a.ID = slug(a.Name)
-	}
-	v, err := s.cfg.DVB.Create(a)
-	if err != nil {
-		dvbFailure(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, v)
-}
-
-func (s *Server) dvbUpdate(w http.ResponseWriter, r *http.Request) {
-	a, ok := decodeAdapter(w, r)
-	if !ok {
-		return
-	}
-	if a.ID != "" && a.ID != r.PathValue("id") {
-		writeError(w, http.StatusBadRequest, "the id of a receiver cannot change")
-		return
-	}
-	a.ID = r.PathValue("id")
-	v, err := s.cfg.DVB.Update(a)
-	if err != nil {
-		dvbFailure(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, v)
-}
-
-func (s *Server) dvbDelete(w http.ResponseWriter, r *http.Request) {
-	if err := s.cfg.DVB.Delete(r.PathValue("id")); err != nil {
-		dvbFailure(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// withReceivers is a DVB source that also knows receivers about to be created (an Astra import).
-type withReceivers struct {
-	media.DVBSource
-	extra map[string]bool
-}
-
-func (w withReceivers) Has(id string) bool { return w.extra[id] || w.DVBSource.Has(id) }

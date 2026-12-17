@@ -14,7 +14,9 @@ import (
 
 	"nodo/agent/internal/dvb"
 	"nodo/agent/internal/media"
+	"nodo/agent/internal/module"
 	"nodo/agent/internal/service"
+	dvbmod "nodo/agent/modules/dvb"
 )
 
 type nopStore struct{}
@@ -285,7 +287,7 @@ func TestDVBAdaptersAPI(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	reg := dvb.NewRegistry(ctx, func(dvb.Adapter) (dvb.Device, error) { return nil, io.EOF }, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
 	mgr := service.NewManager(ctx, media.Config{DVB: reg}, slog.New(slog.NewTextHandler(io.Discard, nil)), nopStore{})
-	srv := httptest.NewServer(New(Config{Token: token, DVB: reg, Info: Info{Version: "test"}}, mgr))
+	srv := httptest.NewServer(New(Config{Token: token, Modules: []module.Module{dvbmod.New(reg)}, Info: Info{Version: "test"}}, mgr))
 	t.Cleanup(func() { srv.Close(); mgr.StopAll(); cancel() })
 	auth := "Bearer " + token
 

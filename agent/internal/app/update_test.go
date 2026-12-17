@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"archive/tar"
@@ -110,5 +110,15 @@ func TestBackupAndRestoreData(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(d, "services.json")); string(b) != "one" {
 		t.Fatalf("restored %q", b)
+	}
+}
+
+func TestUpdatesDownloadTheirOwnEdition(t *testing.T) {
+	defer func(e Edition) { edition = e }(edition)
+	for _, c := range []struct{ name, want string }{{"full", "nodo-agent"}, {"", "nodo-agent"}, {"site", "nodo-agent-site"}} {
+		edition = Edition{Name: c.name}
+		if got := assetPrefix(); got != c.want {
+			t.Errorf("edition %q: %q, want %q", c.name, got, c.want)
+		}
 	}
 }
