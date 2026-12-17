@@ -194,8 +194,11 @@ en orden de preferencia**:
 ```
 
 - `networks` indica en qué subredes el multicast llega. La app solo lo intenta si su IP está dentro.
-- **Selección automática en la app**: probar multicast; si no llega ningún paquete en 1,5 s, pasar a HTTP-TS o HLS y recordarlo
-  para esa red.
+- **La forma de entrega la elige el técnico del operador en cada equipo**, desde el menú técnico oculto de la app (§6.3); no la
+  decide el servidor ni el usuario. El técnico elige la entrega principal (multicast UDP, HTTP-TS o HLS) y una de respaldo. El
+  middleware solo publica en `delivery` las URLs que cada canal tiene; Apple y Roku solo pueden usar HLS.
+- **Respaldo automático**: si la principal no trae paquetes en 1,5 s, la app pasa a la de respaldo y vuelve a probar la principal
+  más tarde. Lo que pasó lo informa en el latido (§4.8), para que el operador lo vea en el panel.
 - Cambios del lineup con versión y ETag. Las apps se refrescan sin reiniciar.
 
 ### 4.6 Abonados y dispositivos
@@ -302,13 +305,26 @@ Multiplatform queda como opción para compartir lógica entre Android e iOS si e
 ### 6.3 Funciones comunes (v1)
 
 - Emparejamiento por código (TV) o usuario y contraseña (móvil); varios perfiles por cuenta, opcional.
-- Lineup con categorías, logos y LCN; zapping con flechas, teclas numéricas y "último canal"; favoritos.
-- Guía EPG en cuadrícula y banner "ahora/después".
+- **Primera configuración: Televisor o Teléfono/tableta.** La elige el técnico la primera vez y define cómo se comporta la app y
+  qué opciones ofrece. Después ya no se pregunta.
+- **Modo Televisor**: arranca a pantalla completa en el último canal (o el de bienvenida), sin menús, usuario ni contraseña, y no se
+  sale de ella. **Modo Teléfono/tableta**: app normal con lista de canales, deslizar para cambiar de canal y girar para pantalla
+  completa.
+- **Menú técnico oculto** (para el técnico, con PIN técnico): en TV se abre con la lista de canales abierta y la secuencia
+  ▼ ▼ ▼ ▼ ▼ OK en menos de 3 s; en el móvil, tocando 7 veces la versión en "Acerca de". Ahí se cambian el modo (TV o móvil), la
+  entrega principal y la de respaldo, el servidor, la interfaz de multicast, el canal de arranque y el modo niños, y se ve un
+  diagnóstico (señal, entrega en uso, red, versión).
+- Tres teclas bastan: ▲ ▼ cambian de canal, OK abre la lista, Atrás vuelve al canal anterior. Teclas numéricas y favoritos.
+- Nada depende de leer: número grande, color y logo por canal; un solo color de foco visible desde el sofá.
+- Guía simple de "ahora y después" por canal (sin cuadrícula) y banner al cambiar de canal.
+- **Modo niños**: solo los canales que eligen los padres, en mosaicos grandes con dibujo; se sale con Atrás largo o PIN.
+- Errores sin jerga: "Este canal vuelve en un momento", reintento solo y un canal alternativo; código corto solo para soporte.
 - Pistas de audio (spa/eng) y subtítulos DVB/teletexto donde el reproductor lo soporte (Media3 sí; AVPlayer y Roku solo los de HLS).
 - PIN parental por categoría o canal.
-- Selección automática de entrega (§4.5) con indicador discreto "multicast / internet" y reconexión sola.
+- Entrega elegida por el técnico (§4.5) con respaldo y reconexión solos. El usuario nunca ve el tipo de entrega.
 - Latido de QoE (§4.8), configuración remota y aviso de actualización obligatoria.
 - Español e inglés.
+- Diseño de referencia: lienzo "App Nodo TV: diseño" (prototipo con control remoto, pantallas de TV y de móvil).
 
 Fuera de v1: VOD, catch-up/timeshift, grabación (PVR) y DRM (Widevine/FairPlay/PlayReady). Se diseñan los modelos para no cerrarles
 la puerta.

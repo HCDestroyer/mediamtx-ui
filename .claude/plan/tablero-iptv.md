@@ -3,7 +3,7 @@
 Seguimiento del [plan maestro](plataforma-iptv-plan.md) (fases en §8) y del [subplan Xtream](xtream-api-plan.md) (fases en §9).
 El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los dos chocan, manda el plan y se corrige el tablero.
 
-Última actualización: 2026-12-17 · Última versión publicada: **v0.6.2**
+Última actualización: 2026-12-17 (entrega elegida por el técnico, menú oculto y diseño de la app) · Última versión publicada: **v0.6.2**
 
 ## Cómo se usa
 
@@ -57,6 +57,7 @@ Hecho cuando: **OpenAPI revisado y fixtures listos.**
 - [ ] Modelo de cuentas: **abonado** (paquetes, caducidad, límites) y **sitio** (paquete único, habitaciones como dispositivos) (plan §4.6, Xtream §4)
 - [ ] Modelo de dispositivo: emparejamiento por código, alta por MAC + token de dispositivo (plan §4.6)
 - [ ] OpenAPI de la Lineup API con versión y ETag
+- [ ] Configuración del equipo: modo (Televisor o Teléfono/tableta), entrega principal y de respaldo, servidor, canal de arranque (plan §4.5, §6.3)
 - [ ] Fixtures: lineup de ejemplo, un abonado FTTH, un sitio hotel con habitaciones
 - [ ] Revisión del OpenAPI
 - [ ] Cerrar al menos las decisiones 1 y 5 antes de empezar la fase 1
@@ -109,7 +110,12 @@ Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT 
 Hecho cuando: **FTTH piloto: zapping < 1 s por multicast en STB y cambio a HTTP solo fuera de casa.**
 
 - [ ] App móvil, Android TV y Fire OS sobre la Lineup API
-- [ ] Multicast con respaldo automático a HTTP-TS/HLS (1,5 s sin paquetes)
+- [ ] Primera configuración: el técnico elige Televisor o Teléfono/tableta
+- [ ] Menú técnico oculto con PIN: en TV ▼ ▼ ▼ ▼ ▼ OK con la lista abierta; en móvil 7 toques en la versión
+- [ ] Entrega elegida por el técnico (multicast, HTTP-TS o HLS) con respaldo automático (1,5 s sin paquetes); sin selector para el usuario
+- [ ] Modo Televisor: arranque a pantalla completa en el último canal, sin menús ni salida de la app
+- [ ] Interfaz del lienzo "App Nodo TV: diseño": banner, lista con OK, guía ahora/después, modo niños, errores sin jerga
+- [ ] Diagnóstico dentro del menú técnico (señal, entrega en uso, red, versión)
 - [ ] Modo operador en STB (app de sistema o *device owner*; alta por MAC)
 - [ ] Latido de la app cada 60 s (§4.8)
 - [ ] FTTH piloto
