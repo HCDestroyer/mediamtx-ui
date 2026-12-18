@@ -14,6 +14,9 @@ import com.nodo.tv.data.DeviceInfo
 import com.nodo.tv.data.DeviceState
 import com.nodo.tv.data.GuideEntry
 import com.nodo.tv.data.Lineup
+import com.nodo.tv.data.NetProgress
+import com.nodo.tv.data.NetResult
+import com.nodo.tv.data.NetTest
 import com.nodo.tv.data.Site
 import com.nodo.tv.data.SiteVerifier
 import com.nodo.tv.data.Statement
@@ -65,6 +68,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val loginError: StateFlow<String> = _loginError
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy
+    private val _favourites = MutableStateFlow(store.favourites)
+    val favourites: StateFlow<Set<String>> = _favourites
+    private val _net = MutableStateFlow<NetProgress?>(null)
+    val net: StateFlow<NetProgress?> = _net
+    private var netResult: NetResult? = null
+    private var netJob: Job? = null
+    /** Kids mode left on this TV (Back held 3 s) until the app opens again. */
+    private val _kidsOff = MutableStateFlow(false)
+    val kidsOff: StateFlow<Boolean> = _kidsOff
 
     var site: Site? = null
         private set
@@ -403,9 +415,75 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun toggleFavourite(key: String): Boolean {
+        val now = _favourites.value.toMutableSet()
+        val added = if (key in now) { now.remove(key); false } else { now.add(key); true }
+        store.favourites = now
+        _favourites.value = now
+        return added
+    }
+
+    val kids: Boolean get() = device?.config?.kids == true && !_kidsOff.value
+    val kidsEnabled: Boolean get() = device?.config?.kids == true
+
+    private val _kidsPick = MutableStateFlow(store.kidsAdded to store.kidsRemoved)
+    /** What the family changed in kids mode: added and taken-out channel keys. */
+    val kidsPick: StateFlow<Pair<Set<String>, Set<String>>> = _kidsPick
+
+    /** Puts a channel in kids mode or takes it out; returns whether it is in now. */
+    fun toggleKidsChannel(ch: Channel): Boolean {
+        val l = _lineup.value ?: return false
+        val base = com.nodo.tv.data.Kids.defaults(l)
+        val added = store.kidsAdded.toMutableSet()
+        val removed = store.kidsRemoved.toMutableSet()
+        val inNow = (ch.key in base && ch.key !in removed) || ch.key in added
+        if (inNow) { added.remove(ch.key); if (ch.key in base) removed.add(ch.key) }
+        else { removed.remove(ch.key); if (ch.key !in base) added.add(ch.key) }
+        store.kidsAdded = added
+        store.kidsRemoved = removed
+        _kidsPick.value = added to removed
+        return !inNow
+    }
+
+    /** Back to the operator's kids channels. */
+    fun resetKids() {
+        store.kidsAdded = emptySet()
+        store.kidsRemoved = emptySet()
+        _kidsPick.value = emptySet<String>() to emptySet()
+    }
+
+    fun leaveKids() {
+        _kidsOff.value = true
+    }
+
+    fun enterKids() {
+        _kidsOff.value = false
+    }
+
+    /** The Prueba de red screen: measures the link to Nodo and sends the result to the panel. */
+    fun runNetTest() {
+        val a = api ?: return
+        if (netJob?.isActive == true) return
+        netJob = viewModelScope.launch {
+            try {
+                netResult = NetTest.run(a) { _net.value = it }
+                sendReport()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _net.value = (_net.value ?: NetProgress()).copy(phase = "error", error = (e as? ApiProblem)?.mensaje?.ifEmpty { null } ?: "No se pudo terminar la prueba: revise la conexión.")
+            }
+        }
+    }
+
+    fun closeNetTest() {
+        netJob?.cancel()
+        _net.value = null
+    }
+
     private suspend fun sendReport() {
-        val p = player ?: return
-        val s = p.stats
+        val p = player
+        val s = p?.stats ?: com.nodo.tv.player.PlayStats()
         val r = JSONObject()
             .put("opens", s.opens)
             .put("openMs", if (s.opens > 0) (s.openMsTotal / s.opens).toInt() else 0)
@@ -413,6 +491,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             .put("recoveries", s.recoveries)
             .put("watchedMin", (s.watchedMs / 60000).toInt())
             .put("steady", device?.config?.wireless == true)
+        netResult?.let { n -> r.put("downMbps", n.downMbps).put("rttMs", n.rttMs).put("jitterMs", n.jitterMs) }
         api?.report(r)
     }
 

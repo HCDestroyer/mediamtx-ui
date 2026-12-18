@@ -6,7 +6,7 @@ export type IptvState = "pendiente" | "activo" | "corte" | "baja";
 export type IptvKind = "hogar" | "sitio";
 export type IptvAccess = "" | "fibra" | "inalambrico";
 
-export interface IptvCategory { id: number; name: string; sort: number }
+export interface IptvCategory { id: number; name: string; sort: number; kids?: boolean }
 
 export interface IptvChannel {
   serviceId: string;

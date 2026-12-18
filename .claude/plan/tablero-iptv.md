@@ -139,7 +139,7 @@ Hecho cuando: **FTTH piloto: zapping < 1 s por multicast en STB y cambio a HTTP 
 - [x] Menú técnico oculto con PIN (`NODO_TECH_PIN`): en TV ▼ ▼ ▼ ▼ ▼ OK con la lista abierta; en móvil 7 toques en la versión
 - [x] Entrega decidida por el operador (multicast UDP/RTP, HTTP-TS o HLS) con respaldo automático (1,5 s sin imagen en multicast); sin selector para el usuario
 - [x] Modo Televisor: arranque a pantalla completa en el último canal (o el que fije el operador); Atrás vuelve al canal anterior, no sale de la app
-- [~] Interfaz del lienzo "App Nodo TV: diseño": banner, lista con OK y categorías, ahora/después, pantalla de pago con QR, errores sin jerga; falta guía completa y modo niños
+- [~] Interfaz del lienzo "App Nodo TV: diseño": banner, lista con OK y categorías, ahora/después, pantalla de pago con QR, errores sin jerga; guía completa, favoritos (mantener OK), prueba de red con informe al panel y modo niños con las categorías «Para niños» del operador que cada familia ajusta en su TV
 - [x] Diagnóstico dentro del menú técnico (servidor y firma, entrega en uso y configurada, red, contadores, versión)
 - [~] Modo operador en STB: "Pantalla de inicio: Nodo" desde el menú técnico y alta por MAC donde el sistema la deja leer; falta *device owner* y actualización propia del APK
 - [x] Latido de la app (estado cada 30 s, informe de red cada 10 min); en multicast, pedir y renovar el permiso (`multicastPermit`) y soltarlo al parar o pasar a HTTP

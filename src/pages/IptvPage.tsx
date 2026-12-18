@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AlertDialog, Alert, Button, Card, Chip, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Network, Pencil, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
+import { ArrowDown, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Network, Pencil, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
 import { cardChannel, SLATE_TEXT_MAX, SLATE_TITLE_MAX } from "../core/agent/form";
 import type { SlateBackground } from "../core/agent/types";
@@ -1294,13 +1294,17 @@ function CategoriesSection({ api, catalog, onChange }: { api: IptvApi; catalog: 
         <div className="flex-1"><Field label={T.cat.placeholder} value={name} onChange={setName} testId="iptv-cat-name" /></div>
         <Button type="submit" variant="primary" isDisabled={!name.trim()}><Plus size={16} aria-hidden /> {T.cat.add}</Button>
       </form>
-      {catalog.categories.length === 0 ? <p className="text-sm text-[var(--muted)]">{T.cat.empty}</p> : null}
+      {catalog.categories.length === 0 ? <p className="text-sm text-[var(--muted)]">{T.cat.empty}</p> : <p className="text-xs text-[var(--muted)]">{T.cat.kidsHelp}</p>}
       <ul className="flex flex-col gap-1" data-testid="iptv-categories">
         {catalog.categories.map((c, i) => (
           <li key={c.id} className="flex items-center gap-2">
             <Input aria-label={T.cat.rename} value={names[c.id] ?? c.name} onChange={(e) => setNames({ ...names, [c.id]: e.target.value })}
               onBlur={() => { const v = (names[c.id] ?? c.name).trim(); if (v && v !== c.name) void run(() => api.saveCategory({ ...c, name: v })); }} className="flex-1" />
             <span className="w-16 text-xs text-[var(--muted)]">{fmt(T.pkg.channels, { n: catalog.channels.filter((ch) => ch.categoryId === c.id).length })}</span>
+            <Button size="sm" className="sm:min-w-32" variant={c.kids ? "secondary" : "ghost"} aria-pressed={!!c.kids} aria-label={fmt(T.cat.kidsLabel, { name: c.name })}
+              data-testid={`iptv-cat-kids-${c.id}`} onPress={() => void run(() => api.saveCategory({ ...c, kids: !c.kids }))}>
+              <Baby size={14} /><span className="hidden sm:inline">{c.kids ? T.cat.kidsOn : T.cat.kids}</span>
+            </Button>
             <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.bq.up}: ${c.name}`} isDisabled={i === 0} onPress={() => {
               const prev = catalog.categories[i - 1]!;
               void run(async () => { await api.saveCategory({ ...c, sort: prev.sort }); await api.saveCategory({ ...prev, sort: c.sort === prev.sort ? c.sort + 1 : c.sort }); });

@@ -36,9 +36,11 @@ En **Wi-Fi o enlace inalámbrico** (`link: inalambrico`) guarda un colchón mayo
 | --- | --- |
 | Arriba / Abajo, Canal + / − | Canal siguiente / anterior |
 | Números | Marca el canal |
-| OK, Derecha, Izquierda, Guía | Lista de canales (‹ › cambian de categoría) |
+| OK, Derecha | Lista de canales (‹ › cambian de categoría: Todos, ★ Favoritos y las del operador) |
+| Mantener OK en la lista | Marca o quita el canal de Favoritos |
+| Izquierda, Guía, Amarillo | Guía: todos los canales con lo que dan ahora, su avance y lo que sigue |
 | Atrás | Vuelve al canal anterior (en el teléfono, dos veces para salir) |
-| Menú, Azul, Ajustes | Opciones: audio, subtítulos, formato de pantalla, Mi cuenta |
+| Menú, Azul, Ajustes | Opciones: audio, subtítulos, formato de pantalla, favorito, prueba de red, Mi cuenta y, si la TV está en modo niños, sus canales |
 | Verde / Pista de audio | Siguiente idioma de audio |
 | Rojo / Subtítulos | Subtítulos sí o no |
 
@@ -80,10 +82,23 @@ La versión de prueba (`assembleDebug`) se instala junto a la de release (`com.n
 - **Fire TV:** Ajustes → Mi Fire TV → Opciones para desarrolladores → Apps de origen desconocido, y `adb install`.
 - **Teléfonos:** el APK firmado desde el portal del operador, o Google Play privado gestionado.
 
+## Modo niños
+
+El operador lo enciende por equipo (Equipos de TV → editar → Modo niños) y marca en Canales y paquetes → Categorías
+cuáles son «Para niños»: esos canales salen de inicio (si no marca ninguna, salen todos). Cada familia decide en su TV:
+una persona adulta mantiene **Atrás 3 segundos** para salir del modo niños, entra a Opciones → **Canales para niños** y
+marca o quita los que quiera (también puede volver a los del operador). Opciones → **Volver al modo niños** lo enciende
+otra vez. La elección queda guardada en ese equipo.
+
+## Prueba de red
+
+Opciones → **Prueba de red**: nueve idas y vueltas al servidor (la mediana es la respuesta y su variación la
+estabilidad) y unos 3 s de descarga. Muestra cada medida con lo que significa y un veredicto, y manda el resultado al
+panel (Equipos de TV → informe de red).
+
 ## Pendiente
 
-- Guía completa (hoy: ahora y después en el banner y la lista), favoritos y modo niños.
-- Prueba de red con su pantalla, como la de Nodo TV web.
+- Nodo TV web todavía no deja a la familia editar los canales de niños (ya respeta las categorías del operador).
 - Actualización propia del APK desde el nodo y modo *device owner* para las cajas del operador.
 - Probar en cajas reales: decodificación por hardware, *tunneled playback* y multicast por Ethernet.
 

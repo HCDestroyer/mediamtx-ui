@@ -74,7 +74,24 @@ data class Channel(
     val deliveries: List<Delivery>,
 )
 
-data class Category(val id: Int, val name: String, val sort: Int)
+/** [kids]: the operator offers this category's channels by default on a TV in kids mode. */
+data class Category(val id: Int, val name: String, val sort: Int, val kids: Boolean = false)
+
+/**
+ * The channels of kids mode: the operator's kids categories (all channels when it marked none), less those the family
+ * took out, plus those it added. The family decides on its own TV; the operator only sets the starting point.
+ */
+object Kids {
+    fun defaults(l: Lineup): Set<String> {
+        val cats = l.categories.filter { it.kids }.map { it.id }.toSet()
+        return l.channels.filter { cats.isEmpty() || it.category in cats }.map { it.key }.toSet()
+    }
+
+    fun channels(l: Lineup, added: Set<String>, removed: Set<String>): List<Channel> {
+        val base = defaults(l)
+        return l.channels.filter { (it.key in base && it.key !in removed) || it.key in added }
+    }
+}
 
 data class Lineup(
     val version: String,
@@ -154,7 +171,7 @@ object Json {
         version = o.str("version"),
         watch = o.optBoolean("watch", true),
         cut = o.optBoolean("cut"),
-        categories = o.optJSONArray("categories").objects { Category(it.optInt("id"), it.str("name"), it.optInt("sort")) }
+        categories = o.optJSONArray("categories").objects { Category(it.optInt("id"), it.str("name"), it.optInt("sort"), it.optBoolean("kids")) }
             .sortedBy { it.sort },
         channels = o.optJSONArray("channels").objects { c ->
             Channel(

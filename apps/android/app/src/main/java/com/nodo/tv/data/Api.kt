@@ -102,6 +102,50 @@ class Api(val origin: String, private val base: String = "/nodo/v1") {
         runCatching { call("DELETE", resolve(origin, permit)) }
     }
 
+    /** One round trip to the server (GET /prueba, empty answer): its time in milliseconds. */
+    suspend fun ping(): Double = withContext(Dispatchers.IO) {
+        val c = URL(url("/prueba")).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 5000
+            c.readTimeout = 5000
+            c.useCaches = false
+            if (token.isNotEmpty()) c.setRequestProperty("Authorization", "Bearer $token")
+            val t0 = System.nanoTime()
+            val code = c.responseCode
+            c.inputStream.use { it.readBytes() }
+            if (code >= 400) throw IOException("prueba $code")
+            (System.nanoTime() - t0) / 1e6
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** Downloads [kb] kilobytes of test data; [progress] gets the bytes read so far. Returns bytes and seconds. */
+    suspend fun download(kb: Int, progress: (Long) -> Unit = {}): Pair<Long, Double> = withContext(Dispatchers.IO) {
+        val c = URL(url("/prueba?kb=$kb")).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 5000
+            c.readTimeout = 10000
+            c.useCaches = false
+            if (token.isNotEmpty()) c.setRequestProperty("Authorization", "Bearer $token")
+            val t0 = System.nanoTime()
+            if (c.responseCode >= 400) throw Json.problem(c.responseCode, c.errorStream?.bufferedReader()?.use { it.readText() }, 0)
+            var got = 0L
+            val buf = ByteArray(64 * 1024)
+            c.inputStream.use { s ->
+                while (true) {
+                    val n = s.read(buf)
+                    if (n < 0) break
+                    got += n
+                    progress(got)
+                }
+            }
+            got to (System.nanoTime() - t0) / 1e9
+        } finally {
+            c.disconnect()
+        }
+    }
+
     suspend fun report(r: JSONObject) {
         runCatching { call("POST", "/equipo/red", r) }
     }

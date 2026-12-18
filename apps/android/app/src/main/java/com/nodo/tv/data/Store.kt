@@ -33,6 +33,19 @@ class Store(context: Context) {
         get() = p.getString("mode", "") ?: ""
         set(v) = p.edit().putString("mode", v).apply()
 
+    /** Kids mode: channels the family added to the operator's, and those it took out. */
+    var kidsAdded: Set<String>
+        get() = p.getStringSet("kidsAdded", emptySet()) ?: emptySet()
+        set(v) = p.edit().putStringSet("kidsAdded", HashSet(v)).apply()
+    var kidsRemoved: Set<String>
+        get() = p.getStringSet("kidsRemoved", emptySet()) ?: emptySet()
+        set(v) = p.edit().putStringSet("kidsRemoved", HashSet(v)).apply()
+
+    /** Favourite channels, by their stable key. */
+    var favourites: Set<String>
+        get() = p.getStringSet("favourites", emptySet()) ?: emptySet()
+        set(v) = p.edit().putStringSet("favourites", HashSet(v)).apply()
+
     /** A random id for devices whose MAC an app cannot read (Android 10 and later). */
     val installId: String
         get() = p.getString("installId", null) ?: UUID.randomUUID().toString().also { p.edit().putString("installId", it).apply() }

@@ -1860,9 +1860,19 @@
     return !!(state.config && state.config.kids) && sessionStorage.getItem(KEY_KIDS_OFF) !== "1";
   }
 
+  // kidsList gives the positions in state.channels of the kids-mode channels: those of the categories the operator
+  // marked for kids, or every channel when it marked none.
+  function kidsList() {
+    var cats = {}, any = false, out = [];
+    ((state.lineup && state.lineup.categories) || []).forEach(function (c) { if (c.kids) { cats[c.id] = true; any = true; } });
+    state.channels.forEach(function (c, i) { if (!any || cats[c.category]) out.push(i); });
+    return out;
+  }
+
   function showKids() {
     stop();
-    if (state.current >= 0) state.kidsSel = state.current;
+    var at = kidsList().indexOf(state.current);
+    state.kidsSel = at < 0 ? 0 : at;
     show("kids");
     renderKids();
   }
@@ -1872,14 +1882,15 @@
     box.innerHTML = "";
     var per = 6;
     var from = Math.floor(state.kidsSel / per) * per;
-    state.channels.slice(from, from + per).forEach(function (c, k) {
-      var i = from + k;
+    var list = kidsList();
+    list.slice(from, from + per).forEach(function (ci, k) {
+      var i = from + k, c = state.channels[ci];
       var t = el("button", "ktile" + (i === state.kidsSel ? " sel" : ""));
       t.type = "button";
       t.style.background = KIDS_PALETTE[i % KIDS_PALETTE.length];
       t.appendChild(logoTile(c, "round", KIDS_PALETTE));
       t.appendChild(el("span", "", c.name));
-      t.addEventListener("click", function () { tune(i); });
+      t.addEventListener("click", function () { tune(ci); });
       box.appendChild(t);
     });
   }
@@ -2049,12 +2060,12 @@
         ev.preventDefault();
         return;
       case "kids":
-        var kn = state.channels.length;
+        var kl = kidsList(), kn = kl.length;
         if (k === 37) state.kidsSel = Math.max(0, state.kidsSel - 1);
         else if (k === 39) state.kidsSel = Math.min(kn - 1, state.kidsSel + 1);
         else if (k === 38) state.kidsSel = Math.max(0, state.kidsSel - 3);
         else if (k === 40) state.kidsSel = Math.min(kn - 1, state.kidsSel + 3);
-        else if (k === 13) { tune(state.kidsSel); ev.preventDefault(); return; }
+        else if (k === 13) { if (kn) tune(kl[state.kidsSel]); ev.preventDefault(); return; }
         else return;
         renderKids();
         ev.preventDefault();

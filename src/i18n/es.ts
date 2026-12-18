@@ -2175,6 +2175,10 @@ export const es = {
       empty: "Sin categorías: los canales salen juntos en «Canales».",
       rename: "Renombrar",
       sort: "Orden",
+      kids: "Niños",
+      kidsOn: "Para niños",
+      kidsLabel: "{name}: canales para el modo niños",
+      kidsHelp: "Las categorías marcadas «Para niños» son los canales que una TV en modo niños ofrece de inicio. Cada familia puede quitar o agregar canales en su propia TV.",
     },
     ses: {
       empty: "Nadie está viendo ahora.",

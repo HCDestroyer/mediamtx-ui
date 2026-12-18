@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -68,7 +69,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class Layer { None, List, Options, Account, Tech }
+private enum class Layer { None, List, Guide, Options, Account, Tech, Net, Kids, KidsEdit }
 
 private val FITS = listOf("fit" to "Ajustar", "zoom" to "Llenar", "fill" to "Estirar")
 
@@ -88,16 +89,27 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     val guide by vm.guide.collectAsState()
     val tunes by vm.tunes.collectAsState()
     val cut by vm.cutWatching.collectAsState()
+    val favourites by vm.favourites.collectAsState()
+    val net by vm.net.collectAsState()
+    val kidsOff by vm.kidsOff.collectAsState()
+    val kids = vm.device?.config?.kids == true && !kidsOff
+    val kidsPick by vm.kidsPick.collectAsState()
     val player = vm.player
     val idle = remember { kotlinx.coroutines.flow.MutableStateFlow<PlayState>(PlayState.Idle) }
     val playState by (player?.state ?: idle).collectAsState()
 
-    var layer by remember { mutableStateOf(Layer.None) }
+    var layer by remember { mutableStateOf(if (vm.kids) Layer.Kids else Layer.None) }
     var banner by remember { mutableStateOf(true) }
     var touched by remember { mutableLongStateOf(0L) }
     var number by remember { mutableStateOf("") }
     var listIndex by remember { mutableIntStateOf(0) }
-    var category by remember { mutableIntStateOf(-1) } // -1: all
+    var category by remember { mutableIntStateOf(0) } // 0: all, 1: favourites, then the lineup's
+    var guideIndex by remember { mutableIntStateOf(0) }
+    var kidsIndex by remember { mutableIntStateOf(0) }
+    var kidsEditIndex by remember { mutableIntStateOf(0) }
+    var okHeld by remember { mutableStateOf(false) }
+    var okPending by remember { mutableStateOf(false) }
+    var backDownAt by remember { mutableLongStateOf(0L) }
     var optIndex by remember { mutableIntStateOf(0) }
     var downs by remember { mutableIntStateOf(0) }
     var exitHint by remember { mutableLongStateOf(0L) }
@@ -110,8 +122,16 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     val focus = remember { FocusRequester() }
     val listState = rememberLazyListState()
 
-    val categories = lineup?.categories.orEmpty().filter { c -> lineup?.channels?.any { it.category == c.id } == true }
-    val shown = lineup?.channels.orEmpty().filter { category < 0 || it.category == categories.getOrNull(category)?.id }
+    val all = lineup?.channels.orEmpty()
+    val categories = lineup?.categories.orEmpty().filter { c -> all.any { it.category == c.id } }
+    val chips = listOf("Todos", "★ Favoritos") + categories.map { it.name }
+    val kidsList = lineup?.let { com.nodo.tv.data.Kids.channels(it, kidsPick.first, kidsPick.second) }.orEmpty()
+    val kidsKeys = kidsList.map { it.key }.toSet()
+    val shown = when (category) {
+        0 -> all
+        1 -> all.filter { it.key in favourites }
+        else -> all.filter { it.category == categories.getOrNull(category - 2)?.id }
+    }
 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     LaunchedEffect(layer) { if (layer == Layer.None) runCatching { focus.requestFocus() } }
@@ -141,6 +161,13 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             runCatching { listState.scrollToItem(maxOf(0, i - 3)) }
         }
         if (layer == Layer.Account) statement = vm.statement()
+        if (layer == Layer.Guide) {
+            vm.refreshGuide()
+            guideIndex = all.indexOfFirst { it.key == current?.key }.coerceAtLeast(0)
+        }
+        if (layer == Layer.Kids) kidsIndex = kidsList.indexOfFirst { it.key == current?.key }.coerceAtLeast(0)
+        if (layer == Layer.KidsEdit) kidsEditIndex = 0
+        if (layer == Layer.Net) vm.runNetTest()
         if (layer == Layer.Tech) {
             pin = ""
             techIndex = 0
@@ -163,9 +190,16 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             "Audio" to if (audios.size < 2) (audios.firstOrNull()?.let { langName(it) } ?: "Único") else langName(a),
             "Subtítulos" to if (vm.store.subtitles) "Sí" else "No",
             "Formato" to (FITS.firstOrNull { it.first == fit }?.second ?: "Ajustar"),
+            "Favorito" to if (current?.key in favourites) "★ Sí" else "No",
+            "Prueba de red" to "",
             "Mi cuenta" to "",
-            "Volver a la TV" to "",
-        )
+        ) + (if (vm.kidsEnabled) listOf("Canales para niños" to "${kidsList.size}", "Volver al modo niños" to "") else emptyList()) +
+            listOf("Volver a la TV" to "")
+    }
+
+    fun toggleFav(ch: Channel?) {
+        if (ch == null) return
+        toast = if (vm.toggleFavourite(ch.key)) "★ ${ch.name} en Favoritos" else "${ch.name} ya no está en Favoritos"
     }
 
     fun cycleAudio() {
@@ -196,8 +230,14 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             0 -> cycleAudio()
             1 -> toggleSubs()
             2 -> nextFit()
-            3 -> layer = Layer.Account
-            else -> layer = Layer.None
+            3 -> toggleFav(current)
+            4 -> layer = Layer.Net
+            5 -> layer = Layer.Account
+            else -> when (options().getOrNull(i)?.first) {
+                "Canales para niños" -> layer = Layer.KidsEdit
+                "Volver al modo niños" -> { vm.enterKids(); layer = Layer.Kids }
+                else -> layer = Layer.None
+            }
         }
     }
 
@@ -210,6 +250,20 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             0 -> vm.changeServer()
             1 -> vm.setHomeMode(!vm.homeMode()).also { techIndex = 1; toast = if (vm.homeMode()) "Nodo es la pantalla de inicio" else "Pantalla de inicio del equipo" }
             else -> layer = Layer.None
+        }
+    }
+
+    fun isOk(code: Int) = code == AKey.KEYCODE_DPAD_CENTER || code == AKey.KEYCODE_ENTER || code == AKey.KEYCODE_NUMPAD_ENTER
+    fun isBack(code: Int) = code == AKey.KEYCODE_BACK || code == AKey.KEYCODE_ESCAPE || code == AKey.KEYCODE_DEL
+
+    fun listOk() {
+        // ▼ ▼ ▼ ▼ ▼ OK with the list open: the technician menu.
+        if (downs >= 5) {
+            downs = 0
+            layer = Layer.Tech
+        } else {
+            shown.getOrNull(listIndex)?.let { vm.tune(it) }
+            layer = Layer.None
         }
     }
 
@@ -227,7 +281,53 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             if (back || ok) vm.leaveCutChannel()
             return true
         }
+        if (kids && back) backDownAt = System.currentTimeMillis()
         when (layer) {
+            Layer.Kids -> {
+                val n = kidsList.size
+                when {
+                    n == 0 -> Unit
+                    code == AKey.KEYCODE_DPAD_RIGHT -> kidsIndex = (kidsIndex + 1) % n
+                    code == AKey.KEYCODE_DPAD_LEFT -> kidsIndex = (kidsIndex - 1 + n) % n
+                    code == AKey.KEYCODE_DPAD_DOWN -> kidsIndex = minOf(n - 1, kidsIndex + 3)
+                    code == AKey.KEYCODE_DPAD_UP -> kidsIndex = maxOf(0, kidsIndex - 3)
+                    ok -> { kidsList.getOrNull(kidsIndex)?.let { vm.tune(it) }; layer = Layer.None }
+                }
+                return true
+            }
+            Layer.KidsEdit -> {
+                val n = all.size + 1 // the last row puts back the operator's channels
+                when {
+                    code == AKey.KEYCODE_DPAD_UP -> kidsEditIndex = (kidsEditIndex - 1 + n) % n
+                    code == AKey.KEYCODE_DPAD_DOWN -> kidsEditIndex = (kidsEditIndex + 1) % n
+                    code == AKey.KEYCODE_CHANNEL_UP || code == AKey.KEYCODE_PAGE_UP -> kidsEditIndex = maxOf(0, kidsEditIndex - 8)
+                    code == AKey.KEYCODE_CHANNEL_DOWN || code == AKey.KEYCODE_PAGE_DOWN -> kidsEditIndex = minOf(n - 1, kidsEditIndex + 8)
+                    ok -> all.getOrNull(kidsEditIndex)?.let { vm.toggleKidsChannel(it) } ?: run { vm.resetKids(); toast = "Volvieron los canales de niños del operador" }
+                    back -> layer = Layer.Options
+                }
+                return true
+            }
+            Layer.Guide -> {
+                val n = all.size
+                when {
+                    n == 0 -> layer = Layer.None
+                    code == AKey.KEYCODE_DPAD_UP -> guideIndex = (guideIndex - 1 + n) % n
+                    code == AKey.KEYCODE_DPAD_DOWN -> guideIndex = (guideIndex + 1) % n
+                    code == AKey.KEYCODE_CHANNEL_UP || code == AKey.KEYCODE_PAGE_UP -> guideIndex = maxOf(0, guideIndex - 6)
+                    code == AKey.KEYCODE_CHANNEL_DOWN || code == AKey.KEYCODE_PAGE_DOWN -> guideIndex = minOf(n - 1, guideIndex + 6)
+                    ok -> { all.getOrNull(guideIndex)?.let { vm.tune(it) }; layer = Layer.None }
+                    back || code == AKey.KEYCODE_GUIDE || code == AKey.KEYCODE_PROG_YELLOW || code == AKey.KEYCODE_DPAD_LEFT -> layer = Layer.None
+                    code == AKey.KEYCODE_DPAD_RIGHT -> layer = Layer.List
+                }
+                return true
+            }
+            Layer.Net -> {
+                when {
+                    ok -> vm.runNetTest()
+                    back -> { vm.closeNetTest(); layer = Layer.Options }
+                }
+                return true
+            }
             Layer.List -> {
                 if (code == AKey.KEYCODE_DPAD_DOWN) downs++ else if (!ok) downs = 0
                 when {
@@ -235,18 +335,10 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                     code == AKey.KEYCODE_DPAD_DOWN -> listIndex = (listIndex + 1) % maxOf(1, shown.size)
                     code == AKey.KEYCODE_CHANNEL_UP || code == AKey.KEYCODE_PAGE_UP -> listIndex = maxOf(0, listIndex - 8)
                     code == AKey.KEYCODE_CHANNEL_DOWN || code == AKey.KEYCODE_PAGE_DOWN -> listIndex = minOf(shown.size - 1, listIndex + 8)
-                    code == AKey.KEYCODE_DPAD_LEFT -> { category = if (category < 0) categories.size - 1 else category - 1; listIndex = 0 }
-                    code == AKey.KEYCODE_DPAD_RIGHT -> { category = if (category >= categories.size - 1) -1 else category + 1; listIndex = 0 }
-                    ok -> {
-                        // ▼ ▼ ▼ ▼ ▼ OK with the list open: the technician menu.
-                        if (downs >= 5) {
-                            downs = 0
-                            layer = Layer.Tech
-                        } else {
-                            shown.getOrNull(listIndex)?.let { vm.tune(it) }
-                            layer = Layer.None
-                        }
-                    }
+                    code == AKey.KEYCODE_DPAD_LEFT -> { category = (category - 1 + chips.size) % chips.size; listIndex = 0 }
+                    code == AKey.KEYCODE_DPAD_RIGHT -> { category = (category + 1) % chips.size; listIndex = 0 }
+                    // OK acts when released, so holding it can mark a favourite instead.
+                    ok -> { okPending = true; okHeld = false }
                     back -> layer = Layer.None
                     digit >= 0 -> { layer = Layer.None; number = (number + digit).takeLast(4) }
                     else -> return false
@@ -290,10 +382,26 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             }
             Layer.None -> Unit
         }
+        if (kids) {
+            // Kids mode: change channel and go back to the tiles; no menus.
+            fun kidsStep(d: Int) {
+                if (kidsList.isEmpty()) return
+                val at = kidsList.indexOfFirst { it.key == current?.key }
+                vm.tune(kidsList[((if (at < 0) 0 else at + d) % kidsList.size + kidsList.size) % kidsList.size])
+            }
+            when {
+                code == AKey.KEYCODE_DPAD_UP || code == AKey.KEYCODE_CHANNEL_UP -> kidsStep(+1)
+                code == AKey.KEYCODE_DPAD_DOWN || code == AKey.KEYCODE_CHANNEL_DOWN -> kidsStep(-1)
+                back || ok -> layer = Layer.Kids
+                else -> return code != AKey.KEYCODE_VOLUME_UP && code != AKey.KEYCODE_VOLUME_DOWN && code != AKey.KEYCODE_VOLUME_MUTE
+            }
+            return true
+        }
         when {
             code == AKey.KEYCODE_DPAD_UP || code == AKey.KEYCODE_CHANNEL_UP || code == AKey.KEYCODE_PAGE_UP -> vm.step(+1)
             code == AKey.KEYCODE_DPAD_DOWN || code == AKey.KEYCODE_CHANNEL_DOWN || code == AKey.KEYCODE_PAGE_DOWN -> vm.step(-1)
-            ok || code == AKey.KEYCODE_DPAD_RIGHT || code == AKey.KEYCODE_DPAD_LEFT || code == AKey.KEYCODE_GUIDE -> layer = Layer.List
+            ok || code == AKey.KEYCODE_DPAD_RIGHT -> layer = Layer.List
+            code == AKey.KEYCODE_DPAD_LEFT || code == AKey.KEYCODE_GUIDE || code == AKey.KEYCODE_PROG_YELLOW -> layer = Layer.Guide
             code == AKey.KEYCODE_MENU || code == AKey.KEYCODE_PROG_BLUE || code == AKey.KEYCODE_SETTINGS -> { optIndex = 0; layer = Layer.Options }
             code == AKey.KEYCODE_PROG_GREEN || code == AKey.KEYCODE_MEDIA_AUDIO_TRACK -> cycleAudio()
             code == AKey.KEYCODE_PROG_RED || code == AKey.KEYCODE_CAPTIONS -> toggleSubs()
@@ -313,17 +421,56 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
         return true
     }
 
+    // Held keys: OK held on a channel of the list marks it as a favourite; Back held 3 s leaves kids mode.
+    fun onRepeat(code: Int): Boolean {
+        if (isOk(code) && layer == Layer.List && okPending) {
+            if (!okHeld) {
+                okHeld = true
+                toggleFav(shown.getOrNull(listIndex))
+            }
+            return true
+        }
+        if (isBack(code) && kids) {
+            if (backDownAt > 0 && System.currentTimeMillis() - backDownAt >= 3000) {
+                backDownAt = 0
+                vm.leaveKids()
+                layer = Layer.None
+                toast = "Modo niños apagado hasta que vuelva a abrir la app"
+            }
+            return true
+        }
+        val moves = code == AKey.KEYCODE_DPAD_UP || code == AKey.KEYCODE_DPAD_DOWN || code == AKey.KEYCODE_DPAD_LEFT || code == AKey.KEYCODE_DPAD_RIGHT
+        return if (moves && layer != Layer.None) onKey(code) else true
+    }
+
+    fun onKeyUp(code: Int): Boolean {
+        if (isOk(code) && okPending) {
+            okPending = false
+            if (!okHeld) listOk()
+            okHeld = false
+            return true
+        }
+        if (isBack(code)) {
+            backDownAt = 0
+            return true
+        }
+        return false
+    }
+
     Box(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
             .focusRequester(focus)
             .onPreviewKeyEvent { e ->
-                if (e.type != KeyEventType.KeyDown) {
-                    // Swallow the matching key-up of what we handled, so Back never closes the activity behind us.
-                    val c = e.key.nativeKeyCode
-                    c == AKey.KEYCODE_BACK
-                } else onKey(e.key.nativeKeyCode)
+                val c = e.key.nativeKeyCode
+                when {
+                    // Key-ups of Back are always ours, so Back never closes the activity behind us.
+                    e.type == KeyEventType.KeyUp -> onKeyUp(c)
+                    e.type != KeyEventType.KeyDown -> false
+                    e.nativeKeyEvent.repeatCount > 0 -> onRepeat(c)
+                    else -> onKey(c)
+                }
             }
             .focusable()
             .pointerInput(Unit) {
@@ -384,17 +531,36 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
 
                 if (!vm.isTv && layer == Layer.None && banner && !cut) {
                     Row(Modifier.align(Alignment.TopEnd).padding(px(24)), horizontalArrangement = Arrangement.spacedBy(px(12))) {
-                        Chip("Canales") { layer = Layer.List }
-                        Chip("Opciones") { optIndex = 0; layer = Layer.Options }
+                        if (kids) {
+                            Chip("Mis canales") { layer = Layer.Kids }
+                        } else {
+                            Chip("Canales") { layer = Layer.List }
+                            Chip("Guía") { layer = Layer.Guide }
+                            Chip("Opciones") { optIndex = 0; layer = Layer.Options }
+                        }
                     }
                 }
 
                 if (layer == Layer.List) {
                     ChannelList(
-                        shown, categories.map { it.name }, category, listIndex, current?.key, guide, listState,
+                        shown, chips, category, listIndex, current?.key, guide, listState, favourites, vm.isTv,
                         onCategory = { category = it; listIndex = 0 },
                         onPick = { vm.tune(it); layer = Layer.None },
+                        onFavourite = { toggleFav(it) },
                     )
+                }
+                if (layer == Layer.Guide) {
+                    GuideScreen(all, guideIndex, current?.key, guide, vm.isTv, onPick = { vm.tune(it); layer = Layer.None }, onClose = { layer = Layer.None })
+                }
+                if (layer == Layer.Net) {
+                    NetScreen(net, vm.isTv, onAgain = { vm.runNetTest() }, onClose = { vm.closeNetTest(); layer = Layer.Options })
+                }
+                if (layer == Layer.Kids) {
+                    KidsScreen(kidsList, kidsIndex, vm.isTv, onPick = { vm.tune(it); layer = Layer.None })
+                }
+                if (layer == Layer.KidsEdit) {
+                    KidsEditPanel(all, kidsKeys, kidsEditIndex, vm.isTv, Modifier.align(Alignment.CenterEnd),
+                        onToggle = { vm.toggleKidsChannel(it) }, onReset = { vm.resetKids() }, onClose = { layer = Layer.Options })
                 }
                 if (layer == Layer.Options) {
                     Panel("Opciones", Modifier.align(Alignment.CenterEnd)) {
@@ -609,6 +775,7 @@ fun Logo(ch: Channel, sizePx: Int) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ChannelList(
     channels: List<Channel>,
@@ -618,8 +785,11 @@ private fun ChannelList(
     currentKey: String?,
     guide: Map<String, com.nodo.tv.data.GuideEntry>,
     state: androidx.compose.foundation.lazy.LazyListState,
+    favourites: Set<String>,
+    tv: Boolean,
     onCategory: (Int) -> Unit,
     onPick: (Channel) -> Unit,
+    onFavourite: (Channel) -> Unit,
 ) {
     Column(
         Modifier.fillMaxHeight().width(px(560)).background(C.panel).padding(horizontal = px(26), vertical = px(24)),
@@ -627,13 +797,13 @@ private fun ChannelList(
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(px(8)), verticalAlignment = Alignment.CenterVertically) {
             T("‹", 26, C.muted)
-            val names = listOf("Todos") + categories
-            val at = category + 1
+            val names = categories
+            val at = category
             // Only the chosen category and its neighbours: the row never overflows on a small screen.
             names.forEachIndexed { i, n ->
                 if (kotlin.math.abs(i - at) <= 1) {
                     Box(
-                        Modifier.background(if (i == at) C.gold else C.chip, RoundedCornerShape(px(20))).clickable { onCategory(i - 1) }
+                        Modifier.background(if (i == at) C.gold else C.chip, RoundedCornerShape(px(20))).clickable { onCategory(i) }
                             .padding(horizontal = px(16), vertical = px(8)),
                     ) { T(n, 17, if (i == at) C.ink else C.soft, FontWeight.Black, maxLines = 1) }
                 }
@@ -645,7 +815,7 @@ private fun ChannelList(
                 val sel = i == selected
                 Row(
                     Modifier.fillMaxWidth().background(if (sel) C.track else Color.Transparent, RoundedCornerShape(px(16)))
-                        .clickable { onPick(c) }.padding(horizontal = px(14), vertical = px(10)),
+                        .combinedClickable(onClick = { onPick(c) }, onLongClick = { onFavourite(c) }).padding(horizontal = px(14), vertical = px(10)),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(px(14)),
                 ) {
@@ -655,10 +825,14 @@ private fun ChannelList(
                         T(c.name, 20, if (sel) C.text else C.soft, FontWeight.Black, maxLines = 1)
                         guide[c.key]?.now?.let { T(it.title, 15, C.muted, maxLines = 1) }
                     }
+                    if (c.key in favourites) T("★", 20, C.gold)
                     if (c.key == currentKey) Box(Modifier.size(px(12)).background(C.gold, CircleShape))
                 }
             }
+            if (channels.isEmpty()) item {
+                T(if (category == 1) "Todavía no hay favoritos: " + (if (tv) "mantenga OK" else "mantenga el dedo") + " sobre un canal para guardarlo aquí." else "No hay canales en esta categoría.", 18, C.muted)
+            }
         }
-        T("OK: ver · ‹ ›: categoría · Atrás: cerrar", 15, C.muted)
+        T(if (tv) "OK: ver · mantener OK: favorito · ‹ ›: categoría" else "Toque: ver · mantener: favorito", 15, C.muted)
     }
 }

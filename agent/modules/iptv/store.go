@@ -64,6 +64,9 @@ type Category struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
 	Sort int    `json:"sort"`
+	// Kids marks a category whose channels a TV in kids mode offers by default; the subscriber can still add or
+	// take out channels on their own TV.
+	Kids bool `json:"kids,omitempty"`
 }
 
 // ChannelMeta is what the module adds to a service: the stable stream id players save their favourites by, the
@@ -250,6 +253,7 @@ var migrations = []string{
 	);
 	CREATE UNIQUE INDEX ledger_cycle ON ledger(subscriber_id, period) WHERE kind = 'cargo';
 	CREATE INDEX ledger_subscriber ON ledger(subscriber_id, at);`,
+	`ALTER TABLE categories ADD COLUMN kids INTEGER NOT NULL DEFAULT 0;`,
 }
 
 // passwordIterations is lower than the panel accounts': players send the password with every request. The cache of
@@ -365,7 +369,7 @@ func clean(v string, max int) string {
 
 // Categories lists the categories by sort, then name.
 func (s *Store) Categories() ([]Category, error) {
-	rows, err := s.db.Query(`SELECT id, name, sort FROM categories ORDER BY sort, name, id`)
+	rows, err := s.db.Query(`SELECT id, name, sort, kids FROM categories ORDER BY sort, name, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -373,9 +377,11 @@ func (s *Store) Categories() ([]Category, error) {
 	out := []Category{}
 	for rows.Next() {
 		var c Category
-		if err := rows.Scan(&c.ID, &c.Name, &c.Sort); err != nil {
+		var kids int
+		if err := rows.Scan(&c.ID, &c.Name, &c.Sort, &kids); err != nil {
 			return nil, err
 		}
+		c.Kids = kids == 1
 		out = append(out, c)
 	}
 	return out, rows.Err()
@@ -388,15 +394,15 @@ func (s *Store) PutCategory(c Category) (Category, error) {
 		return c, fmt.Errorf("%w: the category needs a name", ErrInvalid)
 	}
 	if c.ID == 0 {
-		res, err := s.db.Exec(`INSERT INTO categories(name, sort) VALUES(?, ?)`, c.Name, c.Sort)
+		res, err := s.db.Exec(`INSERT INTO categories(name, sort, kids) VALUES(?, ?, ?)`, c.Name, c.Sort, b2i(c.Kids))
 		if err != nil {
 			return c, err
 		}
 		c.ID, _ = res.LastInsertId()
 		return c, nil
 	}
-	_, err := s.db.Exec(`INSERT INTO categories(id, name, sort) VALUES(?, ?, ?)
-		ON CONFLICT(id) DO UPDATE SET name = excluded.name, sort = excluded.sort`, c.ID, c.Name, c.Sort)
+	_, err := s.db.Exec(`INSERT INTO categories(id, name, sort, kids) VALUES(?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET name = excluded.name, sort = excluded.sort, kids = excluded.kids`, c.ID, c.Name, c.Sort, b2i(c.Kids))
 	return c, err
 }
 
