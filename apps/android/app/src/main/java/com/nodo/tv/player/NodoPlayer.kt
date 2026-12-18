@@ -41,7 +41,8 @@ sealed interface PlayState {
     data class Tuning(val channel: Channel, val delivery: String) : PlayState
     data class Playing(val channel: Channel, val delivery: String) : PlayState
     /** No picture: the app keeps trying every [retryIn] seconds. [mensaje] comes from Nodo when it said why. */
-    data class Waiting(val channel: Channel, val retryIn: Int, val mensaje: String, val code: String) : PlayState
+    /** [detail]: what each delivery tried showed (state, codec, cushion, error), for whoever reports the problem. */
+    data class Waiting(val channel: Channel, val retryIn: Int, val mensaje: String, val code: String, val detail: String = "") : PlayState
 }
 
 /** Counters for the network report of the panel (POST /equipo/red). */
@@ -102,6 +103,8 @@ class NodoPlayer(
     private var leaseFor = -1
     private var failures = 0
     private var wasReady = false
+    /** What each delivery tried for this channel showed, until one plays or all failed. */
+    private val tries = mutableListOf<String>()
     private val wifiLock: WifiManager.MulticastLock? = runCatching {
         (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).createMulticastLock("nodo").apply {
             setReferenceCounted(false)
@@ -135,6 +138,7 @@ class NodoPlayer(
     fun play(ch: Channel) {
         channel = ch
         failures = 0
+        tries.clear()
         order = deliveries(ch, config)
         index = 0
         start()
@@ -186,7 +190,7 @@ class NodoPlayer(
         val wait = when (d.type) { "multicast" -> 1500L; "http-ts" -> 8000L; else -> 12000L }
         watchdog = scope.launch {
             delay(wait)
-            if (_state.value is PlayState.Tuning) next("timeout")
+            if (_state.value is PlayState.Tuning) next("timeout", "sin imagen en ${wait / 1000} s, ${seen()}")
         }
     }
 
@@ -240,8 +244,22 @@ class NodoPlayer(
         else -> ProgressiveMediaSource.Factory(http, extractors).createMediaSource(MediaItem.fromUri(d.url))
     }
 
-    private fun next(why: String) {
+    /** What the player has right now, in a few words: its state, the video it found and how much it holds. */
+    private fun seen(): String {
+        val state = when (exo.playbackState) {
+            Player.STATE_IDLE -> "inactivo"
+            Player.STATE_BUFFERING -> "cargando"
+            Player.STATE_READY -> "listo"
+            else -> "terminado"
+        }
+        val video = exo.videoFormat?.let { f -> "${f.sampleMimeType?.substringAfter('/') ?: "video"} ${f.width}x${f.height}" } ?: "sin video"
+        val audio = exo.audioFormat?.sampleMimeType?.substringAfter('/') ?: "sin audio"
+        return "$state, $video, $audio, búfer ${"%.1f".format(exo.totalBufferedDuration / 1000.0)} s"
+    }
+
+    private fun next(why: String, detail: String = why) {
         val ch = channel ?: return
+        order.getOrNull(index)?.let { tries += "${it.type}: $detail" }
         if (index + 1 < order.size) {
             index++
             start()
@@ -252,16 +270,19 @@ class NodoPlayer(
         index = 0
         val seconds = minOf(30, 3 shl minOf(failures - 1, 4))
         stats.recoveries++
-        hold(ch, "", why, seconds)
+        val seen = tries.joinToString(" · ")
+        tries.clear()
+        android.util.Log.w("NodoTV", "channel ${ch.num} did not start: $seen")
+        hold(ch, "", why, seconds, seen)
     }
 
-    private fun hold(ch: Channel, mensaje: String, code: String, seconds: Int = 15) {
+    private fun hold(ch: Channel, mensaje: String, code: String, seconds: Int = 15, detail: String = "") {
         watchdog?.cancel()
         releaseLease()
         exo.stop()
         watchdog = scope.launch {
             for (s in seconds downTo 1) {
-                _state.value = PlayState.Waiting(ch, s, mensaje, code)
+                _state.value = PlayState.Waiting(ch, s, mensaje, code, detail)
                 delay(1000)
             }
             if (channel == ch) start()
@@ -283,6 +304,7 @@ class NodoPlayer(
                 stats.openMsTotal += SystemClock.elapsedRealtime() - openedAt
                 watchdog?.cancel()
                 failures = 0
+                tries.clear()
                 playingSince = SystemClock.elapsedRealtime()
                 _state.value = PlayState.Playing(ch, st.delivery)
             }
@@ -335,7 +357,8 @@ class NodoPlayer(
                 stats.recoveries++
                 start()
             } else {
-                next("error ${error.errorCode}")
+                val status = http?.let { " HTTP ${it.responseCode}" } ?: ""
+                next("error ${error.errorCode}", "${error.errorCodeName}$status, ${seen()}")
             }
         }
 

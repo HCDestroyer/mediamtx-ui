@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.aspectRatio
@@ -148,6 +149,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     // A phone held upright: the picture on top and the channels below to touch. Menus, messages and full screen need
     // the width, so the phone turns sideways for them (the activity follows vm.wide).
     var full by remember { mutableStateOf(false) }
+    var numPad by remember { mutableStateOf(false) }
     val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
     val portrait = !vm.isTv && androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
         android.content.res.Configuration.ORIENTATION_PORTRAIT
@@ -774,14 +776,17 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 }
                 PortraitPanel(
                     current, guide, if (kids) emptyList() else chips, category, if (kids) kidsList else shown, favourites, toast,
-                    actions = if (kids) listOf("Pantalla completa" to { full = true })
-                    else listOf("Guía" to { layer = Layer.Guide }, "Opciones" to { optIndex = 0; layer = Layer.Options }, "Pantalla completa" to { full = true }),
+                    actions = if (kids) listOf("Ampliar" to { full = true })
+                    else listOf("Guía" to { layer = Layer.Guide }, "Opciones" to { optIndex = 0; layer = Layer.Options }, "Ampliar" to { full = true }),
+                    // Changing channel by step or number moves through the whole list: not in kids mode (its own list) or while cut.
+                    zap = if (kids || cut) null else Zap({ vm.step(-1) }, { numPad = true }, { vm.step(+1) }),
                     onCategory = { category = it },
                     onPick = { vm.tune(it) },
                     onFavourite = { toggleFav(it) },
                     modifier = Modifier.weight(1f),
                 )
             }
+            if (numPad) NumberPad(onGo = { vm.tuneNumber(it) }, onClose = { numPad = false })
         } else Scaled {
             Box(Modifier.fillMaxSize()) {
                 StatusLayer(playState)
@@ -1030,7 +1035,7 @@ private fun StatusLayer(st: PlayState) {
                 }
             }
             is PlayState.Waiting -> Column(
-                Modifier.width(px(620)).background(C.panel, RoundedCornerShape(px(28))).padding(px(30)),
+                Modifier.widthIn(max = px(620)).fillMaxWidth(0.9f).background(C.panel, RoundedCornerShape(px(28))).padding(px(30)),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(px(12)),
             ) {
@@ -1039,6 +1044,8 @@ private fun StatusLayer(st: PlayState) {
                 T(if (screens) "Pantallas ocupadas" else if (st.mensaje.isNotEmpty()) st.channel.name else "Recuperando la señal…", 28, weight = FontWeight.Black)
                 T(st.mensaje.ifEmpty { "El canal no responde. Seguimos intentando solos." }, 20, C.muted)
                 if (st.retryIn > 0) T("Reintentando en ${st.retryIn} s", 18, C.gold)
+                // What the player saw, for whoever reports it: says whether it is the network, the stream or the device.
+                if (st.detail.isNotEmpty()) T(st.detail, 14, C.muted, maxLines = 4)
             }
             else -> Unit
         }
@@ -1178,6 +1185,55 @@ private fun ChannelList(
  * The phone held upright, under the picture: what is on now and next, the shortcuts, the categories and the channels
  * to touch (a long touch adds or takes a favourite).
  */
+/** The phone's channel buttons: one back, pick by number, one forward. */
+private class Zap(val previous: () -> Unit, val number: () -> Unit, val next: () -> Unit)
+
+@Composable
+private fun PanelButton(label: String, modifier: Modifier, bg: Color, onClick: () -> Unit) {
+    Box(modifier.background(bg, RoundedCornerShape(px(20))).clickable(onClick = onClick).padding(vertical = px(10)), contentAlignment = Alignment.Center) {
+        T(label, 14, weight = FontWeight.Black, maxLines = 1)
+    }
+}
+
+/** A keypad to go straight to a channel by its number (phones have no remote digits). */
+@Composable
+private fun NumberPad(onGo: (Int) -> Boolean, onClose: () -> Unit) {
+    var typed by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    Box(
+        Modifier.fillMaxSize().background(Color(0xB3000000)).clickable(onClick = onClose),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().background(C.panel, RoundedCornerShape(topStart = px(24), topEnd = px(24)))
+                .clickable(enabled = false) {}.padding(px(20)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(px(10)),
+        ) {
+            T("Ir al canal", 15, C.muted, FontWeight.Black)
+            T(typed.ifEmpty { "—" }, 40, C.gold, FontWeight.Black)
+            if (error.isNotEmpty()) T(error, 14, C.red)
+            listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("⌫", "0", "Ir")).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(px(10))) {
+                    row.forEach { k ->
+                        val go = k == "Ir"
+                        Box(
+                            Modifier.weight(1f).height(px(54)).background(if (go) C.gold else C.btn, RoundedCornerShape(px(16))).clickable {
+                                when (k) {
+                                    "⌫" -> { typed = typed.dropLast(1); error = "" }
+                                    "Ir" -> typed.toIntOrNull()?.let { n -> if (onGo(n)) onClose() else error = "No hay un canal $n" }
+                                    else -> if (typed.length < 4) { typed += k; error = "" }
+                                }
+                            },
+                            contentAlignment = Alignment.Center,
+                        ) { T(k, 22, if (go) C.ink else C.text, FontWeight.Black) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun PortraitPanel(
@@ -1189,6 +1245,7 @@ private fun PortraitPanel(
     favourites: Set<String>,
     toast: String,
     actions: List<Pair<String, () -> Unit>>,
+    zap: Zap?,
     onCategory: (Int) -> Unit,
     onPick: (Channel) -> Unit,
     onFavourite: (Channel) -> Unit,
@@ -1213,6 +1270,13 @@ private fun PortraitPanel(
                     }
                     g?.next?.let { n -> T("Después ${hourOf(n.start)} · ${n.title}", 13, C.muted, maxLines = 1) }
                 }
+            }
+        }
+        zap?.let { z ->
+            Row(Modifier.fillMaxWidth().padding(start = px(16), end = px(16), bottom = px(8)), horizontalArrangement = Arrangement.spacedBy(px(8))) {
+                PanelButton("‹  Anterior", Modifier.weight(1f), C.chip, z.previous)
+                PanelButton("123", Modifier.weight(0.7f), C.chip, z.number)
+                PanelButton("Siguiente  ›", Modifier.weight(1f), C.chip, z.next)
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = px(16)), horizontalArrangement = Arrangement.spacedBy(px(8))) {
