@@ -13,7 +13,7 @@ type Checked = { ok: true; merged: string } | { ok: false; error: string } | nul
 
 function Frame({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex max-w-3xl flex-col gap-5">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
       <div>
         <h1 className="page-title">{t.config.title}</h1>
         <p className="text-sm text-[var(--muted)]">{t.config.subtitle}</p>

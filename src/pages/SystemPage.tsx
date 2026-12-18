@@ -20,7 +20,7 @@ function duration(seconds: number): string {
 
 function Frame({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex max-w-4xl flex-col gap-5">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
       <div>
         <h1 className="page-title">{t.system.title}</h1>
         <p className="text-sm text-[var(--muted)]">{t.system.subtitle}</p>

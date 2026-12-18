@@ -133,7 +133,7 @@ export default function SoftcamPage() {
   const statusOf = (s: SoftcamServerPublic): SoftcamServerStatus | undefined => data?.status.find((x) => x.name === (s.name || s.id));
 
   return (
-    <div className="flex max-w-4xl flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="page-title">{t.softcam.title}</h1>

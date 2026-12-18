@@ -94,6 +94,7 @@ export const es = {
     subChannels: "Canales",
     subCategories: "Categorías",
     subBouquets: "Bouquets",
+    unsaved: "Cambios sin guardar",
     subPackages: "Paquetes",
     groupDay: "Día a día",
     groupSignal: "Señales",
@@ -1870,14 +1871,12 @@ export const es = {
       iptvSettings: { title: "Servidor IPTV", subtitle: "Cómo atiende Nodo a los abonados: puerto, pagos, guía, avisos, la app y la integración con Argos." },
       import: { title: "Migrar líneas", subtitle: "Trae los abonados de otro panel (Xtream u hoja de cálculo) sin que tengan que volver a configurar sus equipos." },
     },
-    lineupMap: {
-      label: "Cómo se arma la oferta",
-      channels: "Las señales que ofreces",
-      bouquets: "Grupos de canales",
-      packages: "Lo que contrata el abonado",
-      subscribers: "Abonados",
-      subscribersHelp: "Cada uno con su paquete",
-      categories: "Las categorías no cambian lo que ve cada abonado: solo ordenan la lista en la TV (Nacionales, Deportes…).",
+    trail: "Ubicación",
+    lineupParts: {
+      channels: { title: "Canales", subtitle: "Las señales que ofreces: número, nombre, categoría y guía. Los canales nuevos se agregan desde Servicios." },
+      categories: { title: "Categorías", subtitle: "Ordenan la lista en la TV (Nacionales, Deportes…). No cambian lo que ve cada abonado." },
+      bouquets: { title: "Bouquets", subtitle: "Grupos de canales. Con ellos se arman los paquetes." },
+      packages: { title: "Paquetes", subtitle: "Lo que contrata el abonado: uno o más bouquets y cuántas pantallas puede usar a la vez." },
     },
     tabs: { subscribers: "Abonados", devices: "Equipos", packages: "Paquetes", bouquets: "Bouquets", channels: "Canales", categories: "Categorías", sessions: "En línea", collections: "Cobros", import: "Migrar", settings: "Ajustes", messages: "Mensajes", quality: "Calidad", audience: "Audiencia" },
     audience: {
@@ -2257,6 +2256,11 @@ export const es = {
       by: "por {who}",
     },
     pkg: {
+      count: "{n} paquetes",
+      inactive: "Inactivo",
+      channelsWord: "canales",
+      screensAtOnce: "{n} pantallas a la vez",
+      oltShort: "Grupos OLT",
       price: "Precio por mes",
       priceHelp: "Lo cobra Nodo a los abonados que no son de Argos. Vacío o 0: sin cobro.",
       olt: "Grupos para la OLT",
@@ -2342,6 +2346,9 @@ export const es = {
       needEvent: "Un evento en vivo necesita su canal y cuándo empieza.",
     },
     bq: {
+      count: "{n} bouquets",
+      inPackages: "En: {names}",
+      inNoPackage: "Todavía no está en ningún paquete.",
       add: "Nuevo bouquet",
       empty: "Sin bouquets. Un bouquet es un grupo de canales (por ejemplo Básico, Deportes, Adultos).",
       name: "Nombre",
@@ -2354,6 +2361,10 @@ export const es = {
       removeTitle: "¿Eliminar el bouquet?",
     },
     ch: {
+      search: "Buscar por nombre, número o ID de guía",
+      allCats: "Todas",
+      noEpg: "sin ID de guía",
+      noMatch: "Ningún canal coincide con la búsqueda.",
       signal: {
         title: "Señal de los canales",
         help: "Nodo revisa cada minuto si cada canal que corre recibe su fuente. Un canal detenido desde el panel no cuenta.",

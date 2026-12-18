@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AlertDialog, Alert, Button, Card, Chip, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
-import { TriangleAlert, ArrowDown, Bell, Tv, Undo2, ChartColumn, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, RefreshCw, Send, Smartphone, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
+import { TriangleAlert, ArrowDown, Bell, Tv, Undo2, Users, CircleCheck, Clock, Ban, Radio, Layers, MonitorSmartphone, ListVideo, Gauge, type LucideIcon, ChartColumn, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, RefreshCw, Send, Smartphone, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
 import { cardChannel, SLATE_TEXT_MAX, SLATE_TITLE_MAX } from "../core/agent/form";
 import type { SlateBackground } from "../core/agent/types";
@@ -10,9 +10,10 @@ import {
   type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary, netQuality, type IptvNetReport, type NetQuality,
   formatMoney, parseMoney, reportCsv, effectOf, type IptvReport, type IptvBilling, type PayMethod, type BillingStatus,
   messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, netAdvice, netIssues, qualityRows, appVersions, type AppRelease, type GuideState, type IptvAlerts, type QualityRow, type QualityDay, type QualityHistory, type AudienceReport, type AvailabilityReport, type LiveAudience } from "../core/agent/iptv";
-import { FormTabs } from "../components/FormTabs";
 import { sameSettings } from "../core/canonical";
-import { areaOf } from "../components/Sidebar";
+import { areaOf, type IptvArea } from "../components/Sidebar";
+import { usePrefs } from "../store/prefs";
+import { usePublishSections, useSection } from "../components/PageSections";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../components/StateViews";
 import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
 import { SwitchField } from "../components/SwitchField";
@@ -1077,31 +1078,43 @@ function PackagesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Ca
   const oltState = useOverlayState();
   const count = (p: IptvPackage) => new Set(p.bouquets.flatMap((id) => catalog.bouquets.find((b) => b.id === id)?.channels ?? [])).size;
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex justify-end"><Button variant="primary" onPress={() => { setEditing(null); formState.open(); }}><Plus size={16} aria-hidden /> {T.pkg.add}</Button></div>
+    <div className="flex flex-col gap-4">
+      <ListBar count={fmt(T.pkg.count, { n: catalog.packages.length })}
+        action={<Button variant="primary" onPress={() => { setEditing(null); formState.open(); }}><Plus size={16} aria-hidden /> {T.pkg.add}</Button>} />
       {catalog.packages.length === 0 ? <p className="py-6 text-center text-sm text-[var(--muted)]">{T.pkg.empty}</p> : null}
-      <ul className="grid gap-2 sm:grid-cols-2" data-testid="iptv-packages">
-        {catalog.packages.map((p) => (
-          <li key={p.id}>
-            <Card>
-              <Card.Content className="flex flex-row items-center gap-3 text-left">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold">{p.name}</span>
-                    {p.argosPlanId ? <Chip size="sm" variant="soft">{T.argos}</Chip> : null}
-                    {!p.active ? <Chip size="sm" variant="soft" color="default">{T.none}</Chip> : null}
-                  </div>
-                  <p className="text-xs text-[var(--muted)]">
-                    {p.screens} {T.pkg.screens.toLowerCase()} · {fmt(T.pkg.channels, { n: count(p) })} · {p.bouquets.map((id) => catalog.bouquets.find((b) => b.id === id)?.name).filter(Boolean).join(", ") || T.none}
-                  </p>
+      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="iptv-packages">
+        {catalog.packages.map((p) => {
+          const bqs = p.bouquets.map((id) => catalog.bouquets.find((b) => b.id === id)).filter((b): b is IptvBouquet => Boolean(b));
+          return (
+            <li key={p.id}>
+              <div className={`flex h-full flex-col rounded-2xl border bg-[var(--surface)] p-5 ${p.active ? "border-[var(--border)]" : "border-dashed border-[var(--border)] opacity-75"}`}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="min-w-0 flex-1 truncate text-lg font-bold">{p.name}</p>
+                  {p.argosPlanId ? <Chip size="sm" variant="soft">{T.argos}</Chip> : null}
+                  {!p.active ? <Chip size="sm" variant="soft" color="default">{T.pkg.inactive}</Chip> : null}
                 </div>
-                <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.pkg.olt}: ${p.name}`} onPress={() => { setOlt(p); oltState.open(); }}><Network size={14} /></Button>
-                <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${p.name}`} onPress={() => { setEditing(p); formState.open(); }}><Pencil size={14} /></Button>
-                {!p.argosPlanId ? <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.remove}: ${p.name}`} onPress={() => { setTarget(p); removeState.open(); }}><Trash2 size={14} /></Button> : null}
-              </Card.Content>
-            </Card>
-          </li>
-        ))}
+                <p className="mt-3 flex items-baseline gap-1.5">
+                  <span className="text-4xl font-black leading-none tabular-nums">{count(p)}</span>
+                  <span className="text-sm text-[var(--muted)]">{T.pkg.channelsWord}</span>
+                </p>
+                <ul className="mt-4 flex flex-col gap-2 text-sm">
+                  <li className="flex items-center gap-2"><Smartphone size={15} aria-hidden className="text-[var(--muted)]" />{fmt(T.pkg.screensAtOnce, { n: p.screens })}</li>
+                  <li className="flex items-start gap-2">
+                    <Layers size={15} aria-hidden className="mt-0.5 shrink-0 text-[var(--muted)]" />
+                    <span className="flex flex-wrap gap-1">
+                      {bqs.length ? bqs.map((b) => <span key={b.id} className="rounded-full bg-[var(--surface-secondary)] px-2 py-0.5 text-xs font-medium">{b.name}</span>) : <span className="text-[var(--muted)]">{T.none}</span>}
+                    </span>
+                  </li>
+                </ul>
+                <div className="mt-auto flex flex-wrap gap-1 border-t border-[var(--border)] pt-3 [margin-top:max(1rem,auto)]">
+                  <Button size="sm" variant="ghost" onPress={() => { setEditing(p); formState.open(); }} aria-label={`${T.edit}: ${p.name}`}><Pencil size={14} aria-hidden /> {T.edit}</Button>
+                  <Button size="sm" variant="ghost" onPress={() => { setOlt(p); oltState.open(); }} aria-label={`${T.pkg.olt}: ${p.name}`}><Network size={14} aria-hidden /> {T.pkg.oltShort}</Button>
+                  {!p.argosPlanId ? <Button size="sm" variant="ghost" className="ml-auto" onPress={() => { setTarget(p); removeState.open(); }} aria-label={`${T.remove}: ${p.name}`}><Trash2 size={14} aria-hidden /></Button> : null}
+                </div>
+              </div>
+            </li>
+          );
+        })}
       </ul>
       {oltState.isOpen && olt ? <OltGroups key={olt.id} state={oltState} api={api} pkg={olt} /> : null}
       {formState.isOpen ? <PackageForm key={editing?.id ?? "new"} state={formState} api={api} catalog={catalog} editing={editing} onDone={onChange} /> : null}
@@ -1196,26 +1209,38 @@ function BouquetsSection({ api, catalog, onChange }: { api: IptvApi; catalog: Ca
   const formState = useOverlayState();
   const removeState = useOverlayState();
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex justify-end"><Button variant="primary" onPress={() => { setEditing(null); formState.open(); }}><Plus size={16} aria-hidden /> {T.bq.add}</Button></div>
+    <div className="flex flex-col gap-4">
+      <ListBar count={fmt(T.bq.count, { n: catalog.bouquets.length })}
+        action={<Button variant="primary" onPress={() => { setEditing(null); formState.open(); }}><Plus size={16} aria-hidden /> {T.bq.add}</Button>} />
       {catalog.bouquets.length === 0 ? <p className="py-6 text-center text-sm text-[var(--muted)]">{T.bq.empty}</p> : null}
-      <ul className="grid gap-2 sm:grid-cols-2" data-testid="iptv-bouquets">
-        {catalog.bouquets.map((b) => (
-          <li key={b.id}>
-            <Card>
-              <Card.Content className="flex flex-row items-center gap-3 text-left">
-                <div className="min-w-0 flex-1">
-                  <span className="font-semibold">{b.name}</span>
-                  <p className="truncate text-xs text-[var(--muted)]">
-                    {fmt(T.pkg.channels, { n: b.channels.length })} · {b.channels.slice(0, 6).map((id) => catalog.channels.find((c) => c.serviceId === id)?.name ?? id).join(", ")}{b.channels.length > 6 ? "…" : ""}
-                  </p>
+      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="iptv-bouquets">
+        {catalog.bouquets.map((b) => {
+          const chans = b.channels.map((id) => catalog.channels.find((c) => c.serviceId === id)).filter((c): c is IptvChannel => Boolean(c));
+          const inPackages = catalog.packages.filter((p) => p.bouquets.includes(b.id));
+          return (
+            <li key={b.id}>
+              <div className="flex h-full flex-col gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 transition-colors hover:border-[color-mix(in_oklab,var(--accent)_50%,var(--border))]">
+                <div className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-lg font-bold">{b.name}</p>
+                    <p className="text-sm text-[var(--muted)]">{fmt(T.pkg.channels, { n: b.channels.length })}</p>
+                  </div>
+                  <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${b.name}`} onPress={() => { setEditing(b); formState.open(); }}><Pencil size={14} /></Button>
+                  <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.remove}: ${b.name}`} onPress={() => { setTarget(b); removeState.open(); }}><Trash2 size={14} /></Button>
                 </div>
-                <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${b.name}`} onPress={() => { setEditing(b); formState.open(); }}><Pencil size={14} /></Button>
-                <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.remove}: ${b.name}`} onPress={() => { setTarget(b); removeState.open(); }}><Trash2 size={14} /></Button>
-              </Card.Content>
-            </Card>
-          </li>
-        ))}
+                <div className="flex items-center">
+                  <div className="flex -space-x-2">
+                    {chans.slice(0, 7).map((c) => <ChannelAvatar key={c.serviceId} name={c.name} logo={c.logo} size={34} ring />)}
+                  </div>
+                  {chans.length > 7 ? <span className="ml-2 text-xs font-semibold text-[var(--muted)]">+{chans.length - 7}</span> : null}
+                </div>
+                <p className="mt-auto text-xs text-[var(--muted)]">
+                  {inPackages.length ? fmt(T.bq.inPackages, { names: inPackages.map((p) => p.name).join(", ") }) : T.bq.inNoPackage}
+                </p>
+              </div>
+            </li>
+          );
+        })}
       </ul>
       {formState.isOpen ? <BouquetForm key={editing?.id ?? "new"} state={formState} api={api} catalog={catalog} editing={editing} onDone={onChange} /> : null}
       <Confirm state={removeState} title={T.bq.removeTitle} body={target?.name ?? ""} action={T.remove} onConfirm={async () => {
@@ -1974,39 +1999,62 @@ function SignalCard({ api }: { api: IptvApi }) {
 
 function ChannelsSection({ api, catalog, onChange }: { api: IptvApi; catalog: Catalog; onChange: () => void }) {
   const [editing, setEditing] = useState<IptvChannel | null>(null);
+  const [query, setQuery] = useState("");
+  const [cat, setCat] = useState<number | "all">("all");
   const formState = useOverlayState();
   const catName = (id?: number) => catalog.categories.find((c) => c.id === id)?.name;
   if (catalog.channels.length === 0) return <p className="py-6 text-center text-sm text-[var(--muted)]">{T.ch.empty} <a className="underline" href={hrefFor({ name: "services" })}>{t.nav.services}</a></p>;
+  const q = query.trim().toLowerCase();
+  const shown = catalog.channels.filter((c) => (cat === "all" || c.categoryId === cat)
+    && (!q || c.name.toLowerCase().includes(q) || String(c.number ?? "").includes(q) || (c.epgId ?? "").toLowerCase().includes(q)));
+  const used = catalog.categories.filter((c) => catalog.channels.some((ch) => ch.categoryId === c.id));
+  const chip = (on: boolean) => `whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus)] ${on
+    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]" : "border-[var(--border)] text-[var(--muted)] hover:text-[var(--foreground)]"}`;
   return (
     <>
-    <SignalCard api={api} />
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm" data-testid="iptv-channels">
-        <thead className="text-left text-xs text-[var(--muted)]">
-          <tr><th className="p-2">#</th><th className="p-2">{T.bq.name}</th><th className="p-2">{T.ch.streamId}</th><th className="p-2">{T.ch.category}</th><th className="p-2">{T.ch.epg}</th><th className="p-2" /></tr>
-        </thead>
-        <tbody>
-          {catalog.channels.map((c) => (
-            <tr key={c.serviceId} className="border-t border-[var(--border)]">
-              <td className="p-2 tabular-nums text-[var(--muted)]">{c.number ?? ""}</td>
-              <td className="p-2">
-                <div className="flex items-center gap-2">
-                  {c.logo ? <img src={c.logo} alt="" className="size-5 rounded object-contain" loading="lazy" /> : null}
-                  <span>{c.name}</span>
-                  {c.hidden ? <Chip size="sm" variant="soft" color="default">{T.ch.hidden}</Chip> : null}
-                  {!c.running ? <Chip size="sm" variant="soft" color="warning">{T.ch.stopped}</Chip> : null}
+      <SignalCard api={api} />
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <SearchField value={query} onChange={setQuery} aria-label={T.ch.search} className="sm:w-72">
+            <SearchField.Group>
+              <SearchField.SearchIcon />
+              <SearchField.Input placeholder={T.ch.search} />
+              <SearchField.ClearButton />
+            </SearchField.Group>
+          </SearchField>
+          <div role="group" aria-label={T.ch.category} className="scroll-area fade-x flex gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+            <button type="button" className={chip(cat === "all")} aria-pressed={cat === "all"} onClick={() => setCat("all")}>{T.ch.allCats} · {catalog.channels.length}</button>
+            {used.map((c) => (
+              <button key={c.id} type="button" className={chip(cat === c.id)} aria-pressed={cat === c.id} onClick={() => setCat(cat === c.id ? "all" : c.id)}>
+                {c.name} · {catalog.channels.filter((ch) => ch.categoryId === c.id).length}
+              </button>
+            ))}
+          </div>
+        </div>
+        {shown.length === 0 ? <p className="py-8 text-center text-sm text-[var(--muted)]">{T.ch.noMatch}</p> : (
+          <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]" data-testid="iptv-channels">
+            {shown.map((c) => (
+              <li key={c.serviceId} className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-[var(--surface-secondary)] sm:px-4">
+                <span className="w-8 shrink-0 text-right font-mono text-sm font-semibold tabular-nums text-[var(--muted)]">{c.number ?? "—"}</span>
+                <ChannelAvatar name={c.name} logo={c.logo} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="truncate font-semibold">{c.name}</span>
+                    {c.hidden ? <Chip size="sm" variant="soft" color="default">{T.ch.hidden}</Chip> : null}
+                    {!c.running ? <Chip size="sm" variant="soft" color="warning">{T.ch.stopped}</Chip> : null}
+                  </div>
+                  <p className="truncate text-xs text-[var(--muted)]">
+                    {T.ch.streamId} <span className="font-mono">{c.streamId || "—"}</span> · {c.epgId ? <>{T.ch.epg} <span className="font-mono">{c.epgId}</span></> : <span className="text-[var(--warning)]">{T.ch.noEpg}</span>}
+                  </p>
                 </div>
-              </td>
-              <td className="p-2 font-mono tabular-nums">{c.streamId || "—"}</td>
-              <td className="p-2">{catName(c.categoryId) ?? <span className="text-[var(--muted)]">—</span>}</td>
-              <td className="p-2 font-mono text-xs">{c.epgId || <span className="text-[var(--muted)]">—</span>}</td>
-              <td className="p-2 text-right"><Button isIconOnly size="sm" variant="ghost" aria-label={`${T.ch.edit}: ${c.name}`} onPress={() => { setEditing(c); formState.open(); }}><Pencil size={14} /></Button></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                {catName(c.categoryId) ? <span className="hidden rounded-full bg-[var(--surface-secondary)] px-2.5 py-1 text-xs font-medium sm:inline">{catName(c.categoryId)}</span> : null}
+                <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.ch.edit}: ${c.name}`} onPress={() => { setEditing(c); formState.open(); }}><Pencil size={14} /></Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       {formState.isOpen && editing ? <ChannelForm key={editing.serviceId} state={formState} api={api} catalog={catalog} channel={editing} onDone={onChange} /> : null}
-    </div>
     </>
   );
 }
@@ -2024,15 +2072,15 @@ function CategoriesSection({ api, catalog, onChange }: { api: IptvApi; catalog: 
     }
   };
   return (
-    <div className="flex max-w-xl flex-col gap-3">
-      <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void run(async () => { await api.saveCategory({ name: name.trim(), sort: catalog.categories.length + 1 }); setName(""); }); }}>
+    <div className="flex max-w-2xl flex-col gap-4">
+      <form className="flex items-end gap-2 rounded-2xl border border-dashed border-[var(--border)] p-3" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void run(async () => { await api.saveCategory({ name: name.trim(), sort: catalog.categories.length + 1 }); setName(""); }); }}>
         <div className="flex-1"><Field label={T.cat.placeholder} value={name} onChange={setName} testId="iptv-cat-name" /></div>
         <Button type="submit" variant="primary" isDisabled={!name.trim()}><Plus size={16} aria-hidden /> {T.cat.add}</Button>
       </form>
       {catalog.categories.length === 0 ? <p className="text-sm text-[var(--muted)]">{T.cat.empty}</p> : <p className="text-xs text-[var(--muted)]">{T.cat.kidsHelp}</p>}
-      <ul className="flex flex-col gap-1" data-testid="iptv-categories">
+      <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]" data-testid="iptv-categories">
         {catalog.categories.map((c, i) => (
-          <li key={c.id} className="flex items-center gap-2">
+          <li key={c.id} className="flex items-center gap-2 px-3 py-2">
             <Input aria-label={T.cat.rename} value={names[c.id] ?? c.name} onChange={(e) => setNames({ ...names, [c.id]: e.target.value })}
               onBlur={() => { const v = (names[c.id] ?? c.name).trim(); if (v && v !== c.name) void run(() => api.saveCategory({ ...c, name: v })); }} className="flex-1" />
             <span className="w-16 text-xs text-[var(--muted)]">{fmt(T.pkg.channels, { n: catalog.channels.filter((ch) => ch.categoryId === c.id).length })}</span>
@@ -3034,7 +3082,8 @@ function GuideCard({ api, value, onChange, disabled }: { api: IptvApi; value: st
   );
 }
 
-type SettingsPart = "server" | "payment" | "guide" | "alerts" | "cut" | "app" | "argos";
+const SETTINGS_PARTS = ["server", "payment", "guide", "alerts", "cut", "app", "argos"] as const;
+type SettingsPart = (typeof SETTINGS_PARTS)[number];
 
 /** The settings as they would be saved: the draft and the saved config go through it to tell whether anything changed. */
 function settingsPayload(c: IptvConfig, text: { nets: string; wnets: string; guides: string; allow: string }): IptvConfig {
@@ -3062,7 +3111,9 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
   const [base, setBase] = useState(config);
   const [c, setC] = useState(config);
   const [text, setText] = useState(() => settingsText(config));
-  const [part, setPart] = useState<SettingsPart>("server");
+  const [partId, setPart] = useSection("iptvSettings", SETTINGS_PARTS as unknown as string[]);
+  const part = partId as SettingsPart;
+  const rail = usePrefs((s) => s.navRail);
   const [key, setKey] = useState<{ publicKey: string; keyId: string } | null>(null);
   const [seed, setSeed] = useState("");
   useEffect(() => {
@@ -3132,6 +3183,9 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
     { id: "app", icon: <Network size={16} aria-hidden />, title: T.set.appTitle, now: fmt(T.set.nowNets, { n: count(text.nets) + count(text.wnets) }) },
     { id: "argos", icon: <Link2 size={16} aria-hidden />, title: T.set.partArgos, now: c.argos.enabled ? T.set.nowArgosOn : T.set.nowArgosOff },
   ];
+  // Each part is a view of its own in the sidebar's submenu, marked there while it holds changes not saved.
+  usePublishSections(parts.map((p) => ({ id: p.id, label: p.title, mark: changed.includes(p.id) ? "warning" as const : undefined })), part);
+  const shownPart = parts.find((p) => p.id === part) ?? parts[0]!;
 
   const body: Record<SettingsPart, ReactNode> = {
     server: (
@@ -3255,8 +3309,8 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
   };
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
-      <nav aria-label={T.tabs.settings} className="scroll-area fade-x -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:sticky lg:top-4 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0">
+    <div className={`grid gap-5 ${rail ? "lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start" : ""}`}>
+      <nav aria-label={T.tabs.settings} className={`scroll-area fade-x -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 ${rail ? "lg:sticky lg:top-4 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0" : "lg:hidden"}`}>
         {parts.map((p) => {
           const on = p.id === part;
           return (
@@ -3276,7 +3330,15 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
           );
         })}
       </nav>
-      <div className="flex min-w-0 max-w-2xl flex-col gap-4">
+      <div className={`flex w-full min-w-0 max-w-2xl flex-col gap-4 ${rail ? "" : "mx-auto"}`}>
+        {/* With the submenu doing the switching, the part's name and its state head it. */}
+        <div className={`items-center gap-3 ${rail ? "hidden" : "hidden lg:flex"}`}>
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--surface-secondary)]">{shownPart.icon}</span>
+          <div className="min-w-0">
+            <h2 className="text-xl font-bold tracking-tight">{shownPart.title}</h2>
+            <p className="truncate text-xs text-[var(--muted)]">{shownPart.now}</p>
+          </div>
+        </div>
         {error ? <Danger>{error}</Danger> : null}
         {body[part]}
         {isAdmin && dirty ? (
@@ -3304,15 +3366,121 @@ const TONE_TEXT: Record<Tone, string> = {
   danger: "text-[var(--danger)]", warning: "text-[var(--warning)]", success: "text-[var(--success)]", accent: "text-[var(--accent)]",
 };
 
+const TONE_SOFT: Record<Tone, string> = {
+  danger: "bg-[color-mix(in_oklab,var(--danger)_16%,transparent)] text-[var(--danger)]",
+  warning: "bg-[color-mix(in_oklab,var(--warning)_16%,transparent)] text-[var(--warning)]",
+  success: "bg-[color-mix(in_oklab,var(--success)_16%,transparent)] text-[var(--success)]",
+  accent: "bg-[color-mix(in_oklab,var(--accent)_16%,transparent)] text-[var(--accent)]",
+};
+
+const AREA_ICON: Record<IptvArea, LucideIcon> = {
+  subscribers: Users, collections: Wallet, import: Upload, devices: MonitorSmartphone, messages: Megaphone, quality: Gauge,
+  lineup: ListVideo, audience: ChartColumn, iptvSettings: Tv,
+};
+
+/**
+ * The head of every IPTV view: where it sits (a trail back to its parent when it is a part of one), the name with its
+ * icon, and one line on what it is for.
+ */
+function PageHead({ icon: Icon, trail, title, subtitle }: { icon: LucideIcon; trail: { label: string; href: string }[]; title: string; subtitle: string }) {
+  return (
+    <header className="flex items-start gap-4">
+      <span className="hidden size-12 shrink-0 place-items-center rounded-2xl bg-[linear-gradient(135deg,var(--accent),color-mix(in_oklab,var(--accent)_55%,#a855f7))] text-[var(--accent-foreground)] shadow-[0_8px_24px_-8px_color-mix(in_oklab,var(--accent)_60%,transparent)] sm:grid">
+        <Icon size={22} aria-hidden />
+      </span>
+      <div className="min-w-0 flex-1">
+        <nav aria-label={T.trail} className="flex flex-wrap items-center gap-1 text-xs font-medium text-[var(--muted)]">
+          <span>{T.title}</span>
+          {trail.map((x) => (
+            <span key={x.href} className="flex items-center gap-1">
+              <ChevronRight size={12} aria-hidden />
+              <a href={x.href} className="rounded hover:text-[var(--foreground)] hover:underline">{x.label}</a>
+            </span>
+          ))}
+        </nav>
+        <h1 className="page-title">{title}</h1>
+        <p className="mt-0.5 max-w-2xl text-sm text-[var(--muted)]">{subtitle}</p>
+      </div>
+    </header>
+  );
+}
+
+/**
+ * The parts of Canales y paquetes where the sidebar's submenu is not there to switch them: on phones and tablets,
+ * and with the menu folded to icons. With the menu open on a wide screen the submenu does it.
+ */
+function LineupSwitch({ catalog, tab, onSelect }: { catalog: Catalog; tab: string; onSelect: (id: string) => void }) {
+  const rail = usePrefs((s) => s.navRail);
+  const parts = [
+    { id: "channels", n: catalog.channels.length }, { id: "categories", n: catalog.categories.length },
+    { id: "bouquets", n: catalog.bouquets.length }, { id: "packages", n: catalog.packages.length },
+  ] as const;
+  return (
+    <nav aria-label={T.areas.lineup.title} className={`scroll-area fade-x -mx-1 overflow-x-auto px-1 ${rail ? "" : "lg:hidden"}`}>
+      <div className="inline-flex gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1">
+        {parts.map((p) => {
+          const on = p.id === tab;
+          return (
+            <button key={p.id} type="button" onClick={() => onSelect(p.id)} aria-current={on ? "page" : undefined}
+              className={`flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus)] ${on
+                ? "bg-[var(--accent)] text-[var(--accent-foreground)]" : "text-[var(--muted)] hover:text-[var(--foreground)]"}`}>
+              {T.lineupParts[p.id].title}
+              <span className={`rounded-full px-1.5 text-xs tabular-nums ${on ? "bg-black/15" : "bg-[var(--surface-secondary)]"}`}>{p.n}</span>
+            </button>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
+/** A channel's picture: its logo, or its initials on a colour of its own (the same every time). */
+function ChannelAvatar({ name, logo, size = 40, ring }: { name: string; logo?: string; size?: number; ring?: boolean }) {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
+  const box = `grid shrink-0 place-items-center overflow-hidden rounded-xl font-bold ${ring ? "ring-2 ring-[var(--surface)]" : ""}`;
+  if (logo) {
+    return (
+      <span className={`${box} bg-white/95 p-1`} style={{ width: size, height: size }}>
+        <img src={logo} alt="" className="size-full object-contain" loading="lazy" />
+      </span>
+    );
+  }
+  return (
+    <span className={`${box} text-white`} style={{ width: size, height: size, fontSize: size * 0.34, background: `linear-gradient(135deg, hsl(${h} 60% 46%), hsl(${(h + 40) % 360} 60% 36%))` }} aria-hidden>
+      {initials}
+    </span>
+  );
+}
+
+/** The line above a list: how many there are, and the action that adds one. */
+function ListBar({ count, action }: { count: string; action?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <p className="text-sm font-medium text-[var(--muted)]">{count}</p>
+      {action}
+    </div>
+  );
+}
+
 /** One figure of the area's header. With onPress it is a shortcut to where that figure is worked on. */
-function Kpi({ label, value, tone, onPress, testId }: { label: string; value: number; tone?: Tone; onPress?: () => void; testId?: string }) {
+function Kpi({ icon: Icon, label, value, tone, onPress, testId }: { icon?: LucideIcon; label: string; value: number; tone?: Tone; onPress?: () => void; testId?: string }) {
+  const lit = tone && value > 0;
   const body = (
     <>
-      <div className={`text-xl font-bold tabular-nums sm:text-2xl ${tone && value > 0 ? TONE_TEXT[tone] : ""}`}>{value}</div>
-      <div className="text-xs text-[var(--muted)]">{label}</div>
+      {Icon ? (
+        <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${lit ? TONE_SOFT[tone] : "bg-[var(--surface-secondary)] text-[var(--muted)]"}`}>
+          <Icon size={18} aria-hidden />
+        </span>
+      ) : null}
+      <span className="flex min-w-0 flex-col">
+        <span className={`text-2xl font-bold leading-tight tabular-nums ${lit ? TONE_TEXT[tone] : ""}`}>{value}</span>
+        <span className="truncate text-xs text-[var(--muted)]">{label}</span>
+      </span>
     </>
   );
-  const box = "flex min-w-0 flex-col items-start rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-left sm:px-4 sm:py-3";
+  const box = "flex min-w-0 items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-3 text-left";
   return onPress ? (
     <button type="button" onClick={onPress} data-testid={testId}
       className={`${box} outline-none transition-colors hover:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--focus)]`}>
@@ -3322,51 +3490,6 @@ function Kpi({ label, value, tone, onPress, testId }: { label: string; value: nu
 }
 
 
-
-/**
- * How the offer is put together, as a path the operator can click: channels go into bouquets, bouquets into packages,
- * and a subscriber has a package. Categories only order the list on the TV. The step being worked on is lit.
- */
-function LineupMap({ catalog, tab, onSelect }: { catalog: Catalog; tab: string; onSelect: (id: string) => void }) {
-  const M = T.lineupMap;
-  const steps = [
-    { id: "channels", n: catalog.channels.length, title: T.tabs.channels, help: M.channels },
-    { id: "bouquets", n: catalog.bouquets.length, title: T.tabs.bouquets, help: M.bouquets },
-    { id: "packages", n: catalog.packages.length, title: T.tabs.packages, help: M.packages },
-  ];
-  return (
-    <nav aria-label={M.label} className="flex flex-col gap-2">
-      <ol className="scroll-area fade-x flex items-stretch gap-1.5 overflow-x-auto pb-1 sm:gap-2">
-        {steps.map((s, i) => {
-          const on = s.id === tab;
-          return (
-            <li key={s.id} className="flex shrink-0 items-center gap-1.5 sm:min-w-0 sm:flex-1 sm:shrink sm:gap-2">
-              <button type="button" onClick={() => onSelect(s.id)} aria-current={on ? "step" : undefined} data-testid={`iptv-map-${s.id}`}
-                className={`flex flex-1 flex-col items-start rounded-2xl border px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus)] sm:px-4 ${on
-                  ? "border-[var(--accent)] bg-[var(--surface)]" : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"}`}>
-                <span className="flex items-baseline gap-2">
-                  <span className={`text-xl font-bold tabular-nums ${on ? "text-[var(--accent)]" : ""}`}>{s.n}</span>
-                  <span className="text-sm font-semibold">{s.title}</span>
-                </span>
-                <span className="hidden text-xs text-[var(--muted)] sm:block">{s.help}</span>
-              </button>
-              {i < steps.length - 1 ? <ChevronRight size={16} aria-hidden className="shrink-0 text-[var(--muted)]" /> : null}
-            </li>
-          );
-        })}
-        <li className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <ChevronRight size={16} aria-hidden className="shrink-0 text-[var(--muted)]" />
-          <a href={hrefFor({ name: "iptv", tab: "subscribers" })}
-            className="flex h-full flex-col items-start justify-center rounded-2xl border border-dashed border-[var(--border)] px-3 py-2.5 text-sm font-semibold text-[var(--muted)] outline-none hover:text-[var(--foreground)] focus-visible:ring-2 focus-visible:ring-[var(--focus)]">
-            {M.subscribers}
-            <span className="hidden text-xs font-normal sm:block">{M.subscribersHelp}</span>
-          </a>
-        </li>
-      </ol>
-      <p className="text-xs text-[var(--muted)]">{M.categories}</p>
-    </nav>
-  );
-}
 
 export default function IptvPage() {
   const { client, agent } = useActiveAgent();
@@ -3435,45 +3558,45 @@ export default function IptvPage() {
   const limit = isSupport ? SUPPORT_TABS : isTech ? TECH_TABS : null;
   const tabs = (limit ? allTabs.filter((tab) => limit.has(tab.id)) : allTabs).filter((x) => areaOf(x.id) === area);
   const head = T.areas[area];
+  // Canales y paquetes is split in the menu (a submenu), so each part is a view of its own with its own header.
+  const part = area === "lineup" ? T.lineupParts[tab as keyof typeof T.lineupParts] ?? T.lineupParts.channels : null;
+  const shownTab = tabs.find((x) => x.id === tab) ?? tabs[0];
+  const toConnections = () => { window.location.hash = hrefFor({ name: "connections" }); };
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">{T.title}</p>
-        <h1 className="page-title">{head.title}</h1>
-        <p className="max-w-2xl text-sm text-[var(--muted)]">{head.subtitle}</p>
-      </div>
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+      <PageHead icon={AREA_ICON[area]} trail={part ? [{ label: head.title, href: hrefFor({ name: "iptv", tab: "channels" }) }] : []}
+        title={part?.title ?? head.title} subtitle={part?.subtitle ?? head.subtitle} />
+      {area === "lineup" && catalog ? <LineupSwitch catalog={catalog} tab={shownTab?.id ?? "channels"} onSelect={setTab} /> : null}
       {failed && catalog === null ? <ErrorView title={T.loadFailed} problem={failed} onRetry={load} autoRetry={15} /> : null}
       {failed && catalog !== null ? <Danger>{T.stale}</Danger> : null}
-      {catalog && ["channels", "categories", "bouquets", "packages"].includes(tab) ? <LineupMap catalog={catalog} tab={tab} onSelect={setTab} /> : null}
-      {summary && catalog && area !== "lineup" ? (
-        <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(6.25rem,1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(8rem,1fr))]" data-testid="iptv-summary">
+      {summary && catalog && (area === "subscribers" || area === "devices") ? (
+        <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(11rem,1fr))]" data-testid="iptv-summary">
           {area === "subscribers" ? (
             <>
-              <Kpi label={T.kpi.subscribers} value={summary.subscribers} />
-              <Kpi label={T.kpi.active} value={summary.active} tone="success" />
-              <Kpi label={T.kpi.overdue} value={summary.overdue} tone="warning" />
-              <Kpi label={T.kpi.cut} value={summary.cut} tone="danger" />
-              <Kpi label={T.kpi.streams} value={summary.streams} tone="accent" onPress={() => { window.location.hash = hrefFor({ name: "connections" }); }} />
-              {summary.linked ? <Kpi label={T.kpi.linked} value={summary.linked} /> : null}
+              <Kpi icon={Users} label={T.kpi.subscribers} value={summary.subscribers} />
+              <Kpi icon={CircleCheck} label={T.kpi.active} value={summary.active} tone="success" />
+              <Kpi icon={Clock} label={T.kpi.overdue} value={summary.overdue} tone="warning" />
+              <Kpi icon={Ban} label={T.kpi.cut} value={summary.cut} tone="danger" />
+              <Kpi icon={Radio} label={T.kpi.streams} value={summary.streams} tone="accent" onPress={toConnections} />
+              {summary.linked ? <Kpi icon={Link2} label={T.kpi.linked} value={summary.linked} /> : null}
             </>
-          ) : area === "devices" ? (
+          ) : (
             <>
-              <Kpi label={T.kpi.devicesPending} value={summary.devicesPending ?? 0} tone="warning" testId="iptv-dev-pending" />
-              <Kpi label={T.kpi.streams} value={summary.streams} tone="accent" onPress={() => { window.location.hash = hrefFor({ name: "connections" }); }} />
+              <Kpi icon={MonitorSmartphone} label={T.kpi.devicesPending} value={summary.devicesPending ?? 0} tone="warning" testId="iptv-dev-pending" />
+              <Kpi icon={Radio} label={T.kpi.streams} value={summary.streams} tone="accent" onPress={toConnections} />
             </>
-          ) : null}
+          )}
         </div>
       ) : null}
       {summary && config && !summary.listening ? (
         <Alert status="warning"><Alert.Indicator /><Alert.Content><Alert.Description>{T.off}</Alert.Description></Alert.Content></Alert>
       ) : null}
-      {summary?.listening && config && (area === "lineup" || area === "iptvSettings") ? (
+      {summary?.listening && config && area === "iptvSettings" ? (
         <p className="text-xs text-[var(--muted)]">{fmt(T.on, { address: playerUrls(config.listen, host, "", "").server })}</p>
       ) : null}
       {catalog === null && !failed ? <LoadingView variant="page" rows={4} /> : null}
-      {catalog && tabs.length > 1 ? <FormTabs tabs={tabs} selected={tab} onSelect={setTab} label={head.title} /> : null}
-      {catalog && tabs.length === 1 ? <div className="flex flex-col gap-5">{tabs[0]!.content}</div> : null}
+      {catalog && shownTab ? <div className="flex flex-col gap-5" key={shownTab.id}>{shownTab.content}</div> : null}
     </div>
   );
 }

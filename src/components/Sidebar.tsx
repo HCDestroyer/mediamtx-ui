@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { hashWithSection, useSubnav, type SubnavItem } from "../store/subnav";
 import {
   ChevronDown, Cpu, PlayCircle, FileCog, Package, Radio, Link2, Server, Waypoints, ScrollText, Users, SlidersHorizontal, Satellite, KeyRound, Tv,
   Network, House, MonitorSmartphone, ListVideo, UserCog, PanelLeftClose, PanelLeftOpen, Wallet, Megaphone, ChartColumn, Gauge, Upload,
@@ -38,6 +40,8 @@ export interface NavItem {
   secondary?: boolean;
   /** IPTV tabs listed under the entry while it is open: a submenu. */
   sub?: ReadonlyArray<{ tab: string; label: string }>;
+  /** The page publishes its own parts (Ajustes, Sistema…): listed under the entry while it is open. */
+  parts?: boolean;
 }
 
 export const NAV_ITEMS: NavItem[] = [
@@ -56,20 +60,20 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "satellite", route: "satellite", label: t.nav.satellite, icon: Satellite, group: "signal", module: "dvb" },
   { key: "softcam", route: "softcam", label: t.nav.softcam, icon: KeyRound, group: "signal", module: "descramble", adminOnly: true },
   { key: "multicast", route: "multicast", label: t.nav.multicast, icon: Network, group: "signal", module: "multicast" },
-  { key: "play", route: "play", label: t.nav.play, icon: PlayCircle, group: "watch" },
+  { key: "play", route: "play", label: t.nav.play, icon: PlayCircle, group: "watch", parts: true },
   // Who is connected now (subscribers watching, the agent's own clients and MediaMTX's): always on, whatever this Nodo runs.
   { key: "connections", route: "connections", label: t.nav.connections, icon: Link2, group: "watch" },
   { key: "audience", route: "iptv", tab: "audience", label: t.nav.audience, icon: ChartColumn, group: "watch", module: "iptv" },
   { key: "quality", route: "iptv", tab: "quality", label: t.nav.quality, icon: Gauge, group: "watch", module: "iptv" },
-  { key: "system", route: "system", label: t.nav.system, icon: Cpu, group: "watch" },
+  { key: "system", route: "system", label: t.nav.system, icon: Cpu, group: "watch", parts: true },
   { key: "audit", route: "audit", label: t.nav.audit, icon: ScrollText, group: "watch" },
-  { key: "iptvSettings", route: "iptv", tab: "settings", label: t.nav.iptvSettings, icon: Tv, group: "admin", module: "iptv" },
+  { key: "iptvSettings", route: "iptv", tab: "settings", label: t.nav.iptvSettings, icon: Tv, group: "admin", module: "iptv", parts: true },
   { key: "import", route: "iptv", tab: "import", label: t.nav.import, icon: Upload, group: "admin", module: "iptv" },
   { key: "users", route: "users", label: t.nav.users, icon: UserCog, group: "admin", adminOnly: true },
   { key: "servers", route: "servers", label: t.nav.servers, icon: Server, group: "admin" },
-  { key: "settings", route: "settings", label: t.nav.settings, icon: SlidersHorizontal, group: "admin" },
+  { key: "settings", route: "settings", label: t.nav.settings, icon: SlidersHorizontal, group: "admin", parts: true },
   { key: "config", route: "config", label: t.nav.config, icon: FileCog, group: "advanced" },
-  { key: "binaries", route: "binaries", label: t.nav.binaries, icon: Package, group: "advanced" },
+  { key: "binaries", route: "binaries", label: t.nav.binaries, icon: Package, group: "advanced", parts: true },
 ];
 
 /** The menu's groups, in order; open says whether a folding group starts open. */
@@ -163,22 +167,38 @@ function Entry({ item, active, small, rail, route }: { item: NavItem; active: bo
       {rail ? null : <span className="truncate">{item.label}</span>}
     </NavLink>
   );
-  if (!item.sub || rail || !active || !route) return link;
-  // Open, the entry shows its parts under it, on a guide line, so the catalog is one click from anywhere.
+  return <EntryParts item={item} active={active} rail={rail} route={route} link={link} />;
+}
+
+/** Open, an entry shows its parts under it, on a guide line: each part is a view of its own, one click from anywhere. */
+function EntryParts({ item, active, rail, route, link }: { item: NavItem; active: boolean; rail?: boolean; route?: Route; link: ReactNode }) {
+  const published = useSubnav((s) => s.items);
+  const selected = useSubnav((s) => s.selected);
+  if (rail || !active || !route) return <>{link}</>;
   const tab = route.name === "iptv" ? route.tab : undefined;
+  const parts = item.sub
+    ? item.sub.map((s) => ({ id: s.tab, label: s.label, href: hrefFor({ name: "iptv", tab: s.tab }), on: tab === s.tab, mark: undefined as SubnavItem["mark"] }))
+    : item.parts
+      ? published.map((s) => ({ id: s.id, label: s.label, href: hashWithSection(hrefOf(item), s.id), on: selected === s.id, mark: s.mark }))
+      : [];
+  if (parts.length === 0) return <>{link}</>;
   return (
     <div className="flex flex-col gap-0.5">
       {link}
       <div className="ml-[1.4rem] flex flex-col gap-0.5 border-l border-[var(--border)] py-0.5 pl-3" role="group" aria-label={item.label}>
-        {item.sub.map((s) => {
-          const on = tab === s.tab;
+        {parts.map((s) => {
+          const on = s.on;
           return (
-            <NavLink key={s.tab} href={hrefFor({ name: "iptv", tab: s.tab })} active={on}
+            <NavLink key={s.id} href={s.href} active={on}
               className={`relative flex min-h-9 items-center rounded-lg px-3 text-sm transition-colors ${on
                 ? "bg-[var(--surface-secondary)] font-semibold text-[var(--foreground)]"
                 : "text-[var(--muted)] hover:bg-[var(--surface-secondary)] hover:text-[var(--foreground)]"}`}>
               {on ? <span aria-hidden className="absolute inset-y-2 -left-[13px] w-0.5 rounded-full bg-[var(--accent)]" /> : null}
-              {s.label}
+              <span className="truncate">{s.label}</span>
+              {s.mark ? (
+                <span role="img" aria-label={s.mark === "danger" ? t.common.needsAttention : t.nav.unsaved}
+                  className={`ml-auto size-2 shrink-0 rounded-full ${s.mark === "danger" ? "bg-[var(--danger)]" : "bg-[var(--warning)]"}`} />
+              ) : null}
             </NavLink>
           );
         })}

@@ -28,7 +28,7 @@ export default function ProfilePage() {
   const [codes, setCodes] = useState<string[] | null>(null);
 
   const Frame = ({ children }: { children: React.ReactNode }) => (
-    <div className="flex max-w-2xl flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
       <div>
         <h1 className="page-title">{t.profile.title}</h1>
         <p className="text-sm text-[var(--muted)]">{t.profile.subtitle}</p>

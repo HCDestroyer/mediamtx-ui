@@ -163,9 +163,10 @@
 
 <!-- Niños: what to watch, in big friendly tiles. -->
 <section id="kids" class="screen kids" hidden>
-  <div class="kids-head"><h1>¿Qué vemos?</h1><span id="kids-left" class="kids-left" hidden></span></div>
+  <div class="kids-head"><h1>¿Qué vemos?</h1><span id="kids-left" class="kids-left" hidden></span>
+    <button id="kids-exit" class="kids-exit" type="button"><span aria-hidden="true">🔒</span> Salir del modo niños</button></div>
   <div id="kids-tiles" class="kids-tiles"></div>
-  <div id="kids-hint" class="kids-hint">Para salir: mantén Atrás 3 segundos</div>
+  <div id="kids-hint" class="kids-hint">Para salir: sube hasta «Salir del modo niños» o mantén Atrás 3 segundos. Se pide el PIN de la familia.</div>
 </section>
 
 <!-- The family's PIN: to leave kids mode, or to go on after bedtime. A keypad for remotes without digits. -->
@@ -175,6 +176,8 @@
   <div id="pin-dots" class="pin-dots"></div>
   <div id="pin-pad" class="pin-pad"></div>
   <p id="pin-error" class="pin-error"></p>
+  <p class="pin-also">También puede marcarlo con los números del control o del teclado.</p>
+  <button id="pin-cancel" class="pin-cancel" type="button">Cancelar</button>
   <div class="kids-hint">¿Olvidó el PIN? Pida al operador que apague y vuelva a encender el modo niños de esta TV.</div>
 </section>
 
@@ -267,6 +270,8 @@
   <button id="mb-guide" type="button">Guía</button>
   <button id="mb-opts" type="button">Opciones</button>
   <button id="mb-settings" type="button">Ajustes</button>
+  <button id="mb-kids" type="button" hidden>Mis canales</button>
+  <button id="mb-kidsexit" type="button" hidden>🔒 Salir del modo niños</button>
 </div>
 
 <script src="hls.light.min.js"></script>

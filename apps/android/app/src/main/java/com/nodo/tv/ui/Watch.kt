@@ -172,6 +172,23 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     val chips = listOf("Todos", "★ Favoritos") + categories.map { it.name }
     val kidsList = lineup?.let { com.nodo.tv.data.Kids.channels(it, kidsPick.first, kidsPick.second) }.orEmpty()
     val kidsKeys = kidsList.map { it.key }.toSet()
+    // Kids mode has its own channels and no menus. Whatever the way (a swipe, a reminder, the guide opened a moment
+    // before), a channel outside the kids' list goes back to theirs, and a layer of the grown-ups closes to the tiles.
+    LaunchedEffect(kids, current?.key, kidsKeys) {
+        val cur = current
+        if (kids && cur != null && kidsList.isNotEmpty() && cur.key !in kidsKeys) vm.tune(kidsList.first())
+    }
+    LaunchedEffect(kids, layer) {
+        if (kids && layer !in KIDS_LAYERS) layer = Layer.Kids
+    }
+    // Going into kids mode, or out of it, starts the controls afresh: no number pad left open, the whole list again.
+    LaunchedEffect(kids) { numPad = false; number = ""; category = 0 }
+    /** One step through the kids' channels (never the whole list). */
+    fun kidsStep(d: Int) {
+        if (kidsList.isEmpty()) return
+        val at = kidsList.indexOfFirst { it.key == current?.key }
+        vm.tune(kidsList[((if (at < 0) 0 else at + d) % kidsList.size + kidsList.size) % kidsList.size])
+    }
     val shown = when (category) {
         0 -> all
         1 -> all.filter { it.key in favourites }
@@ -530,6 +547,8 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             Layer.Pin -> {
                 when {
                     digit >= 0 -> pinKey(digit.toString())
+                    // A keyboard's Backspace erases a number (on the remote, Back still closes).
+                    code == AKey.KEYCODE_DEL -> pinKey("⌫")
                     code == AKey.KEYCODE_DPAD_LEFT -> if (pinSel % 3 > 0) pinSel--
                     code == AKey.KEYCODE_DPAD_RIGHT -> if (pinSel % 3 < 2) pinSel++
                     code == AKey.KEYCODE_DPAD_UP -> if (pinSel >= 3) pinSel -= 3
@@ -546,11 +565,16 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             Layer.Kids -> {
                 val n = kidsList.size
                 when {
-                    n == 0 -> Unit
+                    // -1 is «Salir del modo niños», above the first row of tiles.
+                    kidsIndex < 0 -> when {
+                        ok -> openPin("leave", Layer.Kids)
+                        code == AKey.KEYCODE_DPAD_DOWN && n > 0 -> kidsIndex = 0
+                    }
+                    n == 0 -> if (code == AKey.KEYCODE_DPAD_UP) kidsIndex = -1
                     code == AKey.KEYCODE_DPAD_RIGHT -> kidsIndex = (kidsIndex + 1) % n
                     code == AKey.KEYCODE_DPAD_LEFT -> kidsIndex = (kidsIndex - 1 + n) % n
                     code == AKey.KEYCODE_DPAD_DOWN -> kidsIndex = minOf(n - 1, kidsIndex + 3)
-                    code == AKey.KEYCODE_DPAD_UP -> kidsIndex = maxOf(0, kidsIndex - 3)
+                    code == AKey.KEYCODE_DPAD_UP -> kidsIndex = if (kidsIndex % 6 < 3) -1 else kidsIndex - 3
                     ok -> { kidsList.getOrNull(kidsIndex)?.let { vm.tune(it) }; layer = Layer.None }
                 }
                 return true
@@ -662,11 +686,6 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
         }
         if (kids) {
             // Kids mode: change channel and go back to the tiles; no menus.
-            fun kidsStep(d: Int) {
-                if (kidsList.isEmpty()) return
-                val at = kidsList.indexOfFirst { it.key == current?.key }
-                vm.tune(kidsList[((if (at < 0) 0 else at + d) % kidsList.size + kidsList.size) % kidsList.size])
-            }
             when {
                 code == AKey.KEYCODE_DPAD_UP || code == AKey.KEYCODE_CHANNEL_UP -> kidsStep(+1)
                 code == AKey.KEYCODE_DPAD_DOWN || code == AKey.KEYCODE_CHANNEL_DOWN -> kidsStep(-1)
@@ -845,12 +864,16 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 .pointerInput(Unit) {
                     detectTapGestures(onTap = { touched = System.currentTimeMillis(); if (layer != Layer.None) layer = Layer.None })
                 }
-                .pointerInput(cut) {
+                .pointerInput(cut, kids, kidsKeys) {
                     var total = 0f
                     detectVerticalDragGestures(
                         onDragStart = { total = 0f },
                         // Only over the bare picture: with a menu, the guide or a message open, a swipe is theirs.
-                        onDragEnd = { if (!cut && layer == Layer.None && msg == null && kotlin.math.abs(total) > 120) vm.step(if (total < 0) +1 else -1) },
+                        onDragEnd = {
+                            if (!cut && layer == Layer.None && msg == null && kotlin.math.abs(total) > 120) {
+                                if (kids) kidsStep(if (total < 0) +1 else -1) else vm.step(if (total < 0) +1 else -1)
+                            }
+                        },
                     ) { _, d -> total += d }
                 }),
     ) {
@@ -914,7 +937,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                     }
                 }
                 PortraitPanel(
-                    current, guide, if (kids) emptyList() else chips, category, if (kids) kidsList else shown, favourites, toast,
+                    current, guide, if (kids) emptyList() else chips, category, if (kids) kidsList else shown, favourites, toast, kids = kids,
                     tools = (if (zapOk) listOf(
                         Tool(G.Up, "Canal +") { vm.step(+1) },
                         Tool(G.Down, "Canal −") { vm.step(-1) },
@@ -922,7 +945,9 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                     ) else emptyList()) + (if (kids) emptyList() else listOf(
                         Tool(G.Guide, "Guía") { layer = Layer.Guide },
                         Tool(G.Options, "Opciones") { optIndex = 0; layer = Layer.Options },
-                    )) + Tool(G.Expand, "Ampliar") { full = true },
+                    )) + Tool(G.Expand, "Ampliar") { full = true } + (if (kids) listOf(
+                        Tool(G.Lock, "Salir de niños") { openPin("leave", Layer.None) },
+                    ) else emptyList()),
                     onCategory = { category = it },
                     onPick = { vm.tune(it) },
                     onFavourite = { toggleFav(it) },
@@ -956,7 +981,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 }
 
                 AnimatedVisibility(banner && layer == Layer.None && current != null, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
-                    current?.let { Banner(it, guide[it.key], playState, vm.isTv) }
+                    current?.let { if (kids) KidsBanner(it, kidsList.indexOfFirst { k -> k.key == it.key }, guide[it.key], playState, vm.isTv) else Banner(it, guide[it.key], playState, vm.isTv) }
                 }
 
                 if (number.isNotEmpty()) {
@@ -978,6 +1003,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                         if (full) Chip("Vertical") { full = false }
                         if (kids) {
                             Chip("Mis canales") { layer = Layer.Kids }
+                            Chip("Salir del modo niños") { openPin("leave", Layer.None) }
                         } else {
                             Chip("123") { numPad = true }
                             Chip("Canales") { layer = Layer.List }
@@ -1003,7 +1029,8 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                     NetScreen(net, vm.isTv, onAgain = { vm.runNetTest() }, onClose = { vm.closeNetTest(); layer = Layer.Options })
                 }
                 if (layer == Layer.Kids) {
-                    KidsScreen(kidsList, kidsIndex, guide, vm.isTv, vm.kidsLeft(), onPick = { vm.tune(it); layer = Layer.None })
+                    KidsScreen(kidsList, kidsIndex, guide, vm.isTv, vm.kidsLeft(), onPick = { vm.tune(it); layer = Layer.None },
+                        onExit = { openPin("leave", Layer.Kids) })
                 }
                 if (layer == Layer.Pin) {
                     val creating = vm.store.kidsPin.isEmpty() || pinWhy == "set"
@@ -1012,8 +1039,8 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                         text = if (creating) "Cuatro números que solo sepan las personas adultas. Se pedirá para salir del modo niños, después de la hora de dormir y para dar más tiempo de tele."
                         else if (pinWhy == "bed") "Para seguir viendo después de la hora de dormir."
                         else if (pinWhy == "time") "Para dar media hora más de tele hoy." else "Para salir del modo niños.",
-                        typed = pinTyped.length, keys = PIN_KEYS, selected = pinSel, error = pinError,
-                        onKey = { i -> pinSel = i; pinKey(PIN_KEYS[i]) },
+                        typed = pinTyped.length, keys = PIN_KEYS, selected = pinSel, error = pinError, tv = vm.isTv,
+                        onKey = { i -> pinSel = i; pinKey(PIN_KEYS[i]) }, onCancel = { layer = pinBack },
                     )
                 }
                 if (layer == Layer.Bed) {
@@ -1312,7 +1339,7 @@ private fun videoText(mode: String, decoder: String): String {
 private class Tool(val glyph: G, val label: String, val onClick: () -> Unit)
 
 /** The few icons the phone screens need, drawn here (no icon font to depend on). */
-private enum class G { Up, Down, Number, Guide, Options, Expand, Plus, Minus }
+private enum class G { Up, Down, Number, Guide, Options, Expand, Plus, Minus, Lock }
 
 @Composable
 private fun Glyph(g: G, sizePx: Int, color: Color = C.text) {
@@ -1334,6 +1361,10 @@ private fun Glyph(g: G, sizePx: Int, color: Color = C.text) {
                 drawPath(p(0.5f, 0.22f, 0.5f, 0.78f), color, style = st)
             }
             G.Minus -> drawPath(p(0.22f, 0.5f, 0.78f, 0.5f), color, style = st)
+            G.Lock -> {
+                drawPath(p(0.24f, 0.46f, 0.76f, 0.46f, 0.76f, 0.84f, 0.24f, 0.84f, 0.24f, 0.46f), color, style = st)
+                drawPath(p(0.35f, 0.46f, 0.35f, 0.3f, 0.43f, 0.19f, 0.57f, 0.19f, 0.65f, 0.3f, 0.65f, 0.46f), color, style = st)
+            }
             G.Guide -> listOf(0.28f, 0.5f, 0.72f).forEach { y -> drawPath(p(0.18f, y, 0.82f, y), color, style = st) }
             G.Options -> listOf(0.22f, 0.5f, 0.78f).forEach { x -> dot(x, 0.5f, w * 1.1f) }
             G.Number -> for (y in listOf(0.22f, 0.5f, 0.78f)) for (x in listOf(0.22f, 0.5f, 0.78f)) dot(x, y)
@@ -1430,6 +1461,7 @@ private fun PortraitPanel(
     channels: List<Channel>,
     favourites: Set<String>,
     toast: String,
+    kids: Boolean,
     tools: List<Tool>,
     onCategory: (Int) -> Unit,
     onPick: (Channel) -> Unit,
@@ -1437,6 +1469,10 @@ private fun PortraitPanel(
     modifier: Modifier,
 ) {
     val nowSec = System.currentTimeMillis() / 1000
+    if (kids) {
+        KidsPortrait(current, guide, channels, toast, tools, onPick, modifier)
+        return
+    }
     Column(modifier.fillMaxWidth().background(C.ink)) {
         current?.let { ch ->
             val g = guide[ch.key]
@@ -1502,6 +1538,112 @@ private fun PortraitPanel(
                         guide[c.key]?.now?.let { T(it.title, 13, C.muted, maxLines = 1) }
                     }
                     if (c.key in favourites) T("★", 16, C.gold)
+                }
+            }
+        }
+    }
+}
+
+/** The layers kids mode may show: the tiles, the picture, the bedtime rest, the PIN (its editor opens only after it) and the technician's hidden menu. */
+private val KIDS_LAYERS = setOf(Layer.None, Layer.Kids, Layer.Bed, Layer.Pin, Layer.KidsEdit, Layer.Tech)
+
+private val KIDS_INK = Color(0xFF1B1530)
+private val KIDS_CARD = Color(0xFF2A2148)
+private val KIDS_SUN = Color(0xFFFFD25E)
+
+/**
+ * The picture's banner in kids mode: the channel's own colour, big friendly words and what is on now. No clock,
+ * audio or channel numbers: nothing of the grown-ups' controls.
+ */
+@Composable
+private fun KidsBanner(ch: Channel, at: Int, g: com.nodo.tv.data.GuideEntry?, st: PlayState, tv: Boolean) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { delay(15_000); now = System.currentTimeMillis() } }
+    val tint = KIDS_PALETTE[(if (at < 0) 0 else at) % KIDS_PALETTE.size]
+    Row(
+        Modifier.padding(px(28)).fillMaxWidth().background(KIDS_INK.copy(alpha = 0.94f), RoundedCornerShape(px(40)))
+            .border(px(4), tint, RoundedCornerShape(px(40))).padding(horizontal = px(26), vertical = px(18)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(px(22)),
+    ) {
+        Box(Modifier.size(px(84)).background(tint, RoundedCornerShape(px(28))), contentAlignment = Alignment.Center) { Logo(ch, 64) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(px(8))) {
+            T(ch.name, 32, weight = FontWeight.Black, maxLines = 1)
+            g?.now?.let { p ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(px(12))) {
+                    Box(Modifier.background(KIDS_SUN, RoundedCornerShape(px(16))).padding(horizontal = px(14), vertical = px(4))) {
+                        T("Ahora", 16, KIDS_INK, FontWeight.Black)
+                    }
+                    T(p.title, 22, Color.White, FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                }
+                if (p.start > 0 && p.end > p.start) {
+                    val f = ((now / 1000f - p.start) / (p.end - p.start)).coerceIn(0f, 1f)
+                    Box(Modifier.width(px(420)).height(px(12)).background(Color(0x33FFFFFF), CircleShape)) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(tint, CircleShape))
+                    }
+                }
+            }
+        }
+        val status = when (st) {
+            is PlayState.Tuning -> "¡Ya viene!"
+            is PlayState.Waiting -> "Este canal descansa"
+            else -> ""
+        }
+        if (status.isNotEmpty()) T(status, 20, KIDS_SUN, FontWeight.Black)
+        if (tv) T("OK: mis canales", 16, Color(0xFFC9C2E8), FontWeight.Black)
+    }
+}
+
+/**
+ * The phone held upright in kids mode: the kids' channels as big coloured cards with what is on now, the few
+ * buttons kids mode allows (enlarge and, for the grown-ups, leaving it). No categories, favourites or numbers.
+ */
+@Composable
+private fun KidsPortrait(
+    current: Channel?, guide: Map<String, GuideEntry>, channels: List<Channel>, toast: String, tools: List<Tool>,
+    onPick: (Channel) -> Unit, modifier: Modifier,
+) {
+    Column(modifier.fillMaxWidth().background(KIDS_INK)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = px(18), vertical = px(14)), verticalAlignment = Alignment.CenterVertically) {
+            T("¿Qué vemos?", 24, weight = FontWeight.Black, modifier = Modifier.weight(1f))
+            tools.forEach { t ->
+                Row(
+                    Modifier.padding(start = px(8)).clip(RoundedCornerShape(px(18))).background(KIDS_CARD).clickable(onClick = t.onClick)
+                        .padding(horizontal = px(12), vertical = px(8)),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(px(6)),
+                ) {
+                    Glyph(t.glyph, 18)
+                    T(t.label, 12, Color.White, FontWeight.Black, maxLines = 1)
+                }
+            }
+        }
+        if (toast.isNotEmpty()) T(toast, 14, KIDS_SUN, FontWeight.Black, Modifier.padding(horizontal = px(18), vertical = px(4)))
+        if (channels.isEmpty()) {
+            T("No hay canales para niños en este equipo. Una persona adulta puede elegirlos en Opciones → Canales para niños.", 15, Color(0xFFC9C2E8), modifier = Modifier.padding(px(18)))
+        }
+        LazyColumn(
+            Modifier.fillMaxWidth().weight(1f),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = px(14), vertical = px(6)),
+            verticalArrangement = Arrangement.spacedBy(px(10)),
+        ) {
+            itemsIndexed(channels, key = { _, c -> c.key }) { i, c ->
+                val on = c.key == current?.key
+                val tint = KIDS_PALETTE[i % KIDS_PALETTE.size]
+                val shape = RoundedCornerShape(px(26))
+                Row(
+                    Modifier.fillMaxWidth().clip(shape).background(if (on) tint else KIDS_CARD)
+                        .then(if (on) Modifier.border(px(4), Color.White, shape) else Modifier)
+                        .clickable { onPick(c) }.padding(px(12)),
+                    horizontalArrangement = Arrangement.spacedBy(px(14)),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(px(58)).background(if (on) Color.White.copy(alpha = 0.85f) else tint, RoundedCornerShape(px(20))), contentAlignment = Alignment.Center) { Logo(c, 44) }
+                    Column(Modifier.weight(1f)) {
+                        T(c.name, 18, if (on) KIDS_INK else Color.White, FontWeight.Black, maxLines = 1)
+                        guide[c.key]?.now?.let { T(it.title, 14, if (on) KIDS_INK.copy(alpha = 0.8f) else Color(0xFFC9C2E8), maxLines = 1) }
+                    }
+                    if (on) T("▶", 20, KIDS_INK, FontWeight.Black)
                 }
             }
         }

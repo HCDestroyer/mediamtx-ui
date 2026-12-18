@@ -231,7 +231,7 @@ export default function SatellitePage() {
   const stateText = { idle: t.satellite.stateIdle, tuning: t.satellite.stateTuning, locked: t.satellite.stateLocked, failed: t.satellite.stateFailed };
 
   return (
-    <div className="flex max-w-4xl flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="page-title">{t.satellite.title}</h1>

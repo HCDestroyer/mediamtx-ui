@@ -178,7 +178,7 @@ export default function SettingsPage() {
   ];
 
   return (
-    <div className="flex max-w-2xl flex-col gap-5">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
       <h1 className="page-title">{t.settings.title}</h1>
       <PageSections sections={sections} selected={section} onSelect={setSection} label={t.settings.title} />
     </div>

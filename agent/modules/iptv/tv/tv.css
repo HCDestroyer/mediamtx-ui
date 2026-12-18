@@ -323,6 +323,15 @@ body.tuning video { opacity: 0.25; }
 .bed.time { background: radial-gradient(circle at 50% 30%, #3B6B3A, #102A14 70%); }
 .kids-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .kids-left { font-size: 1.375rem; font-weight: 900; background: #FFE3A3; border-radius: 1.25rem; padding: 0.5rem 1.125rem; }
+.kids-head h1 { flex: 1; }
+/* The grown-ups' way out of kids mode: always there, quiet beside the tiles, asks for the family PIN. */
+.kids-exit { display: inline-flex; align-items: center; gap: 0.5rem; height: 3.25rem; padding: 0 1.375rem; border-radius: 1.625rem;
+  background: rgba(43, 33, 18, 0.08); color: #2B2112; font-size: 1.1875rem; font-weight: 900; transition: transform 0.15s; }
+.kids-exit:hover, .kids-exit.sel { background: #2B2112; color: #FFF4D6; }
+.kids-exit.sel { outline: 0.3125rem solid #2B2112; outline-offset: 0.1875rem; transform: scale(1.04); }
+.pin-also { margin: 0; font-size: 1.0625rem; color: #5A4A20; }
+.pin-cancel { height: 3rem; padding: 0 1.75rem; border-radius: 1.5rem; background: rgba(43, 33, 18, 0.1); color: #2B2112; font-size: 1.1875rem; font-weight: 900; }
+.pin-cancel:hover { background: #2B2112; color: #FFF4D6; }
 .bed h1 { font-size: 3.25rem; }
 .bed p { margin: 0; font-size: 1.625rem; color: #C9CCF2; }
 .bed-hint { margin-top: 2rem; font-size: 1.125rem; color: #9CA0D6; }
@@ -357,7 +366,15 @@ video::cue { font-family: "Nunito TV", Nunito, sans-serif; font-size: 1.75rem; f
 .settings-head { display: flex; align-items: center; justify-content: space-between; min-height: 3.125rem; }
 .settings-head h1 { font-size: 2.125rem; }
 .settings-body { display: flex; gap: 2rem; flex: 1; min-height: 0; }
-.settings-rows { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; overflow: hidden; padding: 0.4rem; margin: -0.4rem; }
+.settings-rows { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 0.5rem; overflow-x: hidden; overflow-y: auto;
+  padding: 0.4rem 0.75rem 0.4rem 0.4rem; margin: -0.4rem; scroll-padding: 0.5rem; overscroll-behavior: contain; }
+/* Nodo's scrollbar: a slim gold thumb on a dark track, wherever a list scrolls (menus, Ajustes, kids' channels). */
+* { scrollbar-width: thin; scrollbar-color: var(--gold) transparent; }
+::-webkit-scrollbar { width: 0.5rem; height: 0.5rem; }
+::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.06); border-radius: 0.25rem; }
+::-webkit-scrollbar-thumb { background: var(--gold); border-radius: 0.25rem; border: 0.125rem solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: #FFD76A; background-clip: padding-box; }
+::-webkit-scrollbar-corner { background: transparent; }
 .srow { min-height: 3.5rem; flex: none; border-radius: 1rem; padding: 0.5rem 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
   font-size: 1.25rem; font-weight: 800; background: var(--card); text-align: left; }
 .srow.sel { background: var(--chip); outline: 0.3125rem solid var(--gold); outline-offset: 0.1875rem; }
@@ -460,7 +477,7 @@ video::cue { font-family: "Nunito TV", Nunito, sans-serif; font-size: 1.75rem; f
 .quick { position: absolute; top: 2.5rem; right: 2.5rem; bottom: 2.5rem; width: 38rem; max-width: calc(100% - 5rem); box-sizing: border-box;
   padding: 2rem; border-radius: 1.5rem; background: var(--panel); display: flex; flex-direction: column; gap: 1.25rem; }
 .quick h2 { font-size: 1.75rem; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.quick .settings-rows { flex: 1; }
+.quick .settings-rows { flex: 1; min-height: 0; }
 .kidsedit .settings-rows { flex: 1; min-height: 0; overflow-y: auto; }
 .kidsedit-count { font-size: 1.25rem; font-weight: 800; color: var(--gold); }
 .kidsedit-intro { margin: 0; font-size: 1.125rem; color: var(--muted); max-width: 52rem; }
@@ -470,5 +487,5 @@ video::cue { font-family: "Nunito TV", Nunito, sans-serif; font-size: 1.75rem; f
 .vol-bar i { display: block; height: 100%; background: var(--gold); }
 .vol b { min-width: 6rem; font-weight: 800; }
 @media (orientation: portrait) {
-  .quick { top: auto; left: 1rem; right: 1rem; bottom: 1rem; width: auto; max-width: none; max-height: 75%; overflow-y: auto; }
+  .quick { top: auto; left: 1rem; right: 1rem; bottom: 1rem; width: auto; max-width: none; max-height: 75%; }
 }

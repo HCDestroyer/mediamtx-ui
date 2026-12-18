@@ -693,6 +693,11 @@
   function tune(i) {
     if (!state.channels.length) return;
     i = (i + state.channels.length) % state.channels.length;
+    // Kids mode plays only the kids' channels, whatever asked for another (a number, a reminder, the guide).
+    if (kidsMode()) {
+      var kl = kidsList();
+      if (kl.length && kl.indexOf(i) < 0) i = kl[0];
+    }
     if (state.current >= 0 && i !== state.current) state.prev = state.current;
     state.current = i;
     state.attempt++;
@@ -1735,6 +1740,7 @@
   }
 
   function openList() {
+    if (kidsMode()) { showKids(); return; } // kids mode has its own tiles, never the whole list
     if (!state.channels.length) return;
     var idx = visible();
     if (state.category && idx.indexOf(state.current) < 0) {
@@ -1768,6 +1774,11 @@
   var mouseTimer = 0;
   document.addEventListener("mousemove", function () {
     if (state.view && state.view !== "guide") return;
+    // In kids mode the bar has only the kids' tiles and, for the grown-ups, the way out (with the PIN).
+    var kids = kidsMode();
+    ["mb-list", "mb-guide", "mb-opts", "mb-settings"].forEach(function (id) { $(id).hidden = kids; });
+    $("mb-kids").hidden = !kids;
+    $("mb-kidsexit").hidden = !kids;
     $("mousebar").hidden = false;
     clearTimeout(mouseTimer);
     mouseTimer = setTimeout(function () { $("mousebar").hidden = true; }, 3000);
@@ -1779,6 +1790,10 @@
   $("mb-guide").addEventListener("click", function () { closeList(true); if (state.view === "guide") show(""); else openGuide(); });
   $("mb-settings").addEventListener("click", function () { closeList(true); openSettings(); });
   $("mb-opts").addEventListener("click", function () { if (state.view === "quick") closeQuick(); else { show(""); openQuick(); } });
+  $("mb-kids").addEventListener("click", function () { showKids(); });
+  $("mb-kidsexit").addEventListener("click", function () { askLeaveKids(); });
+  $("kids-exit").addEventListener("click", function () { askLeaveKids(); });
+  $("pin-cancel").addEventListener("click", function () { cancelPin(); });
   video.addEventListener("click", function () {
     if (!state.view && $("list").hidden) openList();
   });
@@ -1853,6 +1868,7 @@
   // openSettings opens Ajustes on the first row, or on the row labelled at (coming back from its screen).
   function openSettings(at) {
     if (!state.config) return;
+    if (kidsMode()) { showKids(); return; } // Ajustes are for the grown-ups: out of kids mode first (with the PIN)
     state.settingsSel = 0;
     if (typeof at === "string") {
       settingRows().forEach(function (r, i) { if (r.label === at) state.settingsSel = i; });
@@ -1897,6 +1913,9 @@
       b.addEventListener("click", function () { pick(i); });
       box.appendChild(b);
     });
+    // A list longer than its box scrolls: the remote's row stays in view, as the mouse wheel or a finger can move it.
+    var on = box.children[sel];
+    if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" });
   }
 
   // settingStep changes the value of the selected row (or runs its action).
@@ -1948,6 +1967,7 @@
 
   function openQuick() {
     if (!state.config || state.current < 0) return;
+    if (kidsMode()) { showKids(); return; }
     closeList(true);
     state.quickSel = 0;
     var ch = state.channels[state.current];
@@ -2001,6 +2021,7 @@
   // ---- Guía: now and next, nothing more ----
 
   function openGuide() {
+    if (kidsMode()) { showKids(); return; } // the guide lists every channel: not in kids mode
     if (!state.channels.length) return;
     state.guideSel = Math.max(0, state.current);
     state.dayFocus = false;
@@ -2281,8 +2302,9 @@
     var box = $("kids-tiles");
     box.innerHTML = "";
     var per = 6;
-    var from = Math.floor(state.kidsSel / per) * per;
+    var from = Math.floor(Math.max(0, state.kidsSel) / per) * per;
     var list = kidsList();
+    $("kids-exit").className = "kids-exit" + (state.kidsSel < 0 ? " sel" : "");
     list.slice(from, from + per).forEach(function (ci, k) {
       var i = from + k, c = state.channels[ci];
       var t = el("button", "ktile" + (i === state.kidsSel ? " sel" : "") + (c.thumb ? " photo" : ""));
@@ -2332,6 +2354,20 @@
       $("kids-hint").className = "kids-hint";
       openPin("leave", leaveKids);
     }, 3000);
+  }
+
+  // askLeaveKids is the grown-ups' way out of kids mode: the family PIN first (a keypad, the remote's digits or a keyboard).
+  function askLeaveKids() {
+    $("mousebar").hidden = true;
+    openPin("leave", leaveKids);
+  }
+
+  // kidsStep moves through the kids' channels only.
+  function kidsStep(d) {
+    var kl = kidsList();
+    if (!kl.length) return;
+    var at = kl.indexOf(state.current);
+    tune(kl[((at < 0 ? 0 : at + d) % kl.length + kl.length) % kl.length]);
   }
 
   // leaveKids turns kids mode off on this TV until the app opens again (after the PIN).
@@ -2591,7 +2627,7 @@
       return;
     }
 
-    if (((k >= 48 && k <= 57) || (k >= 96 && k <= 105)) && state.view !== "pin") {
+    if (((k >= 48 && k <= 57) || (k >= 96 && k <= 105)) && state.view !== "pin" && !kidsMode()) {
       if (state.view && state.view !== "guide" && state.view !== "notice") return;
       dialDigit(String(k >= 96 ? k - 96 : k - 48));
       ev.preventDefault();
@@ -2691,6 +2727,7 @@
         else if (k === 38 && ps >= 3) state.pin.sel = ps - 3;
         else if (k === 40 && ps < 9) state.pin.sel = ps + 3;
         else if (k === 13) pinKey(PIN_KEYS[ps]);
+        else if (k === 8) pinKey("⌫"); // a keyboard's Backspace erases a number; Back and Escape cancel
         else if (BACK[k]) { cancelPin(); ev.preventDefault(); return; }
         else return;
         if (state.pin) renderPin($("pin-error").textContent);
@@ -2714,9 +2751,14 @@
         return;
       case "kids":
         var kl = kidsList(), kn = kl.length;
-        if (k === 37) state.kidsSel = Math.max(0, state.kidsSel - 1);
+        // -1 is «Salir del modo niños», above the first row of tiles.
+        if (state.kidsSel < 0) {
+          if (k === 13) { askLeaveKids(); ev.preventDefault(); return; }
+          if (k === 40 && kn) state.kidsSel = 0;
+          else if (k !== 38 && k !== 37 && k !== 39) return;
+        } else if (k === 37) state.kidsSel = Math.max(0, state.kidsSel - 1);
         else if (k === 39) state.kidsSel = Math.min(kn - 1, state.kidsSel + 1);
-        else if (k === 38) state.kidsSel = Math.max(0, state.kidsSel - 3);
+        else if (k === 38) state.kidsSel = state.kidsSel % 6 < 3 ? -1 : state.kidsSel - 3;
         else if (k === 40) state.kidsSel = Math.min(kn - 1, state.kidsSel + 3);
         else if (k === 13) { if (kn) tune(kl[state.kidsSel]); ev.preventDefault(); return; }
         else return;
@@ -2728,6 +2770,18 @@
     // The operator's channel during a cut: one channel, nothing to zap or set; OK or Back goes to how to pay.
     if (state.cutWatching && !state.view) {
       if (BACK[k] || k === 13) leaveCutChannel(true);
+      ev.preventDefault();
+      return;
+    }
+
+    // Kids mode over the picture: up and down through the kids' channels, OK or the arrows to their tiles; no
+    // guide, list, Opciones or Ajustes (those are the grown-ups', after the PIN).
+    if (kidsMode() && !state.view) {
+      if (k === 38 || k === 33 || k === 427) kidsStep(1);
+      else if (k === 40 || k === 34 || k === 428) kidsStep(-1);
+      else if (k === 13 || k === 37 || k === 39 || GUIDE[k] || k === 406 || k === 77 || k === 79 || k === 10135 || k === 82) showKids();
+      else if (k === 73 || k === 457) { var kc = state.channels[state.current]; if (kc) banner(kc, ""); }
+      else return;
       ev.preventDefault();
       return;
     }

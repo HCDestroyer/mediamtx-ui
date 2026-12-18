@@ -421,13 +421,13 @@ internal fun NetScreen(p: NetProgress?, tv: Boolean, onAgain: () -> Unit, onClos
 
 private fun grade(good: Boolean, fair: Boolean) = if (good) 1 else if (fair) 2 else 3
 
-private val KIDS_PALETTE = listOf(0xFFFF9F43, 0xFFFF8A8A, 0xFF5EC8F2, 0xFFC9A0FF, 0xFFFF8FB8, 0xFF7ED957).map { Color(it) }
+internal val KIDS_PALETTE = listOf(0xFFFF9F43, 0xFFFF8A8A, 0xFF5EC8F2, 0xFFC9A0FF, 0xFFFF8FB8, 0xFF7ED957).map { Color(it) }
 
 /** Kids mode: big coloured tiles, six to a page, with a photo of what each channel shows and what is on now. */
 @Composable
-internal fun KidsScreen(channels: List<Channel>, selected: Int, guide: Map<String, GuideEntry>, tv: Boolean, leftSec: Int, onPick: (Channel) -> Unit) {
+internal fun KidsScreen(channels: List<Channel>, selected: Int, guide: Map<String, GuideEntry>, tv: Boolean, leftSec: Int, onPick: (Channel) -> Unit, onExit: () -> Unit) {
     val per = 6
-    val from = (selected / per) * per
+    val from = (selected.coerceAtLeast(0) / per) * per
     // The server cuts a new photo every minute and a half; the tiles ask for it as often.
     var bucket by remember { mutableLongStateOf(System.currentTimeMillis() / 90_000) }
     LaunchedEffect(Unit) { while (true) { delay(30_000); bucket = System.currentTimeMillis() / 90_000 } }
@@ -441,6 +441,19 @@ internal fun KidsScreen(channels: List<Channel>, selected: Int, guide: Map<Strin
                 Box(Modifier.background(Color(0xFFFFE3A3), RoundedCornerShape(px(22))).padding(horizontal = px(20), vertical = px(10))) {
                     T("Te quedan ${minutesText(leftSec)}", 22, Color(0xFF2B2112), FontWeight.Black)
                 }
+                Spacer(Modifier.width(px(16)))
+            }
+            // For the grown-ups, always in reach: it asks for the family PIN (selected with ▲ from the first row).
+            val shape = RoundedCornerShape(px(26))
+            Row(
+                Modifier.background(Color(0x33FFFFFF), shape)
+                    .then(if (selected < 0) Modifier.border(px(5), Color.White, shape) else Modifier)
+                    .clickable(onClick = onExit).padding(horizontal = px(22), vertical = px(12)),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(px(10)),
+            ) {
+                T("🔒", 22)
+                T("Salir del modo niños", 22, weight = FontWeight.Black)
             }
         }
         if (channels.isEmpty()) {
@@ -456,7 +469,7 @@ internal fun KidsScreen(channels: List<Channel>, selected: Int, guide: Map<Strin
             }
         }
         if (channels.size > per) T("Página ${from / per + 1} de ${(channels.size + per - 1) / per}", 18, C.soft)
-        T(if (tv) "Para salir del modo niños, una persona adulta mantiene Atrás 3 segundos." else "", 16, C.muted)
+        T(if (tv) "Para salir: suba hasta «Salir del modo niños» o mantenga Atrás 3 segundos. Se pide el PIN de la familia." else "", 16, C.muted)
     }
 }
 
@@ -572,7 +585,7 @@ private fun fetch(url: String): ByteArray? {
 
 /** The family's PIN, with a keypad the remote's arrows move on (many remotes have no digits). */
 @Composable
-internal fun PinScreen(title: String, text: String, typed: Int, keys: List<String>, selected: Int, error: String, onKey: (Int) -> Unit) {
+internal fun PinScreen(title: String, text: String, typed: Int, keys: List<String>, selected: Int, error: String, tv: Boolean, onKey: (Int) -> Unit, onCancel: () -> Unit) {
     val ink = Color(0xFF2B2112)
     Column(
         Modifier.fillMaxSize().background(Color(0xFFFFF4D6)).padding(px(40)),
@@ -601,6 +614,11 @@ internal fun PinScreen(title: String, text: String, typed: Int, keys: List<Strin
             }
         }
         T(error, 20, Color(0xFFB3261E), FontWeight.Black)
+        T(if (tv) "También puede marcarlo con los números del control. Atrás: cancelar." else "También puede escribirlo con los números del teclado.", 16, Color(0xFF5A4A20))
+        Box(
+            Modifier.background(Color(0x1F2B2112), RoundedCornerShape(px(20))).clickable(onClick = onCancel)
+                .padding(horizontal = px(28), vertical = px(10)),
+        ) { T("Cancelar", 22, ink, FontWeight.Black) }
         T("¿Olvidó el PIN? Pida al operador que apague y vuelva a encender el modo niños de este equipo.", 16, Color(0xFF5A4A20))
     }
 }

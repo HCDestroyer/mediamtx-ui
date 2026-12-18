@@ -87,7 +87,7 @@ export default function HomePage() {
   if (down) todos.push({ tone: "danger", count: down, text: T.todo.channelsDown, href: hrefFor({ name: "channels" }) });
 
   return (
-    <div className="flex max-w-5xl flex-col gap-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
       <div className="flex flex-col gap-1">
         <h1 className="page-title">{name ? fmt(T.hello, { greeting: greeting(new Date()), name }) : greeting(new Date())}</h1>
         <p className="text-[15px] text-[var(--muted)]">{T.subtitle}</p>
