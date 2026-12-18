@@ -312,8 +312,8 @@ sección es para los **abonados solo de Nodo**. Las pantallas de la TV (recordat
   VLAN sí podría unirse a un grupo).
 - Hoteles: van en su propia instancia de Nodo, fuera de Argos (§4.12); se factura al hotel, no a cada habitación, y la TV nunca le
   cobra al huésped.
-- La **factura fiscal** (en Guatemala, FEL con un certificador autorizado) no la emite Nodo en la v1: el portal exporta los cobros y
-  se integra con el certificador cuando se decida (decisión 7).
+- La **factura fiscal** (en Guatemala, FEL) **nunca la emite Nodo**: para eso está Argos (decisión 7, cerrada el 17 dic 2026). Nodo
+  solo exporta los cobros de sus abonados.
 
 ### 4.11 Mensajes en pantalla: eventos, banners y recordatorios
 
@@ -499,7 +499,7 @@ Cada fase termina con algo usable.
 | 5 | **App Apple** (iOS + tvOS) con HLS; solicitud del permiso de multicast | aprobada para distribución privada; AirPlay funcionando | L |
 | R | **App Roku** (BrightScript + SceneGraph) con HLS: lineup, zapping, guía, emparejamiento por código. Va **después de la fase 4** (necesita el HLS de salida y la transcodificación) y cuando se confirme la demanda y la vía de distribución (decisión 6) | la app corre en un Roku real con HLS, entra con abonado por código y hay una vía de distribución confirmada para los abonados | L |
 | B | **Balancer** (§4.7): módulos `iptv/edge` e `iptv/balance`, URLs firmadas, alta y drenado de bordes. Se hace **cuando la carga OTT lo pida**, en cualquier momento después de la fase 2 | un espectador OTT se reparte entre dos bordes según la carga; apagar un borde mueve a los nuevos espectadores sin intervención | M |
-| 6 | Panel de QoE, SMPTE 2022-1 FEC, integración PMS (hotel), factura fiscal (FEL) y corte en la OLT (ISP), portal para MAG (`iptv/stalker`) y Vega OS si hay demanda; después catch-up/timeshift | según fase | M–L |
+| 6 | Panel de QoE, SMPTE 2022-1 FEC, integración PMS (hotel) y corte en la OLT (ISP), portal para MAG (`iptv/stalker`) y Vega OS si hay demanda; después catch-up/timeshift | según fase | M–L |
 
 M0 va antes que todo: así cada fase siguiente nace como módulo opcional y no engorda a los nodos que no la necesitan.
 Las fases 1 y 2 son del agente (Go) y desbloquean a los terceros desde el primer día. **Los hoteles operan desde la fase 1**, porque
@@ -531,8 +531,7 @@ hace multicast sin restricciones.
    cliente querrá comprarlo.
 6. **Roku**: cuántos abonados FTTH (y hoteles) lo usan, y qué vía de distribución acepta hoy Roku para una app de operador
    (beta o tienda con certificación).
-7. **Factura fiscal**: si Nodo debe emitir la factura electrónica (FEL, con qué certificador) o solo exportar los cobros a la
-   contabilidad actual.
+7. ~~**Factura fiscal**~~ — cerrada (17 dic 2026): Nodo no emite FEL, la factura la hace Argos; Nodo solo exporta los cobros.
 8. **Medios de pago**: solo registro manual en el portal, o también pago en línea (qué pasarela) para el QR de la pantalla de pago.
 9. **Argos**: resuelta por el contrato 0.4.0 (§4.12), con las observaciones de Nodo aceptadas y los hoteles fuera de la integración
    (P3, decisión del PM del 17 dic). No quedan preguntas abiertas en el contrato.

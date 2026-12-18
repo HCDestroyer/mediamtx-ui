@@ -38,7 +38,7 @@ El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los d
 - [ ] 4. Nombre y marca de las apps
 - [ ] 5. Si el nodo de sitio del hotel es siempre del operador o algún cliente querrá comprarlo
 - [ ] 6. Roku: cuántos abonados y hoteles lo usan, y qué vía de distribución acepta hoy Roku (beta o tienda con certificación)
-- [ ] 7. Factura fiscal: emitir FEL desde Nodo (con qué certificador) o solo exportar los cobros
+- [x] 7. Factura fiscal: Nodo no emite FEL; la factura la hace Argos (cerrada el 17 dic 2026)
 - [ ] 8. Medios de pago: solo registro manual o también pago en línea (qué pasarela) para el QR de la pantalla de pago
 - [x] 9. Argos: resuelta por el contrato `contrato-nodo-iptv.md` 0.4.0 (17 dic): observaciones de Nodo aceptadas y hoteles fuera de la integración
 
@@ -174,7 +174,7 @@ Facturación (plan §4.10):
 - [x] Estados al día, moroso y corte, automáticos por fechas (cada 10 min) y manuales desde el portal; Nodo solo levanta los cortes que hizo él
 - [~] Corte aplicado en el servidor: la Lineup API no entrega canales y Xtream rechaza el login (y se cortan las reproducciones abiertas). Falta el canal del operador opcional
 - [x] Reactivación automática al registrar el pago que cubre el saldo; la TV muestra saldo y cargos pendientes en la pantalla de pago
-- [ ] Exportar cobros; ⛔ factura fiscal FEL (decisión 7). Todo esto es para los abonados solo de Nodo; los ligados los factura Argos
+- [ ] Exportar cobros (sin factura FEL: la hace Argos, decisión 7). Todo esto es para los abonados solo de Nodo; los ligados los factura Argos
 - [ ] ⛔ Pago en línea con QR (decisión 8)
 
 App:
