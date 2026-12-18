@@ -5,9 +5,9 @@ import { useRoute } from "../router";
 import { NavLink } from "./NavLink";
 import { GROUPS, hrefOf, isActive, useNavItems, type NavItem } from "./Sidebar";
 
-/** The four tabs: the first entries the person can open, in menu order (the day's work first). */
+/** The four tabs: the first entries the person can open, in menu order (the day's work first), secondary ones apart. */
 export function tabItems(items: readonly NavItem[]): NavItem[] {
-  return items.slice(0, 4);
+  return items.filter((item) => !item.secondary).slice(0, 4);
 }
 
 /** The entries that do not fit in the bottom tabs, grouped like the sidebar. Empty groups are left out. */

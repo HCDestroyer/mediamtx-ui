@@ -1,6 +1,7 @@
 import {
   ChevronDown, Cpu, PlayCircle, FileCog, Package, Radio, Link2, Server, Waypoints, ScrollText, Users, SlidersHorizontal, Satellite, KeyRound, Tv,
-  Network, House, MonitorSmartphone, ListVideo, UserCog, PanelLeftClose, PanelLeftOpen, type LucideIcon,
+  Network, House, MonitorSmartphone, ListVideo, UserCog, PanelLeftClose, PanelLeftOpen, Wallet, Megaphone, ChartColumn, Gauge, Upload,
+  type LucideIcon,
 } from "lucide-react";
 import { t } from "../i18n/es";
 import { useAccount } from "../store/account";
@@ -33,22 +34,37 @@ export interface NavItem {
   adminOnly?: boolean;
   /** Reads MediaMTX through the agent: hidden when this Nodo has none. */
   mediamtx?: boolean;
+  /** Never one of the phone's four bottom tabs, even when it comes early in the menu: it waits behind "Más". */
+  secondary?: boolean;
+  /** IPTV tabs listed under the entry while it is open: a submenu. */
+  sub?: ReadonlyArray<{ tab: string; label: string }>;
 }
 
 export const NAV_ITEMS: NavItem[] = [
   { key: "home", route: "home", label: t.nav.home, icon: House, group: "day" },
   { key: "subscribers", route: "iptv", tab: "subscribers", label: t.nav.subscribers, icon: Users, group: "day", module: "iptv" },
+  { key: "collections", route: "iptv", tab: "collections", label: t.nav.collections, icon: Wallet, group: "day", module: "iptv", secondary: true },
   { key: "devices", route: "iptv", tab: "devices", label: t.nav.devices, short: t.nav.devicesShort, icon: MonitorSmartphone, group: "day", module: "iptv" },
-  { key: "lineup", route: "iptv", tab: "channels", label: t.nav.lineup, short: t.nav.lineupShort, icon: ListVideo, group: "day", module: "iptv" },
+  { key: "messages", route: "iptv", tab: "messages", label: t.nav.messages, icon: Megaphone, group: "day", module: "iptv", secondary: true },
+  { key: "lineup", route: "iptv", tab: "channels", label: t.nav.lineup, short: t.nav.lineupShort, icon: ListVideo, group: "day", module: "iptv",
+    sub: [
+      { tab: "channels", label: t.nav.subChannels }, { tab: "categories", label: t.nav.subCategories },
+      { tab: "bouquets", label: t.nav.subBouquets }, { tab: "packages", label: t.nav.subPackages },
+    ] },
   { key: "services", route: "services", label: t.nav.services, icon: Waypoints, group: "signal" },
   { key: "channels", route: "channels", label: t.nav.channels, icon: Radio, group: "signal", mediamtx: true },
   { key: "satellite", route: "satellite", label: t.nav.satellite, icon: Satellite, group: "signal", module: "dvb" },
   { key: "softcam", route: "softcam", label: t.nav.softcam, icon: KeyRound, group: "signal", module: "descramble", adminOnly: true },
   { key: "multicast", route: "multicast", label: t.nav.multicast, icon: Network, group: "signal", module: "multicast" },
   { key: "play", route: "play", label: t.nav.play, icon: PlayCircle, group: "watch" },
-  { key: "connections", route: "connections", label: t.nav.connections, icon: Link2, group: "watch", mediamtx: true },
+  // Who is connected now (subscribers watching, the agent's own clients and MediaMTX's): always on, whatever this Nodo runs.
+  { key: "connections", route: "connections", label: t.nav.connections, icon: Link2, group: "watch" },
+  { key: "audience", route: "iptv", tab: "audience", label: t.nav.audience, icon: ChartColumn, group: "watch", module: "iptv" },
+  { key: "quality", route: "iptv", tab: "quality", label: t.nav.quality, icon: Gauge, group: "watch", module: "iptv" },
   { key: "system", route: "system", label: t.nav.system, icon: Cpu, group: "watch" },
   { key: "audit", route: "audit", label: t.nav.audit, icon: ScrollText, group: "watch" },
+  { key: "iptvSettings", route: "iptv", tab: "settings", label: t.nav.iptvSettings, icon: Tv, group: "admin", module: "iptv" },
+  { key: "import", route: "iptv", tab: "import", label: t.nav.import, icon: Upload, group: "admin", module: "iptv" },
   { key: "users", route: "users", label: t.nav.users, icon: UserCog, group: "admin", adminOnly: true },
   { key: "servers", route: "servers", label: t.nav.servers, icon: Server, group: "admin" },
   { key: "settings", route: "settings", label: t.nav.settings, icon: SlidersHorizontal, group: "admin" },
@@ -66,19 +82,22 @@ export const GROUPS: Array<{ id: NavGroup; title: string; hint?: string; open?: 
 ];
 
 /** Which menu entry owns each IPTV tab: the IPTV page's other tabs light up the closest entry. */
-export const IPTV_TAB_OWNER: Record<string, string> = {
-  subscribers: "subscribers", sessions: "subscribers", collections: "subscribers", import: "subscribers",
-  devices: "devices", messages: "devices", quality: "devices",
-  channels: "lineup", audience: "lineup", packages: "lineup", bouquets: "lineup", categories: "lineup", settings: "lineup",
+export const IPTV_TAB_OWNER: Record<string, IptvArea> = {
+  subscribers: "subscribers", collections: "collections", import: "import",
+  devices: "devices", messages: "messages", quality: "quality",
+  channels: "lineup", packages: "lineup", bouquets: "lineup", categories: "lineup",
+  audience: "audience", settings: "iptvSettings",
 };
 
-/** The three parts of IPTV the menu opens, each with its own tabs: whoever opens "Equipos" sees only the TVs. */
-export type IptvArea = "subscribers" | "devices" | "lineup";
+/**
+ * The parts of IPTV the menu opens, each a screen of its own: only "Canales y paquetes" keeps tabs (the catalog is
+ * built across them). Whoever opens "Equipos" sees only the TVs.
+ */
+export type IptvArea = "subscribers" | "collections" | "import" | "devices" | "messages" | "quality" | "lineup" | "audience" | "iptvSettings";
 
-/** Which area an IPTV tab belongs to: the same map that lights the menu entry. */
+/** Which area an IPTV tab belongs to: the same map that lights the menu entry; an unknown tab is the subscribers'. */
 export function areaOf(tab: string): IptvArea {
-  const owner = IPTV_TAB_OWNER[tab];
-  return owner === "devices" || owner === "lineup" ? owner : "subscribers";
+  return IPTV_TAB_OWNER[tab] ?? "subscribers";
 }
 
 export function hrefOf(item: NavItem): string {
@@ -92,9 +111,9 @@ export function isActive(item: NavItem, route: Route): boolean {
 }
 
 /** What the front desk ("Atención") sees: the day's work with subscribers and their TVs, nothing technical. */
-export const SUPPORT_KEYS: ReadonlySet<string> = new Set(["home", "subscribers", "devices"]);
+export const SUPPORT_KEYS: ReadonlySet<string> = new Set(["home", "subscribers", "collections", "devices", "connections", "quality"]);
 /** What the field technician ("Técnico") sees: the TVs, and the signal side to check (read only). */
-export const TECH_KEYS: ReadonlySet<string> = new Set(["home", "devices", "services", "channels", "multicast"]);
+export const TECH_KEYS: ReadonlySet<string> = new Set(["home", "devices", "quality", "services", "channels", "multicast", "connections"]);
 
 /** What is left when the server refuses the saved sign-in: only where to fix it. */
 export const SIGNED_OUT_KEYS: ReadonlySet<string> = new Set(["home", "servers", "settings"]);
@@ -125,8 +144,8 @@ export function useNavItems(): NavItem[] {
   return filterNav(NAV_ITEMS, modules, admin, account.status === "ready" ? navLimit(account.user?.role) : undefined, mediamtx);
 }
 
-function Entry({ item, active, small, rail }: { item: NavItem; active: boolean; small?: boolean; rail?: boolean }) {
-  return (
+function Entry({ item, active, small, rail, route }: { item: NavItem; active: boolean; small?: boolean; rail?: boolean; route?: Route }) {
+  const link = (
     <NavLink
       href={hrefOf(item)}
       active={active}
@@ -143,6 +162,28 @@ function Entry({ item, active, small, rail }: { item: NavItem; active: boolean; 
       <item.icon size={small || rail ? 19 : 20} aria-hidden className={active ? "" : "text-[var(--muted)] group-hover/entry:text-[var(--foreground)]"} />
       {rail ? null : <span className="truncate">{item.label}</span>}
     </NavLink>
+  );
+  if (!item.sub || rail || !active || !route) return link;
+  // Open, the entry shows its parts under it, on a guide line, so the catalog is one click from anywhere.
+  const tab = route.name === "iptv" ? route.tab : undefined;
+  return (
+    <div className="flex flex-col gap-0.5">
+      {link}
+      <div className="ml-[1.4rem] flex flex-col gap-0.5 border-l border-[var(--border)] py-0.5 pl-3" role="group" aria-label={item.label}>
+        {item.sub.map((s) => {
+          const on = tab === s.tab;
+          return (
+            <NavLink key={s.tab} href={hrefFor({ name: "iptv", tab: s.tab })} active={on}
+              className={`relative flex min-h-9 items-center rounded-lg px-3 text-sm transition-colors ${on
+                ? "bg-[var(--surface-secondary)] font-semibold text-[var(--foreground)]"
+                : "text-[var(--muted)] hover:bg-[var(--surface-secondary)] hover:text-[var(--foreground)]"}`}>
+              {on ? <span aria-hidden className="absolute inset-y-2 -left-[13px] w-0.5 rounded-full bg-[var(--accent)]" /> : null}
+              {s.label}
+            </NavLink>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -170,7 +211,7 @@ function Folding({ group, items, route }: { group: (typeof GROUPS)[number]; item
       </button>
       {shown ? (
         <div id={id} className="flex flex-col gap-0.5">
-          {items.map((item) => <Entry key={item.key} item={item} active={isActive(item, route)} small />)}
+          {items.map((item) => <Entry key={item.key} item={item} active={isActive(item, route)} small route={route} />)}
         </div>
       ) : null}
     </div>
@@ -209,7 +250,7 @@ export function Sidebar() {
             </div>
           ) : group.id === "day" ? (
             <div key={group.id} className="flex flex-col gap-0.5 pb-1">
-              {groupItems.map((item) => <Entry key={item.key} item={item} active={isActive(item, route)} />)}
+              {groupItems.map((item) => <Entry key={item.key} item={item} active={isActive(item, route)} route={route} />)}
             </div>
           ) : (
             <Folding key={group.id} group={group} items={groupItems} route={route} />

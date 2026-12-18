@@ -5,8 +5,10 @@ import { ConnectionsTable, protoLabel } from "../components/ConnectionsTable";
 import { KpiCard } from "../components/KpiCard";
 import RejectedAttempts from "../components/RejectedAttempts";
 import { SwitchField } from "../components/SwitchField";
+import { iptvApi, type IptvChannel, type IptvSession } from "../core/agent/iptv";
+import { hasModule, useAgentInfo } from "../store/agentInfo";
 import {
-  emptyKind, filterRows, groupRows, LOSS_WARN_PCT, mediaRows, nodoRows, NO_FILTERS, protosPresent, RTT_WARN_MS, sortRows, summarize,
+  emptyKind, filterRows, groupRows, iptvRows, LOSS_WARN_PCT, mediaRows, nodoRows, NO_FILTERS, protosPresent, RTT_WARN_MS, sortRows, summarize,
   type ConnFilters, type ConnOrigin, type ConnRow, type ConnView, type ProtoKey, type Sort,
 } from "../core/connectionsView";
 import { formatMbps } from "../core/format";
@@ -18,7 +20,33 @@ import { fmt, t } from "../i18n/es";
 import { usePrefs } from "../store/prefs";
 import { useServers, selectActiveServer } from "../store/servers";
 
-const PROTO_ORDER: readonly ProtoKey[] = [...PROTOCOLS.map((p) => p.proto), "srt-in", "srt-out", "play"];
+const PROTO_ORDER: readonly ProtoKey[] = ["iptv-hls", "iptv-ts", ...PROTOCOLS.map((p) => p.proto), "srt-in", "srt-out", "play"];
+
+/** Subscribers watching now, from the IPTV module: polled like the rest, with the channel names to group them. */
+function useIptvSessions(client: ReturnType<typeof useActiveAgent>["client"], enabled: boolean, pollMs: number) {
+  const api = useMemo(() => (client && enabled ? iptvApi(client) : null), [client, enabled]);
+  const [list, setList] = useState<IptvSession[] | null>(null);
+  const [channels, setChannels] = useState<IptvChannel[]>([]);
+  const [now, setNow] = useState(() => Date.now());
+  const load = useCallback(async () => {
+    if (!api) return;
+    try {
+      setList(await api.sessions());
+      setNow(Date.now());
+    } catch {
+      setList((l) => l ?? []);
+    }
+  }, [api]);
+  useEffect(() => {
+    setList(null);
+    if (!api) return;
+    void api.channels().then(setChannels).catch(() => undefined);
+    void load();
+    const id = setInterval(() => void load(), Math.max(pollMs, 3000));
+    return () => clearInterval(id);
+  }, [api, load, pollMs]);
+  return { api, list, channels, now, reload: load };
+}
 /** Above this many connections the list opens grouped by channel, unless the person chose otherwise. */
 const GROUP_AUTO_ABOVE = 8;
 const GROUP_KEY = "nodo:connections-group";
@@ -39,6 +67,9 @@ export default function ConnectionsPage() {
   const pollMs = usePrefs((s) => s.pollIntervalMs);
   const mtx = useMediaMtxConnections(api.client, pollMs);
   const nodo = useNodoConnections(agent, pollMs);
+  const modules = useAgentInfo((s) => s.modules);
+  const iptv = useIptvSessions(agent, hasModule(modules, "iptv"), pollMs);
+  const [kickingSub, setKickingSub] = useState<{ id: number; name: string } | null>(null);
   const [filters, setFilters] = useState<ConnFilters>(NO_FILTERS);
   const [sort, setSort] = useState<Sort | null>(null);
   const [groupPref, setGroupPref] = useState<boolean | null>(readGroupPref);
@@ -48,7 +79,18 @@ export default function ConnectionsPage() {
   const confirm = useOverlayState();
   const client = api.client;
 
-  const all = useMemo(() => [...mediaRows(mtx.list ?? [], mtx.rates), ...nodoRows(nodo.list ?? [])], [mtx.list, mtx.rates, nodo.list]);
+  const all = useMemo(() => {
+    const name = (id: string) => {
+      const c = iptv.channels.find((x) => x.serviceId === id);
+      return { name: c?.name ?? id, number: c?.number };
+    };
+    const subs = iptvRows(iptv.list ?? [], name);
+    // A subscriber's M3U stream is also one of the agent's Play viewers: shown once, as the subscriber.
+    const host = (a: string) => (a.startsWith("[") ? a.slice(1, a.indexOf("]")) : a.split(":").length === 2 ? a.split(":")[0]! : a);
+    const watching = new Set(subs.map((r) => `${host(r.address)}|${r.group}`));
+    const own = nodoRows(nodo.list ?? []).filter((r) => r.proto !== "play" || !watching.has(`${host(r.address)}|${r.group}`));
+    return [...subs, ...mediaRows(mtx.list ?? [], mtx.rates), ...own];
+  }, [mtx.list, mtx.rates, nodo.list, iptv.list, iptv.channels]);
   const shown = useMemo(() => sortRows(filterRows(all, filters), sort), [all, filters, sort]);
   // The automatic choice is made once, from the first list that has rows, so rows coming and going never flip the layout.
   const [autoGroup, setAutoGroup] = useState<boolean | null>(null);
@@ -67,7 +109,14 @@ export default function ConnectionsPage() {
     return next;
   }), []);
   const askKick = useCallback((row: ConnRow) => {
+    if (row.kickSubscriber) {
+      setKicking(null);
+      setKickingSub(row.kickSubscriber);
+      confirm.open();
+      return;
+    }
     if (!row.kick) return;
+    setKickingSub(null);
     setKicking(row.kick);
     confirm.open();
   }, [confirm]);
@@ -88,6 +137,7 @@ export default function ConnectionsPage() {
   // A source that cannot be asked (no MediaMTX connected, no agent) counts as settled: it must not hold the page back.
   const mtxSettled = !client || mtx.list !== null || mtx.problem !== null;
   const nodoSettled = !agent || nodo.list !== null || nodo.failed;
+  const iptvSettled = !iptv.api || iptv.list !== null;
   if (!client && !agent) {
     return frame(
       <div className="grid place-items-center py-16" role="status" aria-label={t.connections.connecting}>
@@ -95,12 +145,24 @@ export default function ConnectionsPage() {
       </div>,
     );
   }
-  const kind = emptyKind({ settled: mtxSettled && nodoSettled, total: all.length, shown: shown.length });
-  const bothOrigins = (summary.byOrigin.mediamtx > 0 && summary.byOrigin.nodo > 0) || filters.origin !== "all";
+  const kind = emptyKind({ settled: mtxSettled && nodoSettled && iptvSettled, total: all.length, shown: shown.length });
+  const origins = (["iptv", "mediamtx", "nodo"] as const).filter((o) => summary.byOrigin[o] > 0);
+  const bothOrigins = origins.length > 1 || filters.origin !== "all";
   const anyCollapsed = groups ? groups.some((g) => collapsed.has(g.id)) : false;
-  const now = Math.max(mtx.now, nodo.now);
+  const now = Math.max(mtx.now, nodo.now, iptv.now);
   const showTabs = nodo.rejected.length > 0;
   const activeTab = showTabs ? tab : "all";
+
+  const doKickSub = async (s: { id: number; name: string }) => {
+    if (!iptv.api) return;
+    try {
+      await iptv.api.kick(s.id);
+      toast.success(t.connections.iptv.kicked);
+      void iptv.reload();
+    } catch (error) {
+      toast.danger(t.connections.kickFailed, { description: apiErrorMessage(error, "") || undefined });
+    }
+  };
 
   const doKick = async (conn: Connection) => {
     if (!client) return;
@@ -129,7 +191,7 @@ export default function ConnectionsPage() {
           </Alert.Content>
         </Alert>
       ) : null}
-      {!client ? <p className="text-xs text-[var(--muted)]" data-testid="no-mediamtx">{t.connections.view.noMediamtx}</p> : null}
+      {!client && !iptv.api ? <p className="text-xs text-[var(--muted)]" data-testid="no-mediamtx">{t.connections.view.noMediamtx}</p> : null}
 
       {/* The two pages of this screen come first: everything under them belongs to the one chosen. */}
       {showTabs ? (
@@ -207,6 +269,7 @@ export default function ConnectionsPage() {
                 <FilterSelect label={t.connections.view.colOrigin} value={filters.origin} onChange={(v) => setFilter("origin", v as "all" | ConnOrigin)} className="w-full sm:w-56"
                   options={[
                     ["all", t.connections.view.allOrigins],
+                    ...(iptv.api ? [["iptv", `${t.connections.iptv.origin} (${summary.byOrigin.iptv})`] as [string, string]] : []),
                     ["mediamtx", `${t.connections.view.originMediamtx} (${summary.byOrigin.mediamtx})`],
                     ["nodo", `${t.connections.view.originNodo} (${summary.byOrigin.nodo})`],
                   ]} />
@@ -254,7 +317,7 @@ export default function ConnectionsPage() {
             <>
               {shown.length !== all.length ? <p className="-mb-2 text-xs text-[var(--muted)]">{fmt(t.connections.view.filtered, { shown: shown.length, total: all.length })}</p> : null}
               {/* A framed table on wide screens, like Rutas; plain cards on narrow ones. */}
-              <div className="lg:rounded-2xl lg:border lg:border-[var(--border)] lg:bg-[var(--surface)] lg:px-3 lg:pt-3 lg:pb-2">
+              <div className="xl:rounded-2xl xl:border xl:border-[var(--border)] xl:bg-[var(--surface)] xl:px-3 xl:pt-3 xl:pb-2">
                 <ConnectionsTable groups={groups} rows={shown} now={now} sort={sort} onSort={setSort} collapsed={collapsed} onToggle={toggleGroup} onKick={askKick} />
               </div>
             </>
@@ -267,10 +330,12 @@ export default function ConnectionsPage() {
           <AlertDialog.Container>
             <AlertDialog.Dialog>
               <AlertDialog.Header>
-                <AlertDialog.Heading>{t.connections.kickTitle}</AlertDialog.Heading>
+                <AlertDialog.Heading>{kickingSub ? t.connections.iptv.kickTitle : t.connections.kickTitle}</AlertDialog.Heading>
               </AlertDialog.Header>
               <AlertDialog.Body className="flex flex-col gap-2">
-                <p>{fmt(t.connections.kickBody, { proto: kicking ? t.connections.protocols[kicking.proto] : "", addr: kicking?.remoteAddr ?? "" })}</p>
+                {kickingSub ? <p>{fmt(t.connections.iptv.kickBody, { name: kickingSub.name })}</p> : (
+                  <p>{fmt(t.connections.kickBody, { proto: kicking ? t.connections.protocols[kicking.proto] : "", addr: kicking?.remoteAddr ?? "" })}</p>
+                )}
                 {kicking?.role === "publisher" ? <p className="text-[var(--warning)]">{fmt(t.connections.kickPublisher, { path: kicking.path })}</p> : null}
               </AlertDialog.Body>
               <AlertDialog.Footer>
@@ -281,8 +346,10 @@ export default function ConnectionsPage() {
                   variant="danger"
                   onPress={() => {
                     const target = kicking;
+                    const sub = kickingSub;
                     confirm.close();
-                    if (target) void doKick(target);
+                    if (sub) void doKickSub(sub);
+                    else if (target) void doKick(target);
                   }}
                 >
                   {t.connections.kickConfirm}

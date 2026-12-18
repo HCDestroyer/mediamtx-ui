@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ServiceConn } from "./agent/serviceConnections";
 import {
+  iptvRows,
   emptyKind, filterRows, groupRows, health, mediaRows, nextSort, nodoRows, NO_FILTERS, protosPresent, sortRows, summarize, type ConnRow,
 } from "./connectionsView";
 import type { Connection } from "./mediamtx/connections";
@@ -65,7 +66,7 @@ describe("summarize", () => {
     expect(s.inMbps).toBe(1);
     expect(s.outMbps).toBe(9); // 4 from RTSP + 5 from the SRT output
     expect([...s.byProto]).toEqual([["rtsp", 1], ["rtmp", 1], ["hls", 1], ["srt-out", 1], ["play", 1]]);
-    expect(s.byOrigin).toEqual({ mediamtx: 3, nodo: 2 });
+    expect(s.byOrigin).toEqual({ mediamtx: 3, nodo: 2, iptv: 0 });
   });
   it("is all zeros for an empty list", () => {
     const s = summarize([]);
@@ -142,5 +143,18 @@ describe("emptyKind", () => {
 describe("protosPresent", () => {
   it("keeps the fixed order and only what exists", () => {
     expect(protosPresent(rows, ["rtsp", "rtmp", "hls", "srt-in", "srt-out", "play"])).toEqual(["rtsp", "rtmp", "hls", "srt-out", "play"]);
+  });
+});
+
+describe("iptvRows", () => {
+  it("turns each subscriber watching into a reader of its channel that can be cut", () => {
+    const rows = iptvRows(
+      [{ subscriberId: 7, username: "ana", channel: "ch03", ip: "10.0.0.9", kind: "hls", since: 1_700_000_000 }],
+      (id) => ({ name: id === "ch03" ? "Canal 3" : id, number: 3 }),
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ origin: "iptv", proto: "iptv-hls", role: "reader", group: "Canal 3", groupNumber: 3, user: "ana",
+      address: "10.0.0.9", since: 1_700_000_000_000, kickSubscriber: { id: 7, name: "ana" } });
+    expect(summarize(rows).byOrigin.iptv).toBe(1);
   });
 });

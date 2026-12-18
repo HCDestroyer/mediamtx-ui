@@ -1,12 +1,16 @@
+import type { IptvSession } from "./agent/iptv";
 import type { ServiceConn, ServiceConnKind } from "./agent/serviceConnections";
 import type { Rate } from "./mediamtx/bitrate";
 import type { Connection, Proto, Role } from "./mediamtx/connections";
 
-/** Where a connection comes from: MediaMTX routes, or the services of the Nodo agent itself. */
-export type ConnOrigin = "mediamtx" | "nodo";
+/** Where a connection comes from: MediaMTX routes, the services of the Nodo agent itself, or subscribers watching IPTV. */
+export type ConnOrigin = "mediamtx" | "nodo" | "iptv";
 
-/** A MediaMTX protocol or one of the agent's own kinds; the filter and the chip use it. */
-export type ProtoKey = Proto | ServiceConnKind;
+/** How a subscriber watches: an M3U/Xtream list (TS) or the Nodo app (HLS). */
+export type IptvKind = "iptv-ts" | "iptv-hls";
+
+/** A MediaMTX protocol, one of the agent's own kinds or a subscriber's; the filter and the chip use it. */
+export type ProtoKey = Proto | ServiceConnKind | IptvKind;
 
 /** One line of the unified connections list, whatever its source. */
 export interface ConnRow {
@@ -29,8 +33,30 @@ export interface ConnRow {
   lossPct?: number;
   /** Bytes served so far; Play viewers have no live rate. */
   bytes?: number;
-  /** Only MediaMTX connections can be kicked from here. */
+  /** A MediaMTX connection, kicked through MediaMTX. */
   kick?: Connection;
+  /** A subscriber watching: kicking closes all of that subscriber's streams. */
+  kickSubscriber?: { id: number; name: string };
+}
+
+/** Subscribers watching now; [channel] names a service id (and gives its number) for the grouping. */
+export function iptvRows(list: IptvSession[], channel: (id: string) => { name: string; number?: number }): ConnRow[] {
+  return list.map((s) => {
+    const ch = channel(s.channel);
+    return {
+      key: `iptv:${s.subscriberId}:${s.channel}:${s.ip}:${s.since}`,
+      testid: `iptv-conn-${s.subscriberId}`,
+      origin: "iptv",
+      proto: s.kind === "hls" ? "iptv-hls" : "iptv-ts",
+      role: "reader",
+      group: ch.name,
+      groupNumber: ch.number,
+      address: s.ip,
+      user: s.username,
+      since: s.since * 1000,
+      kickSubscriber: { id: s.subscriberId, name: s.username },
+    } satisfies ConnRow;
+  });
 }
 
 export function mediaRows(list: Connection[], rates: Map<string, Rate | null>): ConnRow[] {
@@ -120,7 +146,7 @@ export interface ConnSummary {
 
 /** The figures of the cards and the counts of the filters, over the whole list (not the filtered one). */
 export function summarize(rows: ConnRow[]): ConnSummary {
-  const s: ConnSummary = { total: rows.length, publishers: 0, readers: 0, issues: 0, inMbps: 0, outMbps: 0, byProto: new Map(), byOrigin: { mediamtx: 0, nodo: 0 } };
+  const s: ConnSummary = { total: rows.length, publishers: 0, readers: 0, issues: 0, inMbps: 0, outMbps: 0, byProto: new Map(), byOrigin: { mediamtx: 0, nodo: 0, iptv: 0 } };
   for (const r of rows) {
     if (r.role === "publisher") s.publishers++;
     else s.readers++;

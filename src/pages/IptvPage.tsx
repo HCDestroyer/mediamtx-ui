@@ -77,7 +77,7 @@ function NetLine({ net }: { net: IptvNetReport }) {
   );
 }
 
-const SUPPORT_TABS = new Set(["subscribers", "devices", "quality", "sessions", "collections"]);
+const SUPPORT_TABS = new Set(["subscribers", "devices", "quality", "collections"]);
 /** The technician's tabs: the TVs and how they look; subscribers, billing and messages stay with the front desk. */
 const TECH_TABS = new Set(["devices", "quality"]);
 
@@ -2182,50 +2182,6 @@ function CollectionsSection({ api }: { api: IptvApi }) {
   );
 }
 
-function SessionsSection({ api, catalog }: { api: IptvApi; catalog: Catalog }) {
-  const [list, setList] = useState<IptvSession[] | null>(null);
-  const load = useCallback(async () => {
-    try {
-      setList(await api.sessions());
-    } catch {
-      setList([]);
-    }
-  }, [api]);
-  useEffect(() => {
-    void load();
-    const timer = window.setInterval(() => void load(), 5000);
-    return () => window.clearInterval(timer);
-  }, [load]);
-  const name = (id: string) => catalog.channels.find((c) => c.serviceId === id)?.name ?? id;
-  if (list === null) return <LoadingView rows={3} />;
-  if (list.length === 0) return <p className="py-6 text-center text-sm text-[var(--muted)]">{T.ses.empty}</p>;
-  return (
-    <ul className="flex flex-col gap-2" data-testid="iptv-sessions">
-      {list.map((s) => (
-        <li key={`${s.subscriberId}-${s.channel}-${s.ip}-${s.since}`}>
-          <Card>
-            <Card.Content className="flex flex-row flex-wrap items-center gap-3 text-left">
-              <div className="min-w-0 flex-1">
-                <span className="font-semibold">{s.username}</span> · {name(s.channel)}
-                <p className="text-xs text-[var(--muted)]">{s.ip} · {s.kind.toUpperCase()} · {fmt(T.ses.since, { when: when(s.since) })}</p>
-              </div>
-              <Button size="sm" variant="ghost" onPress={async () => {
-                try {
-                  await api.kick(s.subscriberId);
-                  toast.success(T.sub.kicked);
-                  void load();
-                } catch (e) {
-                  toast.danger(errorText(e));
-                }
-              }}><Power size={14} aria-hidden /> {T.sub.kick}</Button>
-            </Card.Content>
-          </Card>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 // ---------------------------------------------------------------------------------------------------------------
 // Devices
 
@@ -3460,7 +3416,6 @@ export default function IptvPage() {
 
   const allTabs = catalog ? [
     { id: "subscribers", label: T.tabs.subscribers, content: <SubscribersSection api={api} catalog={catalog} config={config} host={host} onChange={() => void load()} /> },
-    { id: "sessions", label: T.tabs.sessions, content: <SessionsSection api={api} catalog={catalog} /> },
     { id: "collections", label: T.tabs.collections, content: <CollectionsSection api={api} /> },
     { id: "import", label: T.tabs.import, content: <ImportSection api={api} catalog={catalog} isAdmin={isAdmin} onChange={() => void load()} /> },
     { id: "devices", label: T.tabs.devices, invalid: Boolean(summary?.devicesPending), content: <DevicesSection api={api} catalog={catalog} onChange={() => void load()} /> },
@@ -3499,13 +3454,13 @@ export default function IptvPage() {
               <Kpi label={T.kpi.active} value={summary.active} tone="success" />
               <Kpi label={T.kpi.overdue} value={summary.overdue} tone="warning" />
               <Kpi label={T.kpi.cut} value={summary.cut} tone="danger" />
-              <Kpi label={T.kpi.streams} value={summary.streams} tone="accent" onPress={() => setTab("sessions")} />
+              <Kpi label={T.kpi.streams} value={summary.streams} tone="accent" onPress={() => { window.location.hash = hrefFor({ name: "connections" }); }} />
               {summary.linked ? <Kpi label={T.kpi.linked} value={summary.linked} /> : null}
             </>
           ) : area === "devices" ? (
             <>
               <Kpi label={T.kpi.devicesPending} value={summary.devicesPending ?? 0} tone="warning" testId="iptv-dev-pending" />
-              <Kpi label={T.kpi.streams} value={summary.streams} tone="accent" onPress={() => setTab("sessions")} />
+              <Kpi label={T.kpi.streams} value={summary.streams} tone="accent" onPress={() => { window.location.hash = hrefFor({ name: "connections" }); }} />
             </>
           ) : null}
         </div>
@@ -3513,7 +3468,7 @@ export default function IptvPage() {
       {summary && config && !summary.listening ? (
         <Alert status="warning"><Alert.Indicator /><Alert.Content><Alert.Description>{T.off}</Alert.Description></Alert.Content></Alert>
       ) : null}
-      {summary?.listening && config && area === "lineup" ? (
+      {summary?.listening && config && (area === "lineup" || area === "iptvSettings") ? (
         <p className="text-xs text-[var(--muted)]">{fmt(T.on, { address: playerUrls(config.listen, host, "", "").server })}</p>
       ) : null}
       {catalog === null && !failed ? <LoadingView variant="page" rows={4} /> : null}

@@ -9,6 +9,8 @@ describe("bottom tabs on mobile", () => {
     const more = moreGroups(all).flatMap((g) => g.items.map((i) => i.key));
     expect(more).toContain("services");
     expect(more).toContain("settings");
+    expect(more).toContain("collections");
+    expect(more).toContain("connections");
     expect(more).not.toContain("home");
   });
 
@@ -31,29 +33,38 @@ describe("bottom tabs on mobile", () => {
     expect(keys).not.toContain("softcam");
   });
 
-  it("group Más like the sidebar: signals, monitoring, administration, advanced", () => {
+  it("group Más like the sidebar: the rest of the day, signals, monitoring, administration, advanced", () => {
     const all = filterNav(NAV_ITEMS, null, true);
     const titles = moreGroups(all).map((g) => g.title);
-    expect(titles).toEqual(["Señales", "Monitoreo", "Administración", "Avanzado"]);
+    expect(titles).toEqual(["Día a día", "Señales", "Monitoreo", "Administración", "Avanzado"]);
+    expect(moreGroups(all)[0]?.items.map((i) => i.key)).toEqual(["collections", "messages"]);
     expect(moreGroups(all).find((g) => g.title === "Avanzado")?.items.map((i) => i.key)).toEqual(["config", "binaries"]);
   });
 
-  it("show the front desk only its own work: subscribers and their TVs", () => {
+  it("show the front desk only its own work: subscribers, billing, their TVs and who is watching", () => {
     const support = filterNav(NAV_ITEMS, null, false, navLimit("support"));
-    expect(support.map((i) => i.key)).toEqual(["home", "subscribers", "devices"]);
-    expect(tabItems(support).map((i) => i.key)).toEqual(["home", "subscribers", "devices"]);
-    expect(moreGroups(support)).toEqual([]);
+    expect(support.map((i) => i.key)).toEqual(["home", "subscribers", "collections", "devices", "connections", "quality"]);
+    expect(tabItems(support).map((i) => i.key)).toEqual(["home", "subscribers", "devices", "connections"]);
+    expect(moreGroups(support).flatMap((g) => g.items.map((i) => i.key))).toEqual(["collections", "quality"]);
   });
 
   it("show the technician the TVs and the signal side, never the subscribers or billing", () => {
     const tech = filterNav(NAV_ITEMS, ["iptv", "multicast"], false, navLimit("tech"));
-    expect(tech.map((i) => i.key)).toEqual(["home", "devices", "services", "channels", "multicast"]);
+    expect(tech.map((i) => i.key)).toEqual(["home", "devices", "services", "channels", "multicast", "connections", "quality"]);
     expect(navLimit("operator")).toBeUndefined();
   });
 
-  it("split IPTV in the three areas of the menu", () => {
-    expect(["subscribers", "sessions", "import", "anything"].map(areaOf)).toEqual(["subscribers", "subscribers", "subscribers", "subscribers"]);
-    expect(areaOf("devices")).toBe("devices");
-    expect(["channels", "packages", "bouquets", "categories", "settings"].map(areaOf)).toEqual(Array(5).fill("lineup"));
+  it("give each part of IPTV its own screen; only the catalog keeps tabs", () => {
+    expect(["subscribers", "anything"].map(areaOf)).toEqual(["subscribers", "subscribers"]);
+    expect(["devices", "messages", "quality", "audience", "collections", "import"].map(areaOf))
+      .toEqual(["devices", "messages", "quality", "audience", "collections", "import"]);
+    expect(areaOf("settings")).toBe("iptvSettings");
+    expect(["channels", "packages", "bouquets", "categories"].map(areaOf)).toEqual(Array(4).fill("lineup"));
+  });
+
+  it("open Canales y paquetes with its parts as a submenu", () => {
+    const lineup = NAV_ITEMS.find((i) => i.key === "lineup");
+    expect(lineup?.sub?.map((s) => s.tab)).toEqual(["channels", "categories", "bouquets", "packages"]);
+    expect(lineup?.sub?.every((s) => areaOf(s.tab) === "lineup")).toBe(true);
   });
 });
