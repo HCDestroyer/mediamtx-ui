@@ -50,7 +50,7 @@ export function PageSections({ sections, selected, onSelect, label }: Props) {
   if (sections.length === 1) return <>{sections[0]!.content}</>;
   return (
     <Tabs selectedKey={selected} onSelectionChange={(key) => onSelect(String(key))}>
-      <Tabs.ListContainer className="overflow-x-auto">
+      <Tabs.ListContainer className="scroll-area fade-x overflow-x-auto">
         <Tabs.List aria-label={label}>
           {sections.map((s) => (
             <Tabs.Tab key={s.id} id={s.id} className="whitespace-nowrap px-3">

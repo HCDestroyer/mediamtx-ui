@@ -24,6 +24,9 @@ interface PrefsState {
   /** Folding menu groups the person opened or closed; a group left out keeps its default. */
   navOpen: Partial<Record<string, boolean>>;
   setNavOpen: (group: string, open: boolean) => void;
+  /** The desktop menu folded to icons. */
+  navRail: boolean;
+  setNavRail: (rail: boolean) => void;
   setAccent: (accent: AccentPref) => void;
   setTextSize: (textSize: TextSizePref) => void;
   /** Dashboard refresh interval (used from phase 2). */
@@ -43,6 +46,8 @@ export const usePrefs = create<PrefsState>()(
       textSize: "normal",
       navOpen: {},
       setNavOpen: (group, open) => set((s) => ({ navOpen: { ...s.navOpen, [group]: open } })),
+      navRail: false,
+      setNavRail: (navRail) => set({ navRail }),
       setAccent: (accent) => set({ accent }),
       setTextSize: (textSize) => set({ textSize }),
       pollIntervalMs: 2000,

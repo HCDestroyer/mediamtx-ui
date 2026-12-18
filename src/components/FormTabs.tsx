@@ -24,7 +24,7 @@ interface Props {
 export function FormTabs({ tabs, selected, onSelect, label }: Props) {
   return (
     <Tabs selectedKey={selected} onSelectionChange={(key) => onSelect(String(key))}>
-      <Tabs.ListContainer>
+      <Tabs.ListContainer className="scroll-area fade-x overflow-x-auto">
         <Tabs.List aria-label={label}>
           {tabs.map((tab) => (
             <Tabs.Tab key={tab.id} id={tab.id} className="whitespace-nowrap px-2.5">

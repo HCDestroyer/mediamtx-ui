@@ -9,6 +9,9 @@ const IPTV = `http://127.0.0.1:${PORT}`;
 const log = [];
 const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
 const xtream = async (path) => (await fetch(IPTV + path)).json();
+// IPTV is three areas (Abonados, Equipos, Canales y paquetes) with their own tabs: go to a tab by its address.
+const TAB_IDS = { Abonados: 'subscribers', Equipos: 'devices', Paquetes: 'packages', Bouquets: 'bouquets', Canales: 'channels', 'Categorías': 'categories', 'En línea': 'sessions', Migrar: 'import', Ajustes: 'settings' };
+const iptvTab = async (page, name) => { await page.evaluate((id) => { location.hash = '#/iptv/' + id; }, TAB_IDS[name]); await page.waitForTimeout(150); };
 
 (async () => {
   const browser = await chromium.launch();
@@ -24,12 +27,12 @@ const xtream = async (path) => (await fetch(IPTV + path)).json();
   await page.waitForSelector('text=/Conectado a Este equipo/');
 
   await page.locator('a[href="#/iptv"]').first().click();
-  await page.waitForSelector('h1:has-text("IPTV")');
+  await page.waitForSelector('h1:has-text("Abonados")');
   await page.getByTestId('iptv-summary').waitFor();
   check('the page says the listener is off', (await page.getByText('El servidor de abonados está apagado').count()) === 1);
 
   // Settings: turn the listener on.
-  await page.getByRole('tab', { name: 'Ajustes' }).click();
+  await iptvTab(page, 'Ajustes');
   await page.getByTestId('iptv-listen').fill(`127.0.0.1:${PORT}`);
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   await page.waitForSelector(`text=Servidor de abonados en http://127.0.0.1:${PORT}`, { timeout: 5000 });
@@ -44,14 +47,14 @@ const xtream = async (path) => (await fetch(IPTV + path)).json();
   check('config is not readable without a session', cfg === 401);
 
   // Categories.
-  await page.getByRole('tab', { name: 'Categorías' }).click();
+  await iptvTab(page, 'Categorías');
   await page.getByTestId('iptv-cat-name').fill('Noticias');
   await page.getByRole('button', { name: 'Agregar' }).click();
   await page.getByTestId('iptv-categories').locator('li').first().waitFor();
   check('a category is created', (await page.getByTestId('iptv-categories').locator('li').count()) === 1);
 
   // Channels: put Noticias 24 in the category.
-  await page.getByRole('tab', { name: 'Canales' }).click();
+  await iptvTab(page, 'Canales');
   await page.getByTestId('iptv-channels').waitFor();
   check('services are listed as channels with stream ids', /Noticias 24/.test(await page.getByTestId('iptv-channels').innerText()));
   await page.getByRole('button', { name: 'Editar canal: Noticias 24' }).click();
@@ -62,7 +65,7 @@ const xtream = async (path) => (await fetch(IPTV + path)).json();
   check('a channel gets a category', true);
 
   // Bouquet with two channels.
-  await page.getByRole('tab', { name: 'Bouquets' }).click();
+  await iptvTab(page, 'Bouquets');
   await page.getByRole('button', { name: 'Nuevo bouquet' }).click();
   await page.getByTestId('iptv-bq-name').fill('Básico');
   const dlg = page.getByRole('dialog');
@@ -74,7 +77,7 @@ const xtream = async (path) => (await fetch(IPTV + path)).json();
   check('a bouquet is created', /Básico[\s\S]*2 canales/.test(await page.getByTestId('iptv-bouquets').innerText()));
 
   // Package.
-  await page.getByRole('tab', { name: 'Paquetes' }).click();
+  await iptvTab(page, 'Paquetes');
   await page.getByRole('button', { name: 'Nuevo paquete' }).click();
   await page.getByTestId('iptv-pkg-name').fill('Hogar');
   await page.getByRole('dialog').getByText('Básico').click();
@@ -83,7 +86,7 @@ const xtream = async (path) => (await fetch(IPTV + path)).json();
   check('a package is created', /Hogar[\s\S]*2 canales/.test(await page.getByTestId('iptv-packages').innerText()));
 
   // Subscriber: the username comes from the name and the access data is shown once.
-  await page.getByRole('tab', { name: 'Abonados' }).click();
+  await iptvTab(page, 'Abonados');
   await page.getByRole('button', { name: 'Nuevo abonado' }).click();
   await page.getByTestId('iptv-sub-name').fill('María López');
   check('the username is suggested from the name', (await page.getByTestId('iptv-sub-user').inputValue()) === 'maria.lopez');
@@ -130,7 +133,7 @@ const xtream = async (path) => (await fetch(IPTV + path)).json();
   check('a cut subscriber gets no channels', Array.isArray(cut) && cut.length === 0);
 
   // Migration from a CSV, simulated first.
-  await page.getByRole('tab', { name: 'Migrar' }).click();
+  await iptvTab(page, 'Migrar');
   await page.getByTestId('iptv-import-text').fill('username,password,exp_date,max_connections,bouquets,enabled,notes\ncliente.viejo,clave-vieja,0,2,1,1,del panel anterior\n');
   await page.getByRole('button', { name: 'Simular' }).click();
   await page.getByTestId('iptv-import-report').waitFor();
@@ -150,7 +153,7 @@ const xtream = async (path) => (await fetch(IPTV + path)).json();
   check('the site descriptor is signed', site.status === 200 && site.body.api === '/nodo/v1' && (site.headers.get('x-nodo-signature') || '').length > 40);
   const reg = await app('POST', '/nodo/v1/equipos', { mac: 'aa:bb:cc:10:20:30', kind: 'android_tv', model: 'Caja X', tests: { multicast: false, 'http-ts': true, hls: true } });
   check('a device registers and waits with a code', reg.status === 201 && reg.body.state === 'pendiente' && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(reg.body.code));
-  await page.getByRole('tab', { name: 'Equipos' }).click();
+  await iptvTab(page, 'Equipos');
   await page.waitForFunction((code) => (document.querySelector('[data-testid="iptv-dev-waiting"]')?.textContent || '').includes(code), reg.body.code, { timeout: 8000 });
   check('the waiting device shows its code, MAC and tests', /AA:BB:CC:10:20:30[\s\S]*HTTP \(MPEG-TS\)/.test(await page.getByTestId('iptv-dev-waiting').innerText()));
   await page.getByTestId('iptv-dev-waiting').getByRole('button', { name: 'Habilitar y enviar' }).click();
@@ -184,7 +187,7 @@ const xtream = async (path) => (await fetch(IPTV + path)).json();
   await page.waitForFunction(() => !/Sala/.test(document.querySelector('[data-testid="iptv-dev-enabled"]')?.textContent || ''), null, { timeout: 5000 });
   check('a removed device loses access', (await app('GET', '/nodo/v1/equipo', null, reg.body.token)).status === 401);
   // A hotel: its TVs register from its network, wait in the hotel and get a room.
-  await page.getByRole('tab', { name: 'Abonados' }).click();
+  await iptvTab(page, 'Abonados');
   await page.getByRole('button', { name: 'Nuevo abonado' }).click();
   await page.getByTestId('iptv-sub-name').fill('Hotel Sol');
   await page.getByRole('dialog').getByRole('button', { name: /Tipo/ }).click();
@@ -193,7 +196,7 @@ const xtream = async (path) => (await fetch(IPTV + path)).json();
   await page.getByTestId('iptv-access').waitFor();
   await page.keyboard.press('Escape');
   await page.getByTestId('iptv-sub-hotel.sol').waitFor();
-  await page.getByRole('tab', { name: 'Equipos' }).click();
+  await iptvTab(page, 'Equipos');
   await page.getByRole('button', { name: /Todos los equipos/ }).click();
   await page.getByRole('option', { name: 'Hotel Sol' }).click();
   await page.getByTestId('iptv-site').waitFor();
@@ -212,7 +215,7 @@ const xtream = async (path) => (await fetch(IPTV + path)).json();
   const rs = await app('GET', '/nodo/v1/equipo', null, room.body.token);
   check('the TV knows its room and the welcome', rs.body.config?.room === '204' && rs.body.config?.welcome === 'Bienvenido al Hotel Sol' && rs.body.account?.kind === 'sitio');
 
-  await page.getByRole('tab', { name: 'Ajustes' }).click();
+  await iptvTab(page, 'Ajustes');
   check('settings show the site public key', (await page.getByTestId('iptv-site-key').innerText()).length >= 40);
   check('the reconciliation card says it never ran', /Todavía no se ha conciliado/.test(await page.getByTestId('iptv-sync').innerText()));
   check('the Argos notice queue shows it is not connected yet', /faltan su URL, el token y el secreto de salida[\s\S]*En cola: 0/.test(await page.getByTestId('iptv-outbox').innerText()));
@@ -222,7 +225,7 @@ const xtream = async (path) => (await fetch(IPTV + path)).json();
   await page.getByRole('button', { name: 'Guardar', exact: true }).last().click();
   await page.waitForSelector('text=Guardado');
   const radio = await app('POST', '/nodo/v1/equipos', { mac: 'aa:bb:cc:60:00:01', kind: 'android_tv', tests: { multicast: true, 'http-ts': true, hls: true } });
-  await page.getByRole('tab', { name: 'Equipos' }).click();
+  await iptvTab(page, 'Equipos');
   await page.waitForFunction((code) => (document.querySelector('[data-testid="iptv-dev-waiting"]')?.textContent || '').includes(code), radio.body.code, { timeout: 8000 });
   const card = page.getByTestId('iptv-dev-waiting').locator('li', { hasText: radio.body.code });
   check('a device on a wireless network is marked', /Inalámbrico/.test(await card.innerText()));
@@ -238,7 +241,7 @@ const xtream = async (path) => (await fetch(IPTV + path)).json();
 
   // The OLT: a package's groups as ranges for its IGMP profile.
   const admin = (method, path, body) => fetch(URL.replace(/\/$/, '') + path, { method, headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  await page.getByRole('tab', { name: 'Paquetes' }).click();
+  await iptvTab(page, 'Paquetes');
   await page.getByRole('button', { name: 'Grupos para la OLT: Hogar' }).click();
   await page.getByTestId('iptv-olt').waitFor();
   check('a package without multicast says so', /Ningún canal de este paquete tiene grupo multicast/.test(await page.getByTestId('iptv-olt').innerText()));

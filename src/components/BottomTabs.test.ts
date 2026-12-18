@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { moreGroups, tabItems } from "./BottomTabs";
-import { filterNav, NAV_ITEMS } from "./Sidebar";
+import { areaOf, filterNav, NAV_ITEMS } from "./Sidebar";
 
 describe("bottom tabs on mobile", () => {
   it("put the day's work in the four tabs and every other page behind Más", () => {
@@ -14,7 +14,7 @@ describe("bottom tabs on mobile", () => {
 
   it("fill the tabs with technical pages on an edition without IPTV", () => {
     const site = filterNav(NAV_ITEMS, ["multicast"], true);
-    expect(tabItems(site).map((i) => i.key)).toEqual(["home", "services", "channels", "play"]);
+    expect(tabItems(site).map((i) => i.key)).toEqual(["home", "services", "channels", "multicast"]);
     expect(site.map((i) => i.key)).not.toContain("subscribers");
   });
 
@@ -31,10 +31,23 @@ describe("bottom tabs on mobile", () => {
     expect(keys).not.toContain("softcam");
   });
 
+  it("group Más like the sidebar: signals, monitoring, administration, advanced", () => {
+    const all = filterNav(NAV_ITEMS, null, true);
+    const titles = moreGroups(all).map((g) => g.title);
+    expect(titles).toEqual(["Señales", "Monitoreo", "Administración", "Avanzado"]);
+    expect(moreGroups(all).find((g) => g.title === "Avanzado")?.items.map((i) => i.key)).toEqual(["config", "binaries"]);
+  });
+
   it("show the front desk only its own work: subscribers and their TVs", () => {
     const support = filterNav(NAV_ITEMS, null, false, true);
     expect(support.map((i) => i.key)).toEqual(["home", "subscribers", "devices"]);
     expect(tabItems(support).map((i) => i.key)).toEqual(["home", "subscribers", "devices"]);
     expect(moreGroups(support)).toEqual([]);
+  });
+
+  it("split IPTV in the three areas of the menu", () => {
+    expect(["subscribers", "sessions", "import", "anything"].map(areaOf)).toEqual(["subscribers", "subscribers", "subscribers", "subscribers"]);
+    expect(areaOf("devices")).toBe("devices");
+    expect(["channels", "packages", "bouquets", "categories", "settings"].map(areaOf)).toEqual(Array(5).fill("lineup"));
   });
 });

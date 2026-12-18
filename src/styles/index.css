@@ -153,3 +153,65 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .skeleton { animation: none; }
 }
+
+/* Scrollbars: thin, in the theme's colours, everywhere; the page keeps its place for the bar so nothing shifts. */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--foreground) 20%, transparent) transparent;
+  }
+  html {
+    scrollbar-gutter: stable;
+  }
+}
+/* A scrolling area shows its bar only while the pointer is over it. */
+.scroll-area {
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 0.2s;
+}
+.scroll-area:hover,
+.scroll-area:focus-within {
+  scrollbar-color: color-mix(in oklab, var(--foreground) 24%, transparent) transparent;
+}
+
+/*
+ * Edges that fade where there is more to scroll: fade-y for lists, fade-x for rows of tabs. Driven by the scroll
+ * itself where the browser can (no script); elsewhere the edges simply stay sharp.
+ */
+@property --fade-a {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-b {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+.fade-y {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-a), #000 calc(100% - var(--fade-b)), transparent 100%);
+}
+.fade-x {
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-a), #000 calc(100% - var(--fade-b)), transparent 100%);
+}
+@supports (animation-timeline: scroll()) {
+  .fade-y,
+  .fade-x {
+    animation: fade-a linear both, fade-b linear both;
+    animation-range: 0 1.5rem, calc(100% - 1.5rem) 100%;
+  }
+  .fade-y {
+    animation-timeline: scroll(self block), scroll(self block);
+  }
+  .fade-x {
+    animation-timeline: scroll(self inline), scroll(self inline);
+  }
+}
+@keyframes fade-a {
+  from { --fade-a: 0px; }
+  to { --fade-a: 1.75rem; }
+}
+@keyframes fade-b {
+  from { --fade-b: 1.75rem; }
+  to { --fade-b: 0px; }
+}

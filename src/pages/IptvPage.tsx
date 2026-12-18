@@ -8,6 +8,7 @@ import {
   type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary, netQuality, type IptvNetReport, type NetQuality,
   formatMoney, parseMoney, type IptvBilling, type PayMethod, type BillingStatus } from "../core/agent/iptv";
 import { FormTabs } from "../components/FormTabs";
+import { areaOf } from "../components/Sidebar";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../components/StateViews";
 import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
 import { SwitchField } from "../components/SwitchField";
@@ -1934,15 +1935,30 @@ function SettingsSection({ api, config, isAdmin, host, onSaved }: { api: IptvApi
 
 // ---------------------------------------------------------------------------------------------------------------
 
-function Kpi({ label, value, tone }: { label: string; value: number; tone?: "warning" | "danger" | "success" }) {
-  const color = tone === "danger" ? "text-[var(--danger)]" : tone === "warning" ? "text-[var(--warning)]" : tone === "success" ? "text-[var(--success)]" : "";
-  return (
-    <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
-      <div className={`text-xl font-bold tabular-nums ${color}`}>{value}</div>
+type Tone = "warning" | "danger" | "success" | "accent";
+
+const TONE_TEXT: Record<Tone, string> = {
+  danger: "text-[var(--danger)]", warning: "text-[var(--warning)]", success: "text-[var(--success)]", accent: "text-[var(--accent)]",
+};
+
+/** One figure of the area's header. With onPress it is a shortcut to where that figure is worked on. */
+function Kpi({ label, value, tone, onPress, testId }: { label: string; value: number; tone?: Tone; onPress?: () => void; testId?: string }) {
+  const body = (
+    <>
+      <div className={`text-xl font-bold tabular-nums sm:text-2xl ${tone && value > 0 ? TONE_TEXT[tone] : ""}`}>{value}</div>
       <div className="text-xs text-[var(--muted)]">{label}</div>
-    </div>
+    </>
   );
+  const box = "flex min-w-0 flex-col items-start rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-left sm:px-4 sm:py-3";
+  return onPress ? (
+    <button type="button" onClick={onPress} data-testid={testId}
+      className={`${box} outline-none transition-colors hover:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--focus)]`}>
+      {body}
+    </button>
+  ) : <div className={box} data-testid={testId}>{body}</div>;
 }
+
+
 
 export default function IptvPage() {
   const { client, agent } = useActiveAgent();
@@ -1991,50 +2007,64 @@ export default function IptvPage() {
 
   const allTabs = catalog ? [
     { id: "subscribers", label: T.tabs.subscribers, content: <SubscribersSection api={api} catalog={catalog} config={config} host={host} onChange={() => void load()} /> },
-    { id: "devices", label: T.tabs.devices, invalid: Boolean(summary?.devicesPending), content: <DevicesSection api={api} catalog={catalog} onChange={() => void load()} /> },
-    { id: "packages", label: T.tabs.packages, content: <PackagesSection api={api} catalog={catalog} onChange={() => void load()} /> },
-    { id: "bouquets", label: T.tabs.bouquets, content: <BouquetsSection api={api} catalog={catalog} onChange={() => void load()} /> },
-    { id: "channels", label: T.tabs.channels, content: <ChannelsSection api={api} catalog={catalog} onChange={() => void load()} /> },
-    { id: "categories", label: T.tabs.categories, content: <CategoriesSection api={api} catalog={catalog} onChange={() => void load()} /> },
     { id: "sessions", label: T.tabs.sessions, content: <SessionsSection api={api} catalog={catalog} /> },
     { id: "import", label: T.tabs.import, content: <ImportSection api={api} catalog={catalog} isAdmin={isAdmin} onChange={() => void load()} /> },
+    { id: "devices", label: T.tabs.devices, invalid: Boolean(summary?.devicesPending), content: <DevicesSection api={api} catalog={catalog} onChange={() => void load()} /> },
+    { id: "channels", label: T.tabs.channels, content: <ChannelsSection api={api} catalog={catalog} onChange={() => void load()} /> },
+    { id: "categories", label: T.tabs.categories, content: <CategoriesSection api={api} catalog={catalog} onChange={() => void load()} /> },
+    { id: "bouquets", label: T.tabs.bouquets, content: <BouquetsSection api={api} catalog={catalog} onChange={() => void load()} /> },
+    { id: "packages", label: T.tabs.packages, content: <PackagesSection api={api} catalog={catalog} onChange={() => void load()} /> },
     ...(config ? [{ id: "settings", label: T.tabs.settings, invalid: !summary?.listening, content: <SettingsSection api={api} config={config} isAdmin={isAdmin} host={host} onSaved={(c) => { setConfig(c); void load(); }} /> }] : []),
   ] : [];
   // The front desk ("Atención") works with subscribers, their TVs and who is watching; the catalog stays with operators.
-  const tabs = isSupport ? allTabs.filter((tab) => SUPPORT_TABS.has(tab.id)) : allTabs;
+  const area = areaOf(tab);
+  const tabs = (isSupport ? allTabs.filter((tab) => SUPPORT_TABS.has(tab.id)) : allTabs).filter((x) => areaOf(x.id) === area);
+  const head = T.areas[area];
 
   return (
     <div className="flex max-w-5xl flex-col gap-4">
       <div>
-        <h1 className="page-title">{T.title}</h1>
-        <p className="text-sm text-[var(--muted)]">{T.subtitle}</p>
+        <p className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">{T.title}</p>
+        <h1 className="page-title">{head.title}</h1>
+        <p className="max-w-2xl text-sm text-[var(--muted)]">{head.subtitle}</p>
       </div>
       {failed && catalog === null ? <ErrorView title={T.loadFailed} problem={failed} onRetry={load} autoRetry={15} /> : null}
       {failed && catalog !== null ? <Danger>{T.stale}</Danger> : null}
-      {summary ? (
-        <>
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6" data-testid="iptv-summary">
-            <Kpi label={T.kpi.subscribers} value={summary.subscribers} />
-            <Kpi label={T.kpi.active} value={summary.active} tone="success" />
-            <Kpi label={T.kpi.overdue} value={summary.overdue} tone="warning" />
-            <Kpi label={T.kpi.cut} value={summary.cut} tone="danger" />
-            <Kpi label={T.kpi.streams} value={summary.streams} />
-            <Kpi label={T.kpi.linked} value={summary.linked} />
-          </div>
-          {summary.devicesPending ? (
-            <button type="button" className="self-start text-sm text-[var(--accent)] underline" onClick={() => setTab("devices")} data-testid="iptv-dev-pending">
-              {T.kpi.devicesPending}: {summary.devicesPending}
-            </button>
-          ) : null}
-          {summary.listening && config ? (
-            <p className="text-xs text-[var(--muted)]">{fmt(T.on, { address: playerUrls(config.listen, host, "", "").server })}</p>
+      {summary && catalog ? (
+        <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(6.25rem,1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(8rem,1fr))]" data-testid="iptv-summary">
+          {area === "subscribers" ? (
+            <>
+              <Kpi label={T.kpi.subscribers} value={summary.subscribers} />
+              <Kpi label={T.kpi.active} value={summary.active} tone="success" />
+              <Kpi label={T.kpi.overdue} value={summary.overdue} tone="warning" />
+              <Kpi label={T.kpi.cut} value={summary.cut} tone="danger" />
+              <Kpi label={T.kpi.streams} value={summary.streams} tone="accent" onPress={() => setTab("sessions")} />
+              {summary.linked ? <Kpi label={T.kpi.linked} value={summary.linked} /> : null}
+            </>
+          ) : area === "devices" ? (
+            <>
+              <Kpi label={T.kpi.devicesPending} value={summary.devicesPending ?? 0} tone="warning" testId="iptv-dev-pending" />
+              <Kpi label={T.kpi.streams} value={summary.streams} tone="accent" onPress={() => setTab("sessions")} />
+            </>
           ) : (
-            <Alert status="warning"><Alert.Indicator /><Alert.Content><Alert.Description>{T.off}</Alert.Description></Alert.Content></Alert>
+            <>
+              <Kpi label={T.tabs.channels} value={catalog.channels.length} onPress={() => setTab("channels")} />
+              <Kpi label={T.tabs.packages} value={catalog.packages.length} onPress={() => setTab("packages")} />
+              <Kpi label={T.tabs.bouquets} value={catalog.bouquets.length} onPress={() => setTab("bouquets")} />
+              <Kpi label={T.tabs.categories} value={catalog.categories.length} onPress={() => setTab("categories")} />
+            </>
           )}
-        </>
+        </div>
+      ) : null}
+      {summary && config && !summary.listening ? (
+        <Alert status="warning"><Alert.Indicator /><Alert.Content><Alert.Description>{T.off}</Alert.Description></Alert.Content></Alert>
+      ) : null}
+      {summary?.listening && config && area === "lineup" ? (
+        <p className="text-xs text-[var(--muted)]">{fmt(T.on, { address: playerUrls(config.listen, host, "", "").server })}</p>
       ) : null}
       {catalog === null && !failed ? <LoadingView variant="page" rows={4} /> : null}
-      {catalog ? <FormTabs tabs={tabs} selected={tab} onSelect={setTab} label={T.title} /> : null}
+      {catalog && tabs.length > 1 ? <FormTabs tabs={tabs} selected={tab} onSelect={setTab} label={head.title} /> : null}
+      {catalog && tabs.length === 1 ? <div className="flex flex-col gap-5">{tabs[0]!.content}</div> : null}
     </div>
   );
 }
