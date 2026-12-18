@@ -288,7 +288,14 @@ func (s *Server) guard(min string, next http.HandlerFunc) http.HandlerFunc {
 		if need == "" && r.Method != http.MethodGet && r.Method != http.MethodHead {
 			need = auth.RoleOperator
 		}
-		if need != "" && !auth.Allows(role, need) {
+		if strings.HasPrefix(role, auth.CustomPrefix) {
+			// A custom role: its areas decide, whatever rank the route asks of the fixed roles.
+			custom, found := s.cfg.Accounts.CustomRoleOf(role)
+			if !found || !auth.CustomAllows(custom, min, r.Method, r.URL.Path) {
+				writeError(w, http.StatusForbidden, "your role cannot do this")
+				return
+			}
+		} else if need != "" && !auth.Allows(role, need) {
 			writeError(w, http.StatusForbidden, "your role ("+role+") cannot do this")
 			return
 		}

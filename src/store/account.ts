@@ -1,3 +1,4 @@
+import { fmt, t } from "../i18n/es";
 import { useEffect } from "react";
 import { create } from "zustand";
 import { AgentError, type AgentClient } from "../core/agent/api";
@@ -43,4 +44,16 @@ export function useAccountLoader(): { reload: () => void } {
 
 export function isAdmin(user: AgentUser | null): boolean {
   return user?.role === "admin";
+}
+
+/** The role's name for people: a fixed role's own, or the custom role's name (from /auth/me or the roles list). */
+export function roleLabel(role: string, customName?: string): string {
+  if (role.startsWith("custom:")) return customName || role.slice("custom:".length);
+  return (t.account.roles as Record<string, string>)[role] ?? role;
+}
+
+/** What a fixed role is for; a custom role's help counts its open areas. */
+export function roleHelpText(user: { role: string; areas?: Record<string, string> }): string {
+  if (user.role.startsWith("custom:")) return fmt(t.users.rolesTab.customHelp, { n: Object.keys(user.areas ?? {}).length });
+  return (t.account.roleHelp as Record<string, string>)[user.role] ?? "";
 }

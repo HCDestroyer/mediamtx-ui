@@ -1,4 +1,5 @@
 import { AppearanceCard } from "../components/AppearanceCard";
+import { roleHelpText, roleLabel } from "../store/account";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button, Card, Chip, EmptyState, FieldError, Form, Input, Label, Spinner, TextField, toast, useOverlayState } from "@heroui/react";
 import { KeyRound, LogOut, ShieldCheck, ShieldOff } from "lucide-react";
@@ -76,7 +77,7 @@ export default function ProfilePage() {
             <dt className="text-[var(--muted)]">{t.profile.user}</dt>
             <dd className="font-medium" data-testid="profile-user">{user.name}</dd>
             <dt className="text-[var(--muted)]">{t.profile.role}</dt>
-            <dd>{t.account.roles[user.role]} <span className="text-xs text-[var(--muted)]">· {t.account.roleHelp[user.role]}</span></dd>
+            <dd>{roleLabel(user.role, user.roleName)} <span className="text-xs text-[var(--muted)]">· {roleHelpText(user)}</span></dd>
             <dt className="text-[var(--muted)]">{t.profile.lastLogin}</dt>
             <dd>{user.lastLogin ? new Date(user.lastLogin * 1000).toLocaleString("es") : t.profile.never}</dd>
           </dl>

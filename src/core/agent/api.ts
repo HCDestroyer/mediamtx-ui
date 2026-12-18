@@ -1,7 +1,7 @@
 import { encodePathName } from "../mediamtx/api";
 import { getTransport, isMixedContentBlocked, type Transport } from "../http";
 import type {
-  AgentInfo, AgentRole, DvbAdapter, DvbDetected, DvbView, SoftcamServerInput, SoftcamState, AgentUser, AuditEntry, BenchResult, AuditQuery, AstraConfigReport, AstraImportReport, NodeConfigDocument, NodeConfigReport, AgentService, AgentView, ProbeResult, SlatePreviewCard, SlateSettings, SlateState, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
+  AgentInfo, AgentRoleId, AreaAccess, CustomRole, DvbAdapter, DvbDetected, DvbView, SoftcamServerInput, SoftcamState, AgentUser, AuditEntry, BenchResult, AuditQuery, AstraConfigReport, AstraImportReport, NodeConfigDocument, NodeConfigReport, AgentService, AgentView, ProbeResult, SlatePreviewCard, SlateSettings, SlateState, BinariesState, HostView, MediaMtxBinaries, MtxConfigState, MtxValidation, PlayClient, PlayConfig, ProcessView,
   NodeMetricsView, TunnelRemoteConfig, TunnelServerSettings, TunnelSite, TunnelSiteInput, TunnelView,
 } from "./types";
 
@@ -80,8 +80,13 @@ export interface AgentClient {
   dvbSave(adapter: DvbAdapter, isNew: boolean): Promise<DvbView>;
   dvbDelete(id: string): Promise<void>;
   users(): Promise<AgentUser[]>;
-  addUser(name: string, password: string, role: AgentRole): Promise<AgentUser>;
-  updateUser(name: string, change: { role?: AgentRole; disabled?: boolean }): Promise<AgentUser>;
+  addUser(name: string, password: string, role: AgentRoleId): Promise<AgentUser>;
+  updateUser(name: string, change: { role?: AgentRoleId; disabled?: boolean }): Promise<AgentUser>;
+  /** The custom roles and the areas a role can open (admin only). */
+  roles(): Promise<{ areas: string[]; roles: CustomRole[] }>;
+  /** Creates (no id) or changes a custom role. */
+  putRole(role: { id?: string; name: string; areas: Record<string, AreaAccess> }): Promise<CustomRole>;
+  removeRole(id: string): Promise<void>;
   removeUser(name: string): Promise<void>;
   resetUserPassword(name: string, password: string): Promise<void>;
   resetUserTwoFactor(name: string): Promise<void>;
@@ -374,6 +379,14 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     removeUser: async (name) => void (await call("DELETE", `/api/v1/auth/users/${enc(name)}`)),
     resetUserPassword: async (name, password) => void (await call("POST", `/api/v1/auth/users/${enc(name)}/password`, { password })),
     resetUserTwoFactor: async (name) => void (await call("POST", `/api/v1/auth/users/${enc(name)}/2fa/reset`)),
+    roles: async () => {
+      const r = await call<{ areas: string[]; roles: CustomRole[] | null }>("GET", "/api/v1/auth/roles");
+      return { areas: r.areas, roles: r.roles ?? [] };
+    },
+    putRole: (role) => role.id
+      ? call<CustomRole>("PUT", `/api/v1/auth/roles/${enc(role.id)}`, { name: role.name, areas: role.areas })
+      : call<CustomRole>("POST", "/api/v1/auth/roles", { name: role.name, areas: role.areas }),
+    removeRole: async (id) => void (await call("DELETE", `/api/v1/auth/roles/${enc(id)}`)),
     changePassword: async (current, next) => {
       if (!session) await startSession();
       const reply = await send<{ token: string }>("POST", "/api/v1/auth/password", { current, new: next }, session);

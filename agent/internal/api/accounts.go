@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"nodo/agent/internal/audit"
@@ -26,6 +27,10 @@ func (s *Server) accountRoutes() {
 	m.HandleFunc("DELETE /api/v1/auth/users/{name}", s.admin(s.usersRemove))
 	m.HandleFunc("POST /api/v1/auth/users/{name}/password", s.admin(s.usersPassword))
 	m.HandleFunc("POST /api/v1/auth/users/{name}/2fa/reset", s.admin(s.usersReset2FA))
+	m.HandleFunc("GET /api/v1/auth/roles", s.admin(s.rolesList))
+	m.HandleFunc("POST /api/v1/auth/roles", s.admin(s.rolesPut))
+	m.HandleFunc("PUT /api/v1/auth/roles/{id}", s.admin(s.rolesPut))
+	m.HandleFunc("DELETE /api/v1/auth/roles/{id}", s.admin(s.rolesRemove))
 }
 
 // me returns the account of a session token. The API token has no account: it gets a 404 so the panel knows
@@ -123,6 +128,17 @@ func (s *Server) authMe(w http.ResponseWriter, r *http.Request) {
 	if !found {
 		writeError(w, http.StatusNotFound, "account not found")
 		return
+	}
+	// A custom role travels with its name and areas: the panel shows only the entries it opens.
+	if strings.HasPrefix(u.Role, auth.CustomPrefix) {
+		if role, ok := s.cfg.Accounts.CustomRoleOf(u.Role); ok {
+			writeJSON(w, http.StatusOK, struct {
+				auth.User
+				RoleName string            `json:"roleName"`
+				Areas    map[string]string `json:"areas"`
+			}{u, role.Name, role.Areas})
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, u)
 }
@@ -336,4 +352,58 @@ func (s *Server) usersReset2FA(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---- custom roles ----
+
+func (s *Server) rolesList(w http.ResponseWriter, _ *http.Request) {
+	if !s.accountsEnabled(w) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"areas": auth.Areas, "roles": s.cfg.Accounts.Roles()})
+}
+
+func (s *Server) rolesPut(w http.ResponseWriter, r *http.Request) {
+	if !s.accountsEnabled(w) {
+		return
+	}
+	var body auth.CustomRole
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	body.ID = r.PathValue("id")
+	saved, err := s.cfg.Accounts.PutRole(body)
+	if err != nil {
+		roleError(w, err)
+		return
+	}
+	status := http.StatusOK
+	if body.ID == "" {
+		status = http.StatusCreated
+	}
+	writeJSON(w, status, saved)
+}
+
+func (s *Server) rolesRemove(w http.ResponseWriter, r *http.Request) {
+	if !s.accountsEnabled(w) {
+		return
+	}
+	if err := s.cfg.Accounts.RemoveRole(r.PathValue("id")); err != nil {
+		roleError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func roleError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, auth.ErrNoRole):
+		writeError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, auth.ErrRoleExists), errors.Is(err, auth.ErrRoleInUse):
+		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, auth.ErrBadRoleName), errors.Is(err, auth.ErrBadArea):
+		writeError(w, http.StatusBadRequest, err.Error())
+	default:
+		writeError(w, http.StatusInternalServerError, err.Error())
+	}
 }

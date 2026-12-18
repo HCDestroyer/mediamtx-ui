@@ -141,7 +141,16 @@ func (s *Server) gateway() http.Handler {
 			writeError(w, http.StatusUnauthorized, "missing or wrong credentials")
 			return
 		}
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && auth.RoleRank(role) < auth.RoleRank(auth.RoleOperator) {
+		if strings.HasPrefix(role, auth.CustomPrefix) {
+			// A custom role reads the live state; changing it (kicking a connection, editing a path) needs the
+			// connections or the channels area open for writing.
+			custom, found := s.cfg.Accounts.CustomRoleOf(role)
+			write := r.Method != http.MethodGet && r.Method != http.MethodHead
+			if !found || (write && custom.Areas["connections"] != auth.AccessWrite && custom.Areas["channels"] != auth.AccessWrite) {
+				writeError(w, http.StatusForbidden, "your role cannot do this")
+				return
+			}
+		} else if r.Method != http.MethodGet && r.Method != http.MethodHead && auth.RoleRank(role) < auth.RoleRank(auth.RoleOperator) {
 			writeError(w, http.StatusForbidden, "your role is read only")
 			return
 		}

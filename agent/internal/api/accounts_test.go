@@ -184,3 +184,81 @@ func TestTwoFactorEndToEnd(t *testing.T) {
 		t.Fatalf("other sessions stay: %d", resp.StatusCode)
 	}
 }
+
+func TestCustomRolesOpenOnlyTheirAreas(t *testing.T) {
+	srv, accounts := newAuthServer(t)
+	_ = accounts.Create("admin", "correct horse")
+	admin := login(t, srv, "admin", "correct horse")
+
+	resp, body := do(t, srv, "POST", "/api/v1/auth/roles", admin, `{"name":"Recepción","areas":{"subscribers":"write","services":"read","bogus":"read"}}`)
+	if resp.StatusCode != 400 {
+		t.Fatalf("an unknown area must be refused: %d %s", resp.StatusCode, body)
+	}
+	resp, body = do(t, srv, "POST", "/api/v1/auth/roles", admin, `{"name":"Recepción","areas":{"subscribers":"write","services":"read","audit":"none"}}`)
+	if resp.StatusCode != 201 {
+		t.Fatalf("create role: %d %s", resp.StatusCode, body)
+	}
+	var role auth.CustomRole
+	_ = json.Unmarshal([]byte(body), &role)
+	if role.ID != "custom:recepcion" || role.Areas["audit"] != "" {
+		t.Fatalf("stored role: %+v", role)
+	}
+	if resp, _ := do(t, srv, "POST", "/api/v1/auth/roles", admin, `{"name":"recepción","areas":{}}`); resp.StatusCode != 409 {
+		t.Fatalf("a repeated name: %d", resp.StatusCode)
+	}
+	if resp, body := do(t, srv, "POST", "/api/v1/auth/users", admin, `{"name":"rita","password":"desk password","role":"custom:recepcion"}`); resp.StatusCode != 201 {
+		t.Fatalf("assign the custom role: %d %s", resp.StatusCode, body)
+	}
+	if resp, _ := do(t, srv, "POST", "/api/v1/auth/users", admin, `{"name":"nadie","password":"desk password","role":"custom:missing"}`); resp.StatusCode != 400 {
+		t.Fatalf("a missing custom role: %d", resp.StatusCode)
+	}
+	rita := login(t, srv, "rita", "desk password")
+
+	// Read only on services: it reads, it does not create.
+	if resp, _ := do(t, srv, "GET", "/api/v1/services", rita, ""); resp.StatusCode != 200 {
+		t.Fatalf("read an open area: %d", resp.StatusCode)
+	}
+	if resp, _ := do(t, srv, "POST", "/api/v1/services", rita, goodService); resp.StatusCode != 403 {
+		t.Fatalf("write a read-only area: %d", resp.StatusCode)
+	}
+	// Closed areas, sensitive reads and admin-only routes stay shut.
+	for _, path := range []string{"/api/v1/audit", "/api/v1/auth/users", "/api/v1/auth/roles", "/api/v1/config/export"} {
+		if resp, _ := do(t, srv, "GET", path, rita, ""); resp.StatusCode != 403 {
+			t.Fatalf("%s for a custom role: %d", path, resp.StatusCode)
+		}
+	}
+	// General reads are open; who am I carries the role's areas.
+	resp, body = do(t, srv, "GET", "/api/v1/auth/me", rita, "")
+	if resp.StatusCode != 200 || !strings.Contains(body, `"roleName":"Recepción"`) || !strings.Contains(body, `"subscribers":"write"`) {
+		t.Fatalf("me: %d %s", resp.StatusCode, body)
+	}
+	if resp, _ := do(t, srv, "DELETE", "/api/v1/auth/roles/custom:recepcion", admin, ""); resp.StatusCode != 409 {
+		t.Fatalf("a role in use cannot go: %d", resp.StatusCode)
+	}
+	// Opening services for writing applies on the next sign-in (the change ends the sessions).
+	if resp, body := do(t, srv, "PUT", "/api/v1/auth/roles/custom:recepcion", admin, `{"name":"Recepción","areas":{"services":"write"}}`); resp.StatusCode != 200 {
+		t.Fatalf("update role: %d %s", resp.StatusCode, body)
+	}
+	if resp, _ := do(t, srv, "GET", "/api/v1/services", rita, ""); resp.StatusCode != 401 {
+		t.Fatalf("the old session must end: %d", resp.StatusCode)
+	}
+	rita = login(t, srv, "rita", "desk password")
+	if resp, body := do(t, srv, "POST", "/api/v1/services", rita, goodService); resp.StatusCode != 201 {
+		t.Fatalf("write after the change: %d %s", resp.StatusCode, body)
+	}
+}
+
+func TestAreaOf(t *testing.T) {
+	for path, want := range map[string]string{
+		"/api/v1/iptv/subscribers/7":           "subscribers",
+		"/api/v1/iptv/subscribers/7/billing":   "collections",
+		"/api/v1/iptv/subscribers/7/movements": "collections",
+		"/api/v1/iptv/packages/3":              "lineup",
+		"/api/v1/services/9/enable":            "services",
+		"/api/v1/info":                         "",
+	} {
+		if got := auth.AreaOf(path); got != want {
+			t.Errorf("AreaOf(%s) = %q, want %q", path, got, want)
+		}
+	}
+}

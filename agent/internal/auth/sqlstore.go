@@ -42,6 +42,7 @@ var migrations = []string{
 		recovery TEXT NOT NULL DEFAULT ''
 	);
 	CREATE TABLE revoked (id TEXT PRIMARY KEY, expires INTEGER NOT NULL);`,
+	`CREATE TABLE roles (id TEXT PRIMARY KEY, pos INTEGER NOT NULL, name TEXT NOT NULL, areas TEXT NOT NULL DEFAULT '{}');`,
 }
 
 // openDB opens (creating it with mode 0600) the database in dir and brings its schema up to date.
@@ -298,7 +299,11 @@ func (s *Store) reload() error {
 	if err != nil {
 		return err
 	}
-	s.accounts, s.revoked, s.dataVer = accounts, revoked, v
+	roles, err := s.loadRoles()
+	if err != nil {
+		return err
+	}
+	s.accounts, s.revoked, s.roles, s.dataVer = accounts, revoked, roles, v
 	return nil
 }
 
@@ -317,6 +322,9 @@ func (s *Store) save() error {
 	}
 	defer tx.Rollback()
 	if err := writeAccounts(tx, s.accounts); err != nil {
+		return err
+	}
+	if err := writeRoles(tx, s.roles); err != nil {
 		return err
 	}
 	return tx.Commit()

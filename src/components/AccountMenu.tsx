@@ -1,4 +1,5 @@
 import { Dropdown, toast } from "@heroui/react";
+import { roleLabel } from "../store/account";
 import { LogOut, User } from "lucide-react";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { useSignOut } from "../hooks/useSignOut";
@@ -43,7 +44,7 @@ export function AccountMenu() {
           <Dropdown.Item id="profile" textValue={t.account.profile}>
             <span className="flex flex-col">
               <span className="font-semibold">{t.account.profile}</span>
-              <span className="text-xs text-[var(--muted)]">{account ? `${account.name} · ${t.account.roles[account.role]}` : name}</span>
+              <span className="text-xs text-[var(--muted)]">{account ? `${account.name} · ${roleLabel(account.role, account.roleName)}` : name}</span>
             </span>
           </Dropdown.Item>
           <Dropdown.Item id="logout" textValue={t.account.logout}>

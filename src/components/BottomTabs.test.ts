@@ -68,3 +68,14 @@ describe("bottom tabs on mobile", () => {
     expect(lineup?.sub?.every((s) => areaOf(s.tab) === "lineup")).toBe(true);
   });
 });
+
+describe("custom roles in the menu", () => {
+  it("shows the start page and only the areas the role opens", () => {
+    const only = navLimit("custom:cobranza", { subscribers: "write", collections: "read", audit: "none" });
+    expect([...(only ?? [])].sort()).toEqual(["collections", "home", "subscribers"]);
+    const keys = filterNav(NAV_ITEMS, null, false, only).map((i) => i.key);
+    expect(keys).toContain("subscribers");
+    expect(keys).not.toContain("services");
+    expect(keys).not.toContain("users");
+  });
+});

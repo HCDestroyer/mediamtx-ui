@@ -123,7 +123,9 @@ export const TECH_KEYS: ReadonlySet<string> = new Set(["home", "devices", "quali
 export const SIGNED_OUT_KEYS: ReadonlySet<string> = new Set(["home", "servers", "settings"]);
 
 /** The entries a role is limited to; undefined: no limit beyond admin-only entries. */
-export function navLimit(role: string | undefined): ReadonlySet<string> | undefined {
+export function navLimit(role: string | undefined, areas?: Record<string, string>): ReadonlySet<string> | undefined {
+  // A custom role sees the start page and the areas it opens, nothing else.
+  if (role?.startsWith("custom:")) return new Set(["home", ...Object.entries(areas ?? {}).filter(([, v]) => v === "read" || v === "write").map(([k]) => k)]);
   return role === "support" ? SUPPORT_KEYS : role === "tech" ? TECH_KEYS : undefined;
 }
 
@@ -145,7 +147,7 @@ export function useNavItems(): NavItem[] {
   if (account.status === "rejected") return filterNav(NAV_ITEMS, modules, false, SIGNED_OUT_KEYS, mediamtx);
   // The API token has no account to ask: it counts as an administrator. While the account loads, nothing is hidden yet.
   const admin = account.status !== "ready" || account.user?.role === "admin";
-  return filterNav(NAV_ITEMS, modules, admin, account.status === "ready" ? navLimit(account.user?.role) : undefined, mediamtx);
+  return filterNav(NAV_ITEMS, modules, admin, account.status === "ready" ? navLimit(account.user?.role, account.user?.areas) : undefined, mediamtx);
 }
 
 function Entry({ item, active, small, rail, route }: { item: NavItem; active: boolean; small?: boolean; rail?: boolean; route?: Route }) {

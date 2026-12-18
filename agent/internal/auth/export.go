@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"strings"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -64,7 +65,7 @@ func (e AccountExport) validate() error {
 	if !validUsername(e.Name) {
 		return fmt.Errorf("account %q: %w", e.Name, ErrBadUsername)
 	}
-	if !ValidRole(e.Role) {
+	if !ValidRole(e.Role) && !strings.HasPrefix(e.Role, CustomPrefix) {
 		return fmt.Errorf("account %q: %w", e.Name, ErrBadRole)
 	}
 	if !e.hasPassword() {
@@ -108,6 +109,12 @@ func (s *Store) ImportAccounts(list []AccountExport, replace bool, actor string,
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.refresh()
+	// A custom role must exist on this Nodo: roles are not part of the account export.
+	for _, e := range list {
+		if !s.assignable(e.Role) {
+			return plan, fmt.Errorf("account %q: %w", e.Name, ErrBadRole)
+		}
+	}
 
 	next := make([]account, 0, len(s.accounts)+len(list))
 	index := map[string]int{}

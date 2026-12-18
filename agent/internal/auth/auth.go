@@ -80,6 +80,7 @@ type Store struct {
 
 	mu       sync.Mutex
 	accounts []account
+	roles    []CustomRole
 	db       *sql.DB
 	dataVer  int64 // PRAGMA data_version as last read, so `passwd` run while the agent is up takes effect
 	secret   []byte

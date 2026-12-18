@@ -63,7 +63,7 @@ func ValidRole(role string) bool { return RoleRank(role) > 0 }
 
 var (
 	ErrLastAdmin   = errors.New("there must be at least one active administrator")
-	ErrBadRole     = errors.New("the role must be admin, operator, support, tech or viewer")
+	ErrBadRole     = errors.New("the role must be admin, operator, support, tech, viewer or an existing custom role")
 	ErrDisabled    = errors.New("this account is disabled")
 	ErrNeeds2FA    = errors.New("a verification code is required")
 	ErrBad2FA      = errors.New("the verification code is not correct")
@@ -149,15 +149,15 @@ func (s *Store) Add(name, pw, role string) error {
 	if !validUsername(name) {
 		return ErrBadUsername
 	}
-	if !ValidRole(role) {
-		return ErrBadRole
-	}
 	if err := validPassword(pw); err != nil {
 		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.refresh()
+	if !s.assignable(role) {
+		return ErrBadRole
+	}
 	if s.find(name) >= 0 {
 		return ErrExists
 	}
@@ -182,7 +182,7 @@ func (s *Store) Update(name string, role *string, disabled *bool) error {
 	}
 	a := s.accounts[i]
 	if role != nil {
-		if !ValidRole(*role) {
+		if !s.assignable(*role) {
 			return ErrBadRole
 		}
 		a.Role = *role
