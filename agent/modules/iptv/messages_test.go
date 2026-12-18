@@ -92,3 +92,35 @@ func TestPutMessageAndCounts(t *testing.T) {
 		t.Fatalf("deleted: %+v", all)
 	}
 }
+
+func TestMessageImage(t *testing.T) {
+	m, _ := newModule(t)
+	msg, err := m.store.PutMessage(Message{Kind: MsgNotice, Title: "Promoción", Active: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.store.SetMessageImage(msg.ID, []byte("not a picture at all")); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("text is not a picture, got %v", err)
+	}
+	png := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 64)...)
+	hash, err := m.store.SetMessageImage(msg.ID, png)
+	if err != nil || len(hash) != 32 {
+		t.Fatalf("hash %q, err %v", hash, err)
+	}
+	got, _ := m.store.Message(msg.ID)
+	if got.Image != hash {
+		t.Fatalf("the message should carry its picture's hash: %+v", got)
+	}
+	if mime, data, err := m.store.messageImage(0, hash); err != nil || mime != "image/png" || len(data) != len(png) {
+		t.Fatalf("by hash: %s %d %v", mime, len(data), err)
+	}
+	if _, err := m.store.SetMessageImage(msg.ID, make([]byte, maxMessageImage+1)); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("too big, got %v", err)
+	}
+	if err := m.store.DeleteMessage(msg.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := m.store.messageImage(0, hash); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("the picture goes with its message, got %v", err)
+	}
+}

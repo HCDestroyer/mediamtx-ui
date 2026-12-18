@@ -28,6 +28,8 @@ export interface IptvMessage {
   target: MessageTarget;
   targetValue?: string;
   kids?: boolean;
+  /** Hash of its picture, when it has one. */
+  image?: string;
   active: boolean;
   created: number;
   updated: number;
@@ -552,6 +554,11 @@ export function iptvApi(client: AgentClient) {
     qualityHistory: (days = 14) => r<QualityHistory>("GET", `${base}/quality?days=${days}`),
     saveMessage: (m: Partial<IptvMessage> & Pick<IptvMessage, "kind" | "title" | "target" | "active">) => (m.id ? r<IptvMessage>("PUT", `${base}/messages/${m.id}`, m) : r<IptvMessage>("POST", `${base}/messages`, m)),
     deleteMessage: (id: number) => r<void>("DELETE", `${base}/messages/${id}`),
+    /** A message's picture as a data: URL, for the preview. */
+    messageImage: (id: number) => r<{ image: string }>("GET", `${base}/messages/${id}/image`).then((v) => v.image),
+    /** Uploads a JPEG, PNG or WebP (up to 1 MB) as a data: URL or base64. */
+    saveMessageImage: (id: number, data: string) => r<{ image: string }>("PUT", `${base}/messages/${id}/image`, { data }),
+    deleteMessageImage: (id: number) => r<void>("DELETE", `${base}/messages/${id}/image`),
     sites: () => r<IptvSite[]>("GET", `${base}/sites`),
     saveSite: (s: Pick<IptvSite, "subscriberId" | "networks" | "autoEnable" | "welcome">) => r<IptvSite>("PUT", `${base}/sites/${s.subscriberId}`, s),
     siteKey: () => r<{ publicKey: string; keyId: string }>("GET", `${base}/site-key`),

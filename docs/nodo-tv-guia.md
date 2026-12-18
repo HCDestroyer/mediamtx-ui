@@ -59,6 +59,11 @@ Equipos de TV → **Mensajes** → Nuevo mensaje.
 
 **A quién:** todos, un paquete, una zona, por estado (al día, morosos, cortados) o un abonado (por su usuario).
 
+**Imagen (opcional):** un JPEG, PNG o WebP de hasta 1 MB, mejor horizontal (16:9): el afiche del partido, una
+promoción, una foto para el anuncio al encender. Sale arriba en el recordatorio y el evento, y centrada en el anuncio;
+el banner es solo texto. Se elige en el mismo formulario del mensaje y se puede cambiar o quitar al editarlo. Las TV la
+bajan apenas reciben los mensajes, así que aparece al instante; si no carga, el mensaje sale igual, sin imagen.
+
 **Cuándo:** fechas de inicio y fin (vacías: desde ya y sin fin), horario del día (también pasando la medianoche, por
 ejemplo de 22:00 a 6:00) y cuántas veces al día lo ve cada TV.
 
@@ -72,7 +77,7 @@ ejemplo de 22:00 a 6:00) y cuántas veces al día lo ve cada TV.
 se cerró y se pulsó «Ver ahora». Se puede pausar, editar o borrar. Las TV piden los mensajes al encender y cada 5
 minutos.
 
-**Pendiente:** imágenes subidas desde el panel y mensajes por sitio u hotel (parqueado con los hoteles).
+**Pendiente:** mensajes por sitio u hotel (parqueado con los hoteles).
 
 ## Calidad de las TV
 

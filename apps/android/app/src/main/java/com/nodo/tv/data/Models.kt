@@ -114,6 +114,8 @@ data class GuideEntry(val now: Program?, val next: Program?)
 data class TvMessage(
     val id: Long, val kind: String, val title: String, val text: String,
     val channel: String, val eventAt: Long, val maxPerDay: Int, val kids: Boolean,
+    /** Full address of its picture, empty when it has none (the banner never shows one). */
+    val image: String = "",
 )
 
 /** The message picked to show now; begun tells a live event already started. */
@@ -231,9 +233,10 @@ object Json {
         o.optJSONArray("channels").objects { it.str("key") to GuideEntry(program(it.optJSONObject("now")), program(it.optJSONObject("next"))) }
             .toMap()
 
-    fun messages(o: JSONObject): List<TvMessage> = o.optJSONArray("messages").objects {
+    /** The messages; a picture's path is made absolute against [origin], the server that sent them. */
+    fun messages(o: JSONObject, origin: String = ""): List<TvMessage> = o.optJSONArray("messages").objects {
         TvMessage(it.optLong("id"), it.str("kind"), it.str("title"), it.str("text"), it.str("channel"), it.optLong("eventAt"),
-            it.optInt("maxPerDay", 1), it.optBoolean("kids"))
+            it.optInt("maxPerDay", 1), it.optBoolean("kids"), resolve(origin, it.str("image")))
     }
 
     fun statement(o: JSONObject) = Statement(

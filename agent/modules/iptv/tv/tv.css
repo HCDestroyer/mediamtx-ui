@@ -175,6 +175,10 @@ body.tuning video { opacity: 0.25; }
 .msg.full .msg-body span:last-child { font-size: 1.625rem; max-width: 48rem; margin: 0 auto; }
 .msg.full .msg-icon { width: 6rem; height: 6rem; font-size: 3rem; }
 .msg-keys { display: flex; gap: 0.75rem; }
+.msg-img { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 22rem; object-fit: cover; border-radius: 0.75rem;
+  background: rgba(255, 255, 255, 0.04); }
+.msg-img[hidden] { display: none; }
+.msg.full .msg-img { width: auto; max-width: min(64rem, 80vw); max-height: 48vh; aspect-ratio: auto; object-fit: contain; }
 .msg.card .msg-keys { width: 100%; justify-content: flex-end; }
 @keyframes msg-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes msg-pulse { 50% { box-shadow: 0 0 0 0.6rem rgba(229, 72, 77, 0.25); } }

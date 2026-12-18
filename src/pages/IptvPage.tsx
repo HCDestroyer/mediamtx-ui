@@ -1495,6 +1495,23 @@ function MessageForm({ state, api, catalog, editing, onDone }: {
   const [active, setActive] = useState(editing?.active ?? true);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  // The picture: what is shown (the saved one, or the one just picked) and whether it changed.
+  const [image, setImage] = useState("");
+  const [imageChanged, setImageChanged] = useState(false);
+  const imageInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (editing?.image) api.messageImage(editing.id).then(setImage, () => undefined);
+  }, [api, editing]);
+  const pickImage = (f?: File) => {
+    if (!f) return;
+    if (f.size > 1 << 20) {
+      setError(M.imageTooBig);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => { setImage(String(reader.result)); setImageChanged(true); setError(""); };
+    reader.readAsDataURL(f);
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -1504,11 +1521,19 @@ function MessageForm({ state, api, catalog, editing, onDone }: {
     }
     setPending(true);
     try {
-      await api.saveMessage({
+      const saved = await api.saveMessage({
         ...(editing ? { id: editing.id } : {}), kind, title: title.trim(), text: text.trim(), target, targetValue: target === "todos" ? "" : value.trim(),
         channel: kind === "evento" ? channel : "", eventAt: kind === "evento" ? fromLocalInput(eventAt) : 0,
         starts: fromLocalInput(starts), ends: fromLocalInput(ends), from, to, maxPerDay: Number.parseInt(perDay, 10) || 1, kids, active,
       });
+      if (imageChanged) {
+        try {
+          if (image) await api.saveMessageImage(saved.id, image);
+          else if (editing?.image) await api.deleteMessageImage(saved.id);
+        } catch (e) {
+          toast.danger(fmt(M.imageSaveFailed, { error: errorText(e) }));
+        }
+      }
       toast.success(T.saved);
       onDone();
       state.close();
@@ -1533,6 +1558,18 @@ function MessageForm({ state, api, catalog, editing, onDone }: {
           <TextArea rows={2} data-testid="iptv-msg-text" />
           <p className="text-xs text-[var(--muted)]">{M.textHelp}</p>
         </TextField>
+        {kind !== "banner" ? (
+          <div className="flex flex-col gap-2" data-testid="iptv-msg-image">
+            <Label>{M.image}</Label>
+            <p className="text-xs text-[var(--muted)]">{M.imageHelp}</p>
+            <div className="flex flex-wrap items-center gap-3">
+              {image ? <img src={image} alt={M.image} className="h-24 max-w-[12rem] rounded-lg object-cover" /> : null}
+              <input ref={imageInput} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { pickImage(e.target.files?.[0]); e.target.value = ""; }} />
+              <Button size="sm" variant="secondary" onPress={() => imageInput.current?.click()}><Upload size={14} aria-hidden /> {M.imagePick}</Button>
+              {image ? <Button size="sm" variant="ghost" onPress={() => { setImage(""); setImageChanged(true); }}><Trash2 size={14} aria-hidden /> {M.imageRemove}</Button> : null}
+            </div>
+          </div>
+        ) : null}
         {kind === "evento" ? (
           <div className="grid gap-3 sm:grid-cols-2">
             <Pick label={M.channel} value={channel} onChange={setChannel} options={[["", T.none], ...catalog.channels.filter((c) => !c.hidden).map((c): [string, string] => [c.serviceId, c.name])]} />
@@ -1624,7 +1661,7 @@ function MessagesSection({ api, catalog }: { api: IptvApi; catalog: Catalog }) {
                 <Card.Content className="flex flex-col gap-1 text-left">
                   <div className="flex items-center gap-2">
                     <Chip size="sm" variant="soft" color={MESSAGE_COLOR[st]}>{M[st]}</Chip>
-                    <span className="min-w-0 flex-1 truncate text-xs text-[var(--muted)]">{M.kinds[m.kind]}</span>
+                    <span className="min-w-0 flex-1 truncate text-xs text-[var(--muted)]">{M.kinds[m.kind]}{m.image ? ` · ${M.image.toLowerCase()}` : ""}</span>
                     <Button isIconOnly size="sm" variant="ghost" aria-label={`${m.active ? M.pause : M.resume}: ${m.title}`} onPress={() => void toggle(m)}>{m.active ? <Pause size={14} /> : <Play size={14} />}</Button>
                     <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${m.title}`} onPress={() => { setEditing(m); formState.open(); }}><Pencil size={14} /></Button>
                     <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.remove}: ${m.title}`} onPress={() => { setTarget(m); removeState.open(); }}><Trash2 size={14} /></Button>

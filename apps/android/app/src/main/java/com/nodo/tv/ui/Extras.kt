@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -290,6 +292,26 @@ private fun NowBar(p: com.nodo.tv.data.Program?, color: Color, modifier: Modifie
  * The photo of a kids channel: the server's JPEG when it has FFmpeg, else the one-keyframe clip Nodo cut, decoded here
  * by the device's own decoder. Null until it loads, or when the channel has none: the tile shows the logo.
  */
+/** A message's picture, scaled down while decoding to about the screen's width; null until it loads or if it fails. */
+@Composable
+private fun rememberPicture(url: String): ImageBitmap? {
+    var bmp by remember(url) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(url) {
+        if (url.isEmpty()) return@LaunchedEffect
+        bmp = withContext(Dispatchers.IO) {
+            runCatching {
+                val bytes = fetch(url) ?: return@runCatching null
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                var sample = 1
+                while (bounds.outWidth / (sample * 2) >= 1280) sample *= 2
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+            }.getOrNull()?.asImageBitmap()
+        }
+    }
+    return bmp
+}
+
 @Composable
 private fun rememberPhoto(c: Channel, bucket: Long): ImageBitmap? {
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -457,6 +479,7 @@ internal fun MessageCard(p: com.nodo.tv.data.MessagePick, done: String, tv: Bool
     val text = listOf(m.text, if (live) channelName else "").filter { it.isNotEmpty() }.joinToString(" · ")
     val icon = when (m.kind) { "evento" -> "●"; "anuncio" -> "★"; "recordatorio" -> "!"; else -> "i" }
     val full = m.kind == "anuncio"
+    val picture = rememberPicture(if (m.kind == "banner") "" else m.image)
     val shape = RoundedCornerShape(if (full) 0.dp else px(26))
     val box = if (full) Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0xFF1D3A6B), Color(0xFF0A1020))))
     else if (m.kind == "banner") modifier.padding(horizontal = px(64), vertical = px(40)).fillMaxWidth().background(Color(0xF0101216), shape)
@@ -466,6 +489,12 @@ internal fun MessageCard(p: com.nodo.tv.data.MessagePick, done: String, tv: Bool
         horizontalAlignment = if (full) Alignment.CenterHorizontally else Alignment.Start,
         verticalArrangement = if (full) Arrangement.spacedBy(px(22), Alignment.CenterVertically) else Arrangement.spacedBy(px(10)),
     ) {
+        if (picture != null) androidx.compose.foundation.Image(
+            picture, contentDescription = null,
+            contentScale = if (full) androidx.compose.ui.layout.ContentScale.Fit else androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = if (full) Modifier.widthIn(max = px(1024)).heightIn(max = px(480)).clip(RoundedCornerShape(px(16)))
+            else Modifier.fillMaxWidth().aspectRatio(16f / 9f).heightIn(max = px(360)).clip(RoundedCornerShape(px(16))),
+        )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(px(20))) {
             Box(
                 Modifier.size(px(if (full) 96 else 56)).background(if (live) Color(0xFFE5484D) else C.gold, CircleShape),

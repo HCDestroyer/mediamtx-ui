@@ -509,7 +509,11 @@
 
   function loadMessages() {
     return call("GET", "/mensajes").then(function (r) {
-      if (r.status === 200 && r.data && r.data.messages) msgs.list = r.data.messages;
+      if (r.status === 200 && r.data && r.data.messages) {
+        msgs.list = r.data.messages;
+        // Fetch the pictures ahead, so a message never opens with an empty frame (the address is cached for good).
+        msgs.list.forEach(function (m) { if (m.image && m.kind !== "banner") new Image().src = m.image; });
+      }
     }).catch(function () {});
   }
 
@@ -583,6 +587,12 @@
     var ok = m.kind === "evento" ? (p.begun ? "OK · Ver ahora" : "OK · Recordarme") : m.kind === "banner" ? "" : "OK · Entendido";
     $("msg-ok").textContent = ok;
     $("msg-ok").hidden = !ok;
+    // The picture, on cards and full screen; the banner is a line of text. If it does not load, the message shows without.
+    var img = $("msg-img");
+    img.hidden = !m.image || size === "line";
+    img.onerror = function () { img.hidden = true; };
+    if (!img.hidden) img.src = m.image;
+    else img.removeAttribute("src");
     el.hidden = false;
     clearTimeout(msgs.timer);
     if (m.kind === "banner") msgs.timer = setTimeout(function () { closeMessage(false); }, 10000);

@@ -130,7 +130,8 @@ banner abajo que se oculta a los 10 s, recordatorio en el centro y anuncio al en
 vez y solo sobre un canal que ya se ve (nunca cargando, con el banner del cambio, la lista o un número a medio
 escribir), nunca en modo niños salvo los marcados para niños; OK o Atrás los cierran y cualquier tecla cierra un banner
 sin frenar el zapeo. La app pide `GET /nodo/v1/mensajes` al encender y cada 5 minutos y cuenta visto, cerrado y
-«Ver ahora» para el panel.
+«Ver ahora» para el panel. Si el mensaje trae imagen (`image`, ruta en el mismo servidor), sale arriba de la tarjeta o
+centrada en el anuncio, achicada al decodificarla a unos 1280 px de ancho; si no carga, el mensaje sale sin ella.
 
 ## Prueba de red
 

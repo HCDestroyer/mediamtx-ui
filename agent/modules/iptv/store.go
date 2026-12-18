@@ -256,6 +256,7 @@ var migrations = []string{
 	`ALTER TABLE categories ADD COLUMN kids INTEGER NOT NULL DEFAULT 0;`,
 	messagesTable,
 	netDaysTable,
+	messageImagesTable,
 }
 
 // passwordIterations is lower than the panel accounts': players send the password with every request. The cache of

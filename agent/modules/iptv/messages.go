@@ -55,10 +55,12 @@ type Message struct {
 	Target      string `json:"target"`
 	TargetValue string `json:"targetValue,omitempty"`
 	// Kids lets the message show in kids mode too.
-	Kids    bool  `json:"kids,omitempty"`
-	Active  bool  `json:"active"`
-	Created int64 `json:"created"`
-	Updated int64 `json:"updated"`
+	Kids bool `json:"kids,omitempty"`
+	// Image is the hash of its picture, if it has one (uploaded apart: PUT /messages/{id}/image).
+	Image   string `json:"image,omitempty"`
+	Active  bool   `json:"active"`
+	Created int64  `json:"created"`
+	Updated int64  `json:"updated"`
 	// How it went: times shown, closed, and "Ver ahora" pressed.
 	Shown   int64 `json:"shown"`
 	Closed  int64 `json:"closed"`
@@ -89,13 +91,14 @@ const messagesTable = `CREATE TABLE messages (
 );`
 
 const messageCols = `id, kind, title, text, channel, event_at, starts, ends, hour_from, hour_to, max_per_day, target, target_value,
-	kids, active, created, updated, shown, closed, watched`
+	kids, active, created, updated, shown, closed, watched,
+	COALESCE((SELECT hash FROM message_images i WHERE i.message_id = messages.id), '')`
 
 func scanMessage(row interface{ Scan(...any) error }) (Message, error) {
 	var m Message
 	var kids, active int
 	err := row.Scan(&m.ID, &m.Kind, &m.Title, &m.Text, &m.Channel, &m.EventAt, &m.Starts, &m.Ends, &m.From, &m.To, &m.MaxPerDay,
-		&m.Target, &m.TargetValue, &kids, &active, &m.Created, &m.Updated, &m.Shown, &m.Closed, &m.Watched)
+		&m.Target, &m.TargetValue, &kids, &active, &m.Created, &m.Updated, &m.Shown, &m.Closed, &m.Watched, &m.Image)
 	m.Kids, m.Active = kids == 1, active == 1
 	return m, err
 }
@@ -284,6 +287,9 @@ func (m *Module) messageRoutes(mux *http.ServeMux, op, sup func(http.HandlerFunc
 	mux.HandleFunc("GET /api/v1/iptv/messages", sup(m.listMessages))
 	mux.HandleFunc("POST /api/v1/iptv/messages", op(m.putMessage))
 	mux.HandleFunc("PUT /api/v1/iptv/messages/{id}", op(m.putMessage))
+	mux.HandleFunc("GET /api/v1/iptv/messages/{id}/image", sup(m.getMessageImage))
+	mux.HandleFunc("PUT /api/v1/iptv/messages/{id}/image", op(m.putMessageImage))
+	mux.HandleFunc("DELETE /api/v1/iptv/messages/{id}/image", op(m.deleteMessageImage))
 	mux.HandleFunc("DELETE /api/v1/iptv/messages/{id}", op(m.deleteMessage))
 }
 
@@ -338,6 +344,7 @@ type TVMessage struct {
 	EventAt   int64  `json:"eventAt,omitempty"`
 	MaxPerDay int    `json:"maxPerDay"`
 	Kids      bool   `json:"kids,omitempty"`
+	Image     string `json:"image,omitempty"` // path of its picture on this server: /nodo/v1/imagenes/{hash}
 }
 
 // deviceMessages answers GET /nodo/v1/mensajes: the messages on now for the device's subscriber.
@@ -362,7 +369,7 @@ func (m *Module) deviceMessages(w http.ResponseWriter, r *http.Request) {
 					continue
 				}
 				out.Messages = append(out.Messages, TVMessage{ID: msg.ID, Kind: msg.Kind, Title: msg.Title, Text: msg.Text,
-					Channel: msg.Channel, EventAt: msg.EventAt, MaxPerDay: max(1, msg.MaxPerDay), Kids: msg.Kids})
+					Channel: msg.Channel, EventAt: msg.EventAt, MaxPerDay: max(1, msg.MaxPerDay), Kids: msg.Kids, Image: imagePath(msg.Image)})
 			}
 		}
 	}

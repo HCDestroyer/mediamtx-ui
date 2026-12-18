@@ -11,11 +11,18 @@ class MessagesTest {
     private val list = Json.messages(
         JSONObject(
             """{"messages":[
-              {"id":1,"kind":"anuncio","title":"Bienvenida","maxPerDay":1},
+              {"id":1,"kind":"anuncio","title":"Bienvenida","maxPerDay":1,"image":"/nodo/v1/imagenes/0123456789abcdef0123456789abcdef"},
               {"id":2,"kind":"evento","title":"Final","channel":"deportes","eventAt":${now + 600},"maxPerDay":2},
               {"id":3,"kind":"banner","title":"Nuevo canal","maxPerDay":1,"kids":true}]}""",
         ),
+        "http://10.0.0.1:8080",
     )
+
+    @Test
+    fun picturesAreFullAddresses() {
+        assertEquals("http://10.0.0.1:8080/nodo/v1/imagenes/0123456789abcdef0123456789abcdef", list[0].image)
+        assertEquals("", list[1].image)
+    }
     private val all = { _: String -> true }
 
     @Test

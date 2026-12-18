@@ -227,7 +227,25 @@ paths:
                         eventAt: { type: integer, description: Cuándo empieza el evento (unix) }
                         maxPerDay: { type: integer, description: Veces al día que el equipo lo muestra }
                         kids: { type: boolean, description: También en modo niños }
+                        image: { type: string, description: "Ruta de su imagen en este servidor (/nodo/v1/imagenes/{hash}); solo en recordatorio, anuncio y evento" }
         "401": { $ref: "#/components/responses/Problema" }
+  /imagenes/{hash}:
+    get:
+      summary: Imagen de un mensaje
+      description: |
+        JPEG, PNG o WebP de hasta 1 MB. La dirección es el hash de la imagen, así que no cambia de contenido y se guarda en
+        caché para siempre. No lleva token (una etiqueta `<img>` no lo manda).
+      security: []
+      parameters:
+        - { name: hash, in: path, required: true, schema: { type: string, pattern: "^[0-9a-f]{32}$" } }
+      responses:
+        "200":
+          description: La imagen.
+          content:
+            image/jpeg: {}
+            image/png: {}
+            image/webp: {}
+        "404": { description: No existe }
   /mensajes/{id}/{accion}:
     post:
       summary: Cuenta lo que pasó con un mensaje, para el panel
