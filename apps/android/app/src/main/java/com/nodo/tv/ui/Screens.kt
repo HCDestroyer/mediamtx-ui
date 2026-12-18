@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -132,7 +133,7 @@ fun Field(
 }
 
 @Composable
-fun ServerScreen(initial: String, error: String, onConnect: (String) -> Unit) {
+fun ServerScreen(initial: String, error: String, onConnect: (String) -> Unit, onXtream: () -> Unit) {
     var value by rememberSaveable { mutableStateOf(initial) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -145,12 +146,40 @@ fun ServerScreen(initial: String, error: String, onConnect: (String) -> Unit) {
             if (error.isNotEmpty()) T(error, 18, C.red)
             Row(horizontalArrangement = Arrangement.spacedBy(px(16))) {
                 NodoButton("Conectar", { onConnect(value) }, primary = true)
+                NodoButton("Usar una cuenta Xtream", onXtream)
             }
         }
     }
 }
 
-/** The hidden Xtream mode's sign-in: the server of an Xtream line, its user and password. */
+/**
+ * The first time: a television (remote control, always sideways) or a phone/tablet (touch, the screen turns as it is
+ * held). What the device looks like comes first; it can be changed later in Options.
+ */
+@Composable
+fun ModeScreen(looksLikeTv: Boolean, onPick: (Boolean) -> Unit) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    val choices = listOf(
+        true to ("Televisor" to "Con control remoto. La imagen siempre a lo ancho."),
+        false to ("Teléfono o tableta" to "Con la pantalla táctil. Gira como usted la sostenga."),
+    ).sortedBy { if (it.first == looksLikeTv) 0 else 1 }
+    Solid {
+        Column(Modifier.widthIn(max = px(720)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(px(22))) {
+            Mono("Nodo", 72)
+            T("¿Dónde va a ver Nodo TV?", 36, weight = FontWeight.Black)
+            T("Así se acomoda la pantalla. Puede cambiarlo después en Opciones.", 20, C.muted)
+            choices.forEachIndexed { i, (tv, texts) ->
+                Column(verticalArrangement = Arrangement.spacedBy(px(6))) {
+                    NodoButton(texts.first, { onPick(tv) }, Modifier.fillMaxWidth(), primary = i == 0, focus = if (i == 0) first else null)
+                    T(texts.second, 17, C.muted, modifier = Modifier.padding(start = px(12)))
+                }
+            }
+        }
+    }
+}
+
+/** The sign-in of an Xtream account: the server of the line, its user and password. */
 @Composable
 fun XtreamScreen(server: String, user: String, error: String, busy: Boolean, onLogin: (String, String, String) -> Unit, onBack: () -> Unit) {
     var s by rememberSaveable { mutableStateOf(server) }
@@ -161,15 +190,15 @@ fun XtreamScreen(server: String, user: String, error: String, busy: Boolean, onL
     Solid {
         Column(Modifier.width(px(720)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(px(18))) {
             Mono("XC", 72)
-            T("Modo Xtream", 36, weight = FontWeight.Black)
-            T("Canales en vivo de un servidor Xtream con el usuario y la contraseña de una línea. Las funciones de Nodo (multicast, modo niños, pagos, mensajes) no están en este modo.", 18, C.muted)
+            T("Cuenta Xtream", 36, weight = FontWeight.Black)
+            T("Canales en vivo de su servidor Xtream con el usuario y la contraseña de su línea. Las funciones de Nodo (multicast, modo niños, pagos, mensajes) no están con estas cuentas.", 18, C.muted)
             Field(s, { s = it }, "Servidor (http://dirección:puerto)", keyboard = KeyboardType.Uri, focus = focus)
             Field(u, { u = it }, "Usuario")
             Field(p, { p = it }, "Contraseña", password = true, done = { onLogin(s, u, p) })
             if (error.isNotEmpty()) T(error, 18, C.red)
             Row(horizontalArrangement = Arrangement.spacedBy(px(16))) {
                 NodoButton(if (busy) "Entrando…" else "Entrar", { if (!busy) onLogin(s, u, p) }, primary = true)
-                NodoButton(if (server.isNotEmpty()) "Salir del modo Xtream" else "Volver", onBack)
+                NodoButton(if (server.isNotEmpty()) "Dejar esta cuenta" else "Volver", onBack)
             }
         }
     }
@@ -212,6 +241,7 @@ fun PendingScreen(
     busy: Boolean,
     onLogin: (String, String) -> Unit,
     onChangeServer: () -> Unit,
+    onXtream: () -> Unit = {},
 ) {
     var form by rememberSaveable { mutableStateOf(false) }
     var user by rememberSaveable { mutableStateOf("") }
@@ -229,6 +259,7 @@ fun PendingScreen(
                         NodoButton("Usar usuario y contraseña", { form = true }, primary = true, focus = first)
                         NodoButton("Cambiar servidor", onChangeServer)
                     }
+                    NodoButton("Usar una cuenta Xtream", onXtream)
                 } else {
                     Field(user, { user = it }, "Usuario del abonado", focus = userFocus)
                     Field(pass, { pass = it }, "Contraseña", password = true, done = { onLogin(user, pass) })

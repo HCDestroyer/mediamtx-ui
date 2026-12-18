@@ -51,14 +51,33 @@ sealed interface Screen {
     /** The payment screen: cut ([reminder] false) or a reminder before watching. */
     data class Pay(val statement: Statement?, val reminder: Boolean, val cutChannel: Channel?) : Screen
     data class NoAccess(val title: String, val text: String) : Screen
-    /** The hidden Xtream mode's sign-in. */
+    /** The first time: is this a television or a phone/tablet? */
+    data object Mode : Screen
+    /** The sign-in of an Xtream account. */
     data class Xtream(val error: String = "", val busy: Boolean = false) : Screen
 }
 
 @UnstableApi
 class AppModel(app: Application) : AndroidViewModel(app) {
     val store = Store(app)
-    val isTv = DeviceInfo.isTv(app)
+    private val detectedTv = DeviceInfo.isTv(app)
+    /** A television (remote, landscape) or a phone/tablet (touch, turns): what the viewer chose, else what it looks like. */
+    val isTv: Boolean
+        get() = when (store.formFactor) {
+            "tv" -> true
+            "phone" -> false
+            else -> store.mode == "stb" || detectedTv
+        }
+    /** What it looks like before anyone chose: the first choice offered. */
+    val looksLikeTv get() = detectedTv
+    /** The watch screen needs the whole screen sideways (a menu, a message, full screen): a phone turns to landscape. */
+    val wide = MutableStateFlow(false)
+
+    /** The viewer's choice of television or phone; the screen is set up again for it. */
+    fun chooseFormFactor(tv: Boolean, startAfter: Boolean) {
+        store.formFactor = if (tv) "tv" else "phone"
+        if (startAfter) start()
+    }
 
     private val _screen = MutableStateFlow<Screen>(Screen.Starting)
     val screen: StateFlow<Screen> = _screen
@@ -170,6 +189,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val isXtream get() = xtream != null
 
     fun start() {
+        if (store.formFactor.isEmpty() && store.mode != "stb") {
+            _screen.value = Screen.Mode
+            return
+        }
         if (store.xtServer.isNotEmpty()) {
             xtreamLogin(store.xtServer, store.xtUser, store.xtPass)
             return
@@ -188,7 +211,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         _screen.value = Screen.Server()
     }
 
-    // ---- the hidden Xtream mode ----
+    // ---- Xtream accounts ----
 
     /** Goes up each time the hidden combination is pressed while watching: the screen opens the technician's menu. */
     private val _secret = MutableStateFlow(0)
@@ -199,7 +222,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (_screen.value is Screen.Watch) _secret.value++ else if (_screen.value !is Screen.Xtream) openXtream()
     }
 
-    /** Opens the Xtream sign-in (from the technician's menu, the hidden combination, or "xtream" typed as the server). */
+    /** Opens the Xtream sign-in (from the server or activation screen, the technician's menu, or the combination). */
     fun openXtream() {
         loops?.cancel()
         stopWatching()
@@ -344,7 +367,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             tests.put("multicast", DeviceInfo.probeMulticast(s.multicastTest))
         }
         val reg = JSONObject()
-            .put("kind", DeviceInfo.kind(ctx))
+            .put("kind", DeviceInfo.kind(ctx).let { k -> if (!isTv) "android_movil" else if (k == "android_movil") "android_tv" else k })
             .put("model", DeviceInfo.model())
             .put("appVersion", BuildConfig.VERSION_NAME)
             .put("tests", tests)

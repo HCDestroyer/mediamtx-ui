@@ -38,6 +38,10 @@ class Store(context: Context) {
     var fit: String
         get() = p.getString("fit", "fit") ?: "fit"
         set(v) = p.edit().putString("fit", v).apply()
+    /** What the viewer said this device is, the first time: "tv" (remote, always landscape) or "phone" (touch, turns freely). */
+    var formFactor: String
+        get() = p.getString("formFactor", "") ?: ""
+        set(v) = p.edit().putString("formFactor", v).apply()
     /** The mode the operator chose last time ("stb" or "app"): the boot receiver opens the app only for "stb". */
     var mode: String
         get() = p.getString("mode", "") ?: ""

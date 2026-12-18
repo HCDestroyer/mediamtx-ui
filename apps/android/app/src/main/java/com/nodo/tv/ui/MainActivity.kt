@@ -1,5 +1,7 @@
 package com.nodo.tv.ui
 
+import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -31,6 +33,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedOrientation = if (vm.isTv) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_FULL_USER
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.systemBars())
@@ -69,6 +72,19 @@ fun NodoRoot(vm: AppModel, onExit: () -> Unit) {
     val screen by vm.screen.collectAsState()
     val loginError by vm.loginError.collectAsState()
     val busy by vm.busy.collectAsState()
+    val wide by vm.wide.collectAsState()
+    val activity = androidx.compose.ui.platform.LocalContext.current as? Activity
+
+    // A television is always sideways. A phone turns as it is held, except where the screen needs the width: the
+    // payment and activation screens, and the watch screen with a menu, a message or full screen open.
+    LaunchedEffect(screen::class, wide, vm.store.formFactor) {
+        activity?.requestedOrientation = when {
+            vm.isTv -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            screen is Screen.Pay || screen is Screen.Pending -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            screen is Screen.Watch && wide -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+        }
+    }
 
     BackHandler(enabled = screen !is Screen.Watch) {
         when (val s = screen) {
@@ -93,7 +109,11 @@ fun NodoRoot(vm: AppModel, onExit: () -> Unit) {
                     StartingScreen(vm.store.server.ifEmpty { BuildConfig.DEFAULT_SERVER })
                 }
             }
-            is Screen.Server -> ServerScreen(vm.store.server.ifEmpty { BuildConfig.DEFAULT_SERVER }, s.error) { vm.connect(it) }
+            is Screen.Server -> ServerScreen(vm.store.server.ifEmpty { BuildConfig.DEFAULT_SERVER }, s.error, onConnect = { vm.connect(it) }, onXtream = { vm.openXtream() })
+            Screen.Mode -> ModeScreen(vm.looksLikeTv) { tv ->
+                vm.chooseFormFactor(tv, startAfter = true)
+                activity?.requestedOrientation = if (tv) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+            }
             is Screen.Rejected -> MessageScreen(
                 "Este servidor no es de su proveedor",
                 "Nodo TV solo se conecta a los servidores de su proveedor (${s.reason}).",
@@ -110,6 +130,7 @@ fun NodoRoot(vm: AppModel, onExit: () -> Unit) {
                 s.code, s.id, s.message, vm.site?.support.orEmpty(), loginError, busy,
                 onLogin = { u, p -> vm.login(u, p) },
                 onChangeServer = { vm.changeServer() },
+                onXtream = { vm.openXtream() },
             )
             is Screen.Pay -> PayScreen(
                 s.statement, s.reminder, s.cutChannel?.name, vm.site?.support.orEmpty(), busy,

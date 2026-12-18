@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -58,6 +60,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.nodo.tv.BuildConfig
 import com.nodo.tv.data.Channel
+import com.nodo.tv.data.GuideEntry
 import com.nodo.tv.data.MessagePick
 import com.nodo.tv.data.Messages
 import com.nodo.tv.data.Statement
@@ -142,6 +145,15 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     var versionTaps by remember { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
     val listState = rememberLazyListState()
+    // A phone held upright: the picture on top and the channels below to touch. Menus, messages and full screen need
+    // the width, so the phone turns sideways for them (the activity follows vm.wide).
+    var full by remember { mutableStateOf(false) }
+    val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    val portrait = !vm.isTv && androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_PORTRAIT
+    val wide = !vm.isTv && (full || layer != Layer.None || msg != null || cut || (update != null && !kids))
+    LaunchedEffect(wide) { vm.wide.value = wide }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.wide.value = false } }
 
     val all = lineup?.channels.orEmpty()
     val categories = lineup?.categories.orEmpty().filter { c -> all.any { it.category == c.id } }
@@ -286,6 +298,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             "Formato" to (FITS.firstOrNull { it.first == fit }?.second ?: "Ajustar"),
             "Favorito" to if (current?.key in favourites) "★ Sí" else "No",
             *(if (vm.isXtream) emptyArray() else arrayOf("Prueba de red" to "")),
+            *(if (vm.store.mode == "stb") emptyArray() else arrayOf("Este equipo" to if (vm.isTv) "Televisor" else "Teléfono o tableta")),
             "Mi cuenta" to "",
         ) + (if (vm.kidsEnabled) listOf(
             "Canales para niños" to "${kidsList.size}",
@@ -385,14 +398,18 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     }
 
     fun optionPressed(i: Int) {
-        when (i) {
-            0 -> cycleAudio()
-            1 -> toggleSubs()
-            2 -> nextFit()
-            3 -> toggleFav(current)
-            4 -> layer = Layer.Net
-            5 -> layer = Layer.Account
-            else -> when (options().getOrNull(i)?.first) {
+        // By name: the list changes with the mode (Xtream, a box set by the operator, kids).
+        when (options().getOrNull(i)?.first) {
+                "Audio" -> cycleAudio()
+                "Subtítulos" -> toggleSubs()
+                "Formato" -> nextFit()
+                "Favorito" -> toggleFav(current)
+                "Prueba de red" -> layer = Layer.Net
+                "Este equipo" -> {
+                    vm.chooseFormFactor(!vm.isTv, startAfter = false)
+                    activity?.recreate() // the screen sets itself up again for the new choice
+                }
+                "Mi cuenta" -> layer = Layer.Account
                 "Canales para niños" -> layer = Layer.KidsEdit
                 "Tiempo de pantalla" -> {
                     val at = LIMITS.indexOf(vm.store.kidsLimit).coerceAtLeast(0)
@@ -408,7 +425,6 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 "Cambiar el PIN" -> openPin("set", Layer.Options)
                 "Volver al modo niños" -> { vm.enterKids(); layer = Layer.Kids }
                 else -> layer = Layer.None
-            }
         }
     }
 
@@ -416,7 +432,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     val techUnlocked = techPin.isEmpty() || pin == techPin
     val techActions = listOf(
         "Cambiar servidor", "Pantalla de inicio: " + if (vm.homeMode()) "Nodo" else "la del equipo",
-        if (vm.isXtream) "Salir del modo Xtream" else "Modo Xtream", "Cerrar",
+        if (vm.isXtream) "Dejar la cuenta Xtream" else "Cuenta Xtream", "Cerrar",
     )
 
     fun techPressed(i: Int) {
@@ -719,16 +735,17 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 }
             }
             .focusable()
-            .pointerInput(Unit) {
-                detectTapGestures(onTap = { touched = System.currentTimeMillis(); if (layer != Layer.None) layer = Layer.None })
-            }
-            .pointerInput(cut) {
-                var total = 0f
-                detectVerticalDragGestures(
-                    onDragStart = { total = 0f },
-                    onDragEnd = { if (!cut && kotlin.math.abs(total) > 120) vm.step(if (total < 0) +1 else -1) },
-                ) { _, d -> total += d }
-            },
+            .then(if (portrait) Modifier else Modifier
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = { touched = System.currentTimeMillis(); if (layer != Layer.None) layer = Layer.None })
+                }
+                .pointerInput(cut) {
+                    var total = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { total = 0f },
+                        onDragEnd = { if (!cut && kotlin.math.abs(total) > 120) vm.step(if (total < 0) +1 else -1) },
+                    ) { _, d -> total += d }
+                }),
     ) {
         AndroidView(
             factory = { ctx ->
@@ -747,10 +764,25 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                     else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
                 }
             },
-            modifier = Modifier.fillMaxSize(),
+            modifier = if (portrait) Modifier.fillMaxWidth().aspectRatio(16f / 9f) else Modifier.fillMaxSize(),
         )
 
-        Scaled {
+        if (portrait) {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clickable { touched = System.currentTimeMillis(); full = true }) {
+                    Scaled { StatusLayer(playState) }
+                }
+                PortraitPanel(
+                    current, guide, if (kids) emptyList() else chips, category, if (kids) kidsList else shown, favourites, toast,
+                    actions = if (kids) listOf("Pantalla completa" to { full = true })
+                    else listOf("Guía" to { layer = Layer.Guide }, "Opciones" to { optIndex = 0; layer = Layer.Options }, "Pantalla completa" to { full = true }),
+                    onCategory = { category = it },
+                    onPick = { vm.tune(it) },
+                    onFavourite = { toggleFav(it) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        } else Scaled {
             Box(Modifier.fillMaxSize()) {
                 StatusLayer(playState)
 
@@ -777,6 +809,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
 
                 if (!vm.isTv && layer == Layer.None && banner && !cut) {
                     Row(Modifier.align(Alignment.TopEnd).padding(px(24)), horizontalArrangement = Arrangement.spacedBy(px(12))) {
+                        if (full) Chip("Vertical") { full = false }
                         if (kids) {
                             Chip("Mis canales") { layer = Layer.Kids }
                         } else {
@@ -1138,5 +1171,89 @@ private fun ChannelList(
             }
         }
         T(if (tv) "OK: ver · mantener OK: favorito · ‹ ›: categoría" else "Toque: ver · mantener: favorito", 15, C.muted)
+    }
+}
+
+/**
+ * The phone held upright, under the picture: what is on now and next, the shortcuts, the categories and the channels
+ * to touch (a long touch adds or takes a favourite).
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun PortraitPanel(
+    current: Channel?,
+    guide: Map<String, GuideEntry>,
+    chips: List<String>,
+    category: Int,
+    channels: List<Channel>,
+    favourites: Set<String>,
+    toast: String,
+    actions: List<Pair<String, () -> Unit>>,
+    onCategory: (Int) -> Unit,
+    onPick: (Channel) -> Unit,
+    onFavourite: (Channel) -> Unit,
+    modifier: Modifier,
+) {
+    val nowSec = System.currentTimeMillis() / 1000
+    Column(modifier.fillMaxWidth().background(C.ink)) {
+        current?.let { ch ->
+            val g = guide[ch.key]
+            Row(Modifier.fillMaxWidth().padding(horizontal = px(16), vertical = px(12)), horizontalArrangement = Arrangement.spacedBy(px(12)), verticalAlignment = Alignment.CenterVertically) {
+                Logo(ch, 44)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(px(3))) {
+                    T("${ch.num}  ${ch.name}", 17, weight = FontWeight.Black, maxLines = 1)
+                    g?.now?.let { p ->
+                        T(p.title, 15, C.soft, maxLines = 1)
+                        if (p.end > p.start) {
+                            val f = ((nowSec - p.start).toFloat() / (p.end - p.start)).coerceIn(0f, 1f)
+                            Box(Modifier.fillMaxWidth().height(px(4)).background(C.chip, CircleShape)) {
+                                Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(C.gold, CircleShape))
+                            }
+                        }
+                    }
+                    g?.next?.let { n -> T("Después ${hourOf(n.start)} · ${n.title}", 13, C.muted, maxLines = 1) }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = px(16)), horizontalArrangement = Arrangement.spacedBy(px(8))) {
+            actions.forEach { (label, act) ->
+                Box(Modifier.weight(1f).background(C.btn, RoundedCornerShape(px(20))).clickable(onClick = act).padding(vertical = px(10)), contentAlignment = Alignment.Center) {
+                    T(label, 14, weight = FontWeight.Black, maxLines = 1)
+                }
+            }
+        }
+        if (toast.isNotEmpty()) T(toast, 14, C.gold, FontWeight.Black, Modifier.padding(horizontal = px(16), vertical = px(6)))
+        if (chips.isNotEmpty()) {
+            LazyRow(Modifier.fillMaxWidth().padding(top = px(12)), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = px(16)), horizontalArrangement = Arrangement.spacedBy(px(8))) {
+                itemsIndexed(chips) { i, name ->
+                    Box(Modifier.background(if (i == category) C.gold else C.chip, RoundedCornerShape(px(18))).clickable { onCategory(i) }.padding(horizontal = px(14), vertical = px(8))) {
+                        T(name, 14, if (i == category) C.ink else C.text, FontWeight.Black, maxLines = 1)
+                    }
+                }
+            }
+        }
+        if (channels.isEmpty()) {
+            T(if (category == 1) "Mantenga presionado un canal para agregarlo a Favoritos." else "No hay canales aquí.", 15, C.muted, modifier = Modifier.padding(px(16)))
+        }
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = px(8))) {
+            itemsIndexed(channels, key = { _, c -> c.key }) { _, c ->
+                val on = c.key == current?.key
+                Row(
+                    Modifier.fillMaxWidth().background(if (on) C.chip else Color.Transparent)
+                        .combinedClickable(onClick = { onPick(c) }, onLongClick = { onFavourite(c) })
+                        .padding(horizontal = px(16), vertical = px(8)),
+                    horizontalArrangement = Arrangement.spacedBy(px(12)),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    T("${c.num}", 14, C.muted, FontWeight.Black, Modifier.width(px(34)))
+                    Logo(c, 36)
+                    Column(Modifier.weight(1f)) {
+                        T(c.name, 16, if (on) C.gold else C.text, FontWeight.Black, maxLines = 1)
+                        guide[c.key]?.now?.let { T(it.title, 13, C.muted, maxLines = 1) }
+                    }
+                    if (c.key in favourites) T("★", 16, C.gold)
+                }
+            }
+        }
     }
 }

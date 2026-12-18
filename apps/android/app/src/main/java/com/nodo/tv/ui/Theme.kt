@@ -49,7 +49,7 @@ object C {
 
 /**
  * The design is drawn for a 1280x720 screen; [Scale] turns its pixels into dp for this screen, so a 4K TV, a 720p box
- * and a phone held sideways show the same layout.
+ * and a phone held sideways show the same layout. A phone held upright takes the screens as about 600 wide.
  */
 class Scale(private val dpPerPx: Float) {
     val Int.px: Dp get() = (this * dpPerPx).dp
@@ -62,7 +62,8 @@ val LocalScale = staticCompositionLocalOf { Scale(1f) }
 @Composable
 fun Scaled(content: @Composable () -> Unit) {
     BoxWithConstraints {
-        val k = minOf(maxWidth.value / 1280f, maxHeight.value / 720f).coerceAtLeast(0.3f)
+        val k = (if (maxHeight > maxWidth) minOf(maxWidth.value / 600f, maxHeight.value / 1066f)
+        else minOf(maxWidth.value / 1280f, maxHeight.value / 720f)).coerceAtLeast(0.3f)
         CompositionLocalProvider(LocalScale provides Scale(k)) { content() }
     }
 }

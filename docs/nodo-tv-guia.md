@@ -197,6 +197,13 @@ entregado por el otro y el error queda a la vista en la tarjeta.
 - Se conecta solo a servidores Nodo verificados con la firma del operador y se habilita con el código que muestra (o
   con el usuario y la contraseña del abonado, en la misma pantalla).
 - Tiene modo niños, mensajes, guía, favoritos, prueba de red y pantalla de pago.
+- **Al primer inicio pregunta dónde se va a ver**: «Televisor» (control remoto, la imagen siempre a lo ancho) o
+  «Teléfono o tableta» (pantalla táctil). Viene marcado lo que el equipo parece ser; se cambia después en Opciones →
+  «Este equipo». Una caja que el operador puso como Televisor en el panel no pregunta.
+- **En teléfono la pantalla gira como se sostenga.** Derecho: la imagen arriba y debajo lo que se ve ahora, los
+  botones Guía, Opciones y Pantalla completa, las categorías y la lista de canales (tocar cambia de canal; mantener
+  presionado agrega o quita de Favoritos). La Guía, las Opciones, los mensajes y la pantalla completa se abren a lo
+  ancho (el teléfono gira solo); «Vertical» vuelve. Tocar la imagen también la pone en pantalla completa.
 
 ### Actualizar la app desde el nodo (sin tienda)
 
@@ -218,24 +225,25 @@ Como el menú de servicio de un televisor: **▲ ▼ ▲ ▼ ▲ con las teclas 
 menos de 5 segundos. Las teclas no dejan de funcionar mientras se marca.
 
 - **Viendo TV** abre el menú técnico, con su PIN si la compilación lo trae (`NODO_TECH_PIN`): diagnóstico, cambiar
-  servidor, Nodo como pantalla de inicio y **Modo Xtream**.
-- **En cualquier otra pantalla**, por ejemplo la de la dirección del servidor, abre directo el modo Xtream.
+  servidor, Nodo como pantalla de inicio y **Cuenta Xtream**.
+- **En cualquier otra pantalla**, por ejemplo la de la dirección del servidor, abre directo la cuenta Xtream.
 - También se llega al menú técnico como antes (lista abierta y ▼ ▼ ▼ ▼ ▼ OK; en el teléfono, 7 toques en la versión) y al
-  modo Xtream escribiendo `xtream` como dirección del servidor.
+  cuenta Xtream escribiendo `xtream` como dirección del servidor.
 - En algunas cajas Android TV el sistema se queda con las teclas de volumen; ahí, usar las de canal.
 
-### Modo Xtream (escondido)
+### Cuenta Xtream
 
-Excepción a la regla de app cerrada, decidida el 18 de diciembre de 2026: debe seguir escondido, nunca como función
-visible.
+Excepción a la regla de app cerrada: desde la 0.10.0 es una opción a la vista, porque el operador tiene servidores
+Xtream en producción. Se entra con «Usar una cuenta Xtream» en la pantalla del servidor o en la de habilitar el equipo
+(también sigue en el menú técnico y con la combinación de teclas).
 
 - Pide el servidor, el usuario y la contraseña de una línea Xtream; sirve con el puerto Xtream de un Nodo o con otro
   panel Xtream.
 - Muestra categorías, canales (HTTP-TS con respaldo HLS), favoritos, la lista y el «ahora y después» del canal en
   pantalla.
 - No tiene las funciones de Nodo: multicast, modo niños del operador, pantalla de pago, mensajes ni prueba de red.
-- La línea queda guardada en el equipo hasta «Salir del modo Xtream» (menú técnico, o Mi cuenta → cerrar sesión), que
-  la olvida y vuelve al servidor Nodo.
+- La línea queda guardada en el equipo hasta «Dejar esta cuenta» (en su pantalla o en el menú técnico, o Mi cuenta →
+  cerrar sesión), que la olvida y vuelve al servidor Nodo.
 
 ## Probar en una demo local
 
