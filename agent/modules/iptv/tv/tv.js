@@ -199,6 +199,7 @@
     code: "",
     settingsSel: 0,
     catFocus: -1, // in the categories row: the button with the focus
+    catScroll: 0, // how far the categories row is scrolled
     view: "", // the full screen shown: boot, login, notice, pay, guide, kids; "" is the picture
   };
 
@@ -1852,6 +1853,10 @@
     gear.type = "button";
     gear.addEventListener("click", function () { closeList(true); openSettings(); });
     cbox.appendChild(gear);
+    $("tiles-prev").hidden = $("tiles-next").hidden = true;
+    // After the browser lays the row out (and old TVs get their gaps) and before it paints: keep the focused
+    // category in sight and show a chevron on each side that has more.
+    requestAnimationFrame(function () { fitCats(focus); });
 
     var idx = visible();
     if (state.listSel >= idx.length) state.listSel = Math.max(0, idx.length - 1);
@@ -1863,6 +1868,8 @@
       return;
     }
     var from = Math.max(0, Math.min(state.listSel - 2, idx.length - TILES));
+    $("tiles-prev").hidden = from === 0;
+    $("tiles-next").hidden = from + TILES >= idx.length;
     idx.slice(from, from + TILES).forEach(function (i, k) {
       var c = state.channels[i];
       var t = el("button", "tile" + (i === state.current ? " on" : "") + (from + k === state.listSel ? " sel" : ""));
@@ -1881,6 +1888,32 @@
       box.appendChild(t);
     });
   }
+
+  // fitCats scrolls the categories so the focused one shows whole, and tells with a chevron which sides hide more.
+  function fitCats(focus) {
+    var box = $("list-cats"), b = box.children[focus];
+    if ($("list").hidden || !b) return;
+    // Room for the 3 rem fade, so the focused category never sits in it.
+    var w = box.clientWidth, pad = 3.25 * parseFloat(getComputedStyle(document.documentElement).fontSize), at = state.catScroll || 0;
+    var left = b.offsetLeft - box.offsetLeft, right = left + b.offsetWidth;
+    if (left - pad < at) at = left - pad;
+    else if (right + pad > at + w) at = right + pad - w;
+    at = Math.max(0, Math.min(at, box.scrollWidth - w));
+    box.scrollLeft = at;
+    state.catScroll = at;
+    var l = at > 1, r = at + w < box.scrollWidth - 1;
+    $("cats-prev").hidden = !l;
+    $("cats-next").hidden = !r;
+    box.className = box.className.replace(/ more-[lr]/g, "") + (l ? " more-l" : "") + (r ? " more-r" : "");
+  }
+
+  // A chevron clicked (mouse or touch) moves its row: a category like ◀ ▶, the channels a page at a time (CH− CH+).
+  [["cats-prev", "cats", 37], ["cats-next", "cats", 39], ["tiles-prev", "tiles", 33], ["tiles-next", "tiles", 34]].forEach(function (m) {
+    $(m[0]).addEventListener("click", function () {
+      state.listRow = m[1];
+      listKey({ preventDefault: function () {}, repeat: false }, m[2]);
+    });
+  });
 
   function pickCategory(id) {
     state.category = id;

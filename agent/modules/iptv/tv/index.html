@@ -144,8 +144,17 @@
 
 <!-- Canales: the strip at the bottom, with its categories. -->
 <div id="list" class="list" hidden>
-  <div id="list-cats" class="cats"></div>
-  <div id="list-tiles" class="tiles"></div>
+  <!-- A chevron in the margin tells there is more that way; clicked, it moves like ◀ ▶. -->
+  <div class="strip">
+    <div id="list-cats" class="cats"></div>
+    <button id="cats-prev" class="more prev" type="button" tabindex="-1" aria-label="Categorías anteriores" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button id="cats-next" class="more next" type="button" tabindex="-1" aria-label="Más categorías" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+  <div class="strip tiles-strip">
+    <div id="list-tiles" class="tiles"></div>
+    <button id="tiles-prev" class="more prev" type="button" tabindex="-1" aria-label="Canales anteriores" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button id="tiles-next" class="more next" type="button" tabindex="-1" aria-label="Más canales" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
   <div class="hint"><span>◀ ▶ elegir · ▲ categorías y ajustes · ▼ guía · OK ver · Atrás cerrar</span><span>Mantén OK sobre un canal para guardarlo en ★ Favoritos</span></div>
 </div>
 
