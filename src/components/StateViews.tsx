@@ -124,7 +124,7 @@ export function ErrorView({ title, problem, kind = "error", detail, onRetry, aut
 /** EmptyView: nothing to show yet, said kindly, with the next step when there is one. */
 export function EmptyView({ icon: Icon = Inbox, title, text, action }: { icon?: LucideIcon; title: string; text?: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-[var(--border)] px-6 py-10 text-center" data-testid="state-empty">
+    <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface)] px-6 py-10 text-center" data-testid="state-empty">
       <span className="grid size-12 place-items-center rounded-full bg-[var(--surface-secondary)] text-[var(--muted)]"><Icon size={22} aria-hidden /></span>
       <div className="flex max-w-md flex-col gap-1">
         <h2 className="text-base font-semibold">{title}</h2>

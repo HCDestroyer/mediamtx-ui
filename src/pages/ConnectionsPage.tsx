@@ -234,27 +234,32 @@ export default function ConnectionsPage() {
           {/* Same order as Rutas: search, then the quick views with their counts; they stay in place while the list scrolls. */}
           <StickyBar label={t.connections.search}>
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-            <SearchField value={filters.query} onChange={(v) => setFilter("query", v)} aria-label={t.connections.search} className="sm:w-80">
+            <SearchField value={filters.query} onChange={(v) => setFilter("query", v)} aria-label={t.connections.search} className="w-full min-w-0 sm:w-80">
               <SearchField.Group>
                 <SearchField.SearchIcon />
                 <SearchField.Input placeholder={t.connections.search} />
                 <SearchField.ClearButton />
               </SearchField.Group>
             </SearchField>
-            <Tabs selectedKey={filters.view} onSelectionChange={(k) => setFilter("view", String(k) as ConnView)}>
-              <Tabs.ListContainer>
-                <Tabs.List aria-label={t.connections.view.showLabel} className="flex-wrap">
-                  <Tabs.Tab id="all" className="whitespace-nowrap">{t.connections.view.showAll} {summary.total}<Tabs.Indicator /></Tabs.Tab>
-                  <Tabs.Tab id="publisher" className="whitespace-nowrap">{t.connections.view.showPublishers} {summary.publishers}<Tabs.Indicator /></Tabs.Tab>
-                  <Tabs.Tab id="reader" className="whitespace-nowrap">{t.connections.view.showReaders} {summary.readers}<Tabs.Indicator /></Tabs.Tab>
-                  <Tabs.Tab id="issues" className="whitespace-nowrap">
-                    {t.connections.view.showIssues}
-                    {summary.issues > 0 ? <Chip size="sm" variant="soft" color="warning" className="ml-1.5">{summary.issues}</Chip> : <span className="ml-1">0</span>}
-                    <Tabs.Indicator />
-                  </Tabs.Tab>
-                </Tabs.List>
-              </Tabs.ListContainer>
-            </Tabs>
+            {/* The quick views as one segmented row: it wraps on a phone, never stacks or scrolls sideways. */}
+            <div role="group" aria-label={t.connections.view.showLabel} className="flex flex-wrap gap-1 rounded-xl bg-[var(--surface-secondary)] p-1">
+              {([
+                ["all", t.connections.view.showAll, summary.total],
+                ["publisher", t.connections.view.showPublishers, summary.publishers],
+                ["reader", t.connections.view.showReaders, summary.readers],
+                ["issues", t.connections.view.showIssues, summary.issues],
+              ] as const).map(([id, label, n]) => {
+                const on = filters.view === id;
+                return (
+                  <button key={id} type="button" aria-pressed={on} onClick={() => setFilter("view", id as ConnView)}
+                    className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus)] ${on
+                      ? "bg-[var(--surface)] text-[var(--foreground)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--foreground)]"}`}>
+                    {label}
+                    <span className={`rounded-full px-1.5 text-xs tabular-nums ${id === "issues" && n > 0 ? "bg-[color-mix(in_oklab,var(--warning)_20%,transparent)] text-[var(--warning)]" : ""}`}>{n}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Protocol chips are both the breakdown and the filter; origin and grouping sit at the end of the same line. */}

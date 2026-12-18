@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { RowMenu } from "../components/RowMenu";
 import { StickyBar } from "../components/StickyBar";
 import { AlertDialog, Alert, Button, Card, Chip, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
 import { TriangleAlert, ArrowDown, Bell, Tv, Undo2, Package, Users, CircleCheck, Clock, Ban, Radio, Layers, MonitorSmartphone, ListVideo, Gauge, type LucideIcon, ChartColumn, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, RefreshCw, Send, Smartphone, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
@@ -116,6 +117,35 @@ function FormGroup({ title, help, icon: Icon, cols = 2, testId, children }: {
       </header>
       <div className={`grid min-w-0 gap-4 ${cols === 3 ? "sm:grid-cols-3" : cols === 2 ? "sm:grid-cols-2" : ""}`}>{children}</div>
     </section>
+  );
+}
+
+/**
+ * A form of several groups shows one group at a time behind a bar of its parts (icon, name, and a mark where something
+ * needs fixing), instead of one long view. The bar wraps on a narrow screen; nothing scrolls sideways.
+ */
+function FormSteps({ steps, label }: { label: string; steps: Array<{ id: string; title: string; icon: LucideIcon; invalid?: boolean; content: ReactNode } | false | null> }) {
+  const list = steps.filter((s): s is { id: string; title: string; icon: LucideIcon; invalid?: boolean; content: ReactNode } => Boolean(s));
+  const [on, setOn] = useState(list[0]?.id ?? "");
+  const shown = list.find((s) => s.id === on) ?? list[0];
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      <nav aria-label={label} className="flex flex-wrap gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface-secondary)] p-1">
+        {list.map((s) => {
+          const sel = s.id === shown?.id;
+          return (
+            <button key={s.id} type="button" onClick={() => setOn(s.id)} aria-current={sel ? "step" : undefined} data-testid={`form-step-${s.id}`}
+              className={`flex min-w-0 flex-1 basis-32 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus)] ${sel
+                ? "bg-[var(--surface)] text-[var(--foreground)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--foreground)]"}`}>
+              <s.icon size={15} aria-hidden className="shrink-0" />
+              <span className="truncate">{s.title}</span>
+              {s.invalid ? <span role="img" aria-label={t.common.needsAttention} className="size-2 shrink-0 rounded-full bg-[var(--danger)]" /> : null}
+            </button>
+          );
+        })}
+      </nav>
+      {shown?.content}
+    </div>
   );
 }
 
@@ -329,12 +359,14 @@ function SubscriberForm({ state, api, catalog, editing, taken, onDone }: {
     <ResponsiveOverlay
       state={state}
       title={isNew ? T.sub.add : `${T.edit}: ${editing?.username}`}
-      size="lg"
+      size="xl"
       footer={<Button variant="primary" type="submit" form="iptv-sub" isPending={pending} isDisabled={!userOk || !passOk}>{T.save}</Button>}
     >
       <Form id="iptv-sub" onSubmit={submit} className="flex flex-col gap-4" validationBehavior="aria">
         {error ? <Danger>{error}</Danger> : null}
         {linked ? <Alert status="accent"><Alert.Indicator /><Alert.Content><Alert.Description>{T.argosOwned}</Alert.Description></Alert.Content></Alert> : null}
+        <FormSteps label={T.form.parts} steps={[
+          { id: "who", title: T.form.subWho, icon: Users, content: (<>
         <FormGroup title={T.form.subWho} help={T.form.subWhoHelp} icon={Users}>
           <Field label={T.sub.name} value={f.name} disabled={linked} testId="iptv-sub-name" onChange={(v) => {
             setF((p) => ({ ...p, name: v, ...(isNew && !touchedUser ? { username: v.trim() ? suggestUsername(v, taken) : "" } : {}) }));
@@ -344,7 +376,12 @@ function SubscriberForm({ state, api, catalog, editing, taken, onDone }: {
           <Pick label={T.sub.kind} value={f.kind} onChange={(v) => set("kind")(v as "hogar" | "sitio")} disabled={linked}
             options={[["hogar", T.sub.kindHome], ["sitio", T.sub.kindSite]]} />
         </FormGroup>
-        {isNew ? (
+        <TextField value={f.note} onChange={set("note")}>
+          <Label>{T.sub.note}</Label>
+          <TextArea rows={2} />
+        </TextField>
+          </>) },
+          isNew && { id: "access", title: T.form.subAccess, icon: KeyRound, invalid: (f.username !== "" && !userOk) || !passOk, content: (
           <FormGroup title={T.form.subAccess} help={T.form.subAccessHelp} icon={KeyRound}>
               <TextField value={f.username} onChange={(v) => { setTouchedUser(true); set("username")(v.toLowerCase()); }} isInvalid={f.username !== "" && !userOk}>
                 <Label>{T.sub.username}</Label>
@@ -360,7 +397,8 @@ function SubscriberForm({ state, api, catalog, editing, taken, onDone }: {
                 <p className="text-xs text-[var(--muted)]">{T.sub.passwordHelp}</p>
               </TextField>
           </FormGroup>
-        ) : null}
+          ) },
+          { id: "service", title: T.form.subService, icon: Tv, content: (
         <FormGroup title={T.form.subService} help={T.form.subServiceHelp} icon={Tv}>
           <Pick label={T.sub.package} value={f.packageId} onChange={set("packageId")} options={packages} disabled={linked} />
           <Pick label={T.sub.state} value={f.state} onChange={(v) => set("state")(v as IptvState)} disabled={linked}
@@ -376,6 +414,8 @@ function SubscriberForm({ state, api, catalog, editing, taken, onDone }: {
             </div>
           ) : null}
         </FormGroup>
+          ) },
+          { id: "net", title: T.form.subNet, icon: Network, content: (
         <FormGroup title={T.form.subNet} help={T.sub.defaultsHelp} icon={Network} testId="iptv-sub-defaults">
           <div className="sm:col-span-2">
             <Pick label={T.sub.access} value={f.access} onChange={(v) => set("access")(v as IptvAccess)}
@@ -389,10 +429,8 @@ function SubscriberForm({ state, api, catalog, editing, taken, onDone }: {
             <Pick label={T.dev.fallback} value={f.devFallback} onChange={set("devFallback")} disabled={!f.devDelivery}
               options={[["", T.sub.defaultAuto], ...(["multicast", "http-ts", "hls"] as const).filter((d) => d !== f.devDelivery).map((d): [string, string] => [d, T.dev.deliveries[d]])]} />
         </FormGroup>
-        <TextField value={f.note} onChange={set("note")}>
-          <Label>{T.sub.note}</Label>
-          <TextArea rows={2} />
-        </TextField>
+          ) },
+        ]} />
       </Form>
     </ResponsiveOverlay>
   );
@@ -563,24 +601,20 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
                       {s.lastSeen ? fmt(T.sub.lastSeen, { when: when(s.lastSeen) }) + (s.lastIp ? ` · ${s.lastIp}` : "") : T.sub.firstLogin}
                     </p>
                   </div>
-                  <div className="flex gap-1">
-                    <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.sub.copyM3u}: ${s.username}`}
-                      onPress={() => void copy(playerUrls(config?.listen ?? "", host, s.username, "CONTRASEÑA").m3u)}><Copy size={14} /></Button>
+                  <div className="flex items-center gap-1">
                     {!s.argosServiceId ? (
-                      <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.sub.changePassword}: ${s.username}`} onPress={() => { setTarget(s); passState.open(); }}><KeyRound size={14} /></Button>
-                    ) : (
-                      <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.sub.askArgos}: ${s.username}`} onPress={() => { setTarget(s); askState.open(); }}><KeyRound size={14} /></Button>
-                    )}
-                    {!s.argosServiceId ? (
-                      <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.bill.open}: ${s.username}`} onPress={() => { setTarget(s); billState.open(); }}><Wallet size={14} /></Button>
+                      <Button size="sm" variant="secondary" aria-label={`${T.bill.open}: ${s.username}`} onPress={() => { setTarget(s); billState.open(); }}><Wallet size={14} aria-hidden /><span className="max-sm:sr-only">{T.bill.open}</span></Button>
                     ) : null}
                     <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${s.username}`} onPress={() => { setEditing(s); formState.open(); }}><Pencil size={14} /></Button>
-                    {!s.argosServiceId && s.kind !== "sitio" ? (
-                      <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.sub.link}: ${s.username}`} onPress={() => { setTarget(s); linkState.open(); }}><Link2 size={14} /></Button>
-                    ) : null}
-                    {!s.argosServiceId ? (
-                      <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.remove}: ${s.username}`} onPress={() => { setTarget(s); removeState.open(); }}><Trash2 size={14} /></Button>
-                    ) : null}
+                    <RowMenu label={fmt(T.moreFor, { name: s.username })} actions={[
+                      { id: "sheet", label: T.sheet.title, icon: Users, onAction: () => { setTarget(s); sheetState.open(); } },
+                      { id: "m3u", label: T.sub.copyM3u, icon: Copy, onAction: () => void copy(playerUrls(config?.listen ?? "", host, s.username, "CONTRASEÑA").m3u) },
+                      !s.argosServiceId
+                        ? { id: "pass", label: T.sub.changePassword, icon: KeyRound, onAction: () => { setTarget(s); passState.open(); } }
+                        : { id: "ask", label: T.sub.askArgos, icon: KeyRound, onAction: () => { setTarget(s); askState.open(); } },
+                      !s.argosServiceId && s.kind !== "sitio" && { id: "link", label: T.sub.link, icon: Link2, onAction: () => { setTarget(s); linkState.open(); } },
+                      !s.argosServiceId && { id: "remove", label: T.remove, icon: Trash2, danger: true, onAction: () => { setTarget(s); removeState.open(); } },
+                    ]} />
                   </div>
                 </Card.Content>
               </Card>
@@ -865,7 +899,7 @@ function BillingDialog({ state, api, sub, pkg, currency, onChange }: {
         {!bill && !error ? <div className="grid place-items-center py-6"><Spinner /></div> : null}
         {bill ? (
           <>
-            <section className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-[var(--border)] p-4" data-testid="iptv-bill-balance">
+            <section className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5" data-testid="iptv-bill-balance">
               <div className="flex flex-col">
                 <span className="text-xs text-[var(--muted)]">{B.balance}</span>
                 <span className="text-2xl font-semibold tabular-nums">{money(Math.abs(bill.balance))}{bill.balance < 0 ? ` ${B.inFavor}` : ""}</span>
@@ -880,7 +914,7 @@ function BillingDialog({ state, api, sub, pkg, currency, onChange }: {
               ) : null}
             </section>
 
-            <fieldset className="flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4">
+            <fieldset className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
               <legend className="px-1 text-sm font-semibold">{B.setup}</legend>
               {!sub.packageId ? <p className="text-xs text-[var(--muted)]">{B.noPackage}</p> : null}
               {sub.packageId && !pkg?.price ? <p className="text-xs text-[var(--warning)]">{B.noPrice}</p> : null}
@@ -896,7 +930,7 @@ function BillingDialog({ state, api, sub, pkg, currency, onChange }: {
                 isDisabled={enabled === bill.enabled && (!enabled || (billDay === String(bill.day) && grace === String(bill.grace)))}>{B.saveSetup}</Button>
             </fieldset>
 
-            <fieldset className="flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4" data-testid="iptv-bill-pay">
+            <fieldset className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5" data-testid="iptv-bill-pay">
               <legend className="px-1 text-sm font-semibold">{adjusting ? B.adjust : B.pay}</legend>
               {adjusting ? <p className="text-xs text-[var(--muted)]">{B.adjustHelp}</p> : null}
               <div className="grid gap-3 sm:grid-cols-2">
@@ -989,11 +1023,13 @@ function PackageForm({ state, api, catalog, editing, onDone }: {
   };
 
   return (
-    <ResponsiveOverlay state={state} title={editing ? `${T.edit}: ${editing.name}` : T.pkg.add} size="lg"
+    <ResponsiveOverlay state={state} title={editing ? `${T.edit}: ${editing.name}` : T.pkg.add} size="xl"
       footer={<Button variant="primary" type="submit" form="iptv-pkg" isPending={pending} isDisabled={!name.trim()}>{T.save}</Button>}>
       <Form id="iptv-pkg" onSubmit={submit} className="flex flex-col gap-4" validationBehavior="aria">
         {error ? <Danger>{error}</Danger> : null}
         {readOnly ? <Alert status="accent"><Alert.Indicator /><Alert.Content><Alert.Description>{fmt(T.pkg.fromArgos, { id: editing?.argosPlanId ?? "" })}</Alert.Description></Alert.Content></Alert> : null}
+        <FormSteps label={T.form.parts} steps={[
+          { id: "data", title: T.form.pkgData, icon: Package, content: (
         <FormGroup title={T.form.pkgData} help={T.form.pkgDataHelp} icon={Package}>
           <Field label={T.pkg.name} value={name} onChange={setName} disabled={readOnly} testId="iptv-pkg-name" />
           {!readOnly ? <Field label={T.pkg.price} help={T.pkg.priceHelp} value={price} onChange={setPrice} mode="numeric" placeholder="0.00" testId="iptv-pkg-price" /> : null}
@@ -1001,19 +1037,27 @@ function PackageForm({ state, api, catalog, editing, onDone }: {
             <SwitchField label={T.pkg.active} isSelected={active} onChange={setActive} isDisabled={readOnly} disabledReason={readOnly ? T.argos : undefined} />
           </div>
         </FormGroup>
+          ) },
+          { id: "screens", title: T.form.pkgScreens, icon: MonitorSmartphone, content: (
         <FormGroup title={T.form.pkgScreens} help={T.form.pkgScreensHelp} icon={MonitorSmartphone}>
           <Field label={T.pkg.screens} value={screens} onChange={setScreens} mode="numeric" disabled={readOnly} />
           <Field label={T.pkg.devices} help={T.pkg.devicesHelp} value={devices} onChange={setDevices} mode="numeric" disabled={readOnly} />
         </FormGroup>
+          ) },
+          { id: "channels", title: T.pkg.bouquets, icon: Layers, content: (
         <FormGroup title={T.pkg.bouquets} help={T.form.pkgChannelsHelp} icon={Layers} cols={1}>
           <Checks label={T.pkg.bouquets} disabled={readOnly} items={catalog.bouquets.map((b) => ({ id: b.id, text: b.name, hint: fmt(T.pkg.channels, { n: b.channels.length }) }))}
             selected={bouquets} onChange={setBouquets} empty={T.bq.empty} />
         </FormGroup>
+          ) },
+          { id: "start", title: T.form.pkgStart, icon: Tv, content: (
         <FormGroup title={T.pkg.startTitle} help={T.pkg.startHelp} icon={Tv} cols={1} testId="iptv-pkg-start">
           <Pick label={T.pkg.startChannel} value={start} onChange={setStart}
             options={[["", T.pkg.startViewer], ...catalog.channels.filter((c) => !c.hidden).map((c): [string, string] => [c.serviceId, c.name])]} />
           <SwitchField label={T.pkg.startAlways} help={T.pkg.startAlwaysHelp} isSelected={Boolean(start) && always} onChange={setAlways} isDisabled={!start} />
         </FormGroup>
+          ) },
+        ]} />
       </Form>
     </ResponsiveOverlay>
   );
@@ -1131,8 +1175,12 @@ function PackagesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Ca
                 </ul>
                 <div className="mt-auto flex flex-wrap gap-1 border-t border-[var(--border)] pt-3 [margin-top:max(1rem,auto)]">
                   <Button size="sm" variant="ghost" onPress={() => { setEditing(p); formState.open(); }} aria-label={`${T.edit}: ${p.name}`}><Pencil size={14} aria-hidden /> {T.edit}</Button>
-                  <Button size="sm" variant="ghost" onPress={() => { setOlt(p); oltState.open(); }} aria-label={`${T.pkg.olt}: ${p.name}`}><Network size={14} aria-hidden /> {T.pkg.oltShort}</Button>
-                  {!p.argosPlanId ? <Button size="sm" variant="ghost" className="ml-auto" onPress={() => { setTarget(p); removeState.open(); }} aria-label={`${T.remove}: ${p.name}`}><Trash2 size={14} aria-hidden /></Button> : null}
+                  <span className="ml-auto">
+                    <RowMenu label={fmt(T.moreFor, { name: p.name })} actions={[
+                      { id: "olt", label: T.pkg.olt, icon: Network, onAction: () => { setOlt(p); oltState.open(); } },
+                      !p.argosPlanId && { id: "remove", label: T.remove, icon: Trash2, danger: true, onAction: () => { setTarget(p); removeState.open(); } },
+                    ]} />
+                  </span>
                 </div>
               </div>
             </li>
@@ -1249,7 +1297,9 @@ function BouquetsSection({ api, catalog, onChange }: { api: IptvApi; catalog: Ca
                     <p className="text-sm text-[var(--muted)]">{fmt(T.pkg.channels, { n: b.channels.length })}</p>
                   </div>
                   <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${b.name}`} onPress={() => { setEditing(b); formState.open(); }}><Pencil size={14} /></Button>
-                  <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.remove}: ${b.name}`} onPress={() => { setTarget(b); removeState.open(); }}><Trash2 size={14} /></Button>
+                  <RowMenu label={fmt(T.moreFor, { name: b.name })} actions={[
+                    { id: "remove", label: T.remove, icon: Trash2, danger: true, onAction: () => { setTarget(b); removeState.open(); } },
+                  ]} />
                 </div>
                 <div className="flex items-center">
                   <div className="flex -space-x-2">
@@ -1387,7 +1437,7 @@ function LiveAudienceCard({ api }: { api: IptvApi }) {
     return list.length === 1 ? label(list[0]![0]) : list.map(([kind, n]) => `${n} ${label(kind)}`).join(" · ");
   };
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4" data-testid="iptv-audience-now">
+    <section className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5" data-testid="iptv-audience-now">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="flex items-center gap-2 font-semibold">
           <span className="relative flex size-2.5" aria-hidden>
@@ -1445,25 +1495,31 @@ function AudienceSection({ api }: { api: IptvApi }) {
   const shown = rep.channels.slice(0, 15);
   return (
     <div className="flex flex-col gap-4" data-testid="iptv-audience">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <p className="max-w-2xl text-sm text-[var(--muted)]">{A.intro}</p>
+      <LiveAudienceCard api={api} />
+      {/* The report's period, with where its count starts, heads what follows. */}
+      <div className="flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+        <div className="min-w-0">
+          <h3 className="font-semibold">{A.report}</h3>
+          <p className="text-xs text-[var(--muted)]">{rep.since ? fmt(A.since, { day: dayLabel(rep.since, { day: "numeric", month: "long" }) }) : A.reportHelp}</p>
+        </div>
         <div className="w-44"><Pick label={A.period} value={days} onChange={setDays} options={["7", "30", "90"].map((n) => [n, fmt(A.days, { n })])} /></div>
       </div>
-      <LiveAudienceCard api={api} />
-      {rep.since ? <p className="text-xs text-[var(--muted)]">{fmt(A.since, { day: dayLabel(rep.since, { day: "numeric", month: "long" }) })}</p> : null}
       {rep.channels.length === 0 ? <EmptyView icon={ChartColumn} title={A.empty} text={A.emptyHelp} /> : (
         <>
-          <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(8rem,1fr))]">
-            <div className="rounded-xl border border-[var(--border)] px-3 py-2">
-              <div className="text-xl font-bold tabular-nums sm:text-2xl">{hoursText(rep.hours)}</div>
-              <div className="text-xs text-[var(--muted)]">{A.hours}</div>
+          <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(11rem,1fr))]">
+            <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--surface-secondary)] text-[var(--muted)]"><Clock size={18} aria-hidden /></span>
+              <span className="flex min-w-0 flex-col">
+                <span className="text-2xl font-bold leading-tight tabular-nums">{hoursText(rep.hours)}</span>
+                <span className="truncate text-xs text-[var(--muted)]">{A.hours}</span>
+              </span>
             </div>
-            <Kpi label={A.peak} value={rep.peak} tone="accent" />
-            <Kpi label={A.watched} value={rep.channels.length} />
-            <Kpi label={A.unwatched} value={rep.unwatched.length} tone="warning" />
+            <Kpi icon={Users} label={A.peak} value={rep.peak} tone="accent" />
+            <Kpi icon={Radio} label={A.watched} value={rep.channels.length} />
+            <Kpi icon={TriangleAlert} label={A.unwatched} value={rep.unwatched.length} tone="warning" />
           </div>
           <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
-            <section className="flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4">
+            <section className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
               <div>
                 <h3 className="font-semibold">{A.top}</h3>
                 <p className="text-xs text-[var(--muted)]">{A.topHelp}</p>
@@ -1492,7 +1548,7 @@ function AudienceSection({ api }: { api: IptvApi }) {
               </details>
             </section>
             <div className="flex flex-col gap-4">
-              <section className="flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4">
+              <section className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
                 <div>
                   <h3 className="font-semibold">{A.byHour}</h3>
                   <p className="text-xs text-[var(--muted)]">{A.byHourHelp}</p>
@@ -1522,7 +1578,7 @@ function AudienceSection({ api }: { api: IptvApi }) {
                 <div className="flex justify-between text-[10px] tabular-nums text-[var(--muted)]" aria-hidden>{[0, 6, 12, 18, 23].map((h) => <span key={h}>{h}:00</span>)}</div>
               </section>
               {rep.unwatched.length ? (
-                <section className="flex flex-col gap-2 rounded-xl border border-[var(--border)] p-4" data-testid="iptv-audience-unwatched">
+                <section className="flex flex-col gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5" data-testid="iptv-audience-unwatched">
                   <h3 className="font-semibold">{A.noneWatched}</h3>
                   <p className="text-xs text-[var(--muted)]">{A.noneWatchedHelp}</p>
                   <ul className="flex flex-wrap gap-1.5">{rep.unwatched.map((n) => <li key={n} className="rounded-full border border-[var(--border)] px-2.5 py-0.5 text-xs">{n}</li>)}</ul>
@@ -1561,7 +1617,7 @@ function QualityHistoryView({ api }: { api: IptvApi }) {
         </div>
       </section>
     ) : null}
-    <section className="flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4" data-testid="iptv-quality-history">
+    <section className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5" data-testid="iptv-quality-history">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h3 className="font-semibold">{Q.history}</h3>
@@ -1800,7 +1856,7 @@ function MessageForm({ state, api, catalog, editing, onDone }: {
             <Field label={M.eventAt} type="datetime-local" value={eventAt} onChange={setEventAt} testId="iptv-msg-event" />
           </div>
         ) : null}
-        <fieldset className="flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4">
+        <fieldset className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
           <legend className="px-1 text-sm font-semibold">{M.target}</legend>
           <div className="grid gap-3 sm:grid-cols-2">
             <Pick label={M.targetPick} value={target} onChange={(v) => { setTarget(v as MessageTarget); setValue(""); }} options={(Object.keys(M.targets) as MessageTarget[]).map((k) => [k, M.targets[k]])} />
@@ -1810,7 +1866,7 @@ function MessageForm({ state, api, catalog, editing, onDone }: {
             {target === "abonado" ? <Field label={M.subscriber} value={value} onChange={setValue} testId="iptv-msg-sub" /> : null}
           </div>
         </fieldset>
-        <fieldset className="flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4">
+        <fieldset className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
           <legend className="px-1 text-sm font-semibold">{M.when}</legend>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={M.starts} type="datetime-local" value={starts} onChange={setStarts} />
@@ -1989,7 +2045,7 @@ function SignalCard({ api }: { api: IptvApi }) {
     d.up + d.down === 0 ? "bg-[var(--surface-secondary)]" : d.down === 0 ? "bg-[var(--success)]" : d.down < 30 ? "bg-[var(--warning)]" : "bg-[var(--danger)]";
   const dayState = (d: { up: number; down: number }) => (d.up + d.down === 0 ? S.noRun : d.down === 0 ? S.fine : fmt(S.lost, { time: minutesText(d.down) }));
   return (
-    <section className="mb-4 flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4" data-testid="iptv-signal">
+    <section className="mb-4 flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5" data-testid="iptv-signal">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h3 className="font-semibold">{S.title}</h3>

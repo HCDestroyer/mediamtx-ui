@@ -742,6 +742,8 @@ export const es = {
       outputsHelp: "Elige el tipo en la lista o escribe la dirección completa. Ejemplos: udp://239.2.2.2:1234#ttl=32, mediamtx://canal63_estable",
       address: "Dirección",
       timeout: "Espera (s)",
+      timeoutLabel: "Espera sin señal (segundos)",
+      timeoutHelp: "Cuánto espera esta entrada callada antes de pasar a la siguiente. Vacío: la de siempre.",
       addInput: "Agregar entrada",
       addOutput: "Agregar salida",
       maxInputs: "Máximo {n} entradas por servicio.",
@@ -1872,6 +1874,8 @@ export const es = {
       import: { title: "Migrar líneas", subtitle: "Trae los abonados de otro panel (Xtream u hoja de cálculo) sin que tengan que volver a configurar sus equipos." },
     },
     form: {
+      parts: "Partes del formulario",
+      pkgStart: "Al encender",
       pkgData: "Datos del paquete",
       pkgDataHelp: "Cómo se llama y cuánto cuesta. Un paquete inactivo no se puede asignar.",
       pkgScreens: "Pantallas y equipos",
@@ -1889,6 +1893,7 @@ export const es = {
       channelGuide: "Guía y orden",
       channelGuideHelp: "De dónde sale su programación y en qué categoría se lista.",
     },
+    moreFor: "Más acciones: {name}",
     trail: "Ubicación",
     lineupParts: {
       channels: { title: "Canales", subtitle: "Las señales que ofreces: número, nombre, categoría y guía. Los canales nuevos se agregan desde Servicios." },
@@ -1911,6 +1916,8 @@ export const es = {
       period: "Período",
       days: "Últimos {n} días",
       since: "Nodo empezó a contar el {day}: el informe va desde ese día.",
+      report: "Informe del periodo",
+      reportHelp: "Horas vistas, el canal más visto y a qué hora se ve más.",
       empty: "Todavía no hay audiencia contada",
       emptyHelp: "Nodo cuenta cada minuto a quienes están viendo. Vuelve cuando los abonados hayan visto algo.",
       hours: "Horas vistas",
@@ -2134,6 +2141,7 @@ export const es = {
     argos: "Argos",
     argosOwned: "Viene de Argos: sus datos, paquete, estado y contraseña se cambian en Argos. Aquí solo la nota.",
     sheet: {
+      title: "Ver ficha",
       open: "Ver la ficha de {name}",
       close: "Cerrar",
       user: "Usuario",

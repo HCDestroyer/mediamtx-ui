@@ -8,7 +8,8 @@ interface ResponsiveOverlayProps {
   title: string;
   footer: ReactNode;
   children: ReactNode;
-  size?: "md" | "lg";
+  /** xl: forms with groups side by side (48rem); md and lg are HeroUI's. */
+  size?: "md" | "lg" | "xl";
   /**
    * The standard "Cancelar" button before the main action. Pass another label to rename it, or false when the
    * footer already has its own way out.
@@ -33,8 +34,8 @@ export function ResponsiveOverlay({ state, title, footer: action, children, size
     return (
       <Modal state={state}>
         <Modal.Backdrop>
-          <Modal.Container size={size} scroll="inside">
-            <Modal.Dialog>
+          <Modal.Container size={size === "xl" ? "lg" : size} scroll="inside">
+            <Modal.Dialog className={size === "xl" ? "!max-w-3xl" : undefined}>
               <Modal.CloseTrigger />
               <Modal.Header>
                 <Modal.Heading>{title}</Modal.Heading>

@@ -273,13 +273,16 @@ function EditorBody({ state, service, program, status, takenNumbers, onSave }: S
                     <>
                       <AddressOptionsButton url={input.url} side="input" index={i} onChange={(url) => updateAt("inputs", i, { url })} />
                       <InputPidsButton url={input.url} index={i} onUseStructure={form.passthrough ? undefined : (program) => patch(structureFromProgram(program))} />
-                      <TextField className="ml-auto w-24 shrink-0" value={input.timeoutSec} onChange={(timeoutSec) => updateAt("inputs", i, { timeoutSec })} isInvalid={!!visible.inputs[i]?.timeoutSec} aria-label={t.services.form.timeout}>
-                        <Input inputMode="numeric" placeholder={t.services.form.timeout} />
-                        <FieldError>{message(visible.inputs[i]?.timeoutSec)}</FieldError>
-                      </TextField>
                     </>
                   )}
                 />
+                {/* How long a silent input waits before the next one takes over: a field of its own, with its name. */}
+                <TextField className="w-full sm:max-w-xs" value={input.timeoutSec} onChange={(timeoutSec) => updateAt("inputs", i, { timeoutSec })} isInvalid={!!visible.inputs[i]?.timeoutSec}>
+                  <Label>{t.services.form.timeoutLabel}</Label>
+                  <Input fullWidth inputMode="numeric" placeholder="5" />
+                  <p className="text-xs text-[var(--muted)]">{t.services.form.timeoutHelp}</p>
+                  <FieldError>{message(visible.inputs[i]?.timeoutSec)}</FieldError>
+                </TextField>
                 {i === 0 && probe ? (
                   <p className={`text-xs ${probe.state === "failed" ? "text-[var(--warning)]" : "text-[var(--muted)]"}`} role="status" data-testid="probe-status">
                     {probe.state === "running" ? t.services.form.probeRunning
@@ -575,7 +578,7 @@ function EditorBody({ state, service, program, status, takenNumbers, onSave }: S
   ];
 
   return (
-    <ResponsiveOverlay state={state} title={service ? t.services.form.editTitle : t.services.form.addTitle} footer={footer} size="lg">
+    <ResponsiveOverlay state={state} title={service ? t.services.form.editTitle : t.services.form.addTitle} footer={footer} size="xl">
       <Form id={FORM_ID} onSubmit={submit} className="flex flex-col gap-5" validationBehavior="aria">
         <div className="grid grid-cols-[1fr_8rem] gap-3">
           <TextField name="name" value={form.name} onChange={(name) => patch({ name })} isInvalid={!!visible.name} autoFocus>
