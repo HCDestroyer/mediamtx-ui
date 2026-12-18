@@ -45,8 +45,9 @@ class Store(context: Context) {
         set(v) = p.edit().putString("videoMode", v).apply()
     /** Channels whose video needed the software decoder on this device (their picture never came with its own). */
     var softwareChannels: Set<String>
-        get() = p.getStringSet("softwareChannels", emptySet())?.toSet() ?: emptySet()
-        set(v) = p.edit().putStringSet("softwareChannels", v).apply()
+        // "swChannels": the list 0.10.6 kept also held channels moved for a slow first picture; it is left behind.
+        get() = p.getStringSet("swChannels", emptySet())?.toSet() ?: emptySet()
+        set(v) = p.edit().putStringSet("swChannels", v).apply()
     /** The accounts saved on this device (JSON, see Accounts). */
     var accounts: String
         get() = p.getString("accounts", "") ?: ""

@@ -41,9 +41,10 @@ export function LoadingView({ label, rows = 3, variant = "list" }: { label?: str
 }
 
 /** What went wrong, in the words a person at the front desk understands, from an error of the agent's API. */
-export function problemOf(e: unknown): { kind: "offline" | "forbidden" | "error"; detail?: string } {
+export function problemOf(e: unknown): { kind: ProblemKind; detail?: string } {
   if (e instanceof AgentError) {
-    if (e.status === 401 || e.status === 403) return { kind: "forbidden" };
+    if (e.status === 401) return { kind: "session" };
+    if (e.status === 403) return { kind: "forbidden" };
     if (e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504) return { kind: "offline", detail: e.detail ?? undefined };
     return { kind: "error", detail: e.detail ?? undefined };
   }
@@ -51,7 +52,10 @@ export function problemOf(e: unknown): { kind: "offline" | "forbidden" | "error"
   return { kind: "error", detail: e instanceof Error ? e.message : undefined };
 }
 
-const KIND_ICON: Record<"offline" | "forbidden" | "error", LucideIcon> = { offline: CloudOff, forbidden: Lock, error: CloudOff };
+/** session: the saved sign-in stopped working; forbidden: this user's role may not see it. */
+export type ProblemKind = "offline" | "forbidden" | "session" | "error";
+
+const KIND_ICON: Record<ProblemKind, LucideIcon> = { offline: CloudOff, forbidden: Lock, session: Lock, error: CloudOff };
 
 /**
  * ErrorView says what could not be shown, why in plain words, and what to do: a retry button, and, when autoRetry is
@@ -62,7 +66,7 @@ export function ErrorView({ title, problem, kind = "error", detail, onRetry, aut
   title: string;
   /** From problemOf; takes the place of kind and detail. */
   problem?: ReturnType<typeof problemOf>;
-  kind?: "offline" | "forbidden" | "error";
+  kind?: ProblemKind;
   detail?: string;
   onRetry?: () => void | Promise<unknown>;
   /** Seconds before trying again alone. */
@@ -70,6 +74,7 @@ export function ErrorView({ title, problem, kind = "error", detail, onRetry, aut
   action?: ReactNode;
 }) {
   const k = problem?.kind ?? kind;
+  const locked = k === "forbidden" || k === "session"; // retrying alone cannot fix these
   const why = problem?.detail ?? detail;
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState(autoRetry ?? 0);
@@ -84,26 +89,26 @@ export function ErrorView({ title, problem, kind = "error", detail, onRetry, aut
     }
   };
   useEffect(() => {
-    if (!autoRetry || !onRetry || k === "forbidden") return;
+    if (!autoRetry || !onRetry || locked) return;
     const timer = window.setInterval(() => setLeft((n) => n - 1), 1000);
     return () => window.clearInterval(timer);
   }, [autoRetry, onRetry, k]);
   useEffect(() => {
-    if (autoRetry && left <= 0 && k !== "forbidden") void retry();
+    if (autoRetry && left <= 0 && !locked) void retry();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [left]);
   const Icon = KIND_ICON[k];
   return (
     <div role="alert" className="flex flex-col items-center gap-3 rounded-2xl border border-[var(--border)] px-6 py-10 text-center" data-testid="state-error">
-      <span className={`grid size-14 place-items-center rounded-full ${k === "forbidden" ? "bg-[var(--warning-soft,rgba(245,165,36,0.14))] text-[var(--warning)]" : "bg-[var(--danger-soft,rgba(255,90,90,0.12))] text-[var(--danger)]"}`}>
+      <span className={`grid size-14 place-items-center rounded-full ${locked ? "bg-[var(--warning-soft,rgba(245,165,36,0.14))] text-[var(--warning)]" : "bg-[var(--danger-soft,rgba(255,90,90,0.12))] text-[var(--danger)]"}`}>
         <Icon size={26} aria-hidden />
       </span>
       <div className="flex max-w-md flex-col gap-1">
         <h2 className="text-base font-semibold">{title}</h2>
         <p className="text-sm text-[var(--muted)]">{S.why[k]}</p>
-        {why && k !== "forbidden" ? <p className="font-mono text-xs text-[var(--muted)]">{why}</p> : null}
+        {why && !locked ? <p className="font-mono text-xs text-[var(--muted)]">{why}</p> : null}
       </div>
-      {onRetry && k !== "forbidden" ? (
+      {onRetry && !locked ? (
         <div className="flex flex-wrap items-center justify-center gap-2">
           <Button variant="primary" isPending={busy} onPress={() => void retry()} data-testid="state-retry">
             <RefreshCw size={14} aria-hidden /> {S.retry}
@@ -111,7 +116,7 @@ export function ErrorView({ title, problem, kind = "error", detail, onRetry, aut
           {action}
         </div>
       ) : action}
-      {autoRetry && onRetry && k !== "forbidden" && !busy ? <p className="text-xs text-[var(--muted)]" aria-live="polite">{fmt(S.auto, { n: Math.max(left, 0) })}</p> : null}
+      {autoRetry && onRetry && !locked && !busy ? <p className="text-xs text-[var(--muted)]" aria-live="polite">{fmt(S.auto, { n: Math.max(left, 0) })}</p> : null}
     </div>
   );
 }

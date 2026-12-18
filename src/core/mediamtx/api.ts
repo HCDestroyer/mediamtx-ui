@@ -38,6 +38,9 @@ function errorDetail(data: unknown): string | null {
   return typeof data === "string" && data ? data : null;
 }
 
+/** Detail of a reply that was a web page, not the MediaMTX API. */
+export const NOT_MEDIAMTX = "La dirección no respondió como MediaMTX (llegó una página web).";
+
 export function createApiClient(options: ApiClientOptions): ApiClient {
   const basic = basicAuthHeader(options.username, options.password);
   const call = async <T>(method: "GET" | WriteMethod, path: string, body?: unknown): Promise<T> => {
@@ -56,6 +59,10 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     }
     if (!response.ok) {
       throw new ApiError(response.status, `HTTP ${response.status} on ${method} ${path}`, errorDetail(response.data));
+    }
+    // A web page instead of JSON: something other than MediaMTX answered (a panel, a proxy's login page).
+    if (typeof response.data === "string" && /^\s*</.test(response.data)) {
+      throw new ApiError(502, `not MediaMTX on ${method} ${path}`, NOT_MEDIAMTX);
     }
     return response.data as T;
   };

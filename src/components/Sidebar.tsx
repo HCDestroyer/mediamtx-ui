@@ -31,6 +31,8 @@ export interface NavItem {
   module?: string;
   /** Only administrators see it (the API token counts as one). */
   adminOnly?: boolean;
+  /** Reads MediaMTX through the agent: hidden when this Nodo has none. */
+  mediamtx?: boolean;
 }
 
 export const NAV_ITEMS: NavItem[] = [
@@ -39,12 +41,12 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "devices", route: "iptv", tab: "devices", label: t.nav.devices, short: t.nav.devicesShort, icon: MonitorSmartphone, group: "day", module: "iptv" },
   { key: "lineup", route: "iptv", tab: "channels", label: t.nav.lineup, short: t.nav.lineupShort, icon: ListVideo, group: "day", module: "iptv" },
   { key: "services", route: "services", label: t.nav.services, icon: Waypoints, group: "signal" },
-  { key: "channels", route: "channels", label: t.nav.channels, icon: Radio, group: "signal" },
+  { key: "channels", route: "channels", label: t.nav.channels, icon: Radio, group: "signal", mediamtx: true },
   { key: "satellite", route: "satellite", label: t.nav.satellite, icon: Satellite, group: "signal", module: "dvb" },
   { key: "softcam", route: "softcam", label: t.nav.softcam, icon: KeyRound, group: "signal", module: "descramble", adminOnly: true },
   { key: "multicast", route: "multicast", label: t.nav.multicast, icon: Network, group: "signal", module: "multicast" },
   { key: "play", route: "play", label: t.nav.play, icon: PlayCircle, group: "watch" },
-  { key: "connections", route: "connections", label: t.nav.connections, icon: Link2, group: "watch" },
+  { key: "connections", route: "connections", label: t.nav.connections, icon: Link2, group: "watch", mediamtx: true },
   { key: "system", route: "system", label: t.nav.system, icon: Cpu, group: "watch" },
   { key: "audit", route: "audit", label: t.nav.audit, icon: ScrollText, group: "watch" },
   { key: "users", route: "users", label: t.nav.users, icon: UserCog, group: "admin", adminOnly: true },
@@ -94,15 +96,21 @@ export const SUPPORT_KEYS: ReadonlySet<string> = new Set(["home", "subscribers",
 /** What the field technician ("Técnico") sees: the TVs, and the signal side to check (read only). */
 export const TECH_KEYS: ReadonlySet<string> = new Set(["home", "devices", "services", "channels", "multicast"]);
 
+/** What is left when the server refuses the saved sign-in: only where to fix it. */
+export const SIGNED_OUT_KEYS: ReadonlySet<string> = new Set(["home", "servers", "settings"]);
+
 /** The entries a role is limited to; undefined: no limit beyond admin-only entries. */
 export function navLimit(role: string | undefined): ReadonlySet<string> | undefined {
   return role === "support" ? SUPPORT_KEYS : role === "tech" ? TECH_KEYS : undefined;
 }
 
 /** The entries this person may open, on this agent's edition. */
-export function filterNav(items: readonly NavItem[], modules: string[] | null, isAdmin: boolean, only?: ReadonlySet<string>): NavItem[] {
+export function filterNav(
+  items: readonly NavItem[], modules: string[] | null, isAdmin: boolean, only?: ReadonlySet<string>, mediamtx: boolean | null = null,
+): NavItem[] {
   return items
     .filter((item) => hasModule(modules, item.module))
+    .filter((item) => !item.mediamtx || mediamtx !== false)
     .filter((item) => !item.adminOnly || isAdmin)
     .filter((item) => !only || only.has(item.key));
 }
@@ -110,8 +118,11 @@ export function filterNav(items: readonly NavItem[], modules: string[] | null, i
 export function useNavItems(): NavItem[] {
   const account = useAccount();
   const modules = useAgentInfo((s) => s.modules);
-  // The API token has no account to ask: it counts as an administrator.
-  return filterNav(NAV_ITEMS, modules, account.status !== "ready" || account.user?.role === "admin", account.status === "ready" ? navLimit(account.user?.role) : undefined);
+  const mediamtx = useAgentInfo((s) => s.mediamtx);
+  if (account.status === "rejected") return filterNav(NAV_ITEMS, modules, false, SIGNED_OUT_KEYS, mediamtx);
+  // The API token has no account to ask: it counts as an administrator. While the account loads, nothing is hidden yet.
+  const admin = account.status !== "ready" || account.user?.role === "admin";
+  return filterNav(NAV_ITEMS, modules, admin, account.status === "ready" ? navLimit(account.user?.role) : undefined, mediamtx);
 }
 
 function Entry({ item, active, small, rail }: { item: NavItem; active: boolean; small?: boolean; rail?: boolean }) {

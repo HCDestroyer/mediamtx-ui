@@ -240,6 +240,12 @@ class NodoPlayer(
         watchdog = scope.launch {
             delay(wait)
             if (_state.value !is PlayState.Tuning) return@launch
+            // The video is arriving, only its first picture is late (channels without IDR frames): wait once more
+            // instead of starting over with another delivery, which would wait for that picture again.
+            if (exo.videoFormat != null && exo.totalBufferedDuration >= 1000) {
+                delay(wait)
+                if (_state.value !is PlayState.Tuning) return@launch
+            }
             val seen = seen()
             if (trySoftware(null)) {
                 tries += "${d.type}: sin imagen en ${wait / 1000} s, $seen → decodificador por software"
@@ -466,11 +472,15 @@ class NodoPlayer(
     }
 
     companion object {
-        /** The stream arrives but the device's decoder does not show it: a decoder error, or video found and data held with no picture. */
-        fun needsSoftwareDecoder(errorCode: Int?, videoFound: Boolean, bufferedMs: Long): Boolean = when (errorCode) {
-            null -> videoFound && bufferedMs >= 1000
-            else -> errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
-        }
+        /**
+         * Only a decoder error moves a channel to the software decoder. A slow first picture does not: satellite channels
+         * without IDR frames take a while to show, and on phones the software decoder garbles interlaced video and
+         * drops frames, worse than waiting. Options → Video still forces it by hand.
+         */
+        @Suppress("UNUSED_PARAMETER")
+        fun needsSoftwareDecoder(errorCode: Int?, videoFound: Boolean, bufferedMs: Long): Boolean =
+            errorCode != null &&
+                errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
 
         /**
          * The deliveries to try, in order: the operator's choice and its fallback; multicast only on a network where

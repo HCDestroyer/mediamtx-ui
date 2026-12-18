@@ -53,6 +53,11 @@ export const es = {
     reload: "Recargar el panel",
     slow: "Está tardando más de lo normal. Puede que el agente esté ocupado o que se haya cortado la conexión.",
   },
+  signIn: {
+    title: "Hay que volver a entrar",
+    message: "«{server}» ya no acepta el usuario y la contraseña guardados: quizá se cambiaron. Mientras tanto el menú solo muestra lo que se puede usar.",
+    action: "Escribir la contraseña",
+  },
   states: {
     loading: "Cargando…",
     slow: "Está tardando más de lo normal. Si sigue así, revisa la conexión con el servidor.",
@@ -61,6 +66,7 @@ export const es = {
     why: {
       offline: "No hay respuesta del servidor. Puede estar reiniciándose o sin red.",
       forbidden: "Tu usuario no tiene permiso para ver esto. Pídeselo a un administrador.",
+      session: "El servidor ya no acepta la contraseña guardada (quizá se cambió). Vuelve a entrar desde el aviso de arriba.",
       error: "El servidor respondió con un error.",
     },
   },

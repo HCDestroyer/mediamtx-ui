@@ -48,9 +48,9 @@ class PlayerTest {
     }
 
     @Test
-    fun softwareDecoderOnlyWhenTheStreamArrives() {
-        // Video found and data held but no picture: the device's decoder, not the stream.
-        assertTrue(NodoPlayer.needsSoftwareDecoder(null, videoFound = true, bufferedMs = 4000))
+    fun softwareDecoderOnlyOnADecoderError() {
+        // A slow first picture (no IDR frames) is not a reason: the software decoder garbles and drops frames on phones.
+        assertFalse(NodoPlayer.needsSoftwareDecoder(null, videoFound = true, bufferedMs = 4000))
         // Nothing arrived: the network or the server, a software decoder would not help.
         assertFalse(NodoPlayer.needsSoftwareDecoder(null, videoFound = false, bufferedMs = 0))
         assertFalse(NodoPlayer.needsSoftwareDecoder(null, videoFound = true, bufferedMs = 200))

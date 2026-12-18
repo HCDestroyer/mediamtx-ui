@@ -211,7 +211,9 @@ func TestGatewayBruteForceIsRateLimited(t *testing.T) {
 
 func TestGatewayIsOptional(t *testing.T) {
 	srv := newServer(t)
-	if resp, _ := do(t, srv, "GET", "/mediamtx/v3/info", "Bearer "+token, ""); resp.StatusCode != 404 {
-		t.Fatalf("no upstream configured: %d", resp.StatusCode)
+	// No MediaMTX: a JSON 503 that says so, never the panel's index.html (the panel read it as data and broke).
+	resp, body := do(t, srv, "GET", "/mediamtx/v3/info", "Bearer "+token, "")
+	if resp.StatusCode != 503 || !strings.Contains(body, "MediaMTX") || !strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json") {
+		t.Fatalf("no upstream configured: %d %q %s", resp.StatusCode, resp.Header.Get("Content-Type"), body)
 	}
 }

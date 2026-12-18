@@ -10,10 +10,12 @@ interface AgentInfoState {
   edition: string | null;
   /** Optional modules of the agent; null while unknown or for an agent older than editions (it has them all). */
   modules: string[] | null;
+  /** Whether the agent reaches a MediaMTX; null while unknown. */
+  mediamtx: boolean | null;
   set: (s: Partial<AgentInfoState>) => void;
 }
 
-export const useAgentInfo = create<AgentInfoState>()((set) => ({ serverId: null, edition: null, modules: null, set }));
+export const useAgentInfo = create<AgentInfoState>()((set) => ({ serverId: null, edition: null, modules: null, mediamtx: null, set }));
 
 /** Loads the edition and modules of the active server. Mounted once; the rest reads `useAgentInfo`. */
 export function useAgentInfoLoader(): void {
@@ -21,12 +23,16 @@ export function useAgentInfoLoader(): void {
   useEffect(() => {
     const load = (c: AgentClient | undefined, serverId: string | undefined) => {
       const { set } = useAgentInfo.getState();
-      if (!c || !serverId) return set({ serverId: null, edition: null, modules: null });
-      set({ serverId, edition: null, modules: null });
+      if (!c || !serverId) return set({ serverId: null, edition: null, modules: null, mediamtx: null });
+      set({ serverId, edition: null, modules: null, mediamtx: null });
       c.info()
         .then((info) => {
           if (useAgentInfo.getState().serverId !== serverId) return;
-          set({ edition: info.edition ?? null, modules: Array.isArray(info.modules) ? info.modules : null });
+          set({
+            edition: info.edition ?? null,
+            modules: Array.isArray(info.modules) ? info.modules : null,
+            mediamtx: typeof info.mediamtx === "boolean" ? info.mediamtx : null,
+          });
         })
         .catch(() => undefined); // unknown: every page stays visible, as with an older agent
     };

@@ -8,7 +8,8 @@ describe("what went wrong, in plain words", () => {
     expect(problemOf(new AgentError(503, "down", "restarting")).kind).toBe("offline");
     expect(problemOf(new TypeError("Failed to fetch")).kind).toBe("offline");
     expect(problemOf(new AgentError(403, "no", "your role (support) cannot do this")).kind).toBe("forbidden");
-    expect(problemOf(new AgentError(401, "no", null)).kind).toBe("forbidden");
+    expect(problemOf(new AgentError(401, "no", null)).kind).toBe("session"); // the saved sign-in stopped working
+    expect(problemOf(new AgentError(403, "no", null)).kind).toBe("forbidden");
   });
 
   it("keeps the server's reason for support, and nothing invented", () => {

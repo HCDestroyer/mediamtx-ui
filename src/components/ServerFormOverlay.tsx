@@ -83,19 +83,21 @@ interface ServerFormOverlayProps {
   /** Server being edited, or undefined to create one. */
   server?: Server;
   onSave: (draft: ServerDraft) => void;
+  /** Tab to open on: "agent" when what failed is the sign-in to the agent. */
+  initialTab?: "mediamtx" | "agent";
 }
 
-export function ServerFormOverlay({ state, server, onSave }: ServerFormOverlayProps) {
+export function ServerFormOverlay({ state, server, onSave, initialTab }: ServerFormOverlayProps) {
   // The form is mounted only while open so every open starts from fresh fields.
   return state.isOpen ? (
-    <ServerFormBody key={server?.id ?? "new"} state={state} server={server} onSave={onSave} />
+    <ServerFormBody key={server?.id ?? "new"} state={state} server={server} onSave={onSave} initialTab={initialTab} />
   ) : null;
 }
 
-function ServerFormBody({ state, server, onSave }: ServerFormOverlayProps) {
+function ServerFormBody({ state, server, onSave, initialTab }: ServerFormOverlayProps) {
   const [fields, setFields] = useState<Fields>(() => fieldsFrom(server));
   const [errors, setErrors] = useState<Errors>({});
-  const [tab, setTab] = useState("mediamtx");
+  const [tab, setTab] = useState<string>(initialTab ?? "mediamtx");
   const [results, setResults] = useState<ProbeResult[] | undefined>();
   const [testing, setTesting] = useState(false);
   const [agentResult, setAgentResult] = useState<{ ok: boolean; text: string } | undefined>();

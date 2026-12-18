@@ -103,6 +103,11 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 	s := &Server{cfg: cfg, mgr: mgr, mux: http.NewServeMux(), basic: newBasicCache()}
 	if gw := s.gateway(); gw != nil {
 		s.mux.Handle(gatewayPrefix+"/", gw)
+	} else {
+		// No MediaMTX on this Nodo: say so in JSON instead of letting the panel's index.html answer.
+		s.mux.HandleFunc(gatewayPrefix+"/", func(w http.ResponseWriter, _ *http.Request) {
+			writeError(w, http.StatusServiceUnavailable, "este Nodo no tiene MediaMTX configurado")
+		})
 	}
 	s.mux.HandleFunc("GET /api/v1/mediamtx/config", s.operator(s.mtxState))
 	s.mux.HandleFunc("PUT /api/v1/mediamtx/config", s.admin(s.mtxApply))

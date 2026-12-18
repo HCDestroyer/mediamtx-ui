@@ -271,6 +271,7 @@ guardadas en ese equipo: servidores Nodo y líneas Xtream, la última usada prim
   - En Automático se usa el decodificador del equipo.
   - Solo el canal que no muestra imagen pasa al decodificador por software, y el equipo lo recuerda para ese canal. Antes el cambio valía para todos los canales y algunos se veían rayados o congelados.
   - Si un canal se ve mal, pruebe «Del equipo».
+  - Desde la 0.10.7 el cambio automático solo ocurre si el decodificador del equipo da error. Si el primer cuadro tarda, el reproductor espera un poco más y no cambia. Los canales de satélite sin cuadros IDR (solo cuadros I con punto de recuperación) tardan en mostrar imagen. Antes eso los mandaba al decodificador por software, que en teléfonos raya el video entrelazado y da saltos.
 - **Diagnóstico de canal caído:** el aviso ahora incluye la causa real del error, no solo el código (p. ej. `ERROR_CODE_IO_UNSPECIFIED (SocketException: …)`).
 
 ### Botones en el teléfono (0.10.4)

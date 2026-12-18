@@ -4,7 +4,8 @@ import { AgentError, type AgentClient } from "../core/agent/api";
 import type { AgentUser } from "../core/agent/types";
 import { useActiveAgent } from "../hooks/useAgentClient";
 
-type Status = "idle" | "loading" | "ready" | "none" | "error";
+/** rejected: the server refused the saved user and password (changed elsewhere, or the user was removed). */
+type Status = "idle" | "loading" | "ready" | "none" | "rejected" | "error";
 
 interface AccountState {
   /** The server this account belongs to, so a stale one is never shown for another server. */
@@ -27,8 +28,10 @@ export function useAccountLoader(): { reload: () => void } {
       .then((user) => useAccount.getState().serverId === serverId && set({ status: "ready", user }))
       .catch((error) => {
         if (useAccount.getState().serverId !== serverId) return;
-        // 404: the client uses the API token (no account) or the agent has no accounts. 401/403 count the same.
-        const none = error instanceof AgentError && [401, 403, 404].includes(error.status);
+        // 404: the client uses the API token (no account) or the agent has no accounts. 401: what it signs in with
+        // no longer works, so it can see nothing: the panel asks to sign in again instead of showing every page broken.
+        if (error instanceof AgentError && error.status === 401) return set({ status: "rejected", user: null });
+        const none = error instanceof AgentError && [403, 404].includes(error.status);
         set({ status: none ? "none" : "error", user: null });
       });
   };
