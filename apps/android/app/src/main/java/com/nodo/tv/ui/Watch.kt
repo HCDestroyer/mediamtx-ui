@@ -162,7 +162,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     val portrait = !vm.isTv && androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
         android.content.res.Configuration.ORIENTATION_PORTRAIT
     // Upright, the options open as a sheet and the account and the guide fill the screen; the rest needs the width.
-    val upright = layer == Layer.Options || layer == Layer.Account || layer == Layer.Guide
+    val upright = layer == Layer.Options || layer == Layer.Account || layer == Layer.Guide || layer == Layer.Net
     val wide = !vm.isTv && (full || (layer != Layer.None && !upright) || msg != null || cut || (update != null && !kids))
     LaunchedEffect(wide) { vm.wide.value = wide }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.wide.value = false } }
@@ -932,6 +932,9 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             if (numPad) NumberPad(onGo = { vm.tuneNumber(it) }, onClose = { numPad = false })
             if (layer == Layer.Account) Scaled { accountScreen() }
             if (layer == Layer.Guide) Scaled { guideLayer(true) }
+            if (layer == Layer.Net) Scaled {
+                NetScreen(net, vm.isTv, onAgain = { vm.runNetTest() }, onClose = { vm.closeNetTest(); layer = Layer.Options }, upright = true)
+            }
             if (layer == Layer.Options) Scaled {
                 Box(Modifier.fillMaxSize().background(Color(0x99000000)).pointerInput(Unit) { detectTapGestures { layer = Layer.None } }) {
                     sheets(Modifier.align(Alignment.BottomCenter).heightIn(max = px(880)).pointerInput(Unit) { detectTapGestures { } })

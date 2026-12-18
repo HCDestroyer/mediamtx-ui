@@ -269,14 +269,23 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         _screen.value = if (xtream) Screen.Xtream(fresh = true) else Screen.Server(fresh = true)
     }
 
-    /** Back from a sign-in or the accounts: to the channels when there are some, else start again. */
+    /**
+     * Back from a sign-in or the accounts: to the channel that was on (Ajustes stopped it and forgot it, so it is tuned
+     * again from the last channel) with the server's loops running again; else start again.
+     */
     fun back() {
-        if (_lineup.value?.channels?.isNotEmpty() == true && player != null && device != null) {
-            _screen.value = Screen.Watch
-            resume()
+        val l = _lineup.value
+        if (l != null && l.channels.isNotEmpty() && player != null && device != null) {
+            watch(l)
+            if (xtream == null) watchLoops()
         } else {
             start()
         }
+    }
+
+    /** Back from adding an account: to Ajustes, where it was asked for, when there are saved accounts. */
+    fun backFromAdd() {
+        if (_accounts.value.isNotEmpty()) _screen.value = Screen.Accounts else back()
     }
 
     /**

@@ -161,7 +161,7 @@ fun NodoRoot(vm: AppModel, onExit: () -> Unit) {
                 if (s.fresh) s.server else s.server.ifEmpty { vm.store.xtServer }, if (s.fresh) "" else vm.store.xtUser, s.error, s.busy,
                 saved = !s.fresh && vm.store.xtServer.isNotEmpty(),
                 onLogin = { server, user, pass -> vm.xtreamLogin(server, user, pass) },
-                onBack = { if (s.fresh) vm.back() else if (vm.store.xtServer.isNotEmpty()) vm.leaveXtream() else vm.changeServer() },
+                onBack = { if (s.fresh) vm.backFromAdd() else if (vm.store.xtServer.isNotEmpty()) vm.leaveXtream() else vm.changeServer() },
                 onAccounts = if (accounts.isEmpty()) null else ({ vm.openAccounts() }))
             Screen.Watch -> Unit
         }

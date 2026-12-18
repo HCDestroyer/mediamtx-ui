@@ -250,6 +250,14 @@ Xtream en producción. Se entra con «Usar una cuenta Xtream» en la pantalla de
   decodificador por software de Android y lo recuerda en ese equipo. Si un canal igual no arranca, la tarjeta
   «Recuperando la señal» dice qué vio el reproductor (estado, códec, segundos en memoria y error).
 
+### Volver desde Ajustes y prueba de red en vertical (0.11.2)
+
+- Desde Ajustes, «‹ Volver» regresa al canal que se estaba viendo y lo pone de nuevo (antes quedaba en negro). Desde
+  «Agregar cuenta», Volver regresa a Ajustes.
+- La **prueba de red** tiene vista vertical en el teléfono.
+- Con cuentas Xtream la prueba lee el reloj del canal (PCR) para saber cuánto necesita ese canal. Si llega a ese ritmo,
+  la conexión es buena aunque la cifra sea baja: un canal en vivo no se manda más rápido de lo que se ve.
+
 ### Teléfono: Mi cuenta, Ajustes, guía vertical y EPG de Xtream (0.11.1)
 
 - **Opciones** se agrupa en secciones (Este canal, Cuenta y equipo, Niños). Lo que abre otra pantalla lleva ›.

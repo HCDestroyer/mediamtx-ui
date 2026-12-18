@@ -7,6 +7,8 @@ export interface FormTab {
   label: string;
   /** Shows a mark on the tab: something inside needs attention. */
   invalid?: boolean;
+  /** How many things the section holds, shown beside its name. */
+  count?: number;
   content: ReactNode;
 }
 
@@ -29,6 +31,9 @@ export function FormTabs({ tabs, selected, onSelect, label }: Props) {
           {tabs.map((tab) => (
             <Tabs.Tab key={tab.id} id={tab.id} className="whitespace-nowrap px-2.5">
               {tab.label}
+              {tab.count !== undefined ? (
+                <span className="ml-1.5 rounded-full bg-[var(--surface-secondary)] px-1.5 py-px text-xs font-medium tabular-nums text-[var(--muted)]">{tab.count}</span>
+              ) : null}
               {tab.invalid ? (
                 <span role="img" aria-label={t.common.needsAttention} className="ml-1.5 inline-block size-2 rounded-full bg-[var(--danger)]" />
               ) : null}

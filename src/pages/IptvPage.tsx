@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AlertDialog, Alert, Button, Card, Chip, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
-import { TriangleAlert, ArrowDown, ChartColumn, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, RefreshCw, Send, Smartphone, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
+import { TriangleAlert, ArrowDown, Bell, Tv, Undo2, ChartColumn, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, RefreshCw, Send, Smartphone, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
 import { cardChannel, SLATE_TEXT_MAX, SLATE_TITLE_MAX } from "../core/agent/form";
 import type { SlateBackground } from "../core/agent/types";
@@ -11,6 +11,7 @@ import {
   formatMoney, parseMoney, reportCsv, effectOf, type IptvReport, type IptvBilling, type PayMethod, type BillingStatus,
   messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, netAdvice, netIssues, qualityRows, appVersions, type AppRelease, type GuideState, type IptvAlerts, type QualityRow, type QualityDay, type QualityHistory, type AudienceReport, type AvailabilityReport, type LiveAudience } from "../core/agent/iptv";
 import { FormTabs } from "../components/FormTabs";
+import { sameSettings } from "../core/canonical";
 import { areaOf } from "../components/Sidebar";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../components/StateViews";
 import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
@@ -3077,14 +3078,35 @@ function GuideCard({ api, value, onChange, disabled }: { api: IptvApi; value: st
   );
 }
 
+type SettingsPart = "server" | "payment" | "guide" | "alerts" | "cut" | "app" | "argos";
+
+/** The settings as they would be saved: the draft and the saved config go through it to tell whether anything changed. */
+function settingsPayload(c: IptvConfig, text: { nets: string; wnets: string; guides: string; allow: string }): IptvConfig {
+  const lines = (s: string) => s.split(/\s+/).map((x) => x.trim()).filter(Boolean);
+  return { ...c, multicastNetworks: lines(text.nets), wirelessNetworks: lines(text.wnets), guideSources: lines(text.guides),
+    argos: { ...c.argos, allowIps: lines(text.allow) } };
+}
+
+
+
+/** The settings text fields of a config, as the draft edits them. */
+const settingsText = (c: IptvConfig) => ({
+  nets: (c.multicastNetworks ?? []).join("\n"), wnets: (c.wirelessNetworks ?? []).join("\n"),
+  guides: (c.guideSources ?? []).join("\n"), allow: (c.argos.allowIps ?? []).join("\n"),
+});
+
+/**
+ * The server's settings, one part at a time: a menu of parts (with what each holds now) and the part being worked on.
+ * Every part edits one draft; a bar floats at the bottom only while the draft differs from what is saved, with undo
+ * and save, so nobody scrolls to find the button or leaves changes behind without noticing.
+ */
 function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved, onCatalog }: {
   api: IptvApi; client: AgentClient; channels: IptvChannel[]; config: IptvConfig; isAdmin: boolean; host: string; onSaved: (c: IptvConfig) => void; onCatalog: () => void;
 }) {
+  const [base, setBase] = useState(config);
   const [c, setC] = useState(config);
-  const [allow, setAllow] = useState((config.argos.allowIps ?? []).join("\n"));
-  const [nets, setNets] = useState((config.multicastNetworks ?? []).join("\n"));
-  const [wnets, setWnets] = useState((config.wirelessNetworks ?? []).join("\n"));
-  const [guides, setGuides] = useState((config.guideSources ?? []).join("\n"));
+  const [text, setText] = useState(() => settingsText(config));
+  const [part, setPart] = useState<SettingsPart>("server");
   const [key, setKey] = useState<{ publicKey: string; keyId: string } | null>(null);
   const [seed, setSeed] = useState("");
   useEffect(() => {
@@ -3094,17 +3116,46 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const setArgos = (patch: Partial<IptvConfig["argos"]>) => setC((p) => ({ ...p, argos: { ...p.argos, ...patch } }));
+  const setTextField = (k: keyof ReturnType<typeof settingsText>) => (v: string) => setText((p) => ({ ...p, [k]: v }));
   const hasSecrets = c.argos.token === "set" && c.argos.secret === "set";
   const endpoint = `${playerUrls(c.listen, host, "", "").server}/integracion/`;
+
+  const draft = settingsPayload(c, text);
+  const saved = settingsPayload(base, settingsText(base));
+  // Which parts hold a change, for the dots of the menu.
+  const pick = (x: IptvConfig): Record<SettingsPart, unknown> => ({
+    server: [x.listen, x.serverName, x.supportPhone], payment: x.payment, guide: x.guideSources, alerts: x.alerts, cut: x.cutChannel,
+    app: [x.multicastNetworks, x.wirelessNetworks],
+    argos: [x.argos.enabled, x.argos.allowIps, x.argos.url, x.argos.companyId, x.argos.outToken, x.argos.outSecret],
+  });
+  const now = pick(draft);
+  const was = pick(saved);
+  const changed = (Object.keys(now) as SettingsPart[]).filter((k) => !sameSettings(now[k], was[k]));
+  const dirty = changed.length > 0;
+
+  // Leaving the panel (reload, closing the tab) with changes asks first.
+  useEffect(() => {
+    if (!dirty) return;
+    const stop = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener("beforeunload", stop);
+    return () => window.removeEventListener("beforeunload", stop);
+  }, [dirty]);
+
+  const undo = () => {
+    setC(base);
+    setText(settingsText(base));
+    setError("");
+  };
 
   const save = async () => {
     setPending(true);
     setError("");
     try {
-      const saved = await api.saveConfig({ ...c, multicastNetworks: nets.split(/\s+/).map((s) => s.trim()).filter(Boolean),
-        wirelessNetworks: wnets.split(/\s+/).map((s) => s.trim()).filter(Boolean), guideSources: guides.split(/\s+/).map((s) => s.trim()).filter(Boolean), argos: { ...c.argos, allowIps: allow.split(/\s+/).map((s) => s.trim()).filter(Boolean) } });
-      setC(saved);
-      onSaved(saved);
+      const next = await api.saveConfig(draft);
+      setBase(next);
+      setC(next);
+      setText(settingsText(next));
+      onSaved(next);
       toast.success(T.saved);
     } catch (e) {
       setError(errorText(e));
@@ -3112,40 +3163,55 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
     setPending(false);
   };
 
-  return (
-    <div className="flex max-w-2xl flex-col gap-4">
-      {error ? <Danger>{error}</Danger> : null}
+  const cut = channels.find((x) => x.streamId === c.cutChannel);
+  const argosOn = Boolean(config.argos.url && config.argos.outToken === "set" && config.argos.outSecret === "set");
+  const count = (s: string) => s.split(/\s+/).filter(Boolean).length;
+  const parts: { id: SettingsPart; icon: ReactNode; title: string; now: string }[] = [
+    { id: "server", icon: <Power size={16} aria-hidden />, title: T.set.server, now: c.listen ? fmt(T.set.nowListen, { listen: c.listen }) : T.set.nowOff },
+    { id: "payment", icon: <Wallet size={16} aria-hidden />, title: T.set.payTitle,
+      now: fmt(T.set.nowAccounts, { n: (c.payment?.accounts ?? []).length }) },
+    { id: "guide", icon: <Tv size={16} aria-hidden />, title: T.set.partGuide, now: fmt(T.set.nowSources, { n: count(text.guides) }) },
+    { id: "alerts", icon: <Bell size={16} aria-hidden />, title: T.set.partAlerts, now: T.set.nowAlerts },
+    { id: "cut", icon: <Megaphone size={16} aria-hidden />, title: T.set.partCut, now: c.cutChannel ? (cut?.name ?? String(c.cutChannel)) : T.set.nowNoCut },
+    { id: "app", icon: <Network size={16} aria-hidden />, title: T.set.appTitle, now: fmt(T.set.nowNets, { n: count(text.nets) + count(text.wnets) }) },
+    { id: "argos", icon: <Link2 size={16} aria-hidden />, title: T.set.partArgos, now: c.argos.enabled ? T.set.nowArgosOn : T.set.nowArgosOff },
+  ];
+
+  const body: Record<SettingsPart, ReactNode> = {
+    server: (
       <Card>
-        <Card.Header><Card.Title>{T.set.server}</Card.Title></Card.Header>
+        <Card.Header><Card.Title>{T.set.server}</Card.Title><Card.Description>{T.set.serverHelp}</Card.Description></Card.Header>
         <Card.Content className="grid gap-3 sm:grid-cols-2">
           <Field label={T.set.listen} help={T.set.listenHelp} value={c.listen} onChange={(v) => setC({ ...c, listen: v })} disabled={!isAdmin} placeholder=":8080" testId="iptv-listen" />
           <Field label={T.set.serverName} value={c.serverName ?? ""} onChange={(v) => setC({ ...c, serverName: v })} disabled={!isAdmin} />
           <Field label={T.set.supportPhone} help={T.set.supportHelp} value={c.supportPhone ?? ""} onChange={(v) => setC({ ...c, supportPhone: v })} disabled={!isAdmin} />
         </Card.Content>
       </Card>
-      <PaymentCard value={c.payment ?? {}} onChange={(payment) => setC({ ...c, payment })} disabled={!isAdmin} />
-      <GuideCard api={api} value={guides} onChange={setGuides} disabled={!isAdmin} />
-      <AlertsCard api={api} value={c.alerts ?? { zones: true, devices: true }} saved={config.alerts} onChange={(alerts) => setC({ ...c, alerts })} disabled={!isAdmin} />
-      <OperatorChannelCard client={client} api={api} channels={channels} value={c.cutChannel ?? 0} disabled={!isAdmin}
-        onChange={(cutChannel) => setC({ ...c, cutChannel })} onBuilt={onCatalog} />
+    ),
+    payment: <PaymentCard value={c.payment ?? {}} onChange={(payment) => setC({ ...c, payment })} disabled={!isAdmin} />,
+    guide: <GuideCard api={api} value={text.guides} onChange={setTextField("guides")} disabled={!isAdmin} />,
+    alerts: <AlertsCard api={api} value={c.alerts ?? { zones: true, devices: true }} saved={base.alerts} onChange={(alerts) => setC({ ...c, alerts })} disabled={!isAdmin} />,
+    cut: <OperatorChannelCard client={client} api={api} channels={channels} value={c.cutChannel ?? 0} disabled={!isAdmin}
+      onChange={(cutChannel) => setC({ ...c, cutChannel })} onBuilt={onCatalog} />,
+    app: (
       <Card>
         <Card.Header>
           <Card.Title>{T.set.appTitle}</Card.Title>
           <Card.Description>{T.set.appHelp}</Card.Description>
         </Card.Header>
         <Card.Content className="flex flex-col gap-3">
-          <TextField value={nets} onChange={setNets} isDisabled={!isAdmin}>
+          <TextField value={text.nets} onChange={setTextField("nets")} isDisabled={!isAdmin}>
             <Label>{T.set.mcastNets}</Label>
             <TextArea rows={2} spellCheck={false} className="font-mono text-xs" placeholder="10.20.0.0/16" data-testid="iptv-mcast-nets" />
             <p className="text-xs text-[var(--muted)]">{T.set.mcastNetsHelp}</p>
           </TextField>
-          <TextField value={wnets} onChange={setWnets} isDisabled={!isAdmin}>
+          <TextField value={text.wnets} onChange={setTextField("wnets")} isDisabled={!isAdmin}>
             <Label>{T.set.wirelessNets}</Label>
             <TextArea rows={2} spellCheck={false} className="font-mono text-xs" placeholder="100.64.0.0/10" data-testid="iptv-wireless-nets" />
             <p className="text-xs text-[var(--muted)]">{T.set.wirelessNetsHelp}</p>
           </TextField>
           {key ? (
-            <dl className="grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1 text-xs">
+            <dl className="grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1 rounded-xl bg-[var(--surface-secondary)] p-3 text-xs">
               <dt>{T.set.siteKey}</dt><dd className="break-all font-mono" data-testid="iptv-site-key">{key.publicKey}</dd>
               <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.sub.copied}: ${T.set.siteKey}`} onPress={() => void copy(key.publicKey)}><Copy size={12} /></Button>
               <dt>{T.set.siteKeyId}</dt><dd className="font-mono">{key.keyId}</dd><span />
@@ -3169,62 +3235,107 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
           ) : null}
         </Card.Content>
       </Card>
-      <Card>
-        <Card.Header>
-          <Card.Title>{T.set.argosTitle}</Card.Title>
-          <Card.Description>{T.set.argosHelp}</Card.Description>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
-          <SwitchField label={T.set.argosEnabled} isSelected={c.argos.enabled} onChange={(v) => setArgos({ enabled: v })}
-            isDisabled={!isAdmin || !hasSecrets} disabledReason={!hasSecrets ? T.set.argosNeedsSecrets : undefined} />
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" isDisabled={!isAdmin} onPress={async () => {
-              try {
-                const s = await api.rotateArgos();
-                setShown(s);
-                setArgos({ token: "set", secret: "set" });
-                onSaved({ ...c, argos: { ...c.argos, token: "set", secret: "set" } });
-              } catch (e) {
-                setError(errorText(e));
-              }
-            }}><KeyRound size={14} aria-hidden /> {hasSecrets ? T.set.rotateAgain : T.set.rotate}</Button>
+    ),
+    argos: (
+      <>
+        <Card>
+          <Card.Header>
+            <Card.Title>{T.set.argosTitle}</Card.Title>
+            <Card.Description>{T.set.argosHelp}</Card.Description>
+          </Card.Header>
+          <Card.Content className="flex flex-col gap-3">
+            <SwitchField label={T.set.argosEnabled} isSelected={c.argos.enabled} onChange={(v) => setArgos({ enabled: v })}
+              isDisabled={!isAdmin || !hasSecrets} disabledReason={!hasSecrets ? T.set.argosNeedsSecrets : undefined} />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" isDisabled={!isAdmin} onPress={async () => {
+                try {
+                  const s = await api.rotateArgos();
+                  setShown(s);
+                  setArgos({ token: "set", secret: "set" });
+                  setBase((b) => ({ ...b, argos: { ...b.argos, token: "set", secret: "set" } }));
+                  onSaved({ ...base, argos: { ...base.argos, token: "set", secret: "set" } });
+                } catch (e) {
+                  setError(errorText(e));
+                }
+              }}><KeyRound size={14} aria-hidden /> {hasSecrets ? T.set.rotateAgain : T.set.rotate}</Button>
+            </div>
+            {shown ? (
+              <Alert status="warning">
+                <Alert.Indicator />
+                <Alert.Content>
+                  <Alert.Description>
+                    <p>{T.set.rotated}</p>
+                    <dl className="mt-2 grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1 font-mono text-xs">
+                      {([[T.set.endpoint, endpoint], [T.set.token, shown.token], [T.set.secret, shown.secret]] as const).map(([k, v]) => (
+                        <div key={k} className="contents">
+                          <dt className="font-sans">{k}</dt><dd className="break-all" data-testid={`iptv-argos-${k}`}>{v}</dd>
+                          <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.sub.copied}: ${k}`} onPress={() => void copy(v)}><Copy size={12} /></Button>
+                        </div>
+                      ))}
+                    </dl>
+                  </Alert.Description>
+                </Alert.Content>
+              </Alert>
+            ) : null}
+            <TextField value={text.allow} onChange={setTextField("allow")} isDisabled={!isAdmin}>
+              <Label>{T.set.allowIps}</Label>
+              <TextArea rows={2} spellCheck={false} className="font-mono text-xs" />
+              <p className="text-xs text-[var(--muted)]">{T.set.allowHelp}</p>
+            </TextField>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label={T.set.url} value={c.argos.url ?? ""} onChange={(v) => setArgos({ url: v })} disabled={!isAdmin} placeholder="https://" />
+              <Field label={T.set.companyId} value={c.argos.companyId ?? ""} onChange={(v) => setArgos({ companyId: v })} disabled={!isAdmin} />
+              <Field label={T.set.outToken} value={c.argos.outToken === "set" ? "" : c.argos.outToken ?? ""} placeholder={c.argos.outToken === "set" ? T.set.keep : ""}
+                onChange={(v) => setArgos({ outToken: v || (base.argos.outToken === "set" ? "set" : "") })} disabled={!isAdmin} type="password" />
+              <Field label={T.set.outSecret} value={c.argos.outSecret === "set" ? "" : c.argos.outSecret ?? ""} placeholder={c.argos.outSecret === "set" ? T.set.keep : ""}
+                onChange={(v) => setArgos({ outSecret: v || (base.argos.outSecret === "set" ? "set" : "") })} disabled={!isAdmin} type="password" />
+            </div>
+          </Card.Content>
+        </Card>
+        <ArgosSyncCard api={api} connected={argosOn} />
+        <ArgosOutboxCard api={api} connected={argosOn} />
+      </>
+    ),
+  };
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
+      <nav aria-label={T.tabs.settings} className="scroll-area fade-x -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:sticky lg:top-4 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0">
+        {parts.map((p) => {
+          const on = p.id === part;
+          return (
+            <button key={p.id} type="button" onClick={() => setPart(p.id)} aria-current={on ? "page" : undefined} data-testid={`iptv-set-${p.id}`}
+              className={`group flex shrink-0 items-center gap-3 rounded-xl border px-3 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus)] lg:py-2.5 ${on
+                ? "border-[var(--accent)] bg-[var(--accent-soft,color-mix(in_oklab,var(--accent)_12%,transparent))] text-[var(--foreground)]"
+                : "border-transparent text-[var(--muted)] hover:bg-[var(--surface-secondary)] hover:text-[var(--foreground)]"}`}>
+              <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${on ? "bg-[var(--accent)] text-[var(--accent-foreground)]" : "bg-[var(--surface-secondary)]"}`}>{p.icon}</span>
+              <span className="min-w-0">
+                <span className="flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold">
+                  {p.title}
+                  {changed.includes(p.id) ? <span role="img" aria-label={T.set.unsavedPart} className="inline-block size-2 rounded-full bg-[var(--warning)]" /> : null}
+                </span>
+                <span className="hidden truncate text-xs text-[var(--muted)] lg:block">{p.now}</span>
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+      <div className="flex min-w-0 max-w-2xl flex-col gap-4">
+        {error ? <Danger>{error}</Danger> : null}
+        {body[part]}
+        {isAdmin && dirty ? (
+          <div role="region" aria-label={T.set.unsaved} data-testid="iptv-savebar"
+            className="sticky bottom-24 z-10 flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 shadow-lg lg:bottom-6 motion-safe:animate-[fade-a_.18s_ease-out]">
+            <span className="inline-block size-2.5 shrink-0 rounded-full bg-[var(--warning)]" aria-hidden />
+            <div className="min-w-0 flex-1 text-sm">
+              <p className="font-semibold">{T.set.unsaved}</p>
+              <p className="truncate text-xs text-[var(--muted)]">{changed.map((k) => parts.find((p) => p.id === k)?.title).join(" · ")}</p>
+            </div>
+            <Button variant="ghost" isDisabled={pending} onPress={undo} data-testid="iptv-undo"><Undo2 size={14} aria-hidden /> {T.set.undo}</Button>
+            <Button variant="primary" isPending={pending} onPress={() => void save()} data-testid="iptv-save">{T.save}</Button>
           </div>
-          {shown ? (
-            <Alert status="warning">
-              <Alert.Indicator />
-              <Alert.Content>
-                <Alert.Description>
-                  <p>{T.set.rotated}</p>
-                  <dl className="mt-2 grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1 font-mono text-xs">
-                    {([[T.set.endpoint, endpoint], [T.set.token, shown.token], [T.set.secret, shown.secret]] as const).map(([k, v]) => (
-                      <div key={k} className="contents">
-                        <dt className="font-sans">{k}</dt><dd className="break-all" data-testid={`iptv-argos-${k}`}>{v}</dd>
-                        <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.sub.copied}: ${k}`} onPress={() => void copy(v)}><Copy size={12} /></Button>
-                      </div>
-                    ))}
-                  </dl>
-                </Alert.Description>
-              </Alert.Content>
-            </Alert>
-          ) : null}
-          <TextField value={allow} onChange={setAllow} isDisabled={!isAdmin}>
-            <Label>{T.set.allowIps}</Label>
-            <TextArea rows={2} spellCheck={false} className="font-mono text-xs" />
-            <p className="text-xs text-[var(--muted)]">{T.set.allowHelp}</p>
-          </TextField>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={T.set.url} value={c.argos.url ?? ""} onChange={(v) => setArgos({ url: v })} disabled={!isAdmin} placeholder="https://" />
-            <Field label={T.set.companyId} value={c.argos.companyId ?? ""} onChange={(v) => setArgos({ companyId: v })} disabled={!isAdmin} />
-            <Field label={T.set.outToken} value={c.argos.outToken === "set" ? "" : c.argos.outToken ?? ""} placeholder={c.argos.outToken === "set" ? T.set.keep : ""}
-              onChange={(v) => setArgos({ outToken: v })} disabled={!isAdmin} type="password" />
-            <Field label={T.set.outSecret} value={c.argos.outSecret === "set" ? "" : c.argos.outSecret ?? ""} placeholder={c.argos.outSecret === "set" ? T.set.keep : ""}
-              onChange={(v) => setArgos({ outSecret: v })} disabled={!isAdmin} type="password" />
-          </div>
-        </Card.Content>
-      </Card>
-      <div><Button variant="primary" isPending={pending} isDisabled={!isAdmin} onPress={() => void save()}>{T.save}</Button></div>
-      <ArgosSyncCard api={api} connected={Boolean(config.argos.url && config.argos.outToken === "set" && config.argos.outSecret === "set")} />
-      <ArgosOutboxCard api={api} connected={Boolean(config.argos.url && config.argos.outToken === "set" && config.argos.outSecret === "set")} />
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -3255,6 +3366,51 @@ function Kpi({ label, value, tone, onPress, testId }: { label: string; value: nu
 }
 
 
+
+/**
+ * How the offer is put together, as a path the operator can click: channels go into bouquets, bouquets into packages,
+ * and a subscriber has a package. Categories only order the list on the TV. The step being worked on is lit.
+ */
+function LineupMap({ catalog, tab, onSelect }: { catalog: Catalog; tab: string; onSelect: (id: string) => void }) {
+  const M = T.lineupMap;
+  const steps = [
+    { id: "channels", n: catalog.channels.length, title: T.tabs.channels, help: M.channels },
+    { id: "bouquets", n: catalog.bouquets.length, title: T.tabs.bouquets, help: M.bouquets },
+    { id: "packages", n: catalog.packages.length, title: T.tabs.packages, help: M.packages },
+  ];
+  return (
+    <nav aria-label={M.label} className="flex flex-col gap-2">
+      <ol className="scroll-area fade-x flex items-stretch gap-1.5 overflow-x-auto pb-1 sm:gap-2">
+        {steps.map((s, i) => {
+          const on = s.id === tab;
+          return (
+            <li key={s.id} className="flex shrink-0 items-center gap-1.5 sm:min-w-0 sm:flex-1 sm:shrink sm:gap-2">
+              <button type="button" onClick={() => onSelect(s.id)} aria-current={on ? "step" : undefined} data-testid={`iptv-map-${s.id}`}
+                className={`flex flex-1 flex-col items-start rounded-2xl border px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus)] sm:px-4 ${on
+                  ? "border-[var(--accent)] bg-[var(--surface)]" : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"}`}>
+                <span className="flex items-baseline gap-2">
+                  <span className={`text-xl font-bold tabular-nums ${on ? "text-[var(--accent)]" : ""}`}>{s.n}</span>
+                  <span className="text-sm font-semibold">{s.title}</span>
+                </span>
+                <span className="hidden text-xs text-[var(--muted)] sm:block">{s.help}</span>
+              </button>
+              {i < steps.length - 1 ? <ChevronRight size={16} aria-hidden className="shrink-0 text-[var(--muted)]" /> : null}
+            </li>
+          );
+        })}
+        <li className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <ChevronRight size={16} aria-hidden className="shrink-0 text-[var(--muted)]" />
+          <a href={hrefFor({ name: "iptv", tab: "subscribers" })}
+            className="flex h-full flex-col items-start justify-center rounded-2xl border border-dashed border-[var(--border)] px-3 py-2.5 text-sm font-semibold text-[var(--muted)] outline-none hover:text-[var(--foreground)] focus-visible:ring-2 focus-visible:ring-[var(--focus)]">
+            {M.subscribers}
+            <span className="hidden text-xs font-normal sm:block">{M.subscribersHelp}</span>
+          </a>
+        </li>
+      </ol>
+      <p className="text-xs text-[var(--muted)]">{M.categories}</p>
+    </nav>
+  );
+}
 
 export default function IptvPage() {
   const { client, agent } = useActiveAgent();
@@ -3310,11 +3466,13 @@ export default function IptvPage() {
     { id: "devices", label: T.tabs.devices, invalid: Boolean(summary?.devicesPending), content: <DevicesSection api={api} catalog={catalog} onChange={() => void load()} /> },
     { id: "quality", label: T.tabs.quality, content: <QualitySection api={api} /> },
     { id: "messages", label: T.tabs.messages, content: <MessagesSection api={api} catalog={catalog} /> },
-    { id: "channels", label: T.tabs.channels, content: <ChannelsSection api={api} catalog={catalog} onChange={() => void load()} /> },
+    // In the order the offer is built: channels, the categories that order them on the TV, the bouquets that group
+    // them and the packages made of bouquets that subscribers buy.
+    { id: "channels", label: T.tabs.channels, count: catalog.channels.length, content: <ChannelsSection api={api} catalog={catalog} onChange={() => void load()} /> },
+    { id: "categories", label: T.tabs.categories, count: catalog.categories.length, content: <CategoriesSection api={api} catalog={catalog} onChange={() => void load()} /> },
+    { id: "bouquets", label: T.tabs.bouquets, count: catalog.bouquets.length, content: <BouquetsSection api={api} catalog={catalog} onChange={() => void load()} /> },
+    { id: "packages", label: T.tabs.packages, count: catalog.packages.length, content: <PackagesSection api={api} catalog={catalog} onChange={() => void load()} /> },
     { id: "audience", label: T.tabs.audience, content: <AudienceSection api={api} /> },
-    { id: "categories", label: T.tabs.categories, content: <CategoriesSection api={api} catalog={catalog} onChange={() => void load()} /> },
-    { id: "bouquets", label: T.tabs.bouquets, content: <BouquetsSection api={api} catalog={catalog} onChange={() => void load()} /> },
-    { id: "packages", label: T.tabs.packages, content: <PackagesSection api={api} catalog={catalog} onChange={() => void load()} /> },
     ...(config ? [{ id: "settings", label: T.tabs.settings, invalid: !summary?.listening, content: <SettingsSection api={api} client={client} channels={catalog.channels} config={config} isAdmin={isAdmin} host={host} onSaved={(c) => { setConfig(c); void load(); }} onCatalog={() => void load()} /> }] : []),
   ] : [];
   // The front desk ("Atención") works with subscribers, their TVs and who is watching; the catalog stays with operators.
@@ -3324,7 +3482,7 @@ export default function IptvPage() {
   const head = T.areas[area];
 
   return (
-    <div className="flex max-w-5xl flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
       <div>
         <p className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">{T.title}</p>
         <h1 className="page-title">{head.title}</h1>
@@ -3332,7 +3490,8 @@ export default function IptvPage() {
       </div>
       {failed && catalog === null ? <ErrorView title={T.loadFailed} problem={failed} onRetry={load} autoRetry={15} /> : null}
       {failed && catalog !== null ? <Danger>{T.stale}</Danger> : null}
-      {summary && catalog ? (
+      {catalog && ["channels", "categories", "bouquets", "packages"].includes(tab) ? <LineupMap catalog={catalog} tab={tab} onSelect={setTab} /> : null}
+      {summary && catalog && area !== "lineup" ? (
         <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(6.25rem,1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(8rem,1fr))]" data-testid="iptv-summary">
           {area === "subscribers" ? (
             <>
@@ -3348,14 +3507,7 @@ export default function IptvPage() {
               <Kpi label={T.kpi.devicesPending} value={summary.devicesPending ?? 0} tone="warning" testId="iptv-dev-pending" />
               <Kpi label={T.kpi.streams} value={summary.streams} tone="accent" onPress={() => setTab("sessions")} />
             </>
-          ) : (
-            <>
-              <Kpi label={T.tabs.channels} value={catalog.channels.length} onPress={() => setTab("channels")} />
-              <Kpi label={T.tabs.packages} value={catalog.packages.length} onPress={() => setTab("packages")} />
-              <Kpi label={T.tabs.bouquets} value={catalog.bouquets.length} onPress={() => setTab("bouquets")} />
-              <Kpi label={T.tabs.categories} value={catalog.categories.length} onPress={() => setTab("categories")} />
-            </>
-          )}
+          ) : null}
         </div>
       ) : null}
       {summary && config && !summary.listening ? (

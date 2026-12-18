@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -328,13 +329,15 @@ private val NET_STEPS = listOf(
 
 /** Prueba de red: each measure with what it means, live while it runs, and a verdict at the end. */
 @Composable
-internal fun NetScreen(p: NetProgress?, tv: Boolean, onAgain: () -> Unit, onClose: () -> Unit) {
+internal fun NetScreen(p: NetProgress?, tv: Boolean, onAgain: () -> Unit, onClose: () -> Unit, upright: Boolean = false) {
     val r = p?.result
     Column(
-        Modifier.fillMaxSize().background(C.ink.copy(alpha = 0.97f)).padding(horizontal = px(64), vertical = px(40)),
+        Modifier.fillMaxSize().background(if (upright) C.ink else C.ink.copy(alpha = 0.97f))
+            .then(if (upright) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+            .padding(horizontal = px(if (upright) 28 else 64), vertical = px(if (upright) 28 else 40)),
         verticalArrangement = Arrangement.spacedBy(px(16)),
     ) {
-        T("Prueba de red", 38, weight = FontWeight.Black)
+        if (upright) BackBar("Prueba de red", onClose, null, tv) else T("Prueba de red", 38, weight = FontWeight.Black)
         val channel = p?.via == "canal"
         T(
             if (channel) "Mide la conexión de este equipo con el servidor Xtream. La velocidad se mide con el canal que estaba viendo, que se pausa unos segundos y vuelve solo."
@@ -343,7 +346,12 @@ internal fun NetScreen(p: NetProgress?, tv: Boolean, onAgain: () -> Unit, onClos
         )
         Spacer(Modifier.height(px(6)))
         NET_STEPS.forEach { (key, title, general) ->
-            val text = if (channel && key == "down") "Leemos el canal como lo haría el reproductor: no pasa de lo que el servidor manda para ese canal." else general
+            val text = when {
+                !channel || key != "down" -> general
+                r != null && r.needMbps > 0 -> "El canal necesita %.1f Mbps para verse sin cortes: %s".format(Locale.US, r.needMbps,
+                    if (r.keepsUp) "llega completo." else "llega más lento de lo que se ve.")
+                else -> "Leemos el canal como lo haría el reproductor: no pasa de lo que el servidor manda para ese canal."
+            }
             val pings = p?.pings.orEmpty()
             val tail = if (pings.size > 1) pings.drop(1) else pings
             val (value, state) = when (key) {
@@ -357,21 +365,25 @@ internal fun NetScreen(p: NetProgress?, tv: Boolean, onAgain: () -> Unit, onClos
                     else -> "" to 0
                 }
                 else -> when {
-                    r != null -> "%.1f Mbps".format(Locale.US, r.downMbps) to (if (r.channelOnly) grade(r.downMbps >= 3, r.downMbps >= 1.5) else grade(r.downMbps >= 10, r.downMbps >= 5))
+                    r != null -> "%.1f Mbps".format(Locale.US, r.downMbps) to when {
+                        r.channelOnly && r.needMbps > 0 -> if (r.keepsUp) 1 else 3
+                        r.channelOnly -> grade(r.downMbps >= 3, r.downMbps >= 1.5)
+                        else -> grade(r.downMbps >= 10, r.downMbps >= 5)
+                    }
                     p != null && p.downSec > 0 -> "%.1f Mbps".format(Locale.US, p.downBytes * 8 / p.downSec / 1e6) to 0
                     else -> "" to 0
                 }
             }
             val running = p != null && r == null && p.phase != "error" && ((key == "rtt" && p.phase == "rtt") || (key == "down" && p.phase == "down") || (key == "jitter" && p.phase == "rtt"))
             Row(
-                Modifier.fillMaxWidth().background(C.panel, RoundedCornerShape(px(22))).padding(horizontal = px(26), vertical = px(18)),
+                Modifier.fillMaxWidth().background(if (upright) C.chip else C.panel, RoundedCornerShape(px(22))).padding(horizontal = px(if (upright) 20 else 26), vertical = px(18)),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(px(20)),
+                horizontalArrangement = Arrangement.spacedBy(px(if (upright) 14 else 20)),
             ) {
                 Box(Modifier.size(px(16)).background(when (state) { 1 -> C.green; 2 -> C.gold; 3 -> C.red; else -> if (running) C.gold.copy(alpha = 0.5f) else C.chip }, CircleShape))
                 Column(Modifier.weight(1f)) {
                     T(title, 22, weight = FontWeight.Black)
-                    T(text, 16, C.muted, maxLines = 2)
+                    T(text, 16, C.muted, maxLines = if (upright) 4 else 2)
                 }
                 T(value.ifEmpty { if (running) "midiendo…" else "—" }, 26, if (value.isEmpty()) C.muted else C.text, FontWeight.Black)
             }
@@ -387,6 +399,14 @@ internal fun NetScreen(p: NetProgress?, tv: Boolean, onAgain: () -> Unit, onClos
             else -> "Conexión lenta: puede haber cortes en canales HD. Acerque el equipo al módem o use cable."
         }
         T(verdict, 22, if (r?.verdict == "buena") C.green else C.gold, FontWeight.Black)
+        if (upright) {
+            // Standing up the buttons go full width under the verdict, easy to reach with the thumb.
+            Spacer(Modifier.height(px(8)))
+            Box(Modifier.fillMaxWidth().background(C.gold, RoundedCornerShape(px(28))).clickable(onClick = onAgain).padding(vertical = px(16)), contentAlignment = Alignment.Center) {
+                T("Repetir la prueba", 20, C.ink, FontWeight.Black)
+            }
+            return@Column
+        }
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(px(14))) {
             Box(Modifier.background(C.gold, RoundedCornerShape(px(28))).clickable(onClick = onAgain).padding(horizontal = px(26), vertical = px(14))) {
