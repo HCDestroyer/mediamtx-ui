@@ -48,6 +48,8 @@ export interface AgentAuthStatus {
 }
 
 export interface AgentClient {
+  /** The agent's address, without a trailing slash: for open files such as the logos of the gallery. */
+  readonly baseUrl: string;
   /** Public: tells whether the agent needs its first account. Throws when the address is not an agent. */
   authStatus(): Promise<AgentAuthStatus>;
   /** Creates the first account; needs the API token. Returns whether it worked, throws AgentError otherwise. */
@@ -329,6 +331,7 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
   }
 
   return {
+    baseUrl: base,
     authStatus: () => send<AgentAuthStatus>("GET", "/api/v1/auth/status", undefined, ""),
     setup: async (username, password) => {
       const reply = await send<{ token: string }>("POST", "/api/v1/auth/setup", { username, password }, options.token ?? "");

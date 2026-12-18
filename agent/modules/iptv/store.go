@@ -260,6 +260,7 @@ var migrations = []string{
 	epgTable,
 	audienceTable,
 	channelDaysTable,
+	logosTable,
 }
 
 // passwordIterations is lower than the panel accounts': players send the password with every request. The cache of
@@ -468,7 +469,12 @@ func (s *Store) SetChannelMeta(m ChannelMeta) (ChannelMeta, error) {
 		return m, fmt.Errorf("%w: no service", ErrInvalid)
 	}
 	if m.Logo != "" && !strings.HasPrefix(m.Logo, "http://") && !strings.HasPrefix(m.Logo, "https://") {
-		return m, fmt.Errorf("%w: the logo must be an http(s) address", ErrInvalid)
+		if !isGalleryLogo(m.Logo) {
+			return m, fmt.Errorf("%w: the logo must be an http(s) address or a logo of the gallery", ErrInvalid)
+		}
+		if _, _, err := s.logoData(strings.TrimPrefix(m.Logo, logoPrefix)); err != nil {
+			return m, fmt.Errorf("%w: that logo is not in the gallery", ErrInvalid)
+		}
 	}
 	cur, err := s.ChannelMetas([]string{m.ServiceID})
 	if err != nil {

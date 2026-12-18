@@ -65,6 +65,7 @@ func (m *Module) deviceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+deviceAPI+"/foto/{token}/{file}", m.deviceThumb)
 	mux.HandleFunc("GET "+deviceAPI+"/mensajes", m.deviceMessages)
 	mux.HandleFunc("GET "+deviceAPI+"/imagenes/{hash}", m.deviceMessageImage)
+	mux.HandleFunc("GET "+logoPrefix+"{hash}", m.serveLogo)
 	mux.HandleFunc("GET "+deviceAPI+"/app.apk", m.deviceApp)
 	mux.HandleFunc("POST "+deviceAPI+"/mensajes/{id}/{accion}", m.deviceMessageSeen)
 }
@@ -653,7 +654,7 @@ func (m *Module) deviceChannels(w http.ResponseWriter, r *http.Request) {
 		used := map[int64]bool{}
 		for _, it := range items {
 			c := AppChannel{Num: it.Num, LCN: it.Channel.Number, ID: it.Meta.StreamID, Key: it.Channel.ID, Name: it.Channel.Name,
-				Category: it.Category, Logo: it.Meta.Logo, EPG: epgID(it), Audio: nonNil(it.Channel.Audio), Subtitles: nonNil(it.Channel.Subtitles)}
+				Category: it.Category, Logo: logoURL(r, it.Meta.Logo), EPG: epgID(it), Audio: nonNil(it.Channel.Audio), Subtitles: nonNil(it.Channel.Subtitles)}
 			if g, ok := groups[it.Channel.ID]; ok && !onlyHLS(d.Kind) {
 				c.Deliveries = append(c.Deliveries, AppDelivery{Type: "multicast", URL: groupURL(g), Networks: networks})
 			}

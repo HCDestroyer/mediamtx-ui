@@ -54,6 +54,7 @@ export const NAV_ITEMS: NavItem[] = [
     sub: [
       { tab: "channels", label: t.nav.subChannels }, { tab: "categories", label: t.nav.subCategories },
       { tab: "bouquets", label: t.nav.subBouquets }, { tab: "packages", label: t.nav.subPackages },
+      { tab: "logos", label: t.nav.subLogos },
     ] },
   { key: "services", route: "services", label: t.nav.services, icon: Waypoints, group: "signal" },
   { key: "channels", route: "channels", label: t.nav.channels, icon: Radio, group: "signal", mediamtx: true },
@@ -89,7 +90,7 @@ export const GROUPS: Array<{ id: NavGroup; title: string; hint?: string; open?: 
 export const IPTV_TAB_OWNER: Record<string, IptvArea> = {
   subscribers: "subscribers", collections: "collections", import: "import",
   devices: "devices", messages: "messages", quality: "quality",
-  channels: "lineup", packages: "lineup", bouquets: "lineup", categories: "lineup",
+  channels: "lineup", packages: "lineup", bouquets: "lineup", categories: "lineup", logos: "lineup",
   audience: "audience", settings: "iptvSettings",
 };
 

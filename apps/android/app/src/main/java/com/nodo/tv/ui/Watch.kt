@@ -1422,7 +1422,8 @@ private fun NumberPad(onGo: (Int) -> Boolean, onClose: () -> Unit) {
         contentAlignment = Alignment.BottomCenter,
     ) {
         Column(
-            Modifier.fillMaxWidth().background(C.panel, RoundedCornerShape(topStart = px(24), topEnd = px(24)))
+            // Never wider than a phone held upright: on a wide screen or in landscape it stays a compact pad.
+            Modifier.widthIn(max = px(420)).fillMaxWidth().background(C.panel, RoundedCornerShape(topStart = px(24), topEnd = px(24)))
                 .clickable(enabled = false) {}.padding(px(20)),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(px(10)),

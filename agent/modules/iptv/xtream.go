@@ -179,7 +179,7 @@ func (m *Module) playerAPI(w http.ResponseWriter, r *http.Request) {
 	case "get_live_categories":
 		m.liveCategories(w, sub)
 	case "get_live_streams":
-		m.liveStreams(w, sub, q.Get("category_id"))
+		m.liveStreams(w, r, sub, q.Get("category_id"))
 	case "get_short_epg":
 		limit, _ := strconv.Atoi(q.Get("limit"))
 		if limit <= 0 || limit > 50 {
@@ -272,7 +272,7 @@ func (m *Module) liveCategories(w http.ResponseWriter, sub Subscriber) {
 	writeJSON(w, out)
 }
 
-func (m *Module) liveStreams(w http.ResponseWriter, sub Subscriber, category string) {
+func (m *Module) liveStreams(w http.ResponseWriter, r *http.Request, sub Subscriber, category string) {
 	out := []map[string]any{}
 	if !m.store.CanWatch(sub) {
 		writeJSON(w, out)
@@ -290,7 +290,7 @@ func (m *Module) liveStreams(w http.ResponseWriter, sub Subscriber, category str
 		}
 		out = append(out, map[string]any{
 			"num": it.Num, "name": it.Channel.Name, "stream_type": "live", "stream_id": it.Meta.StreamID,
-			"stream_icon": it.Meta.Logo, "epg_channel_id": epgID(it), "added": "0", "category_id": cat,
+			"stream_icon": logoURL(r, it.Meta.Logo), "epg_channel_id": epgID(it), "added": "0", "category_id": cat,
 			"category_ids": []int64{it.Category}, "custom_sid": "", "tv_archive": 0, "direct_source": "", "tv_archive_duration": 0,
 		})
 	}
@@ -349,7 +349,7 @@ func (m *Module) getPlaylist(w http.ResponseWriter, r *http.Request) {
 		}
 		if plus {
 			fmt.Fprintf(&b, "#EXTINF:-1 tvg-id=\"%s\" tvg-name=\"%s\" tvg-logo=\"%s\" tvg-chno=\"%d\" group-title=\"%s\",%s\n",
-				m3uEscape(epgID(it)), m3uEscape(it.Channel.Name), m3uEscape(it.Meta.Logo), it.Num, m3uEscape(group), m3uEscape(it.Channel.Name))
+				m3uEscape(epgID(it)), m3uEscape(it.Channel.Name), m3uEscape(logoURL(r, it.Meta.Logo)), it.Num, m3uEscape(group), m3uEscape(it.Channel.Name))
 		} else {
 			fmt.Fprintf(&b, "#EXTINF:-1,%s\n", m3uEscape(it.Channel.Name))
 		}
@@ -406,7 +406,7 @@ func (m *Module) xmltv(w http.ResponseWriter, r *http.Request) {
 		for _, it := range items {
 			c := channel{ID: epgID(it), Name: it.Channel.Name}
 			if it.Meta.Logo != "" {
-				c.Icon = &icon{Src: it.Meta.Logo}
+				c.Icon = &icon{Src: logoURL(r, it.Meta.Logo)}
 			}
 			doc.Channels = append(doc.Channels, c)
 			for _, p := range m.programmes(it.Channel.ID, 0) {

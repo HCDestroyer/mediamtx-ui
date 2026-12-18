@@ -39,6 +39,13 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("DELETE /api/v1/iptv/sessions/{id}", tech(m.kickSessions))
 
 	r.Mux.HandleFunc("GET /api/v1/iptv/channels", tech(m.listChannels))
+	r.Mux.HandleFunc("GET /api/v1/iptv/logos", tech(m.listLogos))
+	r.Mux.HandleFunc("POST /api/v1/iptv/logos", op(m.postLogos))
+	r.Mux.HandleFunc("POST /api/v1/iptv/logos/auto", op(m.postAutoLogos))
+	r.Mux.HandleFunc("PUT /api/v1/iptv/logos/{id}", op(m.putLogo))
+	r.Mux.HandleFunc("DELETE /api/v1/iptv/logos/{id}", op(m.deleteLogo))
+	// The panel shows the gallery from its own server: the pictures are open, an <img> sends no token.
+	r.Mux.HandleFunc("GET /api/v1/iptv/logo-files/{hash}", m.serveLogo)
 	r.Mux.HandleFunc("PUT /api/v1/iptv/channels/{id}", op(m.putChannel))
 
 	r.Mux.HandleFunc("GET /api/v1/iptv/categories", tech(m.listCategories))

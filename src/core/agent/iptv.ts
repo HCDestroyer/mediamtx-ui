@@ -594,6 +594,12 @@ export function iptvApi(client: AgentClient) {
     sessions: () => r<IptvSession[]>("GET", `${base}/sessions`),
     kick: (subscriberId: number) => r<void>("DELETE", `${base}/sessions/${subscriberId}`),
     channels: () => r<IptvChannel[]>("GET", `${base}/channels`),
+    logos: () => r<IptvLogo[]>("GET", `${base}/logos`),
+    /** Uploads up to 40 pictures (base64 or data: URLs); each answers with its logo or why it was refused. */
+    uploadLogos: (files: Array<{ name: string; data: string }>) => r<Array<{ name: string; logo?: IptvLogo; error?: string }>>("POST", `${base}/logos`, { files }, 120_000),
+    renameLogo: (id: number, name: string) => r<void>("PUT", `${base}/logos/${id}`, { name }),
+    deleteLogo: (id: number) => r<void>("DELETE", `${base}/logos/${id}`),
+    autoLogos: (o: { template?: string; overwrite?: boolean; dryRun: boolean }) => r<AutoLogoReport>("POST", `${base}/logos/auto`, o, 150_000),
     saveChannel: (c: Pick<IptvChannel, "serviceId" | "streamId" | "categoryId" | "epgId" | "logo">) => r<IptvChannel>("PUT", `${base}/channels/${enc(c.serviceId)}`, c),
     categories: () => r<IptvCategory[]>("GET", `${base}/categories`),
     saveCategory: (c: Partial<IptvCategory> & { name: string }) => (c.id ? r<IptvCategory>("PUT", `${base}/categories/${c.id}`, c) : r<IptvCategory>("POST", `${base}/categories`, c)),
@@ -734,4 +740,39 @@ export function move<T>(list: T[], index: number, delta: number): T[] {
   const [item] = next.splice(index, 1);
   next.splice(to, 0, item!);
   return next;
+}
+
+/** A picture of the logo gallery. `path` is what a channel's logo holds. */
+export interface IptvLogo {
+  id: number;
+  name: string;
+  mime: string;
+  hash: string;
+  size: number;
+  path: string;
+  created: number;
+  used: number;
+}
+
+export interface AutoLogoReport {
+  dryRun: boolean;
+  matched: Array<{ serviceId: string; channel: string; logo: string; logoName: string; source?: string }>;
+  missing: string[];
+  kept: number;
+  imported: number;
+}
+
+export const GALLERY_PREFIX = "/nodo/v1/logos/";
+
+let logoBase = "";
+/** Set by the IPTV page to the active agent's address, so a gallery logo shows from the panel's own server. */
+export function setLogoBase(base: string) {
+  logoBase = base.replace(/\/+$/, "");
+}
+
+/** What an <img> loads for a channel's logo: a gallery logo from the agent, an outside one as it is. */
+export function logoSrc(logo: string | undefined): string {
+  if (!logo) return "";
+  if (logo.startsWith(GALLERY_PREFIX)) return `${logoBase}/api/v1/iptv/logo-files/${logo.slice(GALLERY_PREFIX.length)}`;
+  return logo;
 }

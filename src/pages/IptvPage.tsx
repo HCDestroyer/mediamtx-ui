@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { LogoPicker, LogosSection } from "../components/LogoGallery";
 import { RowMenu } from "../components/RowMenu";
 import { StickyBar } from "../components/StickyBar";
 import { AlertDialog, Alert, Button, Card, Chip, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
@@ -11,7 +12,7 @@ import {
   type ArgosOutbox, type ArgosSync, type IptvPayAccount, type IptvPayment, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
   type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary, netQuality, type IptvNetReport, type NetQuality,
   formatMoney, parseMoney, reportCsv, effectOf, type IptvReport, type IptvBilling, type PayMethod, type BillingStatus,
-  messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, netAdvice, netIssues, qualityRows, appVersions, type AppRelease, type GuideState, type IptvAlerts, type QualityRow, type QualityDay, type QualityHistory, type AudienceReport, type AvailabilityReport, type LiveAudience } from "../core/agent/iptv";
+  messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, netAdvice, netIssues, qualityRows, appVersions, type AppRelease, type GuideState, type IptvAlerts, type QualityRow, type QualityDay, type QualityHistory, type AudienceReport, type AvailabilityReport, type LiveAudience, logoSrc, setLogoBase } from "../core/agent/iptv";
 import { sameSettings } from "../core/canonical";
 import { areaOf, type IptvArea } from "../components/Sidebar";
 import { usePrefs } from "../store/prefs";
@@ -2003,8 +2004,9 @@ function ChannelForm({ state, api, catalog, channel, onDone }: { state: ReturnTy
         <FormGroup title={T.form.channelData} help={T.form.channelDataHelp} icon={Tv} cols={1}>
           <div className="flex min-w-0 items-center gap-3">
             <ChannelAvatar name={channel.name} logo={logo.trim() || undefined} size={48} />
-            <div className="min-w-0 flex-1"><Field label={T.ch.logo} value={logo} onChange={setLogo} placeholder="https://" /></div>
+            <div className="min-w-0 flex-1"><p className="font-semibold">{channel.name}</p><p className="text-xs text-[var(--muted)]">{channel.serviceId}</p></div>
           </div>
+          <LogoPicker api={api} name={channel.name} value={logo} onChange={setLogo} />
           <Field label={T.ch.streamId} help={T.ch.streamIdHelp} value={streamId} onChange={setStreamId} mode="numeric" />
         </FormGroup>
         <FormGroup title={T.form.channelGuide} help={T.form.channelGuideHelp} icon={ListVideo}>
@@ -3558,6 +3560,7 @@ function LineupSwitch({ catalog, tab, onSelect }: { catalog: Catalog; tab: strin
   const parts = [
     { id: "channels", n: catalog.channels.length }, { id: "categories", n: catalog.categories.length },
     { id: "bouquets", n: catalog.bouquets.length }, { id: "packages", n: catalog.packages.length },
+    { id: "logos", n: catalog.channels.filter((c) => c.logo).length },
   ] as const;
   return (
     <nav aria-label={T.areas.lineup.title} className={`scroll-area fade-x -mx-1 overflow-x-auto px-1 ${rail ? "" : "lg:hidden"}`}>
@@ -3587,7 +3590,7 @@ function ChannelAvatar({ name, logo, size = 40, ring }: { name: string; logo?: s
   if (logo) {
     return (
       <span className={`${box} bg-white/95 p-1`} style={{ width: size, height: size }}>
-        <img src={logo} alt="" className="size-full object-contain" loading="lazy" />
+        <img src={logoSrc(logo)} alt="" className="size-full object-contain" loading="lazy" />
       </span>
     );
   }
@@ -3642,6 +3645,7 @@ export default function IptvPage() {
   const isSupport = account.status === "ready" && account.user?.role === "support";
   const isTech = account.status === "ready" && account.user?.role === "tech";
   const api = useMemo(() => (client ? iptvApi(client) : null), [client]);
+  if (client) setLogoBase(client.baseUrl);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [summary, setSummary] = useState<IptvSummary | null>(null);
   const [config, setConfig] = useState<IptvConfig | null>(null);
@@ -3694,6 +3698,7 @@ export default function IptvPage() {
     { id: "categories", label: T.tabs.categories, count: catalog.categories.length, content: <CategoriesSection api={api} catalog={catalog} onChange={() => void load()} /> },
     { id: "bouquets", label: T.tabs.bouquets, count: catalog.bouquets.length, content: <BouquetsSection api={api} catalog={catalog} onChange={() => void load()} /> },
     { id: "packages", label: T.tabs.packages, count: catalog.packages.length, content: <PackagesSection api={api} catalog={catalog} onChange={() => void load()} /> },
+    { id: "logos", label: T.tabs.logos, content: <LogosSection api={api} channels={catalog.channels} onChange={() => void load()} /> },
     { id: "audience", label: T.tabs.audience, content: <AudienceSection api={api} /> },
     ...(config ? [{ id: "settings", label: T.tabs.settings, invalid: !summary?.listening, content: <SettingsSection api={api} client={client} channels={catalog.channels} config={config} isAdmin={isAdmin} host={host} onSaved={(c) => { setConfig(c); void load(); }} onCatalog={() => void load()} /> }] : []),
   ] : [];

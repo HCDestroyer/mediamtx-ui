@@ -64,7 +64,7 @@ describe("bottom tabs on mobile", () => {
 
   it("open Canales y paquetes with its parts as a submenu", () => {
     const lineup = NAV_ITEMS.find((i) => i.key === "lineup");
-    expect(lineup?.sub?.map((s) => s.tab)).toEqual(["channels", "categories", "bouquets", "packages"]);
+    expect(lineup?.sub?.map((s) => s.tab)).toEqual(["channels", "categories", "bouquets", "packages", "logos"]);
     expect(lineup?.sub?.every((s) => areaOf(s.tab) === "lineup")).toBe(true);
   });
 });
