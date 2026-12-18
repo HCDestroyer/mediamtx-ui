@@ -10,7 +10,7 @@ import { ErrorView, LoadingView } from "../components/StateViews";
 import { hrefFor } from "../router";
 import { useAccount } from "../store/account";
 
-const ROLES: AgentRole[] = ["admin", "operator", "support", "viewer"];
+const ROLES: AgentRole[] = ["admin", "operator", "support", "tech", "viewer"];
 const MIN_PASSWORD = 8;
 
 function errorText(error: unknown): string {

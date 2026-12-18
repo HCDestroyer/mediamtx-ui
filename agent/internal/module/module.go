@@ -40,6 +40,8 @@ type Router struct {
 	Auth, Operator, Admin func(http.HandlerFunc) http.HandlerFunc
 	// Support lets the front desk in as well as operators: for subscribers and their devices. Nil means Operator.
 	Support func(http.HandlerFunc) http.HandlerFunc
+	// Tech lets the field technician in as well as the front desk and operators: for the TVs. Nil means Support.
+	Tech func(http.HandlerFunc) http.HandlerFunc
 }
 
 // Module is an optional part of the agent.

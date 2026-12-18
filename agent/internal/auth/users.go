@@ -21,7 +21,11 @@ const (
 	RoleAdmin    = "admin"    // everything, including users, MediaMTX configuration and binaries
 	RoleOperator = "operator" // services, channels, HTTP play; no users, no configuration of the host
 	RoleSupport  = "support"  // the front desk ("Atención"): reads, and manages subscribers and their TVs only
-	RoleViewer   = "viewer"   // read only
+	// RoleTech is the field technician ("Técnico"), beside the front desk rather than below it: reads, and manages
+	// the TVs (enable, preset by MAC, configure), their quality and who is watching; never billing, nor the
+	// subscribers' data or passwords.
+	RoleTech   = "tech"
+	RoleViewer = "viewer" // read only
 )
 
 // RoleRank orders roles; an unknown role ranks below viewer.
@@ -31,7 +35,7 @@ func RoleRank(role string) int {
 		return 4
 	case RoleOperator:
 		return 3
-	case RoleSupport:
+	case RoleSupport, RoleTech:
 		return 2
 	case RoleViewer:
 		return 1
@@ -39,12 +43,27 @@ func RoleRank(role string) int {
 	return 0
 }
 
+// Allows reports whether role may use what needs at least need. The technician ranks with the front desk for
+// reading, but the front desk's own routes stay closed to it; the routes for TVs (need RoleTech) let in the
+// technician, the front desk and everyone above.
+func Allows(role, need string) bool {
+	switch need {
+	case "":
+		return RoleRank(role) > 0
+	case RoleTech:
+		return role == RoleTech || RoleRank(role) >= RoleRank(RoleSupport)
+	case RoleSupport:
+		return role != RoleTech && RoleRank(role) >= RoleRank(RoleSupport)
+	}
+	return RoleRank(role) >= RoleRank(need)
+}
+
 // ValidRole reports whether a role name can be assigned.
 func ValidRole(role string) bool { return RoleRank(role) > 0 }
 
 var (
 	ErrLastAdmin   = errors.New("there must be at least one active administrator")
-	ErrBadRole     = errors.New("the role must be admin, operator, support or viewer")
+	ErrBadRole     = errors.New("the role must be admin, operator, support, tech or viewer")
 	ErrDisabled    = errors.New("this account is disabled")
 	ErrNeeds2FA    = errors.New("a verification code is required")
 	ErrBad2FA      = errors.New("the verification code is not correct")

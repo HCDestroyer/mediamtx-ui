@@ -674,7 +674,7 @@ export interface LinkPeer {
   findings?: LinkFinding[];
 }
 
-export type AgentRole = "admin" | "operator" | "support" | "viewer";
+export type AgentRole = "admin" | "operator" | "support" | "tech" | "viewer";
 
 /** An account of the agent, as the panel may see it (no secrets). */
 export interface AgentUser {

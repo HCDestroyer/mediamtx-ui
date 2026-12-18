@@ -12,8 +12,15 @@ Todo esto es del módulo `iptv` (edición Full), en `main` desde diciembre de 20
 | Menú | Pestañas | Quién lo ve |
 |---|---|---|
 | Abonados | Abonados (con la ficha de cada uno), En línea, Cobros, Migrar | Operador y Atención |
-| Equipos de TV | Equipos, **Calidad**, **Mensajes** | Operador; Atención ve Equipos y Calidad |
+| Equipos de TV | Equipos, **Calidad**, **Mensajes** | Operador; Atención y Técnico ven Equipos y Calidad |
 | Canales y paquetes | Canales, Categorías, Bouquets, Paquetes, Ajustes | Operador |
+
+**Roles del panel** (Usuarios, solo el administrador los asigna):
+- **Atención**, para quien cobra o atiende: abonados, cobros, equipos de TV y quién está viendo. No ve la parte técnica.
+- **Técnico**, para quien instala y revisa en la calle: activa TVs, las preasigna por MAC, las configura (entrega,
+  canal de arranque, modo niños), mira su calidad, y ve Servicios, Rutas y Multicast sin poder cambiarlos. Puede
+  buscar al abonado para asignarle la TV, pero no ve cobros, no cambia datos ni contraseñas de abonados y no maneja
+  los mensajes. Lo que hace queda en el historial con su nombre.
 
 **La ficha del abonado** se abre tocando su nombre en Abonados. Reúne sus datos, lo que está viendo ahora, sus equipos
 de TV con su informe de red, sus cobros, **los mensajes que le tocan ahora** y las acciones (cobrar, editar,

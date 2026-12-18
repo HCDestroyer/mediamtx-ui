@@ -1615,11 +1615,12 @@ export const es = {
     logout: "Cerrar sesión",
     loggedOut: "Sesión cerrada en el servidor.",
     signedInAs: "Sesión de {user}",
-    roles: { admin: "Administrador", operator: "Operador", support: "Atención", viewer: "Solo lectura" },
+    roles: { admin: "Administrador", operator: "Operador", support: "Atención", tech: "Técnico", viewer: "Solo lectura" },
     roleHelp: {
       admin: "Todo, incluidos usuarios, configuración de MediaMTX y binarios.",
       operator: "Servicios, rutas y Reproducción. No gestiona usuarios ni la configuración del servidor.",
       support: "Para quien cobra o atiende: abonados, equipos de TV y quién está viendo. No ve la parte técnica.",
+      tech: "Para quien instala y revisa: equipos de TV (activar, preasignar por MAC, configurar), su calidad, y ver servicios y multicast. No ve cobros ni cambia datos de abonados.",
       viewer: "Solo puede ver. No cambia nada.",
     },
   },

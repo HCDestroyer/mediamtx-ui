@@ -90,21 +90,28 @@ export function isActive(item: NavItem, route: Route): boolean {
 }
 
 /** What the front desk ("Atención") sees: the day's work with subscribers and their TVs, nothing technical. */
-const SUPPORT_KEYS = new Set(["home", "subscribers", "devices"]);
+export const SUPPORT_KEYS: ReadonlySet<string> = new Set(["home", "subscribers", "devices"]);
+/** What the field technician ("Técnico") sees: the TVs, and the signal side to check (read only). */
+export const TECH_KEYS: ReadonlySet<string> = new Set(["home", "devices", "services", "channels", "multicast"]);
+
+/** The entries a role is limited to; undefined: no limit beyond admin-only entries. */
+export function navLimit(role: string | undefined): ReadonlySet<string> | undefined {
+  return role === "support" ? SUPPORT_KEYS : role === "tech" ? TECH_KEYS : undefined;
+}
 
 /** The entries this person may open, on this agent's edition. */
-export function filterNav(items: readonly NavItem[], modules: string[] | null, isAdmin: boolean, isSupport = false): NavItem[] {
+export function filterNav(items: readonly NavItem[], modules: string[] | null, isAdmin: boolean, only?: ReadonlySet<string>): NavItem[] {
   return items
     .filter((item) => hasModule(modules, item.module))
     .filter((item) => !item.adminOnly || isAdmin)
-    .filter((item) => !isSupport || SUPPORT_KEYS.has(item.key));
+    .filter((item) => !only || only.has(item.key));
 }
 
 export function useNavItems(): NavItem[] {
   const account = useAccount();
   const modules = useAgentInfo((s) => s.modules);
   // The API token has no account to ask: it counts as an administrator.
-  return filterNav(NAV_ITEMS, modules, account.status !== "ready" || account.user?.role === "admin", account.status === "ready" && account.user?.role === "support");
+  return filterNav(NAV_ITEMS, modules, account.status !== "ready" || account.user?.role === "admin", account.status === "ready" ? navLimit(account.user?.role) : undefined);
 }
 
 function Entry({ item, active, small, rail }: { item: NavItem; active: boolean; small?: boolean; rail?: boolean }) {

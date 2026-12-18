@@ -56,7 +56,10 @@ function greeting(now: Date): string {
 export default function HomePage() {
   const account = useAccount();
   // The front desk ("Atención") sees only its own work: subscribers and their TVs.
-  const support = account.status === "ready" && account.user?.role === "support";
+  const role = account.status === "ready" ? account.user?.role : undefined;
+  const support = role === "support";
+  // The technician ("Técnico"): the TVs and the signal, never the subscribers' billing.
+  const tech = role === "tech";
   const hasIptv = useHasModule("iptv");
   const { client } = useActiveAgent();
   const api = useMemo(() => (client && hasIptv ? iptvApi(client) : null), [client, hasIptv]);
@@ -76,8 +79,8 @@ export default function HomePage() {
   const down = data.channels.filter((c) => c.kind === "configured" && !c.live).length;
   const todos: Array<{ tone: Tone; count: number; text: string; href: string }> = [];
   if (summary) {
-    if (summary.overdue) todos.push({ tone: "warning", count: summary.overdue, text: T.todo.overdue, href: hrefFor({ name: "iptv", tab: "subscribers" }) });
-    if (summary.cut) todos.push({ tone: "danger", count: summary.cut, text: T.todo.cut, href: hrefFor({ name: "iptv", tab: "subscribers" }) });
+    if (summary.overdue && !tech) todos.push({ tone: "warning", count: summary.overdue, text: T.todo.overdue, href: hrefFor({ name: "iptv", tab: "subscribers" }) });
+    if (summary.cut && !tech) todos.push({ tone: "danger", count: summary.cut, text: T.todo.cut, href: hrefFor({ name: "iptv", tab: "subscribers" }) });
     if (summary.devicesPending) todos.push({ tone: "accent", count: summary.devicesPending, text: T.todo.devices, href: hrefFor({ name: "iptv", tab: "devices" }) });
     if (summary.zonesWorse) todos.push({ tone: "danger", count: summary.zonesWorse, text: T.todo.zonesWorse, href: hrefFor({ name: "iptv", tab: "quality" }) });
   }
@@ -93,9 +96,9 @@ export default function HomePage() {
       <section aria-label={T.actions} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {hasIptv ? (
           <>
-            <Action href={hrefFor({ name: "iptv", tab: "subscribers" })} icon={Users} title={T.subscribers} text={T.subscribersText} />
+            {!tech ? <Action href={hrefFor({ name: "iptv", tab: "subscribers" })} icon={Users} title={T.subscribers} text={T.subscribersText} /> : null}
             <Action href={hrefFor({ name: "iptv", tab: "devices" })} icon={MonitorSmartphone} title={T.devices} text={T.devicesText} />
-            {!support ? <Action href={hrefFor({ name: "iptv", tab: "channels" })} icon={ListVideo} title={T.lineup} text={T.lineupText} /> : null}
+            {!support && !tech ? <Action href={hrefFor({ name: "iptv", tab: "channels" })} icon={ListVideo} title={T.lineup} text={T.lineupText} /> : null}
           </>
         ) : null}
         {!support ? <Action href={hrefFor({ name: "services" })} icon={Waypoints} title={T.services} text={T.servicesText} /> : null}

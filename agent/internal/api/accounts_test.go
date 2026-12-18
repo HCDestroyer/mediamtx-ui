@@ -64,6 +64,17 @@ func TestRolesLimitWhatAnAccountCanDo(t *testing.T) {
 			t.Fatalf("support %s %s: %d", c.method, c.path, resp.StatusCode)
 		}
 	}
+	// The technician reads like a viewer too, and the front desk's own routes stay closed to it.
+	_ = accounts.Add("tito", "tech password long", auth.RoleTech)
+	tech := login(t, srv, "tito", "tech password long")
+	if resp, _ := do(t, srv, "GET", "/api/v1/services", tech, ""); resp.StatusCode != 200 {
+		t.Fatalf("tech reads: %d", resp.StatusCode)
+	}
+	for _, c := range []struct{ method, path, body string }{{"POST", "/api/v1/services", goodService}, {"GET", "/api/v1/audit", ""}, {"GET", "/api/v1/auth/users", ""}} {
+		if resp, _ := do(t, srv, c.method, c.path, tech, c.body); resp.StatusCode != 403 {
+			t.Fatalf("tech %s %s: %d", c.method, c.path, resp.StatusCode)
+		}
+	}
 	// The API token is an administrator.
 	if resp, _ := do(t, srv, "GET", "/api/v1/auth/users", "Bearer "+token, ""); resp.StatusCode != 200 {
 		t.Fatalf("api token: %d", resp.StatusCode)

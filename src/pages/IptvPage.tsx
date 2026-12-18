@@ -77,6 +77,8 @@ function NetLine({ net }: { net: IptvNetReport }) {
 }
 
 const SUPPORT_TABS = new Set(["subscribers", "devices", "quality", "sessions", "collections"]);
+/** The technician's tabs: the TVs and how they look; subscribers, billing and messages stay with the front desk. */
+const TECH_TABS = new Set(["devices", "quality"]);
 
 function when(unix?: number): string {
   if (!unix) return T.never;
@@ -2815,6 +2817,7 @@ export default function IptvPage() {
   const account = useAccount();
   const isAdmin = account.status !== "ready" || account.user?.role === "admin";
   const isSupport = account.status === "ready" && account.user?.role === "support";
+  const isTech = account.status === "ready" && account.user?.role === "tech";
   const api = useMemo(() => (client ? iptvApi(client) : null), [client]);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [summary, setSummary] = useState<IptvSummary | null>(null);
@@ -2871,7 +2874,8 @@ export default function IptvPage() {
   ] : [];
   // The front desk ("Atención") works with subscribers, their TVs and who is watching; the catalog stays with operators.
   const area = areaOf(tab);
-  const tabs = (isSupport ? allTabs.filter((tab) => SUPPORT_TABS.has(tab.id)) : allTabs).filter((x) => areaOf(x.id) === area);
+  const limit = isSupport ? SUPPORT_TABS : isTech ? TECH_TABS : null;
+  const tabs = (limit ? allTabs.filter((tab) => limit.has(tab.id)) : allTabs).filter((x) => areaOf(x.id) === area);
   const head = T.areas[area];
 
   return (

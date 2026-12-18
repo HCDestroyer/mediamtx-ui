@@ -112,7 +112,7 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 	s.mux.HandleFunc("PATCH /api/v1/mediamtx/paths/{name...}", s.auth(s.mtxPath("patch")))
 	s.mux.HandleFunc("DELETE /api/v1/mediamtx/paths/{name...}", s.auth(s.mtxPath("remove")))
 	for _, m := range cfg.Modules {
-		m.Routes(module.Router{Mux: s.mux, Auth: s.auth, Operator: s.operator, Admin: s.admin, Support: s.support})
+		m.Routes(module.Router{Mux: s.mux, Auth: s.auth, Operator: s.operator, Admin: s.admin, Support: s.support, Tech: s.tech})
 	}
 	if cfg.Play != nil {
 		// Not behind s.auth: viewers are not panel users. The handler applies address rules and tokens itself.
@@ -262,6 +262,12 @@ func (s *Server) support(next http.HandlerFunc) http.HandlerFunc {
 	return s.guard(auth.RoleSupport, next)
 }
 
+// tech is for the routes of the TVs (enable, configure, quality, who is watching): technicians, the front desk,
+// operators and admins.
+func (s *Server) tech(next http.HandlerFunc) http.HandlerFunc {
+	return s.guard(auth.RoleTech, next)
+}
+
 // admin is for user management, MediaMTX configuration and process control, and binaries.
 func (s *Server) admin(next http.HandlerFunc) http.HandlerFunc { return s.guard(auth.RoleAdmin, next) }
 
@@ -277,7 +283,7 @@ func (s *Server) guard(min string, next http.HandlerFunc) http.HandlerFunc {
 		if need == "" && r.Method != http.MethodGet && r.Method != http.MethodHead {
 			need = auth.RoleOperator
 		}
-		if need != "" && auth.RoleRank(role) < auth.RoleRank(need) {
+		if need != "" && !auth.Allows(role, need) {
 			writeError(w, http.StatusForbidden, "your role ("+role+") cannot do this")
 			return
 		}

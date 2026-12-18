@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { moreGroups, tabItems } from "./BottomTabs";
-import { areaOf, filterNav, NAV_ITEMS } from "./Sidebar";
+import { areaOf, filterNav, NAV_ITEMS, navLimit } from "./Sidebar";
 
 describe("bottom tabs on mobile", () => {
   it("put the day's work in the four tabs and every other page behind Más", () => {
@@ -39,10 +39,16 @@ describe("bottom tabs on mobile", () => {
   });
 
   it("show the front desk only its own work: subscribers and their TVs", () => {
-    const support = filterNav(NAV_ITEMS, null, false, true);
+    const support = filterNav(NAV_ITEMS, null, false, navLimit("support"));
     expect(support.map((i) => i.key)).toEqual(["home", "subscribers", "devices"]);
     expect(tabItems(support).map((i) => i.key)).toEqual(["home", "subscribers", "devices"]);
     expect(moreGroups(support)).toEqual([]);
+  });
+
+  it("show the technician the TVs and the signal side, never the subscribers or billing", () => {
+    const tech = filterNav(NAV_ITEMS, ["iptv", "multicast"], false, navLimit("tech"));
+    expect(tech.map((i) => i.key)).toEqual(["home", "devices", "services", "channels", "multicast"]);
+    expect(navLimit("operator")).toBeUndefined();
   });
 
   it("split IPTV in the three areas of the menu", () => {
