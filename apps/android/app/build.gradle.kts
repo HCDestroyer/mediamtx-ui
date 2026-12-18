@@ -22,8 +22,8 @@ android {
         applicationId = "com.nodo.tv"
         minSdk = 21
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.10.1"
+        versionCode = 12
+        versionName = "0.10.2"
         buildConfigField("String", "DEFAULT_SERVER", quoted(setting("nodo.server", "NODO_SERVER")))
         buildConfigField("String", "SITE_KEYS", quoted(setting("nodo.siteKeys", "NODO_SITE_KEYS")))
         buildConfigField("String", "TECH_PIN", quoted(setting("nodo.techPin", "NODO_TECH_PIN")))

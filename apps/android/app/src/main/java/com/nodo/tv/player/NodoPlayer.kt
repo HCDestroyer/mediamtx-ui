@@ -85,8 +85,11 @@ class NodoPlayer(
     )
     private val multicast = DataSource.Factory { MulticastDataSource() }
 
-    var exo: ExoPlayer = build(config.wireless)
-        private set
+    // Built on first use, not while the class is still being built: [build] adds [listener], declared further down,
+    // which is still null during construction (ExoPlayer rejects a null listener with a NullPointerException).
+    private var built: ExoPlayer? = null
+    val exo: ExoPlayer
+        get() = built ?: build(config.wireless).also { built = it }
 
     private var channel: Channel? = null
     private var order: List<Delivery> = emptyList()
@@ -123,9 +126,8 @@ class NodoPlayer(
         val rebuild = c.wireless != config.wireless
         config = c
         if (rebuild) {
-            exo.removeListener(listener)
-            exo.release()
-            exo = build(c.wireless)
+            built?.let { it.removeListener(listener); it.release() }
+            built = build(c.wireless)
         }
         return rebuild
     }
