@@ -60,6 +60,7 @@ type hlsSession struct {
 	nextSeq   uint64
 	published int // segments added by this session
 	leftover  []byte
+	aligners  map[uint16]*ts.ADTSAligner // AAC audio PIDs whose PES packets are realigned on frames
 	timeNow   func() time.Time
 	onSegment func() // tests
 }
@@ -117,6 +118,14 @@ func (s *hlsSession) packet(p []byte) {
 	if s.cutHere(p, pid, now) {
 		s.cut(now)
 	}
+	if a := s.aligners[pid]; a != nil {
+		for _, q := range a.Feed(p) {
+			if s.started {
+				s.cur = append(s.cur, q...)
+			}
+		}
+		return
+	}
 	if s.started {
 		s.cur = append(s.cur, p...)
 	}
@@ -151,6 +160,19 @@ func (s *hlsSession) table(p []byte, pat bool) {
 		s.pmt = s.pmtNext
 		s.pcrPID = pm.PCRPID
 		s.videoPID = 0
+		// AAC audio is realigned so every PES starts on a frame (a player opening the channel needs it; see
+		// ts.ADTSAligner), except on the PID that carries the clock, whose packets must stay as they are.
+		aligners := map[uint16]*ts.ADTSAligner{}
+		for _, es := range pm.Streams {
+			if es.StreamType == 0x0F && es.PID != pm.PCRPID {
+				if a := s.aligners[es.PID]; a != nil {
+					aligners[es.PID] = a
+				} else {
+					aligners[es.PID] = ts.NewADTSAligner(es.PID)
+				}
+			}
+		}
+		s.aligners = aligners
 		for _, es := range pm.Streams {
 			switch es.StreamType {
 			case 0x01, 0x02, 0x1B, 0x24:
