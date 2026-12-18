@@ -47,6 +47,9 @@ func TestDVBText(t *testing.T) {
 		{"\x10\x00\x01Ca\xf1\xf3n", "Cañón"},                  // ISO 8859-1 by number
 		{"Primera\x8Alinea\x86 \x87fin", "Primera linea fin"}, // line break, emphasis codes
 		{"\x11\x00A\x00\xf1", "Añ"},
+		{"El Chapul\xedn Colorado", "El Chapulín Colorado"}, // Latin-1 sent without its table byte
+		{"Pel\xedcula: Mam\xe1 y pap\xe1", "Película: Mamá y papá"},
+		{"CAF\xc9 \xc1RABE", "CAFÉ ÁRABE"}, // 0xC1 followed by a letter-less space: not a 6937 accent
 		{"", ""},
 	} {
 		if got := DVBText([]byte(c.in)); got != c.want {

@@ -116,9 +116,34 @@ func DVBText(b []byte) string {
 	case c < 0x20: // tables this decoder does not know (Asian): keep the plain letters
 		s = iso8859(1, b[1:])
 	default:
-		s = iso6937(b)
+		if looksLatin1(b) {
+			s = iso8859(1, b)
+		} else {
+			s = iso6937(b)
+		}
 	}
 	return clean(s)
+}
+
+// looksLatin1 catches the many sources that send Latin-1 without saying so (no table byte means ISO/IEC 6937). In
+// 6937, 0xE0-0xFF are letters such as Ŧ or ĸ that Spanish or English guides never use, while in Latin-1 they are
+// á é í ó ú ñ; and a 6937 accent (0xC1-0xCF) is always followed by its letter, while Latin-1 Á or É may end a word.
+func looksLatin1(b []byte) bool {
+	for i, c := range b {
+		if c >= 0xE0 {
+			return true
+		}
+		if c >= 0xC1 && c <= 0xCF {
+			next := byte(0)
+			if i+1 < len(b) {
+				next = b[i+1]
+			}
+			if !(next >= 'A' && next <= 'Z' || next >= 'a' && next <= 'z') {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 var iso8859Tables = map[int]*charmap.Charmap{1: charmap.ISO8859_1, 2: charmap.ISO8859_2, 3: charmap.ISO8859_3, 4: charmap.ISO8859_4,

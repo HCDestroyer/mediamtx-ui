@@ -500,16 +500,38 @@
     });
   }
 
+  // retune opens the channel again after a short pause; after three tries in a row it shows "sin señal".
+  function retune(ch, attempt) {
+    state.retunes = (state.retuneOf === ch.key ? state.retunes || 0 : 0) + 1;
+    state.retuneOf = ch.key;
+    if (state.retunes > 3) {
+      state.retunes = 0;
+      noSignal(ch);
+      return;
+    }
+    setTimeout(function () {
+      if (attempt === state.attempt) tune(state.current);
+    }, 1500);
+  }
+
   function attach(url, ch, attempt) {
     stop();
     state.attached = attempt;
     if (window.Hls && window.Hls.isSupported()) {
       var hls = new window.Hls({ enableWorker: false, lowLatencyMode: false, backBufferLength: 30, enableCEA708Captions: true, renderTextTracksNatively: true });
       state.hls = hls;
+      var recoveries = 0;
       hls.on(window.Hls.Events.ERROR, function (_, data) {
         if (!data.fatal || attempt !== state.attempt) return;
         if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
-          hls.recoverMediaError();
+          // Twice at most: a channel that was still starting can leave a piece hls.js never gets past, and
+          // recovering forever asks for that same piece thousands of times. Then tune again from scratch.
+          if (++recoveries <= 2) {
+            hls.recoverMediaError();
+            return;
+          }
+          stop();
+          retune(ch, attempt);
           return;
         }
         var code = data.response && data.response.code;
@@ -523,6 +545,14 @@
       });
       hls.loadSource(url);
       hls.attachMedia(video);
+      // Watchdog: now and then a player started right as the channel comes up never gets a picture while it keeps
+      // loading (thousands of requests for the same piece). A fresh player gets it at once.
+      setTimeout(function () {
+        if (attempt === state.attempt && state.loading && state.hls === hls && video.readyState < 2) {
+          stop();
+          retune(ch, attempt);
+        }
+      }, 12000);
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = url; // Safari and the TVs play HLS themselves
     } else {
@@ -544,6 +574,7 @@
     var ch = state.channels[state.current];
     if (state.loading && ch && state.attached === state.attempt && !video.paused && video.readyState >= 3) {
       state.loading = false;
+      state.retunes = 0;
       banner(ch, "");
     }
   }
