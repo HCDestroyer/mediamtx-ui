@@ -15,6 +15,12 @@ html, body { margin: 0; height: 100%; background: #000; color: var(--text); over
   font-weight: 700; -webkit-font-smoothing: antialiased; }
 [hidden] { display: none !important; }
 video { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; object-fit: contain; }
+/* Formato de pantalla: 16:9 and 4:3 force a shape in the middle of the screen; Llenar cuts the edges; Estirar deforms. */
+video.fit-zoom { object-fit: cover; }
+video.fit-stretch { object-fit: fill; }
+video.fit-169, video.fit-43 { object-fit: fill; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+video.fit-169 { width: min(100vw, 177.78vh); height: min(100vh, 56.25vw); }
+video.fit-43 { width: min(100vw, 133.33vh); height: min(100vh, 75vw); }
 h1 { margin: 0; font-weight: 900; line-height: 1.12; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; }
@@ -256,4 +262,18 @@ video::cue { font-family: "Nunito TV", Nunito, sans-serif; font-size: 1.75rem; f
   .settings-rows { flex: none; }
   .me { width: auto; }
   .accounts.two { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Opciones: a panel on the right, the picture keeps playing beside it. */
+.quick { position: absolute; top: 2.5rem; right: 2.5rem; bottom: 2.5rem; width: 38rem; max-width: calc(100% - 5rem); box-sizing: border-box;
+  padding: 2rem; border-radius: 1.5rem; background: var(--panel); display: flex; flex-direction: column; gap: 1.25rem; }
+.quick h2 { font-size: 1.75rem; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quick .settings-rows { flex: 1; }
+.vol { position: fixed; top: 2rem; left: 50%; transform: translateX(-50%); z-index: 45; display: flex; align-items: center; gap: 1rem;
+  padding: 0.875rem 1.5rem; border-radius: 1.5rem; background: var(--panel); font-size: 1.5rem; }
+.vol-bar { width: 16rem; height: 0.625rem; border-radius: 0.3125rem; background: var(--track); overflow: hidden; }
+.vol-bar i { display: block; height: 100%; background: var(--gold); }
+.vol b { min-width: 6rem; font-weight: 800; }
+@media (orientation: portrait) {
+  .quick { top: auto; left: 1rem; right: 1rem; bottom: 1rem; width: auto; max-width: none; max-height: 75%; overflow-y: auto; }
 }

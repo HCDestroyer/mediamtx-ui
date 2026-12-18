@@ -152,10 +152,23 @@
   </div>
 </section>
 
-<!-- With a mouse: the same three doors the remote has. -->
+<!-- Opciones: volume, language, subtitles and picture format, over the picture. -->
+<section id="quick" class="screen" hidden>
+  <div class="quick">
+    <h2 id="quick-title">Opciones</h2>
+    <div id="quick-rows" class="settings-rows"></div>
+    <div class="hint">▲ ▼ moverse · ◀ ▶ cambiar · Atrás cerrar</div>
+  </div>
+</section>
+
+<!-- The volume, for a moment, when it changes. -->
+<div id="vol" class="vol" hidden><span id="vol-icon">🔊</span><div class="vol-bar"><i id="vol-fill"></i></div><b id="vol-num"></b></div>
+
+<!-- With a mouse: the same doors the remote has. -->
 <div id="mousebar" class="mousebar" hidden>
   <button id="mb-list" type="button">Canales</button>
   <button id="mb-guide" type="button">Guía</button>
+  <button id="mb-opts" type="button">Opciones</button>
   <button id="mb-settings" type="button">Ajustes</button>
 </div>
 

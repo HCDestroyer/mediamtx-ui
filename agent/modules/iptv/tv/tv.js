@@ -37,7 +37,7 @@
   // A Samsung TV hands the colour and channel keys to the app only once it asks for them.
   try {
     if (window.tizen && window.tizen.tvinputdevice) {
-      window.tizen.tvinputdevice.registerKeyBatch(["ColorF0Red", "ColorF1Green", "ColorF2Yellow", "ColorF3Blue", "ChannelUp", "ChannelDown", "Info", "Guide",
+      window.tizen.tvinputdevice.registerKeyBatch(["ColorF0Red", "ColorF1Green", "ColorF2Yellow", "ColorF3Blue", "ChannelUp", "ChannelDown", "Info", "Guide", "Tools",
         "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]);
     }
   } catch (e) { /* older firmware: the remote's basic keys still work */ }
@@ -470,6 +470,7 @@
     var ch = state.channels[i];
     localStorage.setItem(KEY_LAST, ch.key);
     state.loading = true;
+    applyFit();
     if (state.view === "notice" || state.view === "kids" || state.view === "guide") show("");
     banner(ch, "Cargando…");
     var url = hlsURL(ch);
@@ -643,7 +644,7 @@
     return e;
   }
 
-  var SCREENS = ["boot", "login", "notice", "pay", "guide", "kids", "settings"];
+  var SCREENS = ["boot", "login", "notice", "pay", "guide", "kids", "settings", "quick"];
   function show(view) {
     if (state.view === "notice" && view !== "notice") clearRetry();
     state.view = view;
@@ -834,10 +835,64 @@
   function readPrefs() {
     var p = {};
     try { p = JSON.parse(localStorage.getItem(KEY_PREFS) || "{}") || {}; } catch (e) { p = {}; }
-    return { audio: p.audio || "", audioBy: p.audioBy || {}, subs: !!p.subs, subSize: p.subSize || "normal", start: p.start || "last" };
+    var vol = typeof p.volume === "number" ? Math.max(0, Math.min(100, Math.round(p.volume / 10) * 10)) : 100;
+    return { audio: p.audio || "", audioBy: p.audioBy || {}, subs: !!p.subs, subSize: p.subSize || "normal", start: p.start || "last",
+      fit: ["auto", "16:9", "4:3", "zoom", "stretch"].indexOf(p.fit) >= 0 ? p.fit : "auto", fitBy: p.fitBy || {}, volume: vol, mute: !!p.mute };
   }
   function savePrefs() {
     localStorage.setItem(KEY_PREFS, JSON.stringify(state.prefs));
+  }
+
+  // ---- picture format and volume ----
+
+  // The picture formats: Automático keeps the channel's shape with bars, 16:9 and 4:3 force a shape (for a channel
+  // that sends the wrong one), Llenar fills the screen cutting the edges, Estirar fills it deforming the picture.
+  var FITS = { auto: "Automático", "16:9": "16:9", "4:3": "4:3", zoom: "Llenar la pantalla", stretch: "Estirar" };
+  var FIT_KEYS = ["auto", "16:9", "4:3", "zoom", "stretch"];
+  var FIT_CLASS = { auto: "", "16:9": "fit-169", "4:3": "fit-43", zoom: "fit-zoom", stretch: "fit-stretch" };
+
+  function fitOf(ch) {
+    var f = ch && state.prefs.fitBy[ch.key];
+    return FITS[f] ? f : state.prefs.fit;
+  }
+  function applyFit() {
+    video.className = FIT_CLASS[fitOf(state.channels[state.current])] || "";
+  }
+
+  // The app's own volume: on a TV the remote's volume still rules; this one is for a browser, a phone or a PC,
+  // or to even out a channel that comes too loud.
+  function applyVolume() {
+    video.volume = state.prefs.volume / 100;
+    if (state.prefs.mute) video.muted = true;
+    else if (state.soundOK) video.muted = false;
+  }
+  function changeVolume(step) {
+    if (step === 0) state.prefs.mute = !state.prefs.mute;
+    else {
+      state.prefs.mute = false;
+      state.prefs.volume = Math.max(0, Math.min(100, state.prefs.volume + step * 10));
+    }
+    savePrefs();
+    applyVolume();
+    showVolume();
+  }
+  function showVolume() {
+    var off = state.prefs.mute || state.prefs.volume === 0;
+    $("vol-icon").textContent = off ? "🔇" : "🔊";
+    $("vol-num").textContent = state.prefs.mute ? "Silencio" : state.prefs.volume + " %";
+    $("vol-fill").style.width = (state.prefs.mute ? 0 : state.prefs.volume) + "%";
+    $("vol").hidden = false;
+    clearTimeout(state.volTimer);
+    state.volTimer = setTimeout(function () { $("vol").hidden = true; }, 2500);
+  }
+  function typing0(ev) {
+    var tag = (ev.target && ev.target.tagName) || "";
+    return tag === "INPUT" || tag === "TEXTAREA";
+  }
+  function volumeValues() {
+    var v = [];
+    for (var i = 0; i <= 100; i += 10) v.push(i);
+    return v;
   }
 
   // bannerTags says the language playing when the channel has more than one, and whether subtitles are on.
@@ -989,6 +1044,7 @@
   });
   $("mb-guide").addEventListener("click", function () { closeList(true); if (state.view === "guide") show(""); else openGuide(); });
   $("mb-settings").addEventListener("click", function () { closeList(true); openSettings(); });
+  $("mb-opts").addEventListener("click", function () { if (state.view === "quick") closeQuick(); else { show(""); openQuick(); } });
   video.addEventListener("click", function () {
     if (!state.view && $("list").hidden) openList();
   });
@@ -1019,6 +1075,10 @@
     }
     rows.push({ label: "Subtítulos", values: [false, true], get: function () { return state.prefs.subs; }, set: function (v) { state.prefs.subs = v; },
       show: function (v) { return v ? "Encendidos" : "Apagados"; }, apply: applySubs });
+    rows.push({ label: "Formato de pantalla", values: FIT_KEYS, get: function () { return state.prefs.fit; }, set: function (v) { state.prefs.fit = v; },
+      show: function (v) { return FITS[v]; }, apply: applyFit });
+    rows.push({ label: "Volumen", values: volumeValues(), get: function () { return state.prefs.volume; },
+      set: function (v) { state.prefs.volume = v; state.prefs.mute = false; }, show: function (v) { return v + " %"; }, apply: applyVolume });
     rows.push({ label: "Tamaño de los subtítulos", values: ["normal", "big"], get: function () { return state.prefs.subSize; },
       set: function (v) { state.prefs.subSize = v; }, show: function (v) { return v === "big" ? "Grande" : "Normal"; }, apply: applySubs });
     // When the operator fixed the start channel the choice is not the viewer's: the row is left out.
@@ -1051,10 +1111,18 @@
   function renderSettings() {
     var rows = settingRows();
     if (state.settingsSel >= rows.length) state.settingsSel = rows.length - 1;
-    var box = $("settings-rows");
+    fillRows($("settings-rows"), rows, state.settingsSel, function (i) {
+      state.settingsSel = i;
+      settingStep(1);
+    });
+    renderMe();
+  }
+
+  // fillRows draws a list of rows (a choice with ◀ ▶, or an action) with one selected.
+  function fillRows(box, rows, sel, pick) {
     box.innerHTML = "";
     rows.forEach(function (r, i) {
-      var b = el("button", "srow" + (i === state.settingsSel ? " sel" : "") + (r.action ? " act" : ""));
+      var b = el("button", "srow" + (i === sel ? " sel" : "") + (r.action ? " act" : ""));
       b.type = "button";
       b.appendChild(el("span", "slabel", r.label));
       if (!r.action) {
@@ -1064,18 +1132,18 @@
         v.appendChild(el("i", "arrow", "▶"));
         b.appendChild(v);
       }
-      b.addEventListener("click", function () {
-        state.settingsSel = i;
-        settingStep(1);
-      });
+      b.addEventListener("click", function () { pick(i); });
       box.appendChild(b);
     });
-    renderMe();
   }
 
   // settingStep changes the value of the selected row (or runs its action).
   function settingStep(step) {
-    var r = settingRows()[state.settingsSel];
+    stepRow(settingRows()[state.settingsSel], step);
+    if (state.view === "settings") renderSettings();
+  }
+
+  function stepRow(r, step) {
     if (!r) return;
     if (r.action) {
       if (step > 0) r.action();
@@ -1086,7 +1154,59 @@
     r.set(r.values[(at + step + r.values.length) % r.values.length]);
     savePrefs();
     if (r.apply) r.apply();
-    if (state.view === "settings") renderSettings();
+  }
+
+  // ---- Opciones: what changes while watching, over the picture ----
+
+  function quickRows() {
+    var ch = state.channels[state.current];
+    var rows = [];
+    rows.push({ label: "Volumen", values: volumeValues(), get: function () { return state.prefs.volume; },
+      set: function (v) { state.prefs.volume = v; state.prefs.mute = false; }, show: function (v) { return v + " %"; }, apply: applyVolume });
+    rows.push({ label: "Silencio", values: [false, true], get: function () { return state.prefs.mute; }, set: function (v) { state.prefs.mute = v; },
+      show: function (v) { return v ? "Sí" : "No"; }, apply: applyVolume });
+    if (ch && ch.audio && ch.audio.length > 1) {
+      rows.push({ label: "Idioma del audio", values: ch.audio, get: function () { return audioOf(ch); },
+        set: function (v) { state.prefs.audioBy[ch.key] = v; }, show: langName, apply: function () { tune(state.current); } });
+    } else if (ch) {
+      var only = ch.audio && ch.audio[0] && ch.audio[0] !== "und" ? langName(ch.audio[0]) : "Un solo audio";
+      rows.push({ label: "Idioma del audio", values: [only], get: function () { return only; }, set: function () {}, show: function (v) { return v; } });
+    }
+    rows.push({ label: "Subtítulos", values: [false, true], get: function () { return state.prefs.subs; }, set: function (v) { state.prefs.subs = v; },
+      show: function (v) { return v ? (captionTracks().length ? "Encendidos" : "Encendidos · este canal no trae") : "Apagados"; }, apply: applySubs });
+    if (ch) {
+      rows.push({ label: "Formato de pantalla", values: FIT_KEYS, get: function () { return fitOf(ch); },
+        set: function (v) { if (v === state.prefs.fit) delete state.prefs.fitBy[ch.key]; else state.prefs.fitBy[ch.key] = v; },
+        show: function (v) { return FITS[v]; }, apply: applyFit });
+    }
+    rows.push({ label: "Más ajustes", action: function () { openSettings(); } });
+    rows.push({ label: "Cerrar", action: closeQuick });
+    return rows;
+  }
+
+  function openQuick() {
+    if (!state.config || state.current < 0) return;
+    closeList(true);
+    state.quickSel = 0;
+    var ch = state.channels[state.current];
+    $("quick-title").textContent = ch ? "Opciones · " + ch.name : "Opciones";
+    show("quick");
+    renderQuick();
+  }
+  function closeQuick() {
+    show("");
+  }
+  function renderQuick() {
+    var rows = quickRows();
+    if (state.quickSel >= rows.length) state.quickSel = rows.length - 1;
+    fillRows($("quick-rows"), rows, state.quickSel, function (i) {
+      state.quickSel = i;
+      quickStep(1);
+    });
+  }
+  function quickStep(step) {
+    stepRow(quickRows()[state.quickSel], step);
+    if (state.view === "quick") renderQuick();
   }
 
   function renderMe() {
@@ -1252,7 +1372,15 @@
   var GUIDE = { 71: true, 458: true, 10073: true }; // g, webOS Guide, Tizen Guide
 
   document.addEventListener("keydown", function (ev) {
-    if (video.muted) video.muted = false; // the first key gives the sound back
+    state.soundOK = true;
+    if (video.muted && !state.prefs.mute) video.muted = false; // the first key gives the sound back
+    // Volume: the keyboard's + and - and its volume keys (a TV keeps its own volume keys).
+    if (!typing0(ev)) {
+      var vk = ev.keyCode, name = ev.key || "";
+      if (vk === 187 || vk === 107 || vk === 175 || vk === 447 || name === "+" || name === "AudioVolumeUp") { changeVolume(1); ev.preventDefault(); return; }
+      if (vk === 189 || vk === 109 || vk === 174 || vk === 448 || name === "-" || name === "AudioVolumeDown") { changeVolume(-1); ev.preventDefault(); return; }
+      if (vk === 173 || vk === 449 || name === "AudioVolumeMute") { changeVolume(0); ev.preventDefault(); return; }
+    }
     var k = ev.keyCode;
     var tag = (ev.target && ev.target.tagName) || "";
     var typing = tag === "INPUT" || tag === "TEXTAREA";
@@ -1312,6 +1440,17 @@
         renderGuide();
         ev.preventDefault();
         return;
+      case "quick":
+        var qn = quickRows().length;
+        if (k === 38) state.quickSel = Math.max(0, state.quickSel - 1);
+        else if (k === 40) state.quickSel = Math.min(qn - 1, state.quickSel + 1);
+        else if (k === 37) { quickStep(-1); ev.preventDefault(); return; }
+        else if (k === 39 || k === 13) { quickStep(1); ev.preventDefault(); return; }
+        else if (BACK[k] || k === 79 || k === 10135 || k === 82) { closeQuick(); ev.preventDefault(); return; }
+        else return;
+        renderQuick();
+        ev.preventDefault();
+        return;
       case "settings":
         var sn = settingRows().length;
         if (k === 38) state.settingsSel = Math.max(0, state.settingsSel - 1);
@@ -1338,6 +1477,8 @@
 
     // Colour keys, and letters on a keyboard: blue/m Ajustes, green/a audio, red/c subtitles, yellow guide.
     if ((k === 406 || k === 77) && !state.view) { closeList(true); openSettings(); ev.preventDefault(); return; }
+    // o, the Samsung Tools key and the Android Menu key: Opciones over the picture.
+    if ((k === 79 || k === 10135 || k === 82) && !state.view) { openQuick(); ev.preventDefault(); return; }
     if (k === 405 && !state.view) { closeList(true); openGuide(); ev.preventDefault(); return; }
     if ((k === 404 || k === 65) && !state.view) { cycleAudio(); ev.preventDefault(); return; }
     if ((k === 403 || k === 67) && !state.view) {
@@ -1445,5 +1586,6 @@
     }
   });
 
+  video.volume = state.prefs.volume / 100;
   start();
 })();
