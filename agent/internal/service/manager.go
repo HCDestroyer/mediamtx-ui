@@ -429,6 +429,15 @@ func (m *Manager) persistLocked(id string, svc *Service) error {
 
 // Subscribe attaches an HTTP viewer to a running service.
 func (m *Manager) Subscribe(id string) (*Subscription, error) {
+	return m.subscribe(id, (*Hub).Subscribe)
+}
+
+// SubscribeBacklog attaches an HLS segmenter: it starts with the few seconds the service kept (see Hub.SubscribeBacklog).
+func (m *Manager) SubscribeBacklog(id string) (*Subscription, error) {
+	return m.subscribe(id, (*Hub).SubscribeBacklog)
+}
+
+func (m *Manager) subscribe(id string, with func(*Hub) (*Subscription, bool)) (*Subscription, error) {
 	m.mu.Lock()
 	it, ok := m.items[id]
 	var rt *Runtime
@@ -442,7 +451,7 @@ func (m *Manager) Subscribe(id string) (*Subscription, error) {
 	case rt == nil:
 		return nil, ErrNotRunning
 	}
-	sub, ok := rt.hub.Subscribe()
+	sub, ok := with(rt.hub)
 	if !ok {
 		return nil, ErrNotRunning
 	}

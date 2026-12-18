@@ -20,6 +20,7 @@ import (
 const (
 	RoleAdmin    = "admin"    // everything, including users, MediaMTX configuration and binaries
 	RoleOperator = "operator" // services, channels, HTTP play; no users, no configuration of the host
+	RoleSupport  = "support"  // the front desk ("Atención"): reads, and manages subscribers and their TVs only
 	RoleViewer   = "viewer"   // read only
 )
 
@@ -27,8 +28,10 @@ const (
 func RoleRank(role string) int {
 	switch role {
 	case RoleAdmin:
-		return 3
+		return 4
 	case RoleOperator:
+		return 3
+	case RoleSupport:
 		return 2
 	case RoleViewer:
 		return 1
@@ -41,7 +44,7 @@ func ValidRole(role string) bool { return RoleRank(role) > 0 }
 
 var (
 	ErrLastAdmin   = errors.New("there must be at least one active administrator")
-	ErrBadRole     = errors.New("the role must be admin, operator or viewer")
+	ErrBadRole     = errors.New("the role must be admin, operator, support or viewer")
 	ErrDisabled    = errors.New("this account is disabled")
 	ErrNeeds2FA    = errors.New("a verification code is required")
 	ErrBad2FA      = errors.New("the verification code is not correct")

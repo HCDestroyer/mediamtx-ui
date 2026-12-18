@@ -55,6 +55,8 @@ function greeting(now: Date): string {
  */
 export default function HomePage() {
   const account = useAccount();
+  // The front desk ("Atención") sees only its own work: subscribers and their TVs.
+  const support = account.status === "ready" && account.user?.role === "support";
   const hasIptv = useHasModule("iptv");
   const { client } = useActiveAgent();
   const api = useMemo(() => (client && hasIptv ? iptvApi(client) : null), [client, hasIptv]);
@@ -92,11 +94,11 @@ export default function HomePage() {
           <>
             <Action href={hrefFor({ name: "iptv", tab: "subscribers" })} icon={Users} title={T.subscribers} text={T.subscribersText} />
             <Action href={hrefFor({ name: "iptv", tab: "devices" })} icon={MonitorSmartphone} title={T.devices} text={T.devicesText} />
-            <Action href={hrefFor({ name: "iptv", tab: "channels" })} icon={ListVideo} title={T.lineup} text={T.lineupText} />
+            {!support ? <Action href={hrefFor({ name: "iptv", tab: "channels" })} icon={ListVideo} title={T.lineup} text={T.lineupText} /> : null}
           </>
         ) : null}
-        <Action href={hrefFor({ name: "services" })} icon={Waypoints} title={T.services} text={T.servicesText} />
-        {!hasIptv ? <Action href={hrefFor({ name: "channels" })} icon={Radio} title={T.channels} text={T.channelsText} /> : null}
+        {!support ? <Action href={hrefFor({ name: "services" })} icon={Waypoints} title={T.services} text={T.servicesText} /> : null}
+        {!hasIptv && !support ? <Action href={hrefFor({ name: "channels" })} icon={Radio} title={T.channels} text={T.channelsText} /> : null}
       </section>
 
       <section aria-labelledby="home-today" className="flex flex-col gap-3">

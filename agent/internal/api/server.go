@@ -112,7 +112,7 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 	s.mux.HandleFunc("PATCH /api/v1/mediamtx/paths/{name...}", s.auth(s.mtxPath("patch")))
 	s.mux.HandleFunc("DELETE /api/v1/mediamtx/paths/{name...}", s.auth(s.mtxPath("remove")))
 	for _, m := range cfg.Modules {
-		m.Routes(module.Router{Mux: s.mux, Auth: s.auth, Operator: s.operator, Admin: s.admin})
+		m.Routes(module.Router{Mux: s.mux, Auth: s.auth, Operator: s.operator, Admin: s.admin, Support: s.support})
 	}
 	if cfg.Play != nil {
 		// Not behind s.auth: viewers are not panel users. The handler applies address rules and tokens itself.
@@ -254,6 +254,12 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc { return s.guard("
 // operator is auth for routes whose content is sensitive even to read (tokens, configuration, history).
 func (s *Server) operator(next http.HandlerFunc) http.HandlerFunc {
 	return s.guard(auth.RoleOperator, next)
+}
+
+// support is for the front desk's routes (subscribers and their TVs): support, operators and admins, reading or
+// changing.
+func (s *Server) support(next http.HandlerFunc) http.HandlerFunc {
+	return s.guard(auth.RoleSupport, next)
 }
 
 // admin is for user management, MediaMTX configuration and process control, and binaries.

@@ -30,4 +30,11 @@ describe("bottom tabs on mobile", () => {
     expect(keys).not.toContain("users");
     expect(keys).not.toContain("softcam");
   });
+
+  it("show the front desk only its own work: subscribers and their TVs", () => {
+    const support = filterNav(NAV_ITEMS, null, false, true);
+    expect(support.map((i) => i.key)).toEqual(["home", "subscribers", "devices"]);
+    expect(tabItems(support).map((i) => i.key)).toEqual(["home", "subscribers", "devices"]);
+    expect(moreGroups(support)).toEqual([]);
+  });
 });

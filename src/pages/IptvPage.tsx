@@ -70,6 +70,8 @@ function NetLine({ net }: { net: IptvNetReport }) {
   );
 }
 
+const SUPPORT_TABS = new Set(["subscribers", "devices", "sessions"]);
+
 function when(unix?: number): string {
   if (!unix) return T.never;
   return new Date(unix * 1000).toLocaleString("es", { dateStyle: "medium", timeStyle: "short" });
@@ -1769,6 +1771,7 @@ export default function IptvPage() {
   const { client, agent } = useActiveAgent();
   const account = useAccount();
   const isAdmin = account.status !== "ready" || account.user?.role === "admin";
+  const isSupport = account.status === "ready" && account.user?.role === "support";
   const api = useMemo(() => (client ? iptvApi(client) : null), [client]);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [summary, setSummary] = useState<IptvSummary | null>(null);
@@ -1809,7 +1812,7 @@ export default function IptvPage() {
     return <p className="text-sm text-[var(--muted)]">{T.noServer} <a className="underline" href={hrefFor({ name: "servers" })}>{t.play.noAgentAction}</a></p>;
   }
 
-  const tabs = catalog ? [
+  const allTabs = catalog ? [
     { id: "subscribers", label: T.tabs.subscribers, content: <SubscribersSection api={api} catalog={catalog} config={config} host={host} onChange={() => void load()} /> },
     { id: "devices", label: T.tabs.devices, invalid: Boolean(summary?.devicesPending), content: <DevicesSection api={api} catalog={catalog} onChange={() => void load()} /> },
     { id: "packages", label: T.tabs.packages, content: <PackagesSection api={api} catalog={catalog} onChange={() => void load()} /> },
@@ -1820,6 +1823,8 @@ export default function IptvPage() {
     { id: "import", label: T.tabs.import, content: <ImportSection api={api} catalog={catalog} isAdmin={isAdmin} onChange={() => void load()} /> },
     ...(config ? [{ id: "settings", label: T.tabs.settings, invalid: !summary?.listening, content: <SettingsSection api={api} config={config} isAdmin={isAdmin} host={host} onSaved={(c) => { setConfig(c); void load(); }} /> }] : []),
   ] : [];
+  // The front desk ("Atención") works with subscribers, their TVs and who is watching; the catalog stays with operators.
+  const tabs = isSupport ? allTabs.filter((tab) => SUPPORT_TABS.has(tab.id)) : allTabs;
 
   return (
     <div className="flex max-w-5xl flex-col gap-4">

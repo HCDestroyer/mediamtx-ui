@@ -1595,10 +1595,11 @@ export const es = {
     logout: "Cerrar sesión",
     loggedOut: "Sesión cerrada en el servidor.",
     signedInAs: "Sesión de {user}",
-    roles: { admin: "Administrador", operator: "Operador", viewer: "Solo lectura" },
+    roles: { admin: "Administrador", operator: "Operador", support: "Atención", viewer: "Solo lectura" },
     roleHelp: {
       admin: "Todo, incluidos usuarios, configuración de MediaMTX y binarios.",
       operator: "Servicios, rutas y Reproducción. No gestiona usuarios ni la configuración del servidor.",
+      support: "Para quien cobra o atiende: abonados, equipos de TV y quién está viendo. No ve la parte técnica.",
       viewer: "Solo puede ver. No cambia nada.",
     },
   },

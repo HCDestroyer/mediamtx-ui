@@ -93,3 +93,47 @@ func TestHubDropsAGroupTooLong(t *testing.T) {
 		t.Fatal("did not start again at the next keyframe")
 	}
 }
+
+func TestHubKeepsEarlierGroupsOnlyOnceHLSAsked(t *testing.T) {
+	defer backlogUntil.Store(0)
+	backlogUntil.Store(0)
+	h := newHub()
+	h.Publish(join(tables(), es(0x100, true, 1)))
+	h.Publish(es(0x100, true, 2))
+	if len(h.past) != 0 {
+		t.Fatal("kept earlier groups before any HLS viewer")
+	}
+	// The first HLS viewer gets the group in progress; from then on the hub keeps earlier groups.
+	a, _ := h.SubscribeBacklog()
+	if got := <-a.Data; !bytes.Equal(got, join(tables(), es(0x100, true, 2))) {
+		t.Fatal("first HLS viewer")
+	}
+	g3, g4, g5 := es(0x100, true, 3), es(0x100, true, 4), es(0x100, false, 5)
+	h.Publish(g3)
+	h.Publish(g4)
+	h.Publish(g5)
+	b, _ := h.SubscribeBacklog()
+	if got := <-b.Data; !bytes.Equal(got, join(tables(), es(0x100, true, 2), g3, g4, g5)) {
+		t.Fatal("an HLS viewer must start with the earlier groups")
+	}
+	// An ordinary viewer still starts at the last keyframe.
+	c, _ := h.Subscribe()
+	if got := <-c.Data; !bytes.Equal(got, join(tables(), g4, g5)) {
+		t.Fatal("an HTTP viewer must start at the last keyframe")
+	}
+	// The earlier groups stay under the limit.
+	big := bytes.Repeat(es(0x100, false, 6), backlogLimit/ts.PacketSize/2)
+	for i := 0; i < 4; i++ {
+		h.Publish(es(0x100, true, byte(7+i)))
+		h.Publish(big)
+	}
+	if h.pastSize > backlogLimit || len(h.past) == 0 {
+		t.Fatalf("kept %d bytes in %d groups", h.pastSize, len(h.past))
+	}
+	// Once nobody uses HLS any more, the next keyframe drops them.
+	backlogUntil.Store(0)
+	h.Publish(es(0x100, true, 20))
+	if len(h.past) != 0 || h.pastSize != 0 {
+		t.Fatal("kept earlier groups after HLS stopped")
+	}
+}

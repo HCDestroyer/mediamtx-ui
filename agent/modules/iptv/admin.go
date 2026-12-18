@@ -16,57 +16,63 @@ import (
 )
 
 // Routes adds /api/v1/iptv: the panel's management of categories, channels, bouquets, packages and subscribers.
-// Subscriber data is sensitive even to read, so every route needs an operator; the listener settings need an admin.
+// Subscriber data is sensitive even to read, so every route needs at least the front desk (support): it reads the
+// catalog and manages subscribers, their TVs and who is watching; the catalog, Argos and the listener stay with
+// operators and admins.
 func (m *Module) Routes(r module.Router) {
 	op := r.Operator
-	r.Mux.HandleFunc("GET /api/v1/iptv/config", op(m.getConfig))
+	sup := r.Support
+	if sup == nil {
+		sup = op
+	}
+	r.Mux.HandleFunc("GET /api/v1/iptv/config", sup(m.getConfig))
 	r.Mux.HandleFunc("PUT /api/v1/iptv/config", r.Admin(m.putConfig))
 	r.Mux.HandleFunc("POST /api/v1/iptv/argos/secrets", r.Admin(m.rotateArgos))
-	r.Mux.HandleFunc("GET /api/v1/iptv/summary", op(m.summary))
-	r.Mux.HandleFunc("GET /api/v1/iptv/sessions", op(m.sessions))
-	r.Mux.HandleFunc("DELETE /api/v1/iptv/sessions/{id}", op(m.kickSessions))
+	r.Mux.HandleFunc("GET /api/v1/iptv/summary", sup(m.summary))
+	r.Mux.HandleFunc("GET /api/v1/iptv/sessions", sup(m.sessions))
+	r.Mux.HandleFunc("DELETE /api/v1/iptv/sessions/{id}", sup(m.kickSessions))
 
-	r.Mux.HandleFunc("GET /api/v1/iptv/channels", op(m.listChannels))
+	r.Mux.HandleFunc("GET /api/v1/iptv/channels", sup(m.listChannels))
 	r.Mux.HandleFunc("PUT /api/v1/iptv/channels/{id}", op(m.putChannel))
 
-	r.Mux.HandleFunc("GET /api/v1/iptv/categories", op(m.listCategories))
+	r.Mux.HandleFunc("GET /api/v1/iptv/categories", sup(m.listCategories))
 	r.Mux.HandleFunc("POST /api/v1/iptv/categories", op(m.putCategory))
 	r.Mux.HandleFunc("PUT /api/v1/iptv/categories/{id}", op(m.putCategory))
 	r.Mux.HandleFunc("DELETE /api/v1/iptv/categories/{id}", op(m.deleteCategory))
 
-	r.Mux.HandleFunc("GET /api/v1/iptv/bouquets", op(m.listBouquets))
+	r.Mux.HandleFunc("GET /api/v1/iptv/bouquets", sup(m.listBouquets))
 	r.Mux.HandleFunc("POST /api/v1/iptv/bouquets", op(m.putBouquet))
 	r.Mux.HandleFunc("PUT /api/v1/iptv/bouquets/{id}", op(m.putBouquet))
 	r.Mux.HandleFunc("DELETE /api/v1/iptv/bouquets/{id}", op(m.deleteBouquet))
 
-	r.Mux.HandleFunc("GET /api/v1/iptv/packages", op(m.listPackages))
+	r.Mux.HandleFunc("GET /api/v1/iptv/packages", sup(m.listPackages))
 	r.Mux.HandleFunc("POST /api/v1/iptv/packages", op(m.putPackage))
 	r.Mux.HandleFunc("PUT /api/v1/iptv/packages/{id}", op(m.putPackage))
 	r.Mux.HandleFunc("DELETE /api/v1/iptv/packages/{id}", op(m.deletePackage))
 	r.Mux.HandleFunc("PUT /api/v1/iptv/packages/{id}/start", op(m.putPackageStart))
-	r.Mux.HandleFunc("GET /api/v1/iptv/packages/{id}/groups", op(m.groupsOf))
+	r.Mux.HandleFunc("GET /api/v1/iptv/packages/{id}/groups", sup(m.groupsOf))
 
-	r.Mux.HandleFunc("GET /api/v1/iptv/subscribers", op(m.listSubscribers))
-	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers", op(m.createSubscriber))
-	r.Mux.HandleFunc("GET /api/v1/iptv/subscribers/{id}", op(m.getSubscriber))
-	r.Mux.HandleFunc("PUT /api/v1/iptv/subscribers/{id}", op(m.updateSubscriber))
-	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers/{id}/password", op(m.setPassword))
-	r.Mux.HandleFunc("DELETE /api/v1/iptv/subscribers/{id}", op(m.deleteSubscriber))
+	r.Mux.HandleFunc("GET /api/v1/iptv/subscribers", sup(m.listSubscribers))
+	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers", sup(m.createSubscriber))
+	r.Mux.HandleFunc("GET /api/v1/iptv/subscribers/{id}", sup(m.getSubscriber))
+	r.Mux.HandleFunc("PUT /api/v1/iptv/subscribers/{id}", sup(m.updateSubscriber))
+	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers/{id}/password", sup(m.setPassword))
+	r.Mux.HandleFunc("DELETE /api/v1/iptv/subscribers/{id}", sup(m.deleteSubscriber))
 
 	r.Mux.HandleFunc("POST /api/v1/iptv/import", r.Admin(m.importLines))
 
-	r.Mux.HandleFunc("GET /api/v1/iptv/devices", op(m.listDevices))
-	r.Mux.HandleFunc("POST /api/v1/iptv/devices", op(m.presetDevice))
+	r.Mux.HandleFunc("GET /api/v1/iptv/devices", sup(m.listDevices))
+	r.Mux.HandleFunc("POST /api/v1/iptv/devices", sup(m.presetDevice))
 	r.Mux.HandleFunc("POST /api/v1/iptv/devices/import", op(m.importDevices))
-	r.Mux.HandleFunc("PUT /api/v1/iptv/devices/{id}", op(m.configureDevice))
-	r.Mux.HandleFunc("DELETE /api/v1/iptv/devices/{id}", op(m.deleteDevice))
-	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers/{id}/argos-password", op(m.askArgosPassword))
+	r.Mux.HandleFunc("PUT /api/v1/iptv/devices/{id}", sup(m.configureDevice))
+	r.Mux.HandleFunc("DELETE /api/v1/iptv/devices/{id}", sup(m.deleteDevice))
+	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers/{id}/argos-password", sup(m.askArgosPassword))
 	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers/{id}/link", op(m.linkSubscriber))
 	r.Mux.HandleFunc("GET /api/v1/iptv/argos/sync", op(m.getSync))
 	r.Mux.HandleFunc("POST /api/v1/iptv/argos/sync", op(m.syncNow))
 	r.Mux.HandleFunc("GET /api/v1/iptv/argos/outbox", op(m.getOutbox))
 	r.Mux.HandleFunc("POST /api/v1/iptv/argos/outbox/retry", op(m.retryOutbox))
-	r.Mux.HandleFunc("GET /api/v1/iptv/sites", op(m.listSites))
+	r.Mux.HandleFunc("GET /api/v1/iptv/sites", sup(m.listSites))
 	r.Mux.HandleFunc("PUT /api/v1/iptv/sites/{id}", op(m.putSite))
 	r.Mux.HandleFunc("GET /api/v1/iptv/site-key", op(m.getSiteKey))
 	r.Mux.HandleFunc("PUT /api/v1/iptv/site-key", r.Admin(m.putSiteKey))

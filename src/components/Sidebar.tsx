@@ -74,16 +74,22 @@ export function isActive(item: NavItem, route: Route): boolean {
   return route.name === item.route || (item.route === "channels" && route.name === "channel");
 }
 
+/** What the front desk ("Atención") sees: the day's work with subscribers and their TVs, nothing technical. */
+const SUPPORT_KEYS = new Set(["home", "subscribers", "devices"]);
+
 /** The entries this person may open, on this agent's edition. */
-export function filterNav(items: readonly NavItem[], modules: string[] | null, isAdmin: boolean): NavItem[] {
-  return items.filter((item) => hasModule(modules, item.module)).filter((item) => !item.adminOnly || isAdmin);
+export function filterNav(items: readonly NavItem[], modules: string[] | null, isAdmin: boolean, isSupport = false): NavItem[] {
+  return items
+    .filter((item) => hasModule(modules, item.module))
+    .filter((item) => !item.adminOnly || isAdmin)
+    .filter((item) => !isSupport || SUPPORT_KEYS.has(item.key));
 }
 
 export function useNavItems(): NavItem[] {
   const account = useAccount();
   const modules = useAgentInfo((s) => s.modules);
   // The API token has no account to ask: it counts as an administrator.
-  return filterNav(NAV_ITEMS, modules, account.status !== "ready" || account.user?.role === "admin");
+  return filterNav(NAV_ITEMS, modules, account.status !== "ready" || account.user?.role === "admin", account.status === "ready" && account.user?.role === "support");
 }
 
 function Entry({ item, active, small }: { item: NavItem; active: boolean; small?: boolean }) {

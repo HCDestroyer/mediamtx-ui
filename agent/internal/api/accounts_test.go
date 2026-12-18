@@ -53,6 +53,17 @@ func TestRolesLimitWhatAnAccountCanDo(t *testing.T) {
 	if resp, _ := do(t, srv, "POST", "/api/v1/mediamtx/process/restart", op, ""); resp.StatusCode != 403 {
 		t.Fatalf("process control for an operator: %d", resp.StatusCode)
 	}
+	// The front desk ("Atención") reads like a viewer; the technical side stays out of its reach.
+	_ = accounts.Add("sara", "support password", auth.RoleSupport)
+	support := login(t, srv, "sara", "support password")
+	if resp, _ := do(t, srv, "GET", "/api/v1/services", support, ""); resp.StatusCode != 200 {
+		t.Fatalf("support reads: %d", resp.StatusCode)
+	}
+	for _, c := range []struct{ method, path, body string }{{"POST", "/api/v1/services", goodService}, {"GET", "/api/v1/audit", ""}, {"GET", "/api/v1/auth/users", ""}} {
+		if resp, _ := do(t, srv, c.method, c.path, support, c.body); resp.StatusCode != 403 {
+			t.Fatalf("support %s %s: %d", c.method, c.path, resp.StatusCode)
+		}
+	}
 	// The API token is an administrator.
 	if resp, _ := do(t, srv, "GET", "/api/v1/auth/users", "Bearer "+token, ""); resp.StatusCode != 200 {
 		t.Fatalf("api token: %d", resp.StatusCode)

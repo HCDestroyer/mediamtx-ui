@@ -18,15 +18,21 @@ import (
 //
 // Segments start at a keyframe (the packet with random_access_indicator, which the stabilizer sets when the source
 // leaves it out) once hlsTarget has passed, and each one begins with the PAT and PMT so it can be decoded alone.
+//
+// Segments are short, about one picture group: the first viewer of a channel starts on the group the service kept,
+// as far behind live as that first segment is long, and no later segment may be longer than that or the picture
+// stops until it is complete (with 4 s segments after a 1 s one, it froze for 3 to 6 s right after the channel
+// opened). The playlist and the memory are measured in seconds, so a player can still keep a large cushion.
 
 const (
-	hlsTarget  = 4 * time.Second // shortest segment; it ends at the first keyframe after this
-	hlsFirst   = time.Second     // the first segment of a session ends sooner: the first viewer waits less
-	hlsForce   = 3 * hlsTarget   // a segment this long ends at the next picture even without a keyframe
-	hlsListed  = 5               // segments in the playlist
-	hlsKept    = 7               // segments kept: a player may still fetch the ones just left out of the playlist
-	hlsIdle    = 30 * time.Second
-	hlsWaitFor = hlsForce + 3*time.Second // a first playlist request waits this long for the first segment
+	hlsTarget     = time.Second      // shortest segment; it ends at the first keyframe after this
+	hlsForce      = 12 * time.Second // a segment this long ends at the next picture even without a keyframe
+	hlsListedFor  = 24 * time.Second // the playlist covers at least this much
+	hlsKeptFor    = 32 * time.Second // kept: a player may still fetch the segments just left out of the playlist
+	hlsMaxSegs    = 96               // a cap on both, whatever the durations
+	hlsIdle       = 60 * time.Second // a channel nobody asked for this long stops; zapping back to it stays quick
+	hlsViewerIdle = 30 * time.Second // a viewer who asked nothing for this long has left
+	hlsWaitFor    = hlsForce + 3*time.Second // a first playlist request waits this long for the first segment
 )
 
 type hlsSegment struct {
@@ -43,6 +49,7 @@ type hlsSession struct {
 	segs     []hlsSegment
 	changed  chan struct{} // closed and replaced when a segment is added or the session ends
 	ended    bool
+	starting bool // the first piece (the seconds the service kept) is being cut: a first playlist waits for all of it
 	lastUsed time.Time
 
 	// Segmenter state, used only by run.
@@ -75,7 +82,15 @@ func newHLSSession(id string, sub *service.Subscription, now func() time.Time) *
 
 // run consumes the channel until the subscription ends.
 func (s *hlsSession) run() {
+	first := true
 	for data := range s.sub.Data {
+		if first {
+			s.setStarting(true)
+			s.feed(data)
+			s.setStarting(false)
+			first = false
+			continue
+		}
 		s.feed(data)
 	}
 	s.mu.Lock()
@@ -209,11 +224,7 @@ func (s *hlsSession) cutHere(p []byte, pid uint16, now time.Time) bool {
 		}
 		return ts.RandomAccess(p) || now.Sub(s.curStart) >= hlsForce
 	}
-	target := hlsTarget
-	if s.published == 0 {
-		target = hlsFirst
-	}
-	return (ts.RandomAccess(p) && elapsed >= target) || elapsed >= hlsForce
+	return (ts.RandomAccess(p) && elapsed >= hlsTarget) || elapsed >= hlsForce
 }
 
 func (s *hlsSession) cut(now time.Time) {
@@ -241,8 +252,8 @@ func (s *hlsSession) cut(now time.Time) {
 func (s *hlsSession) add(seg hlsSegment) {
 	s.mu.Lock()
 	s.segs = append(s.segs, seg)
-	if len(s.segs) > hlsKept {
-		s.segs = append([]hlsSegment(nil), s.segs[len(s.segs)-hlsKept:]...)
+	if from := firstCovering(s.segs, hlsKeptFor); from > 0 {
+		s.segs = append([]hlsSegment(nil), s.segs[from:]...)
 	}
 	close(s.changed)
 	s.changed = make(chan struct{})
@@ -250,6 +261,16 @@ func (s *hlsSession) add(seg hlsSegment) {
 	if s.onSegment != nil {
 		s.onSegment()
 	}
+}
+
+func (s *hlsSession) setStarting(v bool) {
+	s.mu.Lock()
+	s.starting = v
+	if !v {
+		close(s.changed)
+		s.changed = make(chan struct{})
+	}
+	s.mu.Unlock()
 }
 
 // touch records a request, keeping the session alive.
@@ -267,10 +288,7 @@ func (s *hlsSession) playlist(prefix, query string) (string, bool) {
 	if len(s.segs) == 0 {
 		return "", false
 	}
-	list := s.segs
-	if len(list) > hlsListed {
-		list = list[len(list)-hlsListed:]
-	}
+	list := s.segs[firstCovering(s.segs, hlsListedFor):]
 	target := hlsTarget.Seconds()
 	for _, g := range list {
 		target = math.Max(target, g.dur)
@@ -281,6 +299,18 @@ func (s *hlsSession) playlist(prefix, query string) (string, bool) {
 		fmt.Fprintf(&b, "#EXTINF:%.3f,\n%s%d.ts%s\n", g.dur, prefix, g.seq, query)
 	}
 	return b.String(), true
+}
+
+// firstCovering is the first of the last segments that together last at least d (and are at most hlsMaxSegs).
+func firstCovering(segs []hlsSegment, d time.Duration) int {
+	total := 0.0
+	for i := len(segs) - 1; i >= 0; i-- {
+		total += segs[i].dur
+		if total >= d.Seconds() || len(segs)-i >= hlsMaxSegs {
+			return i
+		}
+	}
+	return 0
 }
 
 func (s *hlsSession) segment(seq uint64) ([]byte, bool) {
@@ -298,7 +328,7 @@ func (s *hlsSession) segment(seq uint64) ([]byte, bool) {
 func (s *hlsSession) wait(deadline time.Time, done <-chan struct{}) {
 	for {
 		s.mu.Lock()
-		ready, ended, ch := len(s.segs) > 0, s.ended, s.changed
+		ready, ended, ch := len(s.segs) > 0 && !s.starting, s.ended, s.changed
 		s.mu.Unlock()
 		if ready || ended {
 			return
@@ -341,7 +371,15 @@ func (h *Handler) hlsFor(id string) (*hlsSession, error) {
 	if s, ok := h.hls[id]; ok && !s.isEnded() {
 		return s, nil
 	}
-	sub, err := h.streams.Subscribe(id)
+	// The segmenter starts with the seconds the service kept, when it can: the first playlist then lists several
+	// segments and the player starts with a cushion instead of stopping while it builds one.
+	subscribe := h.streams.Subscribe
+	if b, ok := h.streams.(interface {
+		SubscribeBacklog(string) (*service.Subscription, error)
+	}); ok {
+		subscribe = b.SubscribeBacklog
+	}
+	sub, err := subscribe(id)
 	if err != nil {
 		return nil, err
 	}
@@ -363,7 +401,7 @@ func (h *Handler) reapHLS() {
 		}
 	}
 	for k, v := range h.hlsViewers {
-		if now.Sub(time.Unix(0, v.seen.Load())) > hlsIdle {
+		if now.Sub(time.Unix(0, v.seen.Load())) > hlsViewerIdle {
 			delete(h.clients, v.ID)
 			delete(h.hlsViewers, k)
 		}

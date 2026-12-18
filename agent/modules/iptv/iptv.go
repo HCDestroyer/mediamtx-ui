@@ -257,6 +257,7 @@ type Session struct {
 
 type session struct {
 	Session
+	who    string // the viewer: a Nodo TV device ("device:<id>"), else the address
 	seen   time.Time
 	cancel context.CancelFunc // ts only: ends the connection
 }
@@ -287,10 +288,12 @@ func (s *screens) expire(list map[string]*session, now time.Time) {
 	}
 }
 
-// acquire records a stream of sub on channel from ip. When the subscriber is at its limit, the oldest stream from
-// the same address gives way (a TV that changes channel); otherwise it is refused. release must be called for TS.
-func (s *screens) acquire(sub Subscriber, limit int, channel, ip, kind string, cancel context.CancelFunc) (release func(), ok bool) {
-	key := kind + "\x00" + channel + "\x00" + ip
+// acquire records a stream of sub on channel from ip, by viewer who (see viewerOf). When the subscriber is at its
+// limit, the oldest stream of the same viewer gives way (a TV that changes channel); otherwise it is refused. A Nodo
+// TV device plays one channel at a time: its new HLS channel replaces the one before at once, so zapping never uses
+// up the plan's screens. release must be called for TS.
+func (s *screens) acquire(sub Subscriber, limit int, channel, ip, who, kind string, cancel context.CancelFunc) (release func(), ok bool) {
+	key := kind + "\x00" + channel + "\x00" + who
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
@@ -301,13 +304,20 @@ func (s *screens) acquire(sub Subscriber, limit int, channel, ip, kind string, c
 	}
 	s.expire(list, now)
 	if cur, ok := list[key]; ok && kind == "hls" {
-		cur.seen = now
+		cur.seen, cur.IP = now, ip
 		return func() {}, true
+	}
+	if kind == "hls" && strings.HasPrefix(who, "device:") {
+		for k, v := range list {
+			if v.who == who && v.Kind == "hls" {
+				delete(list, k)
+			}
+		}
 	}
 	if len(list) >= limit {
 		var oldest string
 		for k, v := range list {
-			if v.IP == ip && (oldest == "" || v.Since < list[oldest].Since) {
+			if v.who == who && (oldest == "" || v.Since < list[oldest].Since) {
 				oldest = k
 			}
 		}
@@ -319,7 +329,7 @@ func (s *screens) acquire(sub Subscriber, limit int, channel, ip, kind string, c
 		}
 		delete(list, oldest)
 	}
-	v := &session{Session: Session{Subscriber: sub.ID, Username: sub.Username, Channel: channel, IP: ip, Kind: kind, Since: now.Unix()}, seen: now, cancel: cancel}
+	v := &session{Session: Session{Subscriber: sub.ID, Username: sub.Username, Channel: channel, IP: ip, Kind: kind, Since: now.Unix()}, who: who, seen: now, cancel: cancel}
 	list[key] = v
 	return func() {
 		s.mu.Lock()

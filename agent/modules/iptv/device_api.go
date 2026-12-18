@@ -656,31 +656,32 @@ func (m *Module) deviceChannels(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
-// deviceSubscriber resolves the token in a stream path to the subscriber of an enabled device.
-func (m *Module) deviceSubscriber(w http.ResponseWriter, r *http.Request) (Subscriber, bool) {
+// deviceSubscriber resolves the token in a stream path to the subscriber of an enabled device. who names the device
+// for the screens count: a TV is the same viewer whichever address (IPv4 or IPv6) each request comes from.
+func (m *Module) deviceSubscriber(w http.ResponseWriter, r *http.Request) (sub Subscriber, who string, ok bool) {
 	id, ok := m.ticketDevice(r.PathValue("token"))
 	if !ok {
 		http.Error(w, "unauthorized", http.StatusUnauthorized) // the app reloads the lineup for fresh URLs
-		return Subscriber{}, false
+		return Subscriber{}, "", false
 	}
 	d, err := m.store.Device(id)
 	if err != nil || d.State != DevEnabled {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
-		return Subscriber{}, false
+		return Subscriber{}, "", false
 	}
-	sub, err := m.store.Subscriber(d.SubscriberID)
+	sub, err = m.store.Subscriber(d.SubscriberID)
 	if err != nil {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
-		return Subscriber{}, false
+		return Subscriber{}, "", false
 	}
 	if !m.onSite(sub, r) {
 		http.Error(w, "outside the site", http.StatusForbidden)
-		return Subscriber{}, false
+		return Subscriber{}, "", false
 	}
 	if r.PathValue("seg") == "" {
 		m.store.Touch(d.ID, remoteIP(r)) // the start of a stream, not each HLS segment
 	}
-	return sub, true
+	return sub, "device:" + strconv.FormatInt(d.ID, 10), true
 }
 
 func (m *Module) deviceLive(w http.ResponseWriter, r *http.Request) {
@@ -693,11 +694,11 @@ func (m *Module) deviceLive(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	sub, ok := m.deviceSubscriber(w, r)
+	sub, who, ok := m.deviceSubscriber(w, r)
 	if !ok {
 		return
 	}
-	m.serveLive(w, r, sub, id, ext)
+	m.serveLive(w, r, sub, id, ext, who)
 }
 
 func (m *Module) deviceSegment(w http.ResponseWriter, r *http.Request) {
@@ -706,11 +707,11 @@ func (m *Module) deviceSegment(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	sub, ok := m.deviceSubscriber(w, r)
+	sub, who, ok := m.deviceSubscriber(w, r)
 	if !ok {
 		return
 	}
-	m.serveSegment(w, r, sub, r.PathValue("id"), seg)
+	m.serveSegment(w, r, sub, r.PathValue("id"), seg, who)
 }
 
 // tvProblem is an RFC 9457 answer with "mensaje": the text the TV shows as it is, for a viewer.

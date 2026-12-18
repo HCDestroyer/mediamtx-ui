@@ -2,6 +2,8 @@ package service
 
 import (
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"nodo/agent/internal/ts"
 )
@@ -13,6 +15,18 @@ const subscriberQueue = 1024
 // gopLimit caps the picture group kept for new viewers: about 6 s of a 5 Mbps stream. A longer group is not kept
 // (a new viewer then waits for the next keyframe, as without the cache).
 const gopLimit = 4 << 20
+
+// backlogLimit caps the earlier picture groups a hub keeps for an HLS viewer: about 6 s of a 4 Mbps stream, 3 s of an
+// 8 Mbps one. backlogFor is how long every hub keeps them after the last HLS viewer asked.
+const (
+	backlogLimit = 3 << 20
+	backlogFor   = time.Hour
+)
+
+// backlogUntil is when hubs stop keeping earlier picture groups (unix nanoseconds). Nodo TV zaps from channel to
+// channel: once one viewer uses HLS on this agent, every channel keeps a few seconds, so the next channel it opens
+// starts with a cushion at once instead of building it in real time while the picture stops.
+var backlogUntil atomic.Int64
 
 // Hub fans the output of a running service out to HTTP viewers.
 //
@@ -29,6 +43,8 @@ type Hub struct {
 	video    map[uint16]byte // video PIDs and their stream types, from the PMT
 	gop      [][]byte        // batches since the last keyframe
 	gopBytes int
+	past     [][][]byte // earlier whole picture groups, oldest first, while backlogUntil lasts
+	pastSize int
 }
 
 // Subscription is one viewer. Data is closed when the service stops or the viewer lags too far behind.
@@ -58,15 +74,47 @@ func (h *Hub) Subscribe() (*Subscription, bool) {
 	return s, true
 }
 
+// SubscribeBacklog is Subscribe for an HLS segmenter: it also starts with the earlier picture groups the hub kept, so
+// the first segments are ready at once, and it asks every hub to keep them from now on.
+func (h *Hub) SubscribeBacklog() (*Subscription, bool) {
+	backlogUntil.Store(time.Now().Add(backlogFor).UnixNano())
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		return nil, false
+	}
+	ch := make(chan []byte, subscriberQueue)
+	if start := h.startFrom(h.past); start != nil {
+		ch <- start
+	}
+	s := &Subscription{Data: ch, ch: ch, hub: h}
+	h.subs[s] = struct{}{}
+	return s, true
+}
+
 // startLocked is what a new viewer gets first: PAT, PMT and the picture group from its keyframe on; nil when the hub
 // has not seen them yet.
-func (h *Hub) startLocked() []byte {
+func (h *Hub) startLocked() []byte { return h.startFrom(nil) }
+
+// startFrom is PAT, PMT, the groups in past and the one in progress.
+func (h *Hub) startFrom(past [][][]byte) []byte {
 	if h.pat == nil || h.pmt == nil || len(h.gop) == 0 {
 		return nil
 	}
-	out := make([]byte, 0, len(h.pat)+len(h.pmt)+h.gopBytes)
+	n := len(h.pat) + len(h.pmt) + h.gopBytes
+	for _, g := range past {
+		for _, b := range g {
+			n += len(b)
+		}
+	}
+	out := make([]byte, 0, n)
 	out = append(out, h.pat...)
 	out = append(out, h.pmt...)
+	for _, g := range past {
+		for _, b := range g {
+			out = append(out, b...)
+		}
+	}
 	for _, b := range h.gop {
 		out = append(out, b...)
 	}
@@ -148,12 +196,27 @@ func (h *Hub) remember(data []byte) {
 		}
 	}
 	switch {
+	case keyframe && len(h.gop) > 0 && time.Now().UnixNano() < backlogUntil.Load():
+		h.past, h.pastSize = append(h.past, h.gop), h.pastSize+h.gopBytes
+		for len(h.past) > 1 && h.pastSize > backlogLimit {
+			for _, b := range h.past[0] {
+				h.pastSize -= len(b)
+			}
+			h.past[0] = nil
+			h.past = h.past[1:]
+		}
+		if h.pastSize > backlogLimit { // one group alone is too long
+			h.past, h.pastSize = nil, 0
+		}
+		h.gop, h.gopBytes = [][]byte{data}, len(data)
 	case keyframe:
+		h.past, h.pastSize = nil, 0
 		h.gop, h.gopBytes = append(h.gop[:0], data), len(data)
 	case len(h.gop) > 0 && h.gopBytes+len(data) <= gopLimit:
 		h.gop, h.gopBytes = append(h.gop, data), h.gopBytes+len(data)
 	case len(h.gop) > 0:
 		h.gop, h.gopBytes = h.gop[:0], 0 // too long a group: wait for the next keyframe
+		h.past, h.pastSize = nil, 0
 	}
 }
 

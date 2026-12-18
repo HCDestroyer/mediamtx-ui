@@ -836,7 +836,7 @@
     return [
       ["Reproducción", "HLS · segmentos de 4 s por HTTP"],
       ["Configurada por el operador", set + (c.delivery && c.delivery !== "hls" ? " (este equipo usa HLS)" : "")],
-      ["Reserva de video", (steady ? "mayor, unos 20 s" : "normal, unos 15 s") + (state.prefs.buffer === "auto" ? " · automática" : "")],
+      ["Reserva de video", (steady ? "mayor, hasta 14 s" : "normal, hasta 8 s") + (state.prefs.buffer === "auto" ? " · automática" : "")],
       ["Conexión", c.link === "inalambrico" ? "inalámbrica" : "cable o fibra"],
       ["Reproductor", window.Hls && window.Hls.isSupported() ? "hls.js " + (window.Hls.version || "") : "el del sistema"],
     ];
@@ -908,10 +908,10 @@
 
   $("pay-logout").addEventListener("click", signOut);
 
-  // hlsOptions sets the cushion against micro-cuts. The player plays some segments behind live (each one about
-  // 4 seconds) and keeps loading ahead: a short network hiccup empties the cushion instead of freezing the picture.
-  // On a wireless link, or when the viewer asks for "Más estable", it plays one segment further back and insists
-  // more on a segment that is slow or fails. The server lists 5 segments, so 4 behind is the most it can be.
+  // hlsOptions sets the cushion against micro-cuts. The player plays some seconds behind live and keeps loading
+  // ahead: a short network hiccup empties the cushion instead of freezing the picture. On a wireless link, or when
+  // the viewer asks for "Más estable", it plays further back and insists more on a segment that is slow or fails.
+  // Nodo's playlist covers 24 s, so that is the most it can be.
   function steadyNow() {
     var pref = state.prefs.buffer;
     if (pref === "more") return true;
@@ -924,8 +924,9 @@
     var retry = { maxNumRetry: steady ? 6 : 4, retryDelayMs: 500, maxRetryDelayMs: 4000 };
     return {
       enableWorker: false, lowLatencyMode: false, backBufferLength: 30, enableCEA708Captions: true, renderTextTracksNatively: true,
-      liveSyncDurationCount: steady ? 4 : 3,
-      liveMaxLatencyDurationCount: steady ? 7 : 6,
+      // In seconds: Nodo's segments are short (about one picture group) and its playlist covers 24 s.
+      liveSyncDuration: steady ? 14 : 8,
+      liveMaxLatencyDuration: steady ? 22 : 16,
       maxBufferLength: 30,
       fragLoadPolicy: { "default": { maxTimeToFirstByteMs: steady ? 12000 : 8000, maxLoadTimeMs: steady ? 30000 : 20000,
         timeoutRetry: retry, errorRetry: retry } }
@@ -988,6 +989,24 @@
       failed(ch, { title: "Este navegador no reproduce el canal", text: "Abra Nodo TV en otro navegador, o en la app de su TV." });
       return;
     }
+    // A channel nobody was watching starts about one segment behind live: quick, with a small cushion. On a link
+    // that needs more (wireless, or "Más estable") the picture waits until a few seconds are saved, at most 5 s.
+    if (state.hls && steadyNow()) {
+      var t0 = Date.now();
+      var gate = function () {
+        if (state.attached !== attempt) return;
+        var b = video.buffered;
+        var ahead = b.length ? b.end(b.length - 1) - video.currentTime : 0;
+        if (ahead >= 3 || Date.now() - t0 > 5000) playNow();
+        else setTimeout(gate, 200);
+      };
+      gate();
+      return;
+    }
+    playNow();
+  }
+
+  function playNow() {
     var p = video.play();
     if (p && p.catch) {
       p.catch(function () {

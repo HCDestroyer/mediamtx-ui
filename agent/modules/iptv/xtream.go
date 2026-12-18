@@ -463,12 +463,12 @@ func (m *Module) live(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	m.serveLive(w, r, sub, id, ext)
+	m.serveLive(w, r, sub, id, ext, remoteIP(r))
 }
 
 // serveLive streams a channel of the subscriber's lineup by stream id: ".m3u8" answers the HLS playlist, anything
 // else the continuous MPEG-TS. The caller has authenticated the subscriber.
-func (m *Module) serveLive(w http.ResponseWriter, r *http.Request, sub Subscriber, id, ext string) {
+func (m *Module) serveLive(w http.ResponseWriter, r *http.Request, sub Subscriber, id, ext, who string) {
 	if !m.store.CanWatch(sub) {
 		m.denyAccount(w, r, sub)
 		return
@@ -484,7 +484,7 @@ func (m *Module) serveLive(w http.ResponseWriter, r *http.Request, sub Subscribe
 		return
 	}
 	if ext == ".m3u8" {
-		if _, ok := m.screens.acquire(sub, acc.Screens, svc, remoteIP(r), "hls", nil); !ok {
+		if _, ok := m.screens.acquire(sub, acc.Screens, svc, remoteIP(r), who, "hls", nil); !ok {
 			m.denyScreens(w, r, sub, acc.Screens)
 			return
 		}
@@ -495,7 +495,7 @@ func (m *Module) serveLive(w http.ResponseWriter, r *http.Request, sub Subscribe
 	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	release, ok := m.screens.acquire(sub, acc.Screens, svc, remoteIP(r), "ts", cancel)
+	release, ok := m.screens.acquire(sub, acc.Screens, svc, remoteIP(r), who, "ts", cancel)
 	if !ok {
 		m.denyScreens(w, r, sub, acc.Screens)
 		return
@@ -528,11 +528,11 @@ func (m *Module) liveSegment(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	m.serveSegment(w, r, sub, id, seg)
+	m.serveSegment(w, r, sub, id, seg, remoteIP(r))
 }
 
 // serveSegment answers one HLS segment of a channel of the subscriber's lineup.
-func (m *Module) serveSegment(w http.ResponseWriter, r *http.Request, sub Subscriber, id, seg string) {
+func (m *Module) serveSegment(w http.ResponseWriter, r *http.Request, sub Subscriber, id, seg, who string) {
 	if !m.store.CanWatch(sub) {
 		m.denyAccount(w, r, sub)
 		return
@@ -547,7 +547,7 @@ func (m *Module) serveSegment(w http.ResponseWriter, r *http.Request, sub Subscr
 		http.Error(w, "server error", http.StatusInternalServerError)
 		return
 	}
-	if _, ok := m.screens.acquire(sub, acc.Screens, svc, remoteIP(r), "hls", nil); !ok {
+	if _, ok := m.screens.acquire(sub, acc.Screens, svc, remoteIP(r), who, "hls", nil); !ok {
 		m.denyScreens(w, r, sub, acc.Screens)
 		return
 	}

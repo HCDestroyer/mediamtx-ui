@@ -29,12 +29,9 @@ func TestSegmentsStartAtKeyframesWithTheTables(t *testing.T) {
 	if len(s.segs) < 2 {
 		t.Fatalf("%d segments from 14 s", len(s.segs))
 	}
-	for i, g := range s.segs {
-		// The first segment ends at the first keyframe after hlsFirst, so the first viewer waits less.
+	for _, g := range s.segs {
+		// Every segment ends at the first keyframe after hlsTarget: here, one picture group.
 		want := hlsTarget
-		if i == 0 {
-			want = hlsFirst
-		}
 		if g.dur < want.Seconds()-0.05 || g.dur > want.Seconds()+1.1 {
 			t.Errorf("segment %d lasts %.2f s", g.seq, g.dur)
 		}
@@ -53,7 +50,7 @@ func TestSegmentsStartAtKeyframesWithTheTables(t *testing.T) {
 		}
 	}
 	text, ok := s.playlist("", "")
-	if !ok || !strings.Contains(text, "#EXT-X-TARGETDURATION:4\n") || !strings.Contains(text, "#EXTINF:4.000,\n") {
+	if !ok || !(strings.Contains(text, "#EXT-X-TARGETDURATION:1\n") || strings.Contains(text, "#EXT-X-TARGETDURATION:2\n")) || !strings.Contains(text, "#EXTINF:1.000,\n") {
 		t.Fatalf("playlist:\n%s", text)
 	}
 	if s.segs[1].seq != s.segs[0].seq+1 || s.segs[0].seq != 10_000 {
@@ -66,11 +63,12 @@ func TestOnlyTheLastSegmentsAreKept(t *testing.T) {
 	for i := 0; i < 12; i++ {
 		s.add(hlsSegment{seq: uint64(i), dur: 4, data: []byte{1}})
 	}
-	if len(s.segs) != hlsKept || s.segs[0].seq != 12-hlsKept {
+	// Kept: the last 32 s (8 segments of 4 s); listed: the last 24 s (6).
+	if len(s.segs) != 8 || s.segs[0].seq != 4 {
 		t.Fatalf("kept %d from %d", len(s.segs), s.segs[0].seq)
 	}
 	text, _ := s.playlist("x/", "?token=a")
-	if strings.Count(text, "#EXTINF") != hlsListed || !strings.Contains(text, "#EXT-X-MEDIA-SEQUENCE:7\n") || !strings.Contains(text, "\nx/11.ts?token=a\n") {
+	if strings.Count(text, "#EXTINF") != 6 || !strings.Contains(text, "#EXT-X-MEDIA-SEQUENCE:6\n") || !strings.Contains(text, "\nx/11.ts?token=a\n") {
 		t.Fatalf("playlist:\n%s", text)
 	}
 	if _, ok := s.segment(5); !ok {

@@ -38,6 +38,8 @@ type Host struct {
 type Router struct {
 	Mux                   *http.ServeMux
 	Auth, Operator, Admin func(http.HandlerFunc) http.HandlerFunc
+	// Support lets the front desk in as well as operators: for subscribers and their devices. Nil means Operator.
+	Support func(http.HandlerFunc) http.HandlerFunc
 }
 
 // Module is an optional part of the agent.

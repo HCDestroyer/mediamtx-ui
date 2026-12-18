@@ -22,7 +22,7 @@ func TestTVMessagesWhenOutOfScreensOrCut(t *testing.T) {
 	dev, _ := m.store.DeviceByToken(a.token)
 	ticket, _ := m.streamTicket(dev.ID)
 	// The one screen is in use from another address.
-	if _, ok := m.screens.acquire(sub, 1, "noticias", "10.9.9.9", "hls", nil); !ok {
+	if _, ok := m.screens.acquire(sub, 1, "noticias", "10.9.9.9", "10.9.9.9", "hls", nil); !ok {
 		t.Fatal("first screen")
 	}
 	decode := func(path string) (int, map[string]any) {
@@ -95,5 +95,27 @@ func TestMulticastCountsPerDevice(t *testing.T) {
 	// A channel outside the lineup is refused.
 	if code := lease(sala, 99999); code != http.StatusNotFound {
 		t.Fatal(code)
+	}
+}
+
+func TestATVThatZapsUsesOneScreenWhicheverAddress(t *testing.T) {
+	sc := newScreens()
+	sub := Subscriber{ID: 7, Username: "ana"}
+	ips := []string{"127.0.0.1", "::1"}
+	for i, ch := range []string{"a", "b", "c", "d", "e"} {
+		if _, ok := sc.acquire(sub, 2, ch, ips[i%2], "device:1", "hls", nil); !ok {
+			t.Fatalf("channel %s refused", ch)
+		}
+		if n := sc.count(sub.ID); n != 1 {
+			t.Fatalf("a zapping TV holds %d screens", n)
+		}
+	}
+	// The plan's second screen is free for another TV all along.
+	if _, ok := sc.acquire(sub, 2, "a", "10.0.0.9", "device:2", "hls", nil); !ok {
+		t.Fatal("the second TV was refused")
+	}
+	// A player by address still keeps a stream per channel.
+	if _, ok := sc.acquire(sub, 2, "x", "10.0.0.20", "10.0.0.20", "hls", nil); ok {
+		t.Fatal("a third stream beyond the plan")
 	}
 }
