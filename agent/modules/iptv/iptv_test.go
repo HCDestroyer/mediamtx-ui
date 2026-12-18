@@ -24,6 +24,13 @@ type fakeStreams struct {
 	hold    bool
 	started chan string
 	guide   map[string][2]*module.Programme // now and next, by service
+	sched   map[string][]module.Programme   // the days ahead from the signal, by service
+}
+
+func (f *fakeStreams) Schedule(id string) []module.Programme {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.sched[id]
 }
 
 func (f *fakeStreams) NowNext(id string) (now, next *module.Programme) {

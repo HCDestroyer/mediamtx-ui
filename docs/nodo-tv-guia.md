@@ -136,8 +136,12 @@ entregado por el otro y el error queda a la vista en la tarjeta.
 
 ## Guía de programación
 
-- La señal de cada canal trae lo que da **ahora y lo que sigue** (EIT). Para los próximos días, Nodo importa guías
-  **XMLTV**: Canales y paquetes → **Ajustes → Guía de programación**. Pon una o más direcciones (`.xml` o `.xml.gz`,
+- La señal de cada canal trae lo que da **ahora y lo que sigue** (EIT), y muchas también **los próximos días** (EIT
+  schedule, por lo general 3 a 7 días). Nodo los lee solo, sin configurar nada; la tarjeta de la guía dice cuántos
+  canales la toman de su señal. La programación lejana llega más lento que la cercana: tras encender un canal, la
+  semana completa puede tardar unos minutos en aparecer.
+- Para los canales cuya señal no trae los próximos días, Nodo importa guías **XMLTV**: Canales y paquetes →
+  **Ajustes → Guía de programación**. Si un canal tiene guía importada, esa manda sobre la de su señal. Pon una o más direcciones (`.xml` o `.xml.gz`,
   hasta 5), pulsa **Guardar** y luego **Actualizar ahora**; después se importa sola cada 6 horas.
 - Cada canal se enlaza por su **ID de guía** (columna de la lista de canales; es el `channel id` de la guía XMLTV) y,
   si no lo tiene, por el nombre (sin mayúsculas, acentos ni «HD»). La tarjeta muestra cuántos canales tienen guía,

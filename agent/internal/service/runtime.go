@@ -162,6 +162,10 @@ type Runtime struct {
 	eit     *ts.EITReader
 	eitFrom *inputRun
 	guide   atomic.Pointer[ts.NowNext]
+	// sched reads the days ahead the same input sends (EIT schedule); schedule is its last list, for any reader.
+	sched     *ts.ScheduleReader
+	schedFrom *inputRun
+	schedule  atomic.Pointer[[]ts.Event]
 }
 
 // Start launches a service. The context bounds its life; Stop also ends it.
@@ -532,6 +536,22 @@ func (r *Runtime) feedEIT(in *inputRun, p []byte) {
 		nn := r.eit.Current()
 		r.guide.Store(&nn)
 	}
+	if r.sched == nil || r.schedFrom != in || r.sched.Service() != prog.Number {
+		r.sched, r.schedFrom = ts.NewScheduleReader(prog.Number), in
+		r.schedule.Store(nil)
+	}
+	if r.sched.Feed(p) {
+		ev := r.sched.Events()
+		r.schedule.Store(&ev)
+	}
+}
+
+// Schedule is the days ahead of the service, as its source's EIT schedule tells; nil when the source sends none.
+func (r *Runtime) Schedule() []ts.Event {
+	if s := r.schedule.Load(); s != nil {
+		return *s
+	}
+	return nil
 }
 
 // Guide is what the service shows now and next, as its source's EIT tells; empty when the source sends none.

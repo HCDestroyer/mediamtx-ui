@@ -50,7 +50,8 @@ type GuideState struct {
 	Fetched    int64         `json:"fetched,omitempty"`
 	Programmes int           `json:"programmes"`
 	Channels   int           `json:"channels"`  // channels of Nodo with a guide
-	Unmatched  []string      `json:"unmatched"` // channels of Nodo without one (names), up to 30
+	Signal     int           `json:"signal"`    // channels with no imported guide that take their signal's (EIT schedule)
+	Unmatched  []string      `json:"unmatched"` // channels of Nodo without any guide (names), up to 30
 	Sources    []GuideSource `json:"sources"`
 	Running    bool          `json:"running,omitempty"`
 }
@@ -455,7 +456,31 @@ func cleanSources(in []string) ([]string, error) {
 
 // getGuide answers GET /api/v1/iptv/guide: how the last import went.
 func (m *Module) getGuide(w http.ResponseWriter, _ *http.Request) {
-	httpx.WriteJSON(w, http.StatusOK, m.guideState())
+	httpx.WriteJSON(w, http.StatusOK, m.guideView())
+}
+
+// guideView is the state of the last import with the channels counted now: those with the imported guide, those
+// that take their signal's days ahead instead, and those with neither.
+func (m *Module) guideView() GuideState {
+	st := m.guideState()
+	if m.streams == nil {
+		return st
+	}
+	src, _ := m.streams.(module.ScheduleSource)
+	have := m.store.guideChannels(time.Now())
+	st.Channels, st.Signal, st.Unmatched = 0, 0, []string{}
+	for _, c := range m.streams.Channels() {
+		switch {
+		case c.Hidden:
+		case have[c.ID]:
+			st.Channels++
+		case src != nil && len(src.Schedule(c.ID)) > 0:
+			st.Signal++
+		case len(st.Unmatched) < 30:
+			st.Unmatched = append(st.Unmatched, c.Name)
+		}
+	}
+	return st
 }
 
 // refreshGuide answers POST /api/v1/iptv/guide/refresh: import now.

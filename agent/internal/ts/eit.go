@@ -141,6 +141,10 @@ func looksLatin1(b []byte) bool {
 			if !(next >= 'A' && next <= 'Z' || next >= 'a' && next <= 'z') {
 				return true
 			}
+			// A 6937 accent makes one letter with the next (á, ñ, ü); Latin-1 Á before a consonant ("Área") does not.
+			if mark, ok := accents6937[c]; ok && utf8.RuneCountInString(norm.NFC.String(string([]rune{rune(next), mark}))) != 1 {
+				return true
+			}
 		}
 	}
 	return false

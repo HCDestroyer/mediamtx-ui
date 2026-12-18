@@ -99,6 +99,11 @@ type GuideSource interface {
 	NowNext(id string) (now, next *Programme)
 }
 
+// ScheduleSource is a Streams that also knows the days ahead of each channel (from the EIT schedule of its source).
+type ScheduleSource interface {
+	Schedule(id string) []Programme
+}
+
 // Group is a multicast group a channel is sent to.
 type Group struct {
 	Channel string // service id

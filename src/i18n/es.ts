@@ -2378,7 +2378,7 @@ export const es = {
       },
       guide: {
         title: "Guía de programación",
-        help: "La señal de cada canal trae lo que da ahora y lo que sigue. Para los próximos días, Nodo importa guías XMLTV (las de tu proveedor de EPG) y las entrega a los reproductores Xtream y a las apps.",
+        help: "La señal de cada canal trae lo que da ahora y lo que sigue, y muchas también los próximos días: Nodo los usa solos. Para los canales que no los traen, importa guías XMLTV (las de tu proveedor de EPG). Todo llega a los reproductores Xtream y a las apps.",
         sources: "Direcciones de las guías XMLTV",
         sourcesHelp: "Una por línea, .xml o .xml.gz, hasta 5. Se importan cada 6 horas. Los canales se enlazan por su «ID de guía» y, si no lo tienen, por el nombre. Se guarda al pulsar Guardar.",
         channels: "{n} canales con guía",
@@ -2386,6 +2386,7 @@ export const es = {
         fetched: "importada {when}",
         unmatched: "Sin guía: {names}. Pon su «ID de guía» en la lista de canales.",
         never: "Todavía no se importó ninguna guía.",
+        signal: "{n} canales sin guía importada toman los próximos días de su propia señal.",
         refresh: "Actualizar ahora",
         running: "Importando…",
       },

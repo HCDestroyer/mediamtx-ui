@@ -507,6 +507,17 @@ func (m *Manager) Guide(id string) ts.NowNext {
 	return it.rt.Guide()
 }
 
+// Schedule is the days ahead of a running service, from its source's EIT schedule.
+func (m *Manager) Schedule(id string) []ts.Event {
+	m.mu.Lock()
+	it, ok := m.items[id]
+	m.mu.Unlock()
+	if !ok || it.rt == nil {
+		return nil
+	}
+	return it.rt.Schedule()
+}
+
 // PlayEntries lists the services: numbered ones first by number, then the rest by name.
 func (m *Manager) PlayEntries() []PlayEntry {
 	m.mu.Lock()

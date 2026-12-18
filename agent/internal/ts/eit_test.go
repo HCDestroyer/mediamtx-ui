@@ -49,7 +49,9 @@ func TestDVBText(t *testing.T) {
 		{"\x11\x00A\x00\xf1", "Añ"},
 		{"El Chapul\xedn Colorado", "El Chapulín Colorado"}, // Latin-1 sent without its table byte
 		{"Pel\xedcula: Mam\xe1 y pap\xe1", "Película: Mamá y papá"},
-		{"CAF\xc9 \xc1RABE", "CAFÉ ÁRABE"}, // 0xC1 followed by a letter-less space: not a 6937 accent
+		{"CAF\xc9 \xc1RABE", "CAFÉ ÁRABE"},             // 0xC1 followed by a letter-less space: not a 6937 accent
+		{"\xC1rea grande", "\u00c1rea grande"},         // Latin-1 Á before a consonant: no letter "r with grave"
+		{"\xC2Area y m\xC2as", "\u00c1rea y m\u00e1s"}, // 6937 acute accents
 		{"", ""},
 	} {
 		if got := DVBText([]byte(c.in)); got != c.want {

@@ -425,6 +425,15 @@ func (s moduleStreams) NowNext(id string) (now, next *module.Programme) {
 	return conv(g.Now), conv(g.Next)
 }
 
+func (s moduleStreams) Schedule(id string) []module.Programme {
+	evs := s.mgr.Schedule(id)
+	out := make([]module.Programme, 0, len(evs))
+	for _, e := range evs {
+		out = append(out, module.Programme{Title: e.Name, Description: e.Text, Lang: e.Lang, Start: e.Start, Duration: e.Duration})
+	}
+	return out
+}
+
 func (s moduleStreams) ServeTS(w http.ResponseWriter, r *http.Request, id, user string) {
 	s.play.ServeTS(w, r, id, user)
 }

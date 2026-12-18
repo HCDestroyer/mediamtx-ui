@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"nodo/agent/internal/module"
 )
 
 func TestGuideKeyMatchesNamesLoosely(t *testing.T) {
@@ -117,7 +119,48 @@ func TestGuideStateListsAreNeverNull(t *testing.T) {
 	m, _ := newModule(t)
 	w := httptest.NewRecorder()
 	m.getGuide(w, httptest.NewRequest(http.MethodGet, "/api/v1/iptv/guide", nil))
-	if body := w.Body.String(); !strings.Contains(body, `"sources":[]`) || !strings.Contains(body, `"unmatched":[]`) {
+	if body := w.Body.String(); !strings.Contains(body, `"sources":[]`) || strings.Contains(body, `"unmatched":null`) {
 		t.Fatalf("a node with no guide answers empty lists, not null: %s", body)
+	}
+}
+
+func TestSignalScheduleFillsChannelsWithoutAnImportedGuide(t *testing.T) {
+	m, f := newModule(t)
+	now := m.store.now()
+	f.mu.Lock()
+	f.sched = map[string][]module.Programme{"noticias": {
+		{Title: "Matutino", Start: now.Add(-30 * time.Minute), Duration: time.Hour},
+		{Title: "Mediodía", Start: now.Add(30 * time.Minute), Duration: time.Hour},
+		{Title: "Pasado mañana", Start: now.Add(48 * time.Hour), Duration: time.Hour},
+	}}
+	f.mu.Unlock()
+
+	titles := func(ps []module.Programme) string {
+		var s []string
+		for _, p := range ps {
+			s = append(s, p.Title)
+		}
+		return strings.Join(s, ", ")
+	}
+	if got := titles(m.programmes("noticias", 0)); got != "Matutino, Mediodía, Pasado mañana" {
+		t.Fatalf("the signal's week: %q", got)
+	}
+	if now, next := m.nowNext("noticias"); now == nil || now.Title != "Matutino" || next == nil || next.Title != "Mediodía" {
+		t.Fatalf("now and next from the signal's schedule: %+v %+v", now, next)
+	}
+	st := m.guideView()
+	if st.Channels != 0 || st.Signal != 1 || strings.Join(st.Unmatched, ",") != "Canal Local HD" {
+		t.Fatalf("%+v", st)
+	}
+
+	// An imported guide for the channel wins over its signal's.
+	if err := m.store.ReplaceGuide([]epgRow{{channel: "noticias", title: "Del proveedor", start: now.Add(-10 * time.Minute).Unix(), stop: now.Add(time.Hour).Unix()}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := titles(m.programmes("noticias", 0)); got != "Del proveedor" {
+		t.Fatalf("the imported guide should win: %q", got)
+	}
+	if st := m.guideView(); st.Channels != 1 || st.Signal != 0 {
+		t.Fatalf("%+v", st)
 	}
 }

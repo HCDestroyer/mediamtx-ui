@@ -2817,6 +2817,7 @@ function GuideCard({ api, value, onChange, disabled }: { api: IptvApi; value: st
             ) : null}
           </div>
         ) : <p className="text-xs text-[var(--muted)]">{G.never}</p>}
+        {state?.signal ? <p className="text-xs text-[var(--muted)]" data-testid="iptv-guide-signal">{fmt(G.signal, { n: state.signal })}</p> : null}
         <div>
           <Button size="sm" variant="secondary" isDisabled={waiting || !value.trim()} onPress={async () => {
             try {

@@ -38,7 +38,7 @@ func (m *Module) nowNext(id string) (now, next *module.Programme) {
 	}
 	// The imported guide fills what the EIT does not say.
 	if now == nil || next == nil {
-		sched, _ := m.store.Schedule(id, t, t.Add(24*time.Hour))
+		sched := m.schedule(id, t, t.Add(24*time.Hour))
 		for i := range sched {
 			p := &sched[i]
 			switch {
@@ -52,11 +52,30 @@ func (m *Module) nowNext(id string) (now, next *module.Programme) {
 	return now, next
 }
 
+// schedule is a channel's programmes between from and to: the imported XMLTV guide when it has the channel, else the
+// days ahead its signal sends (EIT schedule).
+func (m *Module) schedule(id string, from, to time.Time) []module.Programme {
+	if sched, err := m.store.Schedule(id, from, to); err != nil || len(sched) > 0 {
+		return sched
+	}
+	src, ok := m.streams.(module.ScheduleSource)
+	if !ok {
+		return nil
+	}
+	var out []module.Programme
+	for _, p := range src.Schedule(id) {
+		if p.Start.Add(p.Duration).After(from) && p.Start.Before(to) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // programmes is a channel's guide from now on: the imported week when there is one (with the EIT's now in front when
 // it differs), else the EIT's now and next. limit 0: all of it.
 func (m *Module) programmes(id string, limit int) []module.Programme {
 	t := m.store.now()
-	sched, _ := m.store.Schedule(id, t.Add(-epgBehind), t.Add(epgAhead))
+	sched := m.schedule(id, t.Add(-epgBehind), t.Add(epgAhead))
 	var out []module.Programme
 	if len(sched) == 0 {
 		now, next := m.nowNext(id)
