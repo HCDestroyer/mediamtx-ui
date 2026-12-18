@@ -82,6 +82,57 @@ export function formatMoney(cents: number, currency = "GTQ"): string {
   return `${sign}${sym} ${whole}.${String(abs % 100).padStart(2, "0")}`;
 }
 
+/** A ledger line in the month's collections, with its subscriber. */
+export interface IptvReportLine extends IptvMovement {
+  subscriberId: number;
+  username: string;
+  name?: string;
+}
+
+/** The month's collections of the subscribers Nodo bills. Amounts in cents; billed, overdue, cut and owed are now. */
+export interface IptvReport {
+  from: string;
+  to: string;
+  currency: string;
+  charged: number;
+  paid: number;
+  adjusted: number;
+  byMethod: Partial<Record<PayMethod, number>>;
+  billed: number;
+  overdue: number;
+  cut: number;
+  owed: number;
+  lines: IptvReportLine[];
+}
+
+/** What a line does to the balance: a charge adds, a payment takes away, an adjustment goes with its sign. */
+export function effectOf(line: Pick<IptvMovement, "kind" | "amount">): number {
+  return line.kind === "pago" ? -Math.abs(line.amount) : line.amount;
+}
+
+const cents = (n: number) => `${n < 0 ? "-" : ""}${Math.floor(Math.abs(n) / 100)}.${String(Math.abs(n) % 100).padStart(2, "0")}`;
+
+/**
+ * The month's collections as a spreadsheet (CSV that Excel and LibreOffice open as is): one row per movement, the
+ * amount with its effect on the balance. Text that a spreadsheet would run as a formula is kept as text.
+ */
+export function reportCsv(rep: IptvReport, labels: { kinds: Record<string, string>; methods: Record<string, string>; header: readonly string[] }): string {
+  const text = (v: string) => {
+    const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+    return /[",\n\r;]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  };
+  const when = (at: number) => {
+    const d = new Date(at * 1000);
+    const p = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  const rows = rep.lines.map((l) => [
+    when(l.at), text(l.name || l.username), text(l.username), labels.kinds[l.kind] ?? l.kind, l.period ?? "",
+    l.method ? labels.methods[l.method] ?? l.method : "", cents(effectOf(l)), text(l.note ?? ""), text(l.actor || "Nodo"),
+  ].join(","));
+  return "\uFEFF" + [labels.header.join(","), ...rows].join("\r\n") + "\r\n";
+}
+
 /** Reads "150", "150.5", "1,500.50" or "150,50" as cents; null when it is not an amount. */
 export function parseMoney(text: string): number | null {
   let v = text.trim().replace(/^(Q|US\$|\$|€)\s*/i, "");
@@ -366,6 +417,8 @@ export function iptvApi(client: AgentClient) {
     setPackageStart: (id: number, startChannel: string, startAlways: boolean) => r<IptvPackage>("PUT", `${base}/packages/${id}/start`, { startChannel, startAlways }),
     setPackagePrice: (id: number, price: number) => r<IptvPackage>("PUT", `${base}/packages/${id}/price`, { price }),
     billing: (id: number) => r<IptvBilling>("GET", `${base}/subscribers/${id}/billing`),
+    /** The month's collections; month is YYYY-MM, empty for this month. */
+    report: (month = "") => r<IptvReport>("GET", `${base}/billing/report${month ? `?month=${enc(month)}` : ""}`),
     /** day 1 to 28 turns billing on; 0 turns it off (the ledger stays). */
     setBilling: (id: number, day: number, grace: number) => r<IptvBilling>("PUT", `${base}/subscribers/${id}/billing`, { day, grace }),
     addMovement: (id: number, m: { kind: "pago" | "ajuste"; amount: number; method?: PayMethod; note?: string }) => r<IptvBilling>("POST", `${base}/subscribers/${id}/movements`, m),

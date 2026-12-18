@@ -62,6 +62,7 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("GET /api/v1/iptv/subscribers/{id}/billing", sup(m.getBilling))
 	r.Mux.HandleFunc("PUT /api/v1/iptv/subscribers/{id}/billing", sup(m.putBilling))
 	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers/{id}/movements", sup(m.addMovement))
+	r.Mux.HandleFunc("GET /api/v1/iptv/billing/report", sup(m.getReport))
 
 	r.Mux.HandleFunc("POST /api/v1/iptv/import", r.Admin(m.importLines))
 

@@ -121,6 +121,28 @@ func TestASubscriberGoesOverdueThenCutAndBackWhenItPays(t *testing.T) {
 		t.Fatal("billing lifted a cut made by hand")
 	}
 
+	// The month's collections: one charge, two payments by different means, nothing owed now.
+	from, to, ok := monthBounds("2027-01", now)
+	if !ok {
+		t.Fatal("month not parsed")
+	}
+	rep, err := m.store.Report(from, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.From != "2027-01-01" || rep.To != "2027-01-31" || rep.Charged != 15000 || rep.Paid != 15000 || rep.ByMethod["efectivo"] != 5000 ||
+		rep.ByMethod["deposito"] != 10000 || rep.Billed != 1 || rep.Owed != 0 || len(rep.Lines) != 3 || rep.Lines[0].Username != sub.Username {
+		t.Fatalf("report %+v", rep)
+	}
+	if from, to, _ = monthBounds("2026-12", now); true {
+		if rep, _ = m.store.Report(from, to); len(rep.Lines) != 0 || rep.Charged != 0 {
+			t.Fatalf("a month with nothing: %+v", rep)
+		}
+	}
+	if _, _, ok := monthBounds("enero", now); ok {
+		t.Fatal("a bad month was accepted")
+	}
+
 	// Bad input.
 	if code, _ := call(http.MethodPost, base+"/movements", Movement{Kind: MovePayment, Amount: 0}); code != http.StatusBadRequest {
 		t.Fatalf("zero payment: %d", code)

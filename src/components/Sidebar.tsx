@@ -65,7 +65,7 @@ export const GROUPS: Array<{ id: NavGroup; title: string; hint?: string; open?: 
 
 /** Which menu entry owns each IPTV tab: the IPTV page's other tabs light up the closest entry. */
 export const IPTV_TAB_OWNER: Record<string, string> = {
-  subscribers: "subscribers", sessions: "subscribers", import: "subscribers",
+  subscribers: "subscribers", sessions: "subscribers", collections: "subscribers", import: "subscribers",
   devices: "devices",
   channels: "lineup", packages: "lineup", bouquets: "lineup", categories: "lineup", settings: "lineup",
 };

@@ -90,7 +90,9 @@ func cycleDate(year int, month time.Month, day int, loc *time.Location) time.Tim
 	return time.Date(year, month, day, 0, 0, 0, 0, loc)
 }
 
-func midnight(t time.Time) time.Time { return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location()) }
+func midnight(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+}
 
 // standing works out the balance and the charges still owed from the ledger in order: payments and credits cover
 // the oldest debts first.

@@ -174,7 +174,7 @@ Facturación (plan §4.10):
 - [x] Estados al día, moroso y corte, automáticos por fechas (cada 10 min) y manuales desde el portal; Nodo solo levanta los cortes que hizo él
 - [~] Corte aplicado en el servidor: la Lineup API no entrega canales y Xtream rechaza el login (y se cortan las reproducciones abiertas). Falta el canal del operador opcional
 - [x] Reactivación automática al registrar el pago que cubre el saldo; la TV muestra saldo y cargos pendientes en la pantalla de pago
-- [ ] Exportar cobros (sin factura FEL: la hace Argos, decisión 7). Todo esto es para los abonados solo de Nodo; los ligados los factura Argos
+- [x] Cobros del mes y exportación (sin factura FEL: la hace Argos, decisión 7): pestaña «Cobros» en Abonados, también para Atención, con mes anterior/siguiente, cobrado, cargado, ajustes, por cobrar hoy (morosos y en corte), cobrado por forma de pago, los movimientos y «Exportar a Excel (CSV)» (una fila por movimiento con su efecto en el saldo; notas que parecen fórmulas quedan como texto). API `GET /api/v1/iptv/billing/report?month=AAAA-MM`. Todo esto es para los abonados solo de Nodo; los ligados los factura Argos
 - [ ] ⛔ Pago en línea con QR (decisión 8)
 
 App:
@@ -205,7 +205,7 @@ Integración con Argos (plan §4.12; contrato `contrato-nodo-iptv.md`, pedidos a
 - [x] Abonado de tipo sitio en la TV: sin recordatorio ni pantalla de pago; en corte "consulte en recepción"
 
 Portal:
-- [ ] Resumen (activos, morosos, en corte, equipos en línea, cobros del mes)
+- [x] Resumen (activos, morosos, en corte, equipos en línea, cobros del mes): cifras arriba de Abonados y Equipos, y «Cobros» con el mes
 - [ ] Ficha del abonado con facturación y equipos; sección Mensajes
 
 ## Fase R · App Roku — ⏸️

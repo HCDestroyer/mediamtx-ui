@@ -256,10 +256,10 @@ type DeviceView struct {
 	Fallback     string `json:"fallback,omitempty"`
 	StartChannel int64  `json:"startChannel,omitempty"` // stream id
 	// StartAlways opens StartChannel at every switch-on, over the viewer's last channel (set on the package).
-	StartAlways bool `json:"startAlways,omitempty"`
-	Kids         bool   `json:"kids"`
-	Channels     string `json:"channels"`
-	Room         string `json:"room,omitempty"`
+	StartAlways bool   `json:"startAlways,omitempty"`
+	Kids        bool   `json:"kids"`
+	Channels    string `json:"channels"`
+	Room        string `json:"room,omitempty"`
 	// Link is fibra or inalambrico: on a wireless link the app keeps a longer buffer and waits longer before it
 	// gives up on the main delivery.
 	Link string `json:"link"`
