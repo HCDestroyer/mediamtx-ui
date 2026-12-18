@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AlertDialog, Alert, Button, Card, Chip, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
-import { ArrowDown, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
+import { TriangleAlert, ArrowDown, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
 import { cardChannel, SLATE_TEXT_MAX, SLATE_TITLE_MAX } from "../core/agent/form";
 import type { SlateBackground } from "../core/agent/types";
@@ -1324,6 +1324,19 @@ function QualityHistoryView({ api }: { api: IptvApi }) {
   if (!h) return <LoadingView rows={2} />;
   const empty = h.days.every((d) => d.good + d.fair + d.bad === 0);
   return (
+    <>
+    {h.worse?.length ? (
+      <section className="flex gap-3 rounded-xl border border-[var(--danger)] bg-[color-mix(in_srgb,var(--danger)_8%,transparent)] p-4" role="alert" data-testid="iptv-quality-worse">
+        <TriangleAlert className="mt-0.5 size-5 shrink-0 text-[var(--danger)]" aria-hidden />
+        <div className="flex flex-col gap-1 text-sm">
+          <h3 className="font-semibold">{Q.worseTitle}</h3>
+          {h.worse.map((z) => (
+            <p key={z.zone}>{fmt(Q.worseLine, { zone: z.zone, bad: z.badTvs, tvs: z.tvs, before: Math.round(z.before * 100) })}</p>
+          ))}
+          <p className="text-[var(--muted)]">{Q.worseHelp}</p>
+        </div>
+      </section>
+    ) : null}
     <section className="flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4" data-testid="iptv-quality-history">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -1369,6 +1382,7 @@ function QualityHistoryView({ api }: { api: IptvApi }) {
         </>
       )}
     </section>
+    </>
   );
 }
 

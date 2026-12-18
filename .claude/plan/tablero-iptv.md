@@ -237,7 +237,7 @@ Hecho cuando: **un espectador OTT se reparte entre dos bordes según la carga, y
 
 ## Fase 6 · Extras — ⏸️
 
-- [~] Panel de QoE: Equipos de TV → **Calidad** (también para Atención) con las TV de peor a mejor según su informe de red (cortes por hora, reaperturas, velocidad, variación, tiempo de apertura), filtro fibra/inalámbrico, qué falla en palabras simples y qué revisar (radio del abonado, Wi-Fi de la casa, plan, ONT/fibra, tipo de entrega); historia de 7 a 60 días con el peor informe de cada TV por día y resumen por zona (dos meses guardados); falta alertar sola cuando una zona empeora
+- [~] Panel de QoE: Equipos de TV → **Calidad** (también para Atención) con las TV de peor a mejor según su informe de red (cortes por hora, reaperturas, velocidad, variación, tiempo de apertura), filtro fibra/inalámbrico, qué falla en palabras simples y qué revisar (radio del abonado, Wi-Fi de la casa, plan, ONT/fibra, tipo de entrega); historia de 7 a 60 días con el peor informe de cada TV por día y resumen por zona (dos meses guardados); aviso solo de las zonas que empeoraron (en la pestaña y en los pendientes de Inicio); falta mandar ese aviso fuera del panel (correo o mensajería)
 - [ ] SMPTE 2022-1 FEC
 - [ ] Integración PMS (hotel) y facturación (ISP)
 - [ ] Portal para MAG (`iptv/stalker`) y Vega OS, si hay demanda

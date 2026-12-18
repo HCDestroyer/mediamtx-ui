@@ -100,6 +100,10 @@ cliente dice «se me corta».
 - **Por zona:** las zonas de los abonados (la de su ficha), primero las que tienen más problemas; cada TV cuenta por su
   peor día del período. Sirve para ver si el problema es de un sector (un nodo de fibra, un enlace de radio) y no de
   una casa.
+- **Zonas que empeoraron:** Nodo avisa solo, arriba de la pestaña y en los pendientes de Inicio, cuando en una zona al
+  menos 2 TV (de 3 o más que mandan informe) tuvieron red con problemas en los últimos 2 días, y eso es claramente peor
+  que la semana anterior (sube 20 puntos y al menos se duplica). Una sola casa nunca hace saltar la zona, y una zona
+  que siempre anda mal tampoco: el aviso es para lo que cambió. Los abonados sin zona no cuentan.
 
 ## Nodo TV web (LG, Samsung y navegador)
 

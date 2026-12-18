@@ -79,6 +79,7 @@ export default function HomePage() {
     if (summary.overdue) todos.push({ tone: "warning", count: summary.overdue, text: T.todo.overdue, href: hrefFor({ name: "iptv", tab: "subscribers" }) });
     if (summary.cut) todos.push({ tone: "danger", count: summary.cut, text: T.todo.cut, href: hrefFor({ name: "iptv", tab: "subscribers" }) });
     if (summary.devicesPending) todos.push({ tone: "accent", count: summary.devicesPending, text: T.todo.devices, href: hrefFor({ name: "iptv", tab: "devices" }) });
+    if (summary.zonesWorse) todos.push({ tone: "danger", count: summary.zonesWorse, text: T.todo.zonesWorse, href: hrefFor({ name: "iptv", tab: "quality" }) });
   }
   if (down) todos.push({ tone: "danger", count: down, text: T.todo.channelsDown, href: hrefFor({ name: "channels" }) });
 

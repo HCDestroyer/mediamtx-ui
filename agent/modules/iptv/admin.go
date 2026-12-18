@@ -178,6 +178,8 @@ type Summary struct {
 	// Devices of the app: waiting to be enabled, and enabled or preset.
 	DevicesPending int `json:"devicesPending"`
 	Devices        int `json:"devices"`
+	// Zones whose TVs look worse in the last two days than in the week before.
+	ZonesWorse int `json:"zonesWorse,omitempty"`
 }
 
 func (m *Module) summary(w http.ResponseWriter, _ *http.Request) {
@@ -193,6 +195,9 @@ func (m *Module) summary(w http.ResponseWriter, _ *http.Request) {
 	s.Streams = len(m.screens.list())
 	if counts, err := m.store.DeviceCounts(); err == nil {
 		s.DevicesPending, s.Devices = counts[DevPending], counts[DevEnabled]+counts[DevPreset]
+	}
+	if worse, err := m.store.WorseZones(time.Now()); err == nil {
+		s.ZonesWorse = len(worse)
 	}
 	m.mu.Lock()
 	s.Listening = m.server != nil

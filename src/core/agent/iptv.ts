@@ -238,6 +238,8 @@ export interface IptvSummary {
   listening: boolean;
   devicesPending?: number;
   devices?: number;
+  /** Zones whose TVs look worse in the last two days than in the week before. */
+  zonesWorse?: number;
 }
 
 export interface IptvSession { subscriberId: number; username: string; channel: string; ip: string; kind: "ts" | "hls"; since: number }
@@ -382,7 +384,9 @@ export function qualityRows(devices: IptvDevice[], nowSec = Date.now() / 1000): 
 /** Each day, the TVs that reported counted by their worst report; each zone, its TVs by their worst day. */
 export interface QualityDay { day: string; good: number; fair: number; bad: number }
 export interface QualityZone { zone: string; tvs: number; good: number; fair: number; bad: number }
-export interface QualityHistory { days: QualityDay[]; zones: QualityZone[] }
+/** A zone whose TVs look worse in the last two days than in the week before; shares are 0–1. */
+export interface ZoneTrend { zone: string; badTvs: number; tvs: number; recent: number; before: number; beforeTvs: number }
+export interface QualityHistory { days: QualityDay[]; zones: QualityZone[]; worse?: ZoneTrend[] }
 
 export interface ArgosNotice {
   id: number;

@@ -1,6 +1,7 @@
 package iptv
 
 import (
+	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -85,6 +86,7 @@ type QualityZone struct {
 type QualityHistory struct {
 	Days  []QualityDay  `json:"days"`
 	Zones []QualityZone `json:"zones"`
+	Worse []ZoneTrend   `json:"worse"` // zones that got worse in the last two days
 }
 
 // QualityHistory reads the last n days up to today, every day present (zeros where no TV reported), and the zones
@@ -169,10 +171,102 @@ func (m *Module) qualityHistory(w http.ResponseWriter, r *http.Request) {
 		n = 14
 	}
 	n = min(max(n, 7), netDaysKept)
-	h, err := m.store.QualityHistory(n, time.Now())
+	now := time.Now()
+	h, err := m.store.QualityHistory(n, now)
+	if err == nil {
+		h.Worse, err = m.store.WorseZones(now)
+	}
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, h)
+}
+
+// ZoneTrend is a zone whose TVs look worse lately than they used to: the share of TV-days with a bad link in the last
+// two days against the seven days before.
+type ZoneTrend struct {
+	Zone      string  `json:"zone"`
+	BadTVs    int     `json:"badTvs"`    // TVs with a bad day lately
+	TVs       int     `json:"tvs"`       // TVs that reported lately
+	Recent    float64 `json:"recent"`    // share of bad TV-days lately, 0–1
+	Before    float64 `json:"before"`    // the same in the seven days before
+	BeforeTVs int     `json:"beforeTvs"` // TVs that reported then
+}
+
+// A zone is flagged when at least zoneMinBad TVs of at least zoneMinTVs had a bad day lately, and the share of bad
+// TV-days went up by zoneJump and at least doubled: one house never flags a zone, a zone that is always bad neither.
+const (
+	zoneMinTVs = 3
+	zoneMinBad = 2
+	zoneJump   = 0.2
+)
+
+// WorseZones lists the zones that got worse, the biggest jump first. Subscribers with no zone are not a sector and
+// are left out.
+func (s *Store) WorseZones(today time.Time) ([]ZoneTrend, error) {
+	recentFrom := today.AddDate(0, 0, -1).Format(time.DateOnly)
+	beforeFrom := today.AddDate(0, 0, -8).Format(time.DateOnly)
+	rows, err := s.db.Query(`SELECT n.device_id, n.day >= ?, n.quality, s.zone
+		FROM net_days n JOIN devices d ON d.id = n.device_id JOIN subscribers s ON s.id = d.subscriber_id
+		WHERE n.day >= ? AND s.zone != ''`, recentFrom, beforeFrom)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	type tally struct {
+		days, bad   [2]int // [before, recent]
+		tvs, badTVs [2]map[int64]bool
+	}
+	zones := map[string]*tally{}
+	for rows.Next() {
+		var id int64
+		var recent bool
+		var q int
+		var zone string
+		if err := rows.Scan(&id, &recent, &q, &zone); err != nil {
+			return nil, err
+		}
+		t := zones[zone]
+		if t == nil {
+			t = &tally{tvs: [2]map[int64]bool{{}, {}}, badTVs: [2]map[int64]bool{{}, {}}}
+			zones[zone] = t
+		}
+		i := 0
+		if recent {
+			i = 1
+		}
+		t.days[i]++
+		t.tvs[i][id] = true
+		if q == netBad {
+			t.bad[i]++
+			t.badTVs[i][id] = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := []ZoneTrend{}
+	for zone, t := range zones {
+		if t.days[1] == 0 || len(t.tvs[1]) < zoneMinTVs || len(t.badTVs[1]) < zoneMinBad {
+			continue
+		}
+		z := ZoneTrend{Zone: zone, BadTVs: len(t.badTVs[1]), TVs: len(t.tvs[1]), BeforeTVs: len(t.tvs[0]),
+			Recent: float64(t.bad[1]) / float64(t.days[1])}
+		if t.days[0] > 0 {
+			z.Before = float64(t.bad[0]) / float64(t.days[0])
+		}
+		if z.Recent >= z.Before+zoneJump && z.Recent >= 2*z.Before {
+			z.Recent, z.Before = math.Round(z.Recent*100)/100, math.Round(z.Before*100)/100
+			out = append(out, z)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i].Recent-out[i].Before, out[j].Recent-out[j].Before
+		if a != b {
+			return a > b
+		}
+		return out[i].Zone < out[j].Zone
+	})
+	return out, nil
 }

@@ -1,6 +1,7 @@
 package iptv
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -71,5 +72,59 @@ func TestQualityHistory(t *testing.T) {
 	}
 	if len(h.Zones) != 2 || h.Zones[0].Zone != "Norte" || h.Zones[0].Bad != 1 || h.Zones[1].Zone != "Sur" || h.Zones[1].Good != 1 {
 		t.Fatalf("zones, the troubled first: %+v", h.Zones)
+	}
+}
+
+func TestWorseZones(t *testing.T) {
+	m, _ := newModule(t)
+	today := time.Date(2026, 12, 18, 12, 0, 0, 0, time.Local)
+	mac := 0
+	zone := func(name string, n int) []int64 {
+		sub, err := m.store.CreateSubscriber(Subscriber{Username: "z-" + name, Password: "clave-segura", Zone: name, Screens: 10}, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []int64
+		for range n {
+			mac++
+			d, _, err := m.store.Register(Registration{InstallID: fmt.Sprintf("tv-%s-%04d", name, mac)}, "10.0.0.5")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := m.store.EnableFor(d.ID, sub); err != nil {
+				t.Fatal(err)
+			}
+			ids = append(ids, d.ID)
+		}
+		return ids
+	}
+	bad := NetReport{DownMbps: 50, JitterMs: 120}
+	good := NetReport{DownMbps: 50, JitterMs: 5}
+	report := func(ids []int64, from, to int, rep func(i int) NetReport) {
+		for day := from; day <= to; day++ {
+			for i, id := range ids {
+				r := rep(i)
+				r.At = today.AddDate(0, 0, -day).Unix()
+				if err := m.store.SetDeviceNet(id, r); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	north := zone("Norte", 4) // fine all week, three TVs bad in the last two days: flagged
+	report(north, 2, 8, func(int) NetReport { return good })
+	report(north, 0, 1, func(i int) NetReport { return map[bool]NetReport{true: bad, false: good}[i < 3] })
+	south := zone("Sur", 3) // always bad: not news
+	report(south, 0, 8, func(int) NetReport { return bad })
+	east := zone("Este", 3) // one house went bad: not a zone problem
+	report(east, 2, 8, func(int) NetReport { return good })
+	report(east, 0, 1, func(i int) NetReport { return map[bool]NetReport{true: bad, false: good}[i == 0] })
+
+	worse, err := m.store.WorseZones(today)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(worse) != 1 || worse[0].Zone != "Norte" || worse[0].BadTVs != 3 || worse[0].TVs != 4 || worse[0].Before != 0 || worse[0].Recent != 0.75 {
+		t.Fatalf("only Norte got worse: %+v", worse)
 	}
 }
