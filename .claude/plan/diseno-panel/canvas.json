@@ -1,0 +1,135 @@
+{
+"v": 3,
+"createdOnFiles": {
+"v": 1,
+"at": "2026-12-17T23:58:00Z"
+},
+"title": "Rediseño del panel Nodo",
+"launch": {
+"view": "canvas"
+},
+"pages": [],
+"boards": {
+"Main.dc.html": {
+"x": 0,
+"y": 0,
+"w": 1440,
+"h": 1000,
+"title": "Inicio · atención y cobros",
+"expand": "fill"
+},
+"Abonados.dc.html": {
+"x": 1520,
+"y": 0,
+"w": 1440,
+"h": 1000,
+"title": "Abonados con ficha lateral",
+"expand": "fill"
+},
+"Cobrar.dc.html": {
+"x": 0,
+"y": 1420,
+"w": 1440,
+"h": 1000,
+"title": "Cobrar o renovar, en 3 pasos",
+"expand": "fill",
+"is_interactive": true
+},
+"Canales.dc.html": {
+"x": 1520,
+"y": 1420,
+"w": 1440,
+"h": 1000,
+"title": "Canales con pestañas",
+"expand": "fill"
+},
+"MovilInicio.dc.html": {
+"x": 0,
+"y": 2840,
+"w": 390,
+"h": 844,
+"title": "Teléfono · Inicio"
+},
+"MovilAbonado.dc.html": {
+"x": 470,
+"y": 2840,
+"w": 390,
+"h": 844,
+"title": "Teléfono · Ficha del abonado"
+},
+"MovilMenu.dc.html": {
+"x": 940,
+"y": 2840,
+"w": 390,
+"h": 844,
+"title": "Teléfono · Menú Más"
+},
+"Sidebar.dc.html": {
+"x": 1520,
+"y": 2840,
+"w": 264,
+"h": 1000,
+"title": "Componente · menú lateral"
+},
+"Topbar.dc.html": {
+"x": 1864,
+"y": 2840,
+"w": 1176,
+"h": 72,
+"title": "Componente · barra superior"
+},
+"Temas.dc.html": {
+"x": 3040,
+"y": 0,
+"w": 1440,
+"h": 1040,
+"title": "Seis temas, claro y oscuro"
+},
+"Preferencias.dc.html": {
+"x": 3040,
+"y": 1420,
+"w": 1440,
+"h": 1100,
+"title": "Mi perfil · apariencia e idioma",
+"expand": "fill",
+"is_interactive": true
+}
+},
+"order": [
+"Main.dc.html",
+"Abonados.dc.html",
+"Temas.dc.html",
+"Cobrar.dc.html",
+"Canales.dc.html",
+"Preferencias.dc.html",
+"MovilInicio.dc.html",
+"MovilAbonado.dc.html",
+"MovilMenu.dc.html",
+"Sidebar.dc.html",
+"Topbar.dc.html"
+],
+"notes": {
+"t1": {
+"x": 0,
+"y": -300,
+"text": "Lo diario: quien atiende y cobra",
+"kind": "title1",
+"maxW": 4480
+},
+"t2": {
+"x": 0,
+"y": 1120,
+"text": "Cobrar sin perderse, lo técnico ordenado, y cada quien con su idioma y tema",
+"kind": "title1",
+"maxW": 4480
+},
+"t3": {
+"x": 0,
+"y": 2540,
+"text": "En el teléfono, y las piezas que se repiten",
+"kind": "title1",
+"maxW": 3040
+}
+},
+"designSystems": []
+}

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Cobrar o renovar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Nunito:wght@700;800;900&amp;display=swap">
+<style>
+body{margin:0;background:#F6F5F2}
+a{color:#16181D}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #F6F5F2; font-family: Inter, system-ui, sans-serif; color: #16181D">
+  <div style="flex: 1 1 264px; max-width: 100%">
+    <dc-import name="Sidebar" active="cobrar" hint-size="264px,1000px"></dc-import>
+  </div>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <dc-import name="Topbar" hint-size="100%,72px"></dc-import>
+    <main style="width: 100%; max-width: 980px; margin: 0 auto; box-sizing: border-box; padding: 40px 40px 64px; display: flex; flex-direction: column; gap: 28px">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <h1 style="margin: 0; font-family: Nunito, sans-serif; font-size: 30px; font-weight: 900">Cobrar o renovar</h1>
+        <p style="margin: 0; font-size: 16px; color: #4A4F59">Tres pasos. Al confirmar, la TV del abonado vuelve sola en un minuto.</p>
+      </div>
+
+      <ol aria-label="Pasos" style="list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px">
+        <sc-for list="{{steps}}" as="s" hint-placeholder-count="3">
+          <li style="flex: 1 1 180px; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; background: {{s.bg}}; color: {{s.fg}}; font-size: 15px; font-weight: 600">
+            <span style="width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center; font-size: 14px; background: {{s.dotBg}}; color: {{s.dotFg}}">{{s.n}}</span>
+            {{s.label}}
+          </li>
+        </sc-for>
+      </ol>
+
+      <sc-if value="{{isStep1}}" hint-placeholder-val="{{ true }}">
+        <section style="background: #FFFFFF; border: 1px solid #E6E4DF; border-radius: 24px; padding: 28px; display: flex; flex-direction: column; gap: 18px">
+          <label style="display: flex; flex-direction: column; gap: 8px; font-size: 15px; font-weight: 600">
+            ¿A quién le cobra?
+            <input type="search" value="rosa" style="height: 52px; padding: 0 16px; border-radius: 14px; border: 2px solid #2F6FED; font: inherit; font-size: 17px; font-weight: 400; color: #16181D; outline: none">
+          </label>
+          <span style="font-size: 14px; color: #5B606B">Nombre, teléfono, usuario o el código que muestra su TV</span>
+          <sc-for list="{{matches}}" as="m" hint-placeholder-count="2">
+            <button type="button" onClick="{{m.pick}}" style="display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 16px; border: 1px solid #E6E4DF; background: #FFFFFF; font: inherit; text-align: left; cursor: pointer">
+              <span style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+                <span style="font-size: 17px; font-weight: 600; color: #16181D">{{m.name}}</span>
+                <span style="font-size: 14px; color: #5B606B">{{m.sub}}</span>
+              </span>
+              <span style="padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: {{m.sbg}}; color: {{m.sfg}}">{{m.state}}</span>
+            </button>
+          </sc-for>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{isStep2}}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+          <section style="flex: 3 1 420px; min-width: 0; background: #FFFFFF; border: 1px solid #E6E4DF; border-radius: 24px; padding: 28px; display: flex; flex-direction: column; gap: 24px">
+            <div role="group" aria-label="Cuánto tiempo paga" style="display: flex; flex-direction: column; gap: 10px">
+              <span style="font-size: 15px; font-weight: 600">¿Cuánto tiempo paga?</span>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px">
+                <sc-for list="{{periods}}" as="o" hint-placeholder-count="4">
+                  <button type="button" onClick="{{o.pick}}" aria-pressed="{{o.pressed}}" style="height: 72px; border-radius: 16px; border: 2px solid {{o.border}}; background: {{o.bg}}; font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: #16181D">
+                    <strong style="font-size: 17px">{{o.label}}</strong>
+                    <span style="font-size: 14px; color: #4A4F59">{{o.price}}</span>
+                  </button>
+                </sc-for>
+              </div>
+            </div>
+            <div role="group" aria-label="Cómo paga" style="display: flex; flex-direction: column; gap: 10px">
+              <span style="font-size: 15px; font-weight: 600">¿Cómo paga?</span>
+              <div style="display: flex; flex-wrap: wrap; gap: 10px">
+                <sc-for list="{{methods}}" as="o" hint-placeholder-count="4">
+                  <button type="button" onClick="{{o.pick}}" aria-pressed="{{o.pressed}}" style="height: 48px; padding: 0 18px; border-radius: 999px; border: 2px solid {{o.border}}; background: {{o.bg}}; font: inherit; font-size: 15px; font-weight: 600; color: #16181D; cursor: pointer">{{o.label}}</button>
+                </sc-for>
+              </div>
+            </div>
+            <label style="display: flex; flex-direction: column; gap: 8px; font-size: 15px; font-weight: 600">
+              Número de recibo o boleta (si tiene)
+              <input type="text" style="height: 48px; padding: 0 14px; border-radius: 12px; border: 1px solid #D5D2CA; font: inherit; font-weight: 400">
+            </label>
+          </section>
+          <aside style="flex: 2 1 260px; min-width: 0; background: #16181D; color: #FFFFFF; border-radius: 24px; padding: 28px; display: flex; flex-direction: column; gap: 16px">
+            <span style="font-size: 14px; color: #C3C8D2">Resumen</span>
+            <strong style="font-family: Nunito, sans-serif; font-size: 22px; font-weight: 800">Rosa Díaz</strong>
+            <div style="display: flex; justify-content: space-between; font-size: 15px"><span style="color: #C3C8D2">Debe desde</span><span>10 de diciembre</span></div>
+            <div style="display: flex; justify-content: space-between; font-size: 15px"><span style="color: #C3C8D2">Servicio hasta</span><strong>{{until}}</strong></div>
+            <div style="height: 1px; background: #2E343F"></div>
+            <div style="display: flex; justify-content: space-between; align-items: baseline"><span style="color: #C3C8D2">Total</span><strong style="font-size: 30px">{{total}}</strong></div>
+            <button type="button" onClick="{{confirm}}" style="height: 52px; border-radius: 14px; border: 0; background: #2F6FED; color: #FFFFFF; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer">Confirmar el pago</button>
+            <button type="button" onClick="{{back}}" style="height: 44px; border-radius: 12px; border: 1px solid #2E343F; background: transparent; color: #FFFFFF; font: inherit; font-size: 15px; cursor: pointer">Cambiar de abonado</button>
+          </aside>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{isStep3}}" hint-placeholder-val="{{ false }}">
+        <section style="background: #FFFFFF; border: 1px solid #E6E4DF; border-radius: 24px; padding: 48px 32px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px">
+          <span style="width: 72px; height: 72px; border-radius: 36px; background: #E5F4EC; display: grid; place-items: center">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#1A6B42" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg>
+          </span>
+          <h2 style="margin: 0; font-family: Nunito, sans-serif; font-size: 26px; font-weight: 900">Pago registrado</h2>
+          <p style="margin: 0; font-size: 16px; line-height: 1.5; color: #4A4F59; max-width: 460px">Rosa Díaz tiene servicio hasta el <strong style="color: #16181D">{{until}}</strong>. Sus 2 TV vuelven solas en un minuto.</p>
+          <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px">
+            <button type="button" style="height: 48px; padding: 0 18px; border-radius: 12px; border: 1px solid #E6E4DF; background: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600; color: #16181D">Imprimir recibo</button>
+            <button type="button" style="height: 48px; padding: 0 18px; border-radius: 12px; border: 1px solid #E6E4DF; background: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600; color: #16181D">Enviar recibo por WhatsApp</button>
+            <button type="button" onClick="{{again}}" style="height: 48px; padding: 0 18px; border-radius: 12px; border: 0; background: #16181D; color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600">Cobrar a otro abonado</button>
+          </div>
+        </section>
+      </sc-if>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { step: 1, period: 1, method: 0 };
+  }
+  renderVals() {
+    const st = this.state;
+    const go = (step) => () => this.setState({ step });
+    const P = [['1 mes', 'Q 150', 'Q 150.00', '10 de enero'], ['3 meses', 'Q 435', 'Q 435.00', '10 de marzo'], ['6 meses', 'Q 840', 'Q 840.00', '10 de junio'], ['1 año', 'Q 1 620', 'Q 1 620.00', '10 de diciembre de 2027']];
+    const M = ['Efectivo', 'Transferencia', 'Depósito', 'Tarjeta'];
+    const sel = (on) => ({ border: on ? '#2F6FED' : '#E6E4DF', bg: on ? '#EEF3FE' : '#FFFFFF', pressed: on ? 'true' : 'false' });
+    const labels = ['Abonado', 'Pago', 'Listo'];
+    return {
+      isStep1: st.step === 1, isStep2: st.step === 2, isStep3: st.step === 3,
+      steps: labels.map((label, i) => {
+        const n = i + 1, done = n < st.step, cur = n === st.step;
+        return { n: done ? '✓' : String(n), label, bg: cur ? '#FFFFFF' : 'transparent', fg: cur || done ? '#16181D' : '#5B606B',
+          dotBg: cur ? '#2F6FED' : done ? '#E5F4EC' : '#ECEAE4', dotFg: cur ? '#FFFFFF' : done ? '#1A6B42' : '#4A4F59' };
+      }),
+      matches: [
+        { name: 'Rosa Díaz', sub: 'Hogar · 5555 0142 · 2 TV', state: 'En pausa', sbg: '#FDECEA', sfg: '#A3271C', pick: go(2) },
+        { name: 'Rosalía Méndez', sub: 'Hogar · 5555 7781 · 1 TV', state: 'Al día', sbg: '#E5F4EC', sfg: '#1A6B42', pick: go(2) }
+      ],
+      periods: P.map((p, i) => ({ label: p[0], price: p[1], pick: () => this.setState({ period: i }), ...sel(st.period === i) })),
+      methods: M.map((label, i) => ({ label, pick: () => this.setState({ method: i }), ...sel(st.method === i) })),
+      total: P[st.period][2], until: P[st.period][3],
+      confirm: go(3), back: go(1), again: () => this.setState({ step: 1, period: 1, method: 0 })
+    };
+  }
+}
+</script>
+</body>
+</html>

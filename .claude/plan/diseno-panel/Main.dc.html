@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Inicio del panel Nodo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Nunito:wght@700;800;900&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: {{p.bg}}; font-family: Inter, system-ui, sans-serif; color: {{p.ink}}">
+  <div style="flex: 1 1 264px; max-width: 100%">
+    <dc-import name="Sidebar" active="inicio" role="{{role}}" modo="{{modo}}" tema="{{tema}}" hint-size="264px,1000px"></dc-import>
+  </div>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <dc-import name="Topbar" modo="{{modo}}" tema="{{tema}}" hint-size="100%,72px"></dc-import>
+    <main style="width: 100%; max-width: 1120px; margin: 0 auto; box-sizing: border-box; padding: 40px 40px 64px; display: flex; flex-direction: column; gap: 40px">
+
+      <div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 14px; color: {{p.muted}}">Jueves 17 de diciembre</span>
+          <h1 style="margin: 0; font-family: Nunito, sans-serif; font-size: 34px; font-weight: 900; letter-spacing: -0.01em">Buenos días, Marta</h1>
+          <p style="margin: 0; font-size: 16px; color: {{p.text2}}">Esto es lo que necesita su atención hoy.</p>
+        </div>
+        <span style="font-size: 13px; color: {{p.muted}}; background: {{p.soft}}; border-radius: 999px; padding: 6px 12px">Datos de ejemplo</span>
+      </div>
+
+      <section aria-label="Acciones rápidas" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px">
+        <sc-for list="{{actions}}" as="a" hint-placeholder-count="4">
+          <a href="{{a.href}}" style="text-decoration: none; color: {{p.ink}}; background: {{p.surface}}; border: 1px solid {{p.border}}; border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 14px; min-height: 132px; box-sizing: border-box">
+            <span style="width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: {{a.tint}}">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{a.ic}}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{a.d}}"></path></svg>
+            </span>
+            <span style="display: flex; flex-direction: column; gap: 4px">
+              <strong style="font-size: 17px; font-weight: 700">{{a.label}}</strong>
+              <span style="font-size: 14px; color: {{p.muted}}; line-height: 1.4">{{a.hint}}</span>
+            </span>
+          </a>
+        </sc-for>
+      </section>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+        <section aria-labelledby="hoy" style="flex: 3 1 460px; min-width: 0; background: {{p.surface}}; border: 1px solid {{p.border}}; border-radius: 24px; padding: 28px; display: flex; flex-direction: column; gap: 8px">
+          <h2 id="hoy" style="margin: 0 0 12px; font-family: Nunito, sans-serif; font-size: 22px; font-weight: 800">Para hoy</h2>
+          <sc-for list="{{todos}}" as="t" hint-placeholder-count="4">
+            <div style="display: flex; align-items: center; gap: 16px; padding: 14px 0; border-top: 1px solid {{p.line}}">
+              <span style="flex: none; min-width: 44px; height: 44px; padding: 0 8px; box-sizing: border-box; border-radius: 14px; display: grid; place-items: center; font-weight: 700; font-size: 17px; background: {{t.bg}}; color: {{t.fg}}">{{t.count}}</span>
+              <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+                <span style="font-size: 16px; font-weight: 600">{{t.title}}</span>
+                <span style="font-size: 14px; color: {{p.muted}}">{{t.sub}}</span>
+              </span>
+              <a href="{{t.href}}" style="flex: none; font-size: 15px; font-weight: 600; text-decoration: none; color: {{p.ink}}; padding: 12px 16px; border-radius: 12px; background: {{p.soft}}">{{t.cta}}</a>
+            </div>
+          </sc-for>
+        </section>
+
+        <section aria-labelledby="mes" style="flex: 2 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+          <div style="background: {{p.surface}}; border: 1px solid {{p.border}}; border-radius: 24px; padding: 28px; display: flex; flex-direction: column; gap: 20px">
+            <h2 id="mes" style="margin: 0; font-family: Nunito, sans-serif; font-size: 22px; font-weight: 800">Este mes</h2>
+            <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px">
+              <sc-for list="{{stats}}" as="s" hint-placeholder-count="4">
+                <div style="display: flex; flex-direction: column; gap: 4px">
+                  <span style="font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums">{{s.value}}</span>
+                  <span style="font-size: 14px; color: {{p.muted}}">{{s.label}}</span>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+          <div style="background: {{p.surface}}; border: 1px solid {{p.border}}; border-radius: 24px; padding: 28px; display: flex; flex-direction: column; gap: 14px">
+            <h2 style="margin: 0; font-family: Nunito, sans-serif; font-size: 18px; font-weight: 800">Lo último</h2>
+            <sc-for list="{{feed}}" as="f" hint-placeholder-count="3">
+              <div style="display: flex; gap: 12px; align-items: baseline">
+                <span style="flex: none; width: 8px; height: 8px; border-radius: 4px; background: {{f.dot}}; transform: translateY(-1px)"></span>
+                <span style="flex: 1; font-size: 14px; line-height: 1.45">{{f.text}}</span>
+                <span style="flex: none; font-size: 13px; color: {{p.muted}}">{{f.when}}</span>
+              </div>
+            </sc-for>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"modo":{"editor":"enum","options":["claro","oscuro"],"default":"claro","section":"Tema"},"tema":{"editor":"enum","options":["azul","ambar","verde","coral","violeta","grafito"],"default":"azul","section":"Tema"},"role":{"editor":"enum","options":["atencion","tecnico"],"default":"atencion"},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  palette(modo, tema) {
+    const dark = modo === 'oscuro';
+    const T = {
+      azul: ['#2F6FED', '#1F4FB8', '#8FB2FF', '#FFFFFF'],
+      ambar: ['#FFC83D', '#7A5600', '#FFD873', '#16181D'],
+      verde: ['#20A464', '#146B41', '#6FD9A1', '#FFFFFF'],
+      coral: ['#F0623F', '#A93A1C', '#FF9D84', '#FFFFFF'],
+      violeta: ['#7C5CFF', '#4E35C2', '#B7A6FF', '#FFFFFF'],
+      grafito: ['#3A3F48', '#16181D', '#E2E4E8', '#FFFFFF']
+    }[tema] || ['#2F6FED', '#1F4FB8', '#8FB2FF', '#FFFFFF'];
+    const P = dark ? {
+      bg: '#0F1115', surface: '#171A20', ink: '#F2F0EB', text2: '#C9CDD5', muted: '#A3A9B4', border: '#2A2F38', line: '#232831', soft: '#222730',
+      ok: ['#133224', '#7CD6A3'], warn: ['#3A2A08', '#F5C062'], bad: ['#3D1714', '#F49B92'], info: ['#16244A', '#A9C0FF'], gray: ['#222730', '#C9CDD5']
+    } : {
+      bg: '#F6F5F2', surface: '#FFFFFF', ink: '#16181D', text2: '#4A4F59', muted: '#5B606B', border: '#E6E4DF', line: '#EFEDE8', soft: '#F1EFEA',
+      ok: ['#E5F4EC', '#1A6B42'], warn: ['#FFF1D6', '#7A4E00'], bad: ['#FDECEA', '#A3271C'], info: ['#E8EEFD', '#1D43B8'], gray: ['#F1EFEA', '#4A4F59']
+    };
+    const grafitoDark = dark && tema === 'grafito';
+    P.accent = grafitoDark ? '#E2E4E8' : T[0];
+    P.onAccent = grafitoDark ? '#16181D' : T[3];
+    P.strong = dark ? T[2] : T[1];
+    P.accentSoft = (grafitoDark ? '#E2E4E8' : T[0]) + (dark ? '2E' : '24');
+    P.okFg = P.ok[1]; P.badBg = P.bad[0]; P.badFg = P.bad[1];
+    return P;
+  }
+  renderVals() {
+    const modo = this.props.modo ?? 'claro';
+    const tema = this.props.tema ?? 'azul';
+    const p = this.palette(modo, tema);
+    const todo = (count, title, sub, cta, href, k) => ({ count, title, sub, cta, href, bg: p[k][0], fg: p[k][1] });
+    return {
+      p, modo, tema,
+      role: this.props.role ?? 'atencion',
+      actions: [
+        { label: 'Cobrar o renovar', hint: 'Busque al abonado y registre el pago', href: 'Cobrar.dc.html', tint: p.accentSoft, ic: p.strong, d: 'M3 7h15a3 3 0 0 1 3 3v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 7l12-4v4M17 14h.01' },
+        { label: 'Nuevo abonado', hint: 'Datos, paquete y usuario de la TV', href: 'Abonados.dc.html', tint: p.info[0], ic: p.info[1], d: 'M15 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M19 8v6M16 11h6' },
+        { label: 'Activar una TV', hint: 'Con el código que muestra la pantalla', href: 'Abonados.dc.html', tint: p.ok[0], ic: p.ok[1], d: 'M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM8 21h8M9 12l2 2 4-4' },
+        { label: 'Buscar abonado', hint: 'Por nombre, teléfono o código', href: 'Abonados.dc.html', tint: p.soft, ic: p.text2, d: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3' }
+      ],
+      todos: [
+        todo('12', 'Vencen esta semana', 'Avíseles antes de que se corte la señal', 'Ver lista', 'Abonados.dc.html', 'warn'),
+        todo('5', 'En pausa por falta de pago', 'Al cobrar, la TV vuelve sola en un minuto', 'Cobrar', 'Cobrar.dc.html', 'bad'),
+        todo('3', 'TV esperando activación', 'Tienen un código en pantalla', 'Activar', 'Abonados.dc.html', 'info'),
+        todo('1', 'Canal sin señal: Deportes Uno', 'Desde las 10:42 · el técnico ya fue avisado', 'Ver canal', 'Canales.dc.html', 'gray')
+      ],
+      stats: [
+        { value: '1 248', label: 'Abonados activos' },
+        { value: '96 %', label: 'Al día con su pago' },
+        { value: '37', label: 'Altas nuevas' },
+        { value: '112', label: 'Canales al aire' }
+      ],
+      feed: [
+        { text: 'Pago de Juan Pérez registrado · servicio hasta el 17 de enero', when: '5 min', dot: p.ok[1] },
+        { text: 'TV de la casa 14 activada con su código', when: '22 min', dot: p.info[1] },
+        { text: 'Rosa Díaz pasó a pausa por falta de pago', when: '1 h', dot: p.bad[1] }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

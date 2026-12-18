@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Barra superior</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<header style="width: 100%; min-height: 72px; box-sizing: border-box; background: {{p.surface}}; border-bottom: 1px solid {{p.border}}; padding: 12px 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-family: Inter, system-ui, sans-serif; color: {{p.ink}}">
+  <label style="flex: 1 1 320px; max-width: 560px; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; border-radius: 12px; background: {{p.bg}}; border: 1px solid {{p.border}}; box-sizing: border-box">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="{{p.muted}}" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3"></path></svg>
+    <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Buscar</span>
+    <input type="search" placeholder="Buscar abonado, teléfono, código de TV o canal" style="flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 15px; color: {{p.ink}}; outline: none">
+    <kbd style="font-family: inherit; font-size: 12px; color: {{p.muted}}; border: 1px solid {{p.border}}; border-radius: 6px; padding: 2px 6px">Ctrl K</kbd>
+  </label>
+  <div style="flex: 1"></div>
+  <a href="Preferencias.dc.html" aria-label="Idioma: español" style="display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid {{p.border}}; background: {{p.surface}}; font-size: 14px; font-weight: 600; color: {{p.ink}}; text-decoration: none">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="{{p.muted}}" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"></path></svg>
+    ES
+  </a>
+  <button type="button" style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid {{p.border}}; background: {{p.surface}}; font: inherit; font-size: 14px; color: {{p.ink}}; cursor: pointer">
+    <span style="width: 8px; height: 8px; border-radius: 4px; background: {{p.okFg}}"></span>
+    Central · en línea
+  </button>
+  <button type="button" aria-label="Avisos: 3 sin leer" style="position: relative; width: 44px; height: 44px; border-radius: 12px; border: 1px solid {{p.border}}; background: {{p.surface}}; display: grid; place-items: center; cursor: pointer">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{p.ink}}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"></path></svg>
+    <span style="position: absolute; top: 6px; right: 6px; width: 16px; height: 16px; border-radius: 8px; background: {{p.badFg}}; color: {{p.surface}}; font-size: 10px; font-weight: 700; display: grid; place-items: center">3</span>
+  </button>
+  <button type="button" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px 0 6px; border-radius: 12px; border: 1px solid {{p.border}}; background: {{p.surface}}; font: inherit; cursor: pointer">
+    <span style="width: 32px; height: 32px; border-radius: 10px; background: {{p.accentSoft}}; color: {{p.strong}}; font-weight: 700; font-size: 13px; display: grid; place-items: center">MR</span>
+    <span style="display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15">
+      <span style="font-size: 14px; font-weight: 600; color: {{p.ink}}">Marta</span>
+      <span style="font-size: 12px; color: {{p.muted}}">Atención</span>
+    </span>
+  </button>
+</header>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"modo":{"editor":"enum","options":["claro","oscuro"],"default":"claro","section":"Tema"},"tema":{"editor":"enum","options":["azul","ambar","verde","coral","violeta","grafito"],"default":"azul","section":"Tema"},"$preview":{"width":1176,"height":72}}'>
+class Component extends DCLogic {
+  palette(modo, tema) {
+    const dark = modo === 'oscuro';
+    const T = {
+      azul: ['#2F6FED', '#1F4FB8', '#8FB2FF', '#FFFFFF'],
+      ambar: ['#FFC83D', '#7A5600', '#FFD873', '#16181D'],
+      verde: ['#20A464', '#146B41', '#6FD9A1', '#FFFFFF'],
+      coral: ['#F0623F', '#A93A1C', '#FF9D84', '#FFFFFF'],
+      violeta: ['#7C5CFF', '#4E35C2', '#B7A6FF', '#FFFFFF'],
+      grafito: ['#3A3F48', '#16181D', '#E2E4E8', '#FFFFFF']
+    }[tema] || ['#2F6FED', '#1F4FB8', '#8FB2FF', '#FFFFFF'];
+    const P = dark ? {
+      bg: '#0F1115', surface: '#171A20', ink: '#F2F0EB', text2: '#C9CDD5', muted: '#A3A9B4', border: '#2A2F38', line: '#232831', soft: '#222730',
+      ok: ['#133224', '#7CD6A3'], warn: ['#3A2A08', '#F5C062'], bad: ['#3D1714', '#F49B92'], info: ['#16244A', '#A9C0FF'], gray: ['#222730', '#C9CDD5']
+    } : {
+      bg: '#F6F5F2', surface: '#FFFFFF', ink: '#16181D', text2: '#4A4F59', muted: '#5B606B', border: '#E6E4DF', line: '#EFEDE8', soft: '#F1EFEA',
+      ok: ['#E5F4EC', '#1A6B42'], warn: ['#FFF1D6', '#7A4E00'], bad: ['#FDECEA', '#A3271C'], info: ['#E8EEFD', '#1D43B8'], gray: ['#F1EFEA', '#4A4F59']
+    };
+    const grafitoDark = dark && tema === 'grafito';
+    P.accent = grafitoDark ? '#E2E4E8' : T[0];
+    P.onAccent = grafitoDark ? '#16181D' : T[3];
+    P.strong = dark ? T[2] : T[1];
+    P.accentSoft = (grafitoDark ? '#E2E4E8' : T[0]) + (dark ? '2E' : '24');
+    P.okFg = P.ok[1]; P.badBg = P.bad[0]; P.badFg = P.bad[1];
+    return P;
+  }
+  renderVals() {
+    return { p: this.palette(this.props.modo ?? 'claro', this.props.tema ?? 'azul') };
+  }
+}
+</script>
+</body>
+</html>

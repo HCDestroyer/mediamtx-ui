@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Apariencia e idioma</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Nunito:wght@700;800;900&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: {{p.bg}}; font-family: Inter, system-ui, sans-serif; color: {{p.ink}}; font-size: {{base}}">
+  <div style="flex: 1 1 264px; max-width: 100%">
+    <dc-import name="Sidebar" active="none" modo="{{modo}}" tema="{{tema}}" hint-size="264px,1000px"></dc-import>
+  </div>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <dc-import name="Topbar" modo="{{modo}}" tema="{{tema}}" hint-size="100%,72px"></dc-import>
+    <main style="width: 100%; max-width: 980px; margin: 0 auto; box-sizing: border-box; padding: 40px 40px 64px; display: flex; flex-direction: column; gap: 28px">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <span style="font-size: 14px; color: {{p.muted}}">{{tx.crumb}}</span>
+        <h1 style="margin: 0; font-family: Nunito, sans-serif; font-size: 30px; font-weight: 900">{{tx.title}}</h1>
+        <p style="margin: 0; font-size: 1em; color: {{p.text2}}">{{tx.lead}}</p>
+      </div>
+
+      <section style="background: {{p.surface}}; border: 1px solid {{p.border}}; border-radius: 24px; padding: 28px; display: flex; flex-direction: column; gap: 28px">
+        <div role="group" aria-label="{{tx.lang}}" style="display: flex; flex-direction: column; gap: 10px">
+          <span style="font-weight: 600">{{tx.lang}}</span>
+          <div style="display: flex; flex-wrap: wrap; gap: 10px">
+            <sc-for list="{{langs}}" as="o" hint-placeholder-count="3">
+              <button type="button" onClick="{{o.pick}}" aria-pressed="{{o.pressed}}" style="min-height: 52px; padding: 0 18px; border-radius: 14px; border: 2px solid {{o.border}}; background: {{o.bg}}; color: {{p.ink}}; font: inherit; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 10px">
+                <span style="font-size: 12px; font-weight: 700; padding: 2px 6px; border-radius: 6px; background: {{p.soft}}; color: {{p.text2}}">{{o.code}}</span>{{o.label}}
+              </button>
+            </sc-for>
+          </div>
+          <span style="font-size: 0.875em; color: {{p.muted}}">{{tx.langHelp}}</span>
+        </div>
+
+        <div role="group" aria-label="{{tx.theme}}" style="display: flex; flex-direction: column; gap: 10px">
+          <span style="font-weight: 600">{{tx.theme}}</span>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px">
+            <sc-for list="{{themes}}" as="o" hint-placeholder-count="6">
+              <button type="button" onClick="{{o.pick}}" aria-pressed="{{o.pressed}}" style="min-height: 56px; padding: 0 14px; border-radius: 14px; border: 2px solid {{o.border}}; background: {{p.surface}}; color: {{p.ink}}; font: inherit; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 10px">
+                <span style="width: 22px; height: 22px; border-radius: 7px; background: {{o.swatch}}"></span>{{o.label}}
+              </button>
+            </sc-for>
+          </div>
+        </div>
+
+        <div style="display: flex; flex-wrap: wrap; gap: 28px">
+          <div role="group" aria-label="{{tx.mode}}" style="display: flex; flex-direction: column; gap: 10px">
+            <span style="font-weight: 600">{{tx.mode}}</span>
+            <div style="display: flex; padding: 4px; border-radius: 14px; background: {{p.soft}}; gap: 4px">
+              <sc-for list="{{modes}}" as="o" hint-placeholder-count="3">
+                <button type="button" onClick="{{o.pick}}" aria-pressed="{{o.pressed}}" style="min-height: 44px; padding: 0 16px; border-radius: 10px; border: 0; background: {{o.bg}}; color: {{p.ink}}; font: inherit; font-weight: 600; cursor: pointer">{{o.label}}</button>
+              </sc-for>
+            </div>
+          </div>
+          <div role="group" aria-label="{{tx.size}}" style="display: flex; flex-direction: column; gap: 10px">
+            <span style="font-weight: 600">{{tx.size}}</span>
+            <div style="display: flex; padding: 4px; border-radius: 14px; background: {{p.soft}}; gap: 4px">
+              <sc-for list="{{sizes}}" as="o" hint-placeholder-count="2">
+                <button type="button" onClick="{{o.pick}}" aria-pressed="{{o.pressed}}" style="min-height: 44px; padding: 0 16px; border-radius: 10px; border: 0; background: {{o.bg}}; color: {{p.ink}}; font: inherit; font-weight: 600; cursor: pointer">{{o.label}}</button>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section style="background: {{p.surface}}; border: 1px solid {{p.border}}; border-radius: 24px; padding: 28px; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-family: Nunito, sans-serif; font-size: 20px; font-weight: 800">{{tx.regional}}</h2>
+        <dl style="margin: 0; display: grid; grid-template-columns: minmax(140px, auto) 1fr; gap: 12px 20px">
+          <dt style="color: {{p.muted}}">{{tx.date}}</dt><dd style="margin: 0; font-weight: 600">{{tx.dateEx}}</dd>
+          <dt style="color: {{p.muted}}">{{tx.money}}</dt><dd style="margin: 0; font-weight: 600">Q 1 620.00</dd>
+          <dt style="color: {{p.muted}}">{{tx.zone}}</dt><dd style="margin: 0; font-weight: 600">America/Guatemala (UTC−6)</dd>
+        </dl>
+        <span style="font-size: 0.875em; color: {{p.muted}}">{{tx.regionalHelp}}</span>
+      </section>
+      <div style="display: flex; gap: 10px">
+        <button type="button" style="min-height: 48px; padding: 0 20px; border-radius: 12px; border: 0; background: {{p.accent}}; color: {{p.onAccent}}; font: inherit; font-weight: 700">{{tx.save}}</button>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { idioma: 'es', tema: 'azul', modo: 'claro', size: 'normal' };
+  }
+  palette(modo, tema) {
+    const dark = modo === 'oscuro';
+    const T = {
+      azul: ['#2F6FED', '#1F4FB8', '#8FB2FF', '#FFFFFF'], ambar: ['#FFC83D', '#7A5600', '#FFD873', '#16181D'],
+      verde: ['#20A464', '#146B41', '#6FD9A1', '#FFFFFF'], coral: ['#F0623F', '#A93A1C', '#FF9D84', '#FFFFFF'],
+      violeta: ['#7C5CFF', '#4E35C2', '#B7A6FF', '#FFFFFF'], grafito: ['#3A3F48', '#16181D', '#E2E4E8', '#FFFFFF']
+    }[tema];
+    const P = dark ? { bg: '#0F1115', surface: '#171A20', ink: '#F2F0EB', text2: '#C9CDD5', muted: '#A3A9B4', border: '#2A2F38', soft: '#222730' }
+      : { bg: '#F6F5F2', surface: '#FFFFFF', ink: '#16181D', text2: '#4A4F59', muted: '#5B606B', border: '#E6E4DF', soft: '#F1EFEA' };
+    const gd = dark && tema === 'grafito';
+    P.accent = gd ? '#E2E4E8' : T[0];
+    P.onAccent = gd ? '#16181D' : T[3];
+    P.accentSoft = P.accent + (dark ? '2E' : '24');
+    return P;
+  }
+  renderVals() {
+    const s = this.state;
+    const modo = s.modo === 'auto' ? 'claro' : s.modo;
+    const p = this.palette(modo, s.tema);
+    const TX = {
+      es: { crumb: 'Mi perfil', title: 'Apariencia e idioma', lead: 'Solo cambia cómo ve usted el panel; los demás eligen el suyo.', lang: 'Idioma del panel', langHelp: 'Los nombres de canales y abonados no se traducen.', theme: 'Tema', mode: 'Modo', size: 'Tamaño del texto', regional: 'Fechas y moneda', date: 'Fechas', dateEx: '17 de diciembre de 2026', money: 'Moneda', zone: 'Hora', regionalHelp: 'Los fija el administrador para toda la empresa.', save: 'Guardar', modes: ['Claro', 'Oscuro', 'Automático'], sizes: ['Normal', 'Grande'] },
+      en: { crumb: 'My profile', title: 'Appearance and language', lead: 'Changes only how you see the panel; everyone picks their own.', lang: 'Panel language', langHelp: 'Channel and subscriber names are not translated.', theme: 'Theme', mode: 'Mode', size: 'Text size', regional: 'Dates and currency', date: 'Dates', dateEx: 'December 17, 2026', money: 'Currency', zone: 'Time', regionalHelp: 'Set by the administrator for the whole company.', save: 'Save', modes: ['Light', 'Dark', 'Automatic'], sizes: ['Normal', 'Large'] },
+      pt: { crumb: 'Meu perfil', title: 'Aparência e idioma', lead: 'Muda só como você vê o painel; cada um escolhe o seu.', lang: 'Idioma do painel', langHelp: 'Nomes de canais e assinantes não são traduzidos.', theme: 'Tema', mode: 'Modo', size: 'Tamanho do texto', regional: 'Datas e moeda', date: 'Datas', dateEx: '17 de dezembro de 2026', money: 'Moeda', zone: 'Hora', regionalHelp: 'Definidos pelo administrador para toda a empresa.', save: 'Salvar', modes: ['Claro', 'Escuro', 'Automático'], sizes: ['Normal', 'Grande'] }
+    };
+    const tx = TX[s.idioma];
+    const on = (yes) => ({ pressed: yes ? 'true' : 'false' });
+    const names = { azul: 'Azul Nodo', ambar: 'Ámbar', verde: 'Verde', coral: 'Coral', violeta: 'Violeta', grafito: 'Grafito' };
+    return {
+      p, tx, modo, tema: s.tema, base: s.size === 'big' ? '18px' : '16px',
+      langs: [['es', 'ES', 'Español'], ['en', 'EN', 'English'], ['pt', 'PT', 'Português']].map(([id, code, label]) => ({ code, label, ...on(s.idioma === id),
+        border: s.idioma === id ? p.accent : p.border, bg: s.idioma === id ? p.accentSoft : p.surface, pick: () => this.setState({ idioma: id }) })),
+      themes: Object.keys(names).map((id) => ({ label: names[id], swatch: this.palette('claro', id).accent, ...on(s.tema === id),
+        border: s.tema === id ? p.accent : p.border, pick: () => this.setState({ tema: id }) })),
+      modes: ['claro', 'oscuro', 'auto'].map((id, i) => ({ label: tx.modes[i], ...on(s.modo === id), bg: s.modo === id ? p.surface : 'transparent', pick: () => this.setState({ modo: id }) })),
+      sizes: ['normal', 'big'].map((id, i) => ({ label: tx.sizes[i], ...on(s.size === id), bg: s.size === id ? p.surface : 'transparent', pick: () => this.setState({ size: id }) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

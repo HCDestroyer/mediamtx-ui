@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Abonados</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Nunito:wght@700;800;900&amp;display=swap">
+<style>
+body{margin:0;background:#F6F5F2}
+a{color:#16181D}a:hover{color:#000}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #F6F5F2; font-family: Inter, system-ui, sans-serif; color: #16181D">
+  <div style="flex: 1 1 264px; max-width: 100%">
+    <dc-import name="Sidebar" active="abonados" hint-size="264px,1000px"></dc-import>
+  </div>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <dc-import name="Topbar" hint-size="100%,72px"></dc-import>
+    <main style="width: 100%; max-width: 1180px; margin: 0 auto; box-sizing: border-box; padding: 32px 40px 64px; display: flex; flex-direction: column; gap: 24px">
+
+      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <h1 style="margin: 0; font-family: Nunito, sans-serif; font-size: 30px; font-weight: 900">Abonados</h1>
+          <span style="font-size: 15px; color: #5B606B">1 248 en total · 12 vencen esta semana</span>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 10px">
+          <button type="button" style="height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid #E6E4DF; background: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600; color: #16181D">Importar lista</button>
+          <button type="button" style="height: 44px; padding: 0 18px; border-radius: 12px; border: 0; background: #2F6FED; color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+            Nuevo abonado
+          </button>
+        </div>
+      </div>
+
+      <div role="group" aria-label="Filtrar por estado" style="display: flex; flex-wrap: wrap; gap: 8px">
+        <sc-for list="{{chips}}" as="c" hint-placeholder-count="5">
+          <button type="button" aria-pressed="{{c.on}}" style="height: 40px; padding: 0 14px; border-radius: 999px; font: inherit; font-size: 14px; font-weight: 600; border: 1px solid {{c.border}}; background: {{c.bg}}; color: {{c.fg}}; display: flex; align-items: center; gap: 8px">
+            {{c.label}} <span style="font-weight: 500; opacity: 0.75">{{c.n}}</span>
+          </button>
+        </sc-for>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+        <div style="flex: 999 1 520px; min-width: 0; background: #FFFFFF; border: 1px solid #E6E4DF; border-radius: 20px; overflow-x: auto">
+          <table style="width: 100%; min-width: 560px; border-collapse: collapse; font-size: 15px">
+            <thead>
+              <tr style="text-align: left; color: #5B606B; font-size: 13px">
+                <th scope="col" style="padding: 14px 20px; font-weight: 600">Abonado</th>
+                <th scope="col" style="padding: 14px 12px; font-weight: 600">Estado</th>
+                <th scope="col" style="padding: 14px 12px; font-weight: 600">Servicio hasta</th>
+                <th scope="col" style="padding: 14px 20px 14px 12px; font-weight: 600; text-align: right">TV</th>
+              </tr>
+            </thead>
+            <tbody>
+              <sc-for list="{{rows}}" as="r" hint-placeholder-count="7">
+                <tr style="border-top: 1px solid #EFEDE8; background: {{r.rowBg}}">
+                  <td style="padding: 14px 20px">
+                    <span style="display: flex; flex-direction: column; gap: 2px">
+                      <span style="font-weight: 600">{{r.name}}</span>
+                      <span style="font-size: 13px; color: #5B606B">{{r.sub}}</span>
+                    </span>
+                  </td>
+                  <td style="padding: 14px 12px"><span style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: {{r.sbg}}; color: {{r.sfg}}"><span style="width: 6px; height: 6px; border-radius: 3px; background: {{r.sfg}}"></span>{{r.state}}</span></td>
+                  <td style="padding: 14px 12px; font-variant-numeric: tabular-nums; color: {{r.dueFg}}">{{r.due}}</td>
+                  <td style="padding: 14px 20px 14px 12px; text-align: right; font-variant-numeric: tabular-nums">{{r.tvs}}</td>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+          <div style="display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; border-top: 1px solid #EFEDE8; font-size: 14px; color: #5B606B">
+            <span>Mostrando 7 de 1 248</span>
+            <span>Página 1 de 179</span>
+          </div>
+        </div>
+
+        <aside aria-label="Ficha de Rosa Díaz" style="flex: 1 1 340px; min-width: 0; background: #FFFFFF; border: 1px solid #E6E4DF; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 22px; box-sizing: border-box">
+          <div style="display: flex; gap: 14px; align-items: center">
+            <span style="width: 52px; height: 52px; border-radius: 16px; background: #FDECEA; color: #A3271C; font-weight: 700; font-size: 18px; display: grid; place-items: center">RD</span>
+            <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+              <span style="font-family: Nunito, sans-serif; font-size: 22px; font-weight: 800">Rosa Díaz</span>
+              <span style="font-size: 14px; color: #5B606B">Hogar · 5555 0142 · usuario rdiaz</span>
+            </span>
+          </div>
+          <div style="background: #FDECEA; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 4px">
+            <strong style="font-size: 16px; color: #8E1F15">En pausa por falta de pago</strong>
+            <span style="font-size: 14px; color: #5E1A13; line-height: 1.45">Venció el 10 de diciembre. Sus 2 TV muestran la pantalla de pago con el QR y las cuentas.</span>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 10px">
+            <a href="Cobrar.dc.html" style="flex: 1 1 160px; height: 48px; border-radius: 12px; background: #2F6FED; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 15px; display: grid; place-items: center">Cobrar y reactivar</a>
+            <button type="button" style="flex: 0 1 auto; height: 48px; padding: 0 16px; border-radius: 12px; border: 1px solid #E6E4DF; background: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600; color: #16181D">Editar</button>
+          </div>
+          <dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; font-size: 15px">
+            <dt style="color: #5B606B">Paquete</dt><dd style="margin: 0; font-weight: 600">Básico · 64 canales</dd>
+            <dt style="color: #5B606B">Pantallas</dt><dd style="margin: 0; font-weight: 600">2 a la vez</dd>
+            <dt style="color: #5B606B">Cliente desde</dt><dd style="margin: 0; font-weight: 600">marzo de 2025</dd>
+          </dl>
+          <div style="display: flex; flex-direction: column; gap: 10px">
+            <h2 style="margin: 0; font-size: 15px; font-weight: 700">Sus TV</h2>
+            <sc-for list="{{tvs}}" as="t" hint-placeholder-count="2">
+              <div style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: #F6F5F2">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4A4F59" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM8 21h8"></path></svg>
+                <span style="flex: 1; display: flex; flex-direction: column; gap: 1px">
+                  <span style="font-size: 15px; font-weight: 600">{{t.name}}</span>
+                  <span style="font-size: 13px; color: #5B606B">{{t.sub}}</span>
+                </span>
+              </div>
+            </sc-for>
+          </div>
+          <a href="Cobrar.dc.html" style="font-size: 14px; color: #3A3F48">Ver pagos y cambios</a>
+        </aside>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const S = {
+      ok: ['Al día', '#E5F4EC', '#1A6B42'], soon: ['Por vencer', '#FFF1D6', '#7A4E00'],
+      late: ['En pausa', '#FDECEA', '#A3271C'], new: ['Por activar', '#E8EEFD', '#1D43B8']
+    };
+    const row = (name, sub, s, due, tvs, sel) => ({ name, sub, state: S[s][0], sbg: S[s][1], sfg: S[s][2], due, tvs,
+      dueFg: s === 'late' ? '#A3271C' : '#16181D', rowBg: sel ? '#EEF3FE' : 'transparent' });
+    return {
+      chips: [
+        { label: 'Todos', n: '1 248', on: 'true', bg: '#16181D', fg: '#FFFFFF', border: '#16181D' },
+        { label: 'Al día', n: '1 196', on: 'false', bg: '#FFFFFF', fg: '#16181D', border: '#E6E4DF' },
+        { label: 'Por vencer', n: '12', on: 'false', bg: '#FFFFFF', fg: '#16181D', border: '#E6E4DF' },
+        { label: 'En pausa', n: '5', on: 'false', bg: '#FFFFFF', fg: '#16181D', border: '#E6E4DF' },
+        { label: 'Por activar', n: '3', on: 'false', bg: '#FFFFFF', fg: '#16181D', border: '#E6E4DF' }
+      ],
+      rows: [
+        row('Rosa Díaz', 'Hogar · Básico', 'late', '10 dic', '2', true),
+        row('Juan Pérez', 'Hogar · Completo', 'ok', '17 ene', '3'),
+        row('Ana Morales', 'Hogar · Básico', 'soon', '20 dic', '1'),
+        row('Tienda El Sol', 'Negocio · Básico', 'ok', '2 feb', '1'),
+        row('Carlos Ruiz', 'Hogar · Completo', 'new', '—', '0'),
+        row('Lucía Herrera', 'Hogar · Básico', 'soon', '21 dic', '2'),
+        row('Pedro Castillo', 'Hogar · Básico', 'ok', '9 ene', '1')
+      ],
+      tvs: [
+        { name: 'Sala', sub: 'Samsung · visto hace 10 min' },
+        { name: 'Cuarto', sub: 'Navegador · visto ayer' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

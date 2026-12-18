@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Canales</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Nunito:wght@700;800;900&amp;display=swap">
+<style>
+body{margin:0;background:#F6F5F2}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #F6F5F2; font-family: Inter, system-ui, sans-serif; color: #16181D">
+  <div style="flex: 1 1 264px; max-width: 100%">
+    <dc-import name="Sidebar" active="canales" role="tecnico" hint-size="264px,1000px"></dc-import>
+  </div>
+  <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <dc-import name="Topbar" hint-size="100%,72px"></dc-import>
+    <main style="width: 100%; max-width: 1180px; margin: 0 auto; box-sizing: border-box; padding: 32px 40px 64px; display: flex; flex-direction: column; gap: 24px">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <h1 style="margin: 0; font-family: Nunito, sans-serif; font-size: 30px; font-weight: 900">Canales</h1>
+          <span style="font-size: 15px; color: #5B606B">112 al aire · 1 sin señal</span>
+        </div>
+        <button type="button" style="height: 44px; padding: 0 18px; border-radius: 12px; border: 0; background: #2F6FED; color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600">Agregar canal</button>
+      </div>
+
+      <div role="tablist" aria-label="Secciones de canales" style="display: flex; gap: 4px; border-bottom: 1px solid #E6E4DF; overflow-x: auto">
+        <sc-for list="{{tabs}}" as="t" hint-placeholder-count="4">
+          <button type="button" role="tab" aria-selected="{{t.sel}}" style="flex: none; height: 48px; padding: 0 16px; border: 0; border-bottom: 3px solid {{t.line}}; background: transparent; font: inherit; font-size: 15px; font-weight: {{t.weight}}; color: {{t.fg}}; margin-bottom: -1px">{{t.label}} <span style="color: #5B606B; font-weight: 500">{{t.n}}</span></button>
+        </sc-for>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+        <label style="flex: 1 1 260px; max-width: 360px; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid #E6E4DF; background: #FFFFFF">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5B606B" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3"></path></svg>
+          <input type="search" aria-label="Buscar canal" placeholder="Buscar por nombre o número" style="flex: 1; min-width: 0; border: 0; font: inherit; font-size: 15px; outline: none; background: transparent">
+        </label>
+        <sc-for list="{{cats}}" as="c" hint-placeholder-count="5">
+          <button type="button" aria-pressed="{{c.on}}" style="height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid {{c.border}}; background: {{c.bg}}; color: {{c.fg}}; font: inherit; font-size: 14px; font-weight: 600">{{c.label}}</button>
+        </sc-for>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px">
+        <sc-for list="{{channels}}" as="c" hint-placeholder-count="9">
+          <div style="background: #FFFFFF; border: 1px solid {{c.border}}; border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
+            <div style="display: flex; align-items: center; gap: 12px">
+              <span style="width: 48px; height: 48px; border-radius: 14px; background: {{c.color}}; color: #FFFFFF; font-family: Nunito, sans-serif; font-weight: 900; font-size: 16px; display: grid; place-items: center">{{c.mono}}</span>
+              <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+                <span style="font-size: 16px; font-weight: 600">{{c.name}}</span>
+                <span style="font-size: 13px; color: #5B606B">{{c.num}} · {{c.cat}}</span>
+              </span>
+            </div>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+              <span style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: {{c.sbg}}; color: {{c.sfg}}"><span style="width: 6px; height: 6px; border-radius: 3px; background: {{c.sfg}}"></span>{{c.state}}</span>
+              <span style="font-size: 13px; color: #5B606B">{{c.viewers}}</span>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const tab = (label, n, sel) => ({ label, n, sel: sel ? 'true' : 'false', line: sel ? '#2F6FED' : 'transparent', fg: sel ? '#16181D' : '#4A4F59', weight: sel ? 700 : 500 });
+    const cat = (label, on) => ({ label, on: on ? 'true' : 'false', bg: on ? '#16181D' : '#FFFFFF', fg: on ? '#FFFFFF' : '#16181D', border: on ? '#16181D' : '#E6E4DF' });
+    const ch = (num, name, catName, color, ok, viewers) => ({ num, name, cat: catName, color, viewers,
+      mono: name.split(' ').map((w) => w[0]).join('').slice(0, 3).toUpperCase(),
+      state: ok ? 'Al aire' : 'Sin señal desde 10:42', sbg: ok ? '#E5F4EC' : '#FDECEA', sfg: ok ? '#1A6B42' : '#A3271C', border: ok ? '#E6E4DF' : '#F3B8B1' });
+    return {
+      tabs: [tab('Canales', '113', true), tab('Categorías', '6'), tab('Paquetes', '3'), tab('Guía', '')],
+      cats: [cat('Todos', true), cat('Noticias'), cat('Deportes'), cat('Cine'), cat('Niños')],
+      channels: [
+        ch('7', 'Deportes Uno', 'Deportes', '#B42318', false, '—'),
+        ch('2', 'Canal Local', 'Noticias', '#2F6FED', true, '84 viendo'),
+        ch('5', 'Noticias 24', 'Noticias', '#475467', true, '61 viendo'),
+        ch('9', 'Cine Club', 'Cine', '#7C3AED', true, '40 viendo'),
+        ch('11', 'Peques', 'Niños', '#15803D', true, '37 viendo'),
+        ch('13', 'Música Viva', 'Música', '#C2410C', true, '12 viendo'),
+        ch('14', 'Cocina Fácil', 'Estilo de vida', '#A16207', true, '9 viendo'),
+        ch('21', 'Deportes Dos', 'Deportes', '#9F1239', true, '28 viendo')
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
