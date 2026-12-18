@@ -1,10 +1,13 @@
-// The launcher of the packaged TV app (LG webOS, Samsung Tizen): it asks for the Nodo server once, remembers it and
-// opens the server's Nodo TV. Plain ES5 so the oldest TV browsers run it.
+// The launcher of the packaged TV app (LG webOS, Samsung Tizen). Its start follows the Android app: a saved server (or
+// the one the package was made for) connects on its own; otherwise it asks for the provider's address, with the saved
+// servers to pick from. Then it opens that server's Nodo TV. Plain ES5 so the oldest TV browsers run it.
 (function () {
   "use strict";
-  var KEY = "nodo.server";
+  var KEY = "nodo.server";      // the server in use
+  var LIST = "nodo.servers";    // the servers used on this TV, latest first
   var $ = function (id) { return document.getElementById(id); };
   var timer = 0;
+  var confirmForget = "";
 
   // "10.0.0.1:8080", "nodo.ejemplo" or a full URL, to the base URL of the server.
   function normalize(s) {
@@ -14,23 +17,42 @@
     if (!/^https?:\/\/[A-Za-z0-9.\-\[\]:]+$/.test(s)) return "";
     return s;
   }
+  var shown = function (base) { return base.replace(/^https?:\/\//, ""); };
+
+  function servers() {
+    try {
+      var l = JSON.parse(localStorage.getItem(LIST) || "[]");
+      return Object.prototype.toString.call(l) === "[object Array]" ? l : [];
+    } catch (e) { return []; }
+  }
+  function remember(base) {
+    var l = [base];
+    var old = servers();
+    for (var i = 0; i < old.length && l.length < 8; i++) if (old[i] !== base) l.push(old[i]);
+    localStorage.setItem(LIST, JSON.stringify(l));
+    localStorage.setItem(KEY, base);
+  }
+  function forget(base) {
+    var l = servers().filter(function (s) { return s !== base; });
+    localStorage.setItem(LIST, JSON.stringify(l));
+    if (localStorage.getItem(KEY) === base) localStorage.removeItem(KEY);
+  }
 
   var platform = window.tizen ? "tizen" : /Web0S|webOS/i.test(navigator.userAgent) ? "webos" : "tv";
 
-  // The launcher stays in the history: "Cambiar servidor" in Nodo TV goes back here.
+  // The launcher stays in the history: "Cambiar servidor" in Nodo TV comes back here.
   function open(base) {
+    remember(base);
     sessionStorage.setItem("nodo.left", "1");
     location.href = base + "/tv/?app=" + platform;
   }
 
-  function ask(message) {
-    clearTimeout(timer);
-    document.removeEventListener("keydown", change);
-    $("connecting").hidden = true;
-    $("form").hidden = false;
-    $("server").value = (localStorage.getItem(KEY) || "").replace(/^http:\/\//, "");
-    $("error").textContent = message || "";
-    $("server").focus();
+  function starting(base) {
+    $("ask").hidden = true;
+    $("starting").hidden = false;
+    $("server-name").textContent = shown(base);
+    document.addEventListener("keydown", change);
+    timer = setTimeout(function () { open(base); }, 2500);
   }
 
   function change(ev) {
@@ -38,15 +60,95 @@
     ask("");
   }
 
+  function drawSaved() {
+    var list = servers();
+    var ul = $("saved-list");
+    ul.innerHTML = "";
+    $("saved").hidden = list.length === 0;
+    var current = localStorage.getItem(KEY);
+    list.forEach(function (base) {
+      var li = document.createElement("li");
+      var pick = document.createElement("button");
+      pick.type = "button";
+      pick.className = "btn pick" + (base === current ? " primary" : "");
+      pick.textContent = shown(base);
+      if (base === current) {
+        var tag = document.createElement("small");
+        tag.textContent = "el último";
+        pick.appendChild(tag);
+      }
+      pick.onclick = function () { open(base); };
+      var drop = document.createElement("button");
+      drop.type = "button";
+      drop.className = "btn small";
+      // "Quitar" asks once: OK pressed one row too far must not lose a server.
+      drop.textContent = confirmForget === base ? "¿Quitar? OK otra vez" : "Quitar";
+      drop.onclick = function () {
+        if (confirmForget !== base) {
+          confirmForget = base;
+          drawSaved();
+          focusText("¿Quitar? OK otra vez");
+          return;
+        }
+        confirmForget = "";
+        forget(base);
+        drawSaved();
+        $("server").focus();
+      };
+      li.appendChild(pick);
+      li.appendChild(drop);
+      ul.appendChild(li);
+    });
+  }
+  function focusText(text) {
+    var b = document.querySelectorAll("#saved-list button");
+    for (var i = 0; i < b.length; i++) if (b[i].textContent === text) { b[i].focus(); return; }
+  }
+
+  function ask(message) {
+    clearTimeout(timer);
+    document.removeEventListener("keydown", change);
+    $("starting").hidden = true;
+    $("ask").hidden = false;
+    $("server").value = shown(localStorage.getItem(KEY) || normalize(window.NODO_DEFAULT_SERVER) || "");
+    $("error").textContent = message || "";
+    confirmForget = "";
+    drawSaved();
+    $("server").focus();
+  }
+
   $("form").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var base = normalize($("server").value);
     if (!base) {
-      $("error").textContent = "Escriba la dirección como 10.0.0.1:8080.";
+      $("error").textContent = "Escriba la dirección que le dio su proveedor, por ejemplo 10.0.0.1:8080.";
       return;
     }
-    localStorage.setItem(KEY, base);
     open(base);
+  });
+
+  // The remote: up and down (and left and right outside the text field) walk the controls in order, as the Android
+  // app's focus does; Back goes to the server in use, or closes the app when there is none.
+  var BACK = { 461: true, 10009: true, 27: true };
+  document.addEventListener("keydown", function (ev) {
+    if ($("ask").hidden) return;
+    var k = ev.keyCode;
+    var items = Array.prototype.slice.call(document.querySelectorAll("#ask input, #ask button"));
+    var at = items.indexOf(document.activeElement);
+    var inText = document.activeElement === $("server");
+    var step = k === 40 || (k === 39 && !inText) ? 1 : k === 38 || (k === 37 && !inText) ? -1 : 0;
+    if (step) {
+      ev.preventDefault();
+      var next = items[Math.max(0, Math.min(items.length - 1, (at < 0 ? 0 : at + step)))];
+      if (next) next.focus();
+      return;
+    }
+    if (BACK[k] && !(k === 27 && inText && $("server").value)) {
+      ev.preventDefault();
+      var current = normalize(localStorage.getItem(KEY));
+      if (current) starting(current);
+      else try { window.close(); } catch (e) { /* the TV's own Back still leaves */ }
+    }
   });
 
   // Samsung: the number and channel keys reach an app only once registered. They are registered here, where the
@@ -58,14 +160,9 @@
     }
   } catch (e) { /* an older model: arrows, OK and Back still work */ }
 
-  var saved = normalize(localStorage.getItem(KEY));
+  // A package made for one operator's server (NODO_SERVER) goes straight there the first time.
+  var saved = normalize(localStorage.getItem(KEY)) || normalize(window.NODO_DEFAULT_SERVER);
   // Back from Nodo TV (this session already opened it): the viewer wants another server.
-  if (saved && !sessionStorage.getItem("nodo.left")) {
-    $("server-name").textContent = saved.replace(/^https?:\/\//, "");
-    $("connecting").hidden = false;
-    document.addEventListener("keydown", change);
-    timer = setTimeout(function () { open(saved); }, 2500);
-  } else {
-    ask("");
-  }
+  if (saved && !sessionStorage.getItem("nodo.left")) starting(saved);
+  else ask("");
 })();

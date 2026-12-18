@@ -11,6 +11,16 @@ se vuelve a instalar cuando Nodo se actualiza: los cambios llegan con Nodo.
 
 Android (teléfonos, Android TV, cajas y Fire TV) tiene su app nativa con multicast en `apps/android`.
 
+## Arranque (igual que la app Android)
+
+- Con un servidor guardado, o el que trae el paquete, entra solo («Conectando con…», 2,5 s; una tecla para cambiarlo).
+- Si no, pide «la dirección de su proveedor» y muestra los **servidores guardados** para elegir o quitar.
+- Flechas del control para moverse; Atrás vuelve al servidor en uso o cierra la app.
+- Para un operador: `NODO_SERVER=10.0.0.1:8080 bash tv-apps/build.sh` arma el paquete con su servidor ya puesto.
+
+Los TV de 2020 (LG webOS 5, Tizen viejo) traen Chrome 68: Nodo TV dibuja el foco y los espacios de las filas con un
+respaldo propio cuando el navegador no los tiene.
+
 ## Cómo la ve el abonado
 
 1. Abre **Nodo TV**. La primera vez escribe la dirección que le da el proveedor (por ejemplo `10.0.0.1:8080`).

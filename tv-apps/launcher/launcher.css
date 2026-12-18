@@ -1,13 +1,42 @@
-html, body { margin: 0; height: 100%; background: radial-gradient(circle at 30% 20%, #13233a, #05070b 70%); color: #f2f5fa;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: grid; place-items: center; }
+/* The launcher in Nodo TV's design, as the Android app draws its first screens (Solid, Mono, Field, NodoButton):
+   1rem is 16px of a 1280x720 screen, so it scales with the TV; Solid keeps 72x48 of margin for TVs that cut edges. */
+@font-face { font-family: "Nunito TV"; font-style: normal; font-weight: 200 1000; src: url(nunito-latin.woff2) format("woff2"); }
+html { font-size: 1.25vw; height: 100%; background: #101216; }
+html, body { margin: 0; color: #F4F1EA; font-family: "Nunito TV", Nunito, "Segoe UI", system-ui, sans-serif; font-weight: 700; }
+body { height: 100%; overflow: hidden; }
 [hidden] { display: none !important; }
-.card { width: 640px; max-width: 92vw; padding: 3rem; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 20px; background: rgba(12, 17, 26, 0.92); text-align: center; }
-h1 { margin: 0 0 1.5rem; font-size: 2.4rem; }
-.lead { font-size: 1.5rem; }
-.muted { color: #9aa6b8; font-size: 1.1rem; }
-form { display: grid; gap: 0.9rem; text-align: left; }
-label { font-size: 1.3rem; }
-input, button { font: inherit; font-size: 1.5rem; color: #f2f5fa; background: #0d1420; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px; padding: 0.9rem 1.1rem; }
-input:focus, button:focus { outline: 4px solid #39b7ff; outline-offset: 2px; }
-button { background: #39b7ff; color: #001522; font-weight: 700; border: 0; }
-.error { color: #ff6b6b; min-height: 1.3em; margin: 0; }
+.solid { box-sizing: border-box; height: 100%; padding: 3rem 4.5rem; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; text-align: center; background: #101216; }
+#ask { overflow-y: auto; }
+.column { width: 45rem; max-width: 100%; display: flex; flex-direction: column; gap: 1.375rem; text-align: left; margin: auto 0; }
+.mono { display: inline-flex; align-items: center; justify-content: center; background: #FFC83D; color: #101216; font-weight: 900; }
+.mono.big { width: 4.5rem; height: 4.5rem; border-radius: 1.125rem; font-size: 1.125rem; }
+h1 { margin: 0; font-size: 2.25rem; font-weight: 900; line-height: 1.15; }
+.sub { margin: 0; font-size: 1.25rem; color: #C3C8D2; }
+.field { display: flex; flex-direction: column; gap: 0.5rem; }
+.field span { font-size: 1.125rem; font-weight: 800; color: #C3C8D2; }
+input { font: inherit; box-sizing: border-box; width: 100%; height: 4.25rem; border: 0.25rem solid transparent; border-radius: 1.125rem;
+  padding: 0 1.375rem; background: #1C2027; color: #F4F1EA; font-size: 1.5rem; font-weight: 800; outline: none; }
+input:focus { border-color: #FFC83D; }
+input::placeholder { color: #8A909B; }
+.row { display: flex; gap: 1rem; flex-wrap: wrap; }
+.btn { font: inherit; height: 4.25rem; padding: 0 1.875rem; border: 0; border-radius: 2.125rem; font-size: 1.4375rem; font-weight: 900;
+  background: #2E343F; color: #F4F1EA; cursor: pointer; outline: none; box-shadow: 0 0 0 0.25rem transparent; }
+.btn.primary { background: #FFC83D; color: #101216; }
+.btn:focus { box-shadow: 0 0 0 0.25rem #101216, 0 0 0 0.5rem #FFC83D; }
+.btn.small { height: 3.5rem; padding: 0 1.5rem; font-size: 1.25rem; }
+.error { margin: 0; min-height: 1.5rem; font-size: 1.125rem; color: #FF8A8A; }
+.saved h2 { margin: 0.5rem 0 0.75rem; font-size: 1.25rem; font-weight: 900; color: #C3C8D2; }
+.saved ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.saved li { display: flex; gap: 0.75rem; align-items: center; }
+.saved li .pick { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved li .pick small { margin-left: 0.75rem; font-size: 1rem; font-weight: 800; color: #C3C8D2; }
+.saved li .btn.primary small { color: #3A404B; }
+.loader { position: relative; width: 6rem; height: 6rem; display: flex; align-items: center; justify-content: center; margin-bottom: 1.5rem; }
+.loader .ring { position: absolute; top: 0; left: 0; right: 0; bottom: 0; box-sizing: border-box; border-radius: 50%; border: 0.375rem solid #3A404B; border-top-color: #FFC83D;
+  animation: spin 1.1s linear infinite; }
+.loader .mono { width: 3.5rem; height: 3.5rem; border-radius: 0.875rem; font-size: 0.875rem; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.kicker { margin: 0; font-size: 1.5rem; font-weight: 800; color: #C3C8D2; }
+.server { margin: 0.375rem 0 1.25rem; font-size: 2.25rem; font-weight: 900; word-break: break-all; }
+.muted { margin: 0; font-size: 1.25rem; color: #C3C8D2; }

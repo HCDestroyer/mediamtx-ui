@@ -7,22 +7,33 @@
 <link rel="stylesheet" href="launcher.css">
 </head>
 <body>
-<!-- The packaged app of the TV only remembers the Nodo server and opens its Nodo TV (/tv/). The app itself lives on
-     the server, so it updates with Nodo and never needs a new package. -->
-<main class="card">
-  <h1>Nodo TV</h1>
-  <section id="connecting" hidden>
-    <p class="lead">Conectando con <strong id="server-name"></strong>…</p>
-    <p class="muted">Pulse cualquier tecla para cambiar el servidor.</p>
-  </section>
-  <form id="form" hidden autocomplete="off">
-    <label for="server">Dirección del servidor Nodo</label>
-    <input id="server" placeholder="10.0.0.1:8080" autocapitalize="off" spellcheck="false" required>
-    <p class="muted">La da su proveedor. Es la misma del servidor IPTV (por ejemplo 10.0.0.1:8080).</p>
-    <button type="submit">Conectar</button>
+<!-- The packaged app of the TV remembers the Nodo servers and opens one's Nodo TV (/tv/). Its screens follow the Android
+     app's start (Conectando, the provider's address, the saved servers); the app itself lives on the server, so it
+     updates with Nodo and never needs a new package. -->
+<main id="starting" class="solid" hidden>
+  <div class="loader" aria-hidden="true"><span class="ring"></span><span class="mono">Nodo</span></div>
+  <p class="kicker">Conectando con</p>
+  <p class="server" id="server-name"></p>
+  <p class="muted">Pulse cualquier tecla para cambiar el servidor.</p>
+</main>
+<main id="ask" class="solid" hidden>
+  <form id="form" class="column" autocomplete="off">
+    <span class="mono big" aria-hidden="true">Nodo</span>
+    <h1>Escriba la dirección de su proveedor</h1>
+    <p class="sub">Se la da su proveedor de cable o internet. Solo se pide una vez.</p>
+    <label class="field">
+      <span>Dirección del servidor</span>
+      <input id="server" placeholder="10.0.0.1:8080" autocapitalize="off" spellcheck="false">
+    </label>
     <p id="error" class="error" role="alert"></p>
+    <div class="row"><button type="submit" class="btn primary">Conectar</button></div>
+    <section id="saved" class="saved" hidden>
+      <h2>Servidores guardados</h2>
+      <ul id="saved-list"></ul>
+    </section>
   </form>
 </main>
+<script src="config.js"></script>
 <script src="launcher.js"></script>
 </body>
 </html>
