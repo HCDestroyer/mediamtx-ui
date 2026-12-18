@@ -68,7 +68,7 @@ Hecho cuando: **OpenAPI revisado y fixtures listos.**
 - [x] Configuración que el panel envía al equipo: modo (Televisor o Teléfono/tableta), entrega principal y de respaldo, canal de arranque, modo niños (plan §4.5, §6.3): `GET /nodo/v1/equipo`
 - [x] Descriptor del sitio firmado (Ed25519) y endpoint de descubrimiento: sitio, versión, formas de entrega ofrecidas y la recomendada (plan §4.5): `GET /nodo/v1/sitio`, firma en `X-Nodo-Signature`
 - [x] Fixtures: lineup de ejemplo, un abonado FTTH, un sitio hotel con habitaciones: ejemplos del OpenAPI (`SitioFTTH`, `LineupFTTH`, `LineupHotel`), comprobados contra los tipos del servidor
-- [ ] Revisión del OpenAPI
+- [x] Revisión del OpenAPI: una prueba compara los campos de cada respuesta y cuerpo documentados (sitio, registro, estado del equipo con su configuración y cuenta, estado de cuenta, lista de canales, guía, informe de red, mensajes; y en el contrato con Argos: credenciales, abonado, vista, equipo y aviso de equipo) con los tipos del servidor, en los dos sentidos y anidados; encontró `cut` de la lista de canales sin documentar
 - [ ] Cerrar al menos las decisiones 1 y 5 antes de empezar la fase 1
 
 ## Fase 1 · Headend IPTV — 🔨

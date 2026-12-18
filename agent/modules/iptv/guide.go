@@ -61,6 +61,11 @@ func guideEvent(p *module.Programme) *GuideEvent {
 	return e
 }
 
+// AppGuide is GET /nodo/v1/guia: now and next of the device's channels.
+type AppGuide struct {
+	Channels []GuideChannel `json:"channels"`
+}
+
 // GuideChannel is a channel's now and next for the apps, keyed like the lineup.
 type GuideChannel struct {
 	Key  string      `json:"key"`
@@ -84,9 +89,7 @@ func (m *Module) deviceGuide(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusForbidden, "sin_abonado", "the device has no subscriber")
 		return
 	}
-	out := struct {
-		Channels []GuideChannel `json:"channels"`
-	}{Channels: []GuideChannel{}}
+	out := AppGuide{Channels: []GuideChannel{}}
 	if m.store.CanWatch(sub) {
 		items, err := m.lineup(sub)
 		if err != nil {

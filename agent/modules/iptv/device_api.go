@@ -548,6 +548,17 @@ func (m *Module) deviceFail(w http.ResponseWriter, err error) bool {
 	return true
 }
 
+// AppLineup is GET /nodo/v1/canales: the channels a device may watch.
+type AppLineup struct {
+	APIVersion int    `json:"apiVersion"`
+	Version    string `json:"version"`
+	Watch      bool   `json:"watch"`
+	// Cut: the subscriber is cut and Channels holds only the operator's channel, for the payment screen.
+	Cut        bool         `json:"cut,omitempty"`
+	Categories []Category   `json:"categories"`
+	Channels   []AppChannel `json:"channels"`
+}
+
 // AppChannel is one channel of a device's lineup, with every way to receive it.
 type AppChannel struct {
 	Num int   `json:"num"` // the number the viewer dials: the channel number, or the position when it has none
@@ -609,15 +620,7 @@ func (m *Module) deviceChannels(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusForbidden, "fuera_del_sitio", "this TV plays only from its site's network")
 		return
 	}
-	out := struct {
-		APIVersion int    `json:"apiVersion"`
-		Version    string `json:"version"`
-		Watch      bool   `json:"watch"`
-		// Cut: the subscriber is cut and Channels holds only the operator's channel, for the payment screen.
-		Cut        bool         `json:"cut,omitempty"`
-		Categories []Category   `json:"categories"`
-		Channels   []AppChannel `json:"channels"`
-	}{APIVersion: lineupAPIVersion, Watch: m.store.CanWatch(sub), Categories: []Category{}, Channels: []AppChannel{}}
+	out := AppLineup{APIVersion: lineupAPIVersion, Watch: m.store.CanWatch(sub), Categories: []Category{}, Channels: []AppChannel{}}
 	var items []lineupItem
 	if out.Watch {
 		var err error
