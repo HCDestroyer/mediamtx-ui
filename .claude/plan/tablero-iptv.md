@@ -245,3 +245,13 @@ Hecho cuando: **un espectador OTT se reparte entre dos bordes según la carga, y
 - [ ] Integración PMS (hotel) y facturación (ISP)
 - [ ] Portal para MAG (`iptv/stalker`) y Vega OS, si hay demanda
 - [ ] Catch-up y timeshift
+
+## Pedidos del panel (2026-12-18), en orden
+1. Galería de logos: subir (PNG/JPEG/WebP, sin SVG), elegir desde el formulario del canal, conectar una galería externa por URL base con asignación automática por nombre, asignación masiva y vista clara/oscura.
+2. Servidor IPTV con funciones al estilo de un panel Xtream, diseño propio (nunca copiar código de XC_VM):
+   - varios puertos de abonados en un campo propio (lista), no metidos en la dirección;
+   - descargar la lista del abonado (M3U, M3U plus, EPG) desde su ficha y desde el menú de la fila;
+   - revisar qué vistas se juntan en una sola y cuáles quedan separadas;
+   - ideas: límite de conexiones por abonado visible, bloqueo por IP/país/user-agent, usuarios de prueba que caducan solos, revendedores con crédito (si se pide), lista de canales caídos, reinicio de sesiones.
+3. Paridad de los ajustes de la app Android en la TV web (Mi cuenta a pantalla completa, ajustes como listas, prueba de red, guía vertical).
+4. Pestañas (FormSteps) también en DeviceForm, MessageForm, BouquetForm y PresetForm.
