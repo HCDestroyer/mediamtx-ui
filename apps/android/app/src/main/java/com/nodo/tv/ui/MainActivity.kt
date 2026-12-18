@@ -39,6 +39,18 @@ class MainActivity : ComponentActivity() {
         setContent { NodoRoot(vm, onExit = { finish() }) }
     }
 
+    private val combo = com.nodo.tv.data.SecretCombo()
+
+    // Every key goes by here first: the hidden menu's combination is watched without taking the keys from anyone.
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+            combo.feed(com.nodo.tv.data.SecretCombo.dir(event.keyCode), event.eventTime)
+        ) {
+            vm.secretMenu()
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     // Leaving the app (Home, another app) stops the stream: it must not keep one of the subscriber's screens busy.
     override fun onStop() {
         super.onStop()
@@ -62,6 +74,7 @@ fun NodoRoot(vm: AppModel, onExit: () -> Unit) {
         when (val s = screen) {
             is Screen.Pay -> if (s.reminder) vm.dismissReminder() else if (!vm.isTv) onExit()
             is Screen.Server -> if (vm.store.server.isNotEmpty()) vm.start() else onExit()
+            is Screen.Xtream -> if (vm.store.xtServer.isNotEmpty()) vm.start() else vm.changeServer()
             else -> if (!vm.isTv) onExit()
         }
     }
@@ -109,6 +122,9 @@ fun NodoRoot(vm: AppModel, onExit: () -> Unit) {
                 listOf("Comprobar de nuevo" to { vm.checkPayment() }),
                 footer = vm.site?.support.orEmpty(),
             )
+            is Screen.Xtream -> XtreamScreen(vm.store.xtServer, vm.store.xtUser, s.error, s.busy,
+                onLogin = { server, user, pass -> vm.xtreamLogin(server, user, pass) },
+                onBack = { if (vm.store.xtServer.isNotEmpty()) vm.leaveXtream() else vm.changeServer() })
             Screen.Watch -> Unit
         }
     }

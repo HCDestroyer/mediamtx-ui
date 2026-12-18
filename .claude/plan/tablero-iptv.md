@@ -135,8 +135,8 @@ Hecho cuando: **FTTH piloto: zapping < 1 s por multicast en STB y cambio a HTTP 
 - [x] Pantalla de espera con MAC (o id de instalación) y código; arranca sola al recibir la configuración
 - [x] Atajo: usuario y contraseña del abonado en la pantalla de espera, habilita al momento; sin guardar la contraseña; bloqueo tras 5 intentos
 - [~] Modo Televisor o Teléfono/tableta: el control y los gestos según el equipo; en modo `stb` abre sola al encender
-- [x] App cerrada: rechaza servidores que no sean Nodo verificados; sin M3U, Xtream ni URLs de terceros
-- [x] Menú técnico oculto con PIN (`NODO_TECH_PIN`): en TV ▼ ▼ ▼ ▼ ▼ OK con la lista abierta; en móvil 7 toques en la versión
+- [x] App cerrada: rechaza servidores que no sean Nodo verificados; sin M3U ni URLs de terceros. Excepción decidida el 18 dic 2026: **modo Xtream escondido** (0.5.0) para ver los canales en vivo de un servidor Xtream con una línea (usuario y contraseña), sin las funciones de Nodo; se entra con la combinación ▲ ▼ ▲ ▼ ▲ de volumen o canal, desde el menú técnico o escribiendo `xtream` como dirección
+- [x] Menú técnico oculto con PIN (`NODO_TECH_PIN`): en TV ▼ ▼ ▼ ▼ ▼ OK con la lista abierta; en móvil 7 toques en la versión; también con ▲ ▼ ▲ ▼ ▲ en las teclas de volumen o de canal (en menos de 5 s, sin quitarles su función)
 - [x] Entrega decidida por el operador (multicast UDP/RTP, HTTP-TS o HLS) con respaldo automático (1,5 s sin imagen en multicast); sin selector para el usuario
 - [x] Modo Televisor: arranque a pantalla completa en el último canal (o el que fije el operador); Atrás vuelve al canal anterior, no sale de la app
 - [~] Interfaz del lienzo "App Nodo TV: diseño": banner, lista con OK y categorías, ahora/después, pantalla de pago con QR, errores sin jerga; guía completa, favoritos (mantener OK), prueba de red con informe al panel y modo niños con las categorías «Para niños» del operador que cada familia ajusta en su TV (también en Nodo TV web: Ajustes → Canales para niños); fichas con foto de lo que dan (fotograma clave cortado por Nodo sin FFmpeg; JPEG con FFmpeg de respaldo) y programa de ahora; PIN de la familia, hora de dormir y tiempo de pantalla al día

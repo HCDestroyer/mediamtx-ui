@@ -104,6 +104,20 @@ otra vez. La elección queda guardada en ese equipo. Nodo TV web (LG, Samsung y 
   modo niños; las fichas muestran «Te quedan…» y al llegar al límite sale «Se acabó el tiempo de hoy». Con el PIN, media
   hora más.
 
+## Menú escondido y modo Xtream
+
+Como el menú de servicio de un televisor: **▲ ▼ ▲ ▼ ▲ con las teclas de volumen o de canal** (cualquiera de las dos), en
+menos de 5 segundos. Las teclas siguen haciendo lo suyo (el volumen sube y baja, el canal cambia); la combinación solo
+se vigila. Viendo TV abre el menú técnico (con su PIN, si el APK lo trae); en cualquier otra pantalla, por ejemplo la de
+la dirección del servidor, abre directo el **modo Xtream**. También se llega escribiendo `xtream` como dirección.
+
+El modo Xtream reproduce los canales en vivo de un servidor Xtream Codes (el puerto Xtream de un Nodo, o el de otro
+panel) con el usuario y la contraseña de una línea: categorías, canales por HTTP-TS con HLS de respaldo, favoritos,
+lista y el «ahora y después» del canal en pantalla (`get_short_epg`). Las funciones de Nodo (multicast, modo niños del
+operador, pantalla de pago, mensajes, prueba de red) necesitan la API de Nodo y no están en este modo. La línea queda
+guardada en el equipo; «Salir del modo Xtream» (menú técnico o Mi cuenta → cerrar sesión) la olvida y vuelve al
+servidor Nodo.
+
 ## Mensajes del operador
 
 Los avisos que el operador escribe en el panel (Equipos de TV → Mensajes) salen en la app igual que en Nodo TV web:

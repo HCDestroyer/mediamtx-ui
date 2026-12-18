@@ -150,6 +150,9 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     LaunchedEffect(layer) { if (layer == Layer.None) runCatching { focus.requestFocus() } }
+    // The hidden combination (▲ ▼ ▲ ▼ ▲ with volume or channel): the technician's menu, behind its PIN.
+    val secret by vm.secret.collectAsState()
+    LaunchedEffect(secret) { if (secret > 0 && layer != Layer.Pin && layer != Layer.Bed) layer = Layer.Tech }
     // The banner shows on every tune and on a key or a tap, then hides after 4 s.
     LaunchedEffect(tunes, touched) {
         banner = true
@@ -267,7 +270,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             "Subtítulos" to if (vm.store.subtitles) "Sí" else "No",
             "Formato" to (FITS.firstOrNull { it.first == fit }?.second ?: "Ajustar"),
             "Favorito" to if (current?.key in favourites) "★ Sí" else "No",
-            "Prueba de red" to "",
+            *(if (vm.isXtream) emptyArray() else arrayOf("Prueba de red" to "")),
             "Mi cuenta" to "",
         ) + (if (vm.kidsEnabled) listOf(
             "Canales para niños" to "${kidsList.size}",
@@ -396,12 +399,16 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
 
     val techPin = BuildConfig.TECH_PIN
     val techUnlocked = techPin.isEmpty() || pin == techPin
-    val techActions = listOf("Cambiar servidor", "Pantalla de inicio: " + if (vm.homeMode()) "Nodo" else "la del equipo", "Cerrar")
+    val techActions = listOf(
+        "Cambiar servidor", "Pantalla de inicio: " + if (vm.homeMode()) "Nodo" else "la del equipo",
+        if (vm.isXtream) "Salir del modo Xtream" else "Modo Xtream", "Cerrar",
+    )
 
     fun techPressed(i: Int) {
         when (i) {
             0 -> vm.changeServer()
             1 -> vm.setHomeMode(!vm.homeMode()).also { techIndex = 1; toast = if (vm.homeMode()) "Nodo es la pantalla de inicio" else "Pantalla de inicio del equipo" }
+            2 -> if (vm.isXtream) vm.leaveXtream() else vm.openXtream()
             else -> layer = Layer.None
         }
     }

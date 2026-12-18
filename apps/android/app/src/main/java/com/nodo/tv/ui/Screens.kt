@@ -150,6 +150,31 @@ fun ServerScreen(initial: String, error: String, onConnect: (String) -> Unit) {
     }
 }
 
+/** The hidden Xtream mode's sign-in: the server of an Xtream line, its user and password. */
+@Composable
+fun XtreamScreen(server: String, user: String, error: String, busy: Boolean, onLogin: (String, String, String) -> Unit, onBack: () -> Unit) {
+    var s by rememberSaveable { mutableStateOf(server) }
+    var u by rememberSaveable { mutableStateOf(user) }
+    var p by rememberSaveable { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Solid {
+        Column(Modifier.width(px(720)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(px(18))) {
+            Mono("XC", 72)
+            T("Modo Xtream", 36, weight = FontWeight.Black)
+            T("Canales en vivo de un servidor Xtream con el usuario y la contraseña de una línea. Las funciones de Nodo (multicast, modo niños, pagos, mensajes) no están en este modo.", 18, C.muted)
+            Field(s, { s = it }, "Servidor (http://dirección:puerto)", keyboard = KeyboardType.Uri, focus = focus)
+            Field(u, { u = it }, "Usuario")
+            Field(p, { p = it }, "Contraseña", password = true, done = { onLogin(s, u, p) })
+            if (error.isNotEmpty()) T(error, 18, C.red)
+            Row(horizontalArrangement = Arrangement.spacedBy(px(16))) {
+                NodoButton(if (busy) "Entrando…" else "Entrar", { if (!busy) onLogin(s, u, p) }, primary = true)
+                NodoButton(if (server.isNotEmpty()) "Salir del modo Xtream" else "Volver", onBack)
+            }
+        }
+    }
+}
+
 @Composable
 fun MessageScreen(
     title: String,

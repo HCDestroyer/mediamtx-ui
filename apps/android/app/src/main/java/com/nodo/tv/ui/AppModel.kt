@@ -10,6 +10,7 @@ import com.nodo.tv.BuildConfig
 import com.nodo.tv.data.Api
 import com.nodo.tv.data.ApiProblem
 import com.nodo.tv.data.Channel
+import com.nodo.tv.data.DeviceConfig
 import com.nodo.tv.data.DeviceInfo
 import com.nodo.tv.data.DeviceState
 import com.nodo.tv.data.GuideEntry
@@ -17,6 +18,7 @@ import com.nodo.tv.data.Lineup
 import com.nodo.tv.data.MessagePick
 import com.nodo.tv.data.Messages
 import com.nodo.tv.data.TvMessage
+import com.nodo.tv.data.Xtream
 import com.nodo.tv.data.NetProgress
 import com.nodo.tv.data.NetResult
 import com.nodo.tv.data.NetTest
@@ -45,6 +47,8 @@ sealed interface Screen {
     /** The payment screen: cut ([reminder] false) or a reminder before watching. */
     data class Pay(val statement: Statement?, val reminder: Boolean, val cutChannel: Channel?) : Screen
     data class NoAccess(val title: String, val text: String) : Screen
+    /** The hidden Xtream mode's sign-in. */
+    data class Xtream(val error: String = "", val busy: Boolean = false) : Screen
 }
 
 @UnstableApi
@@ -89,7 +93,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         private set(v) {
             field = v
             // The operator turning kids mode off is how a family that forgot its PIN starts again.
-            if (v != null && !v.config.kids && store.kidsPin.isNotEmpty()) store.kidsPin = ""
+            if (v != null && v.id != Xtream.DEVICE_ID && !v.config.kids && store.kidsPin.isNotEmpty()) store.kidsPin = ""
         }
     var api: Api? = null
         private set
@@ -104,7 +108,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         start()
     }
 
+    /** The Xtream line being watched, in the hidden Xtream mode; null in Nodo mode. */
+    var xtream: Xtream? = null
+        private set
+    val isXtream get() = xtream != null
+
     fun start() {
+        if (store.xtServer.isNotEmpty()) {
+            xtreamLogin(store.xtServer, store.xtUser, store.xtPass)
+            return
+        }
         val server = store.server.ifEmpty { BuildConfig.DEFAULT_SERVER }
         if (server.isEmpty()) _screen.value = Screen.Server() else connect(server)
     }
@@ -119,7 +132,88 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         _screen.value = Screen.Server()
     }
 
+    // ---- the hidden Xtream mode ----
+
+    /** Goes up each time the hidden combination is pressed while watching: the screen opens the technician's menu. */
+    private val _secret = MutableStateFlow(0)
+    val secret: StateFlow<Int> = _secret
+
+    /** The hidden combination: the technician's menu while watching; elsewhere, straight to the Xtream sign-in. */
+    fun secretMenu() {
+        if (_screen.value is Screen.Watch) _secret.value++ else if (_screen.value !is Screen.Xtream) openXtream()
+    }
+
+    /** Opens the Xtream sign-in (from the technician's menu, the hidden combination, or "xtream" typed as the server). */
+    fun openXtream() {
+        loops?.cancel()
+        stopWatching()
+        _screen.value = Screen.Xtream()
+    }
+
+    fun xtreamLogin(server: String, user: String, password: String) {
+        val origin = serverOrigin(server)
+        if (origin.isEmpty() || user.isBlank()) {
+            _screen.value = Screen.Xtream("Escriba la dirección del servidor Xtream, el usuario y la contraseña.")
+            return
+        }
+        loops?.cancel()
+        _screen.value = Screen.Xtream(busy = true)
+        loops = viewModelScope.launch {
+            try {
+                val x = Xtream(origin, user.trim(), password)
+                val acc = x.login()
+                val l = x.lineup()
+                store.xtServer = server.trim()
+                store.xtUser = user.trim()
+                store.xtPass = password
+                if (xtream?.origin != x.origin || xtream?.user != x.user) {
+                    player?.release()
+                    player = null
+                    _current.value = null
+                }
+                xtream = x
+                api = Api(origin)
+                device = DeviceState(Xtream.DEVICE_ID, "", "", "habilitado", "", "", 0, DeviceConfig(delivery = "http-ts", fallback = "hls"), acc)
+                _lineup.value = l
+                _guide.value = emptyMap()
+                if (l.channels.isEmpty()) {
+                    _screen.value = Screen.NoAccess("Esta cuenta no tiene canales en vivo", "El servidor Xtream no devolvió canales para este usuario.")
+                } else {
+                    watch(l)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Xtream.Refused) {
+                _screen.value = Screen.Xtream(e.message ?: "")
+            } catch (e: Exception) {
+                _screen.value = Screen.Xtream("No se pudo conectar con ese servidor. Revise la dirección y la red.")
+            }
+        }
+    }
+
+    /** Leaves the Xtream mode: forgets the line and goes back to the Nodo server. */
+    fun leaveXtream() {
+        loops?.cancel()
+        stopWatching()
+        player?.release()
+        player = null
+        xtream = null
+        api = null
+        device = null
+        _lineup.value = null
+        _current.value = null
+        _guide.value = emptyMap()
+        store.xtServer = ""
+        store.xtUser = ""
+        store.xtPass = ""
+        start()
+    }
+
     fun connect(input: String) {
+        if (input.trim().equals("xtream", ignoreCase = true)) {
+            openXtream()
+            return
+        }
         val origin = serverOrigin(input)
         if (origin.isEmpty()) {
             _screen.value = Screen.Server("Escriba la dirección que le dio su proveedor, por ejemplo 10.0.0.1:8080.")
@@ -313,7 +407,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private fun watch(l: Lineup) {
         val d = device ?: return
-        val p = player ?: NodoPlayer(getApplication(), viewModelScope, api!!, d.config, onStale = { reloadAndReplay() }, onNoAccess = { checkPayment() })
+        val p = player ?: NodoPlayer(getApplication(), viewModelScope, api!!, d.config, onStale = { reloadAndReplay() }, onNoAccess = { if (xtream == null) checkPayment() })
             .also { player = it }
         _screen.value = Screen.Watch
         val start = when {
@@ -363,6 +457,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val messages: StateFlow<List<TvMessage>> = _messages
 
     fun refreshMessages() {
+        if (xtream != null) return
         viewModelScope.launch { runCatching { api?.messages() }.getOrNull()?.let { _messages.value = it } }
     }
 
@@ -397,6 +492,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshGuide(force: Boolean = false) {
+        // Xtream: the short guide of the channel on screen (asking every channel would be one call each).
+        xtream?.let { x ->
+            val ch = _current.value ?: return
+            viewModelScope.launch { runCatching { x.shortEpg(ch.id) }.getOrNull()?.let { _guide.value = _guide.value + (ch.key to it) } }
+            return
+        }
         val now = System.currentTimeMillis()
         if (!force && now - guideAt < 60_000) return
         guideAt = now
@@ -405,7 +506,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private fun reloadAndReplay() {
         viewModelScope.launch {
-            val l = runCatching { api!!.lineup(null) }.getOrNull() ?: return@launch
+            val x = xtream
+            val l = runCatching { if (x != null) x.lineup() else api!!.lineup(null) }.getOrNull() ?: return@launch
             _lineup.value = l
             if (!l.watch && !_cutWatching.value) {
                 device?.let { decide(l, it) }
@@ -564,6 +666,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** The Prueba de red screen: measures the link to Nodo and sends the result to the panel. */
     fun runNetTest() {
+        if (xtream != null) return
         val a = api ?: return
         if (netJob?.isActive == true) return
         netJob = viewModelScope.launch {
@@ -626,6 +729,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun logout() {
+        if (xtream != null) {
+            leaveXtream()
+            return
+        }
         viewModelScope.launch {
             val d = try {
                 api!!.logout()

@@ -10,6 +10,16 @@ class Store(context: Context) {
     var server: String
         get() = p.getString("server", "") ?: ""
         set(v) = p.edit().putString("server", v).apply()
+    /** The hidden Xtream mode: the server, user and password of a line; an empty server is Nodo mode. */
+    var xtServer: String
+        get() = p.getString("xtServer", "") ?: ""
+        set(v) = p.edit().putString("xtServer", v).apply()
+    var xtUser: String
+        get() = p.getString("xtUser", "") ?: ""
+        set(v) = p.edit().putString("xtUser", v).apply()
+    var xtPass: String
+        get() = p.getString("xtPass", "") ?: ""
+        set(v) = p.edit().putString("xtPass", v).apply()
     var token: String
         get() = p.getString("token", "") ?: ""
         set(v) = p.edit().putString("token", v).apply()
