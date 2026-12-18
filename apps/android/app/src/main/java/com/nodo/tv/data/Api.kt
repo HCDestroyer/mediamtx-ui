@@ -11,6 +11,20 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** Turns what the subscriber typed ("10.0.0.1:8080", "nodo.cable.gt") into the server's origin. */
+/** The address answered, but there is no Nodo there (it may be an Xtream server, or a mistyped one). */
+class NotNodo(val status: Int) : IOException("not a Nodo server: $status")
+
+/** Why a server could not be reached, in words for the viewer. */
+fun reachError(e: Throwable): String = when (e) {
+    is java.net.SocketTimeoutException -> "El servidor no respondió a tiempo. Revise que este equipo esté en la misma red que el servidor (Wi-Fi o cable, no datos móviles)."
+    is java.net.UnknownHostException -> "No se encontró esa dirección. Revise que esté bien escrita."
+    is java.net.NoRouteToHostException, is java.net.ConnectException ->
+        "No se llega a esa dirección desde este equipo. Revise que esté en la red del servidor (Wi-Fi o cable, no datos móviles) y el puerto."
+    is javax.net.ssl.SSLException -> "No se pudo abrir una conexión segura. Pruebe con http:// en lugar de https://."
+    is org.json.JSONException -> "El servidor respondió, pero no como un servidor Xtream. Revise la dirección y el puerto."
+    else -> "No se pudo conectar con ese servidor (${e.javaClass.simpleName}${e.message?.let { ": " + it.take(80) } ?: ""})."
+}
+
 fun serverOrigin(input: String): String {
     var s = input.trim().trimEnd('/')
     if (s.isEmpty()) return ""
@@ -75,7 +89,9 @@ class Api(val origin: String, private val base: String = "/nodo/v1") {
         try {
             c.connectTimeout = 6000
             c.readTimeout = 8000
-            if (c.responseCode != 200) throw IOException("sitio ${c.responseCode}")
+            val code = c.responseCode
+            if (code in 400..499) throw NotNodo(code)
+            if (code != 200) throw IOException("sitio $code")
             val body = c.inputStream.use { it.readBytes() }
             body to (c.getHeaderField("X-Nodo-Signature") ?: "")
         } finally {

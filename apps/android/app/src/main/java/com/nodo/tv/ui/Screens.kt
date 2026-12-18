@@ -58,6 +58,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.nativeKeyCode
 import com.nodo.tv.BuildConfig
 import com.nodo.tv.data.Statement
 
@@ -108,8 +112,12 @@ fun Field(
     done: () -> Unit = {},
     focus: FocusRequester? = null,
     modifier: Modifier = Modifier,
+    /** More fields follow: the keyboard's key says "Next" and OK goes to the next one; else it says "Done" and does [done]. */
+    next: Boolean = false,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboardCtl = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(px(8))) {
         T(label, 18, C.muted)
         BasicTextField(
@@ -119,11 +127,30 @@ fun Field(
             textStyle = TextStyle(color = C.text, fontSize = tsp(26), fontWeight = FontWeight.Bold),
             cursorBrush = SolidColor(C.gold),
             visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-            keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboard, imeAction = ImeAction.Done, autoCorrectEnabled = false),
-            keyboardActions = KeyboardActions(onDone = { done() }),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = if (password) KeyboardType.Password else keyboard,
+                imeAction = if (next) ImeAction.Next else ImeAction.Done,
+                autoCorrectEnabled = false,
+            ),
+            keyboardActions = KeyboardActions(
+                onNext = { focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) },
+                onDone = { keyboardCtl?.hide(); done() },
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+                // The remote's arrows leave the field (a text field keeps them otherwise), up and down between the
+                // fields and the buttons; Enter on a hardware keyboard does the same as the keyboard's key.
+                .onPreviewKeyEvent { e ->
+                    if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (e.key.nativeKeyCode) {
+                        android.view.KeyEvent.KEYCODE_DPAD_DOWN -> focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)
+                        android.view.KeyEvent.KEYCODE_DPAD_UP -> focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)
+                        android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER ->
+                            if (next) focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) else { keyboardCtl?.hide(); done(); true }
+                        else -> false
+                    }
+                }
                 .onFocusChanged { focused = it.isFocused }
                 .border(px(3), if (focused) C.gold else C.track, RoundedCornerShape(px(18)))
                 .background(C.tile, RoundedCornerShape(px(18)))
@@ -181,7 +208,7 @@ fun ModeScreen(looksLikeTv: Boolean, onPick: (Boolean) -> Unit) {
 
 /** The sign-in of an Xtream account: the server of the line, its user and password. */
 @Composable
-fun XtreamScreen(server: String, user: String, error: String, busy: Boolean, onLogin: (String, String, String) -> Unit, onBack: () -> Unit) {
+fun XtreamScreen(server: String, user: String, error: String, busy: Boolean, saved: Boolean, onLogin: (String, String, String) -> Unit, onBack: () -> Unit) {
     var s by rememberSaveable { mutableStateOf(server) }
     var u by rememberSaveable { mutableStateOf(user) }
     var p by rememberSaveable { mutableStateOf("") }
@@ -192,13 +219,13 @@ fun XtreamScreen(server: String, user: String, error: String, busy: Boolean, onL
             Mono("XC", 72)
             T("Cuenta Xtream", 36, weight = FontWeight.Black)
             T("Canales en vivo de su servidor Xtream con el usuario y la contraseña de su línea. Las funciones de Nodo (multicast, modo niños, pagos, mensajes) no están con estas cuentas.", 18, C.muted)
-            Field(s, { s = it }, "Servidor (http://dirección:puerto)", keyboard = KeyboardType.Uri, focus = focus)
-            Field(u, { u = it }, "Usuario")
+            Field(s, { s = it }, "Servidor (http://dirección:puerto)", keyboard = KeyboardType.Uri, focus = focus, next = true)
+            Field(u, { u = it }, "Usuario", next = true)
             Field(p, { p = it }, "Contraseña", password = true, done = { onLogin(s, u, p) })
             if (error.isNotEmpty()) T(error, 18, C.red)
             Row(horizontalArrangement = Arrangement.spacedBy(px(16))) {
                 NodoButton(if (busy) "Entrando…" else "Entrar", { if (!busy) onLogin(s, u, p) }, primary = true)
-                NodoButton(if (server.isNotEmpty()) "Dejar esta cuenta" else "Volver", onBack)
+                NodoButton(if (saved) "Dejar esta cuenta" else "Volver", onBack)
             }
         }
     }

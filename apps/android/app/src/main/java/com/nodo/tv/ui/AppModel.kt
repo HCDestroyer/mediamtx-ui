@@ -9,6 +9,8 @@ import androidx.media3.common.util.UnstableApi
 import com.nodo.tv.BuildConfig
 import com.nodo.tv.Updater
 import com.nodo.tv.data.Api
+import com.nodo.tv.data.NotNodo
+import com.nodo.tv.data.reachError
 import com.nodo.tv.data.AppUpdate
 import com.nodo.tv.data.ApiProblem
 import com.nodo.tv.data.Channel
@@ -53,8 +55,8 @@ sealed interface Screen {
     data class NoAccess(val title: String, val text: String) : Screen
     /** The first time: is this a television or a phone/tablet? */
     data object Mode : Screen
-    /** The sign-in of an Xtream account. */
-    data class Xtream(val error: String = "", val busy: Boolean = false) : Screen
+    /** The sign-in of an Xtream account; [server] fills the address (one typed as a Nodo server that was not one). */
+    data class Xtream(val error: String = "", val busy: Boolean = false, val server: String = "") : Screen
 }
 
 @UnstableApi
@@ -258,14 +260,20 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 if (l.channels.isEmpty()) {
                     _screen.value = Screen.NoAccess("Esta cuenta no tiene canales en vivo", "El servidor Xtream no devolvió canales para este usuario.")
                 } else {
-                    watch(l)
+                    // The account works; a failure from here on is the player's, and says so.
+                    try {
+                        watch(l)
+                    } catch (e: Exception) {
+                        android.util.Log.e("NodoTV", "Xtream: player did not start", e)
+                        _screen.value = Screen.Xtream("La cuenta entró (${l.channels.size} canales), pero el reproductor no arrancó: ${e.javaClass.simpleName}${e.message?.let { " " + it.take(100) } ?: ""}")
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Xtream.Refused) {
                 _screen.value = Screen.Xtream(e.message ?: "")
             } catch (e: Exception) {
-                _screen.value = Screen.Xtream("No se pudo conectar con ese servidor. Revise la dirección y la red.")
+                _screen.value = Screen.Xtream(reachError(e))
             }
         }
     }
@@ -327,6 +335,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 enroll()
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: NotNodo) {
+                // It answers but is not a Nodo: most likely the viewer's Xtream server. Offer its sign-in with the
+                // address already in (only when it was typed now, not a saved Nodo server that is having trouble).
+                if (store.server == input.trim()) offline()
+                else _screen.value = Screen.Xtream("Esa dirección no es un servidor Nodo. Si es su servidor Xtream, escriba el usuario y la contraseña.", server = input.trim())
             } catch (e: Exception) {
                 offline()
             }

@@ -63,3 +63,12 @@ class XtreamTest {
         assertTrue("uududu".map { c.feed(it, 100) }.last())
     }
 }
+
+class ReachErrorTest {
+    @org.junit.Test fun reachErrorsSayWhy() {
+        org.junit.Assert.assertTrue(reachError(java.net.SocketTimeoutException()).contains("misma red"))
+        org.junit.Assert.assertTrue(reachError(java.net.ConnectException("refused")).contains("No se llega"))
+        org.junit.Assert.assertTrue(reachError(org.json.JSONException("x")).contains("no como un servidor Xtream"))
+        org.junit.Assert.assertTrue(reachError(IllegalStateException("boom")).contains("IllegalStateException: boom"))
+    }
+}

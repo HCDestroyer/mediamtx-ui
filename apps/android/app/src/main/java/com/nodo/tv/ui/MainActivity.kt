@@ -143,7 +143,7 @@ fun NodoRoot(vm: AppModel, onExit: () -> Unit) {
                 listOf("Comprobar de nuevo" to { vm.checkPayment() }),
                 footer = vm.site?.support.orEmpty(),
             )
-            is Screen.Xtream -> XtreamScreen(vm.store.xtServer, vm.store.xtUser, s.error, s.busy,
+            is Screen.Xtream -> XtreamScreen(s.server.ifEmpty { vm.store.xtServer }, vm.store.xtUser, s.error, s.busy, saved = vm.store.xtServer.isNotEmpty(),
                 onLogin = { server, user, pass -> vm.xtreamLogin(server, user, pass) },
                 onBack = { if (vm.store.xtServer.isNotEmpty()) vm.leaveXtream() else vm.changeServer() })
             Screen.Watch -> Unit
