@@ -9,7 +9,7 @@ import {
   type ArgosOutbox, type ArgosSync, type IptvPayAccount, type IptvPayment, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
   type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary, netQuality, type IptvNetReport, type NetQuality,
   formatMoney, parseMoney, reportCsv, effectOf, type IptvReport, type IptvBilling, type PayMethod, type BillingStatus,
-  messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget } from "../core/agent/iptv";
+  messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, netAdvice, netIssues, qualityRows, type QualityRow } from "../core/agent/iptv";
 import { FormTabs } from "../components/FormTabs";
 import { areaOf } from "../components/Sidebar";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../components/StateViews";
@@ -76,7 +76,7 @@ function NetLine({ net }: { net: IptvNetReport }) {
   );
 }
 
-const SUPPORT_TABS = new Set(["subscribers", "devices", "sessions", "collections"]);
+const SUPPORT_TABS = new Set(["subscribers", "devices", "quality", "sessions", "collections"]);
 
 function when(unix?: number): string {
   if (!unix) return T.never;
@@ -1221,6 +1221,76 @@ function BouquetsSection({ api, catalog, onChange }: { api: IptvApi; catalog: Ca
         toast.success(T.removed);
         onChange();
       }} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Quality of the TVs (QoE), from each TV's network report
+
+/** The first letter in capitals: a list of issues read as a sentence. */
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function QualitySection({ api }: { api: IptvApi }) {
+  const Q = T.dev.quality;
+  const [devices, setDevices] = useState<IptvDevice[] | null>(null);
+  const [failed, setFailed] = useState<ReturnType<typeof problemOf> | null>(null);
+  const [link, setLink] = useState("");
+  const load = useCallback(async () => {
+    try {
+      setDevices(await api.devices());
+      setFailed(null);
+    } catch (e) {
+      setFailed(problemOf(e));
+    }
+  }, [api]);
+  useEffect(() => {
+    void load();
+    const timer = window.setInterval(() => void load(), 60_000);
+    return () => window.clearInterval(timer);
+  }, [load]);
+
+  if (devices === null) return failed ? <ErrorView title={T.loadFailed} problem={failed} onRetry={load} /> : <LoadingView rows={4} />;
+  const all = qualityRows(devices);
+  const rows = all.filter((r) => !link || (link === "inalambrico") === (r.device.link === "inalambrico"));
+  const count = (q: QualityRow["quality"]) => rows.filter((r) => r.quality === q).length;
+  const QUALITY_TONE = { bad: "danger", fair: "warning", good: "success", none: undefined } as const;
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="max-w-2xl text-sm text-[var(--muted)]">{Q.intro}</p>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="grid flex-1 gap-2 [grid-template-columns:repeat(auto-fill,minmax(7.5rem,1fr))]" data-testid="iptv-quality-kpis">
+          {(["bad", "fair", "good", "none"] as const).map((q) => (
+            <Kpi key={q} label={q === "none" ? Q.none : T.dev.net.quality[q]} value={count(q)} tone={QUALITY_TONE[q]} />
+          ))}
+        </div>
+        <div className="w-48"><Pick label={Q.link} value={link} onChange={setLink} options={[["", Q.all], ["fibra", Q.fibra], ["inalambrico", Q.wireless]]} /></div>
+      </div>
+      {rows.length === 0 ? <EmptyView icon={Network} title={Q.empty} /> : (
+        <ul className="flex flex-col gap-2" data-testid="iptv-quality">
+          {rows.map(({ device: d, quality, stale }) => {
+            const wireless = d.link === "inalambrico";
+            const issues = d.net ? netIssues(d.net) : [];
+            const advice = d.net ? Q.advice[netAdvice(d.net, wireless)] : "";
+            return (
+              <li key={d.id} className="rounded-xl border border-[var(--border)] px-4 py-3">
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="font-semibold">{d.subscriberName || d.username || d.label || d.code}</span>
+                  <span className="min-w-0 max-w-full truncate text-xs text-[var(--muted)]" title={d.model}>
+                    {[d.room ? fmt(T.dev.roomShort, { room: d.room }) : d.label, T.dev.kinds[d.kind] ?? d.kind, d.model].filter(Boolean).join(" · ")}
+                  </span>
+                  <Chip size="sm" variant="soft">{wireless ? Q.wireless : Q.fibra}</Chip>
+                  {stale ? <Chip size="sm" variant="soft" color="default">{Q.stale}</Chip> : null}
+                </div>
+                {d.net ? <NetLine net={d.net} /> : <p className="text-xs text-[var(--muted)]">{Q.noneHelp}</p>}
+                {quality !== "good" && issues.length ? (
+                  <p className="mt-1 text-sm"><span className="font-medium">{sentence(issues.map((i) => Q.issues[i]).join(", "))}.</span> {advice}</p>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
@@ -2595,6 +2665,7 @@ export default function IptvPage() {
     { id: "collections", label: T.tabs.collections, content: <CollectionsSection api={api} /> },
     { id: "import", label: T.tabs.import, content: <ImportSection api={api} catalog={catalog} isAdmin={isAdmin} onChange={() => void load()} /> },
     { id: "devices", label: T.tabs.devices, invalid: Boolean(summary?.devicesPending), content: <DevicesSection api={api} catalog={catalog} onChange={() => void load()} /> },
+    { id: "quality", label: T.tabs.quality, content: <QualitySection api={api} /> },
     { id: "messages", label: T.tabs.messages, content: <MessagesSection api={api} catalog={catalog} /> },
     { id: "channels", label: T.tabs.channels, content: <ChannelsSection api={api} catalog={catalog} onChange={() => void load()} /> },
     { id: "categories", label: T.tabs.categories, content: <CategoriesSection api={api} catalog={catalog} onChange={() => void load()} /> },

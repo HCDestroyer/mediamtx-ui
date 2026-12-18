@@ -178,8 +178,8 @@ Facturación (plan §4.10):
 - [ ] ⛔ Pago en línea con QR (decisión 8)
 
 App:
-- [ ] Recordatorio de pago al encender y banner discreto en moroso
-- [ ] Pantalla de pago en corte (monto, cómo pagar, "Ya pagué: comprobar") y vuelta sola al último canal
+- [x] Recordatorio de pago al encender y banner discreto en moroso (Nodo TV web y app Android)
+- [x] Pantalla de pago en corte (monto, cómo pagar, "Ya pagué: comprobar") y vuelta sola al último canal (Nodo TV web y app Android)
 
 Mensajes en pantalla (plan §4.11):
 - [x] Tipos: evento en vivo ("Ver ahora" / "Recordarme", y aviso al empezar si la familia lo pidió), banner (se oculta a los 10 s), recordatorio y anuncio al encender — panel en Equipos de TV → Mensajes; API `GET /nodo/v1/mensajes`; hechos en Nodo TV web y en la app Android (0.4.0)
@@ -235,7 +235,7 @@ Hecho cuando: **un espectador OTT se reparte entre dos bordes según la carga, y
 
 ## Fase 6 · Extras — ⏸️
 
-- [ ] Panel de QoE
+- [~] Panel de QoE: Equipos de TV → **Calidad** (también para Atención) con las TV de peor a mejor según su informe de red (cortes por hora, reaperturas, velocidad, variación, tiempo de apertura), filtro fibra/inalámbrico, qué falla en palabras simples y qué revisar (radio del abonado, Wi-Fi de la casa, plan, ONT/fibra, tipo de entrega); falta la historia por día y por zona
 - [ ] SMPTE 2022-1 FEC
 - [ ] Integración PMS (hotel) y facturación (ISP)
 - [ ] Portal para MAG (`iptv/stalker`) y Vega OS, si hay demanda

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, isOnline, fromDateInput, normalizeCode, generatePassword, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword, messageFor, messageLive } from "./iptv";
+import { USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, isOnline, fromDateInput, normalizeCode, generatePassword, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword, messageFor, messageLive, netAdvice, netIssues, qualityRows } from "./iptv";
 
 describe("iptv helpers", () => {
   it("suggests a free username from a name", () => {
@@ -108,5 +108,27 @@ describe("messages on the TVs", () => {
     expect(messageLive(ev, at(20, 30))).toBe(true);
     expect(messageLive(ev, at(21, 1))).toBe(false);
     expect(messageLive({ active: true, kind: "anuncio" as const, ends: at(10).getTime() / 1000 }, at(11))).toBe(false);
+  });
+});
+
+describe("quality of the TVs", () => {
+  const base = { downMbps: 50, rttMs: 8, jitterMs: 5, at: 1000 };
+  it("says what is wrong and what to do", () => {
+    expect(netIssues(base)).toEqual([]);
+    expect(netAdvice(base, false)).toBe("none");
+    const shaky = { ...base, jitterMs: 60, stalls: 12, watchedMin: 60 };
+    expect(netIssues(shaky)).toEqual(["stalls", "shaky"]);
+    expect(netAdvice(shaky, true)).toBe("radio");
+    expect(netAdvice(shaky, false)).toBe("wifi");
+    expect(netAdvice({ ...shaky, rttMs: 40 }, false)).toBe("line");
+    expect(netAdvice({ ...base, downMbps: 4 }, false)).toBe("plan");
+    expect(netAdvice({ ...base, openMs: 5000, opens: 3 }, false)).toBe("delivery");
+  });
+  it("puts the worst TVs first and skips those not enabled", () => {
+    const dev = (id: number, net?: object, state = "habilitado") => ({ id, code: `C${id}`, kind: "android-tv", mode: "app", state, kids: false, tests: {}, created: 0, net }) as never;
+    const rows = qualityRows([dev(1, base), dev(2), dev(3, { ...base, stalls: 30, watchedMin: 60 }), dev(4, { ...base, jitterMs: 40 }), dev(5, base, "pendiente")], 1000 + 3600);
+    expect(rows.map((r) => r.device.id)).toEqual([3, 4, 1, 2]);
+    expect(rows.map((r) => r.quality)).toEqual(["bad", "fair", "good", "none"]);
+    expect(qualityRows([dev(1, base)], 1000 + 2 * 86_400)[0]!.stale).toBe(true);
   });
 });

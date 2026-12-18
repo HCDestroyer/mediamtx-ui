@@ -334,6 +334,51 @@ export function netQuality(n: IptvNetReport): NetQuality {
   return "good";
 }
 
+/** Why a TV's report is not good, worst first: the words the panel shows. */
+export type NetIssue = "stalls" | "reopens" | "slow" | "shaky" | "slowOpen";
+
+export function netIssues(n: IptvNetReport): NetIssue[] {
+  const hours = Math.max((n.watchedMin ?? 0) / 60, 1);
+  const out: NetIssue[] = [];
+  if ((n.stalls ?? 0) / hours > 1) out.push("stalls");
+  if ((n.recoveries ?? 0) > 0) out.push("reopens");
+  if (n.downMbps > 0 && n.downMbps < 15) out.push("slow");
+  if (n.jitterMs > 30) out.push("shaky");
+  if ((n.openMs ?? 0) > 3000) out.push("slowOpen");
+  return out;
+}
+
+/** What to do about a TV's link, in one line: by its issues and whether it is on a wireless link. */
+export type NetAdvice = "none" | "radio" | "wifi" | "plan" | "line" | "delivery";
+
+export function netAdvice(n: IptvNetReport, wireless: boolean): NetAdvice {
+  const issues = netIssues(n);
+  if (issues.length === 0) return "none";
+  const slow = issues.includes("slow");
+  const shaky = issues.includes("shaky") || issues.includes("stalls") || issues.includes("reopens");
+  if (wireless && shaky) return "radio"; // the subscriber's radio link drops packets
+  if (slow && n.downMbps < 6) return "plan"; // not enough bandwidth for TV on this link
+  if (shaky && n.rttMs > 0 && n.rttMs < 15 && !slow) return "wifi"; // a short path that still shakes: the home Wi-Fi
+  if (shaky) return "line";
+  return issues.includes("slowOpen") ? "delivery" : "plan";
+}
+
+export interface QualityRow { device: IptvDevice; quality: NetQuality | "none"; stale: boolean; score: number }
+
+/** The TVs from worst to best: bad, fair, good, then those with no report; inside each, the most stalls first. */
+export function qualityRows(devices: IptvDevice[], nowSec = Date.now() / 1000): QualityRow[] {
+  const rank = { bad: 0, fair: 1, good: 2, none: 3 } as const;
+  return devices
+    .filter((d) => d.state === "habilitado")
+    .map((d): QualityRow => {
+      const n = d.net;
+      const quality: QualityRow["quality"] = n ? netQuality(n) : "none";
+      const hours = n ? Math.max((n.watchedMin ?? 0) / 60, 1) : 1;
+      return { device: d, quality, stale: !!n && nowSec - n.at > 86_400, score: n ? (n.stalls ?? 0) / hours + (n.recoveries ?? 0) * 2 + n.jitterMs / 40 : 0 };
+    })
+    .sort((a, b) => rank[a.quality] - rank[b.quality] || b.score - a.score);
+}
+
 export interface ArgosNotice {
   id: number;
   path: string;
