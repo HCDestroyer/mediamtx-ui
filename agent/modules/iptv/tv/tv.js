@@ -2935,6 +2935,7 @@
         if (at < cats.length - 1) pickCategory(cats[at + 1].id);
         else { state.catFocus = cats.length; renderList(); }
       } else if (k === 13 && at === cats.length) { closeList(true); openSettings(); }
+      else if (GUIDE[k]) { closeList(true); openGuide(); }
       else if (k === 40 || k === 13) { state.listRow = "tiles"; renderList(); }
       else if (BACK[k]) closeList();
       else if (k !== 38) return;
@@ -2946,7 +2947,7 @@
     else if (k === 33) state.listSel = Math.max(0, state.listSel - TILES);
     else if (k === 34) state.listSel = Math.min(idx.length - 1, state.listSel + TILES);
     else if (k === 38) state.listRow = "cats";
-    else if (k === 40) { closeList(true); openGuide(); ev.preventDefault(); return; }
+    else if (k === 40 || GUIDE[k]) { closeList(true); openGuide(); ev.preventDefault(); return; }
     else if (k === 13) {
       ev.preventDefault();
       if (!idx.length || ev.repeat || okState.timer) return;

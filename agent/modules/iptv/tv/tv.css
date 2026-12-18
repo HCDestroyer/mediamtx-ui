@@ -390,10 +390,12 @@ video::cue { font-family: "Nunito TV", Nunito, sans-serif; font-size: 1.75rem; f
 .srow.sel .arrow { visibility: visible; }
 .me { width: 23.75rem; flex: none; background: var(--card); border-radius: 1.5rem; padding: 1.5rem; box-sizing: border-box; display: flex; flex-direction: column; gap: 0.875rem; overflow: hidden; }
 .me h2 { margin: 0; font-size: 1.375rem; font-weight: 900; }
-.me-facts { display: flex; flex-direction: column; gap: 0.75rem; }
-.me-facts div { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; }
-.me-facts span { font-size: 0.9375rem; font-weight: 800; color: var(--muted); }
-.me-facts b { font-size: 1.125rem; font-weight: 700; word-break: break-word; }
+.me-facts { display: flex; flex-direction: column; gap: 0.625rem; }
+/* One line per fact (label left, value right) so all of them fit beside the settings; flex-shrink 0: Chrome 68 shrank
+   them over each other. */
+.me-facts div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; min-width: 0; flex-shrink: 0; }
+.me-facts span { font-size: 0.9375rem; font-weight: 800; color: var(--muted); flex: none; }
+.me-facts b { font-size: 1.125rem; font-weight: 700; word-break: break-word; text-align: right; min-width: 0; }
 
 /* A phone or tablet held upright: larger type, and the two columns of each screen one under the other. */
 @media (orientation: portrait) {
