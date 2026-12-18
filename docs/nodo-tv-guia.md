@@ -265,6 +265,8 @@ guardadas en ese equipo: servidores Nodo y líneas Xtream, la última usada prim
 
 - **Vertical:** bajo la imagen hay una sola barra con iconos: Canal + (▲), Canal − (▼), Número, Guía, Opciones y Ampliar.
 - **Tocar la imagen ya no la gira:** muestra los controles encima. Volumen (+, nivel, −) a la izquierda; ▲/▼ de canal a la derecha, como en un control remoto; Ampliar al centro. Solo «Ampliar» pasa a pantalla completa.
+- **Opciones y Mi cuenta (0.10.8)** se abren como hoja sobre los canales, sin girar el teléfono. Tocar fuera la cierra.
+- **Deslizar sobre la imagen (0.10.8):** hacia arriba, siguiente canal; hacia abajo, el anterior; hacia la derecha, vuelve al último canal visto.
 - **Horizontal:** volumen en el borde izquierdo y ▲/▼ en el derecho, más los chips Vertical, 123, Canales, Guía y Opciones.
 - **El volumen en pantalla** mueve el mismo volumen multimedia que las teclas del teléfono.
 - **Opciones → Video:** Automático, Del equipo o Por software. Muestra qué decodificador está usando el canal en ese momento.

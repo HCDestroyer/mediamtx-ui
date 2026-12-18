@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -157,7 +158,9 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
     val portrait = !vm.isTv && androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
         android.content.res.Configuration.ORIENTATION_PORTRAIT
-    val wide = !vm.isTv && (full || layer != Layer.None || msg != null || cut || (update != null && !kids))
+    // Options and the account open as a sheet while upright; the rest needs the width.
+    val sheet = layer == Layer.Options || layer == Layer.Account
+    val wide = !vm.isTv && (full || (layer != Layer.None && !sheet) || msg != null || cut || (update != null && !kids))
     LaunchedEffect(wide) { vm.wide.value = wide }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.wide.value = false } }
 
@@ -730,6 +733,53 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
         return false
     }
 
+    // Options and the account: a panel at the side when sideways, a sheet over the channels when upright.
+    val sheets: @Composable (Modifier) -> Unit = { m ->
+        if (layer == Layer.Options) {
+            Panel("Opciones", m) {
+                options().forEachIndexed { i, (label, value) ->
+                    Row(
+                        Modifier.fillMaxWidth().background(if (i == optIndex) C.track else Color.Transparent, RoundedCornerShape(px(16)))
+                            .clickable { optIndex = i; optionPressed(i) }.padding(horizontal = px(20), vertical = px(16)),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        T(label, 22, if (i == optIndex) C.text else C.soft, FontWeight.Black, Modifier.weight(1f))
+                        if (value.isNotEmpty()) T(value, 20, C.gold)
+                    }
+                }
+                Spacer(Modifier.height(px(8)))
+                T(if (vm.isTv) "Verde: audio · Rojo: subtítulos · Azul: opciones" else "", 15, C.muted)
+            }
+        }
+        if (layer == Layer.Account) {
+            Panel("Mi cuenta", m) {
+                val acc = vm.device?.account
+                T(acc?.name?.ifEmpty { acc.user } ?: "", 26, weight = FontWeight.Black)
+                val estado = when (acc?.state) { "activo" -> "Al día"; "corte" -> "En pausa"; "pendiente" -> "Por activar"; else -> acc?.state ?: "" }
+                if (estado.isNotEmpty()) T("Estado: $estado" + if (acc?.overdue == true) " · pago pendiente" else "", 20, C.soft)
+                statement?.let { s ->
+                    if (s.balance.isNotEmpty()) T("Saldo: ${s.currency} ${s.balance}".trim(), 22, C.gold, FontWeight.Black)
+                    if (s.reference.isNotEmpty()) T("Referencia de pago: ${s.reference}", 18, C.soft)
+                }
+                val label = vm.device?.config?.label.orEmpty()
+                if (label.isNotEmpty()) T("Este equipo: $label", 18, C.soft)
+                Spacer(Modifier.height(px(10)))
+                Box(
+                    Modifier.background(C.track, RoundedCornerShape(px(30))).clickable { vm.logout(); layer = Layer.None }
+                        .padding(horizontal = px(24), vertical = px(14)),
+                ) { T(if (vm.isTv) "OK: cerrar sesión en esta TV" else "Cerrar sesión en este equipo", 20, weight = FontWeight.Black) }
+                Spacer(Modifier.height(px(10)))
+                T(
+                    versionText(vm.verified), 15, C.muted,
+                    modifier = Modifier.clickable {
+                        versionTaps++
+                        if (versionTaps >= 7) { versionTaps = 0; layer = Layer.Tech }
+                    },
+                )
+            }
+        }
+    }
+
     Box(
         Modifier
             .fillMaxSize()
@@ -785,7 +835,21 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(16f / 9f).clickable(
                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null,
-                    ) { if (banner) banner = false else touched = System.currentTimeMillis() },
+                    ) { if (banner) banner = false else touched = System.currentTimeMillis() }
+                        // A swipe on the picture changes channel, as sideways: up the next one, down the one before;
+                        // sideways, a swipe to the right goes back to the last channel watched.
+                        .pointerInput(zapOk) {
+                            var dy = 0f
+                            var dx = 0f
+                            detectDragGestures(
+                                onDragStart = { dy = 0f; dx = 0f },
+                                onDragEnd = {
+                                    if (!zapOk) return@detectDragGestures
+                                    if (kotlin.math.abs(dy) > 90 && kotlin.math.abs(dy) > kotlin.math.abs(dx)) vm.step(if (dy < 0) +1 else -1)
+                                    else if (dx > 160) vm.previous()
+                                },
+                            ) { _, d -> dy += d.y; dx += d.x }
+                        },
                 ) {
                     Scaled { StatusLayer(playState) }
                     androidx.compose.animation.AnimatedVisibility(banner && layer == Layer.None, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
@@ -820,6 +884,11 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 )
             }
             if (numPad) NumberPad(onGo = { vm.tuneNumber(it) }, onClose = { numPad = false })
+            if (layer == Layer.Options || layer == Layer.Account) Scaled {
+                Box(Modifier.fillMaxSize().background(Color(0x99000000)).pointerInput(Unit) { detectTapGestures { layer = Layer.None } }) {
+                    sheets(Modifier.align(Alignment.BottomCenter).pointerInput(Unit) { detectTapGestures { } })
+                }
+            }
         } else Scaled {
             Box(Modifier.fillMaxSize()) {
                 StatusLayer(playState)
@@ -922,49 +991,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                     KidsEditPanel(all, kidsKeys, kidsEditIndex, vm.isTv, Modifier.align(Alignment.CenterEnd),
                         onToggle = { vm.toggleKidsChannel(it) }, onReset = { vm.resetKids() }, onClose = { layer = Layer.Options })
                 }
-                if (layer == Layer.Options) {
-                    Panel("Opciones", Modifier.align(Alignment.CenterEnd)) {
-                        options().forEachIndexed { i, (label, value) ->
-                            Row(
-                                Modifier.fillMaxWidth().background(if (i == optIndex) C.track else Color.Transparent, RoundedCornerShape(px(16)))
-                                    .clickable { optIndex = i; optionPressed(i) }.padding(horizontal = px(20), vertical = px(16)),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                T(label, 22, if (i == optIndex) C.text else C.soft, FontWeight.Black, Modifier.weight(1f))
-                                if (value.isNotEmpty()) T(value, 20, C.gold)
-                            }
-                        }
-                        Spacer(Modifier.height(px(8)))
-                        T(if (vm.isTv) "Verde: audio · Rojo: subtítulos · Azul: opciones" else "", 15, C.muted)
-                    }
-                }
-                if (layer == Layer.Account) {
-                    Panel("Mi cuenta", Modifier.align(Alignment.CenterEnd)) {
-                        val acc = vm.device?.account
-                        T(acc?.name?.ifEmpty { acc.user } ?: "", 26, weight = FontWeight.Black)
-                        val estado = when (acc?.state) { "activo" -> "Al día"; "corte" -> "En pausa"; "pendiente" -> "Por activar"; else -> acc?.state ?: "" }
-                        if (estado.isNotEmpty()) T("Estado: $estado" + if (acc?.overdue == true) " · pago pendiente" else "", 20, C.soft)
-                        statement?.let { s ->
-                            if (s.balance.isNotEmpty()) T("Saldo: ${s.currency} ${s.balance}".trim(), 22, C.gold, FontWeight.Black)
-                            if (s.reference.isNotEmpty()) T("Referencia de pago: ${s.reference}", 18, C.soft)
-                        }
-                        val label = vm.device?.config?.label.orEmpty()
-                        if (label.isNotEmpty()) T("Este equipo: $label", 18, C.soft)
-                        Spacer(Modifier.height(px(10)))
-                        Box(
-                            Modifier.background(C.track, RoundedCornerShape(px(30))).clickable { vm.logout(); layer = Layer.None }
-                                .padding(horizontal = px(24), vertical = px(14)),
-                        ) { T(if (vm.isTv) "OK: cerrar sesión en esta TV" else "Cerrar sesión en este equipo", 20, weight = FontWeight.Black) }
-                        Spacer(Modifier.height(px(10)))
-                        T(
-                            versionText(vm.verified), 15, C.muted,
-                            modifier = Modifier.clickable {
-                                versionTaps++
-                                if (versionTaps >= 7) { versionTaps = 0; layer = Layer.Tech }
-                            },
-                        )
-                    }
-                }
+                sheets(Modifier.align(Alignment.CenterEnd))
                 if (layer == Layer.Tech) {
                     Panel("Menú técnico", Modifier.align(Alignment.CenterEnd)) {
                         if (!techUnlocked) {
