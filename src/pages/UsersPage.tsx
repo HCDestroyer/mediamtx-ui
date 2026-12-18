@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { AlertDialog, Alert, Button, Chip, EmptyState, FieldError, Form, Input, Label, ListBox, Select, Spinner, TextField, toast, useOverlayState } from "@heroui/react";
+import { AlertDialog, Button, Chip, EmptyState, FieldError, Form, Input, Label, ListBox, Select, TextField, toast, useOverlayState } from "@heroui/react";
 import { KeyRound, ShieldOff, Trash2, UserPlus, Users } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import type { AgentRole, AgentUser } from "../core/agent/types";
 import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
+import { ErrorView, LoadingView } from "../components/StateViews";
 import { hrefFor } from "../router";
 import { useAccount } from "../store/account";
 
@@ -96,13 +97,9 @@ export default function UsersPage() {
           {t.users.noServer} <a href={hrefFor({ name: "servers" })} className="underline">{t.play.noAgentAction}</a>
         </EmptyState>
       ) : problem ? (
-        <Alert status="warning">
-          <Alert.Content>
-            <Alert.Description>{problem === "forbidden" ? t.users.forbidden : t.users.loadFailed}</Alert.Description>
-          </Alert.Content>
-        </Alert>
+        <ErrorView title={problem === "forbidden" ? t.users.forbidden : t.users.loadFailed} kind={problem === "forbidden" ? "forbidden" : "offline"} onRetry={load} />
       ) : !users ? (
-        <div className="grid place-items-center py-16"><Spinner /></div>
+        <LoadingView rows={4} />
       ) : (
         <ul className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]" data-testid="user-list">
           {users.map((u) => {

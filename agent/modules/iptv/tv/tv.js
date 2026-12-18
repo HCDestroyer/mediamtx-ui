@@ -169,9 +169,12 @@
   }
 
   function offline(message, retry) {
+    // The browser's own words ("Failed to fetch", "NetworkError…") mean nothing to a viewer.
+    var plain = message && !/fetch|network|load failed|timeout|abort/i.test(message) ? message + "\n" : "";
     showNotice({
+      kind: "offline",
       title: "Sin conexión con el servidor",
-      text: message || "No se pudo conectar con el servidor.",
+      text: plain + "Revise que el equipo esté conectado a la red o al wifi. Lo intentamos de nuevo solos.",
       actions: [{ label: "Reintentar", primary: true, run: retry }],
       changeServer: true,
       retry: retry,
@@ -300,9 +303,9 @@
         sin_acceso: ["Este equipo no tiene canales", "La cuenta de este equipo no tiene acceso a los canales."],
       };
       var t = texts[a.screen] || texts.sin_acceso;
-      showNotice({ title: t[0], text: t[1], retry: again, quiet: true });
+      showNotice({ kind: a.screen === "instalacion" ? "signal" : "blocked", title: t[0], text: t[1], retry: again, quiet: true });
     }).catch(function () {
-      showNotice({ title: "Este equipo no tiene canales", text: "La cuenta de este equipo no tiene acceso a los canales.", retry: again, quiet: true });
+      showNotice({ kind: "blocked", title: "Este equipo no tiene canales", text: "La cuenta de este equipo no tiene acceso a los canales.", retry: again, quiet: true });
     });
   }
 
@@ -498,6 +501,7 @@
     applyFit();
     if (state.view === "notice" || state.view === "kids" || state.view === "guide") show("");
     banner(ch, "Cargando…");
+    loaderFor(ch, attempt);
     var url = hlsURL(ch);
     if (!url) {
       failed(ch, { title: "Este canal no se ve en este equipo", text: "Elija otro canal de la lista." });
@@ -517,7 +521,8 @@
           try { d = JSON.parse(t); } catch (e) { d = {}; }
           if (d.code === "cuenta_sin_acceso") return showAccount();
           if (r.status === 503 || r.status === 404) return noSignal(ch);
-          failed(ch, { title: "No se pudo abrir " + ch.name, text: d.mensaje || "El servidor no dejó abrir el canal.", retry: true });
+          failed(ch, { title: "No se pudo abrir " + ch.name, text: d.mensaje || "El servidor no dejó abrir el canal.", retry: true,
+            kind: d.code === "pantallas_ocupadas" ? "screens" : "signal" });
         });
       }
       attach(url, ch, attempt);
@@ -1031,6 +1036,7 @@
       scheduleNet();
       banner(ch, "");
     }
+    if (!state.loading) hideLoader();
   }
   video.addEventListener("playing", shown);
   video.addEventListener("timeupdate", shown);
@@ -1048,7 +1054,7 @@
   function applySubs() {
     var tracks = captionTracks();
     tracks.forEach(function (tr, i) { tr.mode = state.prefs.subs && i === 0 ? "showing" : "hidden"; });
-    document.body.className = state.prefs.subSize === "big" ? "subs-big" : "";
+    document.body.classList.toggle("subs-big", state.prefs.subSize === "big");
     var ch = state.channels[state.current];
     if (ch && !$("banner").hidden) bannerTags(ch);
   }
@@ -1067,12 +1073,14 @@
   function failed(ch, o) {
     state.failed = true;
     state.loading = false;
+    hideLoader();
     var other = alternative();
     var actions = [];
     if (other >= 0) actions.push({ label: "Ver " + state.channels[other].name, primary: true, ch: state.channels[other], run: function () { tune(other); } });
     else if (o.retry) actions.push({ label: "Reintentar", primary: true, run: function () { tune(state.current); } });
     if (state.channels.length > 1) actions.push({ label: "Elegir otro canal", run: function () { show(""); openList(); } });
     showNotice({
+      kind: o.kind,
       title: o.title,
       text: o.text,
       actions: actions,
@@ -1103,6 +1111,7 @@
     state.view = view;
     SCREENS.forEach(function (s) { $(s).hidden = s !== view; });
     if (view) {
+      hideLoader();
       $("banner").hidden = true;
       $("kids-banner").hidden = true;
       closeList();
@@ -1114,11 +1123,73 @@
     clearInterval(retryState.timer);
     retryState.timer = 0;
     $("notice-retry").textContent = "";
+    $("notice-bar").hidden = true;
   }
+
+  // ---- Abriendo / recuperando ----
+
+  // loaderFor shows the channel opening, once it takes longer than a quick zap; the longer it takes, the more it says.
+  var loader = { timers: [], stallTimer: 0 };
+  function clearLoaderTimers() {
+    loader.timers.forEach(clearTimeout);
+    loader.timers = [];
+  }
+  function loaderFor(ch, attempt) {
+    hideLoader();
+    var still = function () { return attempt === state.attempt && state.loading && !state.view; };
+    var at = function (ms, run) { loader.timers.push(setTimeout(function () { if (still()) run(); }, ms)); };
+    at(400, function () {
+      var tile = logoTile(ch, "");
+      tile.id = "loader-logo";
+      $("loader-logo").parentNode.replaceChild(tile, $("loader-logo"));
+      $("loader-name").textContent = ch.name;
+      $("loader-state").textContent = "Abriendo el canal…";
+      $("loader").className = "loader";
+      $("loader").hidden = false;
+      document.body.classList.add("tuning");
+    });
+    at(5000, function () {
+      $("loader").className = "loader slow";
+      $("loader-state").textContent = "Está tardando un poco más de lo normal…";
+    });
+    at(12000, function () {
+      $("loader-state").textContent = state.channels.length > 1 ? "Seguimos intentando. Puede cambiar de canal con ▲ ▼" : "Seguimos intentando…";
+    });
+  }
+  function hideLoader() {
+    document.body.classList.remove("tuning");
+    clearLoaderTimers();
+    clearTimeout(loader.stallTimer);
+    loader.stallTimer = 0;
+    $("loader").hidden = true;
+  }
+  // The picture stopped while playing (the network hiccuped): after a moment, a small sign that it is coming back.
+  video.addEventListener("waiting", function () {
+    if (state.loading || state.view || loader.stallTimer) return;
+    var attempt = state.attempt, at = video.currentTime;
+    loader.stallTimer = setTimeout(function () {
+      loader.stallTimer = 0;
+      if (attempt !== state.attempt || state.loading || state.view || video.currentTime > at + 0.05) return;
+      $("loader-name").textContent = "Recuperando la señal…";
+      $("loader-state").textContent = "";
+      $("loader").className = "loader stall";
+      $("loader").hidden = false;
+    }, 900);
+  });
+  video.addEventListener("timeupdate", function () {
+    if (!state.loading && !$("loader").hidden && $("loader").className.indexOf("stall") >= 0) hideLoader();
+  });
 
   // showNotice is the full screen of Sin señal and the other messages: what happened, what can be done, and a
   // countdown when it keeps trying alone.
   function showNotice(o) {
+    var kind = o.kind || "signal";
+    var icons = document.querySelectorAll("#notice .notice-ico");
+    for (var k = 0; k < icons.length; k++) {
+      // An SVG has no hidden property: the attribute is what [hidden] in the CSS sees.
+      if (icons[k].getAttribute("data-kind") === kind) icons[k].removeAttribute("hidden");
+      else icons[k].setAttribute("hidden", "");
+    }
     $("notice-title").textContent = o.title;
     $("notice-text").textContent = o.text || "";
     var box = $("notice-actions");
@@ -1145,8 +1216,13 @@
     if (o.retry) {
       retryState.run = o.retry;
       retryState.left = o.quiet ? 60 : RETRY_SECONDS;
+      var total = retryState.left;
+      $("notice-bar").hidden = Boolean(o.quiet);
       var tick = function () {
-        if (!o.quiet) $("notice-retry").textContent = "Reintentando… " + retryState.left + " s";
+        if (!o.quiet) {
+          $("notice-retry").textContent = retryState.left > 0 ? "Lo intentamos de nuevo en " + retryState.left + " s" : "Intentando…";
+          $("notice-bar-fill").style.width = Math.max(0, retryState.left / total * 100) + "%";
+        }
         if (retryState.left-- <= 0) {
           clearRetry();
           retryState.run();

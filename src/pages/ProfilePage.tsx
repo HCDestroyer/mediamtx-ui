@@ -10,6 +10,7 @@ import { downloadText } from "../core/download";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { useSignOut } from "../hooks/useSignOut";
 import { fmt, t } from "../i18n/es";
+import { LoadingView } from "../components/StateViews";
 import { hrefFor } from "../router";
 import { useAccount } from "../store/account";
 import { useServers } from "../store/servers";
@@ -47,7 +48,7 @@ export default function ProfilePage() {
     );
   }
   if (status === "loading" || status === "idle") {
-    return <Frame><div className="grid place-items-center py-12"><Spinner /></div></Frame>;
+    return <Frame><LoadingView rows={2} /></Frame>;
   }
   if (status !== "ready" || !user) {
     return (

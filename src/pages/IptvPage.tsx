@@ -8,6 +8,7 @@ import {
   type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary, netQuality, type IptvNetReport, type NetQuality,
   formatMoney, parseMoney, type IptvBilling, type PayMethod, type BillingStatus } from "../core/agent/iptv";
 import { FormTabs } from "../components/FormTabs";
+import { EmptyView, ErrorView, LoadingView, problemOf } from "../components/StateViews";
 import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
 import { SwitchField } from "../components/SwitchField";
 import { useActiveAgent } from "../hooks/useAgentClient";
@@ -448,7 +449,7 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
   const [list, setList] = useState<IptvSubscriber[] | null>(null);
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState("all");
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<ReturnType<typeof problemOf> | null>(null);
   const [editing, setEditing] = useState<IptvSubscriber | null>(null);
   const [target, setTarget] = useState<IptvSubscriber | null>(null);
   const [access, setAccess] = useState("");
@@ -463,9 +464,9 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
   const load = useCallback(async () => {
     try {
       setList(await api.subscribers(query.trim(), stateFilter === "all" ? "" : stateFilter));
-      setFailed(false);
-    } catch {
-      setFailed(true);
+      setFailed(null);
+    } catch (e) {
+      setFailed(problemOf(e));
     }
   }, [api, query, stateFilter]);
 
@@ -498,9 +499,14 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
         <Button variant="primary" onPress={() => { setEditing(null); formState.open(); }}><Plus size={16} aria-hidden /> {T.sub.add}</Button>
       </div>
 
-      {failed ? <Danger>{T.loadFailed}</Danger> : null}
-      {list === null && !failed ? <div className="grid place-items-center py-8"><Spinner /></div> : null}
-      {list && list.length === 0 ? <p className="py-6 text-center text-sm text-[var(--muted)]">{query || stateFilter !== "all" ? T.sub.emptySearch : T.sub.empty}</p> : null}
+      {failed && list === null ? <ErrorView title={T.sub.loadFailed} problem={failed} onRetry={load} autoRetry={15} /> : null}
+      {failed && list !== null ? <Danger>{T.sub.stale}</Danger> : null}
+      {list === null && !failed ? <LoadingView label={T.sub.loading} rows={4} /> : null}
+      {list && list.length === 0 ? (
+        query || stateFilter !== "all"
+          ? <EmptyView title={T.sub.emptySearch} text={T.sub.emptySearchHint} />
+          : <EmptyView title={T.sub.empty} text={T.sub.emptyHint} action={<Button variant="primary" onPress={() => { setEditing(null); formState.open(); }}><Plus size={16} aria-hidden /> {T.sub.add}</Button>} />
+      ) : null}
 
       <ul className="flex flex-col gap-2" data-testid="iptv-subscribers">
         {(list ?? []).map((s) => {
@@ -1174,7 +1180,7 @@ function SessionsSection({ api, catalog }: { api: IptvApi; catalog: Catalog }) {
     return () => window.clearInterval(timer);
   }, [load]);
   const name = (id: string) => catalog.channels.find((c) => c.serviceId === id)?.name ?? id;
-  if (list === null) return <div className="grid place-items-center py-8"><Spinner /></div>;
+  if (list === null) return <LoadingView rows={3} />;
   if (list.length === 0) return <p className="py-6 text-center text-sm text-[var(--muted)]">{T.ses.empty}</p>;
   return (
     <ul className="flex flex-col gap-2" data-testid="iptv-sessions">
@@ -1446,7 +1452,7 @@ function DevicesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Cat
     return () => window.clearInterval(timer);
   }, [load]);
   const changed = () => { void load(); onChange(); };
-  if (list === null) return <div className="grid place-items-center py-8"><Spinner /></div>;
+  if (list === null) return <LoadingView rows={3} />;
   const q = query.trim().toLowerCase();
   const match = (d: IptvDevice) => !q || [d.code, d.mac, d.username, d.subscriberName, d.label].some((v) => v?.toLowerCase().includes(q) || (v && normalizeCode(q) === v));
   const site = sites.find((s) => String(s.subscriberId) === view);
@@ -1947,7 +1953,7 @@ export default function IptvPage() {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [summary, setSummary] = useState<IptvSummary | null>(null);
   const [config, setConfig] = useState<IptvConfig | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<ReturnType<typeof problemOf> | null>(null);
   // The tab lives in the address (#/iptv/devices), so the menu can open one and Back returns to the last.
   const route = useRoute();
   const tab = (route.name === "iptv" && route.tab) || "subscribers";
@@ -1967,9 +1973,9 @@ export default function IptvPage() {
       setCatalog({ channels, categories, bouquets, packages });
       setSummary(sum);
       setConfig(cfg);
-      setFailed(false);
-    } catch {
-      setFailed(true);
+      setFailed(null);
+    } catch (e) {
+      setFailed(problemOf(e));
     }
   }, [api]);
 
@@ -2003,7 +2009,8 @@ export default function IptvPage() {
         <h1 className="page-title">{T.title}</h1>
         <p className="text-sm text-[var(--muted)]">{T.subtitle}</p>
       </div>
-      {failed ? <Danger>{T.loadFailed}</Danger> : null}
+      {failed && catalog === null ? <ErrorView title={T.loadFailed} problem={failed} onRetry={load} autoRetry={15} /> : null}
+      {failed && catalog !== null ? <Danger>{T.stale}</Danger> : null}
       {summary ? (
         <>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-6" data-testid="iptv-summary">
@@ -2026,7 +2033,7 @@ export default function IptvPage() {
           )}
         </>
       ) : null}
-      {catalog === null && !failed ? <div className="grid place-items-center py-10"><Spinner /></div> : null}
+      {catalog === null && !failed ? <LoadingView variant="page" rows={4} /> : null}
       {catalog ? <FormTabs tabs={tabs} selected={tab} onSelect={setTab} label={T.title} /> : null}
     </div>
   );

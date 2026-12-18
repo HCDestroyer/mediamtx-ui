@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { AlertDialog, Alert, Button, Card, Chip, FieldError, Form, Input, Label, Spinner, TextField, toast, useOverlayState } from "@heroui/react";
+import { AlertDialog, Alert, Button, Card, Chip, FieldError, Form, Input, Label, TextField, toast, useOverlayState } from "@heroui/react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import type { SoftcamServerInput, SoftcamServerPublic, SoftcamServerStatus, SoftcamState } from "../core/agent/types";
 import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
+import { ErrorView, LoadingView } from "../components/StateViews";
 import { hrefFor } from "../router";
 
 interface Draft {
@@ -141,8 +142,9 @@ export default function SoftcamPage() {
         {problem === null ? <Button variant="primary" onPress={() => open(blank(), true)}><Plus size={16} aria-hidden /> {t.softcam.add}</Button> : null}
       </div>
 
-      {problem ? <Alert status="danger"><Alert.Indicator /><Alert.Content><Alert.Description>{problem === "forbidden" ? t.softcam.forbidden : t.softcam.loadFailed}</Alert.Description></Alert.Content></Alert> : null}
-      {data === null && problem === null ? <div className="grid place-items-center py-10"><Spinner /></div> : null}
+      {problem && data === null ? <ErrorView title={problem === "forbidden" ? t.softcam.forbidden : t.softcam.loadFailed} kind={problem === "forbidden" ? "forbidden" : "offline"} onRetry={load} /> : null}
+      {problem && data !== null ? <Alert status="warning"><Alert.Indicator /><Alert.Content><Alert.Description>{t.states.why.offline}</Alert.Description></Alert.Content></Alert> : null}
+      {data === null && problem === null ? <LoadingView rows={3} /> : null}
       {data && data.servers.length === 0 ? <p className="py-6 text-center text-sm text-[var(--muted)]">{t.softcam.empty}</p> : null}
 
       <ul className="flex flex-col gap-2">

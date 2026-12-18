@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { AlertDialog, Alert, Button, Card, Chip, FieldError, Form, Input, Label, ListBox, Select, Spinner, TextField, toast, useOverlayState } from "@heroui/react";
+import { AlertDialog, Alert, Button, Card, Chip, FieldError, Form, Input, Label, ListBox, Select, TextField, toast, useOverlayState } from "@heroui/react";
 import { Pencil, Plus, Satellite, Trash2 } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import type { DvbAdapter, DvbDetected, DvbView } from "../core/agent/types";
@@ -7,6 +7,7 @@ import { FormTabs } from "../components/FormTabs";
 import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
+import { ErrorView, LoadingView, problemOf } from "../components/StateViews";
 import { hrefFor } from "../router";
 
 /** The form keeps everything as text so half-typed numbers are never lost. */
@@ -194,7 +195,7 @@ export default function SatellitePage() {
   const { client } = useActiveAgent();
   const [cards, setCards] = useState<DvbView[] | null>(null);
   const [detected, setDetected] = useState<DvbDetected[]>([]);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<ReturnType<typeof problemOf> | null>(null);
   const [editing, setEditing] = useState<{ form: DvbForm; isNew: boolean } | null>(null);
   const [removing, setRemoving] = useState<DvbView | null>(null);
   const formState = useOverlayState();
@@ -206,9 +207,9 @@ export default function SatellitePage() {
       const [list, found] = await Promise.all([client.dvbList(), client.dvbDevices()]);
       setCards(list);
       setDetected(found);
-      setFailed(false);
-    } catch {
-      setFailed(true);
+      setFailed(null);
+    } catch (e) {
+      setFailed(problemOf(e));
     }
   }, [client]);
 
@@ -239,8 +240,9 @@ export default function SatellitePage() {
         <Button variant="primary" onPress={() => open(blank(detected[0]?.adapter ?? 0), true)}><Plus size={16} aria-hidden /> {t.satellite.add}</Button>
       </div>
 
-      {failed ? <Alert status="danger"><Alert.Indicator /><Alert.Content><Alert.Description>{t.satellite.loadFailed}</Alert.Description></Alert.Content></Alert> : null}
-      {cards === null && !failed ? <div className="grid place-items-center py-10"><Spinner /></div> : null}
+      {failed && cards === null ? <ErrorView title={t.satellite.loadFailed} problem={failed} onRetry={load} /> : null}
+      {failed && cards !== null ? <Alert status="warning"><Alert.Indicator /><Alert.Content><Alert.Description>{t.states.why.offline}</Alert.Description></Alert.Content></Alert> : null}
+      {cards === null && !failed ? <LoadingView variant="cards" rows={3} /> : null}
 
       <Card>
         <Card.Header><Card.Title>{t.satellite.detected}</Card.Title></Card.Header>

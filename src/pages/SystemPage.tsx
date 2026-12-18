@@ -7,6 +7,7 @@ import { gigabytes, linkSpeed, mbps, memoryUsed, sortFindings, splitInterfaces }
 import type { BenchResult, HostFinding, HostInterface, HostView } from "../core/agent/types";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
+import { LoadingView } from "../components/StateViews";
 import { hrefFor } from "../router";
 import { usePrefs } from "../store/prefs";
 
@@ -90,9 +91,7 @@ export default function SystemPage() {
   if (!view) {
     return (
       <Frame>
-        <div className="grid place-items-center py-16">
-          <Spinner />
-        </div>
+        <LoadingView variant="page" rows={3} />
       </Frame>
     );
   }

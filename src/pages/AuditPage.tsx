@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Chip, EmptyState, Input, Spinner, TextField } from "@heroui/react";
+import { Button, Chip, EmptyState, Input, TextField } from "@heroui/react";
 import { RefreshCw, ScrollText } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import type { AuditEntry, AuditKind, AuditQuery } from "../core/agent/types";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
+import { EmptyView, LoadingView } from "../components/StateViews";
 import { hrefFor } from "../router";
 
 const KINDS: AuditKind[] = ["change", "service", "auth", "system"];
@@ -113,8 +114,8 @@ export default function AuditPage() {
           </div>
 
           {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
-          {entries === null && !error && <div className="grid place-items-center py-12"><Spinner /></div>}
-          {entries?.length === 0 && <p className="py-10 text-center text-sm text-[var(--muted)]">{t.audit.empty}</p>}
+          {entries === null && !error && <LoadingView rows={5} />}
+          {entries?.length === 0 && <EmptyView title={t.audit.empty} />}
           {entries && entries.length > 0 && (
             <ul className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]" data-testid="audit-list">
               {entries.map((e) => (

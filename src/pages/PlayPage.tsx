@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Button, Card, Chip, EmptyState, Input, ListBox, Select, Spinner, TextField, toast } from "@heroui/react";
+import { Alert, Button, Card, Chip, EmptyState, Input, ListBox, Select, TextField, toast } from "@heroui/react";
 import { ArrowDown, ArrowUp, Ban, Copy, Download, PlayCircle, Plus, Trash2 } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import {
@@ -16,6 +16,7 @@ import { SwitchField, WhyDisabled } from "../components/SwitchField";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { useActiveServer } from "../hooks/useActiveConnection";
 import { fmt, t } from "../i18n/es";
+import { LoadingView } from "../components/StateViews";
 import { hrefFor } from "../router";
 import { useChannels } from "../store/channels";
 import { PageSections, useSection, type PageSection } from "../components/PageSections";
@@ -153,9 +154,7 @@ export default function PlayPage() {
   if (!draft || !saved) {
     return (
       <Frame>
-        <div className="grid place-items-center py-16">
-          <Spinner />
-        </div>
+        <LoadingView variant="page" rows={3} />
       </Frame>
     );
   }

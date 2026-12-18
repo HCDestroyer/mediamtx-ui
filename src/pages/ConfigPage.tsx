@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Card, Chip, EmptyState, Spinner, toast } from "@heroui/react";
+import { Alert, Button, Card, Chip, EmptyState, toast } from "@heroui/react";
 import { FileCog, RotateCcw } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import type { MtxConfigState } from "../core/agent/types";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { WhyDisabled } from "../components/SwitchField";
 import { fmt, t } from "../i18n/es";
+import { LoadingView } from "../components/StateViews";
 import { hrefFor } from "../router";
 
 type Checked = { ok: true; merged: string } | { ok: false; error: string } | null;
@@ -81,9 +82,7 @@ export default function ConfigPage() {
   if (!state) {
     return (
       <Frame>
-        <div className="grid place-items-center py-16">
-          <Spinner />
-        </div>
+        <LoadingView variant="page" rows={3} />
       </Frame>
     );
   }

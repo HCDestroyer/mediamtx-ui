@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { InputPidsButton } from "../components/InputPidsOverlay";
-import { AlertDialog, Alert, Button, Chip, EmptyState, Input, Spinner, TextField, toast, useOverlayState } from "@heroui/react";
+import { AlertDialog, Alert, Button, Chip, EmptyState, Input, TextField, toast, useOverlayState } from "@heroui/react";
 import { ArrowRight, ChevronDown, ChevronRight, Eye, FileUp, History, Pencil, Play, Plus, Search, Square, Trash2, Waypoints } from "lucide-react";
 import { AgentError, MIXED_CONTENT, type AgentClient } from "../core/agent/api";
 import { hasProblem, matches, type Filter } from "../core/agent/servicesView";
@@ -10,6 +10,7 @@ import { ServiceEditor } from "../components/ServiceEditor";
 import { ServicePreview } from "../components/ServicePreview";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
+import { LoadingView } from "../components/StateViews";
 import { hrefFor } from "../router";
 import { usePrefs } from "../store/prefs";
 
@@ -209,9 +210,7 @@ function ServicesList({ client }: { client: AgentClient }) {
 
       {views === null ? (
         problem ? null : (
-          <div className="grid place-items-center py-16">
-            <Spinner />
-          </div>
+          <LoadingView rows={4} />
         )
       ) : views.length === 0 ? (
         <EmptyState className="flex flex-col items-center gap-2 py-16 text-center">

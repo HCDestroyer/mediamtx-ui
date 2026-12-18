@@ -8,6 +8,7 @@ import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
 import { SwitchField } from "../components/SwitchField";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
+import { ErrorView, LoadingView, problemOf } from "../components/StateViews";
 import { hrefFor } from "../router";
 import { useAccount } from "../store/account";
 import { useHasModule } from "../store/agentInfo";
@@ -274,7 +275,7 @@ function GatewaySection({ api, isAdmin, host, plan }: { api: MulticastApi; isAdm
     return () => window.clearInterval(timer);
   }, [api]);
 
-  if (!view) return error ? <Alert status="danger"><Alert.Indicator /><Alert.Content><Alert.Description>{error}</Alert.Description></Alert.Content></Alert> : <div className="grid place-items-center py-8"><Spinner /></div>;
+  if (!view) return error ? <ErrorView title={T.loadFailed} detail={error} /> : <LoadingView rows={2} />;
 
   const firstOn = plan.channels.find((c) => c.on && c.ip);
   return (
@@ -519,7 +520,7 @@ export default function MulticastPage() {
   const api = useMemo(() => (client ? multicastApi(client) : null), [client]);
   const [plan, setPlan] = useState<McPlan | null>(null);
   const [gateway, setGateway] = useState<GatewayView | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<ReturnType<typeof problemOf> | null>(null);
   const [tab, setTab] = useState("channels");
   const host = useMemo(() => {
     try {
@@ -533,10 +534,10 @@ export default function MulticastPage() {
     if (!api) return;
     try {
       setPlan(await api.plan());
-      setFailed(false);
+      setFailed(null);
       if (hasGateway) setGateway(await api.gateway().catch(() => null));
-    } catch {
-      setFailed(true);
+    } catch (e) {
+      setFailed(problemOf(e));
     }
   }, [api, hasGateway]);
 
@@ -561,8 +562,9 @@ export default function MulticastPage() {
         <h1 className="page-title">{T.title}</h1>
         <p className="text-sm text-[var(--muted)]">{T.subtitle}</p>
       </div>
-      {failed ? <Alert status="danger"><Alert.Indicator /><Alert.Content><Alert.Description>{T.loadFailed}</Alert.Description></Alert.Content></Alert> : null}
-      {plan === null && !failed ? <div className="grid place-items-center py-10"><Spinner /></div> : null}
+      {failed && plan === null ? <ErrorView title={T.loadFailed} problem={failed} onRetry={load} autoRetry={15} /> : null}
+      {failed && plan !== null ? <Alert status="warning"><Alert.Indicator /><Alert.Content><Alert.Description>{t.states.why.offline}</Alert.Description></Alert.Content></Alert> : null}
+      {plan === null && !failed ? <LoadingView variant="page" rows={4} /> : null}
       {plan ? <FormTabs tabs={tabs} selected={tab} onSelect={setTab} label={T.title} /> : null}
     </div>
   );

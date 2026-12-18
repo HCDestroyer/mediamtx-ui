@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { PageSections, useSection } from "../components/PageSections";
-import { AlertDialog, Alert, Button, Card, Chip, EmptyState, Input, Spinner, toast, useOverlayState } from "@heroui/react";
+import { AlertDialog, Alert, Button, Card, Chip, EmptyState, Input, toast, useOverlayState } from "@heroui/react";
 import { Package, Play, RotateCw, Square, Trash2 } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import type { BinariesState, ProcessStatus, ProcessView, ToolInfo } from "../core/agent/types";
@@ -8,6 +8,7 @@ import { useActiveAgent } from "../hooks/useAgentClient";
 import { usePrefs } from "../store/prefs";
 import { WhyDisabled } from "../components/SwitchField";
 import { fmt, t } from "../i18n/es";
+import { LoadingView } from "../components/StateViews";
 import { hrefFor } from "../router";
 
 const TOOLS = {
@@ -101,9 +102,7 @@ export default function BinariesPage() {
   if (!state) {
     return (
       <Frame>
-        <div className="grid place-items-center py-16">
-          <Spinner />
-        </div>
+        <LoadingView variant="page" rows={3} />
       </Frame>
     );
   }
