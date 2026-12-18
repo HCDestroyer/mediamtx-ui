@@ -1,0 +1,154 @@
+# Nodo TV: guía para el operador
+
+Cómo se usa lo que el panel de Nodo ofrece para las TV de los abonados: modo niños, mensajes, calidad de las TV, Nodo TV
+web y la app Android. Para compilar e instalar cada app están sus propias guías:
+[app Android](../apps/android/README.md) y [lanzadores de LG y Samsung](../tv-apps/README.md). El avance de cada punto
+está en el [tablero](../.claude/plan/tablero-iptv.md).
+
+Todo esto es del módulo `iptv` (edición Full), en `main` desde diciembre de 2026, todavía sin publicar en una versión.
+
+## Dónde está cada cosa en el panel
+
+| Menú | Pestañas | Quién lo ve |
+|---|---|---|
+| Abonados | Abonados (con la ficha de cada uno), En línea, Cobros, Migrar | Operador y Atención |
+| Equipos de TV | Equipos, **Calidad**, **Mensajes** | Operador; Atención ve Equipos y Calidad |
+| Canales y paquetes | Canales, Categorías, Bouquets, Paquetes, Ajustes | Operador |
+
+**La ficha del abonado** se abre tocando su nombre en Abonados. Reúne sus datos, lo que está viendo ahora, sus equipos
+de TV con su informe de red, sus cobros, **los mensajes que le tocan ahora** y las acciones (cobrar, editar,
+contraseña, M3U, vincular con Argos, eliminar).
+
+## Modo niños
+
+**Qué hace el operador**
+- Lo enciende por equipo: Equipos de TV → editar → Modo niños.
+- Marca en Canales y paquetes → Categorías cuáles son «Para niños». Esos canales salen de inicio; si no marca ninguna,
+  salen todos.
+- Si una familia olvida su PIN: apagar y volver a encender el modo niños de ese equipo lo borra.
+
+**Qué decide la familia en su TV** (se guarda en ese equipo, el operador no lo ve ni lo cambia)
+- **Canales para niños:** quita o agrega canales a los del operador, o vuelve a los del operador.
+- **PIN de la familia:** cuatro números, elegidos la primera vez que un adulto mantiene Atrás 3 segundos. Se pide
+  para salir del modo niños, para seguir después de la hora de dormir y para dar más tiempo.
+- **Hora de dormir:** de 19:00 a 22:00. Desde esa hora hasta las 6:00 sale «Hora de dormir»; con el PIN se sigue hasta
+  la mañana.
+- **Tiempo de pantalla:** de 30 minutos a 4 horas al día. Solo cuenta mientras se ve un canal en modo niños; las fichas
+  muestran «Te quedan…» y al llegar al límite sale «Se acabó el tiempo de hoy». Con el PIN, media hora más.
+
+**Fichas con foto y programa de ahora**
+- Cada ficha muestra lo que el canal está dando, renovado cada minuto y medio, y el programa de la guía con su avance.
+- Nodo corta un fotograma clave de cada canal infantil con su propia librería de transport stream, sin decodificar
+  video, y solo mientras alguna TV en modo niños está encendida. La app Android lo decodifica con el decodificador del
+  equipo.
+- **FFmpeg es solo el respaldo:** si el servidor lo tiene, la misma imagen sale también en JPEG, que es lo que usa
+  Nodo TV web (los TV LG y Samsung no decodifican un fotograma suelto). Sin FFmpeg, la ficha web muestra el logo y el
+  programa de ahora.
+
+## Mensajes en las TV
+
+Equipos de TV → **Mensajes** → Nuevo mensaje.
+
+**Tipos**
+| Tipo | Cómo se ve |
+|---|---|
+| Evento en vivo | Tarjeta «Hoy 20:00 · en vivo» con el canal. Antes de empezar ofrece «Recordarme»; ya empezado, «Ver ahora» lleva al canal. A quien pidió el recordatorio se le avisa cuando empieza. |
+| Banner | Una línea abajo que se oculta sola a los 10 segundos. |
+| Recordatorio | Una tarjeta en el centro que se cierra con OK: mantenimiento, avisos, pagos. |
+| Anuncio al encender | Pantalla completa una sola vez, al encender; se salta con OK. |
+
+**A quién:** todos, un paquete, una zona, por estado (al día, morosos, cortados) o un abonado (por su usuario).
+
+**Cuándo:** fechas de inicio y fin (vacías: desde ya y sin fin), horario del día (también pasando la medianoche, por
+ejemplo de 22:00 a 6:00) y cuántas veces al día lo ve cada TV.
+
+**Reglas que protegen al que está viendo**
+- Uno a la vez, y solo sobre un canal que ya se ve: nunca mientras carga, ni con el banner del cambio de canal, la
+  lista, el teclado de números u otra pantalla abierta.
+- Nunca en modo niños, salvo los mensajes marcados «También en modo niños».
+- Siempre se cierran con OK o Atrás; cualquier otra tecla cierra un banner y deja seguir zapeando.
+
+**Cuentas:** cada mensaje muestra si está en pantalla ahora, programado, en pausa o terminado, y cuántas veces se vio,
+se cerró y se pulsó «Ver ahora». Se puede pausar, editar o borrar. Las TV piden los mensajes al encender y cada 5
+minutos.
+
+**Pendiente:** imágenes subidas desde el panel y mensajes por sitio u hotel (parqueado con los hoteles).
+
+## Calidad de las TV
+
+Equipos de TV → **Calidad**. Sirve para encontrar las TV que se ven mal antes de que llamen, y para Atención cuando un
+cliente dice «se me corta».
+
+- Cada TV manda su informe de red: una prueba de velocidad hasta Nodo a los pocos segundos de ver un canal y luego cada
+  seis horas, y cada 10 minutos lo que pasa mientras se ve (cortes de imagen, canales reabiertos, tiempo de apertura).
+- La pestaña ordena las TV habilitadas de peor a mejor: **red con problemas**, **regular**, **buena** y **sin
+  informe**. Se filtra por fibra o inalámbrico (lo decide el acceso del abonado o la red del equipo).
+- Por cada TV dice qué falla en palabras simples y qué revisar:
+
+| Lo que ve | Qué revisar |
+|---|---|
+| Inalámbrico con cortes o inestable | El enlace de radio del abonado (alineación, señal, interferencia), o más colchón con HTTP-TS y respaldo HLS |
+| Camino corto hasta Nodo pero inestable | El Wi-Fi de la casa: mejor la TV por cable o un repetidor |
+| Poca velocidad (menos de 6 Mbps) | El plan de internet o qué más usa la línea |
+| Pierde paquetes en fibra | La ONT, la fibra o el puerto (potencia óptica, errores) |
+| Abre lento los canales | El tipo de entrega: HTTP-TS si usa HLS, o multicast si está en la red de fibra |
+
+- Un informe de hace más de un día se marca como viejo.
+
+**Pendiente:** la historia por día y por zona; hoy se ve el último informe de cada TV.
+
+## Nodo TV web (LG, Samsung y navegador)
+
+- Se abre en `http://<servidor>:<puerto de abonados>/tv/`. Los lanzadores de LG y Samsung solo recuerdan esa
+  dirección y la abren, así la app no se reinstala cuando Nodo se actualiza.
+- Tiene lo mismo que la app Android en modo niños (fotos con JPEG si el servidor tiene FFmpeg, programa de ahora, PIN,
+  hora de dormir, tiempo de pantalla) y en mensajes.
+- Ajustes: botón azul, tecla «m» o «Ajustes» al final de la fila de categorías.
+
+## App Android
+
+- Se conecta solo a servidores Nodo verificados con la firma del operador y se habilita con el código que muestra (o
+  con el usuario y la contraseña del abonado, en la misma pantalla).
+- Tiene modo niños, mensajes, guía, favoritos, prueba de red y pantalla de pago.
+
+### Menú escondido
+
+Como el menú de servicio de un televisor: **▲ ▼ ▲ ▼ ▲ con las teclas de volumen o de canal** (se pueden mezclar), en
+menos de 5 segundos. Las teclas no dejan de funcionar mientras se marca.
+
+- **Viendo TV** abre el menú técnico, con su PIN si la compilación lo trae (`NODO_TECH_PIN`): diagnóstico, cambiar
+  servidor, Nodo como pantalla de inicio y **Modo Xtream**.
+- **En cualquier otra pantalla**, por ejemplo la de la dirección del servidor, abre directo el modo Xtream.
+- También se llega al menú técnico como antes (lista abierta y ▼ ▼ ▼ ▼ ▼ OK; en el teléfono, 7 toques en la versión) y al
+  modo Xtream escribiendo `xtream` como dirección del servidor.
+- En algunas cajas Android TV el sistema se queda con las teclas de volumen; ahí, usar las de canal.
+
+### Modo Xtream (escondido)
+
+Excepción a la regla de app cerrada, decidida el 18 de diciembre de 2026: debe seguir escondido, nunca como función
+visible.
+
+- Pide el servidor, el usuario y la contraseña de una línea Xtream; sirve con el puerto Xtream de un Nodo o con otro
+  panel Xtream.
+- Muestra categorías, canales (HTTP-TS con respaldo HLS), favoritos, la lista y el «ahora y después» del canal en
+  pantalla.
+- No tiene las funciones de Nodo: multicast, modo niños del operador, pantalla de pago, mensajes ni prueba de red.
+- La línea queda guardada en el equipo hasta «Salir del modo Xtream» (menú técnico, o Mi cuenta → cerrar sesión), que
+  la olvida y vuelve al servidor Nodo.
+
+## Probar en una demo local
+
+Para probar sin tocar los servidores reales, un Nodo de demostración en el Linux del PC (WSL) con canales reales:
+
+- Panel en el puerto 9990, usuario `admin`; la contraseña cambia en cada arranque y queda en `~/nodo-demo/LEEME.txt`.
+- Nodo TV web y Xtream en el puerto 10090 del PC. Abonado de prueba: `demo` / `demo-nodo-1`.
+- Desde otro equipo de la red se usa la IP del PC; si no conecta, hay que abrir el puerto 10090 en el firewall de
+  Windows.
+- La demo empieza de cero en cada arranque: base nueva, contraseña nueva y sin equipos.
+
+## Qué falta probar en equipos reales
+
+- La app Android no se ha abierto todavía en una caja, TV ni emulador: compila y pasa sus pruebas, nada más.
+- La foto de las fichas de niños en Android (decodificar el fotograma con el equipo).
+- Las teclas de volumen para el menú escondido en cada modelo de caja.
+- Los lanzadores de LG y Samsung en un TV real.

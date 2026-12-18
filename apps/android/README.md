@@ -49,11 +49,15 @@ canal.
 
 ## Menú técnico
 
-- En la TV: con la lista abierta, **▼ ▼ ▼ ▼ ▼ OK**. En el teléfono: **7 toques** en la versión, en "Mi cuenta".
+- En la TV: con la lista abierta, **▼ ▼ ▼ ▼ ▼ OK**, o **▲ ▼ ▲ ▼ ▲ con las teclas de volumen o de canal** (ver
+  «Menú escondido y modo Xtream»). En el teléfono: **7 toques** en la versión, en "Mi cuenta".
 - Pide el PIN de la compilación (`NODO_TECH_PIN`); sin PIN, abre directo.
 - Muestra servidor, firma, equipo, entrega en uso y configurada, red, contadores y versión.
 - **Cambiar servidor** y **Pantalla de inicio: Nodo** (modo operador): Nodo pasa a ser el inicio de la caja y la caja
   abre directo en TV. Con el modo `stb` del operador la app también abre sola al encender.
+- **Modo Xtream** (o **Salir del modo Xtream** si ya está en él).
+
+La guía de todo lo que el operador maneja desde el panel para las TV está en [docs/nodo-tv-guia.md](../../docs/nodo-tv-guia.md).
 
 ## Compilar
 

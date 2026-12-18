@@ -5,6 +5,8 @@ El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los d
 
 Última actualización: 2026-12-17 (portal de operación, facturación con moroso y corte, mensajes en pantalla, integración con Argos) · Última versión publicada: **v0.6.2**
 
+Guía para el operador de lo que ya funciona en las TV (modo niños, mensajes, calidad, Nodo TV web, app Android, menú escondido y modo Xtream): [docs/nodo-tv-guia.md](../../docs/nodo-tv-guia.md).
+
 ## Cómo se usa
 
 - Cada tarea es una casilla. Se marca `[x]` en el **mismo commit o PR** que la termina, con la versión o el commit al lado.
