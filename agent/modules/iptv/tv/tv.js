@@ -515,11 +515,28 @@
     }, 1500);
   }
 
+  // hlsOptions sets the cushion against micro-cuts. The player plays some segments behind live (each one about
+  // 4 seconds) and keeps loading ahead: a short network hiccup empties the cushion instead of freezing the picture.
+  // On a wireless link, or when the viewer asks for "Más estable", it plays one segment further back and insists
+  // more on a segment that is slow or fails. The server lists 5 segments, so 4 behind is the most it can be.
+  function hlsOptions() {
+    var steady = (state.config && state.config.link === "inalambrico") || state.prefs.buffer === "more";
+    var retry = { maxNumRetry: steady ? 6 : 4, retryDelayMs: 500, maxRetryDelayMs: 4000 };
+    return {
+      enableWorker: false, lowLatencyMode: false, backBufferLength: 30, enableCEA708Captions: true, renderTextTracksNatively: true,
+      liveSyncDurationCount: steady ? 4 : 3,
+      liveMaxLatencyDurationCount: steady ? 7 : 6,
+      maxBufferLength: 30,
+      fragLoadPolicy: { "default": { maxTimeToFirstByteMs: steady ? 12000 : 8000, maxLoadTimeMs: steady ? 30000 : 20000,
+        timeoutRetry: retry, errorRetry: retry } }
+    };
+  }
+
   function attach(url, ch, attempt) {
     stop();
     state.attached = attempt;
     if (window.Hls && window.Hls.isSupported()) {
-      var hls = new window.Hls({ enableWorker: false, lowLatencyMode: false, backBufferLength: 30, enableCEA708Captions: true, renderTextTracksNatively: true });
+      var hls = new window.Hls(hlsOptions());
       state.hls = hls;
       var recoveries = 0;
       hls.on(window.Hls.Events.ERROR, function (_, data) {
@@ -837,7 +854,7 @@
     try { p = JSON.parse(localStorage.getItem(KEY_PREFS) || "{}") || {}; } catch (e) { p = {}; }
     var vol = typeof p.volume === "number" ? Math.max(0, Math.min(100, Math.round(p.volume / 10) * 10)) : 100;
     return { audio: p.audio || "", audioBy: p.audioBy || {}, subs: !!p.subs, subSize: p.subSize || "normal", start: p.start || "last",
-      fit: ["auto", "16:9", "4:3", "zoom", "stretch"].indexOf(p.fit) >= 0 ? p.fit : "auto", fitBy: p.fitBy || {}, volume: vol, mute: !!p.mute };
+      fit: ["auto", "16:9", "4:3", "zoom", "stretch"].indexOf(p.fit) >= 0 ? p.fit : "auto", buffer: p.buffer === "more" ? "more" : "normal", fitBy: p.fitBy || {}, volume: vol, mute: !!p.mute };
   }
   function savePrefs() {
     localStorage.setItem(KEY_PREFS, JSON.stringify(state.prefs));
@@ -1079,6 +1096,10 @@
       show: function (v) { return FITS[v]; }, apply: applyFit });
     rows.push({ label: "Volumen", values: volumeValues(), get: function () { return state.prefs.volume; },
       set: function (v) { state.prefs.volume = v; state.prefs.mute = false; }, show: function (v) { return v + " %"; }, apply: applyVolume });
+    var wireless = state.config && state.config.link === "inalambrico";
+    rows.push({ label: "Estabilidad del video", values: ["normal", "more"], get: function () { return wireless ? "more" : state.prefs.buffer; },
+      set: function (v) { if (!wireless) state.prefs.buffer = v; },
+      show: function (v) { return wireless ? "Más estable (enlace inalámbrico)" : v === "more" ? "Más estable · unos segundos más atrás" : "Normal"; }, apply: retune });
     rows.push({ label: "Tamaño de los subtítulos", values: ["normal", "big"], get: function () { return state.prefs.subSize; },
       set: function (v) { state.prefs.subSize = v; }, show: function (v) { return v === "big" ? "Grande" : "Normal"; }, apply: applySubs });
     // When the operator fixed the start channel the choice is not the viewer's: the row is left out.
