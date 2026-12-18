@@ -1,0 +1,191 @@
+package com.nodo.tv.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+// The Lineup API of Nodo (agent/modules/iptv/device_openapi.yaml). Unknown fields are ignored, missing ones get
+// defaults: a newer Nodo never breaks an older app.
+
+data class Site(
+    val name: String,
+    val api: String,
+    val time: Long,
+    val deliveries: List<String>,
+    val recommended: String,
+    val multicastNetworks: List<String>,
+    val multicastTest: String,
+    val support: String,
+    val key: String,
+)
+
+data class DeviceConfig(
+    val mode: String = "",
+    val label: String = "",
+    val delivery: String = "",
+    val fallback: String = "",
+    val startChannel: Int = 0,
+    val startAlways: Boolean = false,
+    val kids: Boolean = false,
+    val link: String = "",
+    val welcome: String = "",
+    val multicastPermit: String = "",
+    val room: String = "",
+) {
+    val isTvMode get() = mode == "stb"
+    val wireless get() = link == "inalambrico"
+}
+
+data class Account(
+    val name: String = "",
+    val user: String = "",
+    val kind: String = "",
+    val state: String = "",
+    val overdue: Boolean = false,
+    val watch: Boolean = true,
+    val support: String = "",
+    val screen: String = "",
+)
+
+data class DeviceState(
+    val id: Long,
+    val code: String,
+    val mac: String,
+    val state: String,
+    val token: String,
+    val message: String,
+    val pollSeconds: Int,
+    val config: DeviceConfig,
+    val account: Account?,
+) {
+    val enabled get() = state == "habilitado"
+}
+
+data class Delivery(val type: String, val url: String, val networks: List<String>)
+
+data class Channel(
+    val num: Int,
+    val id: Int,
+    val key: String,
+    val name: String,
+    val category: Int,
+    val logo: String,
+    val audio: List<String>,
+    val subtitles: List<String>,
+    val deliveries: List<Delivery>,
+)
+
+data class Category(val id: Int, val name: String, val sort: Int)
+
+data class Lineup(
+    val version: String,
+    val watch: Boolean,
+    /** The subscriber is cut for not paying and this lineup holds only the operator's channel. */
+    val cut: Boolean,
+    val categories: List<Category>,
+    val channels: List<Channel>,
+)
+
+data class Program(val title: String, val description: String, val start: Long, val end: Long)
+
+data class GuideEntry(val now: Program?, val next: Program?)
+
+data class BankAccount(val bank: String, val kind: String, val number: String, val holder: String)
+
+data class Statement(
+    val screen: String,
+    val balance: String,
+    val currency: String,
+    val reference: String,
+    val link: String,
+    val instructions: String,
+    val accounts: List<BankAccount>,
+    val qr: String,
+    val qrImage: String,
+    val support: String,
+    val stale: Boolean,
+    val unavailable: Boolean,
+)
+
+/** An RFC 9457 problem from Nodo; [mensaje] is ready to show the viewer. */
+class ApiProblem(val status: Int, val code: String, val mensaje: String, val retryAfter: Int = 0) :
+    Exception("$status $code")
+
+object Json {
+    private fun JSONObject.str(k: String) = optString(k, "").let { if (it == "null") "" else it }
+    private fun JSONArray?.strings(): List<String> =
+        if (this == null) emptyList() else (0 until length()).map { optString(it) }
+    private inline fun <T> JSONArray?.objects(f: (JSONObject) -> T): List<T> =
+        if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it)?.let(f) }
+
+    fun site(o: JSONObject): Site {
+        val mc = o.optJSONObject("multicast")
+        return Site(
+            name = o.str("name").ifEmpty { "Nodo" },
+            api = o.str("api").ifEmpty { "/nodo/v1" },
+            time = o.optLong("time"),
+            deliveries = o.optJSONArray("deliveries").strings(),
+            recommended = o.str("recommended"),
+            multicastNetworks = mc?.optJSONArray("networks").strings(),
+            multicastTest = mc?.str("testUrl") ?: "",
+            support = o.str("support"),
+            key = o.str("key"),
+        )
+    }
+
+    fun config(o: JSONObject?): DeviceConfig = if (o == null) DeviceConfig() else DeviceConfig(
+        mode = o.str("mode"), label = o.str("label"), delivery = o.str("delivery"), fallback = o.str("fallback"),
+        startChannel = o.optInt("startChannel"), startAlways = o.optBoolean("startAlways"), kids = o.optBoolean("kids"),
+        link = o.str("link"), welcome = o.str("welcome"), multicastPermit = o.str("multicastPermit"), room = o.str("room"),
+    )
+
+    fun account(o: JSONObject?): Account? = if (o == null) null else Account(
+        name = o.str("name"), user = o.str("user"), kind = o.str("kind"), state = o.str("state"),
+        overdue = o.optBoolean("overdue"), watch = o.optBoolean("watch", true), support = o.str("support"),
+        screen = o.str("screen"),
+    )
+
+    fun device(o: JSONObject) = DeviceState(
+        id = o.optLong("id"), code = o.str("code"), mac = o.str("mac"), state = o.str("state"), token = o.str("token"),
+        message = o.str("message"), pollSeconds = o.optInt("pollSeconds", 5).coerceIn(2, 60),
+        config = config(o.optJSONObject("config")), account = account(o.optJSONObject("account")),
+    )
+
+    fun lineup(o: JSONObject) = Lineup(
+        version = o.str("version"),
+        watch = o.optBoolean("watch", true),
+        cut = o.optBoolean("cut"),
+        categories = o.optJSONArray("categories").objects { Category(it.optInt("id"), it.str("name"), it.optInt("sort")) }
+            .sortedBy { it.sort },
+        channels = o.optJSONArray("channels").objects { c ->
+            Channel(
+                num = c.optInt("num"), id = c.optInt("id"), key = c.str("key"), name = c.str("name"),
+                category = c.optInt("category"), logo = c.str("logo"),
+                audio = c.optJSONArray("audio").strings(), subtitles = c.optJSONArray("subtitles").strings(),
+                deliveries = c.optJSONArray("deliveries").objects { d ->
+                    Delivery(d.str("type"), d.str("url"), d.optJSONArray("networks").strings())
+                },
+            )
+        }.sortedBy { it.num },
+    )
+
+    private fun program(o: JSONObject?): Program? = o?.let {
+        Program(it.str("title"), it.str("description"), it.optLong("start"), it.optLong("end"))
+    }?.takeIf { it.title.isNotEmpty() }
+
+    fun guide(o: JSONObject): Map<String, GuideEntry> =
+        o.optJSONArray("channels").objects { it.str("key") to GuideEntry(program(it.optJSONObject("now")), program(it.optJSONObject("next"))) }
+            .toMap()
+
+    fun statement(o: JSONObject) = Statement(
+        screen = o.str("screen"), balance = o.str("balance"), currency = o.str("currency"),
+        reference = o.str("paymentReference"), link = o.str("paymentLink"), instructions = o.str("instructions"),
+        accounts = o.optJSONArray("accounts").objects { BankAccount(it.str("bank"), it.str("kind"), it.str("number"), it.str("holder")) },
+        qr = o.str("qr"), qrImage = o.str("qrImage"), support = o.str("support"),
+        stale = o.optBoolean("stale"), unavailable = o.optBoolean("unavailable"),
+    )
+
+    fun problem(status: Int, body: String?, retryAfter: Int): ApiProblem {
+        val o = runCatching { JSONObject(body ?: "") }.getOrNull()
+        return ApiProblem(status, o?.str("code") ?: "", o?.str("mensaje") ?: "", retryAfter)
+    }
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nodo servers live on the operator's own network and speak plain HTTP on the subscriber port; the site descriptor
+     is signed instead (Ed25519), so the app only talks to a server that proves it is the operator's. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

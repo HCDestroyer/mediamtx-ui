@@ -22,7 +22,7 @@ El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los d
 | 0 | Contrato: modelo de canal, cuentas, OpenAPI de Lineup | ⏭️ siguiente | S | — |
 | 1 | Headend IPTV: plan multicast, SDT/LCN, pasarela udpxy, mapa de canales hotel | 🔨 plan multicast, pasarela, NIT/LCN y chequeo de red hechos; faltan los mapas de hotel (decisión 1) y el hotel piloto | M | decisiones 1 y 5 (mapa de hotel) |
 | 2 | Abonados, sitios, dispositivos, Xtream/M3U/XMLTV | 🔨 servidor Xtream, panel, equipos de la app y sitios hechos (módulo `iptv`); faltan la prueba con TiviMate, el export para la OLT y el portal propio | M | fase 0 (para la app) |
-| 3 | App Android (móvil, TV, Fire OS) | ⏸️ | L | decisión 3 (STB), decisión 4 (marca) |
+| 3 | App Android (móvil, TV, Fire OS) | 🔧 | L | decisión 3 (STB), decisión 4 (marca) |
 | C | Operación comercial: facturación, moroso y corte, pantalla de pago, mensajes, Argos | ⏸️ después de la fase 3 | M | fase 2 (portal básico), fase 3 (app), decisiones 7, 8 y 9 |
 | 4 | EIT, HLS de salida con transcodificación, app Web TV | ⏸️ | L | decisión 2 (MPEG-2 y hardware) |
 | 5 | App Apple (iOS, tvOS) | ⏸️ | L | decisión 4 (marca) |
@@ -126,23 +126,23 @@ Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT 
 - [x] Exportar grupos por paquete para los perfiles IGMP de la OLT: botón "Grupos para la OLT" en cada paquete, con rangos compactos, lista de canales, canales sin grupo y CSV (sin comandos de fabricante hasta probarlos con la OLT real)
 - [~] Prueba con TiviMate, Smarters y Kodi: VLC, ffmpeg y ffprobe reproducen por `/live/…/N.ts`, `.m3u8` y la forma corta `/user/pass/N`; `player_api`, `get.php` y `xmltv.php` también aceptan POST (Smarters). Falta probar las tres apps en un equipo real
 
-## Fase 3 · App Android — ⏸️
+## Fase 3 · App Android — 🔧 (`apps/android`, sin probar en cajas reales)
 
 Hecho cuando: **FTTH piloto: zapping < 1 s por multicast en STB y cambio a HTTP solo fuera de casa.**
 
-- [ ] App móvil, Android TV y Fire OS sobre la Lineup API
-- [ ] Primera vez: escribir el servidor (grabado de fábrica en los equipos del operador), verificar la firma y probar cada forma de uso
-- [ ] Pantalla de espera con MAC y código; arranca sola al recibir la configuración
-- [ ] Atajo: usuario y contraseña del abonado en la pantalla de espera, habilita al momento; sin guardar la contraseña; bloqueo tras 5 intentos
-- [ ] Modo Televisor o Teléfono/tableta según la configuración recibida
-- [ ] App cerrada: rechaza servidores que no sean Nodo verificados; sin M3U, Xtream ni URLs de terceros
-- [ ] Menú técnico oculto con PIN: en TV ▼ ▼ ▼ ▼ ▼ OK con la lista abierta; en móvil 7 toques en la versión
-- [ ] Entrega decidida por el operador (multicast, HTTP-TS o HLS) con respaldo automático (1,5 s sin paquetes); sin selector para el usuario
-- [ ] Modo Televisor: arranque a pantalla completa en el último canal, sin menús ni salida de la app
-- [ ] Interfaz del lienzo "App Nodo TV: diseño": banner, lista con OK, guía ahora/después, modo niños, errores sin jerga
-- [ ] Diagnóstico dentro del menú técnico (señal, entrega en uso, red, versión)
-- [ ] Modo operador en STB (app de sistema o *device owner*; alta por MAC)
-- [ ] Latido de la app cada 60 s (§4.8); en multicast, pedir y renovar el permiso (`multicastPermit`) y soltarlo al parar o pasar a HTTP
+- [~] App móvil, Android TV y Fire OS sobre la Lineup API: un APK (API 21+), Kotlin + Compose + Media3; compila y pasa sus pruebas; falta probarla en cajas reales
+- [x] Primera vez: escribir el servidor (grabado de fábrica con `NODO_SERVER`), verificar la firma Ed25519 con las claves del operador (`NODO_SITE_KEYS`) y probar el multicast del sitio
+- [x] Pantalla de espera con MAC (o id de instalación) y código; arranca sola al recibir la configuración
+- [x] Atajo: usuario y contraseña del abonado en la pantalla de espera, habilita al momento; sin guardar la contraseña; bloqueo tras 5 intentos
+- [~] Modo Televisor o Teléfono/tableta: el control y los gestos según el equipo; en modo `stb` abre sola al encender
+- [x] App cerrada: rechaza servidores que no sean Nodo verificados; sin M3U, Xtream ni URLs de terceros
+- [x] Menú técnico oculto con PIN (`NODO_TECH_PIN`): en TV ▼ ▼ ▼ ▼ ▼ OK con la lista abierta; en móvil 7 toques en la versión
+- [x] Entrega decidida por el operador (multicast UDP/RTP, HTTP-TS o HLS) con respaldo automático (1,5 s sin imagen en multicast); sin selector para el usuario
+- [x] Modo Televisor: arranque a pantalla completa en el último canal (o el que fije el operador); Atrás vuelve al canal anterior, no sale de la app
+- [~] Interfaz del lienzo "App Nodo TV: diseño": banner, lista con OK y categorías, ahora/después, pantalla de pago con QR, errores sin jerga; falta guía completa y modo niños
+- [x] Diagnóstico dentro del menú técnico (servidor y firma, entrega en uso y configurada, red, contadores, versión)
+- [~] Modo operador en STB: "Pantalla de inicio: Nodo" desde el menú técnico y alta por MAC donde el sistema la deja leer; falta *device owner* y actualización propia del APK
+- [x] Latido de la app (estado cada 30 s, informe de red cada 10 min); en multicast, pedir y renovar el permiso (`multicastPermit`) y soltarlo al parar o pasar a HTTP
 - [ ] FTTH piloto
 
 ## Fase 4 · EIT, HLS y Web TV — ⏸️

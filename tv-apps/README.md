@@ -9,6 +9,8 @@ se vuelve a instalar cuando Nodo se actualiza: los cambios llegan con Nodo.
 - `tizen/`: manifiesto `config.xml` e icono de Samsung Tizen.
 - `build.sh`: arma `build/webos` y `build/tizen` y, si están instaladas las herramientas, los paquetes.
 
+Android (teléfonos, Android TV, cajas y Fire TV) tiene su app nativa con multicast en `apps/android`.
+
 ## Cómo la ve el abonado
 
 1. Abre **Nodo TV**. La primera vez escribe la dirección que le da el proveedor (por ejemplo `10.0.0.1:8080`).
@@ -21,7 +23,7 @@ El equipo se registra con su tipo (`webos` o `tizen`), así el panel muestra qu�
 
 ## LG webOS
 
-1. Instalar el [webOS TV CLI](https://webostv.developer.lge.com/develop/tools/cli-installation) (`ares-*`).
+1. Instalar el [webOS TV CLI](https://webostv.developer.lge.com/develop/tools/cli-installation) (`ares-*`): `npm install -g @webos-tools/cli`.
 2. `bash tv-apps/build.sh` deja `tv-apps/build/com.nodo.tv_0.1.0_all.ipk`.
 3. En el TV: activar el **Developer Mode** (app de LG Content Store, con una cuenta de desarrollador LG),
    después `ares-setup-device` con la IP del TV y `ares-install -d <tv> tv-apps/build/com.nodo.tv_0.1.0_all.ipk`.

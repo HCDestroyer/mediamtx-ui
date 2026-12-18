@@ -1,0 +1,512 @@
+package com.nodo.tv.ui
+
+import android.app.Application
+import android.content.ComponentName
+import android.content.pm.PackageManager
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.util.UnstableApi
+import com.nodo.tv.BuildConfig
+import com.nodo.tv.data.Api
+import com.nodo.tv.data.ApiProblem
+import com.nodo.tv.data.Channel
+import com.nodo.tv.data.DeviceInfo
+import com.nodo.tv.data.DeviceState
+import com.nodo.tv.data.GuideEntry
+import com.nodo.tv.data.Lineup
+import com.nodo.tv.data.Site
+import com.nodo.tv.data.SiteVerifier
+import com.nodo.tv.data.Statement
+import com.nodo.tv.data.Store
+import com.nodo.tv.data.serverOrigin
+import com.nodo.tv.player.NodoPlayer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+sealed interface Screen {
+    data object Starting : Screen
+    data class Server(val error: String = "") : Screen
+    data class Rejected(val reason: String) : Screen
+    data class Offline(val retryIn: Int) : Screen
+    data class Pending(val code: String, val id: String, val message: String) : Screen
+    data object Watch : Screen
+    /** The payment screen: cut ([reminder] false) or a reminder before watching. */
+    data class Pay(val statement: Statement?, val reminder: Boolean, val cutChannel: Channel?) : Screen
+    data class NoAccess(val title: String, val text: String) : Screen
+}
+
+@UnstableApi
+class AppModel(app: Application) : AndroidViewModel(app) {
+    val store = Store(app)
+    val isTv = DeviceInfo.isTv(app)
+
+    private val _screen = MutableStateFlow<Screen>(Screen.Starting)
+    val screen: StateFlow<Screen> = _screen
+
+    private val _lineup = MutableStateFlow<Lineup?>(null)
+    val lineup: StateFlow<Lineup?> = _lineup
+    private val _guide = MutableStateFlow<Map<String, GuideEntry>>(emptyMap())
+    val guide: StateFlow<Map<String, GuideEntry>> = _guide
+    private val _current = MutableStateFlow<Channel?>(null)
+    val current: StateFlow<Channel?> = _current
+    /** Goes up on every tune, so the screen shows the banner. */
+    private val _tunes = MutableStateFlow(0)
+    val tunes: StateFlow<Int> = _tunes
+    /** Watching the operator's channel during a cut. */
+    private val _cutWatching = MutableStateFlow(false)
+    val cutWatching: StateFlow<Boolean> = _cutWatching
+    private val _loginError = MutableStateFlow("")
+    val loginError: StateFlow<String> = _loginError
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy
+
+    var site: Site? = null
+        private set
+    var verified = false
+        private set
+    var device: DeviceState? = null
+        private set
+    var api: Api? = null
+        private set
+    var player: NodoPlayer? = null
+        private set
+
+    private var loops: Job? = null
+    private var reminderShown = false
+    private var guideAt = 0L
+
+    init {
+        start()
+    }
+
+    fun start() {
+        val server = store.server.ifEmpty { BuildConfig.DEFAULT_SERVER }
+        if (server.isEmpty()) _screen.value = Screen.Server() else connect(server)
+    }
+
+    /**
+     * "Cambiar servidor": asks the address again. Nothing is forgotten yet: the token goes only when the viewer connects
+     * to a different server, so a key pressed by mistake while connecting costs nothing.
+     */
+    fun changeServer() {
+        loops?.cancel()
+        stopWatching()
+        _screen.value = Screen.Server()
+    }
+
+    fun connect(input: String) {
+        val origin = serverOrigin(input)
+        if (origin.isEmpty()) {
+            _screen.value = Screen.Server("Escriba la dirección que le dio su proveedor, por ejemplo 10.0.0.1:8080.")
+            return
+        }
+        loops?.cancel()
+        _screen.value = Screen.Starting
+        loops = viewModelScope.launch {
+            try {
+                val probe = Api(origin)
+                val (body, sig) = probe.site()
+                val r = SiteVerifier.check(body, sig, SiteVerifier.keys(BuildConfig.SITE_KEYS), System.currentTimeMillis() / 1000, BuildConfig.DEBUG)
+                when (r) {
+                    is SiteVerifier.Result.Rejected -> {
+                        _screen.value = Screen.Rejected(r.reason)
+                        return@launch
+                    }
+                    is SiteVerifier.Result.Ok -> {
+                        site = r.site
+                        verified = r.verified
+                    }
+                }
+                if (store.server != input.trim()) {
+                    // A new server: whatever token we had belongs to the old one.
+                    store.server = input.trim()
+                    store.token = ""
+                }
+                val a = Api(origin, site!!.api)
+                a.token = store.token
+                api = a
+                enroll()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                offline()
+            }
+        }
+    }
+
+    private suspend fun offline() {
+        for (s in 5 downTo 1) {
+            _screen.value = Screen.Offline(s)
+            delay(1000)
+        }
+        start()
+    }
+
+    /** Registers the device or asks how it stands, then goes where its state says. */
+    private suspend fun enroll() {
+        val a = api ?: return
+        val d = if (a.token.isNotEmpty()) {
+            try {
+                a.device()
+            } catch (p: ApiProblem) {
+                if (p.status != 401) throw p
+                a.token = ""
+                register()
+            }
+        } else {
+            register()
+        }
+        route(d)
+    }
+
+    private suspend fun register(): DeviceState {
+        val a = api!!
+        val ctx = getApplication<Application>()
+        val s = site!!
+        val tests = JSONObject().put("http-ts", true).put("hls", true)
+        if (s.multicastTest.isNotEmpty() && DeviceInfo.inNetworks(s.multicastNetworks)) {
+            tests.put("multicast", DeviceInfo.probeMulticast(s.multicastTest))
+        }
+        val reg = JSONObject()
+            .put("kind", DeviceInfo.kind(ctx))
+            .put("model", DeviceInfo.model())
+            .put("appVersion", BuildConfig.VERSION_NAME)
+            .put("tests", tests)
+        val mac = DeviceInfo.mac()
+        if (mac.isNotEmpty()) reg.put("mac", mac) else reg.put("installId", store.installId)
+        val d = a.register(reg)
+        if (d.token.isNotEmpty()) {
+            a.token = d.token
+            store.token = d.token
+        }
+        return d
+    }
+
+    private suspend fun route(d: DeviceState) {
+        device = d
+        store.mode = d.config.mode
+        if (!d.enabled) {
+            stopWatching()
+            _screen.value = Screen.Pending(d.code, d.mac.ifEmpty { store.installId.take(8).uppercase() }, d.message)
+            pollPending(d.pollSeconds)
+            return
+        }
+        player?.reconfigure(d.config)
+        val l = api!!.lineup(null) ?: _lineup.value
+        _lineup.value = l
+        decide(l, d)
+    }
+
+    private suspend fun pollPending(seconds: Int) {
+        while (true) {
+            delay(seconds * 1000L)
+            val d = try {
+                api!!.device()
+            } catch (p: ApiProblem) {
+                if (p.status == 401) {
+                    api!!.token = ""
+                    register()
+                } else continue
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                continue
+            }
+            if (d.enabled) {
+                route(d)
+                return
+            }
+            val cur = _screen.value
+            if (cur is Screen.Pending && cur.code != d.code) _screen.value = cur.copy(code = d.code)
+        }
+    }
+
+    private suspend fun decide(l: Lineup?, d: DeviceState) {
+        val account = d.account
+        if (l != null && l.watch && l.channels.isNotEmpty()) {
+            _cutWatching.value = false
+            if (account?.screen == "recordatorio" && !reminderShown) {
+                reminderShown = true
+                _screen.value = Screen.Pay(runCatching { api!!.statement() }.getOrNull(), reminder = true, cutChannel = null)
+            } else {
+                watch(l)
+            }
+            watchLoops()
+            return
+        }
+        // No channels: the payment screen (with the operator's channel when there is one), or why not.
+        val st = runCatching { api!!.statement() }.getOrNull()
+        val screen = st?.screen?.ifEmpty { null } ?: account?.screen ?: ""
+        val cut = if (l != null && l.cut) l.channels.firstOrNull() else null
+        stopPlayback()
+        _screen.value = when {
+            screen == "pago" || cut != null -> Screen.Pay(st, reminder = false, cutChannel = cut)
+            screen == "instalacion" -> Screen.NoAccess("Su servicio se está instalando", "Los canales aparecen solos cuando el técnico termine. Si tarda, llame a su proveedor.")
+            l != null && l.watch -> Screen.NoAccess("Este equipo no tiene canales", "Su plan todavía no tiene canales. Llame a su proveedor.")
+            else -> Screen.NoAccess("Este equipo no tiene canales", "La cuenta de este equipo no tiene acceso a los canales.")
+        }
+        watchLoops()
+    }
+
+    /** Leaves the reminder and watches. */
+    fun dismissReminder() {
+        _lineup.value?.let { watch(it) }
+    }
+
+    /** From the payment screen: watch the operator's channel while cut. */
+    fun watchCutChannel() {
+        val l = _lineup.value ?: return
+        if (!l.cut || l.channels.isEmpty()) return
+        _cutWatching.value = true
+        watch(l)
+    }
+
+    fun leaveCutChannel() {
+        _cutWatching.value = false
+        stopPlayback()
+        viewModelScope.launch { device?.let { decide(_lineup.value, it) } }
+    }
+
+    /** "Ya pagué: comprobar". */
+    fun checkPayment() {
+        if (_busy.value) return
+        _busy.value = true
+        viewModelScope.launch {
+            try {
+                val d = api!!.device()
+                device = d
+                val l = api!!.lineup(null)
+                _lineup.value = l
+                decide(l, d)
+            } catch (_: Exception) {
+            } finally {
+                _busy.value = false
+            }
+        }
+    }
+
+    private fun watch(l: Lineup) {
+        val d = device ?: return
+        val p = player ?: NodoPlayer(getApplication(), viewModelScope, api!!, d.config, onStale = { reloadAndReplay() }, onNoAccess = { checkPayment() })
+            .also { player = it }
+        _screen.value = Screen.Watch
+        val start = when {
+            _cutWatching.value -> l.channels.first()
+            d.config.startAlways && d.config.startChannel > 0 -> l.channels.firstOrNull { it.id == d.config.startChannel }
+            else -> null
+        } ?: l.channels.firstOrNull { it.key == store.lastChannel }
+            ?: l.channels.firstOrNull { it.id == d.config.startChannel }
+            ?: l.channels.first()
+        if (_current.value?.key != start.key || p.state.value is com.nodo.tv.player.PlayState.Idle) tune(start)
+        p.setAudio(store.audio)
+        p.setSubtitles(store.subtitles, store.audio)
+    }
+
+    fun tune(ch: Channel) {
+        val p = player ?: return
+        val prev = _current.value
+        if (prev != null && prev.key != ch.key) store.previousChannel = prev.key
+        if (!_cutWatching.value) store.lastChannel = ch.key
+        _current.value = ch
+        _tunes.value++
+        p.play(ch)
+        refreshGuide()
+    }
+
+    fun step(delta: Int) {
+        val chs = _lineup.value?.channels ?: return
+        if (chs.isEmpty() || _cutWatching.value) return
+        val i = chs.indexOfFirst { it.key == _current.value?.key }.coerceAtLeast(0)
+        tune(chs[(i + delta + chs.size) % chs.size])
+    }
+
+    fun tuneNumber(num: Int): Boolean {
+        val ch = _lineup.value?.channels?.firstOrNull { it.num == num } ?: return false
+        tune(ch)
+        return true
+    }
+
+    fun previous() {
+        val ch = _lineup.value?.channels?.firstOrNull { it.key == store.previousChannel } ?: return
+        tune(ch)
+    }
+
+    fun refreshGuide(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - guideAt < 60_000) return
+        guideAt = now
+        viewModelScope.launch { runCatching { api?.guide() }.getOrNull()?.let { _guide.value = it } }
+    }
+
+    private fun reloadAndReplay() {
+        viewModelScope.launch {
+            val l = runCatching { api!!.lineup(null) }.getOrNull() ?: return@launch
+            _lineup.value = l
+            if (!l.watch && !_cutWatching.value) {
+                device?.let { decide(l, it) }
+                return@launch
+            }
+            val cur = l.channels.firstOrNull { it.key == _current.value?.key } ?: l.channels.firstOrNull() ?: return@launch
+            _current.value = cur
+            player?.play(cur)
+        }
+    }
+
+    /** While watching or on the payment screen: notice revocations, config changes, payments and lineup changes. */
+    private fun watchLoops() {
+        val mine = loops
+        loops = viewModelScope.launch {
+            mine?.takeIf { it != coroutineContext[Job] }?.cancel()
+            var tick = 0
+            while (isActive) {
+                delay(30_000)
+                tick++
+                val a = api ?: return@launch
+                try {
+                    val d = a.device()
+                    val wasWatching = _lineup.value?.watch == true
+                    device = d
+                    store.mode = d.config.mode
+                    if (!d.enabled) {
+                        route(d)
+                        return@launch
+                    }
+                    if (player?.reconfigure(d.config) == true) _current.value?.let { player?.play(it) }
+                    val l = a.lineup(_lineup.value?.version)
+                    if (l != null) _lineup.value = l
+                    val cur = _lineup.value
+                    val canWatch = cur?.watch == true
+                    if (canWatch != wasWatching || (_screen.value !is Screen.Watch && canWatch) ) {
+                        if (_screen.value is Screen.Pay && (_screen.value as Screen.Pay).reminder) continue
+                        decide(cur, d)
+                        return@launch
+                    }
+                    if (tick % 20 == 0) sendReport()
+                } catch (p: ApiProblem) {
+                    if (p.status == 401) {
+                        a.token = ""
+                        route(register())
+                        return@launch
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // The server is away for a moment: keep playing what we have.
+                }
+            }
+        }
+    }
+
+    private suspend fun sendReport() {
+        val p = player ?: return
+        val s = p.stats
+        val r = JSONObject()
+            .put("opens", s.opens)
+            .put("openMs", if (s.opens > 0) (s.openMsTotal / s.opens).toInt() else 0)
+            .put("stalls", s.stalls)
+            .put("recoveries", s.recoveries)
+            .put("watchedMin", (s.watchedMs / 60000).toInt())
+            .put("steady", device?.config?.wireless == true)
+        api?.report(r)
+    }
+
+    fun login(user: String, password: String) {
+        if (user.isBlank() || password.isEmpty() || _busy.value) return
+        _busy.value = true
+        _loginError.value = ""
+        viewModelScope.launch {
+            try {
+                val d = api!!.login(user.trim(), password)
+                loops?.cancel()
+                route(d)
+            } catch (p: ApiProblem) {
+                _loginError.value = p.mensaje.ifEmpty {
+                    when (p.status) {
+                        401 -> "El usuario o la contraseña no son correctos."
+                        429 -> "Demasiados intentos. Espere ${maxOf(1, p.retryAfter / 60)} minutos."
+                        409 -> "Ese abonado ya usa todos sus equipos."
+                        else -> "No se pudo habilitar ($p)."
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _loginError.value = "No hay conexión con el servidor."
+            } finally {
+                _busy.value = false
+            }
+        }
+    }
+
+    fun logout() {
+        viewModelScope.launch {
+            val d = try {
+                api!!.logout()
+            } catch (_: Exception) {
+                return@launch // a room TV cannot sign out (409), or the server is away: nothing changes
+            }
+            loops?.cancel()
+            loops = viewModelScope.launch { route(d) }
+        }
+    }
+
+    suspend fun statement(): Statement? = runCatching { api?.statement() }.getOrNull()
+
+    fun setAudio(lang: String) {
+        store.audio = lang
+        player?.setAudio(lang)
+        player?.setSubtitles(store.subtitles, lang)
+    }
+
+    fun setSubtitles(on: Boolean) {
+        store.subtitles = on
+        player?.setSubtitles(on, store.audio)
+    }
+
+    /** Operator mode on a box: Nodo as the home screen, so the box opens straight into TV. */
+    fun homeMode(): Boolean {
+        val pm = getApplication<Application>().packageManager
+        val c = ComponentName(getApplication(), "com.nodo.tv.HomeMode")
+        return pm.getComponentEnabledSetting(c) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+    }
+
+    fun setHomeMode(on: Boolean) {
+        val pm = getApplication<Application>().packageManager
+        val c = ComponentName(getApplication(), "com.nodo.tv.HomeMode")
+        pm.setComponentEnabledSetting(
+            c,
+            if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP,
+        )
+    }
+
+    private fun stopPlayback() {
+        player?.stop()
+        _current.value = null
+    }
+
+    private fun stopWatching() {
+        stopPlayback()
+        _cutWatching.value = false
+    }
+
+    /** The app went to the background (phones): stop the stream so it does not keep a screen busy. */
+    fun pause() {
+        if (_screen.value is Screen.Watch) player?.stop()
+    }
+
+    fun resume() {
+        if (_screen.value is Screen.Watch) _current.value?.let { player?.play(it) }
+    }
+
+    override fun onCleared() {
+        player?.release()
+        player = null
+    }
+}
