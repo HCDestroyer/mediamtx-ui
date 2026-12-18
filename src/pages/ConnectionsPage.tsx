@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { StickyBar } from "../components/StickyBar";
 import { AlertDialog, Alert, Button, Chip, EmptyState, ListBox, SearchField, Select, Spinner, Tabs, toast, useOverlayState } from "@heroui/react";
 import { ArrowDown, ArrowUp, ChevronsDownUp, ChevronsUpDown, Link2, TriangleAlert } from "lucide-react";
 import { ConnectionsTable, protoLabel } from "../components/ConnectionsTable";
@@ -230,8 +231,9 @@ export default function ConnectionsPage() {
             <KpiCard icon={<ArrowUp size={15} aria-hidden />} label={t.connections.view.kpiOut} value={formatMbps(summary.outMbps)} unit={t.connections.view.mbps} />
           </div>
 
-          {/* Same order as Rutas: search, then the quick views with their counts. */}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          {/* Same order as Rutas: search, then the quick views with their counts; they stay in place while the list scrolls. */}
+          <StickyBar label={t.connections.search}>
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <SearchField value={filters.query} onChange={(v) => setFilter("query", v)} aria-label={t.connections.search} className="sm:w-80">
               <SearchField.Group>
                 <SearchField.SearchIcon />
@@ -240,8 +242,8 @@ export default function ConnectionsPage() {
               </SearchField.Group>
             </SearchField>
             <Tabs selectedKey={filters.view} onSelectionChange={(k) => setFilter("view", String(k) as ConnView)}>
-              <Tabs.ListContainer className="overflow-x-auto">
-                <Tabs.List aria-label={t.connections.view.showLabel}>
+              <Tabs.ListContainer>
+                <Tabs.List aria-label={t.connections.view.showLabel} className="flex-wrap">
                   <Tabs.Tab id="all" className="whitespace-nowrap">{t.connections.view.showAll} {summary.total}<Tabs.Indicator /></Tabs.Tab>
                   <Tabs.Tab id="publisher" className="whitespace-nowrap">{t.connections.view.showPublishers} {summary.publishers}<Tabs.Indicator /></Tabs.Tab>
                   <Tabs.Tab id="reader" className="whitespace-nowrap">{t.connections.view.showReaders} {summary.readers}<Tabs.Indicator /></Tabs.Tab>
@@ -296,6 +298,7 @@ export default function ConnectionsPage() {
               />
             </div>
           </div>
+          </StickyBar>
 
           {mtx.unavailable.length > 0 && mtx.unavailable.length < PROTOCOLS.length ? (
             <p className="text-xs text-[var(--muted)]">{fmt(t.connections.unavailable, { list: mtx.unavailable.map((p: Proto) => t.connections.protocols[p]).join(", ") })}</p>

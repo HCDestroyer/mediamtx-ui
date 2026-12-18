@@ -60,7 +60,10 @@ type GuideState struct {
 type GuideSource struct {
 	URL        string `json:"url"`
 	Programmes int    `json:"programmes"`
-	Error      string `json:"error,omitempty"`
+	// Channels is how many of Nodo's channels take their guide from this source: the first source (the base) gives
+	// every channel it has, each one after it only the channels the ones before do not have.
+	Channels int    `json:"channels"`
+	Error    string `json:"error,omitempty"`
 }
 
 type epgRow struct {
@@ -359,6 +362,7 @@ func (m *Module) importGuide(ctx context.Context) {
 	var rows []epgRow
 	state := GuideState{Fetched: now.Unix(), Sources: []GuideSource{}}
 	ok := false
+	taken := map[string]bool{} // channels a source before this one already gave
 	for _, u := range sources {
 		src := GuideSource{URL: u}
 		got, err := fetchXMLTV(ctx, u, byID, byName, now)
@@ -367,7 +371,17 @@ func (m *Module) importGuide(ctx context.Context) {
 		} else {
 			ok = true
 			src.Programmes = len(got)
-			rows = append(rows, got...)
+			mine := map[string]bool{}
+			for _, r := range got {
+				if !taken[r.channel] {
+					rows = append(rows, r)
+					mine[r.channel] = true
+				}
+			}
+			for c := range mine {
+				taken[c] = true
+			}
+			src.Channels = len(mine)
 		}
 		state.Sources = append(state.Sources, src)
 	}

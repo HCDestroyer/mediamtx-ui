@@ -215,3 +215,16 @@ body {
   from { --fade-b: 1.75rem; }
   to { --fade-b: 0px; }
 }
+
+/*
+ * A table that never scrolls sideways: under the lg breakpoint each row becomes a card, every cell a line with its
+ * column's name (data-label) before the value. Wide screens keep the table.
+ */
+@media (max-width: 63.99rem) {
+  .stack-table, .stack-table tbody, .stack-table tr, .stack-table td { display: block; width: 100%; }
+  .stack-table thead { display: none; }
+  .stack-table tr { border: 1px solid var(--border); border-radius: 1rem; padding: 0.5rem 0.875rem; margin-bottom: 0.5rem; background: var(--surface); }
+  .stack-table td { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.3rem 0 !important; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+  .stack-table td[data-label]::before { content: attr(data-label); flex: none; color: var(--muted); font-size: 0.75rem; font-family: inherit; text-align: left; }
+  .stack-table td:empty { display: none; }
+}

@@ -238,25 +238,25 @@ function Network({ view }: { view: HostView }) {
   const { physical, virtual } = splitInterfaces(view.rates);
   const row = (i: HostInterface) => (
     <tr key={i.name} data-testid={`iface-${i.name}`} className="border-t border-[var(--border)]">
-      <td className="py-2 pr-3 font-mono text-xs">{i.name}</td>
-      <td className="py-2 pr-3 font-mono text-xs text-[var(--muted)]">{i.addrs?.length ? i.addrs.join(", ") : "—"}</td>
-      <td className="py-2 pr-3">
+      <td data-label={t.system.iface} className="py-2 pr-3 font-mono text-xs">{i.name}</td>
+      <td data-label={t.system.addresses} className="py-2 pr-3 font-mono text-xs text-[var(--muted)]">{i.addrs?.length ? i.addrs.join(", ") : "—"}</td>
+      <td data-label={t.system.state} className="py-2 pr-3">
         <Chip size="sm" variant="soft" color={i.up ? "success" : "default"}>
           {i.up ? t.system.linkUp : t.system.linkDown}
         </Chip>
       </td>
-      <td className="py-2 pr-3 text-right tabular-nums">{speedText(i)}</td>
-      <td className="py-2 pr-3 text-right tabular-nums">{mbps(i.rxBps)}</td>
-      <td className="py-2 pr-3 text-right tabular-nums">{mbps(i.txBps)}</td>
-      <td className={`py-2 pr-3 text-right tabular-nums ${i.recentErrors > 0 ? "text-[var(--danger)]" : ""}`}>{i.recentErrors}</td>
-      <td className="py-2 text-right tabular-nums text-[var(--muted)]" title={t.system.dropsHint}>
+      <td data-label={t.system.speed} className="py-2 pr-3 text-right tabular-nums">{speedText(i)}</td>
+      <td data-label={`${t.system.down} Mbps`} className="py-2 pr-3 text-right tabular-nums">{mbps(i.rxBps)}</td>
+      <td data-label={`${t.system.up} Mbps`} className="py-2 pr-3 text-right tabular-nums">{mbps(i.txBps)}</td>
+      <td data-label={t.system.errors} className={`py-2 pr-3 text-right tabular-nums ${i.recentErrors > 0 ? "text-[var(--danger)]" : ""}`}>{i.recentErrors}</td>
+      <td data-label={t.system.drops} className="py-2 text-right tabular-nums text-[var(--muted)]" title={t.system.dropsHint}>
         {i.recentDrops ?? "—"}
       </td>
     </tr>
   );
   const table = (rows: HostInterface[]) => (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[50rem] text-sm">
+    <div className="min-w-0">
+      <table className="stack-table w-full text-sm">
         <thead className="text-left text-xs text-[var(--muted)]">
           <tr>
             <th className="pb-2 pr-3 font-medium">{t.system.iface}</th>

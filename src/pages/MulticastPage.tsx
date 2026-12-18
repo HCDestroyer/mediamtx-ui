@@ -150,27 +150,27 @@ function ChannelsSection({ api, plan, reload, gateway, host }: { api: MulticastA
       </div>
       <Warnings list={plan.warnings} />
       {visible.length === 0 ? <p className="py-6 text-center text-sm text-[var(--muted)]">{T.empty} <a className="underline" href={hrefFor({ name: "services" })}>{t.nav.services}</a></p> : null}
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm" data-testid="mc-channels">
+      <div className="min-w-0">
+        <table className="stack-table w-full text-sm" data-testid="mc-channels">
           <thead className="text-left text-xs text-[var(--muted)]">
             <tr><th className="p-2">#</th><th className="p-2">{T.channels}</th><th className="p-2">{T.group}</th><th className="p-2">SID</th>{plan.lcn ? <th className="p-2">{T.lcnCol}</th> : null}<th className="p-2">{T.on}</th><th className="p-2" /></tr>
           </thead>
           <tbody>
             {visible.map((c) => (
               <tr key={c.id} className="border-t border-[var(--border)]" data-testid={`mc-${c.id}`}>
-                <td className="p-2 tabular-nums text-[var(--muted)]">{c.number ?? ""}</td>
-                <td className="p-2">
+                <td data-label="#" className="p-2 tabular-nums text-[var(--muted)]">{c.number ?? ""}</td>
+                <td data-label={T.channels} className="p-2">
                   <div>{c.name}</div>
                   {c.conflict ? <p className="text-xs text-[var(--danger)]">{fmt(T.conflict, { other: c.conflict })}</p> : null}
                   {c.others?.length ? <p className="text-xs text-[var(--muted)]">{fmt(T.others, { list: c.others.join(", ") })}</p> : null}
                 </td>
-                <td className="p-2 font-mono text-xs">
+                <td data-label={T.group} className="p-2 font-mono text-xs">
                   {c.ip ? `${c.ip}:${c.port}` : "—"}
                   {c.manual ? <Chip size="sm" variant="soft" className="ml-1">{T.manual}</Chip> : null}
                 </td>
-                <td className="p-2 tabular-nums text-xs text-[var(--muted)]">{c.serviceId || ""}</td>
-                {plan.lcn ? <td className="p-2 tabular-nums text-xs" data-testid={`mc-lcn-${c.id}`}>{c.lcn || "—"}</td> : null}
-                <td className="p-2">
+                <td data-label="SID" className="p-2 tabular-nums text-xs text-[var(--muted)]">{c.serviceId || ""}</td>
+                {plan.lcn ? <td data-label={T.lcnCol} className="p-2 tabular-nums text-xs" data-testid={`mc-lcn-${c.id}`}>{c.lcn || "—"}</td> : null}
+                <td data-label={T.on} className="p-2">
                   <Switch isSelected={c.on} isDisabled={busy !== null || !c.ip || Boolean(c.conflict)} onChange={(v) => void toggle(c, v)} aria-label={`${T.on}: ${c.name}`}>
                     <Switch.Content className="flex flex-row items-center"><Switch.Control><Switch.Thumb /></Switch.Control></Switch.Content>
                   </Switch>

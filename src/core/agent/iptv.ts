@@ -281,7 +281,8 @@ export interface GuideState {
   /** Channels with no imported guide that take the days ahead from their own signal (EIT schedule). */
   signal?: number;
   unmatched: string[];
-  sources: Array<{ url: string; programmes: number; error?: string }>;
+  /** In order: the first is the base; each next one gives only the channels the ones before lack (`channels`). */
+  sources: Array<{ url: string; programmes: number; channels?: number; error?: string }>;
   running?: boolean;
 }
 

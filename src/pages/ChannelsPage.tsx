@@ -1,4 +1,5 @@
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { StickyBar } from "../components/StickyBar";
 import { Alert, Button, Card, EmptyState, SearchField, Skeleton, Table, Tabs, useOverlayState } from "@heroui/react";
 import { ArrowDown, ArrowUp, Eye, FileText, Plus, Radio, Shuffle } from "lucide-react";
 import { PathEditor } from "../components/PathEditor";
@@ -191,7 +192,8 @@ export default function ChannelsPage() {
         />
       </div>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <StickyBar label={t.channels.search}>
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <SearchField value={query} onChange={setQuery} aria-label={t.channels.search} className="sm:w-72">
           <SearchField.Group>
             <SearchField.SearchIcon />
@@ -209,6 +211,7 @@ export default function ChannelsPage() {
           </Tabs.ListContainer>
         </Tabs>
       </div>
+      </StickyBar>
 
       {loading ? (
         <div className="flex flex-col gap-2" aria-busy>

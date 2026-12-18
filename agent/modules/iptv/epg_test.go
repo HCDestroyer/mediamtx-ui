@@ -42,6 +42,11 @@ func TestImportedGuideFillsTheWeek(t *testing.T) {
   <programme start="` + at(-time.Hour) + `" stop="` + at(time.Hour) + `" channel="N24.gt"><title>Edición central</title></programme>
   <programme start="` + at(0) + `" stop="` + at(time.Hour) + `" channel="foreign"><title>No es nuestro</title></programme>
 </tv>`
+	base := `<?xml version="1.0" encoding="UTF-8"?>
+<tv>
+  <channel id="local.es"><display-name>Canal Local</display-name></channel>
+  <programme start="` + at(-30*time.Minute) + `" stop="` + at(45*time.Minute) + `" channel="local.es"><title>De la base</title></programme>
+</tv>`
 	var gz bytes.Buffer
 	zw := gzip.NewWriter(&gz)
 	_, _ = zw.Write([]byte(doc))
@@ -49,6 +54,10 @@ func TestImportedGuideFillsTheWeek(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/broken" {
 			http.Error(w, "no", http.StatusBadGateway)
+			return
+		}
+		if r.URL.Path == "/base" { // a base guide with only one of the channels
+			_, _ = w.Write([]byte(base))
 			return
 		}
 		_, _ = w.Write(gz.Bytes())
@@ -112,6 +121,20 @@ func TestImportedGuideFillsTheWeek(t *testing.T) {
 	m.importGuide(context.Background())
 	if n, _ := m.store.Schedule("canal-local", now, now.Add(48*time.Hour)); len(n) != 3 {
 		t.Fatalf("a failed import should keep the guide, have %d", len(n))
+	}
+
+	// The first source is the base: a channel it has keeps only its programmes; the next ones fill the rest.
+	cfg.GuideSources = []string{srv.URL + "/base", srv.URL + "/guide.xml.gz"}
+	if _, err := m.setConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	m.importGuide(context.Background())
+	st = m.guideState()
+	if len(st.Sources) != 2 || st.Sources[0].Channels != 1 || st.Sources[1].Channels != 1 || st.Channels != 2 {
+		t.Fatalf("base and extra: %+v", st)
+	}
+	if n, _ := m.store.Schedule("canal-local", now.Add(-time.Hour), now.Add(48*time.Hour)); len(n) != 1 || n[0].Title != "De la base" {
+		t.Fatalf("the base wins for its channels: %+v", n)
 	}
 }
 
