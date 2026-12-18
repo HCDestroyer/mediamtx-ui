@@ -154,6 +154,53 @@ object Messages {
     }
 }
 
+/** A programme of the guide the family asked to be told of when it begins. */
+data class GuideReminder(val key: String, val start: Long, val title: String)
+
+/** The guide's reminders, kept in the TV as JSON; the same rules as the web TV. */
+object Reminders {
+    const val MAX = 30
+    private const val AFTER = 600L // a reminder still comes up this long after its programme began
+
+    fun decode(s: String, nowSec: Long): List<GuideReminder> = runCatching {
+        val a = org.json.JSONArray(s.ifEmpty { "[]" })
+        (0 until a.length()).mapNotNull { i -> a.optJSONObject(i) }
+            .map { GuideReminder(it.optString("key"), it.optLong("start"), it.optString("title")) }
+            .filter { it.key.isNotEmpty() && it.start + AFTER > nowSec }
+    }.getOrDefault(emptyList())
+
+    fun encode(list: List<GuideReminder>): String = org.json.JSONArray(list.takeLast(MAX).map {
+        org.json.JSONObject().put("key", it.key).put("start", it.start).put("title", it.title)
+    }).toString()
+
+    /** Adds the reminder, or takes it away when it was there; says whether it is set now. */
+    fun toggle(list: List<GuideReminder>, r: GuideReminder): Pair<List<GuideReminder>, Boolean> {
+        val had = list.any { it.key == r.key && it.start == r.start }
+        return if (had) list.filterNot { it.key == r.key && it.start == r.start } to false else (list + r) to true
+    }
+
+    /** The reminder whose programme begins now (from 30 s before to ten minutes after), on a channel there is. */
+    fun due(list: List<GuideReminder>, nowSec: Long, hasChannel: (String) -> Boolean): GuideReminder? =
+        list.firstOrNull { nowSec >= it.start - 30 && nowSec < it.start + AFTER && hasChannel(it.key) }
+
+    /** The reminder as a live event of the operator, to show on the same card; its negative id marks it local. */
+    fun asMessage(r: GuideReminder) = TvMessage(-maxOf(1L, r.start), "evento", r.title, "", r.key, r.start, 1, false)
+}
+
+/** A channel's programmes split by day, from what is on now; each day starts at the first programme of its date. */
+object GuideDays {
+    fun split(list: List<Program>, nowSec: Long, tz: java.util.TimeZone = java.util.TimeZone.getDefault()): List<List<Program>> {
+        val c = java.util.Calendar.getInstance(tz)
+        val out = LinkedHashMap<Int, MutableList<Program>>()
+        for (p in list) {
+            if (p.end in 1..nowSec) continue
+            c.timeInMillis = maxOf(p.start, nowSec) * 1000
+            out.getOrPut(c.get(java.util.Calendar.YEAR) * 400 + c.get(java.util.Calendar.DAY_OF_YEAR)) { mutableListOf() }.add(p)
+        }
+        return out.values.toList()
+    }
+}
+
 data class BankAccount(val bank: String, val kind: String, val number: String, val holder: String)
 
 data class Statement(

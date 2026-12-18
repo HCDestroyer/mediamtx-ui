@@ -111,6 +111,8 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     var guideIndex by remember { mutableIntStateOf(0) }
     var dayFocus by remember { mutableStateOf(false) } // ► moved the remote into the day of the channel picked
     var daySel by remember { mutableIntStateOf(0) }
+    var dayOff by remember { mutableIntStateOf(0) } // which day the panel shows: 0 today, 1 tomorrow…
+    var reminders by remember { mutableStateOf(vm.guideReminders()) }
     val day by vm.day.collectAsState()
     var kidsIndex by remember { mutableIntStateOf(0) }
     var kidsEditIndex by remember { mutableIntStateOf(0) }
@@ -209,6 +211,14 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 playState is PlayState.Playing && System.currentTimeMillis() - touched > 4000
             if (!quiet) continue
             val keys = all.map { it.key }.toSet()
+            // A programme of the guide the family asked for, that begins now: the live event card, once.
+            val due = if (kids) null else vm.takeDueReminder { it in keys }
+            if (due != null) {
+                reminders = vm.guideReminders()
+                msgDone = ""
+                msg = com.nodo.tv.data.MessagePick(com.nodo.tv.data.Reminders.asMessage(due), begun = true, reminded = true)
+                continue
+            }
             val p = Messages.next(vm.messages.value, vm.messagesSeen(), vm.messagesReminded(), kids, msgBooted,
                 System.currentTimeMillis() / 1000) { it in keys }
             msgBooted = true
@@ -526,10 +536,26 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             }
             Layer.Guide -> {
                 val n = all.size
-                if (dayFocus) when {
-                    code == AKey.KEYCODE_DPAD_UP -> { daySel = maxOf(0, daySel - 1); return true }
-                    code == AKey.KEYCODE_DPAD_DOWN -> { daySel += 1; return true }
-                    code == AKey.KEYCODE_DPAD_LEFT -> { dayFocus = false; return true }
+                if (dayFocus) {
+                    val nowSec = System.currentTimeMillis() / 1000
+                    val ch = all.getOrNull(guideIndex)
+                    val days = ch?.let { day[it.key] }?.let { com.nodo.tv.data.GuideDays.split(it, nowSec) }.orEmpty()
+                    when {
+                        code == AKey.KEYCODE_DPAD_UP -> { daySel = maxOf(0, daySel - 1); return true }
+                        code == AKey.KEYCODE_DPAD_DOWN -> { daySel += 1; return true }
+                        code == AKey.KEYCODE_DPAD_LEFT && dayOff == 0 -> { dayFocus = false; return true }
+                        code == AKey.KEYCODE_DPAD_LEFT -> { dayOff -= 1; daySel = 0; return true }
+                        code == AKey.KEYCODE_DPAD_RIGHT -> { if (dayOff < days.size - 1) { dayOff += 1; daySel = 0 }; return true }
+                        ok -> {
+                            val p = days.getOrNull(dayOff)?.let { it.getOrNull(daySel.coerceIn(0, maxOf(0, it.size - 1))) }
+                            if (ch != null && p != null && p.start > nowSec) {
+                                val on = vm.toggleReminder(ch.key, p)
+                                reminders = vm.guideReminders()
+                                toast = if (on) "Listo: le avisamos a las ${hourOf(p.start)}" else "Aviso quitado"
+                                return true
+                            }
+                        }
+                    }
                 }
                 when {
                     n == 0 -> layer = Layer.None
@@ -539,7 +565,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                     code == AKey.KEYCODE_CHANNEL_DOWN || code == AKey.KEYCODE_PAGE_DOWN -> guideIndex = minOf(n - 1, guideIndex + 6)
                     ok -> { all.getOrNull(guideIndex)?.let { vm.tune(it) }; layer = Layer.None }
                     back || code == AKey.KEYCODE_GUIDE || code == AKey.KEYCODE_PROG_YELLOW || code == AKey.KEYCODE_DPAD_LEFT -> layer = Layer.None
-                    code == AKey.KEYCODE_DPAD_RIGHT -> { dayFocus = true; daySel = 0 }
+                    code == AKey.KEYCODE_DPAD_RIGHT -> { dayFocus = true; daySel = 0; dayOff = 0 }
                 }
                 return true
             }
@@ -774,9 +800,21 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                     // The day of the channel picked, once the remote rests on it a moment.
                     LaunchedEffect(picked?.key) { delay(250); picked?.let { vm.loadDay(it.key) } }
                     val pickedDay = picked?.let { day[it.key] }
-                    if (dayFocus && pickedDay != null) daySel = daySel.coerceAtMost(maxOf(0, pickedDay.size - 1))
+                    val nowSec = System.currentTimeMillis() / 1000
+                    val pickedDays = pickedDay?.let { com.nodo.tv.data.GuideDays.split(it, nowSec) }.orEmpty()
+                    if (dayFocus && pickedDays.isNotEmpty()) {
+                        dayOff = dayOff.coerceIn(0, pickedDays.size - 1)
+                        daySel = daySel.coerceIn(0, maxOf(0, pickedDays[dayOff].size - 1))
+                    }
+                    val pickedProg = pickedDays.getOrNull(dayOff)?.getOrNull(daySel)
+                    val hint = "▲ ▼: recorrer · ◄ ►: otro día · " + when {
+                        picked == null || pickedProg == null || pickedProg.start <= nowSec -> "OK: ver este canal"
+                        reminders.any { it.key == picked.key && it.start == pickedProg.start } -> "OK: quitar el aviso"
+                        else -> "OK: avisarme cuando empiece"
+                    } + " · Atrás: volver"
                     GuideScreen(all, guideIndex, current?.key, guide, vm.isTv, onPick = { vm.tune(it); layer = Layer.None }, onClose = { layer = Layer.None },
-                        day = if (vm.isXtream) emptyList() else pickedDay, dayFocus = dayFocus, daySel = daySel)
+                        day = if (vm.isXtream) emptyList() else pickedDay, dayFocus = dayFocus, daySel = daySel, dayOff = dayOff,
+                        reminded = { p -> picked != null && reminders.any { it.key == picked.key && it.start == p.start } }, dayHint = hint)
                 }
                 if (layer == Layer.Net) {
                     NetScreen(net, vm.isTv, onAgain = { vm.runNetTest() }, onClose = { vm.closeNetTest(); layer = Layer.Options })

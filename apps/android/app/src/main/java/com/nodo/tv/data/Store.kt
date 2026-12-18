@@ -67,6 +67,11 @@ class Store(context: Context) {
         get() = p.getString("updateLater", "") ?: ""
         set(v) = p.edit().putString("updateLater", v).apply()
 
+    /** The guide's programmes to tell when they begin, as JSON (see Reminders). */
+    var guideRemind: String
+        get() = p.getString("guideRemind", "") ?: ""
+        set(v) = p.edit().putString("guideRemind", v).apply()
+
     var msgRemind: String
         get() = p.getString("msgRemind", "") ?: ""
         set(v) = p.edit().putString("msgRemind", v).apply()

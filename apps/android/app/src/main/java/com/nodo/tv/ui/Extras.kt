@@ -68,6 +68,9 @@ internal fun GuideScreen(
     day: List<com.nodo.tv.data.Program>? = null,
     dayFocus: Boolean = false,
     daySel: Int = 0,
+    dayOff: Int = 0,
+    reminded: (com.nodo.tv.data.Program) -> Boolean = { false },
+    dayHint: String = "",
 ) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(15_000); now = System.currentTimeMillis() } }
@@ -127,22 +130,26 @@ internal fun GuideScreen(
             }
         }
         }
-        channels.getOrNull(selected)?.let { DayPanel(it, day, dayFocus, daySel, now / 1000, Modifier.width(px(520)).fillMaxHeight()) }
+        channels.getOrNull(selected)?.let { DayPanel(it, day, dayFocus, daySel, dayOff, now / 1000, reminded, Modifier.width(px(520)).fillMaxHeight()) }
         }
         Spacer(Modifier.height(px(10)))
         T(
             when {
                 !tv -> "Toque un canal para verlo"
-                dayFocus -> "▲ ▼: recorrer el día · ◄: volver a los canales · OK: ver este canal · Atrás: volver"
-                else -> "▲ ▼: canal · ►: programación del día · OK: ver · Atrás: volver"
+                dayFocus -> dayHint
+                else -> "▲ ▼: canal · ►: programación de los próximos días · OK: ver · Atrás: volver"
             }, 15, C.muted,
         )
     }
 }
 
-/** The day of a channel in the guide: what is on, then the next programmes; the picked one shows its description. */
+/** The days of a channel in the guide, one at a time ([dayOff] 0 is today from now): the picked programme shows its
+ * description, and a bell marks those the family asked to be told of. */
 @Composable
-private fun DayPanel(c: Channel, day: List<com.nodo.tv.data.Program>?, focus: Boolean, sel: Int, nowSec: Long, modifier: Modifier) {
+private fun DayPanel(
+    c: Channel, day: List<com.nodo.tv.data.Program>?, focus: Boolean, sel: Int, dayOff: Int, nowSec: Long,
+    reminded: (com.nodo.tv.data.Program) -> Boolean, modifier: Modifier,
+) {
     val shape = RoundedCornerShape(px(22))
     Column(
         modifier.background(C.panel, shape).then(if (focus) Modifier.border(px(3), C.gold, shape) else Modifier)
@@ -151,19 +158,24 @@ private fun DayPanel(c: Channel, day: List<com.nodo.tv.data.Program>?, focus: Bo
     ) {
         T("PROGRAMACIÓN", 14, C.gold, FontWeight.Black)
         T(c.name, 22, weight = FontWeight.Black, maxLines = 1)
-        val list = day?.filter { it.end <= 0 || it.end > nowSec }
+        val days = day?.let { com.nodo.tv.data.GuideDays.split(it, nowSec) }
         when {
-            list == null -> T("Cargando…", 17, C.muted)
-            list.isEmpty() -> T("Este canal no tiene programación para las próximas horas.", 17, C.muted)
+            days == null -> T("Cargando…", 17, C.muted)
+            days.isEmpty() -> T("Este canal no tiene programación para las próximas horas.", 17, C.muted)
             else -> {
+                val off = if (focus) dayOff.coerceIn(0, days.size - 1) else 0
+                val list = days[off]
+                val first = maxOf(list[0].start, nowSec)
+                val name = dayName(first).let { if (it == "HOY" || it == "MAÑANA") it else it + " " + SimpleDateFormat("d", Locale("es")).format(Date(first * 1000)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(px(10)), verticalAlignment = Alignment.CenterVertically) {
+                    T(if (off > 0) "◀" else "", 15, if (focus) C.gold else C.muted, FontWeight.Black, Modifier.width(px(18)))
+                    T(name, 15, C.text, FontWeight.Black)
+                    T(if (off < days.size - 1) "▶" else "", 15, if (focus) C.gold else C.muted, FontWeight.Black)
+                }
                 val pick = sel.coerceIn(0, list.size - 1)
                 val from = if (focus) maxOf(0, pick - 2) else 0
-                var lastDay = ""
                 list.drop(from).take(7).forEachIndexed { k, p ->
                     val i = from + k
-                    val name = dayName(p.start)
-                    if (name.isNotEmpty() && name != lastDay && (lastDay.isNotEmpty() || name != "HOY")) T(name, 13, C.muted, FontWeight.Black)
-                    lastDay = name
                     val on = p.start in 1..nowSec && (p.end <= 0 || nowSec < p.end)
                     val picked = if (focus) i == pick else i == 0
                     Column(
@@ -173,7 +185,7 @@ private fun DayPanel(c: Channel, day: List<com.nodo.tv.data.Program>?, focus: Bo
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(px(12)), verticalAlignment = Alignment.CenterVertically) {
                             T(if (on) "AHORA" else hhmm(p.start), 16, if (on) C.gold else C.muted, FontWeight.Black, Modifier.width(px(72)))
-                            T(p.title, 18, if (on || picked) C.text else C.soft, FontWeight.Black, maxLines = 1)
+                            T((if (!on && p.start > nowSec && reminded(p)) "⏰ " else "") + p.title, 18, if (on || picked) C.text else C.soft, FontWeight.Black, maxLines = 1)
                         }
                         if (on && p.end > p.start) {
                             val f = ((nowSec - p.start).toFloat() / (p.end - p.start)).coerceIn(0f, 1f)
@@ -540,6 +552,7 @@ internal fun MessageCard(p: com.nodo.tv.data.MessagePick, done: String, tv: Bool
     val live = m.kind == "evento"
     val kicker = when {
         done.isNotEmpty() -> done
+        m.id < 0 -> "EMPIEZA AHORA · SU AVISO" // a reminder of the guide
         live && p.begun -> "EMPIEZA AHORA · EN VIVO"
         live -> "HOY ${hourOf(m.eventAt)} · EN VIVO"
         else -> ""

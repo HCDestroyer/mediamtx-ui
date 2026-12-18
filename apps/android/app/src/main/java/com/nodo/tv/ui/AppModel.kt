@@ -16,6 +16,8 @@ import com.nodo.tv.data.DeviceConfig
 import com.nodo.tv.data.DeviceInfo
 import com.nodo.tv.data.DeviceState
 import com.nodo.tv.data.GuideEntry
+import com.nodo.tv.data.GuideReminder
+import com.nodo.tv.data.Reminders
 import com.nodo.tv.data.Lineup
 import com.nodo.tv.data.MessagePick
 import com.nodo.tv.data.Messages
@@ -531,7 +533,27 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun messagesReminded(): Set<Long> = store.msgRemind.split(",").mapNotNull { it.toLongOrNull() }.toSet()
 
     /** Marks a message shown (a reminded event counts as done for the day) and tells the panel. */
+    // ---- reminders of the guide ----
+
+    fun guideReminders() = Reminders.decode(store.guideRemind, System.currentTimeMillis() / 1000)
+
+    /** Sets or takes away the reminder of a programme to come; says whether it is set now. */
+    fun toggleReminder(key: String, p: com.nodo.tv.data.Program): Boolean {
+        val (list, on) = Reminders.toggle(guideReminders(), GuideReminder(key, p.start, p.title))
+        store.guideRemind = Reminders.encode(list)
+        return on
+    }
+
+    /** The reminder due now, taken out of the list: it is told once. */
+    fun takeDueReminder(hasChannel: (String) -> Boolean): GuideReminder? {
+        val list = guideReminders()
+        val r = Reminders.due(list, System.currentTimeMillis() / 1000, hasChannel) ?: return null
+        store.guideRemind = Reminders.encode(list - r)
+        return r
+    }
+
     fun messageShown(p: MessagePick) {
+        if (p.message.id < 0) return // a reminder of the guide: nothing to count
         val seen = messagesSeen().toMutableMap()
         seen[p.message.id] = if (p.reminded) Messages.REMINDED else (seen[p.message.id] ?: 0) + 1
         store.msgSeen = msgToday() + "|" + seen.entries.joinToString(",") { "${it.key}:${it.value}" }
@@ -543,6 +565,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun countMessage(m: TvMessage, what: String) {
+        if (m.id < 0) return
         viewModelScope.launch { api?.messageSeen(m.id, what) }
     }
 
@@ -573,7 +596,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (now - (dayAt[key] ?: 0L) < 300_000) return
         dayAt[key] = now
         viewModelScope.launch {
-            val list = runCatching { api?.channelGuide(key) }.getOrNull()
+            val list = runCatching { api?.channelGuide(key, 192) }.getOrNull() // the week the node has
             if (list == null) dayAt.remove(key) else _day.value = _day.value + (key to list)
         }
     }
