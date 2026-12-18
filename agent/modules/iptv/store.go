@@ -254,6 +254,7 @@ var migrations = []string{
 	CREATE UNIQUE INDEX ledger_cycle ON ledger(subscriber_id, period) WHERE kind = 'cargo';
 	CREATE INDEX ledger_subscriber ON ledger(subscriber_id, at);`,
 	`ALTER TABLE categories ADD COLUMN kids INTEGER NOT NULL DEFAULT 0;`,
+	messagesTable,
 }
 
 // passwordIterations is lower than the panel accounts': players send the password with every request. The cache of

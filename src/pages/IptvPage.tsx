@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AlertDialog, Alert, Button, Card, Chip, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
-import { ArrowDown, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Network, Pencil, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
+import { ArrowDown, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
 import { cardChannel, SLATE_TEXT_MAX, SLATE_TITLE_MAX } from "../core/agent/form";
 import type { SlateBackground } from "../core/agent/types";
@@ -8,7 +8,8 @@ import {
   DELIVERIES, USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, fromDateInput, isOnline, normalizeCode, generatePassword, iptvApi, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword,
   type ArgosOutbox, type ArgosSync, type IptvPayAccount, type IptvPayment, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
   type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary, netQuality, type IptvNetReport, type NetQuality,
-  formatMoney, parseMoney, reportCsv, effectOf, type IptvReport, type IptvBilling, type PayMethod, type BillingStatus } from "../core/agent/iptv";
+  formatMoney, parseMoney, reportCsv, effectOf, type IptvReport, type IptvBilling, type PayMethod, type BillingStatus,
+  messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget } from "../core/agent/iptv";
 import { FormTabs } from "../components/FormTabs";
 import { areaOf } from "../components/Sidebar";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../components/StateViews";
@@ -626,6 +627,7 @@ function SubscriberSheet({ state, api, sub, pkg, currency, onAction }: {
   const [devices, setDevices] = useState<IptvDevice[] | null>(null);
   const [sessions, setSessions] = useState<IptvSession[] | null>(null);
   const [bill, setBill] = useState<IptvBilling | null>(null);
+  const [messages, setMessages] = useState<IptvMessage[] | null>(null);
   const [failed, setFailed] = useState(false);
   const status = statusOf(sub);
   const ownBilling = !sub.argosServiceId;
@@ -637,6 +639,7 @@ function SubscriberSheet({ state, api, sub, pkg, currency, onAction }: {
       api.devices().then((all) => live && setDevices(all.filter((d) => d.subscriberId === sub.id))),
       api.sessions().then((all) => live && setSessions(all.filter((s) => s.subscriberId === sub.id))),
       ownBilling ? api.billing(sub.id).then((b) => live && setBill(b)) : Promise.resolve(),
+      api.messages().then((all) => live && setMessages(all.filter((m) => messageLive(m) && messageFor(m, sub)))),
     ]).then((r) => live && setFailed(r.some((x) => x.status === "rejected")));
     return () => { live = false; };
   }, [api, sub.id, ownBilling]);
@@ -714,6 +717,23 @@ function SubscriberSheet({ state, api, sub, pkg, currency, onAction }: {
                   </div>
                   <p className="text-xs text-[var(--muted)]">{d.lastSeen ? fmt(T.dev.lastSeen, { when: when(d.lastSeen) }) : S.neverSeen}{d.lastIp ? ` · ${d.lastIp}` : ""}</p>
                   {d.net ? <NetLine net={d.net} /> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="flex flex-col gap-2" data-testid="iptv-sheet-messages">
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-semibold">{S.messages}{messages ? ` (${messages.length})` : ""}</h3>
+            <a className="ml-auto text-xs text-[var(--accent)] underline" href={hrefFor({ name: "iptv", tab: "messages" })} onClick={() => state.close()}>{S.allMessages}</a>
+          </div>
+          {messages === null ? <Spinner size="sm" /> : messages.length === 0 ? <p className="text-sm text-[var(--muted)]">{S.noMessages}</p> : (
+            <ul className="flex flex-col gap-1 text-sm">
+              {messages.map((m) => (
+                <li key={m.id} className="flex flex-wrap gap-x-3">
+                  <span className="font-medium">{m.title}</span>
+                  <span className="text-[var(--muted)]">{T.msg.kinds[m.kind]}</span>
                 </li>
               ))}
             </ul>
@@ -1200,6 +1220,209 @@ function BouquetsSection({ api, catalog, onChange }: { api: IptvApi; catalog: Ca
         await api.deleteBouquet(target.id);
         toast.success(T.removed);
         onChange();
+      }} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Messages on the TVs
+
+/** A unix time as the value of a datetime-local input, and back (0 when empty). */
+const toLocalInput = (unix?: number) => {
+  if (!unix) return "";
+  const d = new Date(unix * 1000);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+const fromLocalInput = (v: string) => (v ? Math.floor(new Date(v).getTime() / 1000) || 0 : 0);
+
+function messageState(m: IptvMessage, now = new Date()): "on" | "scheduled" | "paused" | "ended" {
+  const u = now.getTime() / 1000;
+  if (!m.active) return "paused";
+  if ((m.ends && u >= m.ends) || (m.kind === "evento" && u > (m.eventAt ?? 0) + 3600)) return "ended";
+  return messageLive(m, now) ? "on" : "scheduled";
+}
+
+const MESSAGE_COLOR = { on: "success", scheduled: "accent", paused: "default", ended: "default" } as const;
+
+function MessageForm({ state, api, catalog, editing, onDone }: {
+  state: ReturnType<typeof useOverlayState>; api: IptvApi; catalog: Catalog; editing: IptvMessage | null; onDone: () => void;
+}) {
+  const M = T.msg;
+  const [kind, setKind] = useState<MessageKind>(editing?.kind ?? "recordatorio");
+  const [title, setTitle] = useState(editing?.title ?? "");
+  const [text, setText] = useState(editing?.text ?? "");
+  const [channel, setChannel] = useState(editing?.channel ?? "");
+  const [eventAt, setEventAt] = useState(toLocalInput(editing?.eventAt));
+  const [target, setTarget] = useState<MessageTarget>(editing?.target ?? "todos");
+  const [value, setValue] = useState(editing?.targetValue ?? "");
+  const [starts, setStarts] = useState(toLocalInput(editing?.starts));
+  const [ends, setEnds] = useState(toLocalInput(editing?.ends));
+  const [from, setFrom] = useState(editing?.from ?? "");
+  const [to, setTo] = useState(editing?.to ?? "");
+  const [perDay, setPerDay] = useState(String(editing?.maxPerDay || 1));
+  const [kids, setKids] = useState(Boolean(editing?.kids));
+  const [active, setActive] = useState(editing?.active ?? true);
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (kind === "evento" && (!channel || !eventAt)) {
+      setError(M.needEvent);
+      return;
+    }
+    setPending(true);
+    try {
+      await api.saveMessage({
+        ...(editing ? { id: editing.id } : {}), kind, title: title.trim(), text: text.trim(), target, targetValue: target === "todos" ? "" : value.trim(),
+        channel: kind === "evento" ? channel : "", eventAt: kind === "evento" ? fromLocalInput(eventAt) : 0,
+        starts: fromLocalInput(starts), ends: fromLocalInput(ends), from, to, maxPerDay: Number.parseInt(perDay, 10) || 1, kids, active,
+      });
+      toast.success(T.saved);
+      onDone();
+      state.close();
+    } catch (e) {
+      setError(errorText(e));
+      setPending(false);
+    }
+  };
+
+  return (
+    <ResponsiveOverlay state={state} title={editing ? `${T.edit}: ${editing.title}` : M.add} size="lg"
+      footer={<Button variant="primary" type="submit" form="iptv-msg" isPending={pending} isDisabled={!title.trim() || (target !== "todos" && !value.trim())}>{T.save}</Button>}>
+      <Form id="iptv-msg" onSubmit={submit} className="flex flex-col gap-4" validationBehavior="aria">
+        {error ? <Danger>{error}</Danger> : null}
+        <div className="flex flex-col gap-1">
+          <Pick label={M.kind} value={kind} onChange={(v) => setKind(v as MessageKind)} options={(Object.keys(M.kinds) as MessageKind[]).map((k) => [k, M.kinds[k]])} />
+          <p className="text-xs text-[var(--muted)]">{M.kindHelp[kind]}</p>
+        </div>
+        <Field label={M.title} value={title} onChange={setTitle} testId="iptv-msg-title" />
+        <TextField value={text} onChange={setText}>
+          <Label>{M.text}</Label>
+          <TextArea rows={2} data-testid="iptv-msg-text" />
+          <p className="text-xs text-[var(--muted)]">{M.textHelp}</p>
+        </TextField>
+        {kind === "evento" ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Pick label={M.channel} value={channel} onChange={setChannel} options={[["", T.none], ...catalog.channels.filter((c) => !c.hidden).map((c): [string, string] => [c.serviceId, c.name])]} />
+            <Field label={M.eventAt} type="datetime-local" value={eventAt} onChange={setEventAt} testId="iptv-msg-event" />
+          </div>
+        ) : null}
+        <fieldset className="flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4">
+          <legend className="px-1 text-sm font-semibold">{M.target}</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Pick label={M.targetPick} value={target} onChange={(v) => { setTarget(v as MessageTarget); setValue(""); }} options={(Object.keys(M.targets) as MessageTarget[]).map((k) => [k, M.targets[k]])} />
+            {target === "paquete" ? <Pick label={M.targets.paquete} value={value} onChange={setValue} options={[["", T.none], ...catalog.packages.map((p): [string, string] => [String(p.id), p.name])]} /> : null}
+            {target === "estado" ? <Pick label={M.targets.estado} value={value} onChange={setValue} options={[["", T.none], ...(Object.keys(M.states) as Array<keyof typeof M.states>).map((k): [string, string] => [k, M.states[k]])]} /> : null}
+            {target === "zona" ? <Field label={M.zone} value={value} onChange={setValue} /> : null}
+            {target === "abonado" ? <Field label={M.subscriber} value={value} onChange={setValue} testId="iptv-msg-sub" /> : null}
+          </div>
+        </fieldset>
+        <fieldset className="flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4">
+          <legend className="px-1 text-sm font-semibold">{M.when}</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label={M.starts} type="datetime-local" value={starts} onChange={setStarts} />
+            <Field label={M.ends} type="datetime-local" value={ends} onChange={setEnds} />
+          </div>
+          <p className="text-xs text-[var(--muted)]">{M.datesHelp}</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label={M.from} type="time" value={from} onChange={setFrom} />
+            <Field label={M.to} type="time" value={to} onChange={setTo} />
+            <Field label={M.perDay} mode="numeric" value={perDay} onChange={setPerDay} />
+          </div>
+          <p className="text-xs text-[var(--muted)]">{M.hoursHelp}</p>
+        </fieldset>
+        <SwitchField label={M.kids} help={M.kidsHelp} isSelected={kids} onChange={setKids} />
+        <SwitchField label={M.active} isSelected={active} onChange={setActive} />
+      </Form>
+    </ResponsiveOverlay>
+  );
+}
+
+function MessagesSection({ api, catalog }: { api: IptvApi; catalog: Catalog }) {
+  const M = T.msg;
+  const [list, setList] = useState<IptvMessage[] | null>(null);
+  const [failed, setFailed] = useState<ReturnType<typeof problemOf> | null>(null);
+  const [editing, setEditing] = useState<IptvMessage | null>(null);
+  const [target, setTarget] = useState<IptvMessage | null>(null);
+  const formState = useOverlayState();
+  const removeState = useOverlayState();
+  const load = useCallback(async () => {
+    try {
+      setList(await api.messages());
+      setFailed(null);
+    } catch (e) {
+      setFailed(problemOf(e));
+    }
+  }, [api]);
+  useEffect(() => { void load(); }, [load]);
+
+  const whom = (m: IptvMessage) => {
+    const v = m.targetValue ?? "";
+    switch (m.target) {
+      case "todos": return M.everybody;
+      case "paquete": return `${M.targets.paquete}: ${catalog.packages.find((p) => String(p.id) === v)?.name ?? v}`;
+      case "estado": return M.states[v as keyof typeof M.states] ?? v;
+      case "zona": return `${M.zone}: ${v}`;
+      case "abonado": return `${M.subscriber}: ${v}`;
+    }
+  };
+  const toggle = async (m: IptvMessage) => {
+    try {
+      await api.saveMessage({ ...m, active: !m.active });
+      void load();
+    } catch (e) {
+      toast.danger(errorText(e));
+    }
+  };
+
+  if (list === null) return failed ? <ErrorView title={T.loadFailed} problem={failed} onRetry={load} /> : <LoadingView rows={3} />;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-start gap-3">
+        <p className="max-w-2xl flex-1 text-sm text-[var(--muted)]">{M.intro}</p>
+        <Button variant="primary" onPress={() => { setEditing(null); formState.open(); }}><Plus size={16} aria-hidden /> {M.add}</Button>
+      </div>
+      {list.length === 0 ? <EmptyView icon={Megaphone} title={T.tabs.messages} text={M.empty} /> : null}
+      <ul className="grid gap-2 sm:grid-cols-2" data-testid="iptv-messages">
+        {list.map((m) => {
+          const st = messageState(m);
+          return (
+            <li key={m.id}>
+              <Card>
+                <Card.Content className="flex flex-col gap-1 text-left">
+                  <div className="flex items-center gap-2">
+                    <Chip size="sm" variant="soft" color={MESSAGE_COLOR[st]}>{M[st]}</Chip>
+                    <span className="min-w-0 flex-1 truncate text-xs text-[var(--muted)]">{M.kinds[m.kind]}</span>
+                    <Button isIconOnly size="sm" variant="ghost" aria-label={`${m.active ? M.pause : M.resume}: ${m.title}`} onPress={() => void toggle(m)}>{m.active ? <Pause size={14} /> : <Play size={14} />}</Button>
+                    <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${m.title}`} onPress={() => { setEditing(m); formState.open(); }}><Pencil size={14} /></Button>
+                    <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.remove}: ${m.title}`} onPress={() => { setTarget(m); removeState.open(); }}><Trash2 size={14} /></Button>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-semibold">{m.title}</p>
+                    {m.text ? <p className="line-clamp-2 text-sm text-[var(--muted)]">{m.text}</p> : null}
+                    <p className="mt-1 text-xs text-[var(--muted)]">
+                      {whom(m)}
+                      {m.kind === "evento" && m.eventAt ? ` · ${catalog.channels.find((c) => c.serviceId === m.channel)?.name ?? m.channel} · ${when(m.eventAt)}` : ""}
+                      {m.from ? ` · ${m.from}–${m.to}` : ""}
+                      {m.ends ? ` · ${M.ends.toLowerCase()} ${day(m.ends)}` : ""}
+                    </p>
+                    <p className="text-xs text-[var(--muted)]">{fmt(m.kind === "evento" ? M.stats : M.statsPlain, { shown: m.shown, closed: m.closed, watched: m.watched })}</p>
+                  </div>
+                </Card.Content>
+              </Card>
+            </li>
+          );
+        })}
+      </ul>
+      {formState.isOpen ? <MessageForm key={editing?.id ?? "new"} state={formState} api={api} catalog={catalog} editing={editing} onDone={() => void load()} /> : null}
+      <Confirm state={removeState} title={M.removeTitle} body={target?.title ?? ""} action={T.remove} onConfirm={async () => {
+        if (!target) return;
+        await api.deleteMessage(target.id);
+        toast.success(T.removed);
+        void load();
       }} />
     </div>
   );
@@ -2372,6 +2595,7 @@ export default function IptvPage() {
     { id: "collections", label: T.tabs.collections, content: <CollectionsSection api={api} /> },
     { id: "import", label: T.tabs.import, content: <ImportSection api={api} catalog={catalog} isAdmin={isAdmin} onChange={() => void load()} /> },
     { id: "devices", label: T.tabs.devices, invalid: Boolean(summary?.devicesPending), content: <DevicesSection api={api} catalog={catalog} onChange={() => void load()} /> },
+    { id: "messages", label: T.tabs.messages, content: <MessagesSection api={api} catalog={catalog} /> },
     { id: "channels", label: T.tabs.channels, content: <ChannelsSection api={api} catalog={catalog} onChange={() => void load()} /> },
     { id: "categories", label: T.tabs.categories, content: <CategoriesSection api={api} catalog={catalog} onChange={() => void load()} /> },
     { id: "bouquets", label: T.tabs.bouquets, content: <BouquetsSection api={api} catalog={catalog} onChange={() => void load()} /> },

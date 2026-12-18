@@ -195,6 +195,49 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Guia" }
         "403": { $ref: "#/components/responses/Problema" }
+  /mensajes:
+    get:
+      summary: Mensajes del operador que tocan ahora a este equipo
+      description: |
+        Eventos en vivo, banners, recordatorios y anuncios al encender que el operador escribió en el panel para este
+        abonado (todos, su paquete, su zona, su estado o él), dentro de sus fechas y su horario. La app los pide al
+        encender y cada 5 minutos y muestra uno a la vez: nunca al zapear ni en modo niños (salvo `kids`), se cierran
+        con OK o Atrás, y cada equipo respeta `maxPerDay`. `channel` es la `key` del canal del evento. Vacía si el
+        equipo no está habilitado.
+      responses:
+        "200":
+          description: Los mensajes de ahora.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messages]
+                properties:
+                  messages:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, kind, title, maxPerDay]
+                      properties:
+                        id: { type: integer }
+                        kind: { type: string, enum: [evento, banner, recordatorio, anuncio] }
+                        title: { type: string }
+                        text: { type: string }
+                        channel: { type: string, description: "`key` del canal del evento en vivo" }
+                        eventAt: { type: integer, description: Cuándo empieza el evento (unix) }
+                        maxPerDay: { type: integer, description: Veces al día que el equipo lo muestra }
+                        kids: { type: boolean, description: También en modo niños }
+        "401": { $ref: "#/components/responses/Problema" }
+  /mensajes/{id}/{accion}:
+    post:
+      summary: Cuenta lo que pasó con un mensaje, para el panel
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: accion, in: path, required: true, schema: { type: string, enum: [visto, cerrado, ver] } }
+      responses:
+        "204": { description: Contado }
+        "400": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
   /equipo/cuenta:
     get:
       summary: Estado de cuenta para la pantalla de pago o el recordatorio

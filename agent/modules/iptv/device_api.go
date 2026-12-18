@@ -62,6 +62,8 @@ func (m *Module) deviceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+deviceAPI+"/live/{token}/{file}", m.deviceLive)
 	mux.HandleFunc("GET "+deviceAPI+"/live/{token}/{id}/{seg}", m.deviceSegment)
 	mux.HandleFunc("GET "+deviceAPI+"/foto/{token}/{file}", m.deviceThumb)
+	mux.HandleFunc("GET "+deviceAPI+"/mensajes", m.deviceMessages)
+	mux.HandleFunc("POST "+deviceAPI+"/mensajes/{id}/{accion}", m.deviceMessageSeen)
 }
 
 // ---- the site key ----

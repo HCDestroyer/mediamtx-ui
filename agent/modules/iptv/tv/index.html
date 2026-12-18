@@ -105,6 +105,20 @@
   <button id="remind-close" class="btn ghost small" type="button">Atrás · Cerrar</button>
 </div>
 
+<!-- A message of the operator: a live event, a banner, a reminder or the switch-on notice. -->
+<div id="msg" class="msg card" hidden role="status" aria-live="polite">
+  <span id="msg-icon" class="msg-icon" aria-hidden="true"></span>
+  <div class="msg-body">
+    <span id="msg-kicker" class="msg-kicker"></span>
+    <b id="msg-title"></b>
+    <span id="msg-text"></span>
+  </div>
+  <div class="msg-keys">
+    <button id="msg-ok" class="btn primary small" type="button"></button>
+    <button id="msg-close" class="btn ghost small" type="button">Atrás · Cerrar</button>
+  </div>
+</div>
+
 <!-- The channel banner of every change. -->
 <div id="banner" class="banner" hidden>
   <div id="banner-num" class="num"></div>

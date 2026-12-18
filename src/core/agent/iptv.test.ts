@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, isOnline, fromDateInput, normalizeCode, generatePassword, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword } from "./iptv";
+import { USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, isOnline, fromDateInput, normalizeCode, generatePassword, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword, messageFor, messageLive } from "./iptv";
 
 describe("iptv helpers", () => {
   it("suggests a free username from a name", () => {
@@ -82,5 +82,31 @@ describe("iptv helpers", () => {
     expect(normalizeCode("acde 2349")).toBe("ACDE-2349");
     expect(normalizeCode("ACDE-2349")).toBe("ACDE-2349");
     expect(normalizeCode(" ab ")).toBe("AB");
+  });
+});
+
+describe("messages on the TVs", () => {
+  const sub = { id: 7, username: "ana", zone: "Norte ", state: "activo" as const, overdue: false, packageId: 3 };
+  it("reaches the subscribers it targets, like the server", () => {
+    expect(messageFor({ target: "todos" }, sub)).toBe(true);
+    expect(messageFor({ target: "paquete", targetValue: "3" }, sub)).toBe(true);
+    expect(messageFor({ target: "paquete", targetValue: "4" }, sub)).toBe(false);
+    expect(messageFor({ target: "zona", targetValue: "norte" }, sub)).toBe(true);
+    expect(messageFor({ target: "abonado", targetValue: "ana" }, sub)).toBe(true);
+    expect(messageFor({ target: "estado", targetValue: "moroso" }, sub)).toBe(false);
+    expect(messageFor({ target: "estado", targetValue: "moroso" }, { ...sub, overdue: true })).toBe(true);
+    expect(messageFor({ target: "estado", targetValue: "corte" }, { ...sub, state: "corte" as const, overdue: true })).toBe(true);
+  });
+  it("is on inside its dates and hours, over midnight too", () => {
+    const at = (h: number, m = 0) => new Date(2026, 11, 17, h, m);
+    const night = { active: true, kind: "banner" as const, from: "22:00", to: "06:00" };
+    expect(messageLive(night, at(23))).toBe(true);
+    expect(messageLive(night, at(5, 59))).toBe(true);
+    expect(messageLive(night, at(12))).toBe(false);
+    expect(messageLive({ ...night, active: false }, at(23))).toBe(false);
+    const ev = { active: true, kind: "evento" as const, eventAt: at(20).getTime() / 1000 };
+    expect(messageLive(ev, at(20, 30))).toBe(true);
+    expect(messageLive(ev, at(21, 1))).toBe(false);
+    expect(messageLive({ active: true, kind: "anuncio" as const, ends: at(10).getTime() / 1000 }, at(11))).toBe(false);
   });
 });

@@ -1,0 +1,94 @@
+package iptv
+
+import (
+	"errors"
+	"testing"
+	"time"
+)
+
+func TestMessageTargets(t *testing.T) {
+	sub := Subscriber{ID: 7, Username: "ana", Zone: "Norte", State: StateActive, PackageID: 3}
+	cases := []struct {
+		msg  Message
+		want bool
+	}{
+		{Message{Target: TargetAll}, true},
+		{Message{Target: TargetPackage, TargetValue: "3"}, true},
+		{Message{Target: TargetPackage, TargetValue: "4"}, false},
+		{Message{Target: TargetZone, TargetValue: "norte"}, true},
+		{Message{Target: TargetState, TargetValue: StateActive}, true},
+		{Message{Target: TargetState, TargetValue: BillOverdue}, false},
+		{Message{Target: TargetSubscriber, TargetValue: "ana"}, true},
+		{Message{Target: TargetSubscriber, TargetValue: "7"}, true},
+		{Message{Target: TargetSubscriber, TargetValue: "8"}, false},
+	}
+	for _, c := range cases {
+		if got := c.msg.For(sub); got != c.want {
+			t.Errorf("%s=%q: got %v, want %v", c.msg.Target, c.msg.TargetValue, got, c.want)
+		}
+	}
+	late := sub
+	late.Overdue = true
+	if !(Message{Target: TargetState, TargetValue: BillOverdue}).For(late) {
+		t.Error("an overdue subscriber should get the messages for moroso")
+	}
+}
+
+func TestMessageHours(t *testing.T) {
+	day := func(h, m int) time.Time { return time.Date(2026, 12, 17, h, m, 0, 0, time.Local) }
+	msg := Message{Active: true, From: "22:00", To: "06:00"}
+	for _, c := range []struct {
+		at   time.Time
+		want bool
+	}{{day(23, 0), true}, {day(5, 59), true}, {day(6, 0), false}, {day(12, 0), false}} {
+		if got := msg.LiveAt(c.at); got != c.want {
+			t.Errorf("over midnight at %s: got %v", c.at.Format("15:04"), got)
+		}
+	}
+	ev := Message{Active: true, Kind: MsgEvent, EventAt: day(20, 0).Unix()}
+	if !ev.LiveAt(day(20, 30)) || ev.LiveAt(day(21, 1)) {
+		t.Error("a live event shows until an hour after it begins")
+	}
+	if (Message{Active: false}).LiveAt(day(12, 0)) {
+		t.Error("a paused message is not shown")
+	}
+}
+
+func TestPutMessageAndCounts(t *testing.T) {
+	m, _ := newModule(t)
+	if _, err := m.store.PutMessage(Message{Kind: MsgEvent, Title: "Final"}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("an event without channel should be refused, got %v", err)
+	}
+	if _, err := m.store.PutMessage(Message{Kind: MsgBanner, Title: "x", From: "8:00", To: "10:00"}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("hours are HH:MM, got %v", err)
+	}
+	msg, err := m.store.PutMessage(Message{Kind: MsgBanner, Title: "Mantenimiento el lunes", Active: true, Channel: "ignored"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg.Target != TargetAll || msg.Channel != "" {
+		t.Fatalf("defaults: %+v", msg)
+	}
+	for _, a := range []string{"visto", "visto", "cerrado", "ver"} {
+		if err := m.store.CountMessage(msg.ID, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := m.store.CountMessage(msg.ID, "otra"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("unknown action: %v", err)
+	}
+	msg.Title = "Mantenimiento el martes"
+	got, err := m.store.PutMessage(msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != msg.Title || got.Shown != 2 || got.Closed != 1 || got.Watched != 1 {
+		t.Fatalf("an edit keeps the counts: %+v", got)
+	}
+	if err := m.store.DeleteMessage(msg.ID); err != nil {
+		t.Fatal(err)
+	}
+	if all, _ := m.store.Messages(); len(all) != 0 {
+		t.Fatalf("deleted: %+v", all)
+	}
+}

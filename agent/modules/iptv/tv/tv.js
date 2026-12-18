@@ -15,6 +15,8 @@
   var KEY_KIDS_PIN = "nodo.tv.kidsPin"; // the family's PIN, chosen on this TV the first time it leaves kids mode
   var KEY_KIDS_BED = "nodo.tv.kidsBed"; // bedtime "HH:MM", or empty
   var KEY_BED_OK = "nodo.tv.bedOk";
+  var KEY_MSG_SEEN = "nodo.tv.msgSeen"; // {day, n: {id: times}}: the operator's messages shown today
+  var KEY_MSG_REMIND = "nodo.tv.msgRemind"; // ids of live events the family asked to be reminded of
   var KEY_KIDS_LIMIT = "nodo.tv.kidsLimit"; // screen time a day in kids mode, in minutes; empty: no limit
   var KEY_KIDS_USED = "nodo.tv.kidsUsed"; // {day, sec, extra}: what kids mode watched today, and minutes an adult added // until when (ms) an adult let kids mode go on past bedtime
   var KEY_KIDS_PICK = "nodo.tv.kidsPick"; // {add: [keys], del: [keys]}: what the family changed in kids mode
@@ -262,6 +264,7 @@
         tune(0);
       }
       remindLater();
+      if (play) loadMessages();
     }).catch(function (e) {
       offline(e.message, function () { loadLineup(true); });
     });
@@ -496,6 +499,139 @@
     showPay(state.statement || {}, true);
   });
   $("remind-close").addEventListener("click", closeRemind);
+
+  // ---- the operator's messages (plan §4.11) ----
+  // One at a time, only over a channel that plays: never while it loads or the banner of a change is up, never over
+  // a list or a screen, never in kids mode unless the message is for kids, and always closed with OK or Back. Each
+  // shows at most maxPerDay times a day on this TV; a live event the family asked for comes back when it begins.
+
+  var msgs = { list: [], on: null, timer: 0, booted: false };
+
+  function loadMessages() {
+    return call("GET", "/mensajes").then(function (r) {
+      if (r.status === 200 && r.data && r.data.messages) msgs.list = r.data.messages;
+    }).catch(function () {});
+  }
+
+  function msgSeen() {
+    try {
+      var s = JSON.parse(localStorage.getItem(KEY_MSG_SEEN) || "{}");
+      if (s.day === today() && s.n) return s;
+    } catch (e) {}
+    return { day: today(), n: {} };
+  }
+
+  function msgReminders() {
+    try { return JSON.parse(localStorage.getItem(KEY_MSG_REMIND) || "[]"); } catch (e) { return []; }
+  }
+
+  function msgCount(m, what) {
+    call("POST", "/mensajes/" + m.id + "/" + what).catch(function () {});
+  }
+
+  function msgChannel(m) {
+    for (var i = 0; i < state.channels.length; i++) if (state.channels[i].key === m.channel) return i;
+    return -1;
+  }
+
+  function hhmm(unix) {
+    var d = new Date(unix * 1000);
+    return d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0");
+  }
+
+  // quietNow tells whether a message may come up: a channel playing, nothing else on the screen.
+  function quietNow() {
+    return state.view === "" && !state.loading && state.current >= 0 && $("banner").hidden && $("list").hidden &&
+      $("remind").hidden && $("dial").hidden && !msgs.on && Date.now() - (state.lastKey || 0) > 4000;
+  }
+
+  // nextMessage picks the message to show now, if any: a reminded event that began first, then the switch-on notice
+  // (only once, after booting), then the rest in the operator's order.
+  function nextMessage() {
+    var seen = msgSeen(), now = Date.now() / 1000, reminded = msgReminders();
+    var kids = kidsMode(), pick = null;
+    msgs.list.forEach(function (m) {
+      if (pick || (kids && !m.kids)) return;
+      var times = seen.n[m.id] || 0;
+      var begun = m.kind === "evento" && now >= m.eventAt && now < m.eventAt + 3600;
+      if (begun && reminded.indexOf(m.id) >= 0 && times < 99) pick = { m: m, begun: true, reminded: true };
+    });
+    if (pick) return pick;
+    msgs.list.forEach(function (m) {
+      if (pick || (kids && !m.kids) || (seen.n[m.id] || 0) >= m.maxPerDay) return;
+      if (m.kind === "anuncio" && msgs.booted) return;
+      if (m.kind === "evento" && m.channel && msgChannel(m) < 0) return;
+      pick = { m: m, begun: m.kind === "evento" && now >= m.eventAt };
+    });
+    return pick;
+  }
+
+  function showMessage(p) {
+    var m = p.m, el = $("msg");
+    msgs.on = p;
+    var seen = msgSeen();
+    seen.n[m.id] = p.reminded ? 99 : (seen.n[m.id] || 0) + 1;
+    localStorage.setItem(KEY_MSG_SEEN, JSON.stringify(seen));
+    msgCount(m, "visto");
+    var size = m.kind === "banner" ? "line" : m.kind === "anuncio" ? "full" : "card";
+    el.className = "msg " + size + (m.kind === "evento" ? " live" : "");
+    $("msg-icon").textContent = { evento: "●", banner: "i", recordatorio: "!", anuncio: "★" }[m.kind] || "i";
+    var ch = m.kind === "evento" ? state.channels[msgChannel(m)] : null;
+    $("msg-kicker").textContent = m.kind !== "evento" ? "" : p.begun ? "Empieza ahora · en vivo" : "Hoy " + hhmm(m.eventAt) + " · en vivo";
+    $("msg-title").textContent = m.title;
+    $("msg-text").textContent = (m.text || "") + (ch ? (m.text ? " · " : "") + ch.name : "");
+    var ok = m.kind === "evento" ? (p.begun ? "OK · Ver ahora" : "OK · Recordarme") : m.kind === "banner" ? "" : "OK · Entendido";
+    $("msg-ok").textContent = ok;
+    $("msg-ok").hidden = !ok;
+    el.hidden = false;
+    clearTimeout(msgs.timer);
+    if (m.kind === "banner") msgs.timer = setTimeout(function () { closeMessage(false); }, 10000);
+  }
+
+  // closeMessage hides the message; closed by a key it counts as closed.
+  function closeMessage(byKey) {
+    if (!msgs.on) return;
+    if (byKey) msgCount(msgs.on.m, "cerrado");
+    clearTimeout(msgs.timer);
+    $("msg").hidden = true;
+    msgs.on = null;
+  }
+
+  function messageOK() {
+    var p = msgs.on;
+    if (!p) return;
+    var m = p.m;
+    if (m.kind === "evento" && p.begun) {
+      msgCount(m, "ver");
+      closeMessage(false);
+      var i = msgChannel(m);
+      if (i >= 0) tune(i);
+      return;
+    }
+    if (m.kind === "evento") {
+      var r = msgReminders();
+      if (r.indexOf(m.id) < 0) r.push(m.id);
+      localStorage.setItem(KEY_MSG_REMIND, JSON.stringify(r.slice(-20)));
+      msgCount(m, "cerrado");
+      $("msg-kicker").textContent = "Listo: le avisamos a las " + hhmm(m.eventAt);
+      $("msg-ok").hidden = true;
+      clearTimeout(msgs.timer);
+      msgs.timer = setTimeout(function () { closeMessage(false); }, 2500);
+      return;
+    }
+    closeMessage(true);
+  }
+  $("msg-ok").addEventListener("click", messageOK);
+  $("msg-close").addEventListener("click", function () { closeMessage(true); });
+
+  // Every 20 s, a message that is due comes up if the screen is quiet; the list is asked again every 5 minutes.
+  setInterval(function () {
+    if (!quietNow()) return;
+    var p = nextMessage();
+    if (p) showMessage(p);
+    msgs.booted = true;
+  }, 20000);
+  setInterval(loadMessages, 5 * 60 * 1000);
 
   // ---- playing ----
 
@@ -2163,11 +2299,6 @@
 
   // ---- screen time ----
 
-  function today() {
-    var d = new Date();
-    return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
-  }
-
   function kidsUsage() {
     try {
       var u = JSON.parse(localStorage.getItem(KEY_KIDS_USED) || "{}");
@@ -2269,6 +2400,7 @@
 
   document.addEventListener("keydown", function (ev) {
     state.soundOK = true;
+    state.lastKey = Date.now();
     if (video.muted && !state.prefs.mute) video.muted = false; // the first key gives the sound back
     // Volume: the keyboard's + and - and its volume keys (a TV keeps its own volume keys).
     if (!typing0(ev)) {
@@ -2287,6 +2419,14 @@
       if (!ev.repeat) backDown();
       ev.preventDefault();
       return; // the short press acts on key up
+    }
+
+    // An operator's message: OK acts, Back closes; any other key closes a banner and goes on (zapping is never held).
+    if (msgs.on && !typing) {
+      if (k === 13) { messageOK(); ev.preventDefault(); return; }
+      if (BACK[k]) { closeMessage(true); ev.preventDefault(); return; }
+      if (msgs.on.m.kind !== "banner") { ev.preventDefault(); return; }
+      closeMessage(true);
     }
 
     if (!$("remind").hidden) {

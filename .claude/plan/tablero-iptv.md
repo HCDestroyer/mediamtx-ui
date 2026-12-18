@@ -182,10 +182,10 @@ App:
 - [ ] Pantalla de pago en corte (monto, cómo pagar, "Ya pagué: comprobar") y vuelta sola al último canal
 
 Mensajes en pantalla (plan §4.11):
-- [ ] Tipos: evento en vivo ("Ver ahora" / "Recordarme"), banner, recordatorio, anuncio al encender
-- [ ] Segmentación por paquete, sitio, zona, estado o abonado; fechas, horario y frecuencia máxima
-- [ ] Reglas: uno a la vez, nunca en modo niños ni al zapear, se cierran con OK o Atrás
-- [ ] Imágenes subidas al portal y en caché en la app; métricas en el latido
+- [x] Tipos: evento en vivo ("Ver ahora" / "Recordarme", y aviso al empezar si la familia lo pidió), banner (se oculta a los 10 s), recordatorio y anuncio al encender — panel en Equipos de TV → Mensajes; API `GET /nodo/v1/mensajes`; hechos en Nodo TV web, faltan en la app Android
+- [~] Segmentación por paquete, zona, estado (al día, morosos, cortados) o abonado; fechas, horario del día (también pasando la medianoche) y veces al día por TV — hecho; falta por sitio u hotel (parqueado con los hoteles)
+- [x] Reglas: uno a la vez, solo sobre un canal que ya se ve (nunca cargando, con el banner del cambio, la lista, el teclado de números ni otra pantalla), nunca en modo niños salvo los marcados para niños, se cierran con OK o Atrás; un banner se cierra con cualquier tecla y deja zapear
+- [~] Métricas: veces visto, cerrado y «Ver ahora» por mensaje, en el panel y en la ficha del abonado (los mensajes que le tocan ahora) — hecho; faltan las imágenes subidas al portal
 
 Integración con Argos (plan §4.12; contrato `contrato-nodo-iptv.md`, pedidos a Nodo N-N1 a N-N5):
 - [x] N-N1 · API `/integracion/` del contrato §4.1: abonados por `servicio_id`, estado con `aviso_mora`, credenciales, paquetes por `argos_plan_id`, catálogo de grupos de canales; `version`, firma v1, `Idempotency-Key`, RFC 9457 — hecho, apagado hasta generar token y secreto; OpenAPI 3.1 en `agent/modules/iptv/openapi.yaml`, servido en `GET /integracion/openapi.yaml` (incluye las llamadas de §4.2 como webhooks); la conciliación ya devuelve los equipos activos
@@ -206,7 +206,7 @@ Integración con Argos (plan §4.12; contrato `contrato-nodo-iptv.md`, pedidos a
 
 Portal:
 - [x] Resumen (activos, morosos, en corte, equipos en línea, cobros del mes): cifras arriba de Abonados y Equipos, y «Cobros» con el mes
-- [~] Ficha del abonado (tocar su usuario en Abonados): datos, qué ve ahora, sus equipos de TV con su informe de red, saldo y últimos movimientos, y las acciones (cobrar, editar, contraseña, M3U, vincular, eliminar). Falta la sección Mensajes
+- [x] Ficha del abonado (tocar su usuario en Abonados): datos, qué ve ahora, sus equipos de TV con su informe de red, saldo y últimos movimientos, y las acciones (cobrar, editar, contraseña, M3U, vincular, eliminar), y los mensajes que le tocan ahora en su TV
 
 ## Fase R · App Roku — ⏸️
 
