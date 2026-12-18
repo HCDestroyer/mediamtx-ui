@@ -7,7 +7,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.util.UnstableApi
 import com.nodo.tv.BuildConfig
+import com.nodo.tv.Updater
 import com.nodo.tv.data.Api
+import com.nodo.tv.data.AppUpdate
 import com.nodo.tv.data.ApiProblem
 import com.nodo.tv.data.Channel
 import com.nodo.tv.data.DeviceConfig
@@ -106,6 +108,58 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     init {
         start()
+        viewModelScope.launch {
+            Updater.failure.collect { f -> if (f.isNotEmpty()) _update.value?.let { _update.value = it.copy(progress = -1, error = f) } }
+        }
+    }
+
+    // ---- updates from the node ----
+
+    /** An update on offer: [progress] -1 while offered, 0..100 downloading; [error] when the last try failed. */
+    data class UpdateState(val app: AppUpdate, val progress: Int = -1, val error: String = "")
+
+    private val _update = MutableStateFlow<UpdateState?>(null)
+    val update: StateFlow<UpdateState?> = _update
+
+    private fun offerUpdate(d: DeviceState) {
+        val u = d.app ?: return
+        if (!u.newerThan(getApplication<Application>().packageName, BuildConfig.VERSION_CODE.toLong())) return
+        if (store.updateLater == "${u.versionCode}|${msgToday()}" || _update.value != null) return
+        _update.value = UpdateState(u)
+    }
+
+    /** "Más tarde": not offered again today. A download already under way goes on. */
+    fun laterUpdate() {
+        val s = _update.value ?: return
+        if (s.progress in 0..100 && s.error.isEmpty()) return
+        store.updateLater = "${s.app.versionCode}|${msgToday()}"
+        _update.value = null
+    }
+
+    /** Downloads the update, checks it and hands it to Android's installer. */
+    fun installUpdate() {
+        val s = _update.value ?: return
+        if (s.progress in 0..100 && s.error.isEmpty()) return
+        val ctx = getApplication<Application>()
+        if (!Updater.canInstall(ctx)) {
+            val opened = Updater.askPermission(ctx)
+            _update.value = s.copy(error = if (opened) "Active «Permitir de esta fuente» para Nodo TV y vuelva a pulsar Actualizar"
+            else "Este equipo no deja instalar apps: pida al técnico que la actualice")
+            return
+        }
+        val a = api ?: return
+        _update.value = s.copy(progress = 0, error = "")
+        viewModelScope.launch {
+            try {
+                val f = java.io.File(ctx.cacheDir, "nodo-tv-update.apk")
+                a.fetchApp(s.app, f) { p -> _update.value?.let { if (it.error.isEmpty()) _update.value = it.copy(progress = p) } }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Updater.install(ctx, f) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _update.value = s.copy(progress = -1, error = "No se pudo actualizar: " + (e.message ?: "sin conexión"))
+            }
+        }
     }
 
     /** The Xtream line being watched, in the hidden Xtream mode; null in Nodo mode. */
@@ -243,6 +297,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 }
                 val a = Api(origin, site!!.api)
                 a.token = store.token
+                a.onDevice = { offerUpdate(it) }
                 api = a
                 enroll()
             } catch (e: CancellationException) {

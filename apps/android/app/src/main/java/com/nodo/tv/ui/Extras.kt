@@ -520,3 +520,36 @@ internal fun MessageCard(p: com.nodo.tv.data.MessagePick, done: String, tv: Bool
         }
     }
 }
+
+/** The node offers a newer app: what it is, the download as it goes, and what went wrong. */
+@Composable
+internal fun UpdateCard(s: AppModel.UpdateState, tv: Boolean, modifier: Modifier, onOk: () -> Unit, onLater: () -> Unit) {
+    val loading = s.progress in 0..100 && s.error.isEmpty()
+    val mb = "%.1f".format(s.app.size / 1048576.0)
+    Column(
+        modifier.padding(horizontal = px(64), vertical = px(40)).widthIn(max = px(900)).fillMaxWidth()
+            .background(Color(0xF0101216), RoundedCornerShape(px(26))).padding(horizontal = px(32), vertical = px(22)),
+        verticalArrangement = Arrangement.spacedBy(px(10)),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(px(20))) {
+            Box(Modifier.size(px(56)).background(C.gold, CircleShape), contentAlignment = Alignment.Center) { T("↑", 28, C.ink, FontWeight.Black) }
+            Column(Modifier.weight(1f)) {
+                T(if (loading) (if (s.progress >= 100) "INSTALANDO" else "DESCARGANDO · ${s.progress} %") else "ACTUALIZACIÓN", 17, C.gold, FontWeight.Black)
+                T("Nodo TV ${s.app.versionName.ifEmpty { s.app.versionCode.toString() }} lista para instalar", 26, weight = FontWeight.Black, maxLines = 2)
+                T(s.error.ifEmpty { if (loading) "Puede seguir viendo mientras se descarga." else "Mejoras de su operador · $mb MB. Tarda un minuto." }, 19,
+                    if (s.error.isNotEmpty()) Color(0xFFFF8A8A) else C.muted, maxLines = 3)
+            }
+        }
+        if (loading) Box(Modifier.fillMaxWidth().height(px(8)).background(C.track, RoundedCornerShape(px(4)))) {
+            Box(Modifier.fillMaxWidth(s.progress.coerceIn(2, 100) / 100f).height(px(8)).background(C.gold, RoundedCornerShape(px(4))))
+        }
+        if (!loading) Row(horizontalArrangement = Arrangement.spacedBy(px(12)), modifier = Modifier.align(Alignment.End)) {
+            Box(Modifier.background(C.gold, RoundedCornerShape(px(24))).clickable(onClick = onOk).padding(horizontal = px(22), vertical = px(10))) {
+                T(if (tv) "OK · ${if (s.error.isEmpty()) "Actualizar" else "Reintentar"}" else if (s.error.isEmpty()) "Actualizar" else "Reintentar", 18, C.ink, FontWeight.Black)
+            }
+            Box(Modifier.background(C.chip, RoundedCornerShape(px(24))).clickable(onClick = onLater).padding(horizontal = px(22), vertical = px(10))) {
+                T(if (tv) "Atrás · Más tarde" else "Más tarde", 18, weight = FontWeight.Black)
+            }
+        }
+    }
+}

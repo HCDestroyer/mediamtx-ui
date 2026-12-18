@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AlertDialog, Alert, Button, Card, Chip, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
-import { TriangleAlert, ArrowDown, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
+import { TriangleAlert, ArrowDown, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, Smartphone, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
 import { cardChannel, SLATE_TEXT_MAX, SLATE_TITLE_MAX } from "../core/agent/form";
 import type { SlateBackground } from "../core/agent/types";
@@ -9,7 +9,7 @@ import {
   type ArgosOutbox, type ArgosSync, type IptvPayAccount, type IptvPayment, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
   type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary, netQuality, type IptvNetReport, type NetQuality,
   formatMoney, parseMoney, reportCsv, effectOf, type IptvReport, type IptvBilling, type PayMethod, type BillingStatus,
-  messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, netAdvice, netIssues, qualityRows, type QualityRow, type QualityDay, type QualityHistory } from "../core/agent/iptv";
+  messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, netAdvice, netIssues, qualityRows, appVersions, type AppRelease, type QualityRow, type QualityDay, type QualityHistory } from "../core/agent/iptv";
 import { FormTabs } from "../components/FormTabs";
 import { areaOf } from "../components/Sidebar";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../components/StateViews";
@@ -2199,6 +2199,88 @@ function RoomGrid({ devices, onEdit }: { devices: IptvDevice[]; onEdit: (d: Iptv
   );
 }
 
+/** The Android app the node offers: the TVs on an older version update themselves from it, no store needed. */
+function AppCard({ api, devices }: { api: IptvApi; devices: IptvDevice[] }) {
+  const A = T.dev.app;
+  const account = useAccount();
+  const role = account.status === "ready" ? account.user?.role : "admin";
+  const canUpload = role === "admin" || role === "operator";
+  const [release, setRelease] = useState<AppRelease | null>(null);
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const removeState = useOverlayState();
+  useEffect(() => { void api.app().then(setRelease).catch(() => undefined); }, [api]);
+  const { versions, behind } = appVersions(devices, release);
+  const has = Boolean(release?.versionCode);
+
+  const pick = (f?: File) => {
+    if (!f) return;
+    if (f.size > 64 << 20) {
+      toast.danger(A.tooBig);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      setBusy(true);
+      try {
+        const saved = await api.saveApp(String(reader.result));
+        setRelease(saved);
+        toast.success(fmt(A.uploaded, { version: saved.versionName || String(saved.versionCode) }));
+      } catch (e) {
+        toast.danger((e instanceof AgentError && e.detail) || A.uploadFailed);
+      } finally {
+        setBusy(false);
+      }
+    };
+    reader.readAsDataURL(f);
+  };
+
+  return (
+    <section className="flex flex-col gap-2" aria-labelledby="iptv-app-title">
+      <h2 id="iptv-app-title" className="text-sm font-semibold">{A.title}</h2>
+      <Card>
+        <Card.Content className="flex flex-col gap-3 text-left">
+          <div className="flex flex-wrap items-start gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]"><Smartphone size={20} aria-hidden /></span>
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              {has && release ? (
+                <>
+                  <p className="font-semibold" data-testid="iptv-app-version">{fmt(A.offered, { version: release.versionName || String(release.versionCode) })}</p>
+                  <p className="text-xs text-[var(--muted)]">{fmt(A.meta, { size: (release.size / (1 << 20)).toFixed(1), when: when(release.uploaded) })}</p>
+                </>
+              ) : <p className="font-semibold">{A.none}</p>}
+              <p className="text-xs text-[var(--muted)]">{has ? A.help : A.noneHelp}</p>
+            </div>
+            {canUpload ? (
+              <div className="flex gap-2">
+                <input ref={input} type="file" accept=".apk,application/vnd.android.package-archive" className="hidden" data-testid="iptv-app-file" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
+                <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => input.current?.click()}>
+                  {busy ? <Spinner size="sm" /> : <Upload size={14} aria-hidden />} {busy ? A.uploading : has ? A.replace : A.upload}
+                </Button>
+                {has ? <Button size="sm" variant="ghost" isDisabled={busy} aria-label={A.stop} onPress={removeState.open}><Trash2 size={14} aria-hidden /></Button> : null}
+              </div>
+            ) : null}
+          </div>
+          {versions.length ? (
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--separator)] pt-3 text-xs">
+              <span className="text-[var(--muted)]">{A.onTvs}</span>
+              {versions.map(([v, n]) => (
+                <Chip key={v} size="sm" variant="soft" color={has && release && v !== release.versionName ? "warning" : "default"}>{fmt(n === 1 ? A.versionOne : A.versionMany, { version: v, n })}</Chip>
+              ))}
+              {has && behind ? <span className="text-[var(--muted)]">· {fmt(behind === 1 ? A.behindOne : A.behindMany, { n: behind })}</span> : null}
+            </div>
+          ) : null}
+        </Card.Content>
+      </Card>
+      <Confirm state={removeState} title={A.stopTitle} body={A.stopBody} action={A.stop} onConfirm={async () => {
+        await api.deleteApp();
+        setRelease(null);
+        toast.success(A.stopped);
+      }} />
+    </section>
+  );
+}
+
 function DevicesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Catalog; onChange: () => void }) {
   const [list, setList] = useState<IptvDevice[] | null>(null);
   const [sites, setSites] = useState<IptvSite[]>([]);
@@ -2316,6 +2398,8 @@ function DevicesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Cat
           ))}
         </ul>
       </section>
+
+      <AppCard api={api} devices={list ?? []} />
 
       {formState.isOpen && editing ? <DeviceForm key={editing.id} state={formState} api={api} catalog={catalog} device={editing} onDone={changed} /> : null}
       {presetState.isOpen ? <PresetForm state={presetState} api={api} onDone={changed} /> : null}

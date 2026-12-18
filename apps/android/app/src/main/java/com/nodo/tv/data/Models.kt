@@ -56,8 +56,17 @@ data class DeviceState(
     val pollSeconds: Int,
     val config: DeviceConfig,
     val account: Account?,
+    /** The newest app on the node, when the operator uploaded one. */
+    val app: AppUpdate? = null,
 ) {
     val enabled get() = state == "habilitado"
+}
+
+/** An APK the node offers ([url] is relative to the server, downloaded with the device token). */
+data class AppUpdate(val pkg: String, val versionCode: Long, val versionName: String, val size: Long, val sha256: String, val url: String) {
+    /** Whether this app ([pkg], [versionCode]) should offer it: the same package, newer, and with a hash to check. */
+    fun newerThan(pkg: String, versionCode: Long) =
+        this.pkg == pkg && this.versionCode > versionCode && sha256.length == 64 && url.isNotEmpty()
 }
 
 data class Delivery(val type: String, val url: String, val networks: List<String>)
@@ -204,6 +213,9 @@ object Json {
         id = o.optLong("id"), code = o.str("code"), mac = o.str("mac"), state = o.str("state"), token = o.str("token"),
         message = o.str("message"), pollSeconds = o.optInt("pollSeconds", 5).coerceIn(2, 60),
         config = config(o.optJSONObject("config")), account = account(o.optJSONObject("account")),
+        app = o.optJSONObject("app")?.let {
+            AppUpdate(it.str("package"), it.optLong("versionCode"), it.str("versionName"), it.optLong("size"), it.str("sha256").lowercase(), it.str("url"))
+        },
     )
 
     fun lineup(o: JSONObject) = Lineup(

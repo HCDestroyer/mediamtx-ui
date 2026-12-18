@@ -62,6 +62,11 @@ class Store(context: Context) {
     var msgSeen: String
         get() = p.getString("msgSeen", "") ?: ""
         set(v) = p.edit().putString("msgSeen", v).apply()
+    /** "<versionCode>|<day>": the update the person put off today, not offered again until tomorrow. */
+    var updateLater: String
+        get() = p.getString("updateLater", "") ?: ""
+        set(v) = p.edit().putString("updateLater", v).apply()
+
     var msgRemind: String
         get() = p.getString("msgRemind", "") ?: ""
         set(v) = p.edit().putString("msgRemind", v).apply()

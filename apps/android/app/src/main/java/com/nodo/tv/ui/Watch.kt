@@ -121,6 +121,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     var rest by remember { mutableStateOf("bed") } // why kids mode rests: bed or time
     var msg by remember { mutableStateOf<MessagePick?>(null) } // the operator's message on screen
     var msgDone by remember { mutableStateOf("") } // "Listo: le avisamos…" after Recordarme
+    val update by vm.update.collectAsState() // an update of the app on offer from the node
     var msgBooted by remember { mutableStateOf(false) }
     var okHeld by remember { mutableStateOf(false) }
     var okPending by remember { mutableStateOf(false) }
@@ -455,6 +456,11 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
         touched = System.currentTimeMillis()
         val back = code == AKey.KEYCODE_BACK || code == AKey.KEYCODE_ESCAPE || code == AKey.KEYCODE_DEL
         val ok = code == AKey.KEYCODE_DPAD_CENTER || code == AKey.KEYCODE_ENTER || code == AKey.KEYCODE_NUMPAD_ENTER
+        // An update on offer: OK installs, Back puts it off; other keys go on (it never holds the remote).
+        if (update != null && !kids && layer == Layer.None && msg == null) {
+            if (ok) { vm.installUpdate(); return true }
+            if (back) { vm.laterUpdate(); return true }
+        }
         // An operator's message: OK acts, Back closes; any other key closes a banner and goes on (zapping is never held).
         msg?.let { p ->
             if (ok) { messageOk(); return true }
@@ -851,6 +857,10 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                             }
                         }
                     }
+                }
+
+                update?.takeIf { !kids && layer == Layer.None && msg == null }?.let { u ->
+                    UpdateCard(u, vm.isTv, Modifier.align(Alignment.BottomCenter), onOk = { vm.installUpdate() }, onLater = { vm.laterUpdate() })
                 }
 
                 msg?.let { p ->

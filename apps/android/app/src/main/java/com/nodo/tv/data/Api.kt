@@ -3,7 +3,10 @@ package com.nodo.tv.data
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.nodo.tv.BuildConfig
+import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -30,6 +33,8 @@ class Response(val status: Int, val body: String, val headers: Map<String, Strin
 /** The device side of the Lineup API, at [origin] + [base] ("/nodo/v1"). */
 class Api(val origin: String, private val base: String = "/nodo/v1") {
     @Volatile var token: String = ""
+    /** Told of every device status the server answers, so the app sees an update as soon as one is on offer. */
+    @Volatile var onDevice: ((DeviceState) -> Unit)? = null
 
     private fun url(path: String) = resolve(origin, base.trimEnd('/')) + path
 
@@ -43,6 +48,7 @@ class Api(val origin: String, private val base: String = "/nodo/v1") {
                 c.useCaches = false
                 c.setRequestProperty("Accept", "application/json")
                 if (auth && token.isNotEmpty()) c.setRequestProperty("Authorization", "Bearer $token")
+                c.setRequestProperty("X-Nodo-App", BuildConfig.VERSION_NAME) // the panel sees which TVs still run an older app
                 if (etag != null) c.setRequestProperty("If-None-Match", "\"$etag\"")
                 if (body != null) {
                     c.doOutput = true
@@ -77,8 +83,8 @@ class Api(val origin: String, private val base: String = "/nodo/v1") {
         }
     }
 
-    suspend fun register(reg: JSONObject) = Json.device(JSONObject(call("POST", "/equipos", reg, auth = false).body))
-    suspend fun device() = Json.device(JSONObject(call("GET", "/equipo").body))
+    suspend fun register(reg: JSONObject) = Json.device(JSONObject(call("POST", "/equipos", reg, auth = false).body)).also { onDevice?.invoke(it) }
+    suspend fun device() = Json.device(JSONObject(call("GET", "/equipo").body)).also { onDevice?.invoke(it) }
     suspend fun login(user: String, password: String) =
         Json.device(JSONObject(call("POST", "/equipo/acceso", JSONObject().put("username", user).put("password", password)).body))
     suspend fun logout() = Json.device(JSONObject(call("DELETE", "/equipo/acceso").body))
@@ -150,6 +156,58 @@ class Api(val origin: String, private val base: String = "/nodo/v1") {
         } finally {
             c.disconnect()
         }
+    }
+
+    /**
+     * Downloads the app update to [dest], resuming a partial file, and checks its SHA-256: a file that does not match
+     * is deleted and the call fails. [progress] gets 0..100.
+     */
+    suspend fun fetchApp(u: AppUpdate, dest: File, progress: (Int) -> Unit) = withContext(Dispatchers.IO) {
+        if (dest.length() > u.size) dest.delete()
+        if (dest.length() < u.size) {
+            val c = URL(resolve(origin, u.url)).openConnection() as HttpURLConnection
+            try {
+                c.connectTimeout = 8000
+                c.readTimeout = 20000
+                c.useCaches = false
+                if (token.isNotEmpty()) c.setRequestProperty("Authorization", "Bearer $token")
+                val from = dest.length()
+                if (from > 0) c.setRequestProperty("Range", "bytes=$from-")
+                val code = c.responseCode
+                if (code >= 400) throw Json.problem(code, c.errorStream?.bufferedReader()?.use { it.readText() }, 0)
+                val append = code == 206
+                var got = if (append) from else 0L
+                java.io.FileOutputStream(dest, append).use { out ->
+                    c.inputStream.use { s ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = s.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            got += n
+                            if (u.size > 0) progress((got * 100 / u.size).toInt().coerceIn(0, 99))
+                        }
+                    }
+                }
+            } finally {
+                c.disconnect()
+            }
+        }
+        val md = MessageDigest.getInstance("SHA-256")
+        dest.inputStream().use { s ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = s.read(buf)
+                if (n < 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        val sum = md.digest().joinToString("") { "%02x".format(it) }
+        if (sum != u.sha256) {
+            dest.delete()
+            throw IOException("el archivo descargado no coincide")
+        }
+        progress(100)
     }
 
     suspend fun report(r: JSONObject) {

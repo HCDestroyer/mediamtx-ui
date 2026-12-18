@@ -386,6 +386,11 @@ func (s *Store) Touch(id int64, ip string) {
 	_, _ = s.db.Exec(`UPDATE devices SET last_seen = ?, last_ip = ? WHERE id = ?`, s.now().Unix(), clean(ip, 64), id)
 }
 
+// SetAppVersion records the app version a device reports, so the panel sees which TVs still run an older app.
+func (s *Store) SetAppVersion(id int64, version string) {
+	_, _ = s.db.Exec(`UPDATE devices SET app_version = ? WHERE id = ?`, clean(version, 32), id)
+}
+
 // Register records a device that contacted the server. A device already waiting gets a new token; a MAC the operator
 // entered beforehand is enabled at once; the MAC of an enabled device is refused (ErrMACInUse) and the attempt noted.
 // It returns the device and its token.

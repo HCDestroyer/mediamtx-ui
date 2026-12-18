@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, isOnline, fromDateInput, normalizeCode, generatePassword, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword, messageFor, messageLive, netAdvice, netIssues, qualityRows } from "./iptv";
+import { USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, isOnline, fromDateInput, normalizeCode, generatePassword, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword, messageFor, messageLive, netAdvice, netIssues, qualityRows, appVersions } from "./iptv";
+import type { IptvDevice } from "./iptv";
 
 describe("iptv helpers", () => {
   it("suggests a free username from a name", () => {
@@ -130,5 +131,16 @@ describe("quality of the TVs", () => {
     expect(rows.map((r) => r.device.id)).toEqual([3, 4, 1, 2]);
     expect(rows.map((r) => r.quality)).toEqual(["bad", "fair", "good", "none"]);
     expect(qualityRows([dev(1, base)], 1000 + 2 * 86_400)[0]!.stale).toBe(true);
+  });
+});
+
+describe("app versions on the TVs", () => {
+  const dev = (kind: string, appVersion?: string) => ({ id: 1, kind, appVersion }) as unknown as IptvDevice;
+  it("count the Android TVs per version and those not on the offered one", () => {
+    const devices = [dev("android_tv", "0.6.0"), dev("android_tv", "0.5.0"), dev("fire_tv", "0.6.0"), dev("navegador", "web-1"), dev("android_tv")];
+    const release = { package: "com.nodo.tv", versionCode: 7, versionName: "0.6.0", size: 1, sha256: "", uploaded: 0 };
+    expect(appVersions(devices, release)).toEqual({ versions: [["0.6.0", 2], ["0.5.0", 1]], behind: 1 });
+    expect(appVersions(devices, null).behind).toBe(0);
+    expect(appVersions([dev("android_tv", "0.10.0"), dev("android_tv", "0.9.0")], null).versions.map((v) => v[0])).toEqual(["0.10.0", "0.9.0"]);
   });
 });

@@ -141,7 +141,8 @@ panel (Equipos de TV → informe de red).
 
 ## Pendiente
 
-- Actualización propia del APK desde el nodo y modo *device owner* para las cajas del operador.
+- Modo *device owner* para las cajas del operador.
+- Probar en una caja la actualización desde el nodo (hecha en 0.7.0, ver `docs/nodo-tv-guia.md`).
 - Probar en cajas reales: decodificación por hardware, *tunneled playback* y multicast por Ethernet.
 
 ## Licencias

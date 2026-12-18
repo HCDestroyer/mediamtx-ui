@@ -246,6 +246,18 @@ paths:
             image/png: {}
             image/webp: {}
         "404": { description: No existe }
+  /app.apk:
+    get:
+      summary: Baja la app Android que ofrece el nodo
+      description: Para cualquier equipo registrado, pendiente o habilitado. Admite `Range`, así una descarga cortada sigue.
+      responses:
+        "200":
+          description: El APK.
+          content:
+            application/vnd.android.package-archive: {}
+        "206": { description: Una parte del APK (Range) }
+        "401": { description: El token no es de ningún equipo }
+        "404": { description: El nodo no ofrece ninguna actualización }
   /mensajes/{id}/{accion}:
     post:
       summary: Cuenta lo que pasó con un mensaje, para el panel
@@ -425,6 +437,20 @@ components:
         pollSeconds: { type: integer }
         config: { $ref: "#/components/schemas/Configuracion" }
         account: { $ref: "#/components/schemas/Cuenta" }
+        app: { $ref: "#/components/schemas/Actualizacion" }
+    Actualizacion:
+      type: object
+      description: |
+        La app Android más nueva que subió el operador. La app la ofrece si `package` es el suyo y `versionCode` es mayor
+        que el que tiene; comprueba `sha256` antes de instalar. Android solo la instala si está firmada con la misma clave.
+      required: [package, versionCode, size, sha256, url]
+      properties:
+        package: { type: string }
+        versionCode: { type: integer }
+        versionName: { type: string }
+        size: { type: integer, description: Bytes. }
+        sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        url: { type: string, description: "Dónde bajarla, con el token del equipo: /nodo/v1/app.apk" }
     Configuracion:
       type: object
       properties:

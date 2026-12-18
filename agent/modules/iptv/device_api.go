@@ -64,6 +64,7 @@ func (m *Module) deviceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+deviceAPI+"/foto/{token}/{file}", m.deviceThumb)
 	mux.HandleFunc("GET "+deviceAPI+"/mensajes", m.deviceMessages)
 	mux.HandleFunc("GET "+deviceAPI+"/imagenes/{hash}", m.deviceMessageImage)
+	mux.HandleFunc("GET "+deviceAPI+"/app.apk", m.deviceApp)
 	mux.HandleFunc("POST "+deviceAPI+"/mensajes/{id}/{accion}", m.deviceMessageSeen)
 }
 
@@ -250,6 +251,8 @@ type DeviceStatus struct {
 	PollSeconds int           `json:"pollSeconds,omitempty"`
 	Config      *DeviceView   `json:"config,omitempty"`
 	Account     *AccountState `json:"account,omitempty"`
+	// App is the newest Android app on the node, when the operator uploaded one: the app offers it if it is newer.
+	App *AppUpdate `json:"app,omitempty"`
 }
 
 // DeviceView is how an enabled device must work.
@@ -309,11 +312,16 @@ func (m *Module) device(w http.ResponseWriter, r *http.Request, tok string) (Dev
 		return Device{}, false
 	}
 	m.store.Touch(d.ID, remoteIP(r))
+	// The Android app names its version on every call: after it updates itself the panel sees the new one.
+	if v := strings.TrimSpace(r.Header.Get("X-Nodo-App")); v != "" && v != d.AppVersion {
+		m.store.SetAppVersion(d.ID, v)
+		d.AppVersion = v
+	}
 	return d, true
 }
 
 func (m *Module) statusOf(d Device, tok string) DeviceStatus {
-	st := DeviceStatus{ID: d.ID, Code: d.Code, MAC: d.MAC, State: d.State, Token: tok}
+	st := DeviceStatus{ID: d.ID, Code: d.Code, MAC: d.MAC, State: d.State, Token: tok, App: m.appUpdate()}
 	cfg := m.config()
 	switch d.State {
 	case DevPending:

@@ -370,6 +370,32 @@ export function netAdvice(n: IptvNetReport, wireless: boolean): NetAdvice {
 export interface QualityRow { device: IptvDevice; quality: NetQuality | "none"; stale: boolean; score: number }
 
 /** The TVs from worst to best: bad, fair, good, then those with no report; inside each, the most stalls first. */
+/** The Android app the node offers to its TVs (GET /api/v1/iptv/app); versionCode 0 when none was uploaded. */
+export interface AppRelease {
+  package: string;
+  versionCode: number;
+  versionName: string;
+  size: number;
+  sha256: string;
+  uploaded: number;
+}
+
+/** The device kinds that run Nodo's Android app, the ones an uploaded APK updates. */
+export const ANDROID_KINDS: ReadonlySet<string> = new Set(["android_tv", "fire_tv", "android_movil"]);
+
+/** How many Android TVs run each app version, and how many are not on the offered one yet. */
+export function appVersions(devices: IptvDevice[], release: AppRelease | null): { versions: Array<[string, number]>; behind: number } {
+  const counts = new Map<string, number>();
+  let behind = 0;
+  for (const d of devices) {
+    if (!ANDROID_KINDS.has(d.kind) || !d.appVersion) continue;
+    counts.set(d.appVersion, (counts.get(d.appVersion) ?? 0) + 1);
+    if (release?.versionCode && d.appVersion !== release.versionName) behind++;
+  }
+  const versions = [...counts].sort((a, b) => b[0].localeCompare(a[0], undefined, { numeric: true }));
+  return { versions, behind };
+}
+
 export function qualityRows(devices: IptvDevice[], nowSec = Date.now() / 1000): QualityRow[] {
   const rank = { bad: 0, fair: 1, good: 2, none: 3 } as const;
   return devices
@@ -559,6 +585,11 @@ export function iptvApi(client: AgentClient) {
     /** Uploads a JPEG, PNG or WebP (up to 1 MB) as a data: URL or base64. */
     saveMessageImage: (id: number, data: string) => r<{ image: string }>("PUT", `${base}/messages/${id}/image`, { data }),
     deleteMessageImage: (id: number) => r<void>("DELETE", `${base}/messages/${id}/image`),
+    /** The APK on offer; versionCode 0 when there is none. */
+    app: async () => ({ package: "", versionCode: 0, versionName: "", size: 0, sha256: "", uploaded: 0, ...(await r<Partial<AppRelease>>("GET", `${base}/app`)) }) as AppRelease,
+    /** Uploads an APK (base64 or a data: URL); the node reads its package and version. Large: a long timeout. */
+    saveApp: (data: string) => r<AppRelease>("PUT", `${base}/app`, { data }, 300_000),
+    deleteApp: () => r<void>("DELETE", `${base}/app`),
     sites: () => r<IptvSite[]>("GET", `${base}/sites`),
     saveSite: (s: Pick<IptvSite, "subscriberId" | "networks" | "autoEnable" | "welcome">) => r<IptvSite>("PUT", `${base}/sites/${s.subscriberId}`, s),
     siteKey: () => r<{ publicKey: string; keyId: string }>("GET", `${base}/site-key`),

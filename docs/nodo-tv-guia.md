@@ -131,6 +131,20 @@ cliente dice «se me corta».
   con el usuario y la contraseña del abonado, en la misma pantalla).
 - Tiene modo niños, mensajes, guía, favoritos, prueba de red y pantalla de pago.
 
+### Actualizar la app desde el nodo (sin tienda)
+
+1. Genera el APK nuevo (con un `versionCode` mayor y **la misma clave de firma**: Android no instala uno firmado con
+   otra).
+2. Panel → **Equipos de TV → Equipos → App de Android → Subir APK**. Nodo lee el paquete y la versión del propio APK;
+   no hay que escribir nada.
+3. Cada TV con una versión anterior muestra «Actualización» sobre la imagen al consultar al servidor (en menos de un
+   minuto). OK la baja, comprueba que el archivo es el mismo que subiste y abre el instalador de Android; Atrás la
+   deja para mañana. En modo niños no aparece.
+4. La primera vez Android pide permitir que Nodo TV instale apps («Permitir de esta fuente»). Desde Android 12, una
+   vez que Nodo TV se instaló a sí misma, las siguientes actualizaciones ya no piden confirmar.
+5. En la misma tarjeta el panel muestra qué versión tiene cada TV y cuántas faltan. «Dejar de ofrecer» la quita: las
+   TVs se quedan con la que tienen.
+
 ### Menú escondido
 
 Como el menú de servicio de un televisor: **▲ ▼ ▲ ▼ ▲ con las teclas de volumen o de canal** (se pueden mezclar), en
@@ -172,3 +186,5 @@ Para probar sin tocar los servidores reales, un Nodo de demostración en el Linu
 - La foto de las fichas de niños en Android (decodificar el fotograma con el equipo).
 - Las teclas de volumen para el menú escondido en cada modelo de caja.
 - Los lanzadores de LG y Samsung en un TV real.
+- La actualización desde el nodo en una caja: el permiso de instalar, el instalador de Android y que vuelva a abrir
+  en modo Televisor.
