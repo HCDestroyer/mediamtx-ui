@@ -30,6 +30,7 @@ contraseña, M3U, vincular con Argos, eliminar).
 
 **Qué hace el operador**
 - Lo enciende por equipo: Equipos de TV → editar → Modo niños.
+  En Nodo TV para LG y Samsung el cambio llega solo en un minuto, sin reiniciar la TV; lo mismo un aviso de pago.
 - Marca en Canales y paquetes → Categorías cuáles son «Para niños». Esos canales salen de inicio; si no marca ninguna,
   salen todos.
 - Si una familia olvida su PIN: apagar y volver a encender el modo niños de ese equipo lo borra.

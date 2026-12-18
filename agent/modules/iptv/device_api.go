@@ -378,6 +378,17 @@ func (m *Module) statusOf(d Device, tok string) DeviceStatus {
 	return st
 }
 
+// statusPrint fingerprints the parts of a status the app acts on: its config and account. The app update is left
+// out (the app checks it on its own heartbeat), and so are the id, code and token, which never change.
+func statusPrint(st DeviceStatus) string {
+	body, _ := json.Marshal(struct {
+		Config  *DeviceView   `json:"config"`
+		Account *AccountState `json:"account"`
+	}{st.Config, st.Account})
+	sum := sha256.Sum256(body)
+	return hex.EncodeToString(sum[:6])
+}
+
 func (m *Module) registerDevice(w http.ResponseWriter, r *http.Request) {
 	ip := remoteIP(r)
 	if d := m.limits.registrations.Wait(ip); d > 0 {
@@ -564,7 +575,12 @@ type AppLineup struct {
 	Version    string `json:"version"`
 	Watch      bool   `json:"watch"`
 	// Cut: the subscriber is cut and Channels holds only the operator's channel, for the payment screen.
-	Cut        bool         `json:"cut,omitempty"`
+	Cut bool `json:"cut,omitempty"`
+	// Status is a fingerprint of what /equipo says (how the device works and the account): when it differs from
+	// the one the app last saw, it asks /equipo again. The lineup is what apps check often, so a change in the
+	// panel (kids mode, the start channel, a payment reminder) reaches the TV within a check, not at the next
+	// switch-on.
+	Status     string       `json:"status,omitempty"`
 	Categories []Category   `json:"categories"`
 	Channels   []AppChannel `json:"channels"`
 }
@@ -680,6 +696,7 @@ func (m *Module) deviceChannels(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	out.Status = statusPrint(m.statusOf(d, ""))
 	body, _ := json.Marshal(out)
 	sum := sha256.Sum256(body)
 	out.Version = hex.EncodeToString(sum[:8])

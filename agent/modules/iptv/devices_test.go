@@ -163,6 +163,7 @@ func TestDeviceWaitsThenWatches(t *testing.T) {
 	w = a.do(http.MethodGet, "/nodo/v1/canales", nil)
 	var lineup struct {
 		Version  string       `json:"version"`
+		Status   string       `json:"status"`
 		Channels []AppChannel `json:"channels"`
 	}
 	_ = json.Unmarshal(w.Body.Bytes(), &lineup)
@@ -206,6 +207,22 @@ func TestDeviceWaitsThenWatches(t *testing.T) {
 	a.h.ServeHTTP(rw, r)
 	if rw.Code != http.StatusNotModified {
 		t.Fatalf("etag: %d", rw.Code)
+	}
+	// Kids mode turned on in the panel changes the lineup's status print, so a TV checking only the lineup
+	// notices and asks /equipo again.
+	if lineup.Status == "" {
+		t.Fatal("lineup without a status print")
+	}
+	if _, err := m.store.Configure(st.ID, DeviceConfig{SubscriberID: sub.ID, Label: "Sala", Kids: true}); err != nil {
+		t.Fatal(err)
+	}
+	var kids AppLineup
+	if w := a.do(http.MethodGet, "/nodo/v1/canales", nil); w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &kids) != nil ||
+		kids.Status == lineup.Status || kids.Version == lineup.Version {
+		t.Fatalf("kids mode did not change the lineup: %d %q %q", w.Code, kids.Status, lineup.Status)
+	}
+	if _, err := m.store.Configure(st.ID, DeviceConfig{SubscriberID: sub.ID, Label: "Sala"}); err != nil {
+		t.Fatal(err)
 	}
 
 	// The same MAC without the token is refused and noted; deleting the device frees it.

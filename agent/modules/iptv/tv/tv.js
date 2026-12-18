@@ -73,9 +73,8 @@
     }
     // A box whose children changed is laid again with what came in; a class or hidden flip only touches the element
     // and its box, so a key press in a long list costs a couple of elements, not the list.
-    var shallow = [], deep = [], queued = false;
+    var shallow = [], deep = [];
     function flush() {
-      queued = false;
       var s = shallow, d = deep;
       shallow = []; deep = [];
       for (var i = 0; i < d.length; i++) {
@@ -88,10 +87,10 @@
     function queue(list, el) {
       if (!el || el.nodeType !== 1 || list.indexOf(el) >= 0) return;
       list.push(el);
-      if (!queued) { queued = true; setTimeout(flush, 30); }
     }
     function start() {
       queue(deep, document.body);
+      flush();
       new MutationObserver(function (records) {
         for (var i = 0; i < records.length; i++) {
           var r = records[i];
@@ -103,6 +102,10 @@
             queue(shallow, r.target.parentNode);
           }
         }
+        // Laid out here, before the browser paints: a list drawn again (Opciones on each change, the steps of the
+        // network test) never shows a frame without its gaps, which made the rest jump. Margins are styles, which
+        // this observer does not watch, so laying out never calls it again.
+        flush();
       }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class"] });
     }
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
@@ -158,6 +161,7 @@
     token: localStorage.getItem(KEY_TOKEN) || "",
     config: null,
     account: null,
+    statusSeen: null, // the lineup's status print that goes with config and account
     statement: null,
     support: "",
     lineup: null,
@@ -277,14 +281,44 @@
       state.pollTimer = setTimeout(start, Math.max(3, st.pollSeconds || 5) * 1000);
       return;
     }
+    applyStatus(st);
+    state.code = st.code || "";
+    if (state.view === "boot" || state.view === "login") show("");
+    return loadLineup(true);
+  }
+
+  // applyStatus takes in how the device works and the account. The next lineup's status print is the one that goes
+  // with them.
+  function applyStatus(st) {
     state.config = st.config || {};
     // The operator turning kids mode off is how a family that forgot its PIN starts again.
     if (!state.config.kids) localStorage.removeItem(KEY_KIDS_PIN);
     state.account = st.account || null;
-    state.code = st.code || "";
     if (state.account && state.account.support) state.support = state.account.support;
-    if (state.view === "boot" || state.view === "login") show("");
-    return loadLineup(true);
+    state.statusSeen = null;
+  }
+
+  // recheckStatus asks /equipo again because the lineup says something changed in the panel, and applies it where
+  // the viewer is: kids mode starts or ends, the payment reminder comes. The channel keeps playing otherwise.
+  function recheckStatus() {
+    var wasKids = !!(state.config && state.config.kids);
+    call("GET", "/equipo").then(function (r) {
+      if (r.status === 401 || (r.status === 200 && r.data && r.data.state !== "habilitado")) return start();
+      if (r.status !== 200 || !r.data) return;
+      var print = state.statusSeen;
+      applyStatus(r.data);
+      state.statusSeen = print;
+      var isKids = !!state.config.kids;
+      if (isKids && !wasKids) {
+        sessionStorage.removeItem(KEY_KIDS_OFF); // a family that left kids mode before gets it as the operator says
+        if (state.view === "" || state.view === "guide") showKids();
+      } else if (!isKids && wasKids && (state.view === "kids" || state.view === "pin" || state.view === "bed")) {
+        $("kids-banner").hidden = true;
+        show("");
+        tune(state.current >= 0 ? state.current : startIndex());
+      }
+      remindLater();
+    }).catch(function () {});
   }
 
   function offline(message, retry) {
@@ -344,7 +378,8 @@
 
   function loadLineup(play) {
     clearTimeout(state.refreshTimer);
-    state.refreshTimer = setTimeout(function () { loadLineup(false); }, 10 * 60 * 1000);
+    // Every minute: an unchanged lineup is a 304 of a few bytes, and a change in the panel shows within it.
+    state.refreshTimer = setTimeout(function () { loadLineup(false); }, 60 * 1000);
     var headers = state.etag ? { "If-None-Match": state.etag } : {};
     return call("GET", "/canales", undefined, headers).then(function (r) {
       if (r.status === 401) return start();
@@ -353,6 +388,9 @@
       state.etag = r.headers.get("ETag") || "";
       state.lineup = r.data;
       state.channels = r.data.channels || [];
+      var print = r.data.status || "";
+      if (state.statusSeen === null) state.statusSeen = print;
+      else if (print !== state.statusSeen) { state.statusSeen = print; recheckStatus(); }
       if (!r.data.watch) {
         if (state.cutWatching && r.data.cut && state.channels.length) return; // still cut: the operator's channel goes on
         leaveCutChannel(false);

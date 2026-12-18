@@ -541,6 +541,9 @@ components:
         cut:
           type: boolean
           description: "El abonado está en corte: `channels` trae solo el canal del operador (si lo configuró), para mostrarlo detrás de la pantalla de pago."
+        status:
+          type: string
+          description: "Huella de lo que dice `/equipo` (config y cuenta). Si cambia respecto de la última que vio la app, la app vuelve a pedir `/equipo`: así un cambio en el panel (modo niños, canal de inicio, aviso de pago) llega en la siguiente revisión de la lista."
         categories:
           type: array
           items:
