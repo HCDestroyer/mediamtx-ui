@@ -9,7 +9,7 @@ import {
   type ArgosOutbox, type ArgosSync, type IptvPayAccount, type IptvPayment, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
   type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary, netQuality, type IptvNetReport, type NetQuality,
   formatMoney, parseMoney, reportCsv, effectOf, type IptvReport, type IptvBilling, type PayMethod, type BillingStatus,
-  messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, netAdvice, netIssues, qualityRows, type QualityRow } from "../core/agent/iptv";
+  messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, netAdvice, netIssues, qualityRows, type QualityRow, type QualityDay, type QualityHistory } from "../core/agent/iptv";
 import { FormTabs } from "../components/FormTabs";
 import { areaOf } from "../components/Sidebar";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../components/StateViews";
@@ -1228,6 +1228,150 @@ function BouquetsSection({ api, catalog, onChange }: { api: IptvApi; catalog: Ca
 // ---------------------------------------------------------------------------------------------------------------
 // Quality of the TVs (QoE), from each TV's network report
 
+const QUALITY_BG = { bad: "bg-[var(--danger)]", fair: "bg-[var(--warning)]", good: "bg-[var(--success)]" } as const;
+const QUALITY_ORDER = ["bad", "fair", "good"] as const; // bad on the baseline: the part to compare day to day
+
+/** The colour key for the quality charts: a dot and its words, never colour alone. */
+function QualityLegend() {
+  return (
+    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--muted)]">
+      {QUALITY_ORDER.map((q) => (
+        <li key={q} className="flex items-center gap-1.5"><span className={`size-2.5 rounded-sm ${QUALITY_BG[q]}`} aria-hidden />{T.dev.net.quality[q]}</li>
+      ))}
+    </ul>
+  );
+}
+
+/** Segments of a stacked bar, 2px apart; empty ones are left out. */
+function QualitySegments({ c, vertical }: { c: { good: number; fair: number; bad: number }; vertical: boolean }) {
+  return (
+    <>
+      {QUALITY_ORDER.filter((q) => c[q] > 0).map((q) => (
+        <span key={q} className={`${QUALITY_BG[q]} ${vertical ? "w-full" : "h-full"}`} style={{ flex: `${c[q]} 0 0` }} />
+      ))}
+    </>
+  );
+}
+
+const dayLabel = (day: string, opts: Intl.DateTimeFormatOptions) => new Date(`${day}T12:00:00`).toLocaleDateString("es", opts);
+
+/** The days of the history as stacked columns, with the counts of a day on hover or focus. */
+function QualityDays({ days }: { days: QualityDay[] }) {
+  const Q = T.dev.quality;
+  const [hover, setHover] = useState<number | null>(null);
+  const top = Math.max(1, ...days.map((d) => d.good + d.fair + d.bad));
+  const shown = hover === null ? null : days[hover]!;
+  const every = days.length > 31 ? 7 : days.length > 14 ? 2 : 1;
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-right text-[10px] tabular-nums text-[var(--muted)]" aria-hidden>{fmt(Q.dayTotal, { n: top })}</p>
+      <div className="relative -mt-1.5 h-36" onMouseLeave={() => setHover(null)}>
+        <div className="absolute inset-x-0 top-0 border-t border-dashed border-[var(--border)]" aria-hidden />
+        <div className="absolute inset-0 flex items-end gap-1 border-b border-[var(--border)]">
+          {days.map((d, i) => {
+            const total = d.good + d.fair + d.bad;
+            return (
+              <button
+                key={d.day}
+                type="button"
+                className="flex h-full min-w-0 flex-1 items-end rounded-sm outline-offset-2 focus-visible:outline-2"
+                onMouseEnter={() => setHover(i)}
+                onFocus={() => setHover(i)}
+                onBlur={() => setHover(null)}
+                aria-label={`${dayLabel(d.day, { weekday: "long", day: "numeric", month: "long" })}: ${QUALITY_ORDER.map((q) => `${d[q]} ${T.dev.net.quality[q]}`).join(", ")}`}
+              >
+                {total > 0 ? (
+                  <span className={`flex w-full flex-col-reverse gap-[2px] overflow-hidden rounded-t ${hover === i ? "opacity-100" : hover === null ? "" : "opacity-60"}`} style={{ height: `${(total / top) * 100}%` }}>
+                    <QualitySegments c={d} vertical />
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+        {shown ? (
+          <div
+            className="pointer-events-none absolute z-10 -translate-x-1/2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs shadow-lg"
+            style={{ left: `${((hover! + 0.5) / days.length) * 100}%`, bottom: "100%", minWidth: "12rem" }}
+            role="status"
+          >
+            <p className="font-semibold">{dayLabel(shown.day, { weekday: "short", day: "numeric", month: "short" })}</p>
+            {QUALITY_ORDER.map((q) => (
+              <p key={q} className="flex items-center gap-1.5"><span className={`size-2 rounded-sm ${QUALITY_BG[q]}`} aria-hidden /><span className="flex-1 whitespace-nowrap">{T.dev.net.quality[q]}</span><span className="tabular-nums">{shown[q]}</span></p>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <div className="flex gap-1 text-center text-[10px] tabular-nums text-[var(--muted)]" aria-hidden>
+        {days.map((d, i) => (
+          <span key={d.day} className="min-w-0 flex-1 truncate">{i === days.length - 1 ? Q.today : i % every === (days.length - 1) % every ? dayLabel(d.day, { day: "numeric" }) : ""}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The quality history: the days as columns and the zones, the most troubled first, each with a table view. */
+function QualityHistoryView({ api }: { api: IptvApi }) {
+  const Q = T.dev.quality;
+  const [days, setDays] = useState("14");
+  const [h, setH] = useState<QualityHistory | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.qualityHistory(Number(days)).then((v) => live && setH(v), () => live && setH({ days: [], zones: [] }));
+    return () => { live = false; };
+  }, [api, days]);
+  if (!h) return <LoadingView rows={2} />;
+  const empty = h.days.every((d) => d.good + d.fair + d.bad === 0);
+  return (
+    <section className="flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4" data-testid="iptv-quality-history">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h3 className="font-semibold">{Q.history}</h3>
+          <p className="text-xs text-[var(--muted)]">{Q.historyHelp}</p>
+        </div>
+        <div className="w-36"><Pick label={Q.period} value={days} onChange={setDays} options={["7", "14", "30", "60"].map((n) => [n, fmt(Q.days, { n })])} /></div>
+      </div>
+      {empty ? <p className="text-sm text-[var(--muted)]">{Q.noHistory}</p> : (
+        <>
+          <QualityLegend />
+          <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
+            <div className="flex flex-col gap-2">
+              <QualityDays days={h.days} />
+              <details className="text-xs">
+                <summary className="cursor-pointer text-[var(--muted)]">{Q.asTable}</summary>
+                <table className="mt-2 w-full tabular-nums">
+                  <thead className="text-left text-[var(--muted)]"><tr><th className="font-medium">{Q.day}</th>{QUALITY_ORDER.map((q) => <th key={q} className="text-right font-medium">{T.dev.net.quality[q]}</th>)}</tr></thead>
+                  <tbody>{h.days.map((d) => <tr key={d.day}><td>{dayLabel(d.day, { weekday: "short", day: "numeric", month: "short" })}</td>{QUALITY_ORDER.map((q) => <td key={q} className="text-right">{d[q]}</td>)}</tr>)}</tbody>
+                </table>
+              </details>
+            </div>
+            <div className="flex flex-col gap-2">
+              <div>
+                <h4 className="text-sm font-semibold">{Q.zones}</h4>
+                <p className="text-xs text-[var(--muted)]">{Q.zonesHelp}</p>
+              </div>
+              <ul className="flex flex-col gap-2.5" data-testid="iptv-quality-zones">
+                {h.zones.map((z) => (
+                  <li key={z.zone} className="flex flex-col gap-1">
+                    <div className="flex items-baseline justify-between gap-2 text-sm">
+                      <span className="truncate font-medium">{z.zone || Q.noZone}</span>
+                      <span className="shrink-0 text-xs tabular-nums text-[var(--muted)]">
+                        {[z.bad ? `${z.bad} ${T.dev.net.quality.bad.toLowerCase()}` : "", z.fair ? `${z.fair} ${T.dev.net.quality.fair.toLowerCase()}` : "", fmt(Q.zoneTvs, { n: z.tvs })].filter(Boolean).join(" · ")}
+                      </span>
+                    </div>
+                    <span className="flex h-2 w-full gap-[2px] overflow-hidden rounded" aria-hidden><QualitySegments c={z} vertical={false} /></span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 /** The first letter in capitals: a list of issues read as a sentence. */
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -1266,6 +1410,7 @@ function QualitySection({ api }: { api: IptvApi }) {
         </div>
         <div className="w-48"><Pick label={Q.link} value={link} onChange={setLink} options={[["", Q.all], ["fibra", Q.fibra], ["inalambrico", Q.wireless]]} /></div>
       </div>
+      <QualityHistoryView api={api} />
       {rows.length === 0 ? <EmptyView icon={Network} title={Q.empty} /> : (
         <ul className="flex flex-col gap-2" data-testid="iptv-quality">
           {rows.map(({ device: d, quality, stale }) => {

@@ -124,7 +124,7 @@ func (s *Store) SetDeviceNet(id int64, rep NetReport) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	return nil
+	return s.keepNetDay(id, rep, string(b))
 }
 
 // deviceLogout takes DELETE /nodo/v1/equipo/acceso: the subscriber signs this TV out. It goes back to waiting with

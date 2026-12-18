@@ -94,8 +94,12 @@ cliente dice «se me corta».
 | Abre lento los canales | El tipo de entrega: HTTP-TS si usa HLS, o multicast si está en la red de fibra |
 
 - Un informe de hace más de un día se marca como viejo.
-
-**Pendiente:** la historia por día y por zona; hoy se ve el último informe de cada TV.
+- **Últimos días** (7, 14, 30 o 60): cada día, cuántas TV se vieron con red con problemas, regular o buena, por el peor
+  informe que mandó cada una ese día. Pasando el mouse por un día salen sus números, y «Ver como tabla» los muestra
+  todos. Nodo guarda dos meses.
+- **Por zona:** las zonas de los abonados (la de su ficha), primero las que tienen más problemas; cada TV cuenta por su
+  peor día del período. Sirve para ver si el problema es de un sector (un nodo de fibra, un enlace de radio) y no de
+  una casa.
 
 ## Nodo TV web (LG, Samsung y navegador)
 

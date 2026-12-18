@@ -379,6 +379,11 @@ export function qualityRows(devices: IptvDevice[], nowSec = Date.now() / 1000): 
     .sort((a, b) => rank[a.quality] - rank[b.quality] || b.score - a.score);
 }
 
+/** Each day, the TVs that reported counted by their worst report; each zone, its TVs by their worst day. */
+export interface QualityDay { day: string; good: number; fair: number; bad: number }
+export interface QualityZone { zone: string; tvs: number; good: number; fair: number; bad: number }
+export interface QualityHistory { days: QualityDay[]; zones: QualityZone[] }
+
 export interface ArgosNotice {
   id: number;
   path: string;
@@ -540,6 +545,7 @@ export function iptvApi(client: AgentClient) {
     retryArgosOutbox: () => r<{ retried: number }>("POST", `${base}/argos/outbox/retry`),
     packageGroups: (id: number) => r<PackageGroups>("GET", `${base}/packages/${id}/groups`),
     messages: () => r<IptvMessage[]>("GET", `${base}/messages`),
+    qualityHistory: (days = 14) => r<QualityHistory>("GET", `${base}/quality?days=${days}`),
     saveMessage: (m: Partial<IptvMessage> & Pick<IptvMessage, "kind" | "title" | "target" | "active">) => (m.id ? r<IptvMessage>("PUT", `${base}/messages/${m.id}`, m) : r<IptvMessage>("POST", `${base}/messages`, m)),
     deleteMessage: (id: number) => r<void>("DELETE", `${base}/messages/${id}`),
     sites: () => r<IptvSite[]>("GET", `${base}/sites`),
