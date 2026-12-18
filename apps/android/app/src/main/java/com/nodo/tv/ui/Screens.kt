@@ -175,7 +175,7 @@ fun ServerScreen(initial: String, error: String, onConnect: (String) -> Unit, on
                 NodoButton("Conectar", { onConnect(value) }, primary = true)
                 NodoButton("Usar una cuenta Xtream", onXtream)
             }
-            onAccounts?.let { NodoButton("Cuentas guardadas", it) }
+            onAccounts?.let { NodoButton("Ajustes y cuentas", it) }
         }
     }
 }
@@ -228,7 +228,7 @@ fun XtreamScreen(server: String, user: String, error: String, busy: Boolean, sav
                 NodoButton(if (busy) "Entrando…" else "Entrar", { if (!busy) onLogin(s, u, p) }, primary = true)
                 NodoButton(if (saved) "Dejar esta cuenta" else "Volver", onBack)
             }
-            onAccounts?.let { NodoButton("Cuentas guardadas", it) }
+            onAccounts?.let { NodoButton("Ajustes y cuentas", it) }
         }
     }
 }
@@ -242,15 +242,22 @@ fun AccountsScreen(
     onForget: (com.nodo.tv.data.SavedAccount) -> Unit,
     onAdd: (xtream: Boolean) -> Unit,
     onBack: () -> Unit,
+    /** "tv" or "phone"; empty on a set-top box, which has no choice to make. */
+    formFactor: String = "",
+    /** Switches the layout to the other kind of device (the app starts its screens again). */
+    onFormFactor: () -> Unit = {},
 ) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     // "Quitar" asks once: a remote's OK pressed one row too far must not lose an account.
     var confirm by remember { mutableStateOf("") }
+    // Changing the kind of device redraws everything: it asks first, with what will happen.
+    var deviceAsk by remember { mutableStateOf(false) }
     Solid {
         Column(Modifier.widthIn(max = px(720)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(px(18))) {
-            Mono("⇄", 72)
-            T("Cuentas", 36, weight = FontWeight.Black)
+            if (formFactor == "phone") Mono("⇄", 72) // a TV screen needs the room for the device section
+            T("Ajustes", 36, weight = FontWeight.Black)
+            T("CUENTAS", 15, C.gold, FontWeight.Black)
             T("Cambie entre sus servidores Nodo y sus cuentas Xtream sin volver a escribirlas. Se guardan solo en este equipo.", 18, C.muted)
             if (accounts.isEmpty()) T("Todavía no hay cuentas guardadas.", 18, C.muted)
             accounts.forEachIndexed { i, a ->
@@ -274,6 +281,25 @@ fun AccountsScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(px(16))) {
                 NodoButton("+ Servidor Nodo", { onAdd(false) }, focus = if (accounts.isEmpty()) first else null)
                 NodoButton("+ Cuenta Xtream", { onAdd(true) })
+            }
+            if (formFactor.isNotEmpty()) {
+                val tv = formFactor == "tv"
+                Spacer(Modifier.height(px(8)))
+                T("ESTE EQUIPO", 15, C.gold, FontWeight.Black)
+                T("Se usa como " + (if (tv) "televisor (con control remoto)." else "teléfono o tableta (con el dedo)."), 18, C.muted)
+                if (!deviceAsk) {
+                    NodoButton(if (tv) "Cambiar a teléfono o tableta" else "Cambiar a televisor", { deviceAsk = true })
+                } else {
+                    T(
+                        if (tv) "¿Usar este equipo como teléfono o tableta? La pantalla se reorganiza para el dedo y en vertical."
+                        else "¿Usar este equipo como televisor? La pantalla pasa a horizontal y se maneja con control remoto.",
+                        18, C.text, FontWeight.Black,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(px(16))) {
+                        NodoButton("Sí, cambiar", { deviceAsk = false; onFormFactor() }, primary = true)
+                        NodoButton("No", { deviceAsk = false })
+                    }
+                }
             }
             NodoButton("Volver", onBack)
         }

@@ -198,8 +198,8 @@ entregado por el otro y el error queda a la vista en la tarjeta.
   con el usuario y la contraseña del abonado, en la misma pantalla).
 - Tiene modo niños, mensajes, guía, favoritos, prueba de red y pantalla de pago.
 - **Al primer inicio pregunta dónde se va a ver**: «Televisor» (control remoto, la imagen siempre a lo ancho) o
-  «Teléfono o tableta» (pantalla táctil). Viene marcado lo que el equipo parece ser; se cambia después en Opciones →
-  «Este equipo». Una caja que el operador puso como Televisor en el panel no pregunta.
+  «Teléfono o tableta» (pantalla táctil). Viene marcado lo que el equipo parece ser; se cambia después en
+  **Ajustes → Este equipo** (pide confirmación). Una caja que el operador puso como Televisor en el panel no pregunta.
 - **En teléfono la pantalla gira como se sostenga.** Derecho: la imagen arriba y debajo lo que se ve ahora, los
   botones Guía, Opciones y Pantalla completa, las categorías y la lista de canales (tocar cambia de canal; mantener
   presionado agrega o quita de Favoritos). La Guía, las Opciones, los mensajes y la pantalla completa se abren a lo
@@ -250,9 +250,43 @@ Xtream en producción. Se entra con «Usar una cuenta Xtream» en la pantalla de
   decodificador por software de Android y lo recuerda en ese equipo. Si un canal igual no arranca, la tarjeta
   «Recuperando la señal» dice qué vio el reproductor (estado, códec, segundos en memoria y error).
 
+### Imagen entrelazada: campos juntados y recuperados (0.11.0)
+
+Muchos canales de satélite llegan entrelazados y en campos: cada imagen va en dos mitades, líneas pares e impares.
+En teléfonos eso causaba imagen congelada con el audio siguiendo, rayas al cambiar de canal y saltos. Había dos causas:
+
+- **Campos perdidos:** algunos codificadores mandan la segunda mitad en un paquete sin marca de tiempo. El lector TS
+  de Media3 la descartaba en silencio y el decodificador recibía media imagen. El emulador lo disimula; un teléfono raya o
+  se congela. Ahora la app recupera esas mitades.
+- **Una mitad por bloque:** muchos decodificadores de teléfono se traban si reciben cada mitad por separado. Ahora la app
+  junta las dos mitades en un solo bloque, como lo guarda un archivo MP4. Las imágenes completas y el video progresivo
+  pasan sin cambios.
+- También une al cuadro las piezas que el lector cortaba sueltas (delimitador, parámetros, SEI).
+- El aviso de un canal que no arranca dice cuántos pares se juntaron y cuántas mitades se recuperaron.
+- Media3 pasó a la 1.9.4, que corrige un cierre del lector con paquetes sin marca de tiempo. Por eso la app pide ahora
+  **Android 6 o más nuevo** (antes Android 5).
+- Vale para Xtream (http-ts) y multicast. HLS va por otro lector.
+
+### Ajustes (0.11.0)
+
+Opciones → **Ajustes** junta dos cosas:
+
+- **Cuentas:** las cuentas guardadas (ver abajo).
+- **Este equipo:** dice si se usa como televisor o como teléfono o tableta. «Cambiar a…» pregunta antes de hacer
+  nada, porque la pantalla se reorganiza entera. «Sí, cambiar» lo aplica; «No» lo deja como estaba.
+
+Ya no está en las Opciones del canal. «Ajustes y cuentas» también abre esta pantalla desde las pantallas del servidor y
+de Xtream.
+
+### Guía con el dedo (0.11.0)
+
+- Un toque en un canal muestra su programación; otro toque lo pone.
+- ◀ ▶ cambian de día.
+- Tocar un programa que ya empezó lo pone. Tocar uno que viene activa o quita el aviso.
+
 ### Varias cuentas (0.10.5)
 
-Opciones → **Cuentas** (y «Cuentas guardadas» en las pantallas del servidor y de Xtream) muestra las cuentas
+**Ajustes → Cuentas** muestra las cuentas
 guardadas en ese equipo: servidores Nodo y líneas Xtream, la última usada primero.
 
 - Un toque cambia de cuenta sin volver a escribir nada. Un servidor Nodo vuelve con el token que ese equipo ya tenía

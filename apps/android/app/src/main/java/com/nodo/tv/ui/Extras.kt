@@ -71,6 +71,12 @@ internal fun GuideScreen(
     dayOff: Int = 0,
     reminded: (com.nodo.tv.data.Program) -> Boolean = { false },
     dayHint: String = "",
+    /** Touch: a channel tapped once shows its days; tapped again it plays. */
+    onSelect: (Int) -> Unit = {},
+    /** Touch: ◀ or ▶ of the days. */
+    onDayShift: (Int) -> Unit = {},
+    /** Touch: a programme of the days (the one on now plays, a later one sets or clears its reminder). */
+    onProgram: (com.nodo.tv.data.Program) -> Unit = {},
 ) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(15_000); now = System.currentTimeMillis() } }
@@ -102,7 +108,8 @@ internal fun GuideScreen(
                 Row(
                     Modifier.fillMaxWidth().background(if (sel) C.track else C.panel, RoundedCornerShape(px(18)))
                         .then(if (sel) Modifier.border(px(3), C.gold, RoundedCornerShape(px(18))) else Modifier)
-                        .clickable { onPick(c) }.padding(horizontal = px(16), vertical = px(12)),
+                        // A remote moves first and presses OK to watch; a finger taps once to look, twice to watch.
+                        .clickable { if (tv || sel) onPick(c) else onSelect(i) }.padding(horizontal = px(16), vertical = px(12)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(Modifier.width(px(300)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(px(12))) {
@@ -130,12 +137,15 @@ internal fun GuideScreen(
             }
         }
         }
-        channels.getOrNull(selected)?.let { DayPanel(it, day, dayFocus, daySel, dayOff, now / 1000, reminded, Modifier.width(px(520)).fillMaxHeight()) }
+        channels.getOrNull(selected)?.let {
+            DayPanel(it, day, dayFocus || !tv, daySel, dayOff, now / 1000, reminded, Modifier.width(px(520)).fillMaxHeight(),
+                touch = !tv, onDayShift = onDayShift, onProgram = onProgram)
+        }
         }
         Spacer(Modifier.height(px(10)))
         T(
             when {
-                !tv -> "Toque un canal para verlo"
+                !tv -> "Toque un canal para ver su programación y otra vez para verlo · toque un programa que viene para que le avisemos"
                 dayFocus -> dayHint
                 else -> "▲ ▼: canal · ►: programación de los próximos días · OK: ver · Atrás: volver"
             }, 15, C.muted,
@@ -149,6 +159,7 @@ internal fun GuideScreen(
 private fun DayPanel(
     c: Channel, day: List<com.nodo.tv.data.Program>?, focus: Boolean, sel: Int, dayOff: Int, nowSec: Long,
     reminded: (com.nodo.tv.data.Program) -> Boolean, modifier: Modifier,
+    touch: Boolean = false, onDayShift: (Int) -> Unit = {}, onProgram: (com.nodo.tv.data.Program) -> Unit = {},
 ) {
     val shape = RoundedCornerShape(px(22))
     Column(
@@ -168,9 +179,13 @@ private fun DayPanel(
                 val first = maxOf(list[0].start, nowSec)
                 val name = dayName(first).let { if (it == "HOY" || it == "MAÑANA") it else it + " " + SimpleDateFormat("d", Locale("es")).format(Date(first * 1000)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(px(10)), verticalAlignment = Alignment.CenterVertically) {
-                    T(if (off > 0) "◀" else "", 15, if (focus) C.gold else C.muted, FontWeight.Black, Modifier.width(px(18)))
+                    // On a phone the arrows are buttons, big enough for a finger.
+                    val arrow = if (touch) Modifier.background(C.chip, CircleShape).padding(horizontal = px(14), vertical = px(6)) else Modifier.width(px(18))
+                    T(if (off > 0) "◀" else "", 15, if (focus) C.gold else C.muted, FontWeight.Black,
+                        if (off > 0 && touch) arrow.clickable { onDayShift(-1) } else if (touch) Modifier.width(px(18)) else arrow)
                     T(name, 15, C.text, FontWeight.Black)
-                    T(if (off < days.size - 1) "▶" else "", 15, if (focus) C.gold else C.muted, FontWeight.Black)
+                    T(if (off < days.size - 1) "▶" else "", 15, if (focus) C.gold else C.muted, FontWeight.Black,
+                        if (off < days.size - 1 && touch) arrow.clickable { onDayShift(+1) } else Modifier)
                 }
                 val pick = sel.coerceIn(0, list.size - 1)
                 val from = if (focus) maxOf(0, pick - 2) else 0
@@ -180,6 +195,7 @@ private fun DayPanel(
                     val picked = if (focus) i == pick else i == 0
                     Column(
                         Modifier.fillMaxWidth().background(if (focus && picked) C.chip else Color.Transparent, RoundedCornerShape(px(14)))
+                            .then(if (touch) Modifier.clickable { onProgram(p) } else Modifier)
                             .padding(horizontal = px(10), vertical = px(6)),
                         verticalArrangement = Arrangement.spacedBy(px(4)),
                     ) {

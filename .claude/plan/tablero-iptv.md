@@ -132,7 +132,7 @@ Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT 
 
 Hecho cuando: **FTTH piloto: zapping < 1 s por multicast en STB y cambio a HTTP solo fuera de casa.**
 
-- [~] App móvil, Android TV y Fire OS sobre la Lineup API: un APK (API 21+), Kotlin + Compose + Media3; compila y pasa sus pruebas; falta probarla en cajas reales
+- [~] App móvil, Android TV y Fire OS sobre la Lineup API: un APK (API 23+, Android 6), Kotlin + Compose + Media3; compila y pasa sus pruebas; falta probarla en cajas reales
 - [x] Primera vez: escribir el servidor (grabado de fábrica con `NODO_SERVER`), verificar la firma Ed25519 con las claves del operador (`NODO_SITE_KEYS`) y probar el multicast del sitio
 - [x] Pantalla de espera con MAC (o id de instalación) y código; arranca sola al recibir la configuración
 - [x] Atajo: usuario y contraseña del abonado en la pantalla de espera, habilita al momento; sin guardar la contraseña; bloqueo tras 5 intentos

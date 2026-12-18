@@ -1,7 +1,7 @@
 # Nodo TV para Android
 
 App nativa de Nodo para **teléfonos, tabletas, Android TV, Google TV, cajas Android (STB) y Fire TV**: un solo APK, desde
-Android 5 (API 21). Kotlin, Jetpack Compose y Media3 (ExoPlayer). Habla la **Lineup API** de Nodo
+Android 6 (API 23). Kotlin, Jetpack Compose y Media3 (ExoPlayer). Habla la **Lineup API** de Nodo
 (`agent/modules/iptv/device_openapi.yaml`) en el puerto de abonados; no usa M3U, Xtream ni URLs de terceros.
 
 A diferencia de los lanzadores de LG y Samsung (`tv-apps/`), que abren la Nodo TV web del servidor, esta app reproduce

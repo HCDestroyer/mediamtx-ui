@@ -309,9 +309,8 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             "Video" to videoText(vm.store.videoMode, decoder),
             "Favorito" to if (current?.key in favourites) "★ Sí" else "No",
             *(if (vm.isXtream) emptyArray() else arrayOf("Prueba de red" to "")),
-            *(if (vm.store.mode == "stb") emptyArray() else arrayOf("Este equipo" to if (vm.isTv) "Televisor" else "Teléfono o tableta")),
             "Mi cuenta" to "",
-            "Cuentas" to vm.accounts.value.size.let { if (it > 1) "$it guardadas" else "" },
+            "Ajustes" to "Cuentas y este equipo",
         ) + (if (vm.kidsEnabled) listOf(
             "Canales para niños" to "${kidsList.size}",
             "Tiempo de pantalla" to if (vm.store.kidsLimit > 0) minutesText(vm.store.kidsLimit * 60) + " al día" else "Sin límite",
@@ -418,12 +417,8 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 "Video" -> { vm.nextVideoMode(); bump++ }
                 "Favorito" -> toggleFav(current)
                 "Prueba de red" -> layer = Layer.Net
-                "Este equipo" -> {
-                    vm.chooseFormFactor(!vm.isTv, startAfter = false)
-                    activity?.recreate() // the screen sets itself up again for the new choice
-                }
                 "Mi cuenta" -> layer = Layer.Account
-                "Cuentas" -> vm.openAccounts()
+                "Ajustes" -> vm.openAccounts()
                 "Canales para niños" -> layer = Layer.KidsEdit
                 "Tiempo de pantalla" -> {
                     val at = LIMITS.indexOf(vm.store.kidsLimit).coerceAtLeast(0)
@@ -953,7 +948,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                     val pickedDay = picked?.let { day[it.key] }
                     val nowSec = System.currentTimeMillis() / 1000
                     val pickedDays = pickedDay?.let { com.nodo.tv.data.GuideDays.split(it, nowSec) }.orEmpty()
-                    if (dayFocus && pickedDays.isNotEmpty()) {
+                    if ((dayFocus || !vm.isTv) && pickedDays.isNotEmpty()) {
                         dayOff = dayOff.coerceIn(0, pickedDays.size - 1)
                         daySel = daySel.coerceIn(0, maxOf(0, pickedDays[dayOff].size - 1))
                     }
@@ -965,7 +960,21 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                     } + " · Atrás: volver"
                     GuideScreen(all, guideIndex, current?.key, guide, vm.isTv, onPick = { vm.tune(it); layer = Layer.None }, onClose = { layer = Layer.None },
                         day = if (vm.isXtream) emptyList() else pickedDay, dayFocus = dayFocus, daySel = daySel, dayOff = dayOff,
-                        reminded = { p -> picked != null && reminders.any { it.key == picked.key && it.start == p.start } }, dayHint = hint)
+                        reminded = { p -> picked != null && reminders.any { it.key == picked.key && it.start == p.start } }, dayHint = hint,
+                        onSelect = { guideIndex = it; dayOff = 0; daySel = 0 },
+                        onDayShift = { d -> dayOff = maxOf(0, dayOff + d); daySel = 0 },
+                        onProgram = { p ->
+                            val ch = picked ?: return@GuideScreen
+                            when {
+                                p.start <= nowSec -> { vm.tune(ch); layer = Layer.None }
+                                else -> {
+                                    daySel = pickedDays.getOrNull(dayOff)?.indexOf(p)?.coerceAtLeast(0) ?: 0
+                                    val on = vm.toggleReminder(ch.key, p)
+                                    reminders = vm.guideReminders()
+                                    toast = if (on) "Listo: le avisamos a las ${hourOf(p.start)}" else "Aviso quitado"
+                                }
+                            }
+                        })
                 }
                 if (layer == Layer.Net) {
                     NetScreen(net, vm.isTv, onAgain = { vm.runNetTest() }, onClose = { vm.closeNetTest(); layer = Layer.Options })

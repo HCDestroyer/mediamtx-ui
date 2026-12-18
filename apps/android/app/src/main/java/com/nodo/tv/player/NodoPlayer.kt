@@ -120,9 +120,9 @@ class NodoPlayer(
         .setReadTimeoutMs(10000)
         .setAllowCrossProtocolRedirects(true)
         .setUserAgent("NodoTV-Android/" + BuildConfig.VERSION_NAME)
-    private val extractors = DefaultExtractorsFactory().setTsExtractorFlags(
+    private val extractors = FieldPairExtractorsFactory(DefaultExtractorsFactory().setTsExtractorFlags(
         DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS,
-    )
+    ))
     private val multicast = DataSource.Factory { MulticastDataSource() }
 
     // Built on first use, not while the class is still being built: [build] adds [listener], declared further down,
@@ -329,7 +329,9 @@ class NodoPlayer(
         }
         val video = exo.videoFormat?.let { f -> "${f.sampleMimeType?.substringAfter('/') ?: "video"} ${f.width}x${f.height}" } ?: "sin video"
         val audio = exo.audioFormat?.sampleMimeType?.substringAfter('/') ?: "sin audio"
-        return "$state, $video, $audio, búfer ${"%.1f".format(exo.totalBufferedDuration / 1000.0)} s"
+        val fields = FieldPairTrackOutput.joined.get().let { if (it > 0) ", $it pares de campos unidos" else "" } +
+            FieldPairTrackOutput.recovered.get().let { if (it > 0) ", $it campos recuperados" else "" }
+        return "$state, $video, $audio, búfer ${"%.1f".format(exo.totalBufferedDuration / 1000.0)} s$fields"
     }
 
     private fun next(why: String, detail: String = why) {
@@ -374,6 +376,7 @@ class NodoPlayer(
     private val listener = object : Player.Listener {
         override fun onRenderedFirstFrame() {
             val ch = channel ?: return
+            android.util.Log.i("NodoTV", "first frame of ${ch.key}: ${FieldPairTrackOutput.joined.get()} field pairs joined, ${FieldPairTrackOutput.recovered.get()} fields recovered so far")
             val st = _state.value
             if (st is PlayState.Tuning) {
                 stats.openMsTotal += SystemClock.elapsedRealtime() - openedAt

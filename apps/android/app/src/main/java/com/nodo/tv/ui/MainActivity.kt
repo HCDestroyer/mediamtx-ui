@@ -116,7 +116,14 @@ fun NodoRoot(vm: AppModel, onExit: () -> Unit) {
                 onAccounts = if (accounts.isEmpty()) null else ({ vm.openAccounts() }))
             Screen.Accounts -> AccountsScreen(accounts, vm.activeAccount,
                 onPick = { vm.switchAccount(it) }, onForget = { vm.forgetAccount(it) },
-                onAdd = { vm.addAccount(it) }, onBack = { vm.back() })
+                onAdd = { vm.addAccount(it) }, onBack = { vm.back() },
+                formFactor = if (vm.store.mode == "stb") "" else if (vm.isTv) "tv" else "phone",
+                onFormFactor = {
+                    val tv = !vm.isTv
+                    vm.chooseFormFactor(tv, startAfter = false)
+                    activity?.requestedOrientation = if (tv) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+                    activity?.recreate() // every screen sets itself up again for the new choice
+                })
             Screen.Mode -> ModeScreen(vm.looksLikeTv) { tv ->
                 vm.chooseFormFactor(tv, startAfter = true)
                 activity?.requestedOrientation = if (tv) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_FULL_USER

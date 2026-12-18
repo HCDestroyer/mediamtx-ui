@@ -20,10 +20,10 @@ android {
 
     defaultConfig {
         applicationId = "com.nodo.tv"
-        minSdk = 21
+        minSdk = 23
         targetSdk = 35
-        versionCode = 18
-        versionName = "0.10.8"
+        versionCode = 20
+        versionName = "0.11.0"
         buildConfigField("String", "DEFAULT_SERVER", quoted(setting("nodo.server", "NODO_SERVER")))
         buildConfigField("String", "SITE_KEYS", quoted(setting("nodo.siteKeys", "NODO_SITE_KEYS")))
         buildConfigField("String", "TECH_PIN", quoted(setting("nodo.techPin", "NODO_TECH_PIN")))
@@ -72,7 +72,7 @@ android {
 }
 
 dependencies {
-    val media3 = "1.5.1"
+    val media3 = "1.9.4"
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
