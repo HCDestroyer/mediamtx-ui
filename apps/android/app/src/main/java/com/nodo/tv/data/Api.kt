@@ -96,6 +96,8 @@ class Api(val origin: String, private val base: String = "/nodo/v1") {
     }
 
     suspend fun guide() = Json.guide(JSONObject(call("GET", "/guia").body))
+    suspend fun channelGuide(key: String, hours: Int = 24) =
+        Json.channelGuide(JSONObject(call("GET", "/guia/" + java.net.URLEncoder.encode(key, "UTF-8") + "?horas=$hours").body))
     suspend fun statement() = Json.statement(JSONObject(call("GET", "/equipo/cuenta").body))
     suspend fun messages() = Json.messages(JSONObject(call("GET", "/mensajes").body), origin)
 

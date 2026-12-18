@@ -241,6 +241,10 @@ object Json {
         Program(it.str("title"), it.str("description"), it.optLong("start"), it.optLong("end"))
     }?.takeIf { it.title.isNotEmpty() }
 
+    /** GET /guia/{key}: a channel's programmes from the one on air, in order. */
+    fun channelGuide(o: JSONObject): List<Program> =
+        o.optJSONArray("programmes").objects { program(it) }.filterNotNull().sortedBy { it.start }
+
     fun guide(o: JSONObject): Map<String, GuideEntry> =
         o.optJSONArray("channels").objects { it.str("key") to GuideEntry(program(it.optJSONObject("now")), program(it.optJSONObject("next"))) }
             .toMap()

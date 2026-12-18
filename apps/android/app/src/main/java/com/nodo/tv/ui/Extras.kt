@@ -54,7 +54,8 @@ import java.util.Locale
 
 private fun hhmm(sec: Long) = if (sec <= 0) "" else SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(sec * 1000))
 
-/** The guide: every channel with what is on now (and how far along) and what comes next. */
+/** The guide: every channel with what is on now (and how far along) and what comes next, and beside it the next
+ * hours of the channel picked ([day], null while it loads); [dayFocus] when the remote is in that day. */
 @Composable
 internal fun GuideScreen(
     channels: List<Channel>,
@@ -64,6 +65,9 @@ internal fun GuideScreen(
     tv: Boolean,
     onPick: (Channel) -> Unit,
     onClose: () -> Unit,
+    day: List<com.nodo.tv.data.Program>? = null,
+    dayFocus: Boolean = false,
+    daySel: Int = 0,
 ) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(15_000); now = System.currentTimeMillis() } }
@@ -81,10 +85,11 @@ internal fun GuideScreen(
             }
         }
         Spacer(Modifier.height(px(18)))
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(px(20))) {
+        Column(Modifier.weight(1f)) {
         Row(Modifier.padding(horizontal = px(16))) {
-            T("CANAL", 14, C.muted, FontWeight.Black, Modifier.width(px(330)))
-            T("AHORA", 14, C.muted, FontWeight.Black, Modifier.weight(1.3f))
-            T("DESPUÉS", 14, C.muted, FontWeight.Black, Modifier.weight(1f))
+            T("CANAL", 14, C.muted, FontWeight.Black, Modifier.width(px(300)))
+            T("AHORA Y DESPUÉS", 14, C.muted, FontWeight.Black, Modifier.weight(1f))
         }
         Spacer(Modifier.height(px(8)))
         LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(px(6)), modifier = Modifier.weight(1f)) {
@@ -97,13 +102,13 @@ internal fun GuideScreen(
                         .clickable { onPick(c) }.padding(horizontal = px(16), vertical = px(12)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(Modifier.width(px(330)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(px(12))) {
+                    Row(Modifier.width(px(300)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(px(12))) {
                         T(c.num.toString(), 20, if (sel) C.gold else C.muted, FontWeight.Black, Modifier.width(px(44)))
                         Logo(c, 44)
                         T(c.name, 19, if (sel) C.text else C.soft, FontWeight.Black, maxLines = 1, modifier = Modifier.weight(1f))
                         if (c.key == currentKey) Box(Modifier.size(px(10)).background(C.gold, CircleShape))
                     }
-                    Column(Modifier.weight(1.3f).padding(end = px(18)), verticalArrangement = Arrangement.spacedBy(px(6))) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(px(6))) {
                         val p = g?.now
                         T(p?.title ?: "Sin información de la programación", 18, if (p != null) C.text else C.muted, if (p != null) FontWeight.Black else FontWeight.Normal, maxLines = 1)
                         if (p != null && p.start > 0 && p.end > p.start) {
@@ -115,18 +120,86 @@ internal fun GuideScreen(
                                 T("${hhmm(p.start)}–${hhmm(p.end)}", 14, C.muted)
                             }
                         }
-                    }
-                    Column(Modifier.weight(1f)) {
-                        g?.next?.let { n ->
-                            if (n.start > 0) T(hhmm(n.start), 14, C.gold, FontWeight.Black)
-                            T(n.title, 17, C.soft, maxLines = 1)
-                        }
+                        // What follows sits under it: the day beside has the rest of the channel picked.
+                        g?.next?.let { n -> T("Después${if (n.start > 0) " " + hhmm(n.start) else ""} · ${n.title}", 15, C.muted, maxLines = 1) }
                     }
                 }
             }
         }
+        }
+        channels.getOrNull(selected)?.let { DayPanel(it, day, dayFocus, daySel, now / 1000, Modifier.width(px(520)).fillMaxHeight()) }
+        }
         Spacer(Modifier.height(px(10)))
-        T(if (tv) "▲ ▼: canal · OK: ver · ►: lista de canales · Atrás: volver" else "Toque un canal para verlo", 15, C.muted)
+        T(
+            when {
+                !tv -> "Toque un canal para verlo"
+                dayFocus -> "▲ ▼: recorrer el día · ◄: volver a los canales · OK: ver este canal · Atrás: volver"
+                else -> "▲ ▼: canal · ►: programación del día · OK: ver · Atrás: volver"
+            }, 15, C.muted,
+        )
+    }
+}
+
+/** The day of a channel in the guide: what is on, then the next programmes; the picked one shows its description. */
+@Composable
+private fun DayPanel(c: Channel, day: List<com.nodo.tv.data.Program>?, focus: Boolean, sel: Int, nowSec: Long, modifier: Modifier) {
+    val shape = RoundedCornerShape(px(22))
+    Column(
+        modifier.background(C.panel, shape).then(if (focus) Modifier.border(px(3), C.gold, shape) else Modifier)
+            .padding(horizontal = px(22), vertical = px(18)),
+        verticalArrangement = Arrangement.spacedBy(px(8)),
+    ) {
+        T("PROGRAMACIÓN", 14, C.gold, FontWeight.Black)
+        T(c.name, 22, weight = FontWeight.Black, maxLines = 1)
+        val list = day?.filter { it.end <= 0 || it.end > nowSec }
+        when {
+            list == null -> T("Cargando…", 17, C.muted)
+            list.isEmpty() -> T("Este canal no tiene programación para las próximas horas.", 17, C.muted)
+            else -> {
+                val pick = sel.coerceIn(0, list.size - 1)
+                val from = if (focus) maxOf(0, pick - 2) else 0
+                var lastDay = ""
+                list.drop(from).take(7).forEachIndexed { k, p ->
+                    val i = from + k
+                    val name = dayName(p.start)
+                    if (name.isNotEmpty() && name != lastDay && (lastDay.isNotEmpty() || name != "HOY")) T(name, 13, C.muted, FontWeight.Black)
+                    lastDay = name
+                    val on = p.start in 1..nowSec && (p.end <= 0 || nowSec < p.end)
+                    val picked = if (focus) i == pick else i == 0
+                    Column(
+                        Modifier.fillMaxWidth().background(if (focus && picked) C.chip else Color.Transparent, RoundedCornerShape(px(14)))
+                            .padding(horizontal = px(10), vertical = px(6)),
+                        verticalArrangement = Arrangement.spacedBy(px(4)),
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(px(12)), verticalAlignment = Alignment.CenterVertically) {
+                            T(if (on) "AHORA" else hhmm(p.start), 16, if (on) C.gold else C.muted, FontWeight.Black, Modifier.width(px(72)))
+                            T(p.title, 18, if (on || picked) C.text else C.soft, FontWeight.Black, maxLines = 1)
+                        }
+                        if (on && p.end > p.start) {
+                            val f = ((nowSec - p.start).toFloat() / (p.end - p.start)).coerceIn(0f, 1f)
+                            Box(Modifier.padding(start = px(84)).fillMaxWidth().height(px(5)).background(C.chip, CircleShape)) {
+                                Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(C.gold, CircleShape))
+                            }
+                        }
+                        if (picked && p.description.isNotEmpty()) T(p.description, 15, C.soft, maxLines = 3, modifier = Modifier.padding(start = px(84)))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** HOY, MAÑANA or the day of the week of a programme. */
+private fun dayName(sec: Long): String {
+    if (sec <= 0) return ""
+    val c = java.util.Calendar.getInstance()
+    val today = c.get(java.util.Calendar.YEAR) * 400 + c.get(java.util.Calendar.DAY_OF_YEAR)
+    c.timeInMillis = sec * 1000
+    val that = c.get(java.util.Calendar.YEAR) * 400 + c.get(java.util.Calendar.DAY_OF_YEAR)
+    return when (that - today) {
+        0 -> "HOY"
+        1 -> "MAÑANA"
+        else -> SimpleDateFormat("EEEE", Locale("es")).format(Date(sec * 1000)).uppercase(Locale("es"))
     }
 }
 

@@ -128,7 +128,7 @@ cliente dice «se me corta».
 - Si todas las direcciones fallan, se queda la guía que había. Se guardan 8 días.
 - Quién la ve: los reproductores Xtream (TiviMate, Smarters, Kodi) por `xmltv.php`, que ahora trae la semana, y las
   apps de Nodo en su banner y su guía. Donde la señal trae EIT, el ahora/después sale de la señal.
-- En Nodo TV web, la **Guía** (tecla amarilla o «g») tiene a la derecha la programación del día del canal elegido:
+- En Nodo TV web y en la app Android (0.8.0), la **Guía** (tecla amarilla o «g»; en Android también ◄) tiene a la derecha la programación del día del canal elegido:
   ▶ entra en ella, ▲ ▼ recorre los programas y muestra la descripción, ◀ vuelve a los canales, OK pone el canal.
 
 ## Nodo TV web (LG, Samsung y navegador)

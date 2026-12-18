@@ -109,6 +109,9 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     var listIndex by remember { mutableIntStateOf(0) }
     var category by remember { mutableIntStateOf(0) } // 0: all, 1: favourites, then the lineup's
     var guideIndex by remember { mutableIntStateOf(0) }
+    var dayFocus by remember { mutableStateOf(false) } // ► moved the remote into the day of the channel picked
+    var daySel by remember { mutableIntStateOf(0) }
+    val day by vm.day.collectAsState()
     var kidsIndex by remember { mutableIntStateOf(0) }
     var kidsEditIndex by remember { mutableIntStateOf(0) }
     // The family's PIN: why it is asked (leave, bed, set), what was typed, the first entry when choosing one.
@@ -239,6 +242,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
         }
         if (layer == Layer.Account) statement = vm.statement()
         if (layer == Layer.Guide) {
+            dayFocus = false
             vm.refreshGuide()
             guideIndex = all.indexOfFirst { it.key == current?.key }.coerceAtLeast(0)
         }
@@ -522,6 +526,11 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             }
             Layer.Guide -> {
                 val n = all.size
+                if (dayFocus) when {
+                    code == AKey.KEYCODE_DPAD_UP -> { daySel = maxOf(0, daySel - 1); return true }
+                    code == AKey.KEYCODE_DPAD_DOWN -> { daySel += 1; return true }
+                    code == AKey.KEYCODE_DPAD_LEFT -> { dayFocus = false; return true }
+                }
                 when {
                     n == 0 -> layer = Layer.None
                     code == AKey.KEYCODE_DPAD_UP -> guideIndex = (guideIndex - 1 + n) % n
@@ -530,7 +539,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                     code == AKey.KEYCODE_CHANNEL_DOWN || code == AKey.KEYCODE_PAGE_DOWN -> guideIndex = minOf(n - 1, guideIndex + 6)
                     ok -> { all.getOrNull(guideIndex)?.let { vm.tune(it) }; layer = Layer.None }
                     back || code == AKey.KEYCODE_GUIDE || code == AKey.KEYCODE_PROG_YELLOW || code == AKey.KEYCODE_DPAD_LEFT -> layer = Layer.None
-                    code == AKey.KEYCODE_DPAD_RIGHT -> layer = Layer.List
+                    code == AKey.KEYCODE_DPAD_RIGHT -> { dayFocus = true; daySel = 0 }
                 }
                 return true
             }
@@ -761,7 +770,13 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                     )
                 }
                 if (layer == Layer.Guide) {
-                    GuideScreen(all, guideIndex, current?.key, guide, vm.isTv, onPick = { vm.tune(it); layer = Layer.None }, onClose = { layer = Layer.None })
+                    val picked = all.getOrNull(guideIndex)
+                    // The day of the channel picked, once the remote rests on it a moment.
+                    LaunchedEffect(picked?.key) { delay(250); picked?.let { vm.loadDay(it.key) } }
+                    val pickedDay = picked?.let { day[it.key] }
+                    if (dayFocus && pickedDay != null) daySel = daySel.coerceAtMost(maxOf(0, pickedDay.size - 1))
+                    GuideScreen(all, guideIndex, current?.key, guide, vm.isTv, onPick = { vm.tune(it); layer = Layer.None }, onClose = { layer = Layer.None },
+                        day = if (vm.isXtream) emptyList() else pickedDay, dayFocus = dayFocus, daySel = daySel)
                 }
                 if (layer == Layer.Net) {
                     NetScreen(net, vm.isTv, onAgain = { vm.runNetTest() }, onClose = { vm.closeNetTest(); layer = Layer.Options })

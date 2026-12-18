@@ -559,6 +559,25 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { runCatching { api?.guide() }.getOrNull()?.let { _guide.value = it } }
     }
 
+    // ---- the day of a channel, for the guide ----
+
+    private val _day = MutableStateFlow<Map<String, List<com.nodo.tv.data.Program>>>(emptyMap())
+    /** The next hours of the channels the guide showed, by key. */
+    val day: StateFlow<Map<String, List<com.nodo.tv.data.Program>>> = _day
+    private val dayAt = HashMap<String, Long>()
+
+    /** Asks for a channel's next hours, once every five minutes at most. Not in the Xtream mode. */
+    fun loadDay(key: String) {
+        if (xtream != null) return
+        val now = System.currentTimeMillis()
+        if (now - (dayAt[key] ?: 0L) < 300_000) return
+        dayAt[key] = now
+        viewModelScope.launch {
+            val list = runCatching { api?.channelGuide(key) }.getOrNull()
+            if (list == null) dayAt.remove(key) else _day.value = _day.value + (key to list)
+        }
+    }
+
     private fun reloadAndReplay() {
         viewModelScope.launch {
             val x = xtream
