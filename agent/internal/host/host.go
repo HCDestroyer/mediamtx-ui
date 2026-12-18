@@ -6,6 +6,12 @@ package host
 
 import (
 	"bufio"
+	"context"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"os/exec"
+	"time"
 	"net"
 	"os"
 	"path/filepath"
@@ -116,6 +122,31 @@ type Snapshot struct {
 	DVB        []DVBAdapter `json:"dvb"`
 	PCICards   []PCICard    `json:"pciCards"`
 	Tuning     Tuning       `json:"tuning"`
+	// Exits are the default routes of the main table and the source rules already in place: with two routers,
+	// what decides whether a reply goes back the way its request came.
+	Exits Exits `json:"exits"`
+}
+
+// Route is a default IPv4 route of the main table: through which interface and router, and its metric.
+type Route struct {
+	Iface   string `json:"iface"`
+	Gateway string `json:"gateway"`
+	Metric  int    `json:"metric"`
+}
+
+// SourceRule is an "ip rule from <addr> table <t>": traffic from that address looks up its own table.
+type SourceRule struct {
+	From  string `json:"from"`
+	Table string `json:"table"`
+}
+
+// Exits are the ways out of the machine. With more than one router, a reply leaves by the main default route
+// unless a source rule sends it back through the router its request came from.
+type Exits struct {
+	Defaults []Route      `json:"defaults"`
+	Rules    []SourceRule `json:"rules"`
+	// RulesKnown is false when the rules could not be read (no ip command): the panel then does not claim none exist.
+	RulesKnown bool `json:"rulesKnown"`
 }
 
 // Read takes a snapshot of the machine rooted at root ("/" in production).
@@ -131,6 +162,13 @@ func Read(root string) Snapshot {
 	s.DVB = readDVB(root)
 	linkDrivers(s.PCICards, s.DVB)
 	s.Tuning = readTuning(root)
+	s.Exits.Defaults = readDefaultRoutes(root)
+	if root == "/" { // rules come from the running system, not from a test tree
+		s.Exits.Rules, s.Exits.RulesKnown = readSourceRules()
+	}
+	if s.Exits.Rules == nil {
+		s.Exits.Rules = []SourceRule{}
+	}
 	// Empty lists are sent as [] rather than null.
 	if s.Interfaces == nil {
 		s.Interfaces = []Interface{}
@@ -468,4 +506,65 @@ func addresses(name string) []string {
 		}
 	}
 	return append(v4, v6...)
+}
+
+// readDefaultRoutes lists the IPv4 default routes of the main table from /proc/net/route (addresses are hex in host
+// order, little-endian on the machines Nodo runs on), lowest metric first.
+func readDefaultRoutes(root string) []Route {
+	out := []Route{}
+	sc := bufio.NewScanner(strings.NewReader(readFile(root, "proc/net/route")))
+	for sc.Scan() {
+		f := strings.Fields(sc.Text())
+		if len(f) < 8 || f[0] == "Iface" || f[1] != "00000000" || f[7] != "00000000" {
+			continue
+		}
+		flags, _ := strconv.ParseUint(f[3], 16, 16)
+		if flags&0x1 == 0 { // RTF_UP
+			continue
+		}
+		gw := ""
+		if b, err := hex.DecodeString(f[2]); err == nil && len(b) == 4 && flags&0x2 != 0 { // RTF_GATEWAY
+			var ip [4]byte
+			binary.BigEndian.PutUint32(ip[:], binary.LittleEndian.Uint32(b))
+			gw = net.IP(ip[:]).String()
+		}
+		metric, _ := strconv.Atoi(f[6])
+		out = append(out, Route{Iface: f[0], Gateway: gw, Metric: metric})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Metric < out[j].Metric })
+	return out
+}
+
+// readSourceRules reads the policy rules that pick a table by source address ("ip -j rule").
+func readSourceRules() ([]SourceRule, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	raw, err := exec.CommandContext(ctx, "ip", "-j", "-4", "rule", "show").Output()
+	if err != nil {
+		return nil, false
+	}
+	return parseSourceRules(raw), true
+}
+
+func parseSourceRules(raw []byte) []SourceRule {
+	var rules []struct {
+		Src    string `json:"src"`
+		SrcLen int    `json:"srclen"`
+		Table  string `json:"table"`
+	}
+	if json.Unmarshal(raw, &rules) != nil {
+		return nil
+	}
+	out := []SourceRule{}
+	for _, r := range rules {
+		if r.Src == "" || r.Src == "all" || r.Table == "" || r.Table == "main" || r.Table == "local" || r.Table == "default" {
+			continue
+		}
+		from := r.Src
+		if r.SrcLen > 0 && r.SrcLen < 32 {
+			from += "/" + strconv.Itoa(r.SrcLen)
+		}
+		out = append(out, SourceRule{From: from, Table: r.Table})
+	}
+	return out
 }

@@ -442,6 +442,12 @@ export interface HostView {
   pciCards: HostPciCard[];
   findings: HostFinding[];
   disks?: Array<{ path: string; totalMB: number; freeMB: number }>;
+  /** Default routes of the main table and the source rules in place. Absent on older agents. */
+  exits?: {
+    defaults: Array<{ iface: string; gateway: string; metric: number }>;
+    rules: Array<{ from: string; table: string }>;
+    rulesKnown: boolean;
+  };
 }
 
 export type PlayAction = "allow" | "deny";

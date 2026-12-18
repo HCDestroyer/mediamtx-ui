@@ -8,6 +8,7 @@ import type { BenchResult, HostFinding, HostInterface, HostView } from "../core/
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
 import { LoadingView } from "../components/StateViews";
+import { ExitsCard } from "../components/ExitsCard";
 import { hrefFor } from "../router";
 import { usePrefs } from "../store/prefs";
 
@@ -113,7 +114,7 @@ export default function SystemPage() {
             <Resources view={view} />
           </>) },
           { id: "benchmark", label: t.system.sections.benchmark, content: <Benchmark /> },
-          { id: "network", label: t.system.sections.network, content: <Network view={view} /> },
+          { id: "network", label: t.system.sections.network, content: (<><Network view={view} /><ExitsCard view={view} /></>) },
           { id: "hardware", label: t.system.sections.hardware, content: <Hardware view={view} /> },
         ]}
       />

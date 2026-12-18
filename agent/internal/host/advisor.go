@@ -1,5 +1,7 @@
 package host
 
+import "strings"
+
 // Finding is one observation with a stable id; the panel owns the wording (why it matters and what to do),
 // so the agent only says what it saw and with which numbers.
 type Finding struct {
@@ -91,6 +93,9 @@ func Advise(v View, tools []ToolPresence, encoders []string) []Finding {
 	if v.Tuning.RpFilter == 1 && physicalUp >= 2 {
 		add("net-rpfilter", "info", map[string]any{"interfaces": physicalUp})
 	}
+	if n := uncoveredExits(v); n > 0 {
+		add("net-multi-exit", "info", map[string]any{"exits": exitIfaces(v), "uncovered": n})
+	}
 	if v.Tuning.Governor != "" && v.Tuning.Governor != "performance" {
 		add("cpu-governor", "info", map[string]any{"governor": v.Tuning.Governor})
 	}
@@ -161,4 +166,45 @@ func firstOf(have, want []string) string {
 		}
 	}
 	return ""
+}
+
+func exitIfaces(v View) int {
+	seen := map[string]bool{}
+	for _, d := range v.Exits.Defaults {
+		seen[d.Iface] = true
+	}
+	return len(seen)
+}
+
+// uncoveredExits counts the interfaces with a default route of their own whose addresses no source rule covers, when
+// there are two or more such interfaces: replies to a request that came in through one of them leave by the main route.
+func uncoveredExits(v View) int {
+	if exitIfaces(v) < 2 || !v.Exits.RulesKnown {
+		return 0
+	}
+	covered := map[string]bool{}
+	for _, r := range v.Exits.Rules {
+		covered[strings.SplitN(r.From, "/", 2)[0]] = true
+	}
+	n := 0
+	seen := map[string]bool{}
+	for _, d := range v.Exits.Defaults {
+		if seen[d.Iface] {
+			continue
+		}
+		seen[d.Iface] = true
+		for _, i := range v.Interfaces {
+			if i.Name != d.Iface {
+				continue
+			}
+			for _, a := range i.Addrs {
+				ip := strings.SplitN(a, "/", 2)[0]
+				if strings.Contains(ip, ".") && !covered[ip] {
+					n++
+					break
+				}
+			}
+		}
+	}
+	return n
 }
