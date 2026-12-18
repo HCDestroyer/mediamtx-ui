@@ -92,6 +92,51 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "409": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/Problema" }
+    delete:
+      summary: Cerrar sesión en esta TV
+      description: |
+        El abonado saca la TV de su cuenta: vuelve a quedar pendiente, con su mismo código y su mismo token, y libera su
+        lugar entre los equipos del abonado. La TV de un sitio (una habitación) no puede cerrar sesión (`409`).
+      responses:
+        "200": { $ref: "#/components/responses/Estado" }
+        "409": { $ref: "#/components/responses/Problema" }
+  /prueba:
+    get:
+      summary: Prueba de red de la TV
+      description: |
+        Sin `kb`, responde vacío (`204`) para medir el tiempo de ida y vuelta. Con `kb`, envía ese número de kilobytes
+        (hasta 8192) de datos al azar, para medir la velocidad de bajada. Una descarga a la vez por equipo (`429`).
+      parameters:
+        - { name: kb, in: query, schema: { type: integer, minimum: 0, maximum: 8192 } }
+      responses:
+        "200": { description: Los datos pedidos., content: { application/octet-stream: {} } }
+        "204": { description: Respuesta vacía, para el tiempo de ida y vuelta. }
+        "400": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/Problema" }
+  /equipo/red:
+    post:
+      summary: Informe de red de la TV
+      description: El último informe se muestra en el panel, en Equipos de TV. Los contadores son desde que la app arrancó.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                downMbps: { type: number, description: Velocidad de bajada en la prueba. }
+                rttMs: { type: integer, description: Tiempo de ida y vuelta (mediana). }
+                jitterMs: { type: integer, description: Cuánto varía el tiempo de ida y vuelta. }
+                segMbps: { type: number, description: Velocidad a la que llegan los pedazos de video al ver. }
+                openMs: { type: integer, description: Tiempo promedio para abrir un canal. }
+                opens: { type: integer }
+                stalls: { type: integer, description: Veces que la imagen se detuvo a esperar datos. }
+                recoveries: { type: integer, description: Veces que la app tuvo que reabrir un canal. }
+                watchedMin: { type: integer }
+                steady: { type: boolean, description: La app usa el colchón mayor. }
+      responses:
+        "204": { description: Recibido. }
+        "400": { $ref: "#/components/responses/Problema" }
   /emparejar:
     post:
       summary: Emparejar una TV desde el teléfono con su código

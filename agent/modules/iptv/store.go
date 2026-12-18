@@ -224,6 +224,8 @@ var migrations = []string{
 	ALTER TABLE subscribers ADD COLUMN device_fallback TEXT NOT NULL DEFAULT '';`,
 	`ALTER TABLE packages ADD COLUMN start_channel TEXT NOT NULL DEFAULT '';
 	ALTER TABLE packages ADD COLUMN start_always INTEGER NOT NULL DEFAULT 0;`,
+	`ALTER TABLE devices ADD COLUMN net TEXT NOT NULL DEFAULT '';
+	ALTER TABLE devices ADD COLUMN net_at INTEGER NOT NULL DEFAULT 0;`,
 }
 
 // passwordIterations is lower than the panel accounts': players send the password with every request. The cache of

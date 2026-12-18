@@ -141,6 +141,39 @@ export interface IptvDevice {
   room?: string;
   /** "inalambrico" when the device is on a wireless link. */
   link?: string;
+  /** The TV's last network report. */
+  net?: IptvNetReport;
+}
+
+/** What a TV measures on its link to Nodo and while it plays; counters are since the app started. */
+export interface IptvNetReport {
+  downMbps: number;
+  rttMs: number;
+  jitterMs: number;
+  segMbps?: number;
+  openMs?: number;
+  opens?: number;
+  stalls?: number;
+  recoveries?: number;
+  watchedMin?: number;
+  steady?: boolean;
+  at: number;
+}
+
+export type NetQuality = "good" | "fair" | "bad";
+
+/**
+ * netQuality sums a report up for the panel. Bad: the picture stops often (more than 6 times an hour watched), the
+ * app had to reopen channels 3 times, the link is slow (under 6 Mbps), shaky (over 80 ms of jitter) or a channel
+ * takes over 6 s to open. Fair: some of that, milder.
+ */
+export function netQuality(n: IptvNetReport): NetQuality {
+  const hours = Math.max((n.watchedMin ?? 0) / 60, 1);
+  const stallsPerHour = (n.stalls ?? 0) / hours;
+  const slow = n.downMbps > 0 && n.downMbps < 6;
+  if (stallsPerHour > 6 || (n.recoveries ?? 0) >= 3 || slow || n.jitterMs > 80 || (n.openMs ?? 0) > 6000) return "bad";
+  if (stallsPerHour > 1 || (n.recoveries ?? 0) > 0 || (n.downMbps > 0 && n.downMbps < 15) || n.jitterMs > 30 || (n.openMs ?? 0) > 3000) return "fair";
+  return "good";
 }
 
 export interface ArgosNotice {

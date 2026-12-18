@@ -82,6 +82,8 @@ type Device struct {
 	Room string `json:"room,omitempty"`
 	// Link is set in the panel's list: inalambrico when the device is on a wireless link.
 	Link string `json:"link,omitempty"`
+	// Net is the TV's last network report (net.go), nil until it sends one.
+	Net *NetReport `json:"net,omitempty"`
 }
 
 // Registration is what the app sends when it registers.
@@ -291,23 +293,29 @@ func defaultDeliveries(d Device, wireless bool) (primary, fallback string) {
 const deviceCols = `d.id, d.code, d.mac, d.serial, d.install_id, d.kind, d.model, d.app_version, d.mode, d.state,
 	COALESCE(d.subscriber_id, 0), COALESCE(s.username, ''), COALESCE(s.name, ''), d.label, d.delivery, d.fallback,
 	d.start_channel, d.kids, d.tests, d.ip, d.last_ip, d.last_seen, d.created, d.enabled_at, d.conflicts,
-	d.conflict_ip, d.conflict_at, d.room`
+	d.conflict_ip, d.conflict_at, d.room, d.net`
 
 const deviceFrom = ` FROM devices d LEFT JOIN subscribers s ON s.id = d.subscriber_id `
 
 func scanDevice(row interface{ Scan(...any) error }) (Device, error) {
 	var d Device
 	var kids int
-	var tests string
+	var tests, netJSON string
 	err := row.Scan(&d.ID, &d.Code, &d.MAC, &d.Serial, &d.InstallID, &d.Kind, &d.Model, &d.AppVersion, &d.Mode, &d.State,
 		&d.SubscriberID, &d.Username, &d.Subscriber, &d.Label, &d.Delivery, &d.Fallback, &d.StartChannel, &kids, &tests,
-		&d.IP, &d.LastIP, &d.LastSeen, &d.Created, &d.EnabledAt, &d.Conflicts, &d.ConflictIP, &d.ConflictAt, &d.Room)
+		&d.IP, &d.LastIP, &d.LastSeen, &d.Created, &d.EnabledAt, &d.Conflicts, &d.ConflictIP, &d.ConflictAt, &d.Room, &netJSON)
 	if errors.Is(err, sql.ErrNoRows) {
 		return d, ErrNotFound
 	}
 	d.Kids = kids == 1
 	d.Tests = map[string]bool{}
 	_ = json.Unmarshal([]byte(tests), &d.Tests)
+	if netJSON != "" {
+		var n NetReport
+		if json.Unmarshal([]byte(netJSON), &n) == nil {
+			d.Net = &n
+		}
+	}
 	return d, err
 }
 

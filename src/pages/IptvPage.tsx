@@ -5,8 +5,7 @@ import { AgentError } from "../core/agent/api";
 import {
   DELIVERIES, USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, fromDateInput, isOnline, normalizeCode, generatePassword, iptvApi, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword,
   type ArgosOutbox, type ArgosSync, type IptvPayAccount, type IptvPayment, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
-  type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary,
-} from "../core/agent/iptv";
+  type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary, netQuality, type IptvNetReport, type NetQuality } from "../core/agent/iptv";
 import { FormTabs } from "../components/FormTabs";
 import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
 import { SwitchField } from "../components/SwitchField";
@@ -44,6 +43,31 @@ async function copy(text: string) {
   } catch {
     toast.danger(T.failed);
   }
+}
+
+const NET_DOT: Record<NetQuality, string> = { good: "bg-[var(--success)]", fair: "bg-[var(--warning)]", bad: "bg-[var(--danger)]" };
+
+/** One line with what the TV measured: how good its link is, in plain words first, then the numbers. */
+function NetLine({ net }: { net: IptvNetReport }) {
+  const N = T.dev.net;
+  const q = netQuality(net);
+  const dec = (v: number) => v.toLocaleString("es", { maximumFractionDigits: v >= 100 ? 0 : 1 });
+  const parts = [
+    net.downMbps ? `${dec(net.downMbps)} Mbps` : "",
+    net.rttMs ? fmt(N.rtt, { ms: net.rttMs }) : "",
+    net.jitterMs > 30 ? fmt(N.jitter, { ms: net.jitterMs }) : "",
+    net.opens ? fmt(N.open, { s: dec((net.openMs ?? 0) / 1000) }) : "",
+    net.watchedMin ? fmt(net.stalls ? N.stalls : N.noStalls, { n: net.stalls ?? 0, h: dec(net.watchedMin / 60) }) : "",
+    net.recoveries === 1 ? N.recovery : net.recoveries ? fmt(N.recoveries, { n: net.recoveries }) : "",
+    net.steady ? N.steady : "",
+  ].filter(Boolean);
+  return (
+    <p className="flex flex-wrap items-center gap-x-1.5 text-xs" data-testid="iptv-dev-net">
+      <span className={`size-2 rounded-full ${NET_DOT[q]}`} aria-hidden />
+      <span className="font-semibold">{N.quality[q]}</span>
+      <span className="text-[var(--muted)]">· {parts.join(" · ")} · {when(net.at)}</span>
+    </p>
+  );
 }
 
 function when(unix?: number): string {
@@ -1333,6 +1357,7 @@ function DevicesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Cat
                     {d.lastIp ? ` · ${d.lastIp}` : ""}{d.startChannel && name(d.startChannel) ? ` · ${D.startChannel}: ${name(d.startChannel)}` : ""}
                   </p>
                   {d.conflicts ? <p className="text-xs text-[var(--warning)]">{fmt(D.conflicts, { n: d.conflicts, ip: d.conflictIp ?? "—" })}</p> : null}
+                  {d.net ? <NetLine net={d.net} /> : null}
                 </Card.Content>
               </Card>
             </li>

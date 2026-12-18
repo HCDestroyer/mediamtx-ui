@@ -72,6 +72,8 @@
     failed: false, // the channel tuned did not play: the notice is up, or the viewer went to pick another
     payReminder: false,
     favs: readFavs(),
+    net: { opens: 0, openSum: 0, stalls: 0, recoveries: 0, segBytes: 0, segSec: 0, watchedMin: 0, test: null },
+    stallsRecent: 0,
     prefs: readPrefs(), // audio: default language ("" = as the channel comes); audioBy: per channel key; subs; subSize; start
     code: "",
     settingsSel: 0,
@@ -312,17 +314,33 @@
   }
 
   // showPay is the payment screen: the service paused (stopped), or how to pay a reminder (watching goes on behind).
+  // fromReminder is true for a reminder, "account" for the statement asked from Ajustes, false for a paused service.
   function showPay(a, fromReminder) {
-    $("pay-pause").hidden = fromReminder;
-    $("pay-title").textContent = fromReminder ? "Así puede pagar" : "Su servicio está en pausa";
-    $("pay-text").textContent = fromReminder
+    var account = fromReminder === "account";
+    $("pay-pause").hidden = Boolean(fromReminder);
+    $("pay-title").textContent = account ? "Estado de cuenta" : fromReminder ? "Así puede pagar" : "Su servicio está en pausa";
+    $("pay-text").textContent = account
+      ? (a.balance ? "Tiene un saldo pendiente. Así puede pagarlo:" : a.unavailable ? "Ahora no se pudo consultar el saldo. Pruebe en un rato." : "Está al día. ¡Gracias!")
+      : fromReminder
       ? "Sus canales siguen activos. Pague cuando pueda y el aviso deja de aparecer."
       : "Para volver a ver sus canales, pague el saldo pendiente. En cuanto se registre el pago, la TV vuelve sola.";
     var facts = $("pay-facts");
     facts.innerHTML = "";
+    if (account) {
+      var acc = state.account || {};
+      var states = { activo: acc.overdue ? "Activo · pago pendiente" : "Activo", corte: "En pausa por pago", pendiente: "Por activar", baja: "De baja" };
+      if (acc.state) facts.appendChild(fact("Servicio", states[acc.state] || acc.state));
+      if (!a.balance && !a.unavailable) facts.appendChild(fact("Saldo", "Sin saldo pendiente"));
+    }
     if (a.balance) facts.appendChild(fact("Saldo pendiente", money(a), true));
     var due = dueOf(a);
-    if (due) facts.appendChild(fact(due.past ? "Venció el" : "Vence el", due.text));
+    if (due) facts.appendChild(fact(account && !a.balance ? "Servicio hasta" : due.past ? "Venció el" : "Vence el", due.text));
+    if (account) {
+      (a.invoices || []).slice(0, 3).forEach(function (i) {
+        facts.appendChild(fact("Factura " + (i.number || ""), (i.total || "") + (i.dueDate ? " · vence " + i.dueDate.slice(0, 10) : "")));
+      });
+      if (a.stale && a.updatedAt) facts.appendChild(fact("Consultado", new Date(a.updatedAt * 1000).toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })));
+    }
     $("pay-instr").textContent = a.instructions || "";
     $("pay-instr").hidden = !a.instructions;
     var accts = $("pay-accounts");
@@ -339,7 +357,7 @@
     var oldCard = $("pay-card");
     oldCard.parentNode.replaceChild(payCard(a), oldCard);
     $("pay-check").textContent = fromReminder ? "Volver a la TV" : "Ya pagué: comprobar";
-    state.payReminder = fromReminder;
+    state.payReminder = Boolean(fromReminder);
     show("pay");
     $("pay-check").focus();
     if (!fromReminder) {
@@ -470,6 +488,7 @@
     var ch = state.channels[i];
     localStorage.setItem(KEY_LAST, ch.key);
     state.loading = true;
+    state.tuneAt = Date.now();
     applyFit();
     if (state.view === "notice" || state.view === "kids" || state.view === "guide") show("");
     banner(ch, "Cargando…");
@@ -503,6 +522,7 @@
 
   // retune opens the channel again after a short pause; after three tries in a row it shows "sin señal".
   function retune(ch, attempt) {
+    state.net.recoveries++;
     state.retunes = (state.retuneOf === ch.key ? state.retunes || 0 : 0) + 1;
     state.retuneOf = ch.key;
     if (state.retunes > 3) {
@@ -515,12 +535,121 @@
     }, 1500);
   }
 
+  // ---- network test and report ----
+
+  function mbps(v) {
+    return (v >= 100 ? Math.round(v) : v.toFixed(1).replace(".", ",")) + " Mbps";
+  }
+  function probe(path) {
+    var h = {};
+    if (state.token) h.Authorization = "Bearer " + state.token;
+    return fetch(API + path, { headers: h, cache: "no-store" });
+  }
+
+  // netTest measures the link to Nodo: a few round trips and a download (1 MB, or 8 MB when the first is too quick to
+  // time well). A shaky or slow link makes the next channel open with the larger cushion.
+  function netTest() {
+    if (state.netBusy) return Promise.reject(new Error("busy"));
+    state.netBusy = true;
+    var times = [];
+    var ping = function (n) {
+      if (!n) return Promise.resolve();
+      var t0 = performance.now();
+      return probe("/prueba").then(function () { times.push(performance.now() - t0); return ping(n - 1); });
+    };
+    var down = function (kb) {
+      var t0 = performance.now();
+      return probe("/prueba?kb=" + kb).then(function (r) {
+        if (!r.ok) throw new Error("prueba " + r.status);
+        return r.arrayBuffer();
+      }).then(function (b) { return { bytes: b.byteLength, sec: (performance.now() - t0) / 1000 }; });
+    };
+    return ping(6).then(function () { return down(1024); }).then(function (x) {
+      return x.sec < 0.4 ? down(8192) : x;
+    }).then(function (x) {
+      times.shift(); // the first one also opens the connection
+      var sorted = times.slice().sort(function (a, b) { return a - b; });
+      var jit = 0;
+      for (var i = 1; i < times.length; i++) jit += Math.abs(times[i] - times[i - 1]);
+      var res = { downMbps: x.bytes * 8 / Math.max(x.sec, 0.001) / 1e6, rttMs: Math.round(sorted[Math.floor(sorted.length / 2)] || 0),
+        jitterMs: Math.round(times.length > 1 ? jit / (times.length - 1) : 0) };
+      state.net.test = res;
+      state.netSteady = res.jitterMs > 40 || res.downMbps < 10 || state.stallsRecent >= 3;
+      state.netBusy = false;
+      sendNet();
+      return res;
+    }, function (e) {
+      state.netBusy = false;
+      throw e;
+    });
+  }
+
+  // sendNet tells Nodo the last numbers; the panel shows them in Equipos de TV.
+  function sendNet() {
+    if (!state.config) return;
+    var n = state.net, tst = n.test || {};
+    call("POST", "/equipo/red", { downMbps: tst.downMbps || 0, rttMs: tst.rttMs || 0, jitterMs: tst.jitterMs || 0,
+      segMbps: n.segSec ? n.segBytes * 8 / n.segSec / 1e6 : 0, openMs: n.opens ? Math.round(n.openSum / n.opens) : 0, opens: n.opens,
+      stalls: n.stalls, recoveries: n.recoveries, watchedMin: n.watchedMin, steady: steadyNow() }).catch(function () {});
+  }
+
+  // scheduleNet starts the routine once a channel plays: a test a little later (not while the first picture loads),
+  // then every six hours, and a report every ten minutes.
+  function scheduleNet() {
+    if (state.netScheduled) return;
+    state.netScheduled = true;
+    setTimeout(function () { netTest().catch(function () {}); }, 8000);
+    setInterval(function () { netTest().catch(function () {}); }, 6 * 3600 * 1000);
+    setInterval(sendNet, 10 * 60 * 1000);
+    setInterval(function () {
+      if (!video.paused && video.readyState >= 3) state.net.watchedMin++;
+      state.stallsRecent = 0; // the window for "three stops" is a minute
+    }, 60000);
+  }
+
+  // ---- the account from Ajustes, and signing this TV out ----
+
+  function showStatement() {
+    statement().then(function (a) { showPay(a, "account"); }, function () { showPay({ unavailable: true }, "account"); });
+  }
+
+  // signOut asks twice (the second OK confirms), then the TV goes back to its code, free for another account.
+  function signOut() {
+    if (!state.logoutArmed) {
+      state.logoutArmed = true;
+      renderSettings();
+      return;
+    }
+    state.logoutArmed = false;
+    call("DELETE", "/equipo/acceso").then(function (r) {
+      if (r.status !== 200) throw problemOf(r, "No se pudo cerrar la sesión.");
+      stop();
+      state.channels = [];
+      state.current = -1;
+      state.config = null;
+      state.account = null;
+      state.etag = "";
+      localStorage.removeItem(KEY_LAST);
+      show("");
+      onStatus(r.data);
+    }).catch(function (e) {
+      showNotice({ title: "No se pudo cerrar la sesión", text: e.message || "Pruebe de nuevo en un momento.", retry: function () { show(""); openSettings(); } });
+    });
+  }
+
   // hlsOptions sets the cushion against micro-cuts. The player plays some segments behind live (each one about
   // 4 seconds) and keeps loading ahead: a short network hiccup empties the cushion instead of freezing the picture.
   // On a wireless link, or when the viewer asks for "Más estable", it plays one segment further back and insists
   // more on a segment that is slow or fails. The server lists 5 segments, so 4 behind is the most it can be.
+  function steadyNow() {
+    var pref = state.prefs.buffer;
+    if (pref === "more") return true;
+    if (pref === "normal") return false;
+    return Boolean((state.config && state.config.link === "inalambrico") || state.netSteady);
+  }
+
   function hlsOptions() {
-    var steady = (state.config && state.config.link === "inalambrico") || state.prefs.buffer === "more";
+    var steady = steadyNow();
     var retry = { maxNumRetry: steady ? 6 : 4, retryDelayMs: 500, maxRetryDelayMs: 4000 };
     return {
       enableWorker: false, lowLatencyMode: false, backBufferLength: 30, enableCEA708Captions: true, renderTextTracksNatively: true,
@@ -539,7 +668,18 @@
       var hls = new window.Hls(hlsOptions());
       state.hls = hls;
       var recoveries = 0;
+      hls.on(window.Hls.Events.FRAG_LOADED, function (_, d) {
+        var s = d.frag && d.frag.stats;
+        if (!s || !s.loaded || !s.loading) return;
+        var sec = (s.loading.end - s.loading.start) / 1000;
+        if (sec > 0) { state.net.segBytes += s.loaded; state.net.segSec += sec; }
+      });
       hls.on(window.Hls.Events.ERROR, function (_, data) {
+        if (data.details === "bufferStalledError" && attempt === state.attempt && !state.loading) {
+          state.net.stalls++;
+          // Three stops on a channel that was playing: the next channel opens with the larger cushion.
+          if (++state.stallsRecent >= 3) state.netSteady = true;
+        }
         if (!data.fatal || attempt !== state.attempt) return;
         if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
           // Twice at most: a channel that was still starting can leave a piece hls.js never gets past, and
@@ -593,6 +733,12 @@
     if (state.loading && ch && state.attached === state.attempt && !video.paused && video.readyState >= 3) {
       state.loading = false;
       state.retunes = 0;
+      if (state.tuneAt) {
+        state.net.opens++;
+        state.net.openSum += Date.now() - state.tuneAt;
+        state.tuneAt = 0;
+      }
+      scheduleNet();
       banner(ch, "");
     }
   }
@@ -854,7 +1000,7 @@
     try { p = JSON.parse(localStorage.getItem(KEY_PREFS) || "{}") || {}; } catch (e) { p = {}; }
     var vol = typeof p.volume === "number" ? Math.max(0, Math.min(100, Math.round(p.volume / 10) * 10)) : 100;
     return { audio: p.audio || "", audioBy: p.audioBy || {}, subs: !!p.subs, subSize: p.subSize || "normal", start: p.start || "last",
-      fit: ["auto", "16:9", "4:3", "zoom", "stretch"].indexOf(p.fit) >= 0 ? p.fit : "auto", buffer: p.buffer === "more" ? "more" : "normal", fitBy: p.fitBy || {}, volume: vol, mute: !!p.mute };
+      fit: ["auto", "16:9", "4:3", "zoom", "stretch"].indexOf(p.fit) >= 0 ? p.fit : "auto", buffer: p.buffer === "more" || p.buffer === "normal" ? p.buffer : "auto", fitBy: p.fitBy || {}, volume: vol, mute: !!p.mute };
   }
   function savePrefs() {
     localStorage.setItem(KEY_PREFS, JSON.stringify(state.prefs));
@@ -1096,10 +1242,13 @@
       show: function (v) { return FITS[v]; }, apply: applyFit });
     rows.push({ label: "Volumen", values: volumeValues(), get: function () { return state.prefs.volume; },
       set: function (v) { state.prefs.volume = v; state.prefs.mute = false; }, show: function (v) { return v + " %"; }, apply: applyVolume });
-    var wireless = state.config && state.config.link === "inalambrico";
-    rows.push({ label: "Estabilidad del video", values: ["normal", "more"], get: function () { return wireless ? "more" : state.prefs.buffer; },
-      set: function (v) { if (!wireless) state.prefs.buffer = v; },
-      show: function (v) { return wireless ? "Más estable (enlace inalámbrico)" : v === "more" ? "Más estable · unos segundos más atrás" : "Normal"; }, apply: retune });
+    rows.push({ label: "Estabilidad del video", values: ["auto", "normal", "more"], get: function () { return state.prefs.buffer; },
+      set: function (v) { state.prefs.buffer = v; },
+      show: function (v) {
+        if (v === "more") return "Más estable · unos segundos más atrás";
+        if (v === "normal") return "Normal";
+        return steadyNow() ? "Automática · ahora más estable" : "Automática · ahora normal";
+      }, apply: retune });
     rows.push({ label: "Tamaño de los subtítulos", values: ["normal", "big"], get: function () { return state.prefs.subSize; },
       set: function (v) { state.prefs.subSize = v; }, show: function (v) { return v === "big" ? "Grande" : "Normal"; }, apply: applySubs });
     // When the operator fixed the start channel the choice is not the viewer's: the row is left out.
@@ -1107,8 +1256,14 @@
       rows.push({ label: "Al encender la TV", values: ["last", "first"], get: function () { return state.prefs.start; },
         set: function (v) { state.prefs.start = v; }, show: function (v) { return v === "first" ? "Canal de inicio" : "Último canal visto"; } });
     }
-    if (state.account && state.account.screen === "recordatorio") {
-      rows.push({ label: "Ver cómo pagar", action: function () { statement().then(function (a) { showPay(a, true); }).catch(function () {}); } });
+    rows.push({ label: "Estado de cuenta", action: showStatement });
+    rows.push({ label: state.netBusy ? "Probando la red…" : "Probar la red", action: function () {
+      if (state.netBusy) return;
+      netTest().then(null, function () {}).then(function () { if (state.view === "settings") renderSettings(); });
+      renderSettings();
+    } });
+    if (!(state.account && state.account.kind === "sitio")) {
+      rows.push({ label: state.logoutArmed ? "¿Seguro? OK otra vez para cerrar sesión" : "Cerrar sesión en esta TV", action: signOut });
     }
     if (fromApp) rows.push({ label: "Cambiar servidor", action: function () { history.back(); } });
     rows.push({ label: "Volver a la TV", action: closeSettings });
@@ -1118,6 +1273,7 @@
   function openSettings() {
     if (!state.config) return;
     state.settingsSel = 0;
+    state.logoutArmed = false;
     show("settings");
     clock();
     renderSettings();
@@ -1249,6 +1405,10 @@
     add("Código del equipo", state.code);
     add("Servidor", location.host);
     add("Canales", String(state.channels.length));
+    var n = state.net, tst = n.test;
+    if (tst) add("Red de esta TV", mbps(tst.downMbps) + " · responde en " + tst.rttMs + " ms" + (tst.jitterMs > 40 ? " · inestable" : ""));
+    if (n.opens) add("Abre un canal en", (n.openSum / n.opens / 1000).toFixed(1).replace(".", ",") + " s");
+    if (n.opens) add("Cortes de imagen", n.stalls ? String(n.stalls) + " desde que se encendió" : "Ninguno desde que se encendió");
     add("Versión", APP_VERSION);
   }
 
