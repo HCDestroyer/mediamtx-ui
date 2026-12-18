@@ -86,7 +86,7 @@ fun LoaderRing(sizePx: Int = 96, label: String = "") {
             drawArc(track, 0f, 360f, false, style = Stroke(w))
             drawArc(gold, -90f, 100f, false, style = Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
         }
-        if (label.isNotEmpty()) Mono(label, (sizePx * 0.55f).toInt())
+        if (label.isNotEmpty()) Mono(label, (sizePx * 0.55f).toInt(), exact = label == "Nodo")
     }
 }
 
@@ -160,13 +160,13 @@ fun Field(
 }
 
 @Composable
-fun ServerScreen(initial: String, error: String, onConnect: (String) -> Unit, onXtream: () -> Unit) {
+fun ServerScreen(initial: String, error: String, onConnect: (String) -> Unit, onXtream: () -> Unit, onAccounts: (() -> Unit)? = null) {
     var value by rememberSaveable { mutableStateOf(initial) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Solid {
         Column(Modifier.width(px(720)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(px(22))) {
-            Mono("Nodo", 72)
+            Mono("Nodo", 72, exact = true)
             T("Escriba la dirección de su proveedor", 36, weight = FontWeight.Black)
             T("Se la da su proveedor de cable o internet. Solo se pide una vez.", 20, C.muted)
             Field(value, { value = it }, "Dirección del servidor", keyboard = KeyboardType.Uri, done = { onConnect(value) }, focus = focus)
@@ -175,6 +175,7 @@ fun ServerScreen(initial: String, error: String, onConnect: (String) -> Unit, on
                 NodoButton("Conectar", { onConnect(value) }, primary = true)
                 NodoButton("Usar una cuenta Xtream", onXtream)
             }
+            onAccounts?.let { NodoButton("Cuentas guardadas", it) }
         }
     }
 }
@@ -193,7 +194,7 @@ fun ModeScreen(looksLikeTv: Boolean, onPick: (Boolean) -> Unit) {
     ).sortedBy { if (it.first == looksLikeTv) 0 else 1 }
     Solid {
         Column(Modifier.widthIn(max = px(720)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(px(22))) {
-            Mono("Nodo", 72)
+            Mono("Nodo", 72, exact = true)
             T("¿Dónde va a ver Nodo TV?", 36, weight = FontWeight.Black)
             T("Así se acomoda la pantalla. Puede cambiarlo después en Opciones.", 20, C.muted)
             choices.forEachIndexed { i, (tv, texts) ->
@@ -208,7 +209,7 @@ fun ModeScreen(looksLikeTv: Boolean, onPick: (Boolean) -> Unit) {
 
 /** The sign-in of an Xtream account: the server of the line, its user and password. */
 @Composable
-fun XtreamScreen(server: String, user: String, error: String, busy: Boolean, saved: Boolean, onLogin: (String, String, String) -> Unit, onBack: () -> Unit) {
+fun XtreamScreen(server: String, user: String, error: String, busy: Boolean, saved: Boolean, onLogin: (String, String, String) -> Unit, onBack: () -> Unit, onAccounts: (() -> Unit)? = null) {
     var s by rememberSaveable { mutableStateOf(server) }
     var u by rememberSaveable { mutableStateOf(user) }
     var p by rememberSaveable { mutableStateOf("") }
@@ -227,6 +228,54 @@ fun XtreamScreen(server: String, user: String, error: String, busy: Boolean, sav
                 NodoButton(if (busy) "Entrando…" else "Entrar", { if (!busy) onLogin(s, u, p) }, primary = true)
                 NodoButton(if (saved) "Dejar esta cuenta" else "Volver", onBack)
             }
+            onAccounts?.let { NodoButton("Cuentas guardadas", it) }
+        }
+    }
+}
+
+/** The accounts saved on this device: pick one to switch to it, add a Nodo server or an Xtream line, or forget one. */
+@Composable
+fun AccountsScreen(
+    accounts: List<com.nodo.tv.data.SavedAccount>,
+    active: String,
+    onPick: (com.nodo.tv.data.SavedAccount) -> Unit,
+    onForget: (com.nodo.tv.data.SavedAccount) -> Unit,
+    onAdd: (xtream: Boolean) -> Unit,
+    onBack: () -> Unit,
+) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    // "Quitar" asks once: a remote's OK pressed one row too far must not lose an account.
+    var confirm by remember { mutableStateOf("") }
+    Solid {
+        Column(Modifier.widthIn(max = px(720)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(px(18))) {
+            Mono("⇄", 72)
+            T("Cuentas", 36, weight = FontWeight.Black)
+            T("Cambie entre sus servidores Nodo y sus cuentas Xtream sin volver a escribirlas. Se guardan solo en este equipo.", 18, C.muted)
+            if (accounts.isEmpty()) T("Todavía no hay cuentas guardadas.", 18, C.muted)
+            accounts.forEachIndexed { i, a ->
+                val inUse = a.key == active
+                Column(verticalArrangement = Arrangement.spacedBy(px(6))) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(px(12)), verticalAlignment = Alignment.CenterVertically) {
+                        NodoButton(
+                            (if (a.xtream) "XC  " else "Nodo  ") + a.name + if (inUse) "  · en uso" else "",
+                            { onPick(a) },
+                            Modifier.weight(1f),
+                            primary = inUse,
+                            focus = if (i == 0) first else null,
+                        )
+                        NodoButton(if (confirm == a.key) "¿Quitar?" else "Quitar", {
+                            if (confirm == a.key) { confirm = ""; onForget(a) } else confirm = a.key
+                        })
+                    }
+                    T(a.server + if (a.xtream) " · usuario ${a.user}" else "", 15, C.muted, maxLines = 1)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(px(16))) {
+                NodoButton("+ Servidor Nodo", { onAdd(false) }, focus = if (accounts.isEmpty()) first else null)
+                NodoButton("+ Cuenta Xtream", { onAdd(true) })
+            }
+            NodoButton("Volver", onBack)
         }
     }
 }

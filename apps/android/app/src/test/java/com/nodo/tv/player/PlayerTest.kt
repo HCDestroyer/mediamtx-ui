@@ -4,6 +4,8 @@ import com.nodo.tv.data.Channel
 import com.nodo.tv.data.Delivery
 import com.nodo.tv.data.DeviceConfig
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlayerTest {
@@ -43,5 +45,16 @@ class PlayerTest {
         val ext = ByteArray(12 + 8 + 8 + 188).also { it[0] = (0x80 or 0x10 or 2).toByte(); it[12 + 8 + 3] = 1; it[28] = 0x47 }
         assertEquals(28, MulticastDataSource.payloadStart(ext, ext.size))
         assertEquals(-1, MulticastDataSource.payloadStart(ByteArray(4), 4))
+    }
+
+    @Test
+    fun softwareDecoderOnlyWhenTheStreamArrives() {
+        // Video found and data held but no picture: the device's decoder, not the stream.
+        assertTrue(NodoPlayer.needsSoftwareDecoder(null, videoFound = true, bufferedMs = 4000))
+        // Nothing arrived: the network or the server, a software decoder would not help.
+        assertFalse(NodoPlayer.needsSoftwareDecoder(null, videoFound = false, bufferedMs = 0))
+        assertFalse(NodoPlayer.needsSoftwareDecoder(null, videoFound = true, bufferedMs = 200))
+        assertTrue(NodoPlayer.needsSoftwareDecoder(androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED, false, 0))
+        assertFalse(NodoPlayer.needsSoftwareDecoder(androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, true, 5000))
     }
 }

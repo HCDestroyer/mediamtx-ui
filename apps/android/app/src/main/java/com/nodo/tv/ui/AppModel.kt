@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.util.UnstableApi
 import com.nodo.tv.BuildConfig
 import com.nodo.tv.Updater
+import com.nodo.tv.data.SavedAccount
 import com.nodo.tv.data.Api
 import com.nodo.tv.data.NotNodo
 import com.nodo.tv.data.reachError
@@ -45,7 +46,8 @@ import org.json.JSONObject
 
 sealed interface Screen {
     data object Starting : Screen
-    data class Server(val error: String = "") : Screen
+    /** The Nodo address; [fresh] when adding another account (starts blank). */
+    data class Server(val error: String = "", val fresh: Boolean = false) : Screen
     data class Rejected(val reason: String) : Screen
     data class Offline(val retryIn: Int) : Screen
     data class Pending(val code: String, val id: String, val message: String) : Screen
@@ -56,7 +58,10 @@ sealed interface Screen {
     /** The first time: is this a television or a phone/tablet? */
     data object Mode : Screen
     /** The sign-in of an Xtream account; [server] fills the address (one typed as a Nodo server that was not one). */
-    data class Xtream(val error: String = "", val busy: Boolean = false, val server: String = "") : Screen
+    data class Xtream(val error: String = "", val busy: Boolean = false, val server: String = "", val fresh: Boolean = false) : Screen
+
+    /** The accounts saved on this device, to switch between them or add one. */
+    data object Accounts : Screen
 }
 
 @UnstableApi
@@ -190,11 +195,80 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (store.xtServer.isNotEmpty()) {
-            xtreamLogin(store.xtServer, store.xtUser, store.xtPass)
+            // A saved line signs in on its own: "Conectando", not the sign-in form flashing by.
+            xtreamLogin(store.xtServer, store.xtUser, store.xtPass, quiet = true)
             return
         }
         val server = store.server.ifEmpty { BuildConfig.DEFAULT_SERVER }
-        if (server.isEmpty()) _screen.value = Screen.Server() else connect(server)
+        _screen.value = when {
+            server.isNotEmpty() -> return connect(server)
+            _accounts.value.isNotEmpty() -> Screen.Accounts
+            else -> Screen.Server()
+        }
+    }
+
+    // ---- saved accounts ----
+
+    private val _accounts = MutableStateFlow(com.nodo.tv.data.Accounts.parse(store.accounts))
+    val accounts: StateFlow<List<SavedAccount>> = _accounts
+
+    /** The account in use now, as a key of the saved list. */
+    val activeAccount: String
+        get() = if (store.xtServer.isNotEmpty()) SavedAccount.keyOf("xtream", store.xtServer, store.xtUser) else SavedAccount.keyOf("nodo", store.server)
+
+    private fun saveAccounts(list: List<SavedAccount>) {
+        _accounts.value = list
+        store.accounts = com.nodo.tv.data.Accounts.encode(list)
+    }
+
+    /** Keeps the account being watched in the saved list (latest first), with this device's token for a Nodo server. */
+    private fun rememberAccount() {
+        val a = if (xtream != null) {
+            SavedAccount("xtream", store.xtUser + " · " + hostOf(store.xtServer), store.xtServer, store.xtUser, store.xtPass)
+        } else {
+            if (store.server.isEmpty()) return
+            SavedAccount("nodo", site?.name?.ifBlank { null } ?: hostOf(store.server), store.server, token = store.token)
+        }
+        saveAccounts(com.nodo.tv.data.Accounts.upsert(_accounts.value, a))
+    }
+
+    private fun hostOf(server: String): String = runCatching { java.net.URI(serverOrigin(server)).host }.getOrNull() ?: server
+
+    fun openAccounts() {
+        loops?.cancel()
+        stopWatching()
+        _screen.value = Screen.Accounts
+    }
+
+    /** Goes to a saved account: its Nodo server with this device's token there, or its Xtream line. */
+    fun switchAccount(a: SavedAccount) {
+        if (a.xtream) {
+            xtreamLogin(a.server, a.user, a.pass, quiet = true)
+            return
+        }
+        dropXtream()
+        store.server = a.server
+        store.token = a.token
+        connect(a.server)
+    }
+
+    fun forgetAccount(a: SavedAccount) = saveAccounts(com.nodo.tv.data.Accounts.remove(_accounts.value, a.key))
+
+    /** Adds an account: the Nodo address or the Xtream sign-in, blank. */
+    fun addAccount(xtream: Boolean) {
+        loops?.cancel()
+        stopWatching()
+        _screen.value = if (xtream) Screen.Xtream(fresh = true) else Screen.Server(fresh = true)
+    }
+
+    /** Back from a sign-in or the accounts: to the channels when there are some, else start again. */
+    fun back() {
+        if (_lineup.value?.channels?.isNotEmpty() == true && player != null && device != null) {
+            _screen.value = Screen.Watch
+            resume()
+        } else {
+            start()
+        }
     }
 
     /**
@@ -225,14 +299,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         _screen.value = Screen.Xtream()
     }
 
-    fun xtreamLogin(server: String, user: String, password: String) {
+    /** The address being connected to, for the "Conectando" screen (a Nodo server or an Xtream line). */
+    var connectingTo = ""
+        private set
+
+    fun xtreamLogin(server: String, user: String, password: String, quiet: Boolean = false) {
         val origin = serverOrigin(server)
         if (origin.isEmpty() || user.isBlank()) {
             _screen.value = Screen.Xtream("Escriba la dirección del servidor Xtream, el usuario y la contraseña.")
             return
         }
         loops?.cancel()
-        _screen.value = Screen.Xtream(busy = true)
+        connectingTo = hostOf(server)
+        _screen.value = if (quiet) Screen.Starting else Screen.Xtream(busy = true)
         loops = viewModelScope.launch {
             try {
                 val x = Xtream(origin, user.trim(), password)
@@ -274,6 +353,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** Leaves the Xtream mode: forgets the line and goes back to the Nodo server. */
     fun leaveXtream() {
+        // "Dejar esta cuenta": it also leaves the saved list.
+        saveAccounts(com.nodo.tv.data.Accounts.remove(_accounts.value, SavedAccount.keyOf("xtream", store.xtServer, store.xtUser)))
+        dropXtream()
+        start()
+    }
+
+    /** Forgets the Xtream line in use (it stays in the saved accounts) and everything that came from it. */
+    private fun dropXtream() {
+        if (xtream == null && store.xtServer.isEmpty()) return
         loops?.cancel()
         stopWatching()
         player?.release()
@@ -287,7 +375,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         store.xtServer = ""
         store.xtUser = ""
         store.xtPass = ""
-        start()
     }
 
     fun connect(input: String) {
@@ -300,6 +387,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             _screen.value = Screen.Server("Escriba la dirección que le dio su proveedor, por ejemplo 10.0.0.1:8080.")
             return
         }
+        connectingTo = input.trim()
+        dropXtream() // a Nodo server now: the Xtream line in use stays only in the saved accounts
         loops?.cancel()
         _screen.value = Screen.Starting
         loops = viewModelScope.launch {
@@ -494,7 +583,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private fun watch(l: Lineup) {
         val d = device ?: return
-        val p = player ?: NodoPlayer(getApplication(), viewModelScope, api!!, d.config, onStale = { reloadAndReplay() }, onNoAccess = { if (xtream == null) checkPayment() })
+        rememberAccount()
+        val p = player ?: NodoPlayer(getApplication(), viewModelScope, api!!, d.config, onStale = { reloadAndReplay() }, onNoAccess = { if (xtream == null) checkPayment() },
+            softwareVideo = store.softwareVideo, onSoftwareVideo = { store.softwareVideo = true })
             .also { player = it }
         _screen.value = Screen.Watch
         val start = when {

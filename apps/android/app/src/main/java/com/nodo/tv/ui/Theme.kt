@@ -121,12 +121,14 @@ fun NodoButton(
 
 /** The round logo with the first letters of a name, like the channel tiles of Nodo TV. */
 @Composable
-fun Mono(text: String, sizePx: Int, modifier: Modifier = Modifier, bg: Color = C.gold, fg: Color = C.ink) {
+fun Mono(text: String, sizePx: Int, modifier: Modifier = Modifier, bg: Color = C.gold, fg: Color = C.ink, exact: Boolean = false) {
     Box(
         modifier.size(px(sizePx)).background(bg, RoundedCornerShape(px(sizePx / 4))),
         contentAlignment = Alignment.Center,
     ) {
-        T(initials(text), sizePx / 3, fg, FontWeight.Black, maxLines = 1)
+        // [exact]: the text as given (a word such as "Nodo"), a little smaller when it is longer than initials.
+        val shown = if (exact) text else initials(text)
+        T(shown, if (shown.length > 3) sizePx / 4 else sizePx / 3, fg, FontWeight.Black, maxLines = 1)
     }
 }
 

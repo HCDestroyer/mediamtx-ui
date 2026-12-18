@@ -302,6 +302,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             *(if (vm.isXtream) emptyArray() else arrayOf("Prueba de red" to "")),
             *(if (vm.store.mode == "stb") emptyArray() else arrayOf("Este equipo" to if (vm.isTv) "Televisor" else "Teléfono o tableta")),
             "Mi cuenta" to "",
+            "Cuentas" to vm.accounts.value.size.let { if (it > 1) "$it guardadas" else "" },
         ) + (if (vm.kidsEnabled) listOf(
             "Canales para niños" to "${kidsList.size}",
             "Tiempo de pantalla" to if (vm.store.kidsLimit > 0) minutesText(vm.store.kidsLimit * 60) + " al día" else "Sin límite",
@@ -412,6 +413,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                     activity?.recreate() // the screen sets itself up again for the new choice
                 }
                 "Mi cuenta" -> layer = Layer.Account
+                "Cuentas" -> vm.openAccounts()
                 "Canales para niños" -> layer = Layer.KidsEdit
                 "Tiempo de pantalla" -> {
                     val at = LIMITS.indexOf(vm.store.kidsLimit).coerceAtLeast(0)

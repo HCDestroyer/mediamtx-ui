@@ -14,6 +14,8 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
@@ -68,7 +70,23 @@ class NodoPlayer(
     private val onStale: () -> Unit,
     /** Nodo says this account cannot watch (403 cuenta_sin_acceso). */
     private val onNoAccess: () -> Unit,
+    /** Start with video through the software decoder (it was needed before on this device). */
+    softwareVideo: Boolean = false,
+    /** The software decoder was needed: remember it for the next start. */
+    private val onSoftwareVideo: () -> Unit = {},
 ) {
+    /**
+     * Video through the software decoder first. Many devices' own decoders take interlaced H.264 (1080i, common in
+     * satellite-fed IPTV) and never show a picture; Android's software decoder does. Read each time a codec starts.
+     */
+    var softwareVideo: Boolean = softwareVideo
+        private set
+
+    private val codecs = MediaCodecSelector { mime, secure, tunneling ->
+        val all = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
+        if (softwareVideo && mime.startsWith("video/")) all.sortedBy { !it.softwareOnly } else all
+    }
+
     private val _state = MutableStateFlow<PlayState>(PlayState.Idle)
     val state: StateFlow<PlayState> = _state
     val stats = PlayStats()
@@ -118,7 +136,9 @@ class NodoPlayer(
         } else {
             DefaultLoadControl.Builder().setBufferDurationsMs(2500, 15000, 700, 1500).build()
         }
-        return ExoPlayer.Builder(context).setLoadControl(load).build().also { p ->
+        // Decoder fallback: a decoder that fails to start gives way to the next one instead of failing the channel.
+        val renderers = DefaultRenderersFactory(context).setEnableDecoderFallback(true).setMediaCodecSelector(codecs)
+        return ExoPlayer.Builder(context, renderers).setLoadControl(load).build().also { p ->
             p.playWhenReady = true
             p.addListener(listener)
         }
@@ -190,7 +210,14 @@ class NodoPlayer(
         val wait = when (d.type) { "multicast" -> 1500L; "http-ts" -> 8000L; else -> 12000L }
         watchdog = scope.launch {
             delay(wait)
-            if (_state.value is PlayState.Tuning) next("timeout", "sin imagen en ${wait / 1000} s, ${seen()}")
+            if (_state.value !is PlayState.Tuning) return@launch
+            val seen = seen()
+            if (trySoftware(null)) {
+                tries += "${d.type}: sin imagen en ${wait / 1000} s, $seen → decodificador por software"
+                start()
+            } else {
+                next("timeout", "sin imagen en ${wait / 1000} s, $seen")
+            }
         }
     }
 
@@ -242,6 +269,18 @@ class NodoPlayer(
         "multicast" -> ProgressiveMediaSource.Factory(multicast, extractors)
             .createMediaSource(MediaItem.fromUri(d.url.replace("://@", "://")))
         else -> ProgressiveMediaSource.Factory(http, extractors).createMediaSource(MediaItem.fromUri(d.url))
+    }
+
+    /**
+     * Switches video to the software decoder when the stream is fine but this device's decoder is not: it found the
+     * video and holds data yet shows no picture, or the decoder failed. Once only; true when it switched.
+     */
+    private fun trySoftware(errorCode: Int?): Boolean {
+        if (softwareVideo || !needsSoftwareDecoder(errorCode, exo.videoFormat != null, exo.totalBufferedDuration)) return false
+        softwareVideo = true
+        onSoftwareVideo()
+        android.util.Log.w("NodoTV", "video moves to the software decoder (error $errorCode)")
+        return true
     }
 
     /** What the player has right now, in a few words: its state, the video it found and how much it holds. */
@@ -352,6 +391,11 @@ class NodoPlayer(
                 exo.prepare()
                 return
             }
+            if (trySoftware(error.errorCode)) {
+                tries += "${order.getOrNull(index)?.type}: ${error.errorCodeName} → decodificador por software"
+                start()
+                return
+            }
             if (_state.value is PlayState.Playing) {
                 // It was playing: reopen the same delivery once before moving on.
                 stats.recoveries++
@@ -389,6 +433,12 @@ class NodoPlayer(
     }
 
     companion object {
+        /** The stream arrives but the device's decoder does not show it: a decoder error, or video found and data held with no picture. */
+        fun needsSoftwareDecoder(errorCode: Int?, videoFound: Boolean, bufferedMs: Long): Boolean = when (errorCode) {
+            null -> videoFound && bufferedMs >= 1000
+            else -> errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+        }
+
         /**
          * The deliveries to try, in order: the operator's choice and its fallback; multicast only on a network where
          * it arrives and with a permit URL. When neither can be used here (a phone away from home), the channel's own

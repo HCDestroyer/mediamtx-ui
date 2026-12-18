@@ -244,6 +244,27 @@ Xtream en producción. Se entra con «Usar una cuenta Xtream» en la pantalla de
 - No tiene las funciones de Nodo: multicast, modo niños del operador, pantalla de pago, mensajes ni prueba de red.
 - La línea queda guardada en el equipo hasta «Dejar esta cuenta» (en su pantalla o en el menú técnico, o Mi cuenta →
   cerrar sesión), que la olvida y vuelve al servidor Nodo.
+- Al abrir la app con una línea guardada se ve «Conectando…» y entra sola, sin pasar por el formulario.
+- Muchos canales de paneles Xtream vienen de satélite en 1080i (entrelazado), y el decodificador de varios teléfonos
+  no los muestra. Si llega el video pero no aparece imagen, o el decodificador falla, la app cambia sola al
+  decodificador por software de Android y lo recuerda en ese equipo. Si un canal igual no arranca, la tarjeta
+  «Recuperando la señal» dice qué vio el reproductor (estado, códec, segundos en memoria y error).
+
+### Varias cuentas (0.10.5)
+
+Opciones → **Cuentas** (y «Cuentas guardadas» en las pantallas del servidor y de Xtream) muestra las cuentas
+guardadas en ese equipo: servidores Nodo y líneas Xtream, la última usada primero.
+
+- Un toque cambia de cuenta sin volver a escribir nada. Un servidor Nodo vuelve con el token que ese equipo ya tenía
+  allí, así que no pide habilitarlo de nuevo.
+- «+ Servidor Nodo» y «+ Cuenta Xtream» agregan otra. Cada cuenta se guarda la primera vez que se ven canales con ella.
+- «Quitar» pide confirmación («¿Quitar?») para que un OK de más en el control no borre una cuenta.
+- Las cuentas (con usuario y contraseña de las líneas Xtream) quedan solo en ese equipo.
+
+### Botones en el teléfono (0.10.4)
+
+En vertical, debajo del canal: **‹ Anterior · 123 · Siguiente ›**. «123» abre un teclado para ir al canal por número.
+No aparecen en modo niños ni con el servicio cortado. «Ampliar» pone la imagen a pantalla completa.
 
 ## Probar en una demo local
 

@@ -39,6 +39,14 @@ class Store(context: Context) {
         get() = p.getString("fit", "fit") ?: "fit"
         set(v) = p.edit().putString("fit", v).apply()
     /** What the viewer said this device is, the first time: "tv" (remote, always landscape) or "phone" (touch, turns freely). */
+    /** Video goes through the software decoder: this device's own one showed no picture (1080i streams, often). */
+    var softwareVideo: Boolean
+        get() = p.getBoolean("softwareVideo", false)
+        set(v) = p.edit().putBoolean("softwareVideo", v).apply()
+    /** The accounts saved on this device (JSON, see Accounts). */
+    var accounts: String
+        get() = p.getString("accounts", "") ?: ""
+        set(v) = p.edit().putString("accounts", v).apply()
     var formFactor: String
         get() = p.getString("formFactor", "") ?: ""
         set(v) = p.edit().putString("formFactor", v).apply()

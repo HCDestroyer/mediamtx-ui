@@ -72,6 +72,7 @@ fun NodoRoot(vm: AppModel, onExit: () -> Unit) {
     val screen by vm.screen.collectAsState()
     val loginError by vm.loginError.collectAsState()
     val busy by vm.busy.collectAsState()
+    val accounts by vm.accounts.collectAsState()
     val wide by vm.wide.collectAsState()
     val activity = androidx.compose.ui.platform.LocalContext.current as? Activity
 
@@ -89,8 +90,9 @@ fun NodoRoot(vm: AppModel, onExit: () -> Unit) {
     BackHandler(enabled = screen !is Screen.Watch) {
         when (val s = screen) {
             is Screen.Pay -> if (s.reminder) vm.dismissReminder() else if (!vm.isTv) onExit()
-            is Screen.Server -> if (vm.store.server.isNotEmpty()) vm.start() else onExit()
-            is Screen.Xtream -> if (vm.store.xtServer.isNotEmpty()) vm.start() else vm.changeServer()
+            is Screen.Server -> if (s.fresh || vm.store.server.isNotEmpty()) vm.back() else onExit()
+            is Screen.Xtream -> if (s.fresh || vm.store.xtServer.isNotEmpty()) vm.back() else vm.changeServer()
+            Screen.Accounts -> vm.back()
             else -> if (!vm.isTv) onExit()
         }
     }
@@ -106,10 +108,15 @@ fun NodoRoot(vm: AppModel, onExit: () -> Unit) {
                 val f = remember { FocusRequester() }
                 LaunchedEffect(Unit) { runCatching { f.requestFocus() } }
                 Box(Modifier.fillMaxSize().focusRequester(f).onKeyEvent { e -> if (e.type == KeyEventType.KeyDown) vm.changeServer(); true }.focusable()) {
-                    StartingScreen(vm.store.server.ifEmpty { BuildConfig.DEFAULT_SERVER })
+                    StartingScreen(vm.connectingTo.ifEmpty { vm.store.server.ifEmpty { BuildConfig.DEFAULT_SERVER } })
                 }
             }
-            is Screen.Server -> ServerScreen(vm.store.server.ifEmpty { BuildConfig.DEFAULT_SERVER }, s.error, onConnect = { vm.connect(it) }, onXtream = { vm.openXtream() })
+            is Screen.Server -> ServerScreen(if (s.fresh) "" else vm.store.server.ifEmpty { BuildConfig.DEFAULT_SERVER }, s.error,
+                onConnect = { vm.connect(it) }, onXtream = { vm.openXtream() },
+                onAccounts = if (accounts.isEmpty()) null else ({ vm.openAccounts() }))
+            Screen.Accounts -> AccountsScreen(accounts, vm.activeAccount,
+                onPick = { vm.switchAccount(it) }, onForget = { vm.forgetAccount(it) },
+                onAdd = { vm.addAccount(it) }, onBack = { vm.back() })
             Screen.Mode -> ModeScreen(vm.looksLikeTv) { tv ->
                 vm.chooseFormFactor(tv, startAfter = true)
                 activity?.requestedOrientation = if (tv) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_FULL_USER
@@ -143,9 +150,12 @@ fun NodoRoot(vm: AppModel, onExit: () -> Unit) {
                 listOf("Comprobar de nuevo" to { vm.checkPayment() }),
                 footer = vm.site?.support.orEmpty(),
             )
-            is Screen.Xtream -> XtreamScreen(s.server.ifEmpty { vm.store.xtServer }, vm.store.xtUser, s.error, s.busy, saved = vm.store.xtServer.isNotEmpty(),
+            is Screen.Xtream -> XtreamScreen(
+                if (s.fresh) s.server else s.server.ifEmpty { vm.store.xtServer }, if (s.fresh) "" else vm.store.xtUser, s.error, s.busy,
+                saved = !s.fresh && vm.store.xtServer.isNotEmpty(),
                 onLogin = { server, user, pass -> vm.xtreamLogin(server, user, pass) },
-                onBack = { if (vm.store.xtServer.isNotEmpty()) vm.leaveXtream() else vm.changeServer() })
+                onBack = { if (s.fresh) vm.back() else if (vm.store.xtServer.isNotEmpty()) vm.leaveXtream() else vm.changeServer() },
+                onAccounts = if (accounts.isEmpty()) null else ({ vm.openAccounts() }))
             Screen.Watch -> Unit
         }
     }
