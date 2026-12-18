@@ -72,6 +72,7 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("PUT /api/v1/iptv/subscribers/{id}", sup(m.updateSubscriber))
 	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers/{id}/password", sup(m.setPassword))
 	r.Mux.HandleFunc("DELETE /api/v1/iptv/subscribers/{id}", sup(m.deleteSubscriber))
+	r.Mux.HandleFunc("GET /api/v1/iptv/blocks/hits", sup(func(w http.ResponseWriter, _ *http.Request) { httpx.WriteJSON(w, http.StatusOK, m.blocks.report()) }))
 	r.Mux.HandleFunc("GET /api/v1/iptv/subscribers/{id}/lists", sup(m.getLists))
 	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers/{id}/lists/key", sup(m.rotateListKey))
 	r.Mux.HandleFunc("GET /api/v1/iptv/subscribers/{id}/lists/file", sup(m.getListFile))

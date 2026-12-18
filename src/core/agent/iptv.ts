@@ -246,7 +246,10 @@ export interface IptvSummary {
   zonesWorse?: number;
 }
 
-export interface IptvSession { subscriberId: number; username: string; channel: string; ip: string; kind: "ts" | "hls"; since: number }
+export interface IptvSession { subscriberId: number; username: string; channel: string; ip: string; agent?: string; kind: "ts" | "hls"; since: number }
+
+/** How often a block turned someone away since the agent started. */
+export interface BlockHit { rule: string; kind: "ip" | "agent"; hits: number; last: number; from?: string }
 
 export interface IptvArgos {
   enabled: boolean;
@@ -269,7 +272,9 @@ export interface IptvConfig { listen: string;
   /** More ports of the same listener (players behind a network that allows only 80, an old panel's port). */
   extraPorts?: number[];
   /** How subscribers reach this server from outside (reverse proxy, NAT): lists and links are built with them. */
-  publicUrls?: string[]; serverName?: string; supportPhone?: string;
+  publicUrls?: string[];
+  /** Addresses (or networks) and players (pieces of the User-Agent) kept out of the subscribers' listener. */
+  blocks?: { ips?: string[]; agents?: string[] }; serverName?: string; supportPhone?: string;
   /** Stream id of the operator's channel a subscriber cut for not paying can still watch; absent or 0: none. */
   cutChannel?: number; payment?: IptvPayment; multicastNetworks?: string[]; wirelessNetworks?: string[]; argos: IptvArgos;
   /** XMLTV addresses (plain or .gz) for the guide of the days ahead; the EIT gives now and next. */
@@ -601,6 +606,7 @@ export function iptvApi(client: AgentClient) {
     kick: (subscriberId: number) => r<void>("DELETE", `${base}/sessions/${subscriberId}`),
     channels: () => r<IptvChannel[]>("GET", `${base}/channels`),
     /** A subscriber's playlist links, with the list key in place of the password (made the first time). */
+    blockHits: () => r<BlockHit[]>("GET", `${base}/blocks/hits`),
     lists: (id: number, origin = 0) => r<ListLinks>("GET", `${base}/subscribers/${id}/lists?origin=${origin}`),
     /** A new list key: lists downloaded before stop working. */
     rotateListKey: (id: number, origin = 0) => r<ListLinks>("POST", `${base}/subscribers/${id}/lists/key?origin=${origin}`),

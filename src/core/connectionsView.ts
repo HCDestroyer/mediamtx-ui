@@ -39,6 +39,12 @@ export interface ConnRow {
   kickSubscriber?: { id: number; name: string };
 }
 
+/** A player's name from its User-Agent: "IPTVSmartersPlayer/3.1 (Linux; Android 9)" -> "IPTVSmartersPlayer/3.1". */
+export function playerName(agent: string): string {
+  const head = agent.split(" (")[0]?.trim() || agent.trim();
+  return head.length > 40 ? `${head.slice(0, 39)}…` : head;
+}
+
 /** Subscribers watching now; [channel] names a service id (and gives its number) for the grouping. */
 export function iptvRows(list: IptvSession[], channel: (id: string) => { name: string; number?: number }): ConnRow[] {
   return list.map((s) => {
@@ -53,6 +59,7 @@ export function iptvRows(list: IptvSession[], channel: (id: string) => { name: s
       groupNumber: ch.number,
       address: s.ip,
       user: s.username,
+      ...(s.agent ? { transport: playerName(s.agent) } : {}),
       since: s.since * 1000,
       kickSubscriber: { id: s.subscriberId, name: s.username },
     } satisfies ConnRow;

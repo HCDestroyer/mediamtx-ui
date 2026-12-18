@@ -43,6 +43,8 @@ type Config struct {
 	// ("https://tv.example", "http://203.0.113.5:25461"): the panel builds downloaded lists and copied links with
 	// them. Players asking the server directly get links by the address they used, with or without this.
 	PublicURLs []string `json:"publicUrls,omitempty"`
+	// Blocks keep addresses and players out of the subscribers' listener (blocks.go).
+	Blocks Blocks `json:"blocks"`
 	// ServerName is what players show as the server.
 	ServerName string `json:"serverName,omitempty"`
 	// SupportPhone appears on the TV when the service is cut and the account data cannot be read.
@@ -191,6 +193,7 @@ type Module struct {
 
 	mu     sync.Mutex
 	cfg    Config
+	blocks blocker
 	server *http.Server
 	ports  []PortState // the listener's ports and whether each opened
 	key    ed25519.PrivateKey // signs the site descriptor (device_api.go)
@@ -214,6 +217,7 @@ func (m *Module) Setup(h *module.Host) error {
 		return fmt.Errorf("%s: %w", configFile, err)
 	}
 	m.ctx, m.log, m.dir, m.store, m.cfg, m.audit = h.Ctx, h.Log, h.DataDir, st, cfg, h.Audit
+	m.blocks.set(cfg.Blocks)
 	if h.Media != nil {
 		m.ffmpeg = h.Media.FFmpeg
 	}
@@ -353,6 +357,9 @@ func (m *Module) setConfig(c Config) (Config, error) {
 	if c.PublicURLs, perr = cleanPublicURLs(c.PublicURLs); perr != nil {
 		return c, perr
 	}
+	if c.Blocks, perr = cleanBlocks(c.Blocks); perr != nil {
+		return c, perr
+	}
 	if c.CutChannel < 0 {
 		return c, fmt.Errorf("%w: the operator's channel must be a stream id", ErrInvalid)
 	}
@@ -396,6 +403,7 @@ func (m *Module) setConfig(c Config) (Config, error) {
 	}
 	changed := strings.Join(c.GuideSources, "\n") != strings.Join(m.cfg.GuideSources, "\n")
 	m.cfg = c
+	m.blocks.set(c.Blocks)
 	if changed && m.epg.kick != nil {
 		m.kickGuide()
 	}
@@ -410,7 +418,9 @@ type Session struct {
 	Username   string `json:"username"`
 	Channel    string `json:"channel"`
 	IP         string `json:"ip"`
-	Kind       string `json:"kind"` // ts, hls or multicast
+	// Agent is the player's User-Agent (IPTV Smarters, VLC, a TV), to tell players apart and block one.
+	Agent string `json:"agent,omitempty"`
+	Kind  string `json:"kind"` // ts, hls or multicast
 	Since      int64  `json:"since"`
 }
 
@@ -509,6 +519,23 @@ func mcastKey(device int64) string { return kindMulticast + "\x00" + strconv.For
 // lease is a device's permit to play a channel by multicast. It is one screen per device: changing channel on the
 // same device keeps it, and renewing it keeps it alive. At the limit it is refused; it never pushes out another
 // device, since a multicast player cannot be stopped from here.
+// tagAgent records the player's User-Agent on the subscriber's sessions from that address.
+func (s *screens) tagAgent(sub int64, ip, agent string) {
+	if agent == "" {
+		return
+	}
+	if len(agent) > 160 {
+		agent = agent[:160]
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, v := range s.byID[sub] {
+		if v.IP == ip {
+			v.Agent = agent
+		}
+	}
+}
+
 func (s *screens) lease(sub Subscriber, limit int, device int64, channel, ip string) bool {
 	key := mcastKey(device)
 	s.mu.Lock()

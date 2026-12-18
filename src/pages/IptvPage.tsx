@@ -11,7 +11,7 @@ import type { SlateBackground } from "../core/agent/types";
 import {
   DELIVERIES, USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, fromDateInput, isOnline, normalizeCode, generatePassword, iptvApi, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword,
   type ArgosOutbox, type ArgosSync, type IptvPayAccount, type IptvPayment, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
-  type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary, netQuality, type IptvNetReport, type NetQuality,
+  type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary, type BlockHit, netQuality, type IptvNetReport, type NetQuality,
   formatMoney, parseMoney, reportCsv, effectOf, type IptvReport, type IptvBilling, type PayMethod, type BillingStatus,
   messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, netAdvice, netIssues, qualityRows, appVersions, type AppRelease, type GuideState, type IptvAlerts, type QualityRow, type QualityDay, type QualityHistory, type AudienceReport, type AvailabilityReport, type LiveAudience, logoSrc, setLogoBase } from "../core/agent/iptv";
 import { sameSettings } from "../core/canonical";
@@ -2022,6 +2022,58 @@ function ChannelForm({ state, api, catalog, channel, onDone }: { state: ReturnTy
 }
 
 /**
+ * Addresses and players kept out of the subscribers' server, one per line, with how often each rule turned someone
+ * away since the agent started (so a rule that never fires can go).
+ */
+function BlocksCard({ api, value, onChange, disabled }: { api: IptvApi; value: { ips?: string[]; agents?: string[] }; onChange: (v: { ips?: string[]; agents?: string[] }) => void; disabled: boolean }) {
+  const B = T.set.blocks;
+  const [hits, setHits] = useState<BlockHit[]>([]);
+  useEffect(() => {
+    let alive = true;
+    const load = () => api.blockHits().then((h) => { if (alive) setHits(h); }, () => {});
+    load();
+    const id = setInterval(load, 15000);
+    return () => { alive = false; clearInterval(id); };
+  }, [api]);
+  const area = (label: string, help: string, list: string[] | undefined, set: (v: string[]) => void, placeholder: string, testId: string) => (
+    <TextField value={(list ?? []).join("\n")} onChange={(v) => set(v.split("\n"))} isDisabled={disabled}>
+      <Label>{label}</Label>
+      <TextArea fullWidth rows={5} placeholder={placeholder} className="font-mono text-sm" data-testid={testId} />
+      <p className="text-xs text-[var(--muted)]">{help}</p>
+    </TextField>
+  );
+  return (
+    <Card>
+      <Card.Header>
+        <Card.Title>{B.title}</Card.Title>
+        <Card.Description>{B.help}</Card.Description>
+      </Card.Header>
+      <Card.Content className="flex min-w-0 flex-col gap-4">
+        <div className="grid gap-4 md:grid-cols-2">
+          {area(B.ips, B.ipsHelp, value.ips, (ips) => onChange({ ...value, ips }), "203.0.113.7\n198.51.100.0/24", "iptv-block-ips")}
+          {area(B.agents, B.agentsHelp, value.agents, (agents) => onChange({ ...value, agents }), "TiviMate\nokhttp", "iptv-block-agents")}
+        </div>
+        <section className="flex min-w-0 flex-col gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-secondary)] p-3">
+          <h3 className="px-1 text-sm font-semibold">{B.hits}</h3>
+          {hits.length ? (
+            <ul className="flex flex-col gap-1.5">
+              {hits.map((h) => (
+                <li key={`${h.kind}:${h.rule}`} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-[var(--surface)] px-3 py-2 text-sm">
+                  <Chip size="sm" variant="soft">{h.kind === "ip" ? B.kindIp : B.kindAgent}</Chip>
+                  <span className="min-w-0 flex-1 truncate font-mono">{h.rule}</span>
+                  <span className="tabular-nums text-[var(--muted)]">{h.hits === 1 ? B.hitOnce : fmt(B.hitCount, { n: h.hits })}</span>
+                  <span className="text-xs text-[var(--muted)]">{fmt(B.last, { when: new Date(h.last * 1000).toLocaleString("es") })}{h.from && h.kind === "agent" ? ` · ${h.from}` : ""}</span>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="px-1 text-sm text-[var(--muted)]">{B.noHits}</p>}
+        </section>
+      </Card.Content>
+    </Card>
+  );
+}
+
+/**
  * The listener's extra ports, typed as a list ("80, 25461"), each shown with whether it opened: a port another
  * program holds says so instead of failing in silence.
  */
@@ -3273,7 +3325,7 @@ function GuideCard({ api, value, onChange, disabled }: { api: IptvApi; value: st
   );
 }
 
-const SETTINGS_PARTS = ["server", "payment", "guide", "alerts", "cut", "app", "argos"] as const;
+const SETTINGS_PARTS = ["server", "payment", "guide", "alerts", "cut", "app", "blocks", "argos"] as const;
 type SettingsPart = (typeof SETTINGS_PARTS)[number];
 
 /** The settings as they would be saved: the draft and the saved config go through it to tell whether anything changed. */
@@ -3324,6 +3376,7 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
   const pick = (x: IptvConfig): Record<SettingsPart, unknown> => ({
     server: [x.listen, x.extraPorts ?? [], (x.publicUrls ?? []).map((u) => u.trim()).filter(Boolean), x.serverName, x.supportPhone], payment: x.payment, guide: x.guideSources, alerts: x.alerts, cut: x.cutChannel,
     app: [x.multicastNetworks, x.wirelessNetworks],
+    blocks: [(x.blocks?.ips ?? []).map((s) => s.trim()).filter(Boolean), (x.blocks?.agents ?? []).map((s) => s.trim()).filter(Boolean)],
     argos: [x.argos.enabled, x.argos.allowIps, x.argos.url, x.argos.companyId, x.argos.outToken, x.argos.outSecret],
   });
   const now = pick(draft);
@@ -3372,6 +3425,8 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
     { id: "alerts", icon: <Bell size={16} aria-hidden />, title: T.set.partAlerts, now: T.set.nowAlerts },
     { id: "cut", icon: <Megaphone size={16} aria-hidden />, title: T.set.partCut, now: c.cutChannel ? (cut?.name ?? String(c.cutChannel)) : T.set.nowNoCut },
     { id: "app", icon: <Network size={16} aria-hidden />, title: T.set.appTitle, now: fmt(T.set.nowNets, { n: count(text.nets) + count(text.wnets) }) },
+    { id: "blocks", icon: <Ban size={16} aria-hidden />, title: T.set.blocks.title,
+      now: fmt(T.set.blocks.now, { n: (c.blocks?.ips ?? []).filter((x) => x.trim()).length + (c.blocks?.agents ?? []).filter((x) => x.trim()).length }) },
     { id: "argos", icon: <Link2 size={16} aria-hidden />, title: T.set.partArgos, now: c.argos.enabled ? T.set.nowArgosOn : T.set.nowArgosOff },
   ];
   // Each part is a view of its own in the sidebar's submenu, marked there while it holds changes not saved.
@@ -3447,6 +3502,7 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
         </Card.Content>
       </Card>
     ),
+    blocks: <BlocksCard api={api} value={c.blocks ?? {}} onChange={(blocks) => setC({ ...c, blocks })} disabled={!isAdmin} />,
     argos: (
       <>
         <Card>

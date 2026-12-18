@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ServiceConn } from "./agent/serviceConnections";
 import {
-  iptvRows,
+  iptvRows, playerName,
   emptyKind, filterRows, groupRows, health, mediaRows, nextSort, nodoRows, NO_FILTERS, protosPresent, sortRows, summarize, type ConnRow,
 } from "./connectionsView";
 import type { Connection } from "./mediamtx/connections";
@@ -156,5 +156,13 @@ describe("iptvRows", () => {
     expect(rows[0]).toMatchObject({ origin: "iptv", proto: "iptv-hls", role: "reader", group: "Canal 3", groupNumber: 3, user: "ana",
       address: "10.0.0.9", since: 1_700_000_000_000, kickSubscriber: { id: 7, name: "ana" } });
     expect(summarize(rows).byOrigin.iptv).toBe(1);
+  });
+});
+
+describe("playerName", () => {
+  it("keeps the player and its version", () => {
+    expect(playerName("IPTVSmartersPlayer/3.1 (Linux; Android 9)")).toBe("IPTVSmartersPlayer/3.1");
+    expect(playerName("VLC/3.0.20 LibVLC/3.0.20")).toBe("VLC/3.0.20 LibVLC/3.0.20");
+    expect(playerName("x".repeat(60))).toHaveLength(40);
   });
 });

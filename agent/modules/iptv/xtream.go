@@ -45,7 +45,7 @@ func (m *Module) Handler() http.Handler {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = w.Write([]byte("Nodo IPTV\n"))
 	})
-	return mux
+	return m.guard(mux)
 }
 
 func remoteIP(r *http.Request) string {
@@ -570,7 +570,7 @@ func (m *Module) serveLive(w http.ResponseWriter, r *http.Request, sub Subscribe
 		return
 	}
 	if ext == ".m3u8" {
-		if _, ok := m.screens.acquire(sub, acc.Screens, svc, remoteIP(r), who, "hls", nil); !ok {
+		if _, ok := m.screens.acquireTagged(r, sub, acc.Screens, svc, who, "hls", nil); !ok {
 			m.denyScreens(w, r, sub, acc.Screens)
 			return
 		}
@@ -581,7 +581,7 @@ func (m *Module) serveLive(w http.ResponseWriter, r *http.Request, sub Subscribe
 	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	release, ok := m.screens.acquire(sub, acc.Screens, svc, remoteIP(r), who, "ts", cancel)
+	release, ok := m.screens.acquireTagged(r, sub, acc.Screens, svc, who, "ts", cancel)
 	if !ok {
 		m.denyScreens(w, r, sub, acc.Screens)
 		return
@@ -633,7 +633,7 @@ func (m *Module) serveSegment(w http.ResponseWriter, r *http.Request, sub Subscr
 		http.Error(w, "server error", http.StatusInternalServerError)
 		return
 	}
-	if _, ok := m.screens.acquire(sub, acc.Screens, svc, remoteIP(r), who, "hls", nil); !ok {
+	if _, ok := m.screens.acquireTagged(r, sub, acc.Screens, svc, who, "hls", nil); !ok {
 		m.denyScreens(w, r, sub, acc.Screens)
 		return
 	}
