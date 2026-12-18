@@ -92,4 +92,14 @@ func TestViewersAreCountedFromTheScreens(t *testing.T) {
 	if v["noticias"] != 2 || v["canal-local"] != 1 || v[audienceAll] != 3 {
 		t.Fatalf("%v", v)
 	}
+	live := m.liveAudience(time.Now())
+	if live.Viewers != 3 || live.Subscribers != 1 || len(live.Channels) != 2 || live.Channels[0].Name != "Noticias 24" ||
+		live.Channels[0].Viewers != 2 || live.Channels[0].Kinds["ts"] != 2 || live.Channels[1].Kinds[kindMulticast] != 1 {
+		t.Fatalf("%+v", live)
+	}
+	w := httptest.NewRecorder()
+	m.getLiveAudience(w, httptest.NewRequest(http.MethodGet, "/api/v1/iptv/audience/now", nil))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"viewers":3`) {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
 }

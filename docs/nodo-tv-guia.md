@@ -123,7 +123,9 @@ En **Canales y paquetes → Audiencia** se ve qué canales mira la gente, cuánt
 quién está viendo cada canal, sin importar cómo lo recibe (app de Nodo, Nodo TV web, listas M3U/Xtream o multicast),
 y guarda la suma por hora durante 120 días.
 
-- Arriba: horas vistas entre todos, el máximo de espectadores a la vez, cuántos canales se vieron y cuántos no.
+- **Viendo ahora**: cuántos espectadores hay en este momento y en cuántos hogares, y cada canal con sus espectadores
+  y cómo lo reciben (app, lista M3U o multicast). Se actualiza solo cada 10 segundos.
+- Debajo: horas vistas entre todos, el máximo de espectadores a la vez, cuántos canales se vieron y cuántos no.
 - **Canales más vistos**: los 15 primeros con sus horas, su parte del total y cuántos llegaron a verlo a la vez;
   «Ver como tabla» muestra todos.
 - **A qué hora se ve**: espectadores en promedio a cada hora del día (útil para saber cuándo mandar un mensaje o

@@ -446,6 +446,14 @@ export interface ChannelAvailability {
 }
 export interface AvailabilityReport { days: number; from: string; available: number; channels: ChannelAvailability[] }
 
+/** Who watches now: everyone, how many homes, and by channel with how each one gets it (ts, hls, multicast). */
+export interface LiveAudience {
+  viewers: number;
+  subscribers: number;
+  at: number;
+  channels: Array<{ channel: string; name: string; viewers: number; kinds: Record<string, number> }>;
+}
+
 /** A channel in the audience report: hours watched by everyone together, its share of all, the most at once. */
 export interface AudienceChannel { channel: string; name: string; hours: number; share: number; peak: number; peakAt?: number }
 /** Who watched what in the last days; byHour is the average viewers at each hour of the day. */
@@ -624,6 +632,7 @@ export function iptvApi(client: AgentClient) {
     messages: () => r<IptvMessage[]>("GET", `${base}/messages`),
     qualityHistory: (days = 14) => r<QualityHistory>("GET", `${base}/quality?days=${days}`),
     availability: (days = 7) => r<AvailabilityReport>("GET", `${base}/availability?dias=${days}`),
+    liveAudience: () => r<LiveAudience>("GET", `${base}/audience/now`),
     audience: (days = 7) => r<AudienceReport>("GET", `${base}/audience?dias=${days}`),
     saveMessage: (m: Partial<IptvMessage> & Pick<IptvMessage, "kind" | "title" | "target" | "active">) => (m.id ? r<IptvMessage>("PUT", `${base}/messages/${m.id}`, m) : r<IptvMessage>("POST", `${base}/messages`, m)),
     deleteMessage: (id: number) => r<void>("DELETE", `${base}/messages/${id}`),

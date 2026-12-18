@@ -243,6 +243,67 @@ func (m *Module) runAudience(ctx context.Context) {
 	}
 }
 
+// LiveChannel is a channel being watched now: how many, and how (ts, hls, multicast) for each.
+type LiveChannel struct {
+	Channel string         `json:"channel"`
+	Name    string         `json:"name"`
+	Viewers int            `json:"viewers"`
+	Kinds   map[string]int `json:"kinds"`
+}
+
+// LiveAudience is who watches now: everyone, how many homes, and by channel, most watched first.
+type LiveAudience struct {
+	Viewers     int           `json:"viewers"`
+	Subscribers int           `json:"subscribers"`
+	Channels    []LiveChannel `json:"channels"`
+	At          int64         `json:"at"`
+}
+
+func (m *Module) liveAudience(now time.Time) LiveAudience {
+	names := map[string]string{}
+	if m.streams != nil {
+		for _, c := range m.streams.Channels() {
+			names[c.ID] = c.Name
+		}
+	}
+	by := map[string]*LiveChannel{}
+	subs := map[int64]bool{}
+	out := LiveAudience{Channels: []LiveChannel{}, At: now.Unix()}
+	for _, s := range m.screens.list() {
+		if s.Channel == "" {
+			continue
+		}
+		c := by[s.Channel]
+		if c == nil {
+			c = &LiveChannel{Channel: s.Channel, Name: names[s.Channel], Kinds: map[string]int{}}
+			if c.Name == "" {
+				c.Name = s.Channel
+			}
+			by[s.Channel] = c
+		}
+		c.Viewers++
+		c.Kinds[s.Kind]++
+		subs[s.Subscriber] = true
+		out.Viewers++
+	}
+	out.Subscribers = len(subs)
+	for _, c := range by {
+		out.Channels = append(out.Channels, *c)
+	}
+	sort.Slice(out.Channels, func(i, j int) bool {
+		if out.Channels[i].Viewers != out.Channels[j].Viewers {
+			return out.Channels[i].Viewers > out.Channels[j].Viewers
+		}
+		return out.Channels[i].Name < out.Channels[j].Name
+	})
+	return out
+}
+
+// getLiveAudience answers GET /api/v1/iptv/audience/now.
+func (m *Module) getLiveAudience(w http.ResponseWriter, r *http.Request) {
+	httpx.WriteJSON(w, http.StatusOK, m.liveAudience(time.Now()))
+}
+
 // getAudience answers GET /api/v1/iptv/audience?dias=7.
 func (m *Module) getAudience(w http.ResponseWriter, r *http.Request) {
 	days, _ := strconv.Atoi(r.URL.Query().Get("dias"))

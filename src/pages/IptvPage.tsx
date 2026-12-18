@@ -9,7 +9,7 @@ import {
   type ArgosOutbox, type ArgosSync, type IptvPayAccount, type IptvPayment, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
   type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary, netQuality, type IptvNetReport, type NetQuality,
   formatMoney, parseMoney, reportCsv, effectOf, type IptvReport, type IptvBilling, type PayMethod, type BillingStatus,
-  messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, netAdvice, netIssues, qualityRows, appVersions, type AppRelease, type GuideState, type IptvAlerts, type QualityRow, type QualityDay, type QualityHistory, type AudienceReport, type AvailabilityReport } from "../core/agent/iptv";
+  messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, netAdvice, netIssues, qualityRows, appVersions, type AppRelease, type GuideState, type IptvAlerts, type QualityRow, type QualityDay, type QualityHistory, type AudienceReport, type AvailabilityReport, type LiveAudience } from "../core/agent/iptv";
 import { FormTabs } from "../components/FormTabs";
 import { areaOf } from "../components/Sidebar";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../components/StateViews";
@@ -1314,7 +1314,64 @@ function QualityDays({ days }: { days: QualityDay[] }) {
 }
 
 /** The quality history: the days as columns and the zones, the most troubled first, each with a table view. */
-const hoursText = (h: number) => `${h.toLocaleString("es", { maximumFractionDigits: h < 10 ? 1 : 0 })} ${T.audience.hoursShort}`;
+const hoursText = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : `${h.toLocaleString("es", { maximumFractionDigits: h < 10 ? 1 : 0 })} ${T.audience.hoursShort}`);
+
+/** Who watches now, refreshed every 10 seconds: everyone, the homes, and each channel with how it is received. */
+function LiveAudienceCard({ api }: { api: IptvApi }) {
+  const A = T.audience;
+  const [live, setLive] = useState<LiveAudience | null>(null);
+  useEffect(() => {
+    let on = true;
+    const load = () => api.liveAudience().then((v) => on && setLive(v), () => undefined);
+    void load();
+    const timer = window.setInterval(load, 10_000);
+    return () => { on = false; window.clearInterval(timer); };
+  }, [api]);
+  if (!live) return null;
+  const top = Math.max(1, ...live.channels.map((c) => c.viewers));
+  const many = live.channels.filter((c, i) => i < 10 || c.viewers > 1);
+  const rest = live.channels.length - many.length;
+  const label = (kind: string) => (A.kinds as Record<string, string>)[kind] ?? kind;
+  // One way of watching: just its name; several: how many each.
+  const kinds = (k: Record<string, number>) => {
+    const list = Object.entries(k).sort((a, b) => b[1] - a[1]);
+    return list.length === 1 ? label(list[0]![0]) : list.map(([kind, n]) => `${n} ${label(kind)}`).join(" · ");
+  };
+  return (
+    <section className="flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4" data-testid="iptv-audience-now">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="flex items-center gap-2 font-semibold">
+          <span className="relative flex size-2.5" aria-hidden>
+            {live.viewers ? <span className="absolute inline-flex size-full animate-ping rounded-full bg-[var(--success)] opacity-60" /> : null}
+            <span className={`relative inline-flex size-2.5 rounded-full ${live.viewers ? "bg-[var(--success)]" : "bg-[var(--muted)]"}`} />
+          </span>
+          {A.now}
+        </h3>
+        <span className="text-xs text-[var(--muted)]">{A.nowHelp}</span>
+      </div>
+      {live.viewers === 0 ? <p className="text-sm text-[var(--muted)]">{A.nowNobody}</p> : (
+        <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
+          <div>
+            <p className="text-4xl font-bold tabular-nums" aria-live="polite">{live.viewers}</p>
+            <p className="text-sm text-[var(--muted)]">{live.viewers === 1 ? A.nowViewer : A.nowViewers} · {live.subscribers === 1 ? A.nowHome : fmt(A.nowHomes, { n: live.subscribers })}</p>
+          </div>
+          <ul className="flex flex-col gap-2">
+            {many.map((c) => (
+              <li key={c.channel} className="grid grid-cols-[minmax(0,10rem)_1fr_auto] items-center gap-3 text-sm">
+                <span className="truncate font-medium" title={c.name}>{c.name}</span>
+                <span className="h-2 rounded-full bg-[var(--surface-secondary)]" aria-hidden>
+                  <span className="block h-full rounded-full bg-[var(--accent)] transition-[width] duration-500" style={{ width: `${Math.max(4, (c.viewers / top) * 100)}%` }} />
+                </span>
+                <span className="text-right text-xs tabular-nums text-[var(--muted)]" title={kinds(c.kinds)}><span className="font-semibold text-[var(--foreground)]">{c.viewers}</span> · {kinds(c.kinds)}</span>
+              </li>
+            ))}
+            {rest > 0 ? <li className="text-xs text-[var(--muted)]">{fmt(A.nowMore, { n: rest })}</li> : null}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
 
 /** Who watched what: hours by channel, the most at once, the hours of the day, and the channels nobody watched. */
 function AudienceSection({ api }: { api: IptvApi }) {
@@ -1343,6 +1400,7 @@ function AudienceSection({ api }: { api: IptvApi }) {
         <p className="max-w-2xl text-sm text-[var(--muted)]">{A.intro}</p>
         <div className="w-44"><Pick label={A.period} value={days} onChange={setDays} options={["7", "30", "90"].map((n) => [n, fmt(A.days, { n })])} /></div>
       </div>
+      <LiveAudienceCard api={api} />
       {rep.since ? <p className="text-xs text-[var(--muted)]">{fmt(A.since, { day: dayLabel(rep.since, { day: "numeric", month: "long" }) })}</p> : null}
       {rep.channels.length === 0 ? <EmptyView icon={ChartColumn} title={A.empty} text={A.emptyHelp} /> : (
         <>
