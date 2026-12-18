@@ -600,18 +600,25 @@ func (m *Module) deviceChannels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := struct {
-		APIVersion int          `json:"apiVersion"`
-		Version    string       `json:"version"`
-		Watch      bool         `json:"watch"`
+		APIVersion int    `json:"apiVersion"`
+		Version    string `json:"version"`
+		Watch      bool   `json:"watch"`
+		// Cut: the subscriber is cut and Channels holds only the operator's channel, for the payment screen.
+		Cut        bool         `json:"cut,omitempty"`
 		Categories []Category   `json:"categories"`
 		Channels   []AppChannel `json:"channels"`
 	}{APIVersion: lineupAPIVersion, Watch: m.store.CanWatch(sub), Categories: []Category{}, Channels: []AppChannel{}}
+	var items []lineupItem
 	if out.Watch {
-		items, err := m.lineup(sub)
-		if err != nil {
+		var err error
+		if items, err = m.lineup(sub); err != nil {
 			problem(w, http.StatusInternalServerError, "error", "server error")
 			return
 		}
+	} else if it, ok := m.cutItem(sub); ok {
+		items, out.Cut = []lineupItem{it}, true
+	}
+	if len(items) > 0 {
 		ticket, err := m.streamTicket(d.ID)
 		if err != nil {
 			problem(w, http.StatusInternalServerError, "error", "server error")
@@ -786,11 +793,11 @@ func (m *Module) multicastLease(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusForbidden, "fuera_de_red", "the device is not where its subscriber watches")
 		return
 	}
-	if !m.store.CanWatch(sub) {
+	svc, ok, allowed := m.watchable(sub, strconv.FormatInt(body.StreamID, 10))
+	if !allowed {
 		m.denyAccount(w, r, sub)
 		return
 	}
-	svc, ok := m.channelFor(sub, strconv.FormatInt(body.StreamID, 10))
 	if !ok {
 		problem(w, http.StatusNotFound, "canal_no_disponible", "the channel is not in the subscriber's lineup")
 		return

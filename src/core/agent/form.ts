@@ -278,6 +278,17 @@ function rowToInput(i: InputRow, langPids: Set<number>): AgentInputSpec {
 
 const int = (text: string): number => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : NaN);
 
+/**
+ * A channel the operator builds with no source: a card:// input and its own waiting screen (a card with a title and a
+ * line of text on one of the backgrounds), which is then what it plays, always.
+ */
+export function cardChannel(name: string, title: string, text: string, background: SlateBackground): Omit<AgentService, "id"> & { id?: string } {
+  return formToService({
+    ...EMPTY_SERVICE_FORM, name, inputs: [{ url: "card://operador", timeoutSec: "" }],
+    slateMode: "on", slateTitle: title.slice(0, SLATE_TITLE_MAX), slateText: text.slice(0, SLATE_TEXT_MAX), slateBackground: background, slateAfterSec: String(SLATE_AFTER_MIN),
+  });
+}
+
 export function formToService(f: ServiceForm): Omit<AgentService, "id"> & { id?: string } {
   const streams: AgentStreamSpec[] = f.streams.map((s) => ({
     pid: int(s.pid),
@@ -403,7 +414,7 @@ export function moveRow<T>(rows: readonly T[], from: number, step: -1 | 1): T[] 
 export const MAX_INPUTS = 8;
 export const MAX_OUTPUTS = 8;
 
-const INPUT_SCHEMES = ["udp", "rtp", "http", "https", "mediamtx", "rtsp", "rtsps", "rtmp", "rtmps", "srt", "file", "dvb"];
+const INPUT_SCHEMES = ["udp", "rtp", "http", "https", "mediamtx", "rtsp", "rtsps", "rtmp", "rtmps", "srt", "file", "dvb", "card"];
 const OUTPUT_SCHEMES = ["udp", "rtp", "http", "mediamtx", "rtmp", "rtmps", "srt", "rtsp", "rtsps", "file"];
 
 /** Checks `type://address#options`; returns the problem or null. */

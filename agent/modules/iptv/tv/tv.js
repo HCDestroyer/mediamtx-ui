@@ -234,7 +234,12 @@
       state.etag = r.headers.get("ETag") || "";
       state.lineup = r.data;
       state.channels = r.data.channels || [];
-      if (!r.data.watch) return showAccount();
+      if (!r.data.watch) {
+        if (state.cutWatching && r.data.cut && state.channels.length) return; // still cut: the operator's channel goes on
+        leaveCutChannel(false);
+        return showAccount();
+      }
+      if (state.cutWatching) leaveCutChannel(false);
       if (state.channels.length === 0) {
         showNotice({ title: "Todavía no hay canales", text: "Su paquete todavía no tiene canales. En cuanto el operador los agregue, aparecen solos.", retry: function () { loadLineup(true); }, quiet: true });
         return;
@@ -363,6 +368,10 @@
     var oldCard = $("pay-card");
     oldCard.parentNode.replaceChild(payCard(a), oldCard);
     $("pay-check").textContent = account ? "Volver" : fromReminder ? "Volver a la TV" : "Ya pagué: comprobar";
+    // A cut subscriber may still watch the operator's channel, when the operator set one.
+    var operator = !account && !fromReminder && state.lineup && state.lineup.cut && state.channels.length ? state.channels[0] : null;
+    $("pay-operator").hidden = !operator;
+    if (operator) $("pay-operator").textContent = "Ver " + operator.name;
     state.payReminder = Boolean(fromReminder);
     disarmLogout();
     $("pay-logout").hidden = !account || (state.account && state.account.kind === "sitio");
@@ -417,6 +426,29 @@
       return "";
     }
   }
+
+  // watchCutChannel plays the operator's channel from the payment screen; Back or OK goes back to it.
+  function watchCutChannel() {
+    if (!state.channels.length) return;
+    state.cutWatching = true;
+    clearTimeout(state.pollTimer);
+    show("");
+    $("cut-ribbon").hidden = false;
+    tune(0);
+    // Look every minute whether the payment arrived: then every channel comes back by itself.
+    clearInterval(state.cutPoll);
+    state.cutPoll = setInterval(function () { state.etag = ""; loadLineup(true); }, 60000);
+  }
+
+  function leaveCutChannel(toPay) {
+    if (!state.cutWatching) return;
+    state.cutWatching = false;
+    clearInterval(state.cutPoll);
+    $("cut-ribbon").hidden = true;
+    if (toPay) showAccount();
+  }
+
+  $("pay-operator").addEventListener("click", watchCutChannel);
 
   $("pay-check").addEventListener("click", function () {
     if (state.payAccount) { openSettings("Mi cuenta"); return; }
@@ -2027,6 +2059,13 @@
         renderKids();
         ev.preventDefault();
         return;
+    }
+
+    // The operator's channel during a cut: one channel, nothing to zap or set; OK or Back goes to how to pay.
+    if (state.cutWatching && !state.view) {
+      if (BACK[k] || k === 13) leaveCutChannel(true);
+      ev.preventDefault();
+      return;
     }
 
     // Colour keys, and letters on a keyboard: blue/m Ajustes, green/a audio, red/c subtitles, yellow guide.

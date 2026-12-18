@@ -206,7 +206,9 @@ export interface IptvPayAccount { bank: string; kind?: string; number: string; h
 /** How subscribers pay: Argos's own data wins for its subscribers, field by field. */
 export interface IptvPayment { instructions?: string; accounts?: IptvPayAccount[]; qr?: string; qrImage?: string; currency?: string }
 
-export interface IptvConfig { listen: string; serverName?: string; supportPhone?: string; payment?: IptvPayment; multicastNetworks?: string[]; wirelessNetworks?: string[]; argos: IptvArgos }
+export interface IptvConfig { listen: string; serverName?: string; supportPhone?: string;
+  /** Stream id of the operator's channel a subscriber cut for not paying can still watch; absent or 0: none. */
+  cutChannel?: number; payment?: IptvPayment; multicastNetworks?: string[]; wirelessNetworks?: string[]; argos: IptvArgos }
 
 export type DeviceState = "pendiente" | "habilitado" | "preasignado";
 export type Delivery = "multicast" | "http-ts" | "hls";

@@ -427,6 +427,52 @@ func (m *Module) xmltv(w http.ResponseWriter, r *http.Request) {
 }
 
 // channelFor resolves a stream id of the subscriber's lineup to its service.
+// watchable answers whether the subscriber may play the stream id now, and the service it is: any channel of its
+// lineup while it can watch, only the operator's channel while it is cut. allowed false means the account itself
+// has no access (the caller tells the TV why); found false, that the channel is not one it may play.
+func (m *Module) watchable(sub Subscriber, streamID string) (svc string, found, allowed bool) {
+	if m.store.CanWatch(sub) {
+		svc, found = m.channelFor(sub, streamID)
+		return svc, found, true
+	}
+	if it, ok := m.cutItem(sub); ok && strconv.FormatInt(it.Meta.StreamID, 10) == streamID {
+		return it.Channel.ID, true, true
+	}
+	return "", false, false
+}
+
+// cutItem is the operator's channel for a subscriber cut for not paying, when the operator set one and the service
+// exists; it is outside any package.
+func (m *Module) cutItem(sub Subscriber) (lineupItem, bool) {
+	want := m.config().CutChannel
+	if want <= 0 || sub.State != StateCut {
+		return lineupItem{}, false
+	}
+	var ids []string
+	byID := map[string]module.Channel{}
+	for _, c := range m.streams.Channels() {
+		if !c.Hidden {
+			ids = append(ids, c.ID)
+			byID[c.ID] = c
+		}
+	}
+	metas, err := m.store.ChannelMetas(ids)
+	if err != nil {
+		return lineupItem{}, false
+	}
+	for _, id := range ids {
+		if metas[id].StreamID == want {
+			c := byID[id]
+			num := c.Number
+			if num == 0 {
+				num = 1
+			}
+			return lineupItem{Num: num, Channel: c, Meta: metas[id], Category: metas[id].CategoryID}, true
+		}
+	}
+	return lineupItem{}, false
+}
+
 func (m *Module) channelFor(sub Subscriber, streamID string) (string, bool) {
 	n, err := strconv.ParseInt(streamID, 10, 64)
 	if err != nil {
@@ -469,11 +515,11 @@ func (m *Module) live(w http.ResponseWriter, r *http.Request) {
 // serveLive streams a channel of the subscriber's lineup by stream id: ".m3u8" answers the HLS playlist, anything
 // else the continuous MPEG-TS. The caller has authenticated the subscriber.
 func (m *Module) serveLive(w http.ResponseWriter, r *http.Request, sub Subscriber, id, ext, who string) {
-	if !m.store.CanWatch(sub) {
+	svc, ok, allowed := m.watchable(sub, id)
+	if !allowed {
 		m.denyAccount(w, r, sub)
 		return
 	}
-	svc, ok := m.channelFor(sub, id)
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -533,11 +579,11 @@ func (m *Module) liveSegment(w http.ResponseWriter, r *http.Request) {
 
 // serveSegment answers one HLS segment of a channel of the subscriber's lineup.
 func (m *Module) serveSegment(w http.ResponseWriter, r *http.Request, sub Subscriber, id, seg, who string) {
-	if !m.store.CanWatch(sub) {
+	svc, ok, allowed := m.watchable(sub, id)
+	if !allowed {
 		m.denyAccount(w, r, sub)
 		return
 	}
-	svc, ok := m.channelFor(sub, id)
 	if !ok {
 		http.NotFound(w, r)
 		return

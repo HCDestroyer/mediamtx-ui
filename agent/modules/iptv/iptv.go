@@ -43,6 +43,9 @@ type Config struct {
 	// WirelessNetworks are where the wireless subscribers' equipment calls from: their devices get unicast by
 	// default (HTTP-TS, then HLS), never multicast, unless the subscriber is set to fiber.
 	WirelessNetworks []string `json:"wirelessNetworks,omitempty"`
+	// CutChannel is the stream id of the operator's own channel (news of the service, how to pay) that a subscriber
+	// cut for not paying can still watch from the payment screen; 0: none, a cut leaves no channel at all.
+	CutChannel int64 `json:"cutChannel,omitempty"`
 	// Payment is how subscribers pay, for the TV's payment screen and reminder (Argos's data wins when it sends it).
 	Payment PaymentConfig `json:"payment"`
 	// Argos is the connection with Argos (contract Argos ↔ Nodo).
@@ -211,6 +214,9 @@ func (m *Module) setConfig(c Config) (Config, error) {
 	c.SupportPhone = clean(c.SupportPhone, 40)
 	if err := validListen(c.Listen); err != nil {
 		return c, err
+	}
+	if c.CutChannel < 0 {
+		return c, fmt.Errorf("%w: the operator's channel must be a stream id", ErrInvalid)
 	}
 	var err error
 	if c.Payment, err = cleanPayment(c.Payment); err != nil {

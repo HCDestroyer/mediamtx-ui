@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AlertDialog, Alert, Button, Card, Chip, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Network, Pencil, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
-import { AgentError } from "../core/agent/api";
+import { AgentError, type AgentClient } from "../core/agent/api";
+import { cardChannel, SLATE_TEXT_MAX, SLATE_TITLE_MAX } from "../core/agent/form";
+import type { SlateBackground } from "../core/agent/types";
 import {
   DELIVERIES, USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, fromDateInput, isOnline, normalizeCode, generatePassword, iptvApi, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword,
   type ArgosOutbox, type ArgosSync, type IptvPayAccount, type IptvPayment, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
@@ -131,7 +133,7 @@ function PaymentCard({ value, onChange, disabled }: { value: IptvPayment; onChan
         <div className="flex flex-col gap-2">
           <Label>{T.set.payAccounts}</Label>
           {accounts.map((a, i) => (
-            <div key={i} className="grid items-end gap-2 sm:grid-cols-[1fr_7rem_1fr_1fr_auto]">
+            <div key={i} className="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_minmax(0,1fr)_minmax(0,1fr)_auto] [&_input]:min-w-0">
               <Field label={T.set.payBank} value={a.bank} onChange={(v) => setAccount(i, { bank: v })} disabled={disabled} />
               <Field label={T.set.payKind} value={a.kind ?? ""} onChange={(v) => setAccount(i, { kind: v })} disabled={disabled} />
               <Field label={T.set.payNumber} value={a.number} onChange={(v) => setAccount(i, { number: v })} disabled={disabled} testId={`iptv-pay-number-${i}`} />
@@ -1915,7 +1917,85 @@ function ArgosOutboxCard({ api, connected }: { api: IptvApi; connected: boolean 
   );
 }
 
-function SettingsSection({ api, config, isAdmin, host, onSaved }: { api: IptvApi; config: IptvConfig; isAdmin: boolean; host: string; onSaved: (c: IptvConfig) => void }) {
+/**
+ * The operator's channel a subscriber cut for not paying can still watch from the payment screen: one of the
+ * channels, or one built here from a card (a title and a line of text) that Nodo plays with no source.
+ */
+function OperatorChannelCard({ client, api, channels, value, onChange, onBuilt, disabled }: {
+  client: AgentClient; api: IptvApi; channels: IptvChannel[]; value: number; onChange: (streamId: number) => void; onBuilt: () => void; disabled: boolean;
+}) {
+  const O = T.cutChannel;
+  const build = useOverlayState();
+  const [name, setName] = useState<string>(O.defaultName);
+  const [title, setTitle] = useState<string>(O.defaultTitle);
+  const [text, setText] = useState<string>(O.defaultText);
+  const [background, setBackground] = useState<SlateBackground>("gradient");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const chosen = channels.find((c) => c.streamId === value);
+  // Building the card into a clip needs FFmpeg on the server: say so before, not after the channel stays black.
+  const [noFFmpeg, setNoFFmpeg] = useState(false);
+  useEffect(() => { void client.info().then((i) => setNoFFmpeg(!i.ffmpeg)).catch(() => undefined); }, [client]);
+  const options: Array<[string, string]> = [["0", O.none], ...channels.filter((c) => !c.hidden).map((c): [string, string] => [String(c.streamId), `${c.number ? `${c.number} · ` : ""}${c.name}`])];
+
+  const create = async () => {
+    setPending(true);
+    setError("");
+    try {
+      const view = await client.create(cardChannel(name.trim() || O.defaultName, title.trim(), text.trim(), background));
+      // The IPTV catalog numbers the new service at once: find its stream id to point the setting at it.
+      const fresh = await api.channels();
+      const made = fresh.find((c) => c.serviceId === view.service.id);
+      if (made) onChange(made.streamId);
+      onBuilt();
+      build.close();
+      toast.success(O.built);
+    } catch (e) {
+      setError(errorText(e));
+    }
+    setPending(false);
+  };
+
+  return (
+    <Card>
+      <Card.Header>
+        <Card.Title>{O.title}</Card.Title>
+        <Card.Description>{O.help}</Card.Description>
+      </Card.Header>
+      <Card.Content className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="min-w-60 flex-1">
+            <Pick label={O.pick} value={String(chosen ? value : 0)} onChange={(v) => onChange(Number(v))} options={options} disabled={disabled} />
+          </div>
+          <Button variant="secondary" isDisabled={disabled} onPress={build.open} data-testid="iptv-cut-build"><Plus size={16} aria-hidden /> {O.build}</Button>
+        </div>
+        <p className="text-xs text-[var(--muted)]">{chosen ? fmt(O.chosen, { name: chosen.name }) : O.noneHelp}</p>
+        {noFFmpeg ? (
+          <Alert status="warning"><Alert.Indicator /><Alert.Content><Alert.Description>
+            {O.noFFmpeg} <a className="underline" href={hrefFor({ name: "binaries" })}>{O.noFFmpegAction}</a>
+          </Alert.Description></Alert.Content></Alert>
+        ) : null}
+      </Card.Content>
+      <ResponsiveOverlay state={build} title={O.buildTitle}
+        footer={<Button variant="primary" isPending={pending} isDisabled={!title.trim()} onPress={() => void create()}>{O.create}</Button>}>
+        <div className="flex flex-col gap-3">
+          <p className="text-sm text-[var(--muted)]">{O.buildHelp}</p>
+          {error ? <Danger>{error}</Danger> : null}
+          <Field label={O.name} value={name} onChange={setName} />
+          <Field label={O.cardTitle} help={O.cardTitleHelp} value={title} onChange={(v) => setTitle(v.slice(0, SLATE_TITLE_MAX))} testId="iptv-cut-title" />
+          <Field label={O.cardText} help={O.cardTextHelp} value={text} onChange={(v) => setText(v.slice(0, SLATE_TEXT_MAX))} />
+          <Pick label={O.background} value={background} onChange={(v) => setBackground(v as SlateBackground)}
+            options={(["gradient", "dark", "bars", "grid"] as const).map((b): [string, string] => [b, O.backgrounds[b]])} />
+          <p className="text-xs text-[var(--muted)]">{O.later}</p>
+        </div>
+      </ResponsiveOverlay>
+    </Card>
+  );
+}
+
+function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved, onCatalog }: {
+  api: IptvApi; client: AgentClient; channels: IptvChannel[]; config: IptvConfig; isAdmin: boolean; host: string; onSaved: (c: IptvConfig) => void; onCatalog: () => void;
+}) {
   const [c, setC] = useState(config);
   const [allow, setAllow] = useState((config.argos.allowIps ?? []).join("\n"));
   const [nets, setNets] = useState((config.multicastNetworks ?? []).join("\n"));
@@ -1959,6 +2039,8 @@ function SettingsSection({ api, config, isAdmin, host, onSaved }: { api: IptvApi
         </Card.Content>
       </Card>
       <PaymentCard value={c.payment ?? {}} onChange={(payment) => setC({ ...c, payment })} disabled={!isAdmin} />
+      <OperatorChannelCard client={client} api={api} channels={channels} value={c.cutChannel ?? 0} disabled={!isAdmin}
+        onChange={(cutChannel) => setC({ ...c, cutChannel })} onBuilt={onCatalog} />
       <Card>
         <Card.Header>
           <Card.Title>{T.set.appTitle}</Card.Title>
@@ -2142,7 +2224,7 @@ export default function IptvPage() {
     { id: "categories", label: T.tabs.categories, content: <CategoriesSection api={api} catalog={catalog} onChange={() => void load()} /> },
     { id: "bouquets", label: T.tabs.bouquets, content: <BouquetsSection api={api} catalog={catalog} onChange={() => void load()} /> },
     { id: "packages", label: T.tabs.packages, content: <PackagesSection api={api} catalog={catalog} onChange={() => void load()} /> },
-    ...(config ? [{ id: "settings", label: T.tabs.settings, invalid: !summary?.listening, content: <SettingsSection api={api} config={config} isAdmin={isAdmin} host={host} onSaved={(c) => { setConfig(c); void load(); }} /> }] : []),
+    ...(config ? [{ id: "settings", label: T.tabs.settings, invalid: !summary?.listening, content: <SettingsSection api={api} client={client} channels={catalog.channels} config={config} isAdmin={isAdmin} host={host} onSaved={(c) => { setConfig(c); void load(); }} onCatalog={() => void load()} /> }] : []),
   ] : [];
   // The front desk ("Atención") works with subscribers, their TVs and who is watching; the catalog stays with operators.
   const area = areaOf(tab);

@@ -38,6 +38,15 @@ type Input interface {
 	Run(ctx context.Context, emit func([]byte)) error
 }
 
+// cardInput carries nothing: the service's waiting screen is what its outputs play, always. It is how the operator
+// builds a channel of its own (news of the service, how to pay) without a source.
+type cardInput struct{}
+
+func (cardInput) Run(ctx context.Context, _ func([]byte)) error {
+	<-ctx.Done()
+	return nil
+}
+
 // Output consumes transport-stream batches until the context ends, the channel closes or it fails.
 type Output interface {
 	Run(ctx context.Context, in <-chan []byte) error
@@ -94,8 +103,11 @@ func (c Config) mediaMTXPublishURL(path string) (string, error) {
 //	mediamtx://<path>   a MediaMTX path, read over RTSP through FFmpeg: MediaMTX pulls any protocol
 //	srt://             native SRT (caller or listener, encryption, latency); #engine=ffmpeg keeps the FFmpeg path
 //	rtsp://, rtmp://, rtsps://…  read through FFmpeg
+//	card://<name>       no signal at all: a channel the operator builds from its waiting screen (card, picture or video)
 func NewInput(a addr.Address, cfg Config) (Input, error) {
 	switch a.Scheme {
+	case "card":
+		return cardInput{}, nil
 	case "udp", "rtp":
 		return newUDPInput(a)
 	case "http", "https":

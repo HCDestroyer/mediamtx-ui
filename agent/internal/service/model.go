@@ -181,6 +181,8 @@ func (in Input) InputTimeout(a addr.Address) time.Duration {
 		return time.Duration(in.TimeoutSec) * time.Second
 	}
 	switch a.Scheme {
+	case "card":
+		return time.Second // it never brings data: the waiting screen should come at once
 	case "udp", "rtp", "file":
 		return 5 * time.Second
 	case "dvb":
@@ -257,6 +259,9 @@ func (s Service) Validate(cfg media.Config) error {
 	if err := s.Slate.Validate(); err != nil {
 		return err
 	}
+	if s.builtFromCard() && (s.Slate == nil || s.Slate.Mode != "on") {
+		return fmt.Errorf("a channel built from a card (card://) needs its own waiting screen (slate mode \"on\")")
+	}
 	if s.BufferMs != 0 && (time.Duration(s.BufferMs)*time.Millisecond < minBuffer || time.Duration(s.BufferMs)*time.Millisecond > maxBuffer) {
 		return fmt.Errorf("bufferMs must be 0 (off) or between %d and %d", minBuffer.Milliseconds(), maxBuffer.Milliseconds())
 	}
@@ -274,4 +279,14 @@ func (s Service) Validate(cfg media.Config) error {
 		}
 	}
 	return nil
+}
+
+// builtFromCard reports a channel the operator builds from its waiting screen: an input card:// carries no signal.
+func (s Service) builtFromCard() bool {
+	for _, in := range s.Inputs {
+		if a, err := addr.Parse(in.URL); err == nil && a.Scheme == "card" {
+			return true
+		}
+	}
+	return false
 }
