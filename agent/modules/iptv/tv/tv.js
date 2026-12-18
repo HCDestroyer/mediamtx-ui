@@ -2097,9 +2097,31 @@
       box.appendChild(b);
     });
     // A list longer than its box scrolls: the remote's row stays in view, as the mouse wheel or a finger can move it.
-    var on = box.children[sel];
-    if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" });
+    // Measured once the browser laid it out (old TVs get their gaps then), before it paints.
+    requestAnimationFrame(function () { keepInView(box, sel); });
   }
+
+  // keepInView scrolls a list so its row shows whole and clear of the faded edge, then marks which edges hide more.
+  function keepInView(box, sel) {
+    var on = box.children[sel];
+    if (on) {
+      var room = 2.5 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      var b = box.getBoundingClientRect(), r = on.getBoundingClientRect(), at = box.scrollTop;
+      if (r.top - b.top < room) at -= room - (r.top - b.top);
+      else if (b.bottom - r.bottom < room) at += room - (b.bottom - r.bottom);
+      box.scrollTop = Math.max(0, Math.min(at, box.scrollHeight - box.clientHeight));
+    }
+    edgeFade(box);
+  }
+
+  // edgeFade fades the top or the bottom of a list when there is more that way.
+  function edgeFade(box) {
+    box.classList.toggle("more-t", box.scrollTop > 1);
+    box.classList.toggle("more-b", box.scrollTop + box.clientHeight < box.scrollHeight - 1);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".settings-rows"), function (box) {
+    box.addEventListener("scroll", function () { edgeFade(box); });
+  });
 
   // settingStep changes the value of the selected row (or runs its action).
   function settingStep(step) {

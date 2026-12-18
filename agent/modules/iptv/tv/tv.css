@@ -252,6 +252,11 @@ body.tuning video { opacity: 0.25; }
 .more svg { width: 1.375rem; height: 1.375rem; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .more.prev { left: -3.375rem; }
 .more.next { right: -3.375rem; }
+/* A list that hides more rows above or below fades out there instead of cutting a row. */
+.settings-rows.more-t { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 2rem); mask-image: linear-gradient(to bottom, transparent, #000 2rem); }
+.settings-rows.more-b { -webkit-mask-image: linear-gradient(to top, transparent, #000 2rem); mask-image: linear-gradient(to top, transparent, #000 2rem); }
+.settings-rows.more-t.more-b { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 2rem, #000 calc(100% - 2rem), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 2rem, #000 calc(100% - 2rem), transparent); }
 /* The side that hides more categories fades out instead of cutting a word in half. */
 .cats.more-l { -webkit-mask-image: linear-gradient(to right, transparent, #000 3rem); mask-image: linear-gradient(to right, transparent, #000 3rem); }
 .cats.more-r { -webkit-mask-image: linear-gradient(to left, transparent, #000 3rem); mask-image: linear-gradient(to left, transparent, #000 3rem); }
