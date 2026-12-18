@@ -14,7 +14,8 @@
       (function () {
         try {
           var raw = localStorage.getItem("nodo:prefs");
-          var theme = raw ? JSON.parse(raw).state.theme : "system";
+          var state = raw ? JSON.parse(raw).state : {};
+          var theme = state.theme || "system";
           var dark =
             theme === "dark" ||
             (theme !== "light" &&
@@ -22,26 +23,30 @@
           var el = document.documentElement;
           el.classList.toggle("dark", dark);
           el.setAttribute("data-theme", dark ? "dark" : "light");
+          el.setAttribute("data-accent", state.accent || "azul");
+          el.setAttribute("data-text", state.textSize === "big" ? "big" : "normal");
         } catch (e) {}
       })();
     </script>
-    <script type="module" crossorigin src="./assets/index-ClWLtoIP.js"></script>
+    <script type="module" crossorigin src="./assets/index-BFsSRFX_.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-WkwZ5CU-.js">
-    <link rel="modulepreload" crossorigin href="./assets/es-DrnWeTr5.js">
-    <link rel="modulepreload" crossorigin href="./assets/Text-COIHrZXA.js">
-    <link rel="modulepreload" crossorigin href="./assets/react-COxjhg7w.js">
-    <link rel="modulepreload" crossorigin href="./assets/useMultipleSelectionState-1p0buWAK.js">
-    <link rel="modulepreload" crossorigin href="./assets/Dialog-CRwGB1OL.js">
+    <link rel="modulepreload" crossorigin href="./assets/es-B_jw1Tst.js">
+    <link rel="modulepreload" crossorigin href="./assets/button-sA0Qxd_0.js">
+    <link rel="modulepreload" crossorigin href="./assets/Text-CXNUnsIJ.js">
+    <link rel="modulepreload" crossorigin href="./assets/shim-3EAus1hy.js">
+    <link rel="modulepreload" crossorigin href="./assets/useMultipleSelectionState-CPmgi3e5.js">
+    <link rel="modulepreload" crossorigin href="./assets/Dialog-B5_naaJ1.js">
+    <link rel="modulepreload" crossorigin href="./assets/react-DxB0600J.js">
     <link rel="modulepreload" crossorigin href="./assets/vaultFormat-C_HTSLKm.js">
     <link rel="modulepreload" crossorigin href="./assets/preload-helper-DclECHGd.js">
-    <link rel="modulepreload" crossorigin href="./assets/servers-ZzvlkULJ.js">
-    <link rel="modulepreload" crossorigin href="./assets/twoFactor-gaDwElvz.js">
+    <link rel="modulepreload" crossorigin href="./assets/servers-Bc1TQ2YT.js">
+    <link rel="modulepreload" crossorigin href="./assets/twoFactor-DbgtLMZ-.js">
     <link rel="modulepreload" crossorigin href="./assets/dist-B7Dxpfjw.js">
-    <link rel="modulepreload" crossorigin href="./assets/useFormValidation-mUK4Xjqi.js">
-    <link rel="modulepreload" crossorigin href="./assets/useTextField-vFdRDmfR.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-DlTI-Bkh.css">
+    <link rel="modulepreload" crossorigin href="./assets/useFormValidation-VcrmCmsJ.js">
+    <link rel="modulepreload" crossorigin href="./assets/useTextField-9hRTVnrz.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-CAUDcAou.css">
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"></div>
   </body>
 </html>

@@ -3,6 +3,13 @@ import { persist } from "zustand/middleware";
 
 export type ThemePref = "system" | "light" | "dark";
 
+/** The six colour themes: the accent that marks the active section, the main button and focus. */
+export const ACCENTS = ["azul", "ambar", "verde", "coral", "violeta", "grafito"] as const;
+export type AccentPref = (typeof ACCENTS)[number];
+
+/** Text size: "big" scales the whole panel (everything is sized in rem). */
+export type TextSizePref = "normal" | "big";
+
 export const POLL_INTERVALS_MS = [1000, 2000, 5000, 10000] as const;
 export type PollIntervalMs = (typeof POLL_INTERVALS_MS)[number];
 
@@ -12,6 +19,13 @@ export type AutoLockMinutes = (typeof AUTO_LOCK_MINUTES)[number];
 
 interface PrefsState {
   theme: ThemePref;
+  accent: AccentPref;
+  textSize: TextSizePref;
+  /** Folding menu groups the person opened or closed; a group left out keeps its default. */
+  navOpen: Partial<Record<string, boolean>>;
+  setNavOpen: (group: string, open: boolean) => void;
+  setAccent: (accent: AccentPref) => void;
+  setTextSize: (textSize: TextSizePref) => void;
   /** Dashboard refresh interval (used from phase 2). */
   pollIntervalMs: PollIntervalMs;
   autoLockMinutes: AutoLockMinutes;
@@ -25,6 +39,12 @@ export const usePrefs = create<PrefsState>()(
   persist(
     (set) => ({
       theme: "system",
+      accent: "azul",
+      textSize: "normal",
+      navOpen: {},
+      setNavOpen: (group, open) => set((s) => ({ navOpen: { ...s.navOpen, [group]: open } })),
+      setAccent: (accent) => set({ accent }),
+      setTextSize: (textSize) => set({ textSize }),
       pollIntervalMs: 2000,
       autoLockMinutes: 15,
       setAutoLockMinutes: (autoLockMinutes) => set({ autoLockMinutes }),
@@ -42,18 +62,22 @@ export function resolveTheme(theme: ThemePref): "light" | "dark" {
     : "light";
 }
 
-export function applyTheme(theme: ThemePref): void {
+export function applyTheme(theme: ThemePref, accent: AccentPref = usePrefs.getState().accent, textSize: TextSizePref = usePrefs.getState().textSize): void {
   const resolved = resolveTheme(theme);
   const root = document.documentElement;
   root.classList.toggle("dark", resolved === "dark");
   root.setAttribute("data-theme", resolved);
+  root.setAttribute("data-accent", ACCENTS.includes(accent) ? accent : "azul");
+  root.setAttribute("data-text", textSize === "big" ? "big" : "normal");
 }
 
 /** Keeps the document theme in sync with the preference and the OS setting. */
 export function startThemeSync(): () => void {
   applyTheme(usePrefs.getState().theme);
   const unsubscribe = usePrefs.subscribe((state, previous) => {
-    if (state.theme !== previous.theme) applyTheme(state.theme);
+    if (state.theme !== previous.theme || state.accent !== previous.accent || state.textSize !== previous.textSize) {
+      applyTheme(state.theme, state.accent, state.textSize);
+    }
   });
   const media = matchMedia("(prefers-color-scheme: dark)");
   const onChange = () => {

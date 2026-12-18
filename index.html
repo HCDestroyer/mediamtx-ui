@@ -14,7 +14,8 @@
       (function () {
         try {
           var raw = localStorage.getItem("nodo:prefs");
-          var theme = raw ? JSON.parse(raw).state.theme : "system";
+          var state = raw ? JSON.parse(raw).state : {};
+          var theme = state.theme || "system";
           var dark =
             theme === "dark" ||
             (theme !== "light" &&
@@ -22,6 +23,8 @@
           var el = document.documentElement;
           el.classList.toggle("dark", dark);
           el.setAttribute("data-theme", dark ? "dark" : "light");
+          el.setAttribute("data-accent", state.accent || "azul");
+          el.setAttribute("data-text", state.textSize === "big" ? "big" : "normal");
         } catch (e) {}
       })();
     </script>

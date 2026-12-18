@@ -78,7 +78,7 @@ function Shell({ children, action }: { children: React.ReactNode; action?: React
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-[14rem] flex-1">
-          <h1 className="text-2xl font-bold tracking-tight">{t.services.title}</h1>
+          <h1 className="page-title">{t.services.title}</h1>
           <p className="text-sm text-[var(--muted)]">{t.services.subtitle}</p>
         </div>
         {action}

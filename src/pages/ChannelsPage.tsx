@@ -96,7 +96,7 @@ export default function ChannelsPage() {
     const offline = connection.status === "offline";
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="text-2xl font-bold tracking-tight">{t.channels.title}</h1>
+        <h1 className="page-title">{t.channels.title}</h1>
         <Alert status={offline ? "danger" : "warning"}>
           <Alert.Indicator />
           <Alert.Content>
@@ -119,7 +119,7 @@ export default function ChannelsPage() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
        <div>
-        <h1 className="text-2xl font-bold tracking-tight">{t.channels.title}</h1>
+        <h1 className="page-title">{t.channels.title}</h1>
         <p className="mt-1 text-sm text-[var(--muted)]">
           {loading
             ? t.channels.connecting

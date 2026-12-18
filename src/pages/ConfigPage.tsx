@@ -14,7 +14,7 @@ function Frame({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex max-w-3xl flex-col gap-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">{t.config.title}</h1>
+        <h1 className="page-title">{t.config.title}</h1>
         <p className="text-sm text-[var(--muted)]">{t.config.subtitle}</p>
       </div>
       {children}

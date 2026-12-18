@@ -3,8 +3,10 @@ import { hrefFor, parseHash } from "./router";
 
 describe("parseHash", () => {
   it("maps the known routes", () => {
-    expect(parseHash("")).toEqual({ name: "channels" });
-    expect(parseHash("#/")).toEqual({ name: "channels" });
+    expect(parseHash("")).toEqual({ name: "home" });
+    expect(parseHash("#/")).toEqual({ name: "home" });
+    expect(parseHash("#/channels")).toEqual({ name: "channels" });
+    expect(hrefFor({ name: "channels" })).toBe("#/channels");
     expect(parseHash("#/connections")).toEqual({ name: "connections" });
     expect(parseHash("#/servers")).toEqual({ name: "servers" });
     expect(parseHash("#/settings")).toEqual({ name: "settings" });
@@ -13,6 +15,12 @@ describe("parseHash", () => {
   it("decodes channel names", () => {
     expect(parseHash("#/channels/canal%2063")).toEqual({ name: "channel", channel: "canal 63" });
     expect(hrefFor({ name: "channel", channel: "canal 63" })).toBe("#/channels/canal%2063");
+  });
+
+  it("opens an IPTV tab by its address", () => {
+    expect(parseHash("#/iptv")).toEqual({ name: "iptv" });
+    expect(parseHash("#/iptv/devices")).toEqual({ name: "iptv", tab: "devices" });
+    expect(hrefFor({ name: "iptv", tab: "subscribers" })).toBe("#/iptv/subscribers");
   });
 
   it("falls back to not-found", () => {

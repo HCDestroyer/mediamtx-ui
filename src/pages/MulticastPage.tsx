@@ -558,7 +558,7 @@ export default function MulticastPage() {
   return (
     <div className="flex max-w-5xl flex-col gap-4">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">{T.title}</h1>
+        <h1 className="page-title">{T.title}</h1>
         <p className="text-sm text-[var(--muted)]">{T.subtitle}</p>
       </div>
       {failed ? <Alert status="danger"><Alert.Indicator /><Alert.Content><Alert.Description>{T.loadFailed}</Alert.Description></Alert.Content></Alert> : null}

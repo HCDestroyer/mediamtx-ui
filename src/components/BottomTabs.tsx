@@ -1,18 +1,24 @@
 import { Drawer, useOverlayState } from "@heroui/react";
 import { Ellipsis } from "lucide-react";
 import { t } from "../i18n/es";
-import { hrefFor, useRoute } from "../router";
+import { useRoute } from "../router";
 import { NavLink } from "./NavLink";
-import { GROUPS, isActive, useNavItems, type NavItem } from "./Sidebar";
+import { GROUPS, hrefOf, isActive, useNavItems, type NavItem } from "./Sidebar";
+
+/** The four tabs: the first entries the person can open, in menu order (the day's work first). */
+export function tabItems(items: readonly NavItem[]): NavItem[] {
+  return items.slice(0, 4);
+}
 
 /** The entries that do not fit in the bottom tabs, grouped like the sidebar. Empty groups are left out. */
 export function moreGroups(items: readonly NavItem[]): Array<{ title: string; items: NavItem[] }> {
-  const hidden = items.filter((item) => item.mobile === false);
-  return GROUPS.map((g) => ({ title: g.title, items: hidden.filter((item) => g.items.includes(item.route)) })).filter((g) => g.items.length > 0);
+  const tabs = tabItems(items);
+  const hidden = items.filter((item) => !tabs.includes(item));
+  return GROUPS.map((g) => ({ title: g.title, items: hidden.filter((item) => item.group === g.id) })).filter((g) => g.items.length > 0);
 }
 
 const tabClass = (active: boolean) =>
-  `flex flex-col items-center gap-0.5 pb-2 text-[11px] font-medium ${active ? "text-[var(--accent)]" : "text-[var(--muted)]"}`;
+  `flex min-w-0 flex-col items-center gap-1 pb-2 text-[11px] font-semibold ${active ? "text-[var(--accent-soft-foreground)]" : "text-[var(--muted)]"}`;
 
 /** Mobile navigation: four tabs fixed to the bottom edge and "Más", which opens every other page. */
 export function BottomTabs() {
@@ -27,10 +33,12 @@ export function BottomTabs() {
         aria-label="Principal"
         className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-[var(--border)] bg-[var(--surface)] px-1 pt-2 pb-safe lg:hidden"
       >
-        {items.filter((item) => item.mobile !== false).map((item) => (
-          <NavLink key={item.route} href={hrefFor({ name: item.route })} active={isActive(item, route)} className={tabClass(isActive(item, route))}>
-            <item.icon size={22} aria-hidden />
-            {item.label}
+        {tabItems(items).map((item) => (
+          <NavLink key={item.key} href={hrefOf(item)} active={isActive(item, route)} className={tabClass(isActive(item, route))}>
+            <span className={`grid h-7 w-12 place-items-center rounded-full ${isActive(item, route) ? "bg-[var(--accent-soft)]" : ""}`}>
+              <item.icon size={21} aria-hidden />
+            </span>
+            <span className="max-w-full truncate">{item.short ?? item.label}</span>
           </NavLink>
         ))}
         <button type="button" onClick={more.open} aria-haspopup="dialog" aria-current={moreActive ? "page" : undefined} className={tabClass(moreActive)} data-testid="nav-more">
@@ -56,8 +64,8 @@ export function BottomTabs() {
                           const active = isActive(item, route);
                           return (
                             <NavLink
-                              key={item.route}
-                              href={hrefFor({ name: item.route })}
+                              key={item.key}
+                              href={hrefOf(item)}
                               active={active}
                               onClick={more.close}
                               className={`flex items-center gap-2.5 rounded-xl px-3 py-3 text-sm font-medium ${

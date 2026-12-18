@@ -14,6 +14,8 @@
  * on top of the main header.
  */
 :root {
+  /* Softer corners than HeroUI's default, matching the redesign. */
+  --radius: 0.625rem;
   --header-h: 3.75rem;
   --sticky-top: calc(var(--header-h) + env(safe-area-inset-top, 0px));
 }
@@ -27,7 +29,16 @@
   --field-border-hover: oklch(78% 0.006 286);
   --field-border-focus: var(--accent);
   --field-shadow: 0 1px 1px 0 rgb(0 0 0 / 0.03);
-  --surface-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05), 0 0 0 1px var(--border);
+  --surface-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.04), 0 0 0 1px var(--border);
+  /* A warm, calm ground: white cards stand out without heavy shadows. */
+  --background: #f6f5f2;
+  --surface: #ffffff;
+  --surface-secondary: #f1efea;
+  --surface-tertiary: #eceae4;
+  --default: #eceae4;
+  --border: #e6e4df;
+  --separator: #efede8;
+  --muted: #5b606b;
 }
 .dark,
 [data-theme="dark"] {
@@ -36,6 +47,77 @@
   --field-border-hover: oklch(40% 0.008 286);
   --field-border-focus: var(--accent);
   --surface-shadow: 0 0 0 1px var(--border);
+  --background: #0f1115;
+  --surface: #171a20;
+  --surface-secondary: #1d2129;
+  --surface-tertiary: #232831;
+  --overlay: #1b1f26;
+  --field-background: #1d2129;
+  --default: #232831;
+  --border: #2a2f38;
+  --separator: #232831;
+  --muted: #a3a9b4;
+}
+
+/*
+ * Six colour themes (Mi perfil / Ajustes → Apariencia). Only the accent changes: the active section, the main
+ * button and the focus ring. Status colours (success, warning, danger) never change with the theme.
+ * --accent-soft-foreground is the readable text on the soft accent background, set by hand so it passes 4.5:1.
+ */
+[data-accent="azul"] { --accent: #2f6fed; --accent-foreground: #ffffff; --accent-soft-foreground: #1f4fb8; }
+[data-accent="ambar"] { --accent: #ffc83d; --accent-foreground: #16181d; --accent-soft-foreground: #7a5600; }
+[data-accent="verde"] { --accent: #20a464; --accent-foreground: #ffffff; --accent-soft-foreground: #146b41; }
+[data-accent="coral"] { --accent: #f0623f; --accent-foreground: #ffffff; --accent-soft-foreground: #a93a1c; }
+[data-accent="violeta"] { --accent: #7c5cff; --accent-foreground: #ffffff; --accent-soft-foreground: #4e35c2; }
+[data-accent="grafito"] { --accent: #3a3f48; --accent-foreground: #ffffff; --accent-soft-foreground: #16181d; }
+.dark[data-accent="azul"] { --accent-soft-foreground: #8fb2ff; }
+.dark[data-accent="ambar"] { --accent-soft-foreground: #ffd873; }
+.dark[data-accent="verde"] { --accent-soft-foreground: #6fd9a1; }
+.dark[data-accent="coral"] { --accent-soft-foreground: #ff9d84; }
+.dark[data-accent="violeta"] { --accent-soft-foreground: #b7a6ff; }
+.dark[data-accent="grafito"] { --accent: #e2e4e8; --accent-foreground: #16181d; --accent-soft-foreground: #e2e4e8; }
+
+/* Nunito (SIL OFL 1.1, public/licenses/nunito-OFL.txt) for headings; the system font for everything else. */
+@font-face {
+  font-family: "Nunito Nodo";
+  font-style: normal;
+  font-weight: 200 1000;
+  font-display: swap;
+  src: url("../assets/fonts/nunito-latin.woff2") format("woff2");
+}
+:root {
+  --font-heading: "Nunito Nodo", Nunito, ui-rounded, system-ui, sans-serif;
+}
+h1,
+h2,
+.font-heading {
+  font-family: var(--font-heading);
+  letter-spacing: -0.005em;
+}
+h1 {
+  font-weight: 900;
+}
+h2 {
+  font-weight: 800;
+}
+
+/* Every page opens with the same title: big, rounded and calm. */
+.page-title {
+  font-family: var(--font-heading);
+  font-size: 1.75rem;
+  line-height: 1.2;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+@media (min-width: 1024px) {
+  .page-title {
+    font-size: 2rem;
+  }
+}
+
+/* Text size "Grande": every size is in rem, so this scales the whole panel. */
+html[data-text="big"] {
+  font-size: 112.5%;
 }
 
 @utility top-sticky {

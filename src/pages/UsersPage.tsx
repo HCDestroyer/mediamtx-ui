@@ -83,7 +83,7 @@ export default function UsersPage() {
     <div className="flex max-w-4xl flex-col gap-4">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-[14rem] flex-1">
-          <h1 className="text-2xl font-bold tracking-tight">{t.users.title}</h1>
+          <h1 className="page-title">{t.users.title}</h1>
           <p className="text-sm text-[var(--muted)]">{t.users.subtitle}</p>
         </div>
         <Button variant="primary" onPress={addDialog.open} isDisabled={!users}>

@@ -12,6 +12,7 @@ import { useAuth } from "./store/auth";
 import { useServers } from "./store/servers";
 
 // Every screen is split out to keep the initial bundle small.
+const HomePage = lazy(() => import("./pages/HomePage"));
 const ChannelsPage = lazy(() => import("./pages/ChannelsPage"));
 const ChannelDetailPage = lazy(() => import("./pages/ChannelDetailPage"));
 const ServersPage = lazy(() => import("./pages/ServersPage"));
@@ -45,6 +46,8 @@ function ModulePage({ module, children }: { module: string; children: ReactNode 
 function Page() {
   const route = useRoute();
   switch (route.name) {
+    case "home":
+      return <HomePage />;
     case "channels":
       return <ChannelsPage />;
     case "channel":

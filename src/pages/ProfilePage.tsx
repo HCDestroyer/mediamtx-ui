@@ -1,3 +1,4 @@
+import { AppearanceCard } from "../components/AppearanceCard";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button, Card, Chip, EmptyState, FieldError, Form, Input, Label, Spinner, TextField, toast, useOverlayState } from "@heroui/react";
 import { KeyRound, LogOut, ShieldCheck, ShieldOff } from "lucide-react";
@@ -28,10 +29,11 @@ export default function ProfilePage() {
   const Frame = ({ children }: { children: React.ReactNode }) => (
     <div className="flex max-w-2xl flex-col gap-4">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">{t.profile.title}</h1>
+        <h1 className="page-title">{t.profile.title}</h1>
         <p className="text-sm text-[var(--muted)]">{t.profile.subtitle}</p>
       </div>
       {children}
+      <AppearanceCard />
     </div>
   );
 

@@ -75,7 +75,7 @@ export default function ConnectionsPage() {
   const frame = (children: React.ReactNode) => (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">{t.connections.title}</h1>
+        <h1 className="page-title">{t.connections.title}</h1>
         <p className="text-sm text-[var(--muted)]">{t.connections.subtitle}</p>
       </div>
       {children}

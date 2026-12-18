@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 export type Route =
+  | { name: "home" }
   | { name: "channels" }
   | { name: "channel"; channel: string }
   | { name: "connections" }
@@ -11,7 +12,7 @@ export type Route =
   | { name: "audit" }
   | { name: "users" }
   | { name: "satellite" }
-  | { name: "iptv" }
+  | { name: "iptv"; tab?: string }
   | { name: "multicast" }
   | { name: "softcam" }
   | { name: "profile" }
@@ -25,7 +26,7 @@ export function parseHash(hash: string): Route {
   const path = hash.replace(/^#/, "").split("?")[0] ?? "";
   const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
   const [first, second] = parts;
-  if (parts.length === 0) return { name: "channels" };
+  if (parts.length === 0 || (parts.length === 1 && first === "home")) return { name: "home" };
   if (first === "channels" && second && parts.length === 2) return { name: "channel", channel: second };
   if (parts.length === 1 && first === "channels") return { name: "channels" };
   if (parts.length === 1 && first === "connections") return { name: "connections" };
@@ -35,6 +36,7 @@ export function parseHash(hash: string): Route {
   if (parts.length === 1 && first === "softcam") return { name: "softcam" };
   if (parts.length === 1 && first === "satellite") return { name: "satellite" };
   if (parts.length === 1 && first === "iptv") return { name: "iptv" };
+  if (parts.length === 2 && first === "iptv" && /^[a-z]+$/.test(second ?? "")) return { name: "iptv", tab: second };
   if (parts.length === 1 && first === "multicast") return { name: "multicast" };
   if (parts.length === 1 && first === "users") return { name: "users" };
   if (parts.length === 1 && first === "profile") return { name: "profile" };
@@ -48,8 +50,10 @@ export function parseHash(hash: string): Route {
 
 export function hrefFor(route: Exclude<Route, { name: "not-found" }>): string {
   switch (route.name) {
-    case "channels":
+    case "home":
       return "#/";
+    case "channels":
+      return "#/channels";
     case "channel":
       return `#/channels/${encodeURIComponent(route.channel)}`;
     case "connections":
@@ -63,7 +67,7 @@ export function hrefFor(route: Exclude<Route, { name: "not-found" }>): string {
     case "satellite":
       return "#/satellite";
     case "iptv":
-      return "#/iptv";
+      return route.tab ? `#/iptv/${route.tab}` : "#/iptv";
     case "multicast":
       return "#/multicast";
     case "softcam":

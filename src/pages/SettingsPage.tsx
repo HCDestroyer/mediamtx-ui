@@ -8,7 +8,8 @@ import { shareText } from "../core/native";
 import { exportServers, parseImport } from "../core/serversIO";
 import { SwitchField } from "../components/SwitchField";
 import { fmt, t } from "../i18n/es";
-import { POLL_INTERVALS_MS, usePrefs, type PollIntervalMs, type ThemePref } from "../store/prefs";
+import { POLL_INTERVALS_MS, usePrefs, type PollIntervalMs } from "../store/prefs";
+import { AppearanceCard } from "../components/AppearanceCard";
 import { useServers } from "../store/servers";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { NodeConfigCard } from "../components/NodeConfigCard";
@@ -18,18 +19,11 @@ import { NodeMetricsCard } from "../components/NodeMetricsCard";
 import { useAccount } from "../store/account";
 import { PageSections, useSection, type PageSection } from "../components/PageSections";
 
-const THEMES: Array<{ id: ThemePref; label: string }> = [
-  { id: "system", label: t.settings.themeSystem },
-  { id: "light", label: t.settings.themeLight },
-  { id: "dark", label: t.settings.themeDark },
-];
 
 /** Triggers a browser download. The Android build will use the Share sheet instead. */
 const download = (filename: string, text: string): void => downloadText(filename, text, "application/json");
 
 export default function SettingsPage() {
-  const theme = usePrefs((s) => s.theme);
-  const setTheme = usePrefs((s) => s.setTheme);
   const interval = usePrefs((s) => s.pollIntervalMs);
   const setInterval_ = usePrefs((s) => s.setPollIntervalMs);
   const servers = useServers((s) => s.servers);
@@ -103,33 +97,13 @@ export default function SettingsPage() {
             </Card>
           ) : null}
 
+          <AppearanceCard />
+
           <Card>
             <Card.Header>
-              <Card.Title>{t.settings.appearance}</Card.Title>
+              <Card.Title>{t.settings.panelData}</Card.Title>
             </Card.Header>
             <Card.Content className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Select
-                selectedKey={theme}
-                onSelectionChange={(key) => setTheme(String(key) as ThemePref)}
-                aria-label={t.settings.theme}
-              >
-                <Label>{t.settings.theme}</Label>
-                <Select.Trigger>
-                  <Select.Value />
-                  <Select.Indicator />
-                </Select.Trigger>
-                <Select.Popover>
-                  <ListBox>
-                    {THEMES.map((item) => (
-                      <ListBox.Item key={item.id} id={item.id} textValue={item.label}>
-                        {item.label}
-                        <ListBox.ItemIndicator />
-                      </ListBox.Item>
-                    ))}
-                  </ListBox>
-                </Select.Popover>
-              </Select>
-
               <Select
                 selectedKey={String(interval)}
                 onSelectionChange={(key) => setInterval_(Number(key) as PollIntervalMs)}
@@ -205,7 +179,7 @@ export default function SettingsPage() {
 
   return (
     <div className="flex max-w-2xl flex-col gap-5">
-      <h1 className="text-2xl font-bold tracking-tight">{t.settings.title}</h1>
+      <h1 className="page-title">{t.settings.title}</h1>
       <PageSections sections={sections} selected={section} onSelect={setSection} label={t.settings.title} />
     </div>
   );

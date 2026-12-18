@@ -233,7 +233,7 @@ export default function SatellitePage() {
     <div className="flex max-w-4xl flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">{t.satellite.title}</h1>
+          <h1 className="page-title">{t.satellite.title}</h1>
           <p className="text-sm text-[var(--muted)]">{t.satellite.subtitle}</p>
         </div>
         <Button variant="primary" onPress={() => open(blank(detected[0]?.adapter ?? 0), true)}><Plus size={16} aria-hidden /> {t.satellite.add}</Button>

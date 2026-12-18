@@ -135,7 +135,7 @@ export default function SoftcamPage() {
     <div className="flex max-w-4xl flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">{t.softcam.title}</h1>
+          <h1 className="page-title">{t.softcam.title}</h1>
           <p className="text-sm text-[var(--muted)]">{t.softcam.subtitle}</p>
         </div>
         {problem === null ? <Button variant="primary" onPress={() => open(blank(), true)}><Plus size={16} aria-hidden /> {t.softcam.add}</Button> : null}

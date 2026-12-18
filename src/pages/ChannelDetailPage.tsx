@@ -50,7 +50,7 @@ export default function ChannelDetailPage({ name }: { name: string }) {
 
   const back = (
     <a
-      href="#/"
+      href="#/channels"
       className="inline-flex items-center gap-1 text-sm text-[var(--muted)] outline-none hover:text-[var(--foreground)] focus-visible:underline"
     >
       <ArrowLeft size={14} aria-hidden />
@@ -81,7 +81,7 @@ export default function ChannelDetailPage({ name }: { name: string }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight [overflow-wrap:anywhere]">{channel.name}</h1>
+            <h1 className="page-title [overflow-wrap:anywhere]">{channel.name}</h1>
             <ChannelStatusChip live={channel.live} />
             <DynamicChip kind={channel.kind} />
           </div>
@@ -109,7 +109,7 @@ export default function ChannelDetailPage({ name }: { name: string }) {
         state={remove}
         name={channel.name}
         dynamic={channel.kind === "dynamic"}
-        onDeleted={() => (window.location.hash = "#/")}
+        onDeleted={() => (window.location.hash = "#/channels")}
       />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">

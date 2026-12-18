@@ -78,7 +78,7 @@ export default function AuditPage() {
   return (
     <div className="flex max-w-4xl flex-col gap-4">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">{t.audit.title}</h1>
+        <h1 className="page-title">{t.audit.title}</h1>
         <p className="text-sm text-[var(--muted)]">{t.audit.subtitle}</p>
       </div>
 

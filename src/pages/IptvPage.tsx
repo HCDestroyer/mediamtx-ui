@@ -12,7 +12,7 @@ import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
 import { SwitchField } from "../components/SwitchField";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
-import { hrefFor } from "../router";
+import { hrefFor, useRoute } from "../router";
 import { useAccount } from "../store/account";
 
 const T = t.iptv;
@@ -1735,7 +1735,10 @@ export default function IptvPage() {
   const [summary, setSummary] = useState<IptvSummary | null>(null);
   const [config, setConfig] = useState<IptvConfig | null>(null);
   const [failed, setFailed] = useState(false);
-  const [tab, setTab] = useState("subscribers");
+  // The tab lives in the address (#/iptv/devices), so the menu can open one and Back returns to the last.
+  const route = useRoute();
+  const tab = (route.name === "iptv" && route.tab) || "subscribers";
+  const setTab = (id: string) => { window.location.hash = hrefFor({ name: "iptv", tab: id }); };
   const host = useMemo(() => {
     try {
       return new URL(agent?.url ?? window.location.href).host;
@@ -1782,7 +1785,7 @@ export default function IptvPage() {
   return (
     <div className="flex max-w-5xl flex-col gap-4">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">{T.title}</h1>
+        <h1 className="page-title">{T.title}</h1>
         <p className="text-sm text-[var(--muted)]">{T.subtitle}</p>
       </div>
       {failed ? <Danger>{T.loadFailed}</Danger> : null}
