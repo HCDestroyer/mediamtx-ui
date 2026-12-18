@@ -52,6 +52,8 @@ type Config struct {
 	Argos ArgosConfig `json:"argos"`
 	// GuideSources are XMLTV addresses (plain or .gz) for the guide of the days ahead; the EIT gives now and next.
 	GuideSources []string `json:"guideSources,omitempty"`
+	// Alerts go to the operator outside the panel: Telegram and/or a webhook.
+	Alerts AlertsConfig `json:"alerts"`
 }
 
 const configFile = "iptv.json"
@@ -105,6 +107,7 @@ type Module struct {
 
 	outboxKick chan struct{}      // wakes the sender of notices to Argos
 	epg        guide              // the XMLTV importer
+	alerts     alerter            // what was told outside the panel
 	stopOutbox context.CancelFunc // ends it
 	outboxDone chan struct{}      // closed when it has ended
 	sendMu     sync.Mutex         // one round of sending at a time
@@ -176,6 +179,11 @@ func (m *Module) Start(s module.Streams) error {
 			defer wg.Done()
 			m.runGuide(ctx)
 		}()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			m.runAlerts(ctx)
+		}()
 		m.runOutbox(ctx)
 		wg.Wait()
 	}()
@@ -240,6 +248,9 @@ func (m *Module) setConfig(c Config) (Config, error) {
 	}
 	var err error
 	if c.Payment, err = cleanPayment(c.Payment); err != nil {
+		return c, err
+	}
+	if c.Alerts, err = cleanAlerts(c.Alerts); err != nil {
 		return c, err
 	}
 	if c.GuideSources, err = cleanSources(c.GuideSources); err != nil {

@@ -88,6 +88,8 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("GET /api/v1/iptv/site-key", op(m.getSiteKey))
 	m.messageRoutes(r.Mux, op, sup)
 	r.Mux.HandleFunc("GET /api/v1/iptv/quality", tech(m.qualityHistory))
+	r.Mux.HandleFunc("GET /api/v1/iptv/alerts", r.Admin(m.getAlerts))
+	r.Mux.HandleFunc("POST /api/v1/iptv/alerts/test", r.Admin(m.testAlert))
 	r.Mux.HandleFunc("GET /api/v1/iptv/guide", tech(m.getGuide))
 	r.Mux.HandleFunc("POST /api/v1/iptv/guide/refresh", op(m.refreshGuide))
 	r.Mux.HandleFunc("GET /api/v1/iptv/app", tech(m.getApp))
@@ -133,6 +135,7 @@ func hidden(c Config) Config {
 		return "set"
 	}
 	c.Argos.Token, c.Argos.Secret, c.Argos.OutToken, c.Argos.OutSecret = mask(c.Argos.Token), mask(c.Argos.Secret), mask(c.Argos.OutToken), mask(c.Argos.OutSecret)
+	c.Alerts.TelegramToken = mask(c.Alerts.TelegramToken)
 	return c
 }
 
@@ -154,6 +157,12 @@ func (m *Module) putConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	if c.Argos.OutSecret == "" || c.Argos.OutSecret == "set" {
 		c.Argos.OutSecret = cur.Argos.OutSecret
+	}
+	switch c.Alerts.TelegramToken { // "set" keeps the bot's token, "-" takes it away
+	case "set":
+		c.Alerts.TelegramToken = cur.Alerts.TelegramToken
+	case "-":
+		c.Alerts.TelegramToken = ""
 	}
 	c, err := m.setConfig(c)
 	if err != nil {

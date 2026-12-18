@@ -112,3 +112,12 @@ func TestImportedGuideFillsTheWeek(t *testing.T) {
 		t.Fatalf("a failed import should keep the guide, have %d", len(n))
 	}
 }
+
+func TestGuideStateListsAreNeverNull(t *testing.T) {
+	m, _ := newModule(t)
+	w := httptest.NewRecorder()
+	m.getGuide(w, httptest.NewRequest(http.MethodGet, "/api/v1/iptv/guide", nil))
+	if body := w.Body.String(); !strings.Contains(body, `"sources":[]`) || !strings.Contains(body, `"unmatched":[]`) {
+		t.Fatalf("a node with no guide answers empty lists, not null: %s", body)
+	}
+}

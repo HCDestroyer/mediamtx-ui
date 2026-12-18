@@ -268,7 +268,7 @@ func (m *Module) guideState() GuideState {
 	m.epg.mu.Lock()
 	defer m.epg.mu.Unlock()
 	st := m.epg.state
-	st.Sources = append([]GuideSource(nil), st.Sources...)
+	st.Sources = append([]GuideSource{}, st.Sources...) // never null: the panel lists them
 	st.Unmatched = append([]string{}, st.Unmatched...)
 	return st
 }

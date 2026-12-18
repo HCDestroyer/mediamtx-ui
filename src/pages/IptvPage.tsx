@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AlertDialog, Alert, Button, Card, Chip, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
-import { TriangleAlert, ArrowDown, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, RefreshCw, Smartphone, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
+import { TriangleAlert, ArrowDown, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, RefreshCw, Send, Smartphone, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
 import { cardChannel, SLATE_TEXT_MAX, SLATE_TITLE_MAX } from "../core/agent/form";
 import type { SlateBackground } from "../core/agent/types";
@@ -9,7 +9,7 @@ import {
   type ArgosOutbox, type ArgosSync, type IptvPayAccount, type IptvPayment, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
   type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary, netQuality, type IptvNetReport, type NetQuality,
   formatMoney, parseMoney, reportCsv, effectOf, type IptvReport, type IptvBilling, type PayMethod, type BillingStatus,
-  messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, netAdvice, netIssues, qualityRows, appVersions, type AppRelease, type GuideState, type QualityRow, type QualityDay, type QualityHistory } from "../core/agent/iptv";
+  messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, netAdvice, netIssues, qualityRows, appVersions, type AppRelease, type GuideState, type IptvAlerts, type QualityRow, type QualityDay, type QualityHistory } from "../core/agent/iptv";
 import { FormTabs } from "../components/FormTabs";
 import { areaOf } from "../components/Sidebar";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../components/StateViews";
@@ -2720,6 +2720,60 @@ function OperatorChannelCard({ client, api, channels, value, onChange, onBuilt, 
   );
 }
 
+/** Alerts outside the panel: a Telegram chat and/or a webhook, for a zone that got worse or a TV waiting. */
+function AlertsCard({ api, value, saved, onChange, disabled }: { api: IptvApi; value: IptvAlerts; saved?: IptvAlerts; onChange: (a: IptvAlerts) => void; disabled: boolean }) {
+  const A = T.set.alerts;
+  const [status, setStatus] = useState<{ lastSent?: number; lastError?: string; errorAt?: number } | null>(null);
+  const [testing, setTesting] = useState(false);
+  const read = useCallback(() => void api.alerts().then(setStatus).catch(() => undefined), [api]);
+  useEffect(read, [read]);
+  const set = (patch: Partial<IptvAlerts>) => onChange({ ...value, ...patch });
+  const hasToken = value.telegramToken === "set";
+  // What the test uses is what is saved: say so when the form has changes not saved yet.
+  const unsaved = JSON.stringify(value) !== JSON.stringify(saved ?? { zones: true, devices: true });
+  const errorNewer = status?.lastError && (status.errorAt ?? 0) >= (status.lastSent ?? 0);
+  return (
+    <Card>
+      <Card.Header>
+        <Card.Title>{A.title}</Card.Title>
+        <Card.Description>{A.help}</Card.Description>
+      </Card.Header>
+      <Card.Content className="flex flex-col gap-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="flex flex-col gap-1">
+            <Field label={A.token} type="password" value={hasToken || value.telegramToken === "-" ? "" : value.telegramToken ?? ""} onChange={(v) => set({ telegramToken: v })}
+              disabled={disabled} placeholder={hasToken ? A.tokenSaved : "123456:ABC…"} testId="iptv-alerts-token" />
+            {hasToken && !disabled ? <Button size="sm" variant="ghost" className="self-start" onPress={() => set({ telegramToken: "-" })}><Trash2 size={14} aria-hidden /> {A.tokenRemove}</Button> : null}
+          </div>
+          <Field label={A.chat} help={A.chatHelp} value={value.telegramChat ?? ""} onChange={(v) => set({ telegramChat: v })} disabled={disabled} placeholder="-1001234567890" />
+        </div>
+        <p className="text-xs text-[var(--muted)]">{A.tokenHelp}</p>
+        <Field label={A.webhook} help={A.webhookHelp} value={value.webhook ?? ""} onChange={(v) => set({ webhook: v })} disabled={disabled} placeholder="https://" />
+        <div className="flex flex-col gap-2">
+          <SwitchField label={A.zones} isSelected={value.zones} onChange={(zones) => set({ zones })} isDisabled={disabled} />
+          <SwitchField label={A.devices} isSelected={value.devices} onChange={(devices) => set({ devices })} isDisabled={disabled} />
+        </div>
+        {errorNewer ? <p className="text-xs text-[var(--danger)]">{fmt(A.failed, { error: status?.lastError ?? "", when: when(status?.errorAt) })}</p>
+          : status?.lastSent ? <p className="text-xs text-[var(--muted)]">{fmt(A.lastSent, { when: when(status.lastSent) })}</p> : null}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button size="sm" variant="secondary" isDisabled={disabled || testing || unsaved} onPress={async () => {
+            setTesting(true);
+            try {
+              await api.testAlert();
+              toast.success(A.testSent);
+            } catch (e) {
+              toast.danger(errorText(e));
+            }
+            setTesting(false);
+            read();
+          }}>{testing ? <Spinner size="sm" /> : <Send size={14} aria-hidden />} {A.test}</Button>
+          {unsaved ? <span className="text-xs text-[var(--muted)]">{A.saveFirst}</span> : null}
+        </div>
+      </Card.Content>
+    </Card>
+  );
+}
+
 /** The guide of the days ahead: XMLTV addresses, and how the last import went. */
 function GuideCard({ api, value, onChange, disabled }: { api: IptvApi; value: string; onChange: (v: string) => void; disabled: boolean }) {
   const G = T.set.guide;
@@ -2738,7 +2792,7 @@ function GuideCard({ api, value, onChange, disabled }: { api: IptvApi; value: st
     }, 2000);
     return () => window.clearInterval(timer);
   }, [waiting, read]);
-  const failed = state?.sources.filter((s) => s.error) ?? [];
+  const failed = state?.sources?.filter((s) => s.error) ?? [];
   return (
     <Card>
       <Card.Header>
@@ -2758,7 +2812,7 @@ function GuideCard({ api, value, onChange, disabled }: { api: IptvApi; value: st
               <span className="text-[var(--muted)]"> · {fmt(G.programmes, { n: state.programmes.toLocaleString("es") })} · {fmt(G.fetched, { when: when(state.fetched) })}</span>
             </p>
             {failed.map((s) => <p key={s.url} className="text-xs text-[var(--danger)]"><span className="break-all font-mono">{s.url}</span>: {s.error}</p>)}
-            {state.unmatched.length ? (
+            {state.unmatched?.length ? (
               <p className="text-xs text-[var(--muted)]">{fmt(G.unmatched, { names: state.unmatched.slice(0, 8).join(", ") + (state.unmatched.length > 8 ? "…" : "") })}</p>
             ) : null}
           </div>
@@ -2826,6 +2880,7 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
       </Card>
       <PaymentCard value={c.payment ?? {}} onChange={(payment) => setC({ ...c, payment })} disabled={!isAdmin} />
       <GuideCard api={api} value={guides} onChange={setGuides} disabled={!isAdmin} />
+      <AlertsCard api={api} value={c.alerts ?? { zones: true, devices: true }} saved={config.alerts} onChange={(alerts) => setC({ ...c, alerts })} disabled={!isAdmin} />
       <OperatorChannelCard client={client} api={api} channels={channels} value={c.cutChannel ?? 0} disabled={!isAdmin}
         onChange={(cutChannel) => setC({ ...c, cutChannel })} onBuilt={onCatalog} />
       <Card>

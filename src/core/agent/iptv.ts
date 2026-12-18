@@ -267,7 +267,11 @@ export interface IptvConfig { listen: string; serverName?: string; supportPhone?
   /** Stream id of the operator's channel a subscriber cut for not paying can still watch; absent or 0: none. */
   cutChannel?: number; payment?: IptvPayment; multicastNetworks?: string[]; wirelessNetworks?: string[]; argos: IptvArgos;
   /** XMLTV addresses (plain or .gz) for the guide of the days ahead; the EIT gives now and next. */
-  guideSources?: string[] }
+  guideSources?: string[];
+  /** Alerts outside the panel; the bot token reads "set" ("-" takes it away). */
+  alerts?: IptvAlerts }
+
+export interface IptvAlerts { telegramToken?: string; telegramChat?: string; webhook?: string; zones: boolean; devices: boolean }
 
 /** How the last import of the XMLTV guides went (GET /api/v1/iptv/guide). */
 export interface GuideState {
@@ -598,6 +602,9 @@ export function iptvApi(client: AgentClient) {
     saveMessageImage: (id: number, data: string) => r<{ image: string }>("PUT", `${base}/messages/${id}/image`, { data }),
     deleteMessageImage: (id: number) => r<void>("DELETE", `${base}/messages/${id}/image`),
     guide: () => r<GuideState>("GET", `${base}/guide`),
+    alerts: () => r<{ lastSent?: number; lastError?: string; errorAt?: number }>("GET", `${base}/alerts`),
+    /** Sends a test message with the saved settings. */
+    testAlert: () => r<void>("POST", `${base}/alerts/test`),
     /** Imports the guides now; read guide() again to see it finish. */
     refreshGuide: () => r<void>("POST", `${base}/guide/refresh`),
     /** The APK on offer; versionCode 0 when there is none. */

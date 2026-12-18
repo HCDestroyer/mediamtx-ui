@@ -117,6 +117,23 @@ cliente dice «se me corta».
   que la semana anterior (sube 20 puntos y al menos se duplica). Una sola casa nunca hace saltar la zona, y una zona
   que siempre anda mal tampoco: el aviso es para lo que cambió. Los abonados sin zona no cuentan.
 
+## Avisos al celular
+
+IPTV → Ajustes → **Avisos al celular** manda fuera del panel lo que necesita a alguien:
+
+- **Una zona empeoró** (lo mismo que avisa la pestaña Calidad). Si la zona sigue mal, se repite cada 3 días.
+- **Una TV nueva espera que la activen**, con su código, modelo y MAC. Solo las que llegan después de encender el aviso.
+
+Destinos (uno o los dos):
+
+1. **Telegram**: crea un bot con @BotFather, copia su token, agrega el bot al grupo de los técnicos y pon el id del grupo
+   (empieza con -100). El panel nunca vuelve a mostrar el token; «Quitar el token» lo borra.
+2. **Webhook**: una dirección https propia que recibe cada aviso como JSON
+   (`event`: `zona_empeoro`, `tv_esperando` o `prueba`; `text`; `at`; `server`; `data`).
+
+Guarda y pulsa **Mandar una prueba**. Nodo revisa cada 5 minutos. Si un destino falla, el aviso igual cuenta como
+entregado por el otro y el error queda a la vista en la tarjeta.
+
 ## Guía de programación
 
 - La señal de cada canal trae lo que da **ahora y lo que sigue** (EIT). Para los próximos días, Nodo importa guías
