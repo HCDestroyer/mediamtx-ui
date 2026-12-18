@@ -132,24 +132,29 @@ data class MessagePick(val message: TvMessage, val begun: Boolean, val reminded:
 
 /**
  * Which message comes up now, the same rule as the web TV: a reminded live event that began first, then the
- * switch-on notice (only before the first one after starting), then the rest in the operator's order, each at most
- * its maxPerDay times a day; in kids mode only the messages for kids.
+ * switch-on notice (only before the first one after starting), then the rest, each at most its maxPerDay times a
+ * day; in kids mode only the messages for kids. Among the rest the one shown fewest times today goes first (the
+ * operator's order breaks ties), and a message that already came up waits [AGAIN] seconds before it comes again, so
+ * three a day are spread over the day instead of one after the other.
  */
 object Messages {
     const val REMINDED = 99
+    const val AGAIN = 3600L
 
     fun next(
         list: List<TvMessage>, seen: Map<Long, Int>, reminded: Set<Long>, kids: Boolean, booted: Boolean,
-        nowSec: Long, hasChannel: (String) -> Boolean,
+        nowSec: Long, lastShown: Map<Long, Long> = emptyMap(), hasChannel: (String) -> Boolean,
     ): MessagePick? {
         list.firstOrNull { m ->
             (!kids || m.kids) && m.kind == "evento" && m.id in reminded && nowSec >= m.eventAt && nowSec < m.eventAt + 3600 &&
                 (seen[m.id] ?: 0) < REMINDED
         }?.let { return MessagePick(it, begun = true, reminded = true) }
-        val m = list.firstOrNull { m ->
-            (!kids || m.kids) && (seen[m.id] ?: 0) < m.maxPerDay.coerceAtLeast(1) &&
+        val m = list.filter { m ->
+            val times = seen[m.id] ?: 0
+            (!kids || m.kids) && times < m.maxPerDay.coerceAtLeast(1) &&
+                (times == 0 || nowSec - (lastShown[m.id] ?: 0L) >= AGAIN) &&
                 !(m.kind == "anuncio" && booted) && !(m.kind == "evento" && m.channel.isNotEmpty() && !hasChannel(m.channel))
-        } ?: return null
+        }.minByOrNull { seen[it.id] ?: 0 } ?: return null
         return MessagePick(m, begun = m.kind == "evento" && nowSec >= m.eventAt)
     }
 }

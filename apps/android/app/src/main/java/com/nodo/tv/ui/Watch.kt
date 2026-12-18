@@ -266,7 +266,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 continue
             }
             val p = Messages.next(vm.messages.value, vm.messagesSeen(), vm.messagesReminded(), kids, msgBooted,
-                System.currentTimeMillis() / 1000) { it in keys }
+                System.currentTimeMillis() / 1000, vm.messagesLastShown()) { it in keys }
             msgBooted = true
             if (p != null) {
                 vm.messageShown(p)

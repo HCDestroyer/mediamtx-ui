@@ -31,8 +31,8 @@ class MessagesTest {
         val p = Messages.next(list, emptyMap(), emptySet(), kids = false, booted = true, nowSec = now, hasChannel = all)!!
         assertEquals(2L, p.message.id)
         assertTrue("not begun yet: Recordarme", !p.begun)
-        assertEquals(3L, Messages.next(list, mapOf(2L to 2), emptySet(), false, true, now, all)?.message?.id)
-        assertNull(Messages.next(list, mapOf(2L to 2, 3L to 1), emptySet(), false, true, now, all))
+        assertEquals(3L, Messages.next(list, mapOf(2L to 2), emptySet(), false, true, now, hasChannel = all)?.message?.id)
+        assertNull(Messages.next(list, mapOf(2L to 2, 3L to 1), emptySet(), false, true, now, hasChannel = all))
     }
 
     @Test
@@ -43,9 +43,20 @@ class MessagesTest {
 
     @Test
     fun aRemindedEventComesBackWhenItBegins() {
-        val p = Messages.next(list, mapOf(2L to 2, 3L to 1), setOf(2L), false, true, now + 700, all)!!
+        val p = Messages.next(list, mapOf(2L to 2, 3L to 1), setOf(2L), false, true, now + 700, hasChannel = all)!!
         assertEquals(2L, p.message.id)
         assertTrue(p.begun && p.reminded)
-        assertNull(Messages.next(list, mapOf(2L to Messages.REMINDED, 3L to 1), setOf(2L), false, true, now + 700, all))
+        assertNull(Messages.next(list, mapOf(2L to Messages.REMINDED, 3L to 1), setOf(2L), false, true, now + 700, hasChannel = all))
+    }
+
+    @Test
+    fun aRepeatWaitsAnHourAndTheLeastSeenGoesFirst() {
+        val many = Json.messages(JSONObject("""{"messages":[
+              {"id":7,"kind":"recordatorio","title":"Factura","maxPerDay":3},
+              {"id":8,"kind":"banner","title":"Mantenimiento","maxPerDay":3}]}"""), "http://tv.example")
+        // Shown once a minute ago: the other one goes first, then nothing until the hour is up.
+        assertEquals(8L, Messages.next(many, mapOf(7L to 1), emptySet(), false, true, now, mapOf(7L to now - 60), hasChannel = all)?.message?.id)
+        assertNull(Messages.next(many, mapOf(7L to 1, 8L to 1), emptySet(), false, true, now, mapOf(7L to now - 60, 8L to now - 30), hasChannel = all))
+        assertEquals(7L, Messages.next(many, mapOf(7L to 1, 8L to 1), emptySet(), false, true, now + 3600, mapOf(7L to now - 60, 8L to now - 30), hasChannel = all)?.message?.id)
     }
 }

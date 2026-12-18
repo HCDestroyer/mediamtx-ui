@@ -662,12 +662,21 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         return "${c.get(java.util.Calendar.YEAR)}-${c.get(java.util.Calendar.DAY_OF_YEAR)}"
     }
 
-    /** How many times each message showed today on this device. */
-    fun messagesSeen(): Map<Long, Int> {
+    /** How many times each message showed today on this device, and when it last did (unix seconds). */
+    private fun messagesToday(): Map<Long, Pair<Int, Long>> {
         val (day, rest) = store.msgSeen.split("|", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
         if (day != msgToday()) return emptyMap()
-        return rest.split(",").mapNotNull { e -> e.split(":").takeIf { it.size == 2 }?.let { (k, v) -> k.toLongOrNull()?.let { it to (v.toIntOrNull() ?: 0) } } }.toMap()
+        return rest.split(",").mapNotNull { e ->
+            val f = e.split(":")
+            val id = f.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
+            if (f.size < 2) return@mapNotNull null
+            id to ((f[1].toIntOrNull() ?: 0) to (f.getOrNull(2)?.toLongOrNull() ?: 0L))
+        }.toMap()
     }
+
+    fun messagesSeen(): Map<Long, Int> = messagesToday().mapValues { it.value.first }
+
+    fun messagesLastShown(): Map<Long, Long> = messagesToday().mapValues { it.value.second }
 
     fun messagesReminded(): Set<Long> = store.msgRemind.split(",").mapNotNull { it.toLongOrNull() }.toSet()
 
@@ -693,9 +702,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun messageShown(p: MessagePick) {
         if (p.message.id < 0) return // a reminder of the guide: nothing to count
-        val seen = messagesSeen().toMutableMap()
-        seen[p.message.id] = if (p.reminded) Messages.REMINDED else (seen[p.message.id] ?: 0) + 1
-        store.msgSeen = msgToday() + "|" + seen.entries.joinToString(",") { "${it.key}:${it.value}" }
+        val seen = messagesToday().toMutableMap()
+        val times = if (p.reminded) Messages.REMINDED else (seen[p.message.id]?.first ?: 0) + 1
+        seen[p.message.id] = times to System.currentTimeMillis() / 1000
+        store.msgSeen = msgToday() + "|" + seen.entries.joinToString(",") { "${it.key}:${it.value.first}:${it.value.second}" }
         countMessage(p.message, "visto")
     }
 

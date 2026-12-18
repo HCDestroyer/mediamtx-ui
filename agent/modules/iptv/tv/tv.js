@@ -26,9 +26,9 @@
       var cs = getComputedStyle(box);
       if (cs.display !== "flex" && cs.display !== "inline-flex") return;
       var col = px(cs.columnGap), row = px(cs.rowGap);
-      if (!col && !row) return;
       var dir = cs.flexDirection, wrap = cs.flexWrap !== "nowrap";
       var vertical = dir.indexOf("column") === 0, reverse = dir.indexOf("reverse") > 0;
+      if (!col && !row && !vertical) return;
       // The items: shown elements and bare text (an icon then its words). Text takes no margin, so the gap between
       // two items goes after the first when it is an element, else before the second.
       var items = [];
@@ -42,20 +42,34 @@
         if (ncs.display === "none" || ncs.position === "absolute" || ncs.position === "fixed") continue;
         items.push(n);
       }
+      // Chrome 68 lets the items of a column shrink below their content, so they ride over each other; newer browsers
+      // keep each at least as tall as what it holds (min-height: auto). Do the same, except for the parts that scroll
+      // or set a minimum of their own.
+      if (vertical) for (var v = 0; v < items.length; v++) {
+        var vi = items[v];
+        if (vi.nodeType !== 1) continue;
+        var vcs = getComputedStyle(vi);
+        if (vcs.minHeight === "auto" && vcs.overflowY === "visible" && vcs.flexShrink !== "0") vi.style.flexShrink = "0";
+      }
       var start = vertical ? (reverse ? "marginBottom" : "marginTop") : (reverse ? "marginRight" : "marginLeft");
       var end = vertical ? (reverse ? "marginTop" : "marginBottom") : (reverse ? "marginLeft" : "marginRight");
       var gap = (vertical ? row : col) + "px";
+      // Margins only for a gap there is: a zero would cover the margins the style sheet gives.
+      if (wrap ? !col && !row : !(vertical ? row : col)) return;
       for (var i = 0; i < items.length; i++) {
         var it = items[i];
         if (wrap) {
-          if (it.nodeType === 1) { it.style.marginLeft = vertical ? "" : col + "px"; it.style.marginTop = vertical ? (i ? row + "px" : "") : row + "px"; }
+          if (it.nodeType === 1) {
+            if (col && !vertical) it.style.marginLeft = col + "px";
+            if (row && (i || !vertical)) it.style.marginTop = row + "px";
+          }
           continue;
         }
         if (i === items.length - 1) break;
         if (it.nodeType === 1) it.style[end] = gap;
         else if (items[i + 1].nodeType === 1) items[i + 1].style[start] = gap;
       }
-      if (wrap && !vertical) { box.style.marginLeft = -col + "px"; box.style.marginTop = -row + "px"; }
+      if (wrap && !vertical) { if (col) box.style.marginLeft = -col + "px"; if (row) box.style.marginTop = -row + "px"; }
     }
     // A box whose children changed is laid again with what came in; a class or hidden flip only touches the element
     // and its box, so a key press in a long list costs a couple of elements, not the list.
@@ -104,7 +118,7 @@
   var KEY_KIDS_PIN = "nodo.tv.kidsPin"; // the family's PIN, chosen on this TV the first time it leaves kids mode
   var KEY_KIDS_BED = "nodo.tv.kidsBed"; // bedtime "HH:MM", or empty
   var KEY_BED_OK = "nodo.tv.bedOk";
-  var KEY_MSG_SEEN = "nodo.tv.msgSeen"; // {day, n: {id: times}}: the operator's messages shown today
+  var KEY_MSG_SEEN = "nodo.tv.msgSeen"; // {day, n: {id: times}, t: {id: unix}}: the operator's messages shown today, and when last
   var KEY_MSG_REMIND = "nodo.tv.msgRemind"; // ids of live events the family asked to be reminded of
   var KEY_GUIDE_REMIND = "nodo.tv.guideRemind"; // [{key, start, title}]: programmes of the guide to tell when they begin
   var KEY_KIDS_LIMIT = "nodo.tv.kidsLimit"; // screen time a day in kids mode, in minutes; empty: no limit
@@ -600,6 +614,7 @@
   // shows at most maxPerDay times a day on this TV; a live event the family asked for comes back when it begins.
 
   var msgs = { list: [], on: null, timer: 0, booted: false };
+  var MSG_AGAIN = 3600; // seconds between two showings of one message
 
   function loadMessages() {
     return call("GET", "/mensajes").then(function (r) {
@@ -614,9 +629,9 @@
   function msgSeen() {
     try {
       var s = JSON.parse(localStorage.getItem(KEY_MSG_SEEN) || "{}");
-      if (s.day === today() && s.n) return s;
+      if (s.day === today() && s.n) { s.t = s.t || {}; return s; }
     } catch (e) {}
-    return { day: today(), n: {} };
+    return { day: today(), n: {}, t: {} };
   }
 
   function msgReminders() {
@@ -663,10 +678,17 @@
       if (begun && reminded.indexOf(m.id) >= 0 && times < 99) pick = { m: m, begun: true, reminded: true };
     });
     if (pick) return pick;
+    // The rest: the one shown fewest times today first (the operator's order breaks ties), and a message that already
+    // came up waits an hour before it comes again, so three a day are spread over the day, not one after the other.
+    var fewest = -1;
     msgs.list.forEach(function (m) {
-      if (pick || (kids && !m.kids) || (seen.n[m.id] || 0) >= m.maxPerDay) return;
+      var times = seen.n[m.id] || 0;
+      if ((kids && !m.kids) || times >= m.maxPerDay) return;
+      if (times > 0 && now - (seen.t[m.id] || 0) < MSG_AGAIN) return;
       if (m.kind === "anuncio" && msgs.booted) return;
       if (m.kind === "evento" && m.channel && msgChannel(m) < 0) return;
+      if (fewest >= 0 && times >= fewest) return;
+      fewest = times;
       pick = { m: m, begun: m.kind === "evento" && now >= m.eventAt };
     });
     return pick;
@@ -681,6 +703,7 @@
     }
     var seen = msgSeen();
     seen.n[m.id] = p.reminded ? 99 : (seen.n[m.id] || 0) + 1;
+    seen.t[m.id] = Math.floor(Date.now() / 1000);
     localStorage.setItem(KEY_MSG_SEEN, JSON.stringify(seen));
     msgCount(m, "visto");
     var size = m.kind === "banner" ? "line" : m.kind === "anuncio" ? "full" : "card";
@@ -2196,6 +2219,7 @@
     var box = $("guide-day");
     box.innerHTML = "";
     box.className = "guide-day" + (state.dayFocus ? " focus" : "");
+    $("guide-rows").className = "guide-rows" + (state.dayFocus ? " away" : ""); // one ring on the screen: where the remote is
     var c = state.channels[state.guideSel];
     if (!c) return;
     var head = el("h2");
@@ -2398,26 +2422,32 @@
       var i = from + k, c = state.channels[ci];
       var t = el("button", "ktile" + (i === state.kidsSel ? " sel" : "") + (c.thumb ? " photo" : ""));
       t.type = "button";
-      t.style.background = KIDS_PALETTE[i % KIDS_PALETTE.length];
+      var color = KIDS_PALETTE[i % KIDS_PALETTE.length];
+      t.style.background = color;
+      // The content goes in a layer the size of the tile: inside a button, Chrome 68 (2020 TVs) measures widths
+      // against the longest line, so a long programme ran out of the tile and its bar filled it.
+      var kin = el("span", "kin");
+      t.appendChild(kin);
       var g = nowOf(c.key), now = g && g.now ? g.now : null;
       if (c.thumb) {
         // A photo of what is on, renewed every minute and a half (the server cuts one as often).
         var img = el("img", "kthumb");
         img.alt = "";
         img.src = c.thumb + "?t=" + Math.floor(Date.now() / 90000);
-        img.onerror = function () { img.remove(); t.className = t.className.replace(" photo", ""); };
-        t.appendChild(img);
+        img.onerror = function () { img.parentNode && img.parentNode.removeChild(img); t.className = t.className.replace(" photo", ""); };
+        kin.appendChild(img);
         var info = el("div", "kinfo");
         info.appendChild(logoTile(c, "round", KIDS_PALETTE));
         var tx = el("div", "ktext");
         tx.appendChild(el("span", "kname", c.name));
         if (now) tx.appendChild(el("span", "know", now.title));
         info.appendChild(tx);
-        t.appendChild(info);
+        kin.appendChild(info);
       } else {
-        t.appendChild(logoTile(c, "round", KIDS_PALETTE));
-        t.appendChild(el("span", "kname", c.name));
-        if (now) t.appendChild(el("span", "know", now.title));
+        // The circle never takes the tile's own colour, or the logo vanishes into it.
+        kin.appendChild(logoTile(c, "round", KIDS_PALETTE.filter(function (x) { return x !== color; })));
+        kin.appendChild(el("span", "kname", c.name));
+        if (now) kin.appendChild(el("span", "know", now.title));
       }
       var pct = now ? progress(now) : -1;
       if (pct >= 0) {
@@ -2425,7 +2455,7 @@
         fill.style.width = pct.toFixed(1) + "%";
         bar.appendChild(fill);
         bar.style.width = c.thumb ? "100%" : "70%";
-        (c.thumb ? t.querySelector(".ktext") : t).appendChild(bar);
+        (c.thumb ? kin.querySelector(".ktext") : kin).appendChild(bar);
       }
       t.addEventListener("click", function () { tune(ci); });
       box.appendChild(t);
@@ -2495,12 +2525,26 @@
     var pad = $("pin-pad");
     pad.innerHTML = "";
     PIN_KEYS.forEach(function (k, i) {
-      var b = el("button", i === p.sel ? "sel" : "", k);
+      var b = el("button", i === p.sel ? "sel" : "", k === "⌫" ? "" : k);
       b.type = "button";
+      // The erase key is drawn: the fonts of many TVs have no ⌫ and showed an empty box.
+      if (k === "⌫") { b.setAttribute("aria-label", "Borrar"); b.appendChild(eraseIcon()); }
       b.addEventListener("click", function () { p.sel = i; pinKey(k); });
       pad.appendChild(b);
     });
     $("pin-error").textContent = error || "";
+  }
+
+  function eraseIcon() {
+    var ns = "http://www.w3.org/2000/svg";
+    var s = document.createElementNS(ns, "svg");
+    s.setAttribute("viewBox", "0 0 24 24");
+    s.setAttribute("class", "pin-erase");
+    s.setAttribute("aria-hidden", "true");
+    var path = document.createElementNS(ns, "path");
+    path.setAttribute("d", "M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7zM12 9l6 6M18 9l-6 6");
+    s.appendChild(path);
+    return s;
   }
 
   function pinKey(k) {
