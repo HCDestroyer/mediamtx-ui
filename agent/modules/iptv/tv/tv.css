@@ -380,6 +380,9 @@ video::cue { font-family: "Nunito TV", Nunito, sans-serif; font-size: 1.75rem; f
   padding: 2rem; border-radius: 1.5rem; background: var(--panel); display: flex; flex-direction: column; gap: 1.25rem; }
 .quick h2 { font-size: 1.75rem; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .quick .settings-rows { flex: 1; }
+.kidsedit .settings-rows { flex: 1; min-height: 0; overflow-y: auto; }
+.kidsedit-count { font-size: 1.25rem; font-weight: 800; color: var(--gold); }
+.kidsedit-intro { margin: 0; font-size: 1.125rem; color: var(--muted); max-width: 52rem; }
 .vol { position: fixed; top: 2rem; left: 50%; transform: translateX(-50%); z-index: 45; display: flex; align-items: center; gap: 1rem;
   padding: 0.875rem 1.5rem; border-radius: 1.5rem; background: var(--panel); font-size: 1.5rem; }
 .vol-bar { width: 16rem; height: 0.625rem; border-radius: 0.3125rem; background: var(--track); overflow: hidden; }

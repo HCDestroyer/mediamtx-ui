@@ -12,6 +12,7 @@
   var KEY_FAV = "nodo.tv.fav";
   var KEY_REMIND = "nodo.tv.remind";
   var KEY_KIDS_OFF = "nodo.tv.kidsOff";
+  var KEY_KIDS_PICK = "nodo.tv.kidsPick"; // {add: [keys], del: [keys]}: what the family changed in kids mode
   var KEY_PREFS = "nodo.tv.prefs";
   var APP_VERSION = "web-0.3";
   // ISO 639-2 codes as the viewer reads them.
@@ -64,6 +65,7 @@
     category: "",
     guideSel: 0,
     kidsSel: 0,
+    kidsEditSel: 0,
     attempt: 0,
     guide: {}, // now and next by channel key, from /guia
     guideAt: 0,
@@ -1137,7 +1139,7 @@
     return e;
   }
 
-  var SCREENS = ["boot", "login", "notice", "pay", "guide", "kids", "settings", "quick", "net"];
+  var SCREENS = ["boot", "login", "notice", "pay", "guide", "kids", "kidsedit", "settings", "quick", "net"];
   function show(view) {
     if (state.view === "notice" && view !== "notice") clearRetry();
     state.view = view;
@@ -1656,6 +1658,12 @@
     }
     rows.push({ label: "Mi cuenta", note: "Estado de cuenta y cerrar sesión", action: showStatement });
     rows.push({ label: "Prueba de red", note: "Velocidad y estabilidad de la conexión", action: openNet });
+    if (state.config && state.config.kids) {
+      rows.push({ label: "Canales para niños", note: kidsList().length + " canales", action: openKidsEdit });
+      if (!kidsMode()) {
+        rows.push({ label: "Volver al modo niños", action: function () { sessionStorage.removeItem(KEY_KIDS_OFF); showKids(); } });
+      }
+    }
     if (fromApp) rows.push({ label: "Cambiar servidor", action: function () { history.back(); } });
     rows.push({ label: "Volver a la TV", action: closeSettings });
     return rows;
@@ -1860,13 +1868,83 @@
     return !!(state.config && state.config.kids) && sessionStorage.getItem(KEY_KIDS_OFF) !== "1";
   }
 
-  // kidsList gives the positions in state.channels of the kids-mode channels: those of the categories the operator
-  // marked for kids, or every channel when it marked none.
-  function kidsList() {
-    var cats = {}, any = false, out = [];
+  // kidsDefault tells whether a channel is one the operator offers in kids mode: those of the categories it marked for
+  // kids, or every channel when it marked none.
+  function kidsDefault() {
+    var cats = {}, any = false;
     ((state.lineup && state.lineup.categories) || []).forEach(function (c) { if (c.kids) { cats[c.id] = true; any = true; } });
-    state.channels.forEach(function (c, i) { if (!any || cats[c.category]) out.push(i); });
+    return function (c) { return !any || !!cats[c.category]; };
+  }
+
+  function kidsPick() {
+    try {
+      var p = JSON.parse(localStorage.getItem(KEY_KIDS_PICK) || "{}");
+      return { add: p.add || [], del: p.del || [] };
+    } catch (e) {
+      return { add: [], del: [] };
+    }
+  }
+
+  function inKids(c, base, pick) {
+    return (base(c) && pick.del.indexOf(c.key) < 0) || pick.add.indexOf(c.key) >= 0;
+  }
+
+  // kidsList gives the positions in state.channels of the kids-mode channels: the operator's, less those the family
+  // took out, plus those it added.
+  function kidsList() {
+    var base = kidsDefault(), pick = kidsPick(), out = [];
+    state.channels.forEach(function (c, i) { if (inKids(c, base, pick)) out.push(i); });
     return out;
+  }
+
+  function setKids(c, on) {
+    var base = kidsDefault()(c), pick = kidsPick();
+    var drop = function (list) { var i = list.indexOf(c.key); if (i >= 0) list.splice(i, 1); };
+    drop(pick.add);
+    drop(pick.del);
+    if (on && !base) pick.add.push(c.key);
+    if (!on && base) pick.del.push(c.key);
+    localStorage.setItem(KEY_KIDS_PICK, JSON.stringify(pick));
+  }
+
+  // ---- Ajustes → Canales para niños ----
+
+  function kidsEditRows() {
+    var base = kidsDefault(), pick = kidsPick();
+    var rows = state.channels.map(function (c) {
+      return { label: c.num + "  " + c.name, values: [false, true], get: function () { return inKids(c, base, kidsPick()); },
+        set: function (v) { setKids(c, v); }, show: function (v) { return v ? "✓ Para niños" : "No"; } };
+    });
+    rows.push({ label: "Volver a los del operador", action: function () { localStorage.removeItem(KEY_KIDS_PICK); } });
+    rows.push({ label: "Listo", action: function () { openSettings("Canales para niños"); } });
+    return rows;
+  }
+
+  function openKidsEdit() {
+    state.kidsEditSel = 0;
+    show("kidsedit");
+    renderKidsEdit();
+  }
+
+  function renderKidsEdit() {
+    var rows = kidsEditRows();
+    fillRows($("kidsedit-rows"), rows, state.kidsEditSel, function (i) {
+      state.kidsEditSel = i;
+      kidsEditStep(1);
+    });
+    $("kidsedit-count").textContent = kidsList().length + " de " + state.channels.length + " canales";
+    var sel = $("kidsedit-rows").children[state.kidsEditSel];
+    if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: "nearest" });
+  }
+
+  function kidsEditStep(step) {
+    var r = kidsEditRows()[state.kidsEditSel];
+    if (r && !r.action) {
+      r.set(!r.get());
+    } else {
+      stepRow(r, step);
+    }
+    if (state.view === "kidsedit") renderKidsEdit();
   }
 
   function showKids() {
@@ -2057,6 +2135,18 @@
         else if (BACK[k] || k === 77 || k === 406) { closeSettings(); ev.preventDefault(); return; }
         else return;
         renderSettings();
+        ev.preventDefault();
+        return;
+      case "kidsedit":
+        var en = kidsEditRows().length;
+        if (k === 38) state.kidsEditSel = Math.max(0, state.kidsEditSel - 1);
+        else if (k === 40) state.kidsEditSel = Math.min(en - 1, state.kidsEditSel + 1);
+        else if (k === 33) state.kidsEditSel = Math.max(0, state.kidsEditSel - 8);
+        else if (k === 34) state.kidsEditSel = Math.min(en - 1, state.kidsEditSel + 8);
+        else if (k === 37 || k === 39 || k === 13) { kidsEditStep(1); ev.preventDefault(); return; }
+        else if (BACK[k]) { openSettings("Canales para niños"); ev.preventDefault(); return; }
+        else return;
+        renderKidsEdit();
         ev.preventDefault();
         return;
       case "kids":

@@ -88,7 +88,7 @@ El operador lo enciende por equipo (Equipos de TV → editar → Modo niños) y 
 cuáles son «Para niños»: esos canales salen de inicio (si no marca ninguna, salen todos). Cada familia decide en su TV:
 una persona adulta mantiene **Atrás 3 segundos** para salir del modo niños, entra a Opciones → **Canales para niños** y
 marca o quita los que quiera (también puede volver a los del operador). Opciones → **Volver al modo niños** lo enciende
-otra vez. La elección queda guardada en ese equipo.
+otra vez. La elección queda guardada en ese equipo. Nodo TV web (LG, Samsung y navegador) hace lo mismo desde Ajustes.
 
 ## Prueba de red
 
@@ -98,7 +98,6 @@ panel (Equipos de TV → informe de red).
 
 ## Pendiente
 
-- Nodo TV web todavía no deja a la familia editar los canales de niños (ya respeta las categorías del operador).
 - Actualización propia del APK desde el nodo y modo *device owner* para las cajas del operador.
 - Probar en cajas reales: decodificación por hardware, *tunneled playback* y multicast por Ethernet.
 
