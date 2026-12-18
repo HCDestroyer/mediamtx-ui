@@ -271,7 +271,7 @@ export interface IptvConfig { listen: string; serverName?: string; supportPhone?
   /** Alerts outside the panel; the bot token reads "set" ("-" takes it away). */
   alerts?: IptvAlerts }
 
-export interface IptvAlerts { telegramToken?: string; telegramChat?: string; webhook?: string; zones: boolean; devices: boolean }
+export interface IptvAlerts { telegramToken?: string; telegramChat?: string; webhook?: string; zones: boolean; devices: boolean; channels?: boolean }
 
 /** How the last import of the XMLTV guides went (GET /api/v1/iptv/guide). */
 export interface GuideState {

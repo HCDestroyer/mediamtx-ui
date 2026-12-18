@@ -192,3 +192,76 @@ func TestZoneAlertGoesOnceEveryFewDays(t *testing.T) {
 		t.Fatalf("the zone is remembered as told: %d", at)
 	}
 }
+
+func TestChannelAlertsTellDownAndBack(t *testing.T) {
+	m, f := newModule(t)
+	var mu sync.Mutex
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		mu.Lock()
+		got = append(got, fmt.Sprint(body["event"], " ", body["text"]))
+		mu.Unlock()
+	}))
+	defer srv.Close()
+	sent := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		out := got
+		got = nil
+		return out
+	}
+	set := func(s map[string]bool) {
+		f.mu.Lock()
+		f.signals = s
+		f.mu.Unlock()
+	}
+	cfg := m.config()
+	cfg.Alerts = AlertsConfig{Webhook: srv.URL, Channels: true}
+	if _, err := m.setConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	t0 := time.Date(2026, 12, 18, 20, 0, 0, 0, time.Local)
+	at := func(min int) time.Time { return t0.Add(time.Duration(min) * time.Minute) }
+	check := func(min int) { m.checkAlerts(context.Background(), at(min)) }
+
+	set(map[string]bool{"canal-local": true, "noticias": false, "oculto": false})
+	check(0)
+	check(2)
+	if out := sent(); len(out) != 0 {
+		t.Fatalf("a short cut is no news: %q", out)
+	}
+	check(3)
+	out := sent()
+	if len(out) != 1 || !strings.HasPrefix(out[0], "canal_sin_senal 🔴 Un canal se quedó sin señal:\n• Noticias 24 (desde las 20:00)") || strings.Contains(out[0], "Prueba") {
+		t.Fatalf("%q", out)
+	}
+	check(4)
+	check(10)
+	if out := sent(); len(out) != 0 {
+		t.Fatalf("told once: %q", out)
+	}
+
+	// Back, but only once its signal held a minute.
+	set(map[string]bool{"canal-local": true, "noticias": true})
+	check(40)
+	if out := sent(); len(out) != 0 {
+		t.Fatalf("back too soon: %q", out)
+	}
+	check(42)
+	if out := sent(); len(out) != 1 || !strings.Contains(out[0], "🟢 Volvió la señal:\n• Noticias 24 (estuvo sin señal 42 min)") {
+		t.Fatalf("%q", out)
+	}
+
+	// A channel stopped on purpose is not a fault.
+	set(map[string]bool{"canal-local": true})
+	check(50)
+	check(60)
+	if out := sent(); len(out) != 0 {
+		t.Fatalf("a stopped channel is no fault: %q", out)
+	}
+	if span(130*time.Minute) != "2 h 10 min" || span(20*time.Second) != "menos de 1 min" {
+		t.Fatal("span")
+	}
+}

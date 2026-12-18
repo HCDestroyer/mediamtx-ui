@@ -99,6 +99,12 @@ type GuideSource interface {
 	NowNext(id string) (now, next *Programme)
 }
 
+// SignalSource is a Streams that tells which running channels get their source: id → true when at least one input
+// brings data. Channels stopped on purpose are left out.
+type SignalSource interface {
+	Signals() map[string]bool
+}
+
 // ScheduleSource is a Streams that also knows the days ahead of each channel (from the EIT schedule of its source).
 type ScheduleSource interface {
 	Schedule(id string) []Programme

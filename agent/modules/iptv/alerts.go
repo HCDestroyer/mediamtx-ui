@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"nodo/agent/internal/httpx"
+	"nodo/agent/internal/module"
 )
 
 // Alerts tell the operator, outside the panel, what needs someone: a zone whose TVs got worse, a TV waiting to be
@@ -26,9 +27,10 @@ type AlertsConfig struct {
 	TelegramToken string `json:"telegramToken,omitempty"`
 	TelegramChat  string `json:"telegramChat,omitempty"`
 	// Webhook gets {"event", "text", "at", "server", "data"} as JSON.
-	Webhook string `json:"webhook,omitempty"`
-	Zones   bool   `json:"zones"`   // a zone got worse (Calidad)
-	Devices bool   `json:"devices"` // a TV is waiting to be enabled
+	Webhook  string `json:"webhook,omitempty"`
+	Zones    bool   `json:"zones"`              // a zone got worse (Calidad)
+	Devices  bool   `json:"devices"`            // a TV is waiting to be enabled
+	Channels bool   `json:"channels,omitempty"` // a channel lost its signal, or got it back
 }
 
 func (a AlertsConfig) any() bool {
@@ -36,9 +38,13 @@ func (a AlertsConfig) any() bool {
 }
 
 const (
-	alertsEvery     = 5 * time.Minute
+	alertsEvery     = time.Minute
 	alertsStateFile = "alerts-state.json"
 	zoneAlertGap    = 3 * 24 * time.Hour // a zone is told again only after this
+	// A channel is told down after this long without signal (a short cut or a restart is no news), and back once its
+	// signal held for channelUpFor.
+	channelDownFor = 3 * time.Minute
+	channelUpFor   = time.Minute
 )
 
 // telegramAPI is Telegram's Bot API; tests point it elsewhere.
@@ -48,8 +54,9 @@ var alertClient = &http.Client{Timeout: 10 * time.Second}
 
 // AlertsState is what was told and how the last sending went, kept between restarts.
 type AlertsState struct {
-	Zones      map[string]int64 `json:"zones"`      // zone → when it was told
-	LastDevice int64            `json:"lastDevice"` // the newest waiting TV already told
+	Zones      map[string]int64 `json:"zones"`          // zone → when it was told
+	LastDevice int64            `json:"lastDevice"`     // the newest waiting TV already told
+	Down       map[string]int64 `json:"down,omitempty"` // channels told down → since when
 	LastSent   int64            `json:"lastSent,omitempty"`
 	LastError  string           `json:"lastError,omitempty"`
 	ErrorAt    int64            `json:"errorAt,omitempty"`
@@ -59,6 +66,8 @@ type alerter struct {
 	mu    sync.Mutex
 	state AlertsState
 	ready bool
+	// What the last checks saw of each channel, in memory: since when it is without signal, or with it.
+	downSince, upSince map[string]time.Time
 }
 
 func (m *Module) alertsPath() string { return filepath.Join(m.dir, alertsStateFile) }
@@ -76,6 +85,10 @@ func (m *Module) loadAlerts() {
 	if m.alerts.state.Zones == nil {
 		m.alerts.state.Zones = map[string]int64{}
 	}
+	if m.alerts.state.Down == nil {
+		m.alerts.state.Down = map[string]int64{}
+	}
+	m.alerts.downSince, m.alerts.upSince = map[string]time.Time{}, map[string]time.Time{}
 }
 
 func (m *Module) saveAlerts() {
@@ -167,6 +180,121 @@ func (m *Module) checkAlerts(ctx context.Context, now time.Time) {
 	}
 	if cfg.Alerts.Zones {
 		m.alertZones(ctx, cfg, now)
+	}
+	if cfg.Alerts.Channels {
+		m.alertChannels(ctx, cfg, now)
+	}
+}
+
+// alertChannels tells the channels that lost their signal a while ago, and those told down that got it back.
+func (m *Module) alertChannels(ctx context.Context, cfg Config, now time.Time) {
+	src, ok := m.streams.(module.SignalSource)
+	if !ok {
+		return
+	}
+	signals := src.Signals()
+	names := map[string]string{}
+	for _, c := range m.streams.Channels() {
+		if !c.Hidden {
+			names[c.ID] = c.Name
+		}
+	}
+	a := &m.alerts
+	a.mu.Lock()
+	var down, back []string
+	var downIDs, backIDs []string
+	for id, name := range names {
+		up, running := signals[id]
+		if !running {
+			// Stopped on purpose (or gone): not a fault, and a told fault is over.
+			delete(a.downSince, id)
+			delete(a.upSince, id)
+			if _, told := a.state.Down[id]; told {
+				back, backIDs = append(back, "• "+name+" (detenido desde el panel)"), append(backIDs, id)
+			}
+			continue
+		}
+		if up {
+			delete(a.downSince, id)
+			if _, ok := a.upSince[id]; !ok {
+				a.upSince[id] = now
+			}
+			if since, told := a.state.Down[id]; told && now.Sub(a.upSince[id]) >= channelUpFor {
+				back = append(back, fmt.Sprintf("• %s (estuvo sin señal %s)", name, span(now.Sub(time.Unix(since, 0)))))
+				backIDs = append(backIDs, id)
+			}
+			continue
+		}
+		delete(a.upSince, id)
+		if _, ok := a.downSince[id]; !ok {
+			a.downSince[id] = now
+		}
+		if _, told := a.state.Down[id]; !told && now.Sub(a.downSince[id]) >= channelDownFor {
+			down = append(down, fmt.Sprintf("• %s (desde las %s)", name, a.downSince[id].Format("15:04")))
+			downIDs = append(downIDs, id)
+		}
+	}
+	for id := range a.state.Down { // channels told down that are no longer channels
+		if _, ok := names[id]; !ok {
+			delete(a.state.Down, id)
+		}
+	}
+	since := map[string]time.Time{}
+	for _, id := range downIDs {
+		since[id] = a.downSince[id]
+	}
+	a.mu.Unlock()
+	sort.Strings(down)
+	sort.Strings(back)
+	if len(down) > 0 {
+		text := "🔴 Un canal se quedó sin señal:"
+		if len(down) > 1 {
+			text = fmt.Sprintf("🔴 %d canales se quedaron sin señal:", len(down))
+		}
+		text += "\n" + strings.Join(limitLines(down, 15), "\n") + "\nNodo sigue probando sus entradas. Panel → Servicios."
+		if ok, _ := m.sendAlert(ctx, cfg, "canal_sin_senal", text, map[string]any{"channels": downIDs}); ok {
+			a.mu.Lock()
+			for _, id := range downIDs {
+				a.state.Down[id] = since[id].Unix()
+			}
+			m.saveAlerts()
+			a.mu.Unlock()
+		}
+	}
+	if len(back) > 0 {
+		text := "🟢 Volvió la señal:"
+		text += "\n" + strings.Join(limitLines(back, 15), "\n")
+		if ok, _ := m.sendAlert(ctx, cfg, "canal_con_senal", text, map[string]any{"channels": backIDs}); ok {
+			a.mu.Lock()
+			for _, id := range backIDs {
+				delete(a.state.Down, id)
+			}
+			m.saveAlerts()
+			a.mu.Unlock()
+		}
+	}
+}
+
+// limitLines keeps the first n lines and says how many more there were.
+func limitLines(lines []string, n int) []string {
+	if len(lines) <= n {
+		return lines
+	}
+	return append(lines[:n:n], fmt.Sprintf("…y %d más", len(lines)-n))
+}
+
+// span says a duration the way a person would: "4 min", "2 h 10 min".
+func span(d time.Duration) string {
+	m := int(d.Round(time.Minute).Minutes())
+	switch {
+	case m < 1:
+		return "menos de 1 min"
+	case m < 60:
+		return fmt.Sprintf("%d min", m)
+	case m%60 == 0:
+		return fmt.Sprintf("%d h", m/60)
+	default:
+		return fmt.Sprintf("%d h %d min", m/60, m%60)
 	}
 }
 

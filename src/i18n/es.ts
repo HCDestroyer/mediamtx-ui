@@ -2359,7 +2359,7 @@ export const es = {
       outEmpty: "Todavía no hay avisos.",
       alerts: {
         title: "Avisos al celular",
-        help: "Nodo avisa fuera del panel lo que necesita a alguien: una zona cuyas TVs empeoraron y una TV nueva esperando que la activen. Llegan a un chat de Telegram, a un webhook tuyo o a los dos.",
+        help: "Nodo avisa fuera del panel lo que necesita a alguien: un canal sin señal, una zona cuyas TVs empeoraron y una TV nueva esperando que la activen. Llegan a un chat de Telegram, a un webhook tuyo o a los dos.",
         token: "Token del bot de Telegram",
         tokenSaved: "Guardado: escribe otro para cambiarlo",
         tokenRemove: "Quitar el token",
@@ -2370,6 +2370,7 @@ export const es = {
         webhookHelp: "Nodo le manda cada aviso como JSON: event, text, at, server y data.",
         zones: "Cuando empeora la señal de una zona (se repite cada 3 días si sigue igual)",
         devices: "Cuando una TV nueva espera que la activen",
+        channels: "Cuando un canal se queda sin señal más de 3 minutos, y cuando vuelve",
         test: "Mandar una prueba",
         testSent: "Prueba enviada: revisa el chat",
         saveFirst: "Guarda los cambios antes de probar.",

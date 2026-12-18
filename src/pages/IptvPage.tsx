@@ -2752,6 +2752,7 @@ function AlertsCard({ api, value, saved, onChange, disabled }: { api: IptvApi; v
         <div className="flex flex-col gap-2">
           <SwitchField label={A.zones} isSelected={value.zones} onChange={(zones) => set({ zones })} isDisabled={disabled} />
           <SwitchField label={A.devices} isSelected={value.devices} onChange={(devices) => set({ devices })} isDisabled={disabled} />
+          <SwitchField label={A.channels} isSelected={Boolean(value.channels)} onChange={(channels) => set({ channels })} isDisabled={disabled} />
         </div>
         {errorNewer ? <p className="text-xs text-[var(--danger)]">{fmt(A.failed, { error: status?.lastError ?? "", when: when(status?.errorAt) })}</p>
           : status?.lastSent ? <p className="text-xs text-[var(--muted)]">{fmt(A.lastSent, { when: when(status.lastSent) })}</p> : null}

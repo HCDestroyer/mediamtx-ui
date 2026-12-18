@@ -25,6 +25,17 @@ type fakeStreams struct {
 	started chan string
 	guide   map[string][2]*module.Programme // now and next, by service
 	sched   map[string][]module.Programme   // the days ahead from the signal, by service
+	signals map[string]bool                 // running channels and whether they get their source
+}
+
+func (f *fakeStreams) Signals() map[string]bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]bool{}
+	for k, v := range f.signals {
+		out[k] = v
+	}
+	return out
 }
 
 func (f *fakeStreams) Schedule(id string) []module.Programme {

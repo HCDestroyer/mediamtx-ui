@@ -425,6 +425,21 @@ func (s moduleStreams) NowNext(id string) (now, next *module.Programme) {
 	return conv(g.Now), conv(g.Next)
 }
 
+func (s moduleStreams) Signals() map[string]bool {
+	out := map[string]bool{}
+	for _, v := range s.mgr.List() {
+		if v.Status.State != "running" {
+			continue
+		}
+		up := false
+		for _, in := range v.Status.Inputs {
+			up = up || in.Up
+		}
+		out[v.Service.ID] = up
+	}
+	return out
+}
+
 func (s moduleStreams) Schedule(id string) []module.Programme {
 	evs := s.mgr.Schedule(id)
 	out := make([]module.Programme, 0, len(evs))
