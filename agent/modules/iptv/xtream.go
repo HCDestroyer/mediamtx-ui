@@ -180,8 +180,14 @@ func (m *Module) playerAPI(w http.ResponseWriter, r *http.Request) {
 		m.liveCategories(w, sub)
 	case "get_live_streams":
 		m.liveStreams(w, sub, q.Get("category_id"))
-	case "get_short_epg", "get_simple_data_table":
-		m.shortEPG(w, sub, q.Get("stream_id"))
+	case "get_short_epg":
+		limit, _ := strconv.Atoi(q.Get("limit"))
+		if limit <= 0 || limit > 50 {
+			limit = 4
+		}
+		m.shortEPG(w, sub, q.Get("stream_id"), limit)
+	case "get_simple_data_table":
+		m.shortEPG(w, sub, q.Get("stream_id"), 0) // the whole guide of the channel
 	case "get_vod_categories", "get_vod_streams", "get_series_categories", "get_series":
 		writeJSON(w, []any{}) // no video on demand yet
 	case "get_vod_info", "get_series_info":
@@ -403,9 +409,8 @@ func (m *Module) xmltv(w http.ResponseWriter, r *http.Request) {
 				c.Icon = &icon{Src: it.Meta.Logo}
 			}
 			doc.Channels = append(doc.Channels, c)
-			now, next := m.nowNext(it.Channel.ID)
-			for _, p := range []*module.Programme{now, next} {
-				if p == nil || p.Start.IsZero() {
+			for _, p := range m.programmes(it.Channel.ID, 0) {
+				if p.Start.IsZero() {
 					continue
 				}
 				lang := iso639to1(p.Lang)

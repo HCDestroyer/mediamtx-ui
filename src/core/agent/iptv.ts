@@ -265,7 +265,19 @@ export interface IptvPayment { instructions?: string; accounts?: IptvPayAccount[
 
 export interface IptvConfig { listen: string; serverName?: string; supportPhone?: string;
   /** Stream id of the operator's channel a subscriber cut for not paying can still watch; absent or 0: none. */
-  cutChannel?: number; payment?: IptvPayment; multicastNetworks?: string[]; wirelessNetworks?: string[]; argos: IptvArgos }
+  cutChannel?: number; payment?: IptvPayment; multicastNetworks?: string[]; wirelessNetworks?: string[]; argos: IptvArgos;
+  /** XMLTV addresses (plain or .gz) for the guide of the days ahead; the EIT gives now and next. */
+  guideSources?: string[] }
+
+/** How the last import of the XMLTV guides went (GET /api/v1/iptv/guide). */
+export interface GuideState {
+  fetched?: number;
+  programmes: number;
+  channels: number;
+  unmatched: string[];
+  sources: Array<{ url: string; programmes: number; error?: string }>;
+  running?: boolean;
+}
 
 export type DeviceState = "pendiente" | "habilitado" | "preasignado";
 export type Delivery = "multicast" | "http-ts" | "hls";
@@ -585,6 +597,9 @@ export function iptvApi(client: AgentClient) {
     /** Uploads a JPEG, PNG or WebP (up to 1 MB) as a data: URL or base64. */
     saveMessageImage: (id: number, data: string) => r<{ image: string }>("PUT", `${base}/messages/${id}/image`, { data }),
     deleteMessageImage: (id: number) => r<void>("DELETE", `${base}/messages/${id}/image`),
+    guide: () => r<GuideState>("GET", `${base}/guide`),
+    /** Imports the guides now; read guide() again to see it finish. */
+    refreshGuide: () => r<void>("POST", `${base}/guide/refresh`),
     /** The APK on offer; versionCode 0 when there is none. */
     app: async () => ({ package: "", versionCode: 0, versionName: "", size: 0, sha256: "", uploaded: 0, ...(await r<Partial<AppRelease>>("GET", `${base}/app`)) }) as AppRelease,
     /** Uploads an APK (base64 or a data: URL); the node reads its package and version. Large: a long timeout. */

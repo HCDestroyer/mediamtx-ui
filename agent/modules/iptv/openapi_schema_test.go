@@ -31,6 +31,7 @@ func TestDeviceSchemasMatchCode(t *testing.T) {
 		{"EstadoCuenta", schemas["EstadoCuenta"].(map[string]any), Statement{}, nil},
 		{"Lineup", schemas["Lineup"].(map[string]any), AppLineup{}, nil},
 		{"Guia", schemas["Guia"].(map[string]any), AppGuide{}, nil},
+		{"GuiaCanal", schemas["GuiaCanal"].(map[string]any), ChannelGuide{}, nil},
 		{"POST /equipo/red", jsonBody(dig(op("/equipo/red", "post"), "requestBody")), NetReport{}, []string{"at"}},
 		{"GET /mensajes", jsonBody(dig(op("/mensajes", "get"), "responses", "200")), struct {
 			Messages []TVMessage `json:"messages"`

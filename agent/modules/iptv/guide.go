@@ -36,7 +36,46 @@ func (m *Module) nowNext(id string) (now, next *module.Programme) {
 	if ended(next) {
 		next = nil
 	}
+	// The imported guide fills what the EIT does not say.
+	if now == nil || next == nil {
+		sched, _ := m.store.Schedule(id, t, t.Add(24*time.Hour))
+		for i := range sched {
+			p := &sched[i]
+			switch {
+			case now == nil && !t.Before(p.Start):
+				now = p
+			case next == nil && p.Start.After(t) && (now == nil || !p.Start.Before(now.Start.Add(now.Duration))):
+				next = p
+			}
+		}
+	}
 	return now, next
+}
+
+// programmes is a channel's guide from now on: the imported week when there is one (with the EIT's now in front when
+// it differs), else the EIT's now and next. limit 0: all of it.
+func (m *Module) programmes(id string, limit int) []module.Programme {
+	t := m.store.now()
+	sched, _ := m.store.Schedule(id, t.Add(-epgBehind), t.Add(epgAhead))
+	var out []module.Programme
+	if len(sched) == 0 {
+		now, next := m.nowNext(id)
+		for _, p := range []*module.Programme{now, next} {
+			if p != nil {
+				out = append(out, *p)
+			}
+		}
+	} else {
+		for _, p := range sched {
+			if p.Start.Add(p.Duration).After(t) {
+				out = append(out, p)
+			}
+		}
+	}
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out
 }
 
 // GuideEvent is a programme as the apps get it.
@@ -108,15 +147,69 @@ func (m *Module) deviceGuide(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
+// ChannelGuide is GET /nodo/v1/guia/{key}: the programmes of one channel from now on.
+type ChannelGuide struct {
+	Key        string       `json:"key"`
+	Programmes []GuideEvent `json:"programmes"`
+}
+
+// deviceChannelGuide is the guide of one of the device's channels for the next hours (?horas=, 1 to 192, default
+// 24): the imported week, or the EIT's now and next when there is none.
+func (m *Module) deviceChannelGuide(w http.ResponseWriter, r *http.Request) {
+	d, ok := m.device(w, r, bearer(r))
+	if !ok {
+		return
+	}
+	if d.State != DevEnabled {
+		problem(w, http.StatusForbidden, "pendiente", "the device is not enabled yet")
+		return
+	}
+	sub, err := m.store.Subscriber(d.SubscriberID)
+	if err != nil || !m.store.CanWatch(sub) {
+		problem(w, http.StatusForbidden, "sin_acceso", "the account cannot watch now")
+		return
+	}
+	key := r.PathValue("key")
+	items, err := m.lineup(sub)
+	if err != nil {
+		problem(w, http.StatusInternalServerError, "error", "server error")
+		return
+	}
+	found := false
+	for _, it := range items {
+		if it.Channel.ID == key {
+			found = true
+			break
+		}
+	}
+	if !found {
+		problem(w, http.StatusNotFound, "canal_desconocido", "the channel is not in this device's lineup")
+		return
+	}
+	hours, _ := strconv.Atoi(r.URL.Query().Get("horas"))
+	if hours <= 0 || hours > 192 {
+		hours = 24
+	}
+	until := m.store.now().Add(time.Duration(hours) * time.Hour)
+	out := ChannelGuide{Key: key, Programmes: []GuideEvent{}}
+	for _, p := range m.programmes(key, 0) {
+		if !p.Start.IsZero() && p.Start.After(until) {
+			break
+		}
+		out.Programmes = append(out.Programmes, *guideEvent(&p))
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, out)
+}
+
 // shortEPG answers get_short_epg and get_simple_data_table of one stream: the Xtream listing, titles in base64.
-func (m *Module) shortEPG(w http.ResponseWriter, sub Subscriber, streamID string) {
+func (m *Module) shortEPG(w http.ResponseWriter, sub Subscriber, streamID string, limit int) {
 	listings := []map[string]any{}
 	id, ok := m.channelFor(sub, streamID)
 	if ok && m.store.CanWatch(sub) {
-		now, next := m.nowNext(id)
 		t := m.store.now()
-		for i, p := range []*module.Programme{now, next} {
-			if p == nil || p.Start.IsZero() {
+		for i, p := range m.programmes(id, limit) {
+			if p.Start.IsZero() {
 				continue
 			}
 			end := p.Start.Add(p.Duration)

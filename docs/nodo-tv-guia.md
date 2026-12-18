@@ -117,6 +117,18 @@ cliente dice «se me corta».
   que la semana anterior (sube 20 puntos y al menos se duplica). Una sola casa nunca hace saltar la zona, y una zona
   que siempre anda mal tampoco: el aviso es para lo que cambió. Los abonados sin zona no cuentan.
 
+## Guía de programación
+
+- La señal de cada canal trae lo que da **ahora y lo que sigue** (EIT). Para los próximos días, Nodo importa guías
+  **XMLTV**: Canales y paquetes → **Ajustes → Guía de programación**. Pon una o más direcciones (`.xml` o `.xml.gz`,
+  hasta 5), pulsa **Guardar** y luego **Actualizar ahora**; después se importa sola cada 6 horas.
+- Cada canal se enlaza por su **ID de guía** (columna de la lista de canales; es el `channel id` de la guía XMLTV) y,
+  si no lo tiene, por el nombre (sin mayúsculas, acentos ni «HD»). La tarjeta muestra cuántos canales tienen guía,
+  si alguna dirección falló y qué canales se quedaron sin guía.
+- Si todas las direcciones fallan, se queda la guía que había. Se guardan 8 días.
+- Quién la ve: los reproductores Xtream (TiviMate, Smarters, Kodi) por `xmltv.php`, que ahora trae la semana, y las
+  apps de Nodo en su banner y su guía. Donde la señal trae EIT, el ahora/después sale de la señal.
+
 ## Nodo TV web (LG, Samsung y navegador)
 
 - Se abre en `http://<servidor>:<puerto de abonados>/tv/`. Los lanzadores de LG y Samsung solo recuerdan esa

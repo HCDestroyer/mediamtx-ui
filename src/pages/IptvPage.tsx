@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AlertDialog, Alert, Button, Card, Chip, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
-import { TriangleAlert, ArrowDown, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, Smartphone, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
+import { TriangleAlert, ArrowDown, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, RefreshCw, Smartphone, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
 import { cardChannel, SLATE_TEXT_MAX, SLATE_TITLE_MAX } from "../core/agent/form";
 import type { SlateBackground } from "../core/agent/types";
@@ -9,7 +9,7 @@ import {
   type ArgosOutbox, type ArgosSync, type IptvPayAccount, type IptvPayment, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
   type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary, netQuality, type IptvNetReport, type NetQuality,
   formatMoney, parseMoney, reportCsv, effectOf, type IptvReport, type IptvBilling, type PayMethod, type BillingStatus,
-  messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, netAdvice, netIssues, qualityRows, appVersions, type AppRelease, type QualityRow, type QualityDay, type QualityHistory } from "../core/agent/iptv";
+  messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, netAdvice, netIssues, qualityRows, appVersions, type AppRelease, type GuideState, type QualityRow, type QualityDay, type QualityHistory } from "../core/agent/iptv";
 import { FormTabs } from "../components/FormTabs";
 import { areaOf } from "../components/Sidebar";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../components/StateViews";
@@ -2720,6 +2720,64 @@ function OperatorChannelCard({ client, api, channels, value, onChange, onBuilt, 
   );
 }
 
+/** The guide of the days ahead: XMLTV addresses, and how the last import went. */
+function GuideCard({ api, value, onChange, disabled }: { api: IptvApi; value: string; onChange: (v: string) => void; disabled: boolean }) {
+  const G = T.set.guide;
+  const [state, setState] = useState<GuideState | null>(null);
+  const [waiting, setWaiting] = useState(false);
+  const read = useCallback(() => api.guide().then((s) => { setState(s); return s; }), [api]);
+  useEffect(() => { void read().catch(() => undefined); }, [read]);
+  // After "Actualizar ahora", read it again until the import ends (a big guide takes a while).
+  useEffect(() => {
+    if (!waiting) return;
+    const started = Date.now();
+    const timer = window.setInterval(() => {
+      void read().then((s) => {
+        if ((!s.running && Date.now() - started > 3000) || Date.now() - started > 180_000) setWaiting(false);
+      }).catch(() => setWaiting(false));
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [waiting, read]);
+  const failed = state?.sources.filter((s) => s.error) ?? [];
+  return (
+    <Card>
+      <Card.Header>
+        <Card.Title>{G.title}</Card.Title>
+        <Card.Description>{G.help}</Card.Description>
+      </Card.Header>
+      <Card.Content className="flex flex-col gap-3">
+        <TextField value={value} onChange={onChange} isDisabled={disabled}>
+          <Label>{G.sources}</Label>
+          <TextArea rows={2} spellCheck={false} className="font-mono text-xs" placeholder="https://proveedor.example/guia.xml.gz" data-testid="iptv-guide-sources" />
+          <p className="text-xs text-[var(--muted)]">{G.sourcesHelp}</p>
+        </TextField>
+        {state?.fetched ? (
+          <div className="flex flex-col gap-2 rounded-xl bg-[var(--surface-secondary)] p-3 text-sm" data-testid="iptv-guide-state">
+            <p>
+              <span className="font-semibold">{fmt(G.channels, { n: state.channels })}</span>
+              <span className="text-[var(--muted)]"> · {fmt(G.programmes, { n: state.programmes.toLocaleString("es") })} · {fmt(G.fetched, { when: when(state.fetched) })}</span>
+            </p>
+            {failed.map((s) => <p key={s.url} className="text-xs text-[var(--danger)]"><span className="break-all font-mono">{s.url}</span>: {s.error}</p>)}
+            {state.unmatched.length ? (
+              <p className="text-xs text-[var(--muted)]">{fmt(G.unmatched, { names: state.unmatched.slice(0, 8).join(", ") + (state.unmatched.length > 8 ? "…" : "") })}</p>
+            ) : null}
+          </div>
+        ) : <p className="text-xs text-[var(--muted)]">{G.never}</p>}
+        <div>
+          <Button size="sm" variant="secondary" isDisabled={waiting || !value.trim()} onPress={async () => {
+            try {
+              await api.refreshGuide();
+              setWaiting(true);
+            } catch (e) {
+              toast.danger(errorText(e));
+            }
+          }}>{waiting || state?.running ? <Spinner size="sm" /> : <RefreshCw size={14} aria-hidden />} {waiting || state?.running ? G.running : G.refresh}</Button>
+        </div>
+      </Card.Content>
+    </Card>
+  );
+}
+
 function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved, onCatalog }: {
   api: IptvApi; client: AgentClient; channels: IptvChannel[]; config: IptvConfig; isAdmin: boolean; host: string; onSaved: (c: IptvConfig) => void; onCatalog: () => void;
 }) {
@@ -2727,6 +2785,7 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
   const [allow, setAllow] = useState((config.argos.allowIps ?? []).join("\n"));
   const [nets, setNets] = useState((config.multicastNetworks ?? []).join("\n"));
   const [wnets, setWnets] = useState((config.wirelessNetworks ?? []).join("\n"));
+  const [guides, setGuides] = useState((config.guideSources ?? []).join("\n"));
   const [key, setKey] = useState<{ publicKey: string; keyId: string } | null>(null);
   const [seed, setSeed] = useState("");
   useEffect(() => {
@@ -2744,7 +2803,7 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
     setError("");
     try {
       const saved = await api.saveConfig({ ...c, multicastNetworks: nets.split(/\s+/).map((s) => s.trim()).filter(Boolean),
-        wirelessNetworks: wnets.split(/\s+/).map((s) => s.trim()).filter(Boolean), argos: { ...c.argos, allowIps: allow.split(/\s+/).map((s) => s.trim()).filter(Boolean) } });
+        wirelessNetworks: wnets.split(/\s+/).map((s) => s.trim()).filter(Boolean), guideSources: guides.split(/\s+/).map((s) => s.trim()).filter(Boolean), argos: { ...c.argos, allowIps: allow.split(/\s+/).map((s) => s.trim()).filter(Boolean) } });
       setC(saved);
       onSaved(saved);
       toast.success(T.saved);
@@ -2766,6 +2825,7 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
         </Card.Content>
       </Card>
       <PaymentCard value={c.payment ?? {}} onChange={(payment) => setC({ ...c, payment })} disabled={!isAdmin} />
+      <GuideCard api={api} value={guides} onChange={setGuides} disabled={!isAdmin} />
       <OperatorChannelCard client={client} api={api} channels={channels} value={c.cutChannel ?? 0} disabled={!isAdmin}
         onChange={(cutChannel) => setC({ ...c, cutChannel })} onBuilt={onCatalog} />
       <Card>

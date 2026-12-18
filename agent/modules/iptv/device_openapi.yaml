@@ -195,6 +195,23 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Guia" }
         "403": { $ref: "#/components/responses/Problema" }
+  /guia/{key}:
+    get:
+      summary: La programación de un canal para las próximas horas
+      description: |
+        La semana que el operador importó de una guía XMLTV; si el canal no tiene, el ahora y después de la EIT. Para
+        la guía completa de la app: pedirla al abrir el canal en la guía, no en cada zapeo.
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string }, description: "El `key` del canal en la lista." }
+        - { name: horas, in: query, schema: { type: integer, minimum: 1, maximum: 192, default: 24 } }
+      responses:
+        "200":
+          description: Los programas en orden, desde el que está al aire.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GuiaCanal" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
   /mensajes:
     get:
       summary: Mensajes del operador que tocan ahora a este equipo
@@ -565,6 +582,14 @@ components:
                 type: array
                 items: { type: string }
                 description: "Multicast: las redes donde llega; la app solo lo intenta si su IP está dentro."
+    GuiaCanal:
+      type: object
+      required: [key, programmes]
+      properties:
+        key: { type: string }
+        programmes:
+          type: array
+          items: { $ref: "#/components/schemas/Programa" }
     Guia:
       type: object
       required: [channels]

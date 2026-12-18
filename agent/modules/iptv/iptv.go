@@ -50,6 +50,8 @@ type Config struct {
 	Payment PaymentConfig `json:"payment"`
 	// Argos is the connection with Argos (contract Argos ↔ Nodo).
 	Argos ArgosConfig `json:"argos"`
+	// GuideSources are XMLTV addresses (plain or .gz) for the guide of the days ahead; the EIT gives now and next.
+	GuideSources []string `json:"guideSources,omitempty"`
 }
 
 const configFile = "iptv.json"
@@ -102,6 +104,7 @@ type Module struct {
 	groupsFn func() []module.Group // replaces the multicast plan in tests
 
 	outboxKick chan struct{}      // wakes the sender of notices to Argos
+	epg        guide              // the XMLTV importer
 	stopOutbox context.CancelFunc // ends it
 	outboxDone chan struct{}      // closed when it has ended
 	sendMu     sync.Mutex         // one round of sending at a time
@@ -139,6 +142,7 @@ func (m *Module) Setup(h *module.Host) error {
 	st.wireless = func(ip string) bool { return inNetworks(ip, m.config().WirelessNetworks) }
 	st.deviceEvent = m.deviceEvent
 	m.outboxKick = make(chan struct{}, 1)
+	m.epg.kick = make(chan struct{}, 1)
 	m.screens = newScreens()
 	m.limits = newDeviceLimits()
 	return nil
@@ -166,6 +170,11 @@ func (m *Module) Start(s module.Streams) error {
 		go func() {
 			defer wg.Done()
 			m.runThumbs(ctx)
+		}()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			m.runGuide(ctx)
 		}()
 		m.runOutbox(ctx)
 		wg.Wait()
@@ -233,6 +242,9 @@ func (m *Module) setConfig(c Config) (Config, error) {
 	if c.Payment, err = cleanPayment(c.Payment); err != nil {
 		return c, err
 	}
+	if c.GuideSources, err = cleanSources(c.GuideSources); err != nil {
+		return c, err
+	}
 	if c.MulticastNetworks, err = normalizeNetworks(c.MulticastNetworks); err != nil {
 		return c, err
 	}
@@ -261,7 +273,11 @@ func (m *Module) setConfig(c Config) (Config, error) {
 	if err := saveConfig(m.dir, c); err != nil {
 		return c, err
 	}
+	changed := strings.Join(c.GuideSources, "\n") != strings.Join(m.cfg.GuideSources, "\n")
 	m.cfg = c
+	if changed && m.epg.kick != nil {
+		m.kickGuide()
+	}
 	return c, nil
 }
 

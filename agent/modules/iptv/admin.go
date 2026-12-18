@@ -88,6 +88,8 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("GET /api/v1/iptv/site-key", op(m.getSiteKey))
 	m.messageRoutes(r.Mux, op, sup)
 	r.Mux.HandleFunc("GET /api/v1/iptv/quality", tech(m.qualityHistory))
+	r.Mux.HandleFunc("GET /api/v1/iptv/guide", tech(m.getGuide))
+	r.Mux.HandleFunc("POST /api/v1/iptv/guide/refresh", op(m.refreshGuide))
 	r.Mux.HandleFunc("GET /api/v1/iptv/app", tech(m.getApp))
 	r.Mux.HandleFunc("PUT /api/v1/iptv/app", op(m.putApp))
 	r.Mux.HandleFunc("DELETE /api/v1/iptv/app", op(m.deleteApp))

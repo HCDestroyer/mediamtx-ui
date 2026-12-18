@@ -188,4 +188,3 @@ func strLen8(b []byte) (int, int) {
 	}
 	return int(b[0]&0x7f)<<8 | int(b[1]), 2
 }
-
