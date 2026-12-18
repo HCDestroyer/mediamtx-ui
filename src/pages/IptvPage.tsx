@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AlertDialog, Alert, Button, Card, Chip, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
-import { ArrowDown, ArrowUp, Copy, Download, KeyRound, Link2, Network, Pencil, Plus, Power, Trash2, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Download, KeyRound, Link2, Network, Pencil, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import {
   DELIVERIES, USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, fromDateInput, isOnline, normalizeCode, generatePassword, iptvApi, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword,
   type ArgosOutbox, type ArgosSync, type IptvPayAccount, type IptvPayment, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
-  type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary, netQuality, type IptvNetReport, type NetQuality } from "../core/agent/iptv";
+  type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary, netQuality, type IptvNetReport, type NetQuality,
+  formatMoney, parseMoney, type IptvBilling, type PayMethod, type BillingStatus } from "../core/agent/iptv";
 import { FormTabs } from "../components/FormTabs";
 import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
 import { SwitchField } from "../components/SwitchField";
@@ -457,6 +458,7 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
   const linkState = useOverlayState();
   const removeState = useOverlayState();
   const accessState = useOverlayState();
+  const billState = useOverlayState();
 
   const load = useCallback(async () => {
     try {
@@ -530,6 +532,9 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
                     ) : (
                       <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.sub.askArgos}: ${s.username}`} onPress={() => { setTarget(s); askState.open(); }}><KeyRound size={14} /></Button>
                     )}
+                    {!s.argosServiceId ? (
+                      <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.bill.open}: ${s.username}`} onPress={() => { setTarget(s); billState.open(); }}><Wallet size={14} /></Button>
+                    ) : null}
                     <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${s.username}`} onPress={() => { setEditing(s); formState.open(); }}><Pencil size={14} /></Button>
                     {!s.argosServiceId && s.kind !== "sitio" ? (
                       <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.sub.link}: ${s.username}`} onPress={() => { setTarget(s); linkState.open(); }}><Link2 size={14} /></Button>
@@ -563,6 +568,10 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
         }} />
       ) : null}
       {accessState.isOpen ? <AccessCard state={accessState} text={access} /> : null}
+      {billState.isOpen && target ? (
+        <BillingDialog key={`bill-${target.id}`} state={billState} api={api} sub={target} pkg={catalog.packages.find((p) => p.id === target.packageId)}
+          currency={config?.payment?.currency || "GTQ"} onChange={() => { void load(); onChange(); }} />
+      ) : null}
       {target && linkState.isOpen ? <LinkForm key={`link-${target.id}`} state={linkState} api={api} sub={target} onDone={() => { void load(); onChange(); }} /> : null}
       <Confirm state={askState} title={T.sub.askArgosTitle} body={fmt(T.sub.askArgosBody, { name: target?.name || target?.username || "" })} action={T.sub.askArgosAction} danger={false}
         onConfirm={async () => {
@@ -583,6 +592,156 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Billing (subscribers Nodo bills itself)
+
+const BILL_COLOR: Record<BillingStatus, "success" | "warning" | "danger"> = { al_dia: "success", moroso: "warning", corte: "danger" };
+const PAY_METHODS: PayMethod[] = ["efectivo", "deposito", "transferencia", "tarjeta", "otro"];
+
+function BillingDialog({ state, api, sub, pkg, currency, onChange }: {
+  state: ReturnType<typeof useOverlayState>; api: IptvApi; sub: IptvSubscriber; pkg?: IptvPackage; currency: string; onChange: () => void;
+}) {
+  const B = T.bill;
+  const [bill, setBill] = useState<IptvBilling | null>(null);
+  const [error, setError] = useState("");
+  const [enabled, setEnabled] = useState(false);
+  const [billDay, setBillDay] = useState("1");
+  const [grace, setGrace] = useState("5");
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState<PayMethod>("efectivo");
+  const [note, setNote] = useState("");
+  const [adjusting, setAdjusting] = useState(false);
+  const [pending, setPending] = useState(false);
+  const money = (c: number) => formatMoney(c, currency);
+
+  const show = useCallback((b: IptvBilling) => {
+    setBill(b);
+    setEnabled(b.enabled);
+    if (b.enabled) {
+      setBillDay(String(b.day ?? 1));
+      setGrace(String(b.grace ?? 0));
+    }
+  }, []);
+  useEffect(() => {
+    void api.billing(sub.id).then(show).catch((e) => setError(errorText(e)));
+  }, [api, sub.id, show]);
+
+  const run = async (work: () => Promise<IptvBilling>, done: string) => {
+    setPending(true);
+    setError("");
+    try {
+      show(await work());
+      toast.success(done);
+      onChange();
+      return true;
+    } catch (e) {
+      setError(errorText(e));
+      return false;
+    } finally {
+      setPending(false);
+    }
+  };
+  const saveSetup = () => void run(() => api.setBilling(sub.id, enabled ? Number.parseInt(billDay, 10) || 0 : 0, Number.parseInt(grace, 10) || 0), T.saved);
+  const register = async () => {
+    const cents = adjusting ? parseSigned(amount) : parseMoney(amount);
+    if (cents === null || cents === 0) {
+      setError(B.badAmount);
+      return;
+    }
+    const ok = await run(() => api.addMovement(sub.id, adjusting ? { kind: "ajuste", amount: cents, note } : { kind: "pago", amount: cents, method, note }), adjusting ? B.adjusted : B.paid);
+    if (ok) {
+      setAmount("");
+      setNote("");
+    }
+  };
+
+  return (
+    <ResponsiveOverlay state={state} title={fmt(B.title, { name: sub.name || sub.username })} size="lg" footer={null}>
+      <div className="flex flex-col gap-5" data-testid="iptv-billing">
+        {error ? <Danger>{error}</Danger> : null}
+        {!bill && !error ? <div className="grid place-items-center py-6"><Spinner /></div> : null}
+        {bill ? (
+          <>
+            <section className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-[var(--border)] p-4" data-testid="iptv-bill-balance">
+              <div className="flex flex-col">
+                <span className="text-xs text-[var(--muted)]">{B.balance}</span>
+                <span className="text-2xl font-semibold tabular-nums">{money(Math.abs(bill.balance))}{bill.balance < 0 ? ` ${B.inFavor}` : ""}</span>
+              </div>
+              {bill.enabled ? (
+                <div className="flex min-w-48 flex-1 flex-col gap-1">
+                  <Chip size="sm" variant="soft" color={BILL_COLOR[bill.status]} className="self-start">{B.status[bill.status]}</Chip>
+                  <span className="text-xs text-[var(--muted)]">{fmt(B.statusHelp[bill.status], { due: day(bill.dueAt), cut: day(bill.cutAt) })}</span>
+                  {bill.autoCut ? <span className="text-xs text-[var(--danger)]">{B.autoCut}</span> : null}
+                  {bill.nextChargeAt && bill.price > 0 ? <span className="text-xs text-[var(--muted)]">{fmt(B.next, { date: day(bill.nextChargeAt), amount: money(bill.price) })}</span> : null}
+                </div>
+              ) : null}
+            </section>
+
+            <fieldset className="flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4">
+              <legend className="px-1 text-sm font-semibold">{B.setup}</legend>
+              {!sub.packageId ? <p className="text-xs text-[var(--muted)]">{B.noPackage}</p> : null}
+              {sub.packageId && !pkg?.price ? <p className="text-xs text-[var(--warning)]">{B.noPrice}</p> : null}
+              {!bill.enabled ? <p className="text-xs text-[var(--muted)]">{B.off}</p> : null}
+              <SwitchField label={B.enable} isSelected={enabled} onChange={setEnabled} />
+              {enabled ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label={B.day} help={B.dayHelp} value={billDay} onChange={setBillDay} mode="numeric" testId="iptv-bill-day" />
+                  <Field label={B.grace} help={B.graceHelp} value={grace} onChange={setGrace} mode="numeric" testId="iptv-bill-grace" />
+                </div>
+              ) : null}
+              <Button variant="secondary" className="self-start" isPending={pending} onPress={saveSetup}
+                isDisabled={enabled === bill.enabled && (!enabled || (billDay === String(bill.day) && grace === String(bill.grace)))}>{B.saveSetup}</Button>
+            </fieldset>
+
+            <fieldset className="flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4" data-testid="iptv-bill-pay">
+              <legend className="px-1 text-sm font-semibold">{adjusting ? B.adjust : B.pay}</legend>
+              {adjusting ? <p className="text-xs text-[var(--muted)]">{B.adjustHelp}</p> : null}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={B.amount} help={adjusting ? undefined : B.amountHelp} value={amount} onChange={setAmount} mode={adjusting ? "text" : "numeric"} placeholder="0.00" testId="iptv-bill-amount" />
+                {!adjusting ? <Pick label={B.method} value={method} onChange={(v) => setMethod(v as PayMethod)} options={PAY_METHODS.map((m): [string, string] => [m, B.methods[m]])} /> : null}
+              </div>
+              <Field label={adjusting ? B.adjustNote : B.note} value={note} onChange={setNote} />
+              <div className="flex flex-wrap gap-2">
+                <Button variant="primary" isPending={pending} isDisabled={!amount.trim() || (adjusting && !note.trim())} onPress={() => void register()} data-testid="iptv-bill-register">{adjusting ? B.adjust : B.pay}</Button>
+                {!adjusting && bill.balance > 0 ? <Button variant="ghost" onPress={() => setAmount((bill.balance / 100).toFixed(2))}>{B.payAll}</Button> : null}
+                <Button variant="ghost" onPress={() => { setAdjusting(!adjusting); setAmount(""); setError(""); }}>{adjusting ? B.pay : B.adjust}</Button>
+              </div>
+            </fieldset>
+
+            <section className="flex flex-col gap-1">
+              <h3 className="text-sm font-semibold">{B.history}</h3>
+              {bill.movements.length === 0 ? <p className="text-sm text-[var(--muted)]">{B.noHistory}</p> : null}
+              <ul className="max-h-72 overflow-y-auto text-sm" data-testid="iptv-bill-history">
+                {bill.movements.map((m) => (
+                  <li key={m.id} className="flex items-baseline gap-3 border-b border-[var(--border)] py-1.5 last:border-0">
+                    <span className="w-24 shrink-0 text-xs text-[var(--muted)]">{day(m.at)}</span>
+                    <span className="min-w-0 flex-1">
+                      {B.kinds[m.kind]}{m.period ? ` · ${fmt(B.cycle, { period: m.period })}` : ""}{m.method ? ` · ${B.methods[m.method]}` : ""}
+                      {m.note ? <span className="text-[var(--muted)]"> · {m.note}</span> : null}
+                      {m.actor ? <span className="text-xs text-[var(--muted)]"> · {fmt(B.by, { who: m.actor })}</span> : null}
+                    </span>
+                    <span className={`shrink-0 tabular-nums ${m.kind === "pago" || m.amount < 0 ? "text-[var(--success)]" : ""}`}>
+                      {m.kind === "pago" || m.amount < 0 ? "−" : "+"}{money(Math.abs(m.amount))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </>
+        ) : null}
+      </div>
+    </ResponsiveOverlay>
+  );
+}
+
+/** An adjustment may be negative (a discount): "-50" is -5000 cents. */
+function parseSigned(text: string): number | null {
+  const v = text.trim();
+  const negative = v.startsWith("-");
+  const cents = parseMoney(negative ? v.slice(1) : v);
+  return cents === null ? null : negative ? -cents : cents;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Packages
 
 function PackageForm({ state, api, catalog, editing, onDone }: {
@@ -596,11 +755,17 @@ function PackageForm({ state, api, catalog, editing, onDone }: {
   const [active, setActive] = useState(editing?.active ?? true);
   const [start, setStart] = useState(editing?.startChannel ?? "");
   const [always, setAlways] = useState(Boolean(editing?.startAlways));
+  const [price, setPrice] = useState(editing?.price ? (editing.price / 100).toFixed(2) : "");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    const cents = price.trim() ? parseMoney(price) : 0;
+    if (cents === null) {
+      setError(T.bill.badAmount);
+      return;
+    }
     setPending(true);
     try {
       // An Argos package keeps its plan as Argos sent it: only the start channel, which is Nodo's, is saved.
@@ -609,6 +774,7 @@ function PackageForm({ state, api, catalog, editing, onDone }: {
       if (start !== (editing?.startChannel ?? "") || (Boolean(start) && always) !== Boolean(editing?.startAlways)) {
         await api.setPackageStart(saved.id, start, Boolean(start) && always);
       }
+      if (!readOnly && cents !== (editing?.price ?? 0)) await api.setPackagePrice(saved.id, cents);
       toast.success(T.saved);
       onDone();
       state.close();
@@ -629,6 +795,11 @@ function PackageForm({ state, api, catalog, editing, onDone }: {
           <Field label={T.pkg.screens} value={screens} onChange={setScreens} mode="numeric" disabled={readOnly} />
           <Field label={T.pkg.devices} help={T.pkg.devicesHelp} value={devices} onChange={setDevices} mode="numeric" disabled={readOnly} />
         </div>
+        {!readOnly ? (
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label={T.pkg.price} help={T.pkg.priceHelp} value={price} onChange={setPrice} mode="numeric" placeholder="0.00" testId="iptv-pkg-price" />
+          </div>
+        ) : null}
         <Checks label={T.pkg.bouquets} disabled={readOnly} items={catalog.bouquets.map((b) => ({ id: b.id, text: b.name, hint: fmt(T.pkg.channels, { n: b.channels.length }) }))}
           selected={bouquets} onChange={setBouquets} empty={T.bq.empty} />
         <SwitchField label={T.pkg.active} isSelected={active} onChange={setActive} isDisabled={readOnly} disabledReason={readOnly ? T.argos : undefined} />

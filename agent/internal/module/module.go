@@ -167,3 +167,17 @@ func Names(list []Module) []string {
 	}
 	return out
 }
+
+type actorKey struct{}
+
+// WithActor records who makes a request (an account name, or "api" for the token), for a module that keeps its own
+// record of who did what (a payment registered at the front desk).
+func WithActor(ctx context.Context, name string) context.Context {
+	return context.WithValue(ctx, actorKey{}, name)
+}
+
+// Actor is who makes the request, as WithActor recorded it; "" when unknown.
+func Actor(ctx context.Context) string {
+	name, _ := ctx.Value(actorKey{}).(string)
+	return name
+}

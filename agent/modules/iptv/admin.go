@@ -50,6 +50,7 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("PUT /api/v1/iptv/packages/{id}", op(m.putPackage))
 	r.Mux.HandleFunc("DELETE /api/v1/iptv/packages/{id}", op(m.deletePackage))
 	r.Mux.HandleFunc("PUT /api/v1/iptv/packages/{id}/start", op(m.putPackageStart))
+	r.Mux.HandleFunc("PUT /api/v1/iptv/packages/{id}/price", op(m.putPackagePrice))
 	r.Mux.HandleFunc("GET /api/v1/iptv/packages/{id}/groups", sup(m.groupsOf))
 
 	r.Mux.HandleFunc("GET /api/v1/iptv/subscribers", sup(m.listSubscribers))
@@ -58,6 +59,9 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("PUT /api/v1/iptv/subscribers/{id}", sup(m.updateSubscriber))
 	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers/{id}/password", sup(m.setPassword))
 	r.Mux.HandleFunc("DELETE /api/v1/iptv/subscribers/{id}", sup(m.deleteSubscriber))
+	r.Mux.HandleFunc("GET /api/v1/iptv/subscribers/{id}/billing", sup(m.getBilling))
+	r.Mux.HandleFunc("PUT /api/v1/iptv/subscribers/{id}/billing", sup(m.putBilling))
+	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers/{id}/movements", sup(m.addMovement))
 
 	r.Mux.HandleFunc("POST /api/v1/iptv/import", r.Admin(m.importLines))
 

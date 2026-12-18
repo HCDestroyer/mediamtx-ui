@@ -281,6 +281,7 @@ func (s *Server) guard(min string, next http.HandlerFunc) http.HandlerFunc {
 			writeError(w, http.StatusForbidden, "your role ("+role+") cannot do this")
 			return
 		}
+		r = r.WithContext(module.WithActor(r.Context(), user))
 		if r.Method == http.MethodGet || r.Method == http.MethodHead || s.cfg.Audit == nil {
 			next(w, r)
 			return

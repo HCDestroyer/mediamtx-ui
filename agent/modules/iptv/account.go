@@ -152,7 +152,7 @@ func (m *Module) accountStatement(ctx context.Context, sub Subscriber) Statement
 	}
 	if !sub.Linked() {
 		st.ExpiresAt = sub.ExpiresAt // billed by Nodo: the TV shows the end date and the support phone
-		return st
+		return m.billingStatement(st, sub)
 	}
 	if !m.argosConnected() {
 		st.Unavailable = true

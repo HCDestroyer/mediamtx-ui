@@ -102,6 +102,9 @@ type Package struct {
 	StartChannel string `json:"startChannel,omitempty"`
 	// StartAlways opens StartChannel every time, over the viewer's "last channel watched".
 	StartAlways bool `json:"startAlways,omitempty"`
+	// Price is what a cycle costs, in cents, for the subscribers Nodo bills (see billing.go). Nodo's own, set with
+	// SetPackagePrice: Argos bills its subscribers and never sends it.
+	Price int64 `json:"price"`
 }
 
 // Subscriber is a line: someone who watches with a user and a password. Password is only ever written (create, or a
@@ -226,6 +229,27 @@ var migrations = []string{
 	ALTER TABLE packages ADD COLUMN start_always INTEGER NOT NULL DEFAULT 0;`,
 	`ALTER TABLE devices ADD COLUMN net TEXT NOT NULL DEFAULT '';
 	ALTER TABLE devices ADD COLUMN net_at INTEGER NOT NULL DEFAULT 0;`,
+	`ALTER TABLE packages ADD COLUMN price INTEGER NOT NULL DEFAULT 0;
+	CREATE TABLE billing (
+		subscriber_id INTEGER PRIMARY KEY REFERENCES subscribers(id) ON DELETE CASCADE,
+		day INTEGER NOT NULL,
+		grace INTEGER NOT NULL,
+		since INTEGER NOT NULL,
+		auto_cut INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE TABLE ledger (
+		id INTEGER PRIMARY KEY,
+		subscriber_id INTEGER NOT NULL REFERENCES subscribers(id) ON DELETE CASCADE,
+		kind TEXT NOT NULL,
+		amount INTEGER NOT NULL,
+		period TEXT NOT NULL DEFAULT '',
+		method TEXT NOT NULL DEFAULT '',
+		note TEXT NOT NULL DEFAULT '',
+		at INTEGER NOT NULL,
+		actor TEXT NOT NULL DEFAULT ''
+	);
+	CREATE UNIQUE INDEX ledger_cycle ON ledger(subscriber_id, period) WHERE kind = 'cargo';
+	CREATE INDEX ledger_subscriber ON ledger(subscriber_id, at);`,
 }
 
 // passwordIterations is lower than the panel accounts': players send the password with every request. The cache of
@@ -570,12 +594,12 @@ func (s *Store) bouquetIDs(query string, id int64) ([]int64, error) {
 	return out, rows.Err()
 }
 
-const packageCols = `id, name, screens, max_devices, active, COALESCE(argos_plan, ''), company_id, version, start_channel, start_always`
+const packageCols = `id, name, screens, max_devices, active, COALESCE(argos_plan, ''), company_id, version, start_channel, start_always, price`
 
 func scanPackage(sc interface{ Scan(...any) error }) (Package, error) {
 	var p Package
 	var active, always int
-	err := sc.Scan(&p.ID, &p.Name, &p.Screens, &p.MaxDevices, &active, &p.ArgosPlan, &p.CompanyID, &p.Version, &p.StartChannel, &always)
+	err := sc.Scan(&p.ID, &p.Name, &p.Screens, &p.MaxDevices, &active, &p.ArgosPlan, &p.CompanyID, &p.Version, &p.StartChannel, &always, &p.Price)
 	p.Active = active == 1
 	p.StartAlways = always == 1
 	return p, err

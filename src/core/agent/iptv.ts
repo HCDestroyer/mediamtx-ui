@@ -38,6 +38,58 @@ export interface IptvPackage {
   startChannel?: string;
   /** The start channel wins over the viewer's last channel at every switch-on. */
   startAlways?: boolean;
+  /** Price per cycle in cents, for the subscribers Nodo bills. Set with setPackagePrice. */
+  price?: number;
+}
+
+export type BillingStatus = "al_dia" | "moroso" | "corte";
+export type PayMethod = "efectivo" | "deposito" | "transferencia" | "tarjeta" | "otro";
+
+/** A line of a subscriber's ledger; amounts in cents. */
+export interface IptvMovement {
+  id: number;
+  kind: "cargo" | "pago" | "ajuste";
+  amount: number;
+  period?: string;
+  method?: PayMethod;
+  note?: string;
+  at: number;
+  actor?: string;
+}
+
+/** A subscriber's billing by Nodo (Argos bills the linked ones). */
+export interface IptvBilling {
+  enabled: boolean;
+  day?: number;
+  grace?: number;
+  since?: number;
+  price: number;
+  balance: number;
+  status: BillingStatus;
+  dueAt?: number;
+  cutAt?: number;
+  nextChargeAt?: number;
+  autoCut?: boolean;
+  movements: IptvMovement[];
+}
+
+/** Cents as the panel writes money: "Q 150.00". */
+export function formatMoney(cents: number, currency = "GTQ"): string {
+  const sym = ({ GTQ: "Q", USD: "US$", MXN: "$", EUR: "€" } as Record<string, string>)[currency] ?? currency;
+  const sign = cents < 0 ? "-" : "";
+  const abs = Math.abs(Math.round(cents));
+  const whole = Math.floor(abs / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${sign}${sym} ${whole}.${String(abs % 100).padStart(2, "0")}`;
+}
+
+/** Reads "150", "150.5", "1,500.50" or "150,50" as cents; null when it is not an amount. */
+export function parseMoney(text: string): number | null {
+  let v = text.trim().replace(/^(Q|US\$|\$|€)\s*/i, "");
+  if (/^\d+,\d{1,2}$/.test(v)) v = v.replace(",", ".");
+  v = v.replace(/,/g, "");
+  if (!/^\d+(\.\d{1,2})?$/.test(v)) return null;
+  const [whole, frac = ""] = v.split(".");
+  return Number(whole) * 100 + Number(frac.padEnd(2, "0"));
 }
 
 export interface IptvSubscriber {
@@ -101,7 +153,7 @@ export interface IptvArgos {
 /** An account subscribers pay into, shown on the TV's payment screen. */
 export interface IptvPayAccount { bank: string; kind?: string; number: string; holder?: string }
 /** How subscribers pay: Argos's own data wins for its subscribers, field by field. */
-export interface IptvPayment { instructions?: string; accounts?: IptvPayAccount[]; qr?: string; qrImage?: string }
+export interface IptvPayment { instructions?: string; accounts?: IptvPayAccount[]; qr?: string; qrImage?: string; currency?: string }
 
 export interface IptvConfig { listen: string; serverName?: string; supportPhone?: string; payment?: IptvPayment; multicastNetworks?: string[]; wirelessNetworks?: string[]; argos: IptvArgos }
 
@@ -312,6 +364,11 @@ export function iptvApi(client: AgentClient) {
     deletePackage: (id: number) => r<void>("DELETE", `${base}/packages/${id}`),
     /** Allowed on Argos packages too: the start channel belongs to Nodo. */
     setPackageStart: (id: number, startChannel: string, startAlways: boolean) => r<IptvPackage>("PUT", `${base}/packages/${id}/start`, { startChannel, startAlways }),
+    setPackagePrice: (id: number, price: number) => r<IptvPackage>("PUT", `${base}/packages/${id}/price`, { price }),
+    billing: (id: number) => r<IptvBilling>("GET", `${base}/subscribers/${id}/billing`),
+    /** day 1 to 28 turns billing on; 0 turns it off (the ledger stays). */
+    setBilling: (id: number, day: number, grace: number) => r<IptvBilling>("PUT", `${base}/subscribers/${id}/billing`, { day, grace }),
+    addMovement: (id: number, m: { kind: "pago" | "ajuste"; amount: number; method?: PayMethod; note?: string }) => r<IptvBilling>("POST", `${base}/subscribers/${id}/movements`, m),
     subscribers: (q = "", state = "", limit = 500) => r<IptvSubscriber[]>("GET", `${base}/subscribers?q=${enc(q)}&state=${enc(state)}&limit=${limit}`),
     createSubscriber: (s: Partial<IptvSubscriber> & { username: string; password: string }) => r<IptvSubscriber>("POST", `${base}/subscribers`, s),
     updateSubscriber: (s: IptvSubscriber) => r<IptvSubscriber>("PUT", `${base}/subscribers/${s.id}`, s),

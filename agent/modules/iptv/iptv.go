@@ -148,6 +148,11 @@ func (m *Module) Start(s module.Streams) error {
 			defer wg.Done()
 			m.runSync(ctx)
 		}()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			m.runBilling(ctx)
+		}()
 		m.runOutbox(ctx)
 		wg.Wait()
 	}()

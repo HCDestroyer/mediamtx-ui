@@ -169,11 +169,11 @@ Hecho cuando: **un abonado pasa solo de al día a moroso y a corte, ve la pantal
 registrar el pago; un evento anunciado aparece en los equipos de su paquete.**
 
 Facturación (plan §4.10):
-- [ ] Precio por paquete; día de corte y días de gracia por abonado
-- [ ] Cargos por ciclo, registro de pagos en el portal y saldo
-- [ ] Estados al día, moroso y corte, automáticos por fechas y manuales desde el portal
-- [ ] Corte aplicado en el servidor: la Lineup API no entrega canales y Xtream rechaza el login; canal del operador opcional
-- [ ] Reactivación automática al registrar el pago
+- [x] Precio por paquete; día de corte y días de gracia por abonado (el cobro se activa por abonado en «Cobros»; los ligados los cobra Argos)
+- [x] Cargos por ciclo, registro de pagos en el portal y saldo: cargo automático el día de cobro (sin repetir el mes), pagos con forma de pago y nota, ajustes con motivo, quién registró cada uno; los pagos cubren primero los cargos más viejos. Lo usa también el rol Atención
+- [x] Estados al día, moroso y corte, automáticos por fechas (cada 10 min) y manuales desde el portal; Nodo solo levanta los cortes que hizo él
+- [~] Corte aplicado en el servidor: la Lineup API no entrega canales y Xtream rechaza el login (y se cortan las reproducciones abiertas). Falta el canal del operador opcional
+- [x] Reactivación automática al registrar el pago que cubre el saldo; la TV muestra saldo y cargos pendientes en la pantalla de pago
 - [ ] Exportar cobros; ⛔ factura fiscal FEL (decisión 7). Todo esto es para los abonados solo de Nodo; los ligados los factura Argos
 - [ ] ⛔ Pago en línea con QR (decisión 8)
 

@@ -17,6 +17,8 @@ type PaymentConfig struct {
 	QR string `json:"qr,omitempty"`
 	// QRImage is a QR the bank gave as a picture, as a data: URL (PNG, JPEG or WebP). It is shown as it is.
 	QRImage string `json:"qrImage,omitempty"`
+	// Currency is the ISO 4217 code of what Nodo bills (GTQ when empty), for the subscribers Nodo bills itself.
+	Currency string `json:"currency,omitempty"`
 }
 
 // PayAccount is an account the subscriber can deposit or transfer to.
@@ -38,6 +40,13 @@ var qrImagePrefixes = []string{"data:image/png;base64,", "data:image/jpeg;base64
 // cleanPayment checks and tidies the payment setup.
 func cleanPayment(p PaymentConfig) (PaymentConfig, error) {
 	p.Instructions = clean(p.Instructions, 200)
+	p.Currency = strings.ToUpper(strings.TrimSpace(p.Currency))
+	if p.Currency == "" {
+		p.Currency = "GTQ"
+	}
+	if len(p.Currency) != 3 || strings.Trim(p.Currency, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") != "" {
+		return p, fmt.Errorf("%w: the currency is a 3-letter code such as GTQ", ErrInvalid)
+	}
 	if utf8.RuneCountInString(strings.TrimSpace(p.QR)) > maxQRText {
 		return p, fmt.Errorf("%w: the QR text is longer than %d characters", ErrInvalid, maxQRText)
 	}
