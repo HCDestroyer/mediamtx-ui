@@ -1,0 +1,44 @@
+package com.nodo.tv.data
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MessagesTest {
+    private val now = 1_800_000_000L
+    private val list = Json.messages(
+        JSONObject(
+            """{"messages":[
+              {"id":1,"kind":"anuncio","title":"Bienvenida","maxPerDay":1},
+              {"id":2,"kind":"evento","title":"Final","channel":"deportes","eventAt":${now + 600},"maxPerDay":2},
+              {"id":3,"kind":"banner","title":"Nuevo canal","maxPerDay":1,"kids":true}]}""",
+        ),
+    )
+    private val all = { _: String -> true }
+
+    @Test
+    fun theNoticeComesFirstOnlyAtSwitchOnAndEachKeepsToItsMaximum() {
+        assertEquals(1L, Messages.next(list, emptyMap(), emptySet(), kids = false, booted = false, nowSec = now, hasChannel = all)?.message?.id)
+        val p = Messages.next(list, emptyMap(), emptySet(), kids = false, booted = true, nowSec = now, hasChannel = all)!!
+        assertEquals(2L, p.message.id)
+        assertTrue("not begun yet: Recordarme", !p.begun)
+        assertEquals(3L, Messages.next(list, mapOf(2L to 2), emptySet(), false, true, now, all)?.message?.id)
+        assertNull(Messages.next(list, mapOf(2L to 2, 3L to 1), emptySet(), false, true, now, all))
+    }
+
+    @Test
+    fun kidsModeAndMissingChannelsLeaveMessagesOut() {
+        assertEquals(3L, Messages.next(list, emptyMap(), emptySet(), kids = true, booted = false, nowSec = now, hasChannel = all)?.message?.id)
+        assertEquals(3L, Messages.next(list, emptyMap(), emptySet(), false, true, now) { false }?.message?.id)
+    }
+
+    @Test
+    fun aRemindedEventComesBackWhenItBegins() {
+        val p = Messages.next(list, mapOf(2L to 2, 3L to 1), setOf(2L), false, true, now + 700, all)!!
+        assertEquals(2L, p.message.id)
+        assertTrue(p.begun && p.reminded)
+        assertNull(Messages.next(list, mapOf(2L to Messages.REMINDED, 3L to 1), setOf(2L), false, true, now + 700, all))
+    }
+}

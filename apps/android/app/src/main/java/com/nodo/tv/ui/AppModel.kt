@@ -14,6 +14,9 @@ import com.nodo.tv.data.DeviceInfo
 import com.nodo.tv.data.DeviceState
 import com.nodo.tv.data.GuideEntry
 import com.nodo.tv.data.Lineup
+import com.nodo.tv.data.MessagePick
+import com.nodo.tv.data.Messages
+import com.nodo.tv.data.TvMessage
 import com.nodo.tv.data.NetProgress
 import com.nodo.tv.data.NetResult
 import com.nodo.tv.data.NetTest
@@ -216,6 +219,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         player?.reconfigure(d.config)
         val l = api!!.lineup(null) ?: _lineup.value
         _lineup.value = l
+        refreshMessages()
         decide(l, d)
     }
 
@@ -351,6 +355,45 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun previous() {
         val ch = _lineup.value?.channels?.firstOrNull { it.key == store.previousChannel } ?: return
         tune(ch)
+    }
+
+    // ---- the operator's messages ----
+
+    private val _messages = MutableStateFlow<List<TvMessage>>(emptyList())
+    val messages: StateFlow<List<TvMessage>> = _messages
+
+    fun refreshMessages() {
+        viewModelScope.launch { runCatching { api?.messages() }.getOrNull()?.let { _messages.value = it } }
+    }
+
+    private fun msgToday(): String {
+        val c = java.util.Calendar.getInstance()
+        return "${c.get(java.util.Calendar.YEAR)}-${c.get(java.util.Calendar.DAY_OF_YEAR)}"
+    }
+
+    /** How many times each message showed today on this device. */
+    fun messagesSeen(): Map<Long, Int> {
+        val (day, rest) = store.msgSeen.split("|", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+        if (day != msgToday()) return emptyMap()
+        return rest.split(",").mapNotNull { e -> e.split(":").takeIf { it.size == 2 }?.let { (k, v) -> k.toLongOrNull()?.let { it to (v.toIntOrNull() ?: 0) } } }.toMap()
+    }
+
+    fun messagesReminded(): Set<Long> = store.msgRemind.split(",").mapNotNull { it.toLongOrNull() }.toSet()
+
+    /** Marks a message shown (a reminded event counts as done for the day) and tells the panel. */
+    fun messageShown(p: MessagePick) {
+        val seen = messagesSeen().toMutableMap()
+        seen[p.message.id] = if (p.reminded) Messages.REMINDED else (seen[p.message.id] ?: 0) + 1
+        store.msgSeen = msgToday() + "|" + seen.entries.joinToString(",") { "${it.key}:${it.value}" }
+        countMessage(p.message, "visto")
+    }
+
+    fun remindMessage(m: TvMessage) {
+        store.msgRemind = (messagesReminded() + m.id).toList().takeLast(20).joinToString(",")
+    }
+
+    fun countMessage(m: TvMessage, what: String) {
+        viewModelScope.launch { api?.messageSeen(m.id, what) }
     }
 
     fun refreshGuide(force: Boolean = false) {

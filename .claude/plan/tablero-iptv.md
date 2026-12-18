@@ -182,7 +182,7 @@ App:
 - [ ] Pantalla de pago en corte (monto, cómo pagar, "Ya pagué: comprobar") y vuelta sola al último canal
 
 Mensajes en pantalla (plan §4.11):
-- [x] Tipos: evento en vivo ("Ver ahora" / "Recordarme", y aviso al empezar si la familia lo pidió), banner (se oculta a los 10 s), recordatorio y anuncio al encender — panel en Equipos de TV → Mensajes; API `GET /nodo/v1/mensajes`; hechos en Nodo TV web, faltan en la app Android
+- [x] Tipos: evento en vivo ("Ver ahora" / "Recordarme", y aviso al empezar si la familia lo pidió), banner (se oculta a los 10 s), recordatorio y anuncio al encender — panel en Equipos de TV → Mensajes; API `GET /nodo/v1/mensajes`; hechos en Nodo TV web y en la app Android (0.4.0)
 - [~] Segmentación por paquete, zona, estado (al día, morosos, cortados) o abonado; fechas, horario del día (también pasando la medianoche) y veces al día por TV — hecho; falta por sitio u hotel (parqueado con los hoteles)
 - [x] Reglas: uno a la vez, solo sobre un canal que ya se ve (nunca cargando, con el banner del cambio, la lista, el teclado de números ni otra pantalla), nunca en modo niños salvo los marcados para niños, se cierran con OK o Atrás; un banner se cierra con cualquier tecla y deja zapear
 - [~] Métricas: veces visto, cerrado y «Ver ahora» por mensaje, en el panel y en la ficha del abonado (los mensajes que le tocan ahora) — hecho; faltan las imágenes subidas al portal

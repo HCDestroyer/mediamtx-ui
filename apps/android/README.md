@@ -104,6 +104,16 @@ otra vez. La elección queda guardada en ese equipo. Nodo TV web (LG, Samsung y 
   modo niños; las fichas muestran «Te quedan…» y al llegar al límite sale «Se acabó el tiempo de hoy». Con el PIN, media
   hora más.
 
+## Mensajes del operador
+
+Los avisos que el operador escribe en el panel (Equipos de TV → Mensajes) salen en la app igual que en Nodo TV web:
+evento en vivo («Recordarme» antes de empezar, «Ver ahora» lleva al canal, y aviso al empezar si la familia lo pidió),
+banner abajo que se oculta a los 10 s, recordatorio en el centro y anuncio al encender a pantalla completa. Uno a la
+vez y solo sobre un canal que ya se ve (nunca cargando, con el banner del cambio, la lista o un número a medio
+escribir), nunca en modo niños salvo los marcados para niños; OK o Atrás los cierran y cualquier tecla cierra un banner
+sin frenar el zapeo. La app pide `GET /nodo/v1/mensajes` al encender y cada 5 minutos y cuenta visto, cerrado y
+«Ver ahora» para el panel.
+
 ## Prueba de red
 
 Opciones → **Prueba de red**: nueve idas y vueltas al servidor (la mediana es la respuesta y su variación la

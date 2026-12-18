@@ -91,6 +91,12 @@ class Api(val origin: String, private val base: String = "/nodo/v1") {
 
     suspend fun guide() = Json.guide(JSONObject(call("GET", "/guia").body))
     suspend fun statement() = Json.statement(JSONObject(call("GET", "/equipo/cuenta").body))
+    suspend fun messages() = Json.messages(JSONObject(call("GET", "/mensajes").body))
+
+    /** Counts a message for the panel: visto, cerrado or ver. */
+    suspend fun messageSeen(id: Long, what: String) {
+        runCatching { call("POST", "/mensajes/$id/$what") }
+    }
 
     /** Asks leave to watch [streamId] by multicast; returns the seconds until it must be renewed. */
     suspend fun multicastLease(permit: String, streamId: Int): Int {

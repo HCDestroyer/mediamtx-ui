@@ -110,6 +110,39 @@ data class Program(val title: String, val description: String, val start: Long, 
 
 data class GuideEntry(val now: Program?, val next: Program?)
 
+/** A message of the operator (plan §4.11): a live event, a banner, a reminder or the switch-on notice. */
+data class TvMessage(
+    val id: Long, val kind: String, val title: String, val text: String,
+    val channel: String, val eventAt: Long, val maxPerDay: Int, val kids: Boolean,
+)
+
+/** The message picked to show now; begun tells a live event already started. */
+data class MessagePick(val message: TvMessage, val begun: Boolean, val reminded: Boolean = false)
+
+/**
+ * Which message comes up now, the same rule as the web TV: a reminded live event that began first, then the
+ * switch-on notice (only before the first one after starting), then the rest in the operator's order, each at most
+ * its maxPerDay times a day; in kids mode only the messages for kids.
+ */
+object Messages {
+    const val REMINDED = 99
+
+    fun next(
+        list: List<TvMessage>, seen: Map<Long, Int>, reminded: Set<Long>, kids: Boolean, booted: Boolean,
+        nowSec: Long, hasChannel: (String) -> Boolean,
+    ): MessagePick? {
+        list.firstOrNull { m ->
+            (!kids || m.kids) && m.kind == "evento" && m.id in reminded && nowSec >= m.eventAt && nowSec < m.eventAt + 3600 &&
+                (seen[m.id] ?: 0) < REMINDED
+        }?.let { return MessagePick(it, begun = true, reminded = true) }
+        val m = list.firstOrNull { m ->
+            (!kids || m.kids) && (seen[m.id] ?: 0) < m.maxPerDay.coerceAtLeast(1) &&
+                !(m.kind == "anuncio" && booted) && !(m.kind == "evento" && m.channel.isNotEmpty() && !hasChannel(m.channel))
+        } ?: return null
+        return MessagePick(m, begun = m.kind == "evento" && nowSec >= m.eventAt)
+    }
+}
+
 data class BankAccount(val bank: String, val kind: String, val number: String, val holder: String)
 
 data class Statement(
@@ -197,6 +230,11 @@ object Json {
     fun guide(o: JSONObject): Map<String, GuideEntry> =
         o.optJSONArray("channels").objects { it.str("key") to GuideEntry(program(it.optJSONObject("now")), program(it.optJSONObject("next"))) }
             .toMap()
+
+    fun messages(o: JSONObject): List<TvMessage> = o.optJSONArray("messages").objects {
+        TvMessage(it.optLong("id"), it.str("kind"), it.str("title"), it.str("text"), it.str("channel"), it.optLong("eventAt"),
+            it.optInt("maxPerDay", 1), it.optBoolean("kids"))
+    }
 
     fun statement(o: JSONObject) = Statement(
         screen = o.str("screen"), balance = o.str("balance"), currency = o.str("currency"),

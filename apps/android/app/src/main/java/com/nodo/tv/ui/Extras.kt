@@ -2,6 +2,7 @@ package com.nodo.tv.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -433,5 +435,59 @@ internal fun KidsEditPanel(
             }
         }
         if (tv) T("OK: marcar o quitar · Atrás: volver", 15, C.muted)
+    }
+}
+
+/** A message of the operator over the picture: a banner at the bottom, a card in the middle, the notice full screen. */
+@Composable
+internal fun MessageCard(p: com.nodo.tv.data.MessagePick, done: String, tv: Boolean, channelName: String, modifier: Modifier, onOk: () -> Unit, onClose: () -> Unit) {
+    val m = p.message
+    val live = m.kind == "evento"
+    val kicker = when {
+        done.isNotEmpty() -> done
+        live && p.begun -> "EMPIEZA AHORA · EN VIVO"
+        live -> "HOY ${hourOf(m.eventAt)} · EN VIVO"
+        else -> ""
+    }
+    val ok = when {
+        done.isNotEmpty() || m.kind == "banner" -> ""
+        live -> if (p.begun) "Ver ahora" else "Recordarme"
+        else -> "Entendido"
+    }
+    val text = listOf(m.text, if (live) channelName else "").filter { it.isNotEmpty() }.joinToString(" · ")
+    val icon = when (m.kind) { "evento" -> "●"; "anuncio" -> "★"; "recordatorio" -> "!"; else -> "i" }
+    val full = m.kind == "anuncio"
+    val shape = RoundedCornerShape(if (full) 0.dp else px(26))
+    val box = if (full) Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0xFF1D3A6B), Color(0xFF0A1020))))
+    else if (m.kind == "banner") modifier.padding(horizontal = px(64), vertical = px(40)).fillMaxWidth().background(Color(0xF0101216), shape)
+    else modifier.widthIn(max = px(840)).padding(px(40)).background(Color(0xF0101216), shape)
+    Column(
+        box.clickable(onClick = onOk).padding(horizontal = px(32), vertical = px(if (m.kind == "banner") 18 else 30)),
+        horizontalAlignment = if (full) Alignment.CenterHorizontally else Alignment.Start,
+        verticalArrangement = if (full) Arrangement.spacedBy(px(22), Alignment.CenterVertically) else Arrangement.spacedBy(px(10)),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(px(20))) {
+            Box(
+                Modifier.size(px(if (full) 96 else 56)).background(if (live) Color(0xFFE5484D) else C.gold, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { T(icon, if (full) 44 else 26, if (live) Color.White else C.ink, FontWeight.Black) }
+            if (!full) Column(Modifier.weight(1f, fill = false)) {
+                if (kicker.isNotEmpty()) T(kicker, 17, C.gold, FontWeight.Black)
+                T(m.title, 28, weight = FontWeight.Black, maxLines = 2)
+                if (text.isNotEmpty()) T(text, 20, C.muted, maxLines = 3)
+            }
+        }
+        if (full) {
+            T(m.title, 48, weight = FontWeight.Black)
+            if (text.isNotEmpty()) T(text, 26, C.muted, modifier = Modifier.widthIn(max = px(780)))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(px(12)), modifier = if (full) Modifier else Modifier.align(Alignment.End)) {
+            if (ok.isNotEmpty()) Box(Modifier.background(C.gold, RoundedCornerShape(px(24))).clickable(onClick = onOk).padding(horizontal = px(22), vertical = px(10))) {
+                T(if (tv) "OK · $ok" else ok, 18, C.ink, FontWeight.Black)
+            }
+            Box(Modifier.background(C.chip, RoundedCornerShape(px(24))).clickable(onClick = onClose).padding(horizontal = px(22), vertical = px(10))) {
+                T(if (tv) "Atrás · Cerrar" else "Cerrar", 18, weight = FontWeight.Black)
+            }
+        }
     }
 }

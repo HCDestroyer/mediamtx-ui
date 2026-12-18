@@ -58,6 +58,8 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.nodo.tv.BuildConfig
 import com.nodo.tv.data.Channel
+import com.nodo.tv.data.MessagePick
+import com.nodo.tv.data.Messages
 import com.nodo.tv.data.Statement
 import com.nodo.tv.player.PlayState
 import kotlinx.coroutines.Dispatchers
@@ -117,6 +119,9 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     var pinError by remember { mutableStateOf("") }
     var pinBack by remember { mutableStateOf(Layer.Kids) }
     var rest by remember { mutableStateOf("bed") } // why kids mode rests: bed or time
+    var msg by remember { mutableStateOf<MessagePick?>(null) } // the operator's message on screen
+    var msgDone by remember { mutableStateOf("") } // "Listo: le avisamos…" after Recordarme
+    var msgBooted by remember { mutableStateOf(false) }
     var okHeld by remember { mutableStateOf(false) }
     var okPending by remember { mutableStateOf(false) }
     var backDownAt by remember { mutableLongStateOf(0L) }
@@ -180,6 +185,39 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                     layer = Layer.Bed
                 }
             }
+        }
+    }
+    // The operator's messages: asked every 5 minutes; every 20 s one that is due comes up, only over a channel that
+    // plays with nothing else on the screen (no banner of a change, no list, no number being typed, no key just now).
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(5 * 60_000L)
+            vm.refreshMessages()
+        }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(20_000)
+            val quiet = layer == Layer.None && !banner && number.isEmpty() && !cut && msg == null &&
+                playState is PlayState.Playing && System.currentTimeMillis() - touched > 4000
+            if (!quiet) continue
+            val keys = all.map { it.key }.toSet()
+            val p = Messages.next(vm.messages.value, vm.messagesSeen(), vm.messagesReminded(), kids, msgBooted,
+                System.currentTimeMillis() / 1000) { it in keys }
+            msgBooted = true
+            if (p != null) {
+                vm.messageShown(p)
+                msgDone = ""
+                msg = p
+            }
+        }
+    }
+    // A banner hides by itself after 10 s; "Listo" after Recordarme, after 2.5 s.
+    LaunchedEffect(msg, msgDone) {
+        val m = msg ?: return@LaunchedEffect
+        if (m.message.kind == "banner" || msgDone.isNotEmpty()) {
+            delay(if (msgDone.isNotEmpty()) 2500 else 10_000)
+            msg = null
         }
     }
     LaunchedEffect(toast) {
@@ -382,10 +420,41 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
         }
     }
 
+    fun closeMessage(byKey: Boolean) {
+        msg?.let { if (byKey && msgDone.isEmpty()) vm.countMessage(it.message, "cerrado") }
+        msg = null
+    }
+
+    fun messageOk() {
+        val p = msg ?: return
+        val m = p.message
+        when {
+            msgDone.isNotEmpty() -> msg = null
+            m.kind == "evento" && p.begun -> {
+                vm.countMessage(m, "ver")
+                msg = null
+                all.firstOrNull { it.key == m.channel }?.let { vm.tune(it) }
+            }
+            m.kind == "evento" -> {
+                vm.remindMessage(m)
+                vm.countMessage(m, "cerrado")
+                msgDone = "Listo: le avisamos a las " + hourOf(m.eventAt)
+            }
+            else -> closeMessage(true)
+        }
+    }
+
     fun onKey(code: Int): Boolean {
         touched = System.currentTimeMillis()
         val back = code == AKey.KEYCODE_BACK || code == AKey.KEYCODE_ESCAPE || code == AKey.KEYCODE_DEL
         val ok = code == AKey.KEYCODE_DPAD_CENTER || code == AKey.KEYCODE_ENTER || code == AKey.KEYCODE_NUMPAD_ENTER
+        // An operator's message: OK acts, Back closes; any other key closes a banner and goes on (zapping is never held).
+        msg?.let { p ->
+            if (ok) { messageOk(); return true }
+            if (back) { closeMessage(true); return true }
+            if (p.message.kind != "banner") return true
+            closeMessage(true)
+        }
         val digit = when (code) {
             in AKey.KEYCODE_0..AKey.KEYCODE_9 -> code - AKey.KEYCODE_0
             in AKey.KEYCODE_NUMPAD_0..AKey.KEYCODE_NUMPAD_9 -> code - AKey.KEYCODE_NUMPAD_0
@@ -777,6 +846,12 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                     }
                 }
 
+                msg?.let { p ->
+                    MessageCard(p, msgDone, vm.isTv, all.firstOrNull { it.key == p.message.channel }?.name.orEmpty(),
+                        if (p.message.kind == "banner") Modifier.align(Alignment.BottomCenter) else Modifier.align(Alignment.Center),
+                        onOk = { messageOk() }, onClose = { closeMessage(true) })
+                }
+
                 if (toast.isNotEmpty()) {
                     Box(Modifier.align(Alignment.TopCenter).padding(top = px(cutPad(cut))).background(C.panel, RoundedCornerShape(px(26))).padding(horizontal = px(26), vertical = px(12))) {
                         T(toast, 20, weight = FontWeight.Black)
@@ -788,6 +863,11 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
 }
 
 private fun cutPad(cut: Boolean) = if (cut) 80 else 28
+
+internal fun hourOf(unix: Long): String {
+    val c = java.util.Calendar.getInstance().apply { timeInMillis = unix * 1000 }
+    return "${c.get(java.util.Calendar.HOUR_OF_DAY)}:" + c.get(java.util.Calendar.MINUTE).toString().padStart(2, '0')
+}
 
 private val PIN_KEYS = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "✓")
 private val LIMITS = listOf(0, 30, 60, 90, 120, 180, 240)

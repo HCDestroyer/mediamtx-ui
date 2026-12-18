@@ -48,6 +48,13 @@ class Store(context: Context) {
     var kidsBed: String
         get() = p.getString("kidsBed", "") ?: ""
         set(v) = p.edit().putString("kidsBed", v).apply()
+    /** The operator's messages shown today ("day|id:n,id:n") and the live events the family asked to be reminded of. */
+    var msgSeen: String
+        get() = p.getString("msgSeen", "") ?: ""
+        set(v) = p.edit().putString("msgSeen", v).apply()
+    var msgRemind: String
+        get() = p.getString("msgRemind", "") ?: ""
+        set(v) = p.edit().putString("msgRemind", v).apply()
     /** Screen time a day in kids mode, in minutes (0: no limit), and today's use: day, seconds, minutes added. */
     var kidsLimit: Int
         get() = p.getInt("kidsLimit", 0)
