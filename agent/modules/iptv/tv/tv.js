@@ -249,12 +249,19 @@
   }
 
   function startIndex() {
+    var i, fixed = operatorStart();
+    for (i = 0; fixed && i < state.channels.length; i++) if (state.channels[i].id === fixed) return i;
     var last = state.prefs.start === "first" ? "" : localStorage.getItem(KEY_LAST);
-    var i;
     for (i = 0; last && i < state.channels.length; i++) if (state.channels[i].key === last) return i;
     var first = state.config && state.config.startChannel;
     for (i = 0; first && i < state.channels.length; i++) if (state.channels[i].id === first) return i;
     return 0;
+  }
+
+  // operatorStart is the channel the operator fixed for every switch-on, or 0 when the viewer decides.
+  function operatorStart() {
+    var c = state.config;
+    return c && c.startAlways && c.startChannel ? c.startChannel : 0;
   }
 
   // ---- the account: Pago, and the reminder ----
@@ -983,8 +990,11 @@
       show: function (v) { return v ? "Encendidos" : "Apagados"; }, apply: applySubs });
     rows.push({ label: "Tamaño de los subtítulos", values: ["normal", "big"], get: function () { return state.prefs.subSize; },
       set: function (v) { state.prefs.subSize = v; }, show: function (v) { return v === "big" ? "Grande" : "Normal"; }, apply: applySubs });
-    rows.push({ label: "Al encender la TV", values: ["last", "first"], get: function () { return state.prefs.start; },
-      set: function (v) { state.prefs.start = v; }, show: function (v) { return v === "first" ? "Primer canal" : "Último canal visto"; } });
+    // When the operator fixed the start channel the choice is not the viewer's: the row is left out.
+    if (!operatorStart()) {
+      rows.push({ label: "Al encender la TV", values: ["last", "first"], get: function () { return state.prefs.start; },
+        set: function (v) { state.prefs.start = v; }, show: function (v) { return v === "first" ? "Canal de inicio" : "Último canal visto"; } });
+    }
     if (state.account && state.account.screen === "recordatorio") {
       rows.push({ label: "Ver cómo pagar", action: function () { statement().then(function (a) { showPay(a, true); }).catch(function () {}); } });
     }

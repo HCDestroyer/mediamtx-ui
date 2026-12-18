@@ -252,6 +252,8 @@ type DeviceView struct {
 	Delivery     string `json:"delivery"`
 	Fallback     string `json:"fallback,omitempty"`
 	StartChannel int64  `json:"startChannel,omitempty"` // stream id
+	// StartAlways opens StartChannel at every switch-on, over the viewer's last channel (set on the package).
+	StartAlways bool `json:"startAlways,omitempty"`
 	Kids         bool   `json:"kids"`
 	Channels     string `json:"channels"`
 	Room         string `json:"room,omitempty"`
@@ -316,17 +318,31 @@ func (m *Module) statusOf(d Device, tok string) DeviceStatus {
 	case DevEnabled:
 		st.PollSeconds = 300 // the app's heartbeat: it picks up changes made in the panel
 		view := &DeviceView{Mode: d.Mode, Label: d.Label, Delivery: d.Delivery, Fallback: d.Fallback, Kids: d.Kids, Channels: deviceAPI + "/canales", Room: d.Room}
-		if d.StartChannel != "" {
-			if metas, err := m.store.ChannelMetas([]string{d.StartChannel}); err == nil {
-				view.StartChannel = metas[d.StartChannel].StreamID
-			}
-		}
 		st.Config = view
 		view.Link = AccessFiber
 		if d.Delivery == "multicast" || d.Fallback == "multicast" {
 			view.MulticastPermit = deviceAPI + "/equipo/multicast"
 		}
-		if sub, err := m.store.Subscriber(d.SubscriberID); err == nil {
+		start := d.StartChannel
+		sub, subErr := m.store.Subscriber(d.SubscriberID)
+		if subErr == nil && sub.PackageID != 0 {
+			// The device's own channel wins; the package's fills in. "Always" comes from the package.
+			if p, err := m.store.Package(sub.PackageID); err == nil && p.StartChannel != "" {
+				if start == "" {
+					start = p.StartChannel
+				}
+				view.StartAlways = p.StartAlways
+			}
+		}
+		if start != "" {
+			if metas, err := m.store.ChannelMetas([]string{start}); err == nil {
+				view.StartChannel = metas[start].StreamID
+			}
+		}
+		if view.StartChannel == 0 {
+			view.StartAlways = false
+		}
+		if subErr == nil {
 			if m.store.Wireless(sub, d) {
 				view.Link = AccessWireless
 			}

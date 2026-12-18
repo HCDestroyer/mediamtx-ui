@@ -34,6 +34,10 @@ export interface IptvPackage {
   argosPlanId?: string;
   companyId?: string;
   version?: number;
+  /** Service a TV of this package opens when switched on, unless the TV has its own. Set with setPackageStart. */
+  startChannel?: string;
+  /** The start channel wins over the viewer's last channel at every switch-on. */
+  startAlways?: boolean;
 }
 
 export interface IptvSubscriber {
@@ -273,6 +277,8 @@ export function iptvApi(client: AgentClient) {
     packages: () => r<IptvPackage[]>("GET", `${base}/packages`),
     savePackage: (p: Partial<IptvPackage> & { name: string }) => (p.id ? r<IptvPackage>("PUT", `${base}/packages/${p.id}`, p) : r<IptvPackage>("POST", `${base}/packages`, p)),
     deletePackage: (id: number) => r<void>("DELETE", `${base}/packages/${id}`),
+    /** Allowed on Argos packages too: the start channel belongs to Nodo. */
+    setPackageStart: (id: number, startChannel: string, startAlways: boolean) => r<IptvPackage>("PUT", `${base}/packages/${id}/start`, { startChannel, startAlways }),
     subscribers: (q = "", state = "", limit = 500) => r<IptvSubscriber[]>("GET", `${base}/subscribers?q=${enc(q)}&state=${enc(state)}&limit=${limit}`),
     createSubscriber: (s: Partial<IptvSubscriber> & { username: string; password: string }) => r<IptvSubscriber>("POST", `${base}/subscribers`, s),
     updateSubscriber: (s: IptvSubscriber) => r<IptvSubscriber>("PUT", `${base}/subscribers/${s.id}`, s),

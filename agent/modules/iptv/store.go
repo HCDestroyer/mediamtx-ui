@@ -97,6 +97,11 @@ type Package struct {
 	ArgosPlan  string  `json:"argosPlanId,omitempty"`
 	CompanyID  string  `json:"companyId,omitempty"`
 	Version    int64   `json:"version,omitempty"`
+	// StartChannel is the service a TV of this package opens when it is switched on, unless the TV has its own.
+	// It belongs to Nodo, not to Argos: it is set with SetPackageStart and PutPackage never changes it.
+	StartChannel string `json:"startChannel,omitempty"`
+	// StartAlways opens StartChannel every time, over the viewer's "last channel watched".
+	StartAlways bool `json:"startAlways,omitempty"`
 }
 
 // Subscriber is a line: someone who watches with a user and a password. Password is only ever written (create, or a
@@ -217,6 +222,8 @@ var migrations = []string{
 	`ALTER TABLE subscribers ADD COLUMN device_mode TEXT NOT NULL DEFAULT '';
 	ALTER TABLE subscribers ADD COLUMN device_delivery TEXT NOT NULL DEFAULT '';
 	ALTER TABLE subscribers ADD COLUMN device_fallback TEXT NOT NULL DEFAULT '';`,
+	`ALTER TABLE packages ADD COLUMN start_channel TEXT NOT NULL DEFAULT '';
+	ALTER TABLE packages ADD COLUMN start_always INTEGER NOT NULL DEFAULT 0;`,
 }
 
 // passwordIterations is lower than the panel accounts': players send the password with every request. The cache of
@@ -561,13 +568,14 @@ func (s *Store) bouquetIDs(query string, id int64) ([]int64, error) {
 	return out, rows.Err()
 }
 
-const packageCols = `id, name, screens, max_devices, active, COALESCE(argos_plan, ''), company_id, version`
+const packageCols = `id, name, screens, max_devices, active, COALESCE(argos_plan, ''), company_id, version, start_channel, start_always`
 
 func scanPackage(sc interface{ Scan(...any) error }) (Package, error) {
 	var p Package
-	var active int
-	err := sc.Scan(&p.ID, &p.Name, &p.Screens, &p.MaxDevices, &active, &p.ArgosPlan, &p.CompanyID, &p.Version)
+	var active, always int
+	err := sc.Scan(&p.ID, &p.Name, &p.Screens, &p.MaxDevices, &active, &p.ArgosPlan, &p.CompanyID, &p.Version, &p.StartChannel, &always)
 	p.Active = active == 1
+	p.StartAlways = always == 1
 	return p, err
 }
 
@@ -695,6 +703,23 @@ func (s *Store) PutPackage(p Package) (Package, error) {
 		}
 	}
 	return p, tx.Commit()
+}
+
+// SetPackageStart sets the channel the package's TVs open when switched on ("" for none) and whether it wins over
+// the viewer's last channel. It works on Argos packages too: Argos never sends nor overwrites it.
+func (s *Store) SetPackageStart(id int64, channel string, always bool) (Package, error) {
+	channel = clean(channel, 64)
+	if channel == "" {
+		always = false
+	}
+	res, err := s.db.Exec(`UPDATE packages SET start_channel = ?, start_always = ? WHERE id = ?`, channel, b2i(always), id)
+	if err != nil {
+		return Package{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return Package{}, ErrNotFound
+	}
+	return s.Package(id)
 }
 
 // DeletePackage removes a package no subscriber has.

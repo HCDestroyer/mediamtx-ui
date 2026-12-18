@@ -310,7 +310,8 @@ components:
         label: { type: string }
         delivery: { $ref: "#/components/schemas/TipoEntrega" }
         fallback: { type: string, description: "Entrega de respaldo; vacía: sin respaldo." }
-        startChannel: { type: integer, description: streamId del canal de arranque. }
+        startChannel: { type: integer, description: "streamId del canal de arranque: el del equipo o, si no tiene, el de su paquete." }
+        startAlways: { type: boolean, description: "El operador fija el canal de arranque: se abre siempre al encender, aunque el televisor haya quedado en otro." }
         kids: { type: boolean }
         channels: { type: string, description: URL de la lista de canales. }
         room: { type: string }

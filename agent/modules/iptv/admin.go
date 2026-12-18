@@ -43,6 +43,7 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("POST /api/v1/iptv/packages", op(m.putPackage))
 	r.Mux.HandleFunc("PUT /api/v1/iptv/packages/{id}", op(m.putPackage))
 	r.Mux.HandleFunc("DELETE /api/v1/iptv/packages/{id}", op(m.deletePackage))
+	r.Mux.HandleFunc("PUT /api/v1/iptv/packages/{id}/start", op(m.putPackageStart))
 	r.Mux.HandleFunc("GET /api/v1/iptv/packages/{id}/groups", op(m.groupsOf))
 
 	r.Mux.HandleFunc("GET /api/v1/iptv/subscribers", op(m.listSubscribers))
@@ -364,6 +365,44 @@ func (m *Module) putPackage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, p)
+}
+
+// putPackageStart sets the channel the package's TVs open when switched on; allowed on Argos packages too.
+func (m *Module) putPackageStart(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Channel string `json:"startChannel"`
+		Always  bool   `json:"startAlways"`
+	}
+	if !httpx.DecodeBodyMax(w, r, &in, 1<<12) {
+		return
+	}
+	if in.Channel != "" && !m.hasChannel(in.Channel) {
+		httpx.WriteError(w, http.StatusBadRequest, "that channel does not exist")
+		return
+	}
+	p, err := m.store.SetPackageStart(id, in.Channel, in.Always)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, p)
+}
+
+// hasChannel says whether a service of this agent has that id.
+func (m *Module) hasChannel(id string) bool {
+	if m.streams == nil {
+		return false
+	}
+	for _, c := range m.streams.Channels() {
+		if c.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *Module) deletePackage(w http.ResponseWriter, r *http.Request) {

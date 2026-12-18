@@ -136,6 +136,29 @@ func TestDeviceWaitsThenWatches(t *testing.T) {
 		t.Fatalf("enabled status %+v %+v", st.Config, st.Account)
 	}
 
+	// The package's start channel fills in for a device without one, and "always" comes from the package.
+	noticias := st.Config.StartChannel
+	if !m.hasChannel("canal-local") || m.hasChannel("no-such-channel") {
+		t.Fatal("hasChannel")
+	}
+	if _, err := m.store.SetPackageStart(sub.PackageID, "canal-local", true); err != nil {
+		t.Fatal(err)
+	}
+	st = a.status(a.do(http.MethodGet, "/nodo/v1/equipo", nil))
+	if st.Config.StartChannel != noticias || !st.Config.StartAlways {
+		t.Fatalf("device channel should win, package always should apply: %+v", st.Config)
+	}
+	if _, err := m.store.Configure(st.ID, DeviceConfig{SubscriberID: sub.ID, Label: "Sala"}); err != nil {
+		t.Fatal(err)
+	}
+	st = a.status(a.do(http.MethodGet, "/nodo/v1/equipo", nil))
+	if st.Config.StartChannel == 0 || st.Config.StartChannel == noticias {
+		t.Fatalf("package start channel not used: %+v", st.Config)
+	}
+	if p, err := m.store.SetPackageStart(sub.PackageID, "", true); err != nil || p.StartAlways || p.StartChannel != "" {
+		t.Fatalf("clearing the start channel: %+v %v", p, err)
+	}
+
 	// The lineup has every way to receive each channel; the stream URLs carry the token and play.
 	w = a.do(http.MethodGet, "/nodo/v1/canales", nil)
 	var lineup struct {

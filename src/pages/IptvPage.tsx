@@ -568,6 +568,8 @@ function PackageForm({ state, api, catalog, editing, onDone }: {
   const [devices, setDevices] = useState(editing?.maxDevices ? String(editing.maxDevices) : "");
   const [bouquets, setBouquets] = useState<number[]>(editing?.bouquets ?? []);
   const [active, setActive] = useState(editing?.active ?? true);
+  const [start, setStart] = useState(editing?.startChannel ?? "");
+  const [always, setAlways] = useState(Boolean(editing?.startAlways));
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -575,7 +577,12 @@ function PackageForm({ state, api, catalog, editing, onDone }: {
     event.preventDefault();
     setPending(true);
     try {
-      await api.savePackage({ ...(editing ? { id: editing.id } : {}), name: name.trim(), screens: Number.parseInt(screens, 10) || 1, maxDevices: Number.parseInt(devices, 10) || 0, bouquets, active });
+      // An Argos package keeps its plan as Argos sent it: only the start channel, which is Nodo's, is saved.
+      const saved = readOnly && editing ? editing
+        : await api.savePackage({ ...(editing ? { id: editing.id } : {}), name: name.trim(), screens: Number.parseInt(screens, 10) || 1, maxDevices: Number.parseInt(devices, 10) || 0, bouquets, active });
+      if (start !== (editing?.startChannel ?? "") || (Boolean(start) && always) !== Boolean(editing?.startAlways)) {
+        await api.setPackageStart(saved.id, start, Boolean(start) && always);
+      }
       toast.success(T.saved);
       onDone();
       state.close();
@@ -587,7 +594,7 @@ function PackageForm({ state, api, catalog, editing, onDone }: {
 
   return (
     <ResponsiveOverlay state={state} title={editing ? `${T.edit}: ${editing.name}` : T.pkg.add} size="lg"
-      footer={readOnly ? null : <Button variant="primary" type="submit" form="iptv-pkg" isPending={pending} isDisabled={!name.trim()}>{T.save}</Button>}>
+      footer={<Button variant="primary" type="submit" form="iptv-pkg" isPending={pending} isDisabled={!name.trim()}>{T.save}</Button>}>
       <Form id="iptv-pkg" onSubmit={submit} className="flex flex-col gap-4" validationBehavior="aria">
         {error ? <Danger>{error}</Danger> : null}
         {readOnly ? <Alert status="accent"><Alert.Indicator /><Alert.Content><Alert.Description>{fmt(T.pkg.fromArgos, { id: editing?.argosPlanId ?? "" })}</Alert.Description></Alert.Content></Alert> : null}
@@ -599,6 +606,13 @@ function PackageForm({ state, api, catalog, editing, onDone }: {
         <Checks label={T.pkg.bouquets} disabled={readOnly} items={catalog.bouquets.map((b) => ({ id: b.id, text: b.name, hint: fmt(T.pkg.channels, { n: b.channels.length }) }))}
           selected={bouquets} onChange={setBouquets} empty={T.bq.empty} />
         <SwitchField label={T.pkg.active} isSelected={active} onChange={setActive} isDisabled={readOnly} disabledReason={readOnly ? T.argos : undefined} />
+        <fieldset className="flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4" data-testid="iptv-pkg-start">
+          <legend className="px-1 text-sm font-semibold">{T.pkg.startTitle}</legend>
+          <p className="text-xs text-[var(--muted)]">{T.pkg.startHelp}</p>
+          <Pick label={T.pkg.startChannel} value={start} onChange={setStart}
+            options={[["", T.pkg.startViewer], ...catalog.channels.filter((c) => !c.hidden).map((c): [string, string] => [c.serviceId, c.name])]} />
+          <SwitchField label={T.pkg.startAlways} help={T.pkg.startAlwaysHelp} isSelected={Boolean(start) && always} onChange={setAlways} isDisabled={!start} />
+        </fieldset>
       </Form>
     </ResponsiveOverlay>
   );
