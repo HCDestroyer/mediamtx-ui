@@ -206,7 +206,7 @@ Integración con Argos (plan §4.12; contrato `contrato-nodo-iptv.md`, pedidos a
 
 Portal:
 - [x] Resumen (activos, morosos, en corte, equipos en línea, cobros del mes): cifras arriba de Abonados y Equipos, y «Cobros» con el mes
-- [ ] Ficha del abonado con facturación y equipos; sección Mensajes
+- [~] Ficha del abonado (tocar su usuario en Abonados): datos, qué ve ahora, sus equipos de TV con su informe de red, saldo y últimos movimientos, y las acciones (cobrar, editar, contraseña, M3U, vincular, eliminar). Falta la sección Mensajes
 
 ## Fase R · App Roku — ⏸️
 

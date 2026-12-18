@@ -463,6 +463,7 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
   const removeState = useOverlayState();
   const accessState = useOverlayState();
   const billState = useOverlayState();
+  const sheetState = useOverlayState();
 
   const load = useCallback(async () => {
     try {
@@ -520,7 +521,8 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
                 <Card.Content className="flex flex-row flex-wrap items-center gap-x-4 gap-y-1 text-left">
                   <div className="min-w-48 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold">{s.username}</span>
+                      <button type="button" className="font-semibold hover:underline" data-testid={`iptv-sub-open-${s.username}`}
+                        aria-label={fmt(T.sheet.open, { name: s.name || s.username })} onClick={() => { setTarget(s); sheetState.open(); }}>{s.username}</button>
                       <Chip size="sm" variant="soft" color={STATUS_COLOR[status]}>{T.status[status]}</Chip>
                       {s.argosServiceId ? <Chip size="sm" variant="soft">{T.argos} · {s.argosServiceId}</Chip> : null}
                       {s.access === "inalambrico" ? <Chip size="sm" variant="soft" color="warning">{T.sub.accessWireless}</Chip> : null}
@@ -581,6 +583,19 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
         <BillingDialog key={`bill-${target.id}`} state={billState} api={api} sub={target} pkg={catalog.packages.find((p) => p.id === target.packageId)}
           currency={config?.payment?.currency || "GTQ"} onChange={() => { void load(); onChange(); }} />
       ) : null}
+      {sheetState.isOpen && target ? (
+        <SubscriberSheet key={`sheet-${target.id}`} state={sheetState} api={api} sub={target} pkg={catalog.packages.find((p) => p.id === target.packageId)}
+          currency={config?.payment?.currency || "GTQ"}
+          onAction={(a) => {
+            if (a === "bill") billState.open();
+            else if (a === "edit") { setEditing(target); formState.open(); }
+            else if (a === "password") passState.open();
+            else if (a === "askArgos") askState.open();
+            else if (a === "link") linkState.open();
+            else if (a === "remove") removeState.open();
+            else void copy(playerUrls(config?.listen ?? "", host, target.username, "CONTRASEÑA").m3u);
+          }} />
+      ) : null}
       {target && linkState.isOpen ? <LinkForm key={`link-${target.id}`} state={linkState} api={api} sub={target} onDone={() => { void load(); onChange(); }} /> : null}
       <Confirm state={askState} title={T.sub.askArgosTitle} body={fmt(T.sub.askArgosBody, { name: target?.name || target?.username || "" })} action={T.sub.askArgosAction} danger={false}
         onConfirm={async () => {
@@ -597,6 +612,139 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
           onChange();
         }} />
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Subscriber sheet: everything about one subscriber in one place, for the desk that answers the phone.
+
+function SubscriberSheet({ state, api, sub, pkg, currency, onAction }: {
+  state: ReturnType<typeof useOverlayState>; api: IptvApi; sub: IptvSubscriber; pkg?: IptvPackage; currency: string;
+  onAction: (a: "bill" | "edit" | "password" | "askArgos" | "link" | "copy" | "remove") => void;
+}) {
+  const S = T.sheet;
+  const [devices, setDevices] = useState<IptvDevice[] | null>(null);
+  const [sessions, setSessions] = useState<IptvSession[] | null>(null);
+  const [bill, setBill] = useState<IptvBilling | null>(null);
+  const [failed, setFailed] = useState(false);
+  const status = statusOf(sub);
+  const ownBilling = !sub.argosServiceId;
+  const money = (c: number) => formatMoney(c, currency);
+
+  useEffect(() => {
+    let live = true;
+    void Promise.allSettled([
+      api.devices().then((all) => live && setDevices(all.filter((d) => d.subscriberId === sub.id))),
+      api.sessions().then((all) => live && setSessions(all.filter((s) => s.subscriberId === sub.id))),
+      ownBilling ? api.billing(sub.id).then((b) => live && setBill(b)) : Promise.resolve(),
+    ]).then((r) => live && setFailed(r.some((x) => x.status === "rejected")));
+    return () => { live = false; };
+  }, [api, sub.id, ownBilling]);
+
+  const facts: Array<[string, string]> = [
+    [S.user, sub.username],
+    [S.plan, pkg?.name ?? S.noPlan],
+    [S.screens, String(sub.screens || pkg?.screens || 1)],
+    [S.expires, sub.expiresAt ? day(sub.expiresAt) : S.never],
+    [S.zone, sub.zone || "—"],
+    [S.contact, sub.contact || "—"],
+    [S.seen, sub.lastSeen ? `${when(sub.lastSeen)}${sub.lastIp ? ` · ${sub.lastIp}` : ""}` : T.sub.firstLogin],
+  ];
+  const act = (a: Parameters<typeof onAction>[0]) => { state.close(); onAction(a); };
+
+  return (
+    <ResponsiveOverlay state={state} title={sub.name || sub.username} size="lg" footer={null} cancel={T.sheet.close}>
+      <div className="flex flex-col gap-5" data-testid="iptv-sheet">
+        <div className="flex flex-wrap items-center gap-2">
+          <Chip size="sm" variant="soft" color={STATUS_COLOR[status]}>{T.status[status]}</Chip>
+          {sub.argosServiceId ? <Chip size="sm" variant="soft">{T.argos} · {sub.argosServiceId}</Chip> : null}
+          {sub.access === "inalambrico" ? <Chip size="sm" variant="soft" color="warning">{T.sub.accessWireless}</Chip> : null}
+          {sub.access === "fibra" ? <Chip size="sm" variant="soft">{T.sub.accessFiber}</Chip> : null}
+          {sub.kind === "sitio" ? <Chip size="sm" variant="soft" color="accent">{S.site}</Chip> : null}
+        </div>
+        {failed ? <Danger>{S.partial}</Danger> : null}
+
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
+          {facts.map(([k, v]) => (
+            <div key={k} className="min-w-0">
+              <dt className="text-xs text-[var(--muted)]">{k}</dt>
+              <dd className="truncate text-sm font-medium" title={v}>{v}</dd>
+            </div>
+          ))}
+        </dl>
+        {sub.note ? <p className="rounded-xl bg-[var(--surface-secondary)] px-3 py-2 text-sm">{sub.note}</p> : null}
+
+        <div className="flex flex-wrap gap-2">
+          {ownBilling ? <Button size="sm" variant="primary" onPress={() => act("bill")}><Wallet size={14} aria-hidden /> {S.charge}</Button> : null}
+          <Button size="sm" variant="secondary" onPress={() => act("edit")}><Pencil size={14} aria-hidden /> {T.edit}</Button>
+          <Button size="sm" variant="secondary" onPress={() => act(ownBilling ? "password" : "askArgos")}><KeyRound size={14} aria-hidden /> {ownBilling ? T.sub.changePassword : T.sub.askArgos}</Button>
+          <Button size="sm" variant="ghost" onPress={() => act("copy")}><Copy size={14} aria-hidden /> {T.sub.copyM3u}</Button>
+          {ownBilling && sub.kind !== "sitio" ? <Button size="sm" variant="ghost" onPress={() => act("link")}><Link2 size={14} aria-hidden /> {T.sub.link}</Button> : null}
+          {ownBilling ? <Button size="sm" variant="ghost" onPress={() => act("remove")}><Trash2 size={14} aria-hidden /> {T.remove}</Button> : null}
+        </div>
+
+        <section className="flex flex-col gap-2" data-testid="iptv-sheet-watching">
+          <h3 className="text-sm font-semibold">{S.watching}</h3>
+          {sessions === null ? <Spinner size="sm" /> : sessions.length === 0 ? <p className="text-sm text-[var(--muted)]">{S.notWatching}</p> : (
+            <ul className="flex flex-col gap-1 text-sm">
+              {sessions.map((s, i) => (
+                <li key={i} className="flex flex-wrap gap-x-3">
+                  <span className="font-medium">{s.channel}</span>
+                  <span className="text-[var(--muted)]">{s.kind === "hls" ? "HLS" : "HTTP-TS"} · {s.ip} · {fmt(S.since, { when: when(s.since) })}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="flex flex-col gap-2" data-testid="iptv-sheet-devices">
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-semibold">{S.devices}{devices ? ` (${devices.length})` : ""}</h3>
+            <a className="ml-auto text-xs text-[var(--accent)] underline" href={hrefFor({ name: "iptv", tab: "devices" })} onClick={() => state.close()}>{S.allDevices}</a>
+          </div>
+          {devices === null ? <Spinner size="sm" /> : devices.length === 0 ? <p className="text-sm text-[var(--muted)]">{S.noDevices}</p> : (
+            <ul className="flex flex-col gap-2">
+              {devices.map((d) => (
+                <li key={d.id} className="rounded-xl border border-[var(--border)] px-3 py-2">
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="font-medium">{d.room ? fmt(T.dev.roomShort, { room: d.room }) : d.label || d.code}</span>
+                    <span className="text-xs text-[var(--muted)]">{T.dev.kinds[d.kind] ?? d.kind}{d.model ? ` · ${d.model}` : ""}</span>
+                    {d.state !== "habilitado" ? <Chip size="sm" variant="soft" color="warning">{d.state}</Chip> : null}
+                    {d.delivery ? <Chip size="sm" variant="soft">{T.dev.deliveries[d.delivery]}{d.fallback ? ` → ${T.dev.deliveries[d.fallback]}` : ""}</Chip> : null}
+                  </div>
+                  <p className="text-xs text-[var(--muted)]">{d.lastSeen ? fmt(T.dev.lastSeen, { when: when(d.lastSeen) }) : S.neverSeen}{d.lastIp ? ` · ${d.lastIp}` : ""}</p>
+                  {d.net ? <NetLine net={d.net} /> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="flex flex-col gap-2" data-testid="iptv-sheet-billing">
+          <h3 className="text-sm font-semibold">{S.billing}</h3>
+          {!ownBilling ? <p className="text-sm text-[var(--muted)]">{S.billedByArgos}</p> : bill === null ? <Spinner size="sm" /> : (
+            <>
+              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                <span className="text-xl font-semibold tabular-nums">{money(Math.abs(bill.balance))}{bill.balance < 0 ? ` ${T.bill.inFavor}` : ""}</span>
+                {bill.enabled ? <Chip size="sm" variant="soft" color={BILL_COLOR[bill.status]}>{T.bill.status[bill.status]}</Chip> : <span className="text-xs text-[var(--muted)]">{S.noBilling}</span>}
+                {bill.enabled && bill.nextChargeAt && bill.price > 0 ? <span className="text-xs text-[var(--muted)]">{fmt(T.bill.next, { date: day(bill.nextChargeAt), amount: money(bill.price) })}</span> : null}
+              </div>
+              {bill.movements.length === 0 ? <p className="text-sm text-[var(--muted)]">{T.bill.noHistory}</p> : (
+                <ul className="text-sm">
+                  {bill.movements.slice(0, 5).map((m) => (
+                    <li key={m.id} className="flex items-baseline gap-3 border-b border-[var(--border)] py-1 last:border-0">
+                      <span className="w-24 shrink-0 text-xs text-[var(--muted)]">{day(m.at)}</span>
+                      <span className="min-w-0 flex-1 truncate">{T.bill.kinds[m.kind]}{m.method ? ` · ${T.bill.methods[m.method]}` : ""}{m.note ? ` · ${m.note}` : ""}</span>
+                      <span className={`shrink-0 tabular-nums ${m.kind === "pago" || m.amount < 0 ? "text-[var(--success)]" : ""}`}>{m.kind === "pago" || m.amount < 0 ? "−" : "+"}{money(Math.abs(m.amount))}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+        </section>
+      </div>
+    </ResponsiveOverlay>
   );
 }
 

@@ -425,8 +425,8 @@ function Toolbar({ filter, onFilter, query, onQuery, counts, shown, total, selec
         <span className="w-4 shrink-0" />
         <span className="w-12 shrink-0 text-right">{t.services.cols.number}</span>
         <span className="w-2.5 shrink-0" />
-        <span className="min-w-0 flex-1">{t.services.cols.name}</span>
-        <span className="hidden w-44 shrink-0 md:block">{t.services.cols.input}</span>
+        <span className="min-w-24 flex-1">{t.services.cols.name}</span>
+        <span className="hidden w-44 shrink-0 xl:block">{t.services.cols.input}</span>
         <span className="w-20 shrink-0 text-right">{t.services.cols.rate}</span>
         <span className="hidden w-14 shrink-0 text-right lg:block">{t.services.cols.outputs}</span>
         <span className="hidden w-14 shrink-0 text-right lg:block">{t.services.cols.loss}</span>
@@ -468,10 +468,10 @@ function ServiceRow({ view, open, selected, onOpen, onSelect, onToggle, onSwitch
         </button>
         <span className="w-12 shrink-0 text-right font-mono text-xs text-[var(--muted)]" data-testid="channel-number">{service.number ?? ""}</span>
         <span className={`size-2.5 shrink-0 rounded-full ${dot}`} role="img" aria-label={running ? (problem ? t.services.withProblem : t.services.running) : t.services.stopped} />
-        <button type="button" onClick={onOpen} className="min-w-0 flex-1 truncate text-left font-medium">
+        <button type="button" onClick={onOpen} className="min-w-24 flex-1 truncate text-left font-medium">
           {service.name}
         </button>
-        <span className="hidden w-44 shrink-0 truncate font-mono text-xs text-[var(--muted)] md:block" title={active?.url}>
+        <span className="hidden w-44 shrink-0 truncate font-mono text-xs text-[var(--muted)] xl:block" title={active?.url}>
           {running ? (status.slate?.active ? <Chip size="sm" variant="soft" color="warning" title={status.slate.reason}>{t.services.slateChip}</Chip> : active ? `${active.index + 1}. ${active.url}` : t.services.noActive) : ""}
         </span>
         <span className="hidden w-20 shrink-0 text-right text-xs tabular-nums sm:block">{running ? fmt(t.services.outKbps, { n: Math.round(status.outKbps) }) : ""}</span>
