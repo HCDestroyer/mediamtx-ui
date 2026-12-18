@@ -70,17 +70,38 @@ class NodoPlayer(
     private val onStale: () -> Unit,
     /** Nodo says this account cannot watch (403 cuenta_sin_acceso). */
     private val onNoAccess: () -> Unit,
-    /** Start with video through the software decoder (it was needed before on this device). */
-    softwareVideo: Boolean = false,
-    /** The software decoder was needed: remember it for the next start. */
-    private val onSoftwareVideo: () -> Unit = {},
+    /** "auto" (the device's decoder, software per channel when it shows nothing), "device" or "software". */
+    videoMode: String = "auto",
+    /** Channels that needed the software decoder before, in "auto". */
+    softwareChannels: Set<String> = emptySet(),
+    /** A channel needed the software decoder: remember it for the next time. */
+    private val onSoftwareChannel: (String) -> Unit = {},
 ) {
-    /**
-     * Video through the software decoder first. Many devices' own decoders take interlaced H.264 (1080i, common in
-     * satellite-fed IPTV) and never show a picture; Android's software decoder does. Read each time a codec starts.
-     */
-    var softwareVideo: Boolean = softwareVideo
+    var videoMode: String = videoMode
         private set
+    private val swChannels = softwareChannels.toMutableSet()
+
+    /**
+     * Video through the software decoder first, for the channel playing. Many devices' own decoders take interlaced
+     * H.264 (1080i, common in satellite-fed IPTV) and never show a picture; Android's software decoder does, but it is
+     * slower and on some devices worse with other streams: so only the channels that need it. Read when a codec starts.
+     */
+    val softwareVideo: Boolean
+        get() = when (videoMode) {
+            "software" -> true
+            "device" -> false
+            else -> channel?.key in swChannels
+        }
+
+    /** The video decoder in use (its Android name), for Options. */
+    private val _decoder = MutableStateFlow("")
+    val decoder: StateFlow<String> = _decoder
+
+    /** Another video mode: the channel starts again with it. */
+    fun changeVideoMode(mode: String) {
+        videoMode = mode
+        channel?.let { play(it) }
+    }
 
     private val codecs = MediaCodecSelector { mime, secure, tunneling ->
         val all = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
@@ -141,6 +162,14 @@ class NodoPlayer(
         return ExoPlayer.Builder(context, renderers).setLoadControl(load).build().also { p ->
             p.playWhenReady = true
             p.addListener(listener)
+            p.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+                override fun onVideoDecoderInitialized(
+                    eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                    decoderName: String,
+                    initializedTimestampMs: Long,
+                    initializationDurationMs: Long,
+                ) { _decoder.value = decoderName }
+            })
         }
     }
 
@@ -276,10 +305,11 @@ class NodoPlayer(
      * video and holds data yet shows no picture, or the decoder failed. Once only; true when it switched.
      */
     private fun trySoftware(errorCode: Int?): Boolean {
-        if (softwareVideo || !needsSoftwareDecoder(errorCode, exo.videoFormat != null, exo.totalBufferedDuration)) return false
-        softwareVideo = true
-        onSoftwareVideo()
-        android.util.Log.w("NodoTV", "video moves to the software decoder (error $errorCode)")
+        val key = channel?.key ?: return false
+        if (videoMode != "auto" || softwareVideo || !needsSoftwareDecoder(errorCode, exo.videoFormat != null, exo.totalBufferedDuration)) return false
+        swChannels += key
+        onSoftwareChannel(key)
+        android.util.Log.w("NodoTV", "channel $key moves to the software decoder (error $errorCode)")
         return true
     }
 
@@ -402,7 +432,10 @@ class NodoPlayer(
                 start()
             } else {
                 val status = http?.let { " HTTP ${it.responseCode}" } ?: ""
-                next("error ${error.errorCode}", "${error.errorCodeName}$status, ${seen()}")
+                // The cause says more than the code (ERROR_CODE_IO_UNSPECIFIED alone tells nothing).
+                val cause = generateSequence(error.cause) { it.cause }.lastOrNull()
+                    ?.let { c -> " (${c.javaClass.simpleName}${c.message?.let { ": " + it.take(70) } ?: ""})" } ?: ""
+                next("error ${error.errorCode}", "${error.errorCodeName}$status$cause, ${seen()}")
             }
         }
 

@@ -252,6 +252,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         connect(a.server)
     }
 
+    /** Options → Video: which decoder goes first; the channel starts again with it. */
+    fun nextVideoMode(): String {
+        val m = when (store.videoMode) { "auto" -> "device"; "device" -> "software"; else -> "auto" }
+        store.videoMode = m
+        player?.changeVideoMode(m)
+        return m
+    }
+
     fun forgetAccount(a: SavedAccount) = saveAccounts(com.nodo.tv.data.Accounts.remove(_accounts.value, a.key))
 
     /** Adds an account: the Nodo address or the Xtream sign-in, blank. */
@@ -585,7 +593,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val d = device ?: return
         rememberAccount()
         val p = player ?: NodoPlayer(getApplication(), viewModelScope, api!!, d.config, onStale = { reloadAndReplay() }, onNoAccess = { if (xtream == null) checkPayment() },
-            softwareVideo = store.softwareVideo, onSoftwareVideo = { store.softwareVideo = true })
+            videoMode = store.videoMode, softwareChannels = store.softwareChannels,
+            onSoftwareChannel = { store.softwareChannels = store.softwareChannels + it })
             .also { player = it }
         _screen.value = Screen.Watch
         val start = when {

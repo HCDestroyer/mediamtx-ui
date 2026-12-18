@@ -39,10 +39,14 @@ class Store(context: Context) {
         get() = p.getString("fit", "fit") ?: "fit"
         set(v) = p.edit().putString("fit", v).apply()
     /** What the viewer said this device is, the first time: "tv" (remote, always landscape) or "phone" (touch, turns freely). */
-    /** Video goes through the software decoder: this device's own one showed no picture (1080i streams, often). */
-    var softwareVideo: Boolean
-        get() = p.getBoolean("softwareVideo", false)
-        set(v) = p.edit().putBoolean("softwareVideo", v).apply()
+    /** "auto", "device" or "software": which video decoder goes first (Options → Video). */
+    var videoMode: String
+        get() = p.getString("videoMode", "auto") ?: "auto"
+        set(v) = p.edit().putString("videoMode", v).apply()
+    /** Channels whose video needed the software decoder on this device (their picture never came with its own). */
+    var softwareChannels: Set<String>
+        get() = p.getStringSet("softwareChannels", emptySet())?.toSet() ?: emptySet()
+        set(v) = p.edit().putStringSet("softwareChannels", v).apply()
     /** The accounts saved on this device (JSON, see Accounts). */
     var accounts: String
         get() = p.getString("accounts", "") ?: ""

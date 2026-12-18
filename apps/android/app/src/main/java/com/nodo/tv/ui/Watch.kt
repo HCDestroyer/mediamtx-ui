@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -103,6 +104,9 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     val player = vm.player
     val idle = remember { kotlinx.coroutines.flow.MutableStateFlow<PlayState>(PlayState.Idle) }
     val playState by (player?.state ?: idle).collectAsState()
+    val noDecoder = remember { kotlinx.coroutines.flow.MutableStateFlow("") }
+    val decoder by (player?.decoder ?: noDecoder).collectAsState()
+    var bump by remember { mutableIntStateOf(0) } // redraws the options after a change kept outside Compose state
 
     var layer by remember {
         mutableStateOf(if (vm.bedtime() || vm.timeUp()) Layer.Bed else if (vm.kids) Layer.Kids else Layer.None)
@@ -292,12 +296,14 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     }
 
     fun options(): List<Pair<String, String>> {
+        if (bump < 0) return emptyList() // reads bump, so a change of mode redraws the list
         val audios = player?.audioLanguages().orEmpty()
         val a = vm.store.audio.ifEmpty { audios.firstOrNull() ?: "" }
         return listOf(
             "Audio" to if (audios.size < 2) (audios.firstOrNull()?.let { langName(it) } ?: "Único") else langName(a),
             "Subtítulos" to if (vm.store.subtitles) "Sí" else "No",
             "Formato" to (FITS.firstOrNull { it.first == fit }?.second ?: "Ajustar"),
+            "Video" to videoText(vm.store.videoMode, decoder),
             "Favorito" to if (current?.key in favourites) "★ Sí" else "No",
             *(if (vm.isXtream) emptyArray() else arrayOf("Prueba de red" to "")),
             *(if (vm.store.mode == "stb") emptyArray() else arrayOf("Este equipo" to if (vm.isTv) "Televisor" else "Teléfono o tableta")),
@@ -406,6 +412,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 "Audio" -> cycleAudio()
                 "Subtítulos" -> toggleSubs()
                 "Formato" -> nextFit()
+                "Video" -> { vm.nextVideoMode(); bump++ }
                 "Favorito" -> toggleFav(current)
                 "Prueba de red" -> layer = Layer.Net
                 "Este equipo" -> {
@@ -773,15 +780,39 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
 
         if (portrait) {
             Column(Modifier.fillMaxSize()) {
-                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clickable { touched = System.currentTimeMillis(); full = true }) {
+                // A tap on the picture shows its controls over it (another tap hides them); it never turns the screen.
+                val zapOk = !kids && !cut // stepping moves through the whole list: not in kids mode (its own list) or while cut
+                Box(
+                    Modifier.fillMaxWidth().aspectRatio(16f / 9f).clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null,
+                    ) { if (banner) banner = false else touched = System.currentTimeMillis() },
+                ) {
                     Scaled { StatusLayer(playState) }
+                    androidx.compose.animation.AnimatedVisibility(banner && layer == Layer.None, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
+                        Box(Modifier.fillMaxSize().background(Color(0x66000000))) {
+                            // ▲ the next channel, ▼ the one before: like the remote's arrows and a swipe up.
+                            // Like a remote: the volume on the left, the channels on the right.
+                            Box(Modifier.align(Alignment.CenterStart).padding(start = px(14))) {
+                                VolumeColumn(40) { touched = System.currentTimeMillis() }
+                            }
+                            if (zapOk) Column(Modifier.align(Alignment.CenterEnd).padding(end = px(14)), verticalArrangement = Arrangement.spacedBy(px(12))) {
+                                RoundGlyph(G.Up, 52) { vm.step(+1); touched = System.currentTimeMillis() }
+                                RoundGlyph(G.Down, 52) { vm.step(-1); touched = System.currentTimeMillis() }
+                            }
+                            Box(Modifier.align(Alignment.Center)) { RoundGlyph(G.Expand, 52) { full = true } }
+                        }
+                    }
                 }
                 PortraitPanel(
                     current, guide, if (kids) emptyList() else chips, category, if (kids) kidsList else shown, favourites, toast,
-                    actions = if (kids) listOf("Ampliar" to { full = true })
-                    else listOf("Guía" to { layer = Layer.Guide }, "Opciones" to { optIndex = 0; layer = Layer.Options }, "Ampliar" to { full = true }),
-                    // Changing channel by step or number moves through the whole list: not in kids mode (its own list) or while cut.
-                    zap = if (kids || cut) null else Zap({ vm.step(-1) }, { numPad = true }, { vm.step(+1) }),
+                    tools = (if (zapOk) listOf(
+                        Tool(G.Up, "Canal +") { vm.step(+1) },
+                        Tool(G.Down, "Canal −") { vm.step(-1) },
+                        Tool(G.Number, "Número") { numPad = true },
+                    ) else emptyList()) + (if (kids) emptyList() else listOf(
+                        Tool(G.Guide, "Guía") { layer = Layer.Guide },
+                        Tool(G.Options, "Opciones") { optIndex = 0; layer = Layer.Options },
+                    )) + Tool(G.Expand, "Ampliar") { full = true },
                     onCategory = { category = it },
                     onPick = { vm.tune(it) },
                     onFavourite = { toggleFav(it) },
@@ -815,17 +846,28 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 }
 
                 if (!vm.isTv && layer == Layer.None && banner && !cut) {
+                    // A phone sideways: the volume at the left edge, the channel arrows at the right, under the thumbs.
+                    Box(Modifier.align(Alignment.CenterStart).padding(px(28))) { VolumeColumn(72) { touched = System.currentTimeMillis() } }
+                    if (!kids) {
+                        Column(Modifier.align(Alignment.CenterEnd).padding(px(28)), verticalArrangement = Arrangement.spacedBy(px(20))) {
+                            RoundGlyph(G.Up, 84) { vm.step(+1); touched = System.currentTimeMillis() }
+                            RoundGlyph(G.Down, 84) { vm.step(-1); touched = System.currentTimeMillis() }
+                        }
+                    }
                     Row(Modifier.align(Alignment.TopEnd).padding(px(24)), horizontalArrangement = Arrangement.spacedBy(px(12))) {
                         if (full) Chip("Vertical") { full = false }
                         if (kids) {
                             Chip("Mis canales") { layer = Layer.Kids }
                         } else {
+                            Chip("123") { numPad = true }
                             Chip("Canales") { layer = Layer.List }
                             Chip("Guía") { layer = Layer.Guide }
                             Chip("Opciones") { optIndex = 0; layer = Layer.Options }
                         }
                     }
                 }
+
+                if (numPad) NumberPad(onGo = { vm.tuneNumber(it) }, onClose = { numPad = false })
 
                 if (layer == Layer.List) {
                     ChannelList(
@@ -1187,14 +1229,85 @@ private fun ChannelList(
  * The phone held upright, under the picture: what is on now and next, the shortcuts, the categories and the channels
  * to touch (a long touch adds or takes a favourite).
  */
-/** The phone's channel buttons: one back, pick by number, one forward. */
-private class Zap(val previous: () -> Unit, val number: () -> Unit, val next: () -> Unit)
+/** Options → Video: the mode, and which kind of decoder is playing now. */
+private fun videoText(mode: String, decoder: String): String {
+    val m = when (mode) { "device" -> "Del equipo"; "software" -> "Por software"; else -> "Automático" }
+    if (decoder.isEmpty()) return m
+    val soft = decoder.startsWith("c2.android.") || decoder.startsWith("OMX.google.") || decoder.contains(".sw.")
+    return m + if (soft) " · software" else " · equipo"
+}
+
+/** A button of the phone's toolbar. */
+private class Tool(val glyph: G, val label: String, val onClick: () -> Unit)
+
+/** The few icons the phone screens need, drawn here (no icon font to depend on). */
+private enum class G { Up, Down, Number, Guide, Options, Expand, Plus, Minus }
 
 @Composable
-private fun PanelButton(label: String, modifier: Modifier, bg: Color, onClick: () -> Unit) {
-    Box(modifier.background(bg, RoundedCornerShape(px(20))).clickable(onClick = onClick).padding(vertical = px(10)), contentAlignment = Alignment.Center) {
-        T(label, 14, weight = FontWeight.Black, maxLines = 1)
+private fun Glyph(g: G, sizePx: Int, color: Color = C.text) {
+    androidx.compose.foundation.Canvas(Modifier.size(px(sizePx))) {
+        val s = size.minDimension
+        val w = s * 0.09f
+        val st = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        fun p(vararg xy: Float) = androidx.compose.ui.graphics.Path().apply {
+            moveTo(xy[0] * s, xy[1] * s)
+            var i = 2
+            while (i < xy.size) { lineTo(xy[i] * s, xy[i + 1] * s); i += 2 }
+        }
+        fun dot(x: Float, y: Float, r: Float = w * 0.85f) = drawCircle(color, r, androidx.compose.ui.geometry.Offset(x * s, y * s))
+        when (g) {
+            G.Up -> drawPath(p(0.18f, 0.64f, 0.5f, 0.32f, 0.82f, 0.64f), color, style = st)
+            G.Down -> drawPath(p(0.18f, 0.36f, 0.5f, 0.68f, 0.82f, 0.36f), color, style = st)
+            G.Plus -> {
+                drawPath(p(0.22f, 0.5f, 0.78f, 0.5f), color, style = st)
+                drawPath(p(0.5f, 0.22f, 0.5f, 0.78f), color, style = st)
+            }
+            G.Minus -> drawPath(p(0.22f, 0.5f, 0.78f, 0.5f), color, style = st)
+            G.Guide -> listOf(0.28f, 0.5f, 0.72f).forEach { y -> drawPath(p(0.18f, y, 0.82f, y), color, style = st) }
+            G.Options -> listOf(0.22f, 0.5f, 0.78f).forEach { x -> dot(x, 0.5f, w * 1.1f) }
+            G.Number -> for (y in listOf(0.22f, 0.5f, 0.78f)) for (x in listOf(0.22f, 0.5f, 0.78f)) dot(x, y)
+            G.Expand -> {
+                drawPath(p(0.18f, 0.4f, 0.18f, 0.18f, 0.4f, 0.18f), color, style = st)
+                drawPath(p(0.6f, 0.18f, 0.82f, 0.18f, 0.82f, 0.4f), color, style = st)
+                drawPath(p(0.82f, 0.6f, 0.82f, 0.82f, 0.6f, 0.82f), color, style = st)
+                drawPath(p(0.4f, 0.82f, 0.18f, 0.82f, 0.18f, 0.6f), color, style = st)
+            }
+        }
     }
+}
+
+/**
+ * The device's volume on the screen: + over a bar of the level over −. Phones have their own keys, but a phone lying
+ * on a table or held sideways is easier with these; it moves the media volume, the same the keys move.
+ */
+@Composable
+private fun VolumeColumn(btnPx: Int, onTouch: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val am = remember { ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
+    val stream = android.media.AudioManager.STREAM_MUSIC
+    val max = remember { am.getStreamMaxVolume(stream).coerceAtLeast(1) }
+    var vol by remember { mutableIntStateOf(am.getStreamVolume(stream)) }
+    fun set(v: Int) {
+        am.setStreamVolume(stream, v.coerceIn(0, max), 0)
+        vol = am.getStreamVolume(stream)
+        onTouch()
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(px(8))) {
+        RoundGlyph(G.Plus, btnPx) { set(vol + 1) }
+        Box(Modifier.width(px(6)).height(px(btnPx)).background(Color(0x66FFFFFF), CircleShape)) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(vol.toFloat() / max).background(C.gold, CircleShape))
+        }
+        RoundGlyph(G.Minus, btnPx) { set(vol - 1) }
+    }
+}
+
+/** A round button with one icon, over the picture. */
+@Composable
+private fun RoundGlyph(g: G, sizePx: Int, onClick: () -> Unit) {
+    Box(
+        Modifier.size(px(sizePx)).background(Color(0x99000000), CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Glyph(g, sizePx / 2) }
 }
 
 /** A keypad to go straight to a channel by its number (phones have no remote digits). */
@@ -1246,8 +1359,7 @@ private fun PortraitPanel(
     channels: List<Channel>,
     favourites: Set<String>,
     toast: String,
-    actions: List<Pair<String, () -> Unit>>,
-    zap: Zap?,
+    tools: List<Tool>,
     onCategory: (Int) -> Unit,
     onPick: (Channel) -> Unit,
     onFavourite: (Channel) -> Unit,
@@ -1274,17 +1386,18 @@ private fun PortraitPanel(
                 }
             }
         }
-        zap?.let { z ->
-            Row(Modifier.fillMaxWidth().padding(start = px(16), end = px(16), bottom = px(8)), horizontalArrangement = Arrangement.spacedBy(px(8))) {
-                PanelButton("‹  Anterior", Modifier.weight(1f), C.chip, z.previous)
-                PanelButton("123", Modifier.weight(0.7f), C.chip, z.number)
-                PanelButton("Siguiente  ›", Modifier.weight(1f), C.chip, z.next)
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = px(16)), horizontalArrangement = Arrangement.spacedBy(px(8))) {
-            actions.forEach { (label, act) ->
-                Box(Modifier.weight(1f).background(C.btn, RoundedCornerShape(px(20))).clickable(onClick = act).padding(vertical = px(10)), contentAlignment = Alignment.Center) {
-                    T(label, 14, weight = FontWeight.Black, maxLines = 1)
+        // One toolbar, an icon over each word: what each button does reads at a glance.
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = px(12)).background(C.panel, RoundedCornerShape(px(18))).padding(vertical = px(6)),
+        ) {
+            tools.forEach { t ->
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(px(14))).clickable(onClick = t.onClick).padding(vertical = px(8)),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(px(4)),
+                ) {
+                    Glyph(t.glyph, 26)
+                    T(t.label, 11, C.soft, FontWeight.Black, maxLines = 1)
                 }
             }
         }

@@ -261,6 +261,18 @@ guardadas en ese equipo: servidores Nodo y líneas Xtream, la última usada prim
 - «Quitar» pide confirmación («¿Quitar?») para que un OK de más en el control no borre una cuenta.
 - Las cuentas (con usuario y contraseña de las líneas Xtream) quedan solo en ese equipo.
 
+### Teléfono: barra, controles y video (0.10.6)
+
+- **Vertical:** bajo la imagen hay una sola barra con iconos: Canal + (▲), Canal − (▼), Número, Guía, Opciones y Ampliar.
+- **Tocar la imagen ya no la gira:** muestra los controles encima. Volumen (+, nivel, −) a la izquierda; ▲/▼ de canal a la derecha, como en un control remoto; Ampliar al centro. Solo «Ampliar» pasa a pantalla completa.
+- **Horizontal:** volumen en el borde izquierdo y ▲/▼ en el derecho, más los chips Vertical, 123, Canales, Guía y Opciones.
+- **El volumen en pantalla** mueve el mismo volumen multimedia que las teclas del teléfono.
+- **Opciones → Video:** Automático, Del equipo o Por software. Muestra qué decodificador está usando el canal en ese momento.
+  - En Automático se usa el decodificador del equipo.
+  - Solo el canal que no muestra imagen pasa al decodificador por software, y el equipo lo recuerda para ese canal. Antes el cambio valía para todos los canales y algunos se veían rayados o congelados.
+  - Si un canal se ve mal, pruebe «Del equipo».
+- **Diagnóstico de canal caído:** el aviso ahora incluye la causa real del error, no solo el código (p. ej. `ERROR_CODE_IO_UNSPECIFIED (SocketException: …)`).
+
 ### Botones en el teléfono (0.10.4)
 
 En vertical, debajo del canal: **‹ Anterior · 123 · Siguiente ›**. «123» abre un teclado para ir al canal por número.
