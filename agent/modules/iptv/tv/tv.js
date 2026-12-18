@@ -71,6 +71,9 @@
     listRow: "tiles", // tiles or cats: where the arrows of the strip move
     category: "",
     guideSel: 0,
+    day: {}, // the programmes of a channel for the next hours, by key: { at, list }
+    dayFocus: false, // ▶ moved the remote into the day of the channel
+    daySel: 0,
     kidsSel: 0,
     kidsEditSel: 0,
     attempt: 0,
@@ -1986,15 +1989,88 @@
   function openGuide() {
     if (!state.channels.length) return;
     state.guideSel = Math.max(0, state.current);
+    state.dayFocus = false;
     show("guide");
     clock();
     renderGuide();
     loadGuide(true);
   }
 
+  // The day of the channel picked in the guide: asked once it stays on a channel a moment, kept five minutes.
+  var dayTimer = 0;
+  function loadDay(key) {
+    var d = state.day[key];
+    if (d && Date.now() - d.at < 300000) return;
+    clearTimeout(dayTimer);
+    dayTimer = setTimeout(function () {
+      call("GET", "/guia/" + encodeURIComponent(key) + "?horas=24").then(function (r) {
+        if (r.status !== 200 || !r.data) return;
+        state.day[key] = { at: Date.now(), list: r.data.programmes || [] };
+        var c = state.channels[state.guideSel];
+        if (state.view === "guide" && c && c.key === key) renderDay();
+      }).catch(function () {});
+    }, 250);
+  }
+
+  function dayName(unix) {
+    var d = new Date(unix * 1000), t = new Date();
+    var days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 86400000);
+    if (days === 0) return "HOY";
+    if (days === 1) return "MAÑANA";
+    return ["DOMINGO", "LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO"][d.getDay()];
+  }
+
+  function renderDay() {
+    var box = $("guide-day");
+    box.innerHTML = "";
+    box.className = "guide-day" + (state.dayFocus ? " focus" : "");
+    var c = state.channels[state.guideSel];
+    if (!c) return;
+    var head = el("h2");
+    head.appendChild(el("small", "", "PROGRAMACIÓN"));
+    head.appendChild(document.createTextNode(c.name));
+    box.appendChild(head);
+    var d = state.day[c.key];
+    if (!d) { box.appendChild(el("p", "empty", "Cargando…")); return; }
+    var t = Date.now() / 1000;
+    var list = d.list.filter(function (p) { return !p.end || p.end > t; });
+    if (!list.length) { box.appendChild(el("p", "empty", "Este canal no tiene programación para las próximas horas.")); return; }
+    state.daySel = Math.max(0, Math.min(state.daySel, list.length - 1));
+    // Keep the picked programme in view: a few before it at most.
+    var from = state.dayFocus ? Math.max(0, state.daySel - 2) : 0;
+    var lastDay = "";
+    list.slice(from, from + 7).forEach(function (p, k) {
+      var i = from + k;
+      var name = p.start ? dayName(p.start) : "";
+      if (name && name !== lastDay && (lastDay || name !== "HOY")) box.appendChild(el("div", "day", name));
+      lastDay = name;
+      var on = p.start && p.start <= t && (!p.end || t < p.end);
+      var sel = state.dayFocus ? i === state.daySel : i === 0;
+      var row = el("div", "prog" + (on ? " now" : "") + (state.dayFocus && sel ? " sel" : ""));
+      row.appendChild(el("time", "", on ? "AHORA" : p.start ? hhmm(p.start) : ""));
+      row.appendChild(el("b", "", p.title));
+      if (on) {
+        var pct = progress(p);
+        if (pct >= 0) {
+          var bar = el("div", "bar"), fill = el("i");
+          fill.style.width = pct.toFixed(1) + "%";
+          bar.appendChild(fill);
+          row.appendChild(bar);
+        }
+      }
+      if (sel && p.description) row.appendChild(el("p", "", p.description));
+      box.appendChild(row);
+    });
+  }
+
   function renderGuide() {
     var box = $("guide-rows");
     box.innerHTML = "";
+    var picked = state.channels[state.guideSel];
+    if (picked) loadDay(picked.key);
+    renderDay();
+    $("guide-hint").textContent = state.dayFocus ? "▲ ▼ recorrer el día · ◀ volver a los canales · OK ver este canal · Atrás volver a la TV"
+      : "▲ ▼ recorrer · ▶ programación del día · OK ver ahora · Atrás volver a la TV";
     var n = state.channels.length;
     var from = Math.max(0, Math.min(state.guideSel - 2, n - GUIDE_ROWS));
     state.channels.slice(from, from + GUIDE_ROWS).forEach(function (c, k) {
@@ -2014,13 +2090,9 @@
         bar.appendChild(fill);
         now.appendChild(bar);
       }
+      // What follows goes under it: the day panel beside has the rest of the picked channel.
+      if (g && g.next) now.appendChild(el("small", "", "Después" + (g.next.start ? " " + hhmm(g.next.start) : "") + " · " + g.next.title));
       row.appendChild(now);
-      var next = el("div", "gnext");
-      if (g && g.next) {
-        next.appendChild(el("small", "", "DESPUÉS" + (g.next.start ? " · " + hhmm(g.next.start) : "")));
-        next.appendChild(el("span", "", g.next.title));
-      }
-      row.appendChild(next);
       row.addEventListener("click", function () { tune(i); });
       box.appendChild(row);
     });
@@ -2479,7 +2551,15 @@
         return;
       case "guide":
         var n = state.channels.length;
-        if (k === 38) state.guideSel = Math.max(0, state.guideSel - 1);
+        if (state.dayFocus && (k === 38 || k === 40 || k === 37)) {
+          if (k === 37) state.dayFocus = false;
+          else state.daySel = Math.max(0, state.daySel + (k === 40 ? 1 : -1));
+          renderGuide();
+          ev.preventDefault();
+          return;
+        }
+        if (k === 39) { state.dayFocus = true; state.daySel = 0; }
+        else if (k === 38) state.guideSel = Math.max(0, state.guideSel - 1);
         else if (k === 40) state.guideSel = Math.min(n - 1, state.guideSel + 1);
         else if (k === 33) state.guideSel = Math.max(0, state.guideSel - GUIDE_ROWS);
         else if (k === 34) state.guideSel = Math.min(n - 1, state.guideSel + GUIDE_ROWS);

@@ -149,12 +149,15 @@
   <div class="hint"><span>◀ ▶ elegir · ▲ categorías y ajustes · ▼ guía · OK ver · Atrás cerrar</span><span>Mantén OK sobre un canal para guardarlo en ★ Favoritos</span></div>
 </div>
 
-<!-- Guía: now and next of every channel, nothing more. -->
+<!-- Guía: now and next of every channel, and the day of the channel picked (from the imported XMLTV guide). -->
 <section id="guide" class="screen solid" hidden>
   <div class="guide">
-    <div class="guide-head"><h1>Ahora y después</h1><span class="clock"></span></div>
-    <div id="guide-rows" class="guide-rows"></div>
-    <div class="hint">▲ ▼ recorrer · OK ver ahora · Atrás volver a la TV</div>
+    <div class="guide-head"><h1>Guía</h1><span class="clock"></span></div>
+    <div class="guide-body">
+      <div id="guide-rows" class="guide-rows"></div>
+      <aside id="guide-day" class="guide-day" aria-live="polite"></aside>
+    </div>
+    <div id="guide-hint" class="hint">▲ ▼ recorrer · ▶ programación del día · OK ver ahora · Atrás volver a la TV</div>
   </div>
 </section>
 

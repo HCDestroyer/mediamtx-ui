@@ -247,13 +247,31 @@ body.tuning video { opacity: 0.25; }
 .guide { height: 100%; box-sizing: border-box; padding: 2.25rem 4rem; display: flex; flex-direction: column; gap: 1.125rem; }
 .guide-head { display: flex; align-items: baseline; justify-content: space-between; }
 .guide-head h1 { font-size: 2.5rem; }
+.guide-body { flex: 1; min-height: 0; display: flex; gap: 1.5rem; }
+.guide-day { width: 28rem; flex: none; box-sizing: border-box; border-radius: 1.375rem; background: var(--card); padding: 1.25rem 1.375rem;
+  display: flex; flex-direction: column; gap: 0.625rem; overflow: hidden; }
+.guide-day.focus { outline: 0.3125rem solid var(--gold); outline-offset: 0.1875rem; }
+.guide-day h2 { font-size: 1.375rem; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.guide-day h2 small { display: block; font-size: 1rem; font-weight: 800; color: var(--gold); letter-spacing: 0.04em; }
+.guide-day .day { font-size: 0.9375rem; font-weight: 900; color: var(--muted); letter-spacing: 0.06em; margin-top: 0.375rem; }
+.guide-day .prog { display: grid; grid-template-columns: 4.25rem 1fr; gap: 0.125rem 0.75rem; padding: 0.5rem 0.625rem; border-radius: 0.875rem; }
+.guide-day .prog time { font-size: 1.125rem; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
+.guide-day .prog b { font-size: 1.1875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.guide-day .prog.now time, .guide-day .prog.now b { color: var(--text); }
+.guide-day .prog.now time { color: var(--gold); }
+.guide-day .prog.sel { background: var(--chip); }
+.guide-day .prog p { grid-column: 2; margin: 0; font-size: 1rem; color: var(--soft); line-height: 1.35;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.guide-day .prog .bar { grid-column: 2; height: 0.3125rem; }
+.guide-day .empty { color: var(--muted); font-size: 1.125rem; line-height: 1.4; }
 .guide-rows { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 0.75rem; padding: 0.5rem; margin: -0.5rem; }
 .grow { height: 5.75rem; flex: none; box-sizing: border-box; border-radius: 1.375rem; padding: 0 1.5rem; display: flex; align-items: center; gap: 1.25rem; background: var(--card); }
 .grow.sel { background: var(--chip); outline: 0.3125rem solid var(--gold); outline-offset: 0.1875rem; }
 .grow .n { width: 3.25rem; font-size: 2.125rem; font-weight: 900; color: var(--gold); text-align: center; flex: none; }
 .grow .mono { width: 3.75rem; height: 3.75rem; border-radius: 1rem; font-size: 1.375rem; }
-.grow .cname { width: 12.5rem; font-size: 1.375rem; font-weight: 800; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.grow .gnow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.grow .cname { width: 10rem; font-size: 1.375rem; font-weight: 800; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grow .gnow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.375rem; }
+.grow .gnow small { font-size: 1rem; font-weight: 700; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .grow .gnow span { font-size: 1.375rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .grow .gnow .bar { height: 0.375rem; }
 .grow .gnext { width: 18.75rem; flex: none; display: flex; flex-direction: column; gap: 0.125rem; }
