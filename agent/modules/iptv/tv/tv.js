@@ -17,6 +17,7 @@
   var KEY_BED_OK = "nodo.tv.bedOk";
   var KEY_MSG_SEEN = "nodo.tv.msgSeen"; // {day, n: {id: times}}: the operator's messages shown today
   var KEY_MSG_REMIND = "nodo.tv.msgRemind"; // ids of live events the family asked to be reminded of
+  var KEY_GUIDE_REMIND = "nodo.tv.guideRemind"; // [{key, start, title}]: programmes of the guide to tell when they begin
   var KEY_KIDS_LIMIT = "nodo.tv.kidsLimit"; // screen time a day in kids mode, in minutes; empty: no limit
   var KEY_KIDS_USED = "nodo.tv.kidsUsed"; // {day, sec, extra}: what kids mode watched today, and minutes an adult added // until when (ms) an adult let kids mode go on past bedtime
   var KEY_KIDS_PICK = "nodo.tv.kidsPick"; // {add: [keys], del: [keys]}: what the family changed in kids mode
@@ -74,6 +75,7 @@
     day: {}, // the programmes of a channel for the next hours, by key: { at, list }
     dayFocus: false, // ▶ moved the remote into the day of the channel
     daySel: 0,
+    dayOff: 0, // which day the day panel shows: 0 today (from now), 1 tomorrow…
     kidsSel: 0,
     kidsEditSel: 0,
     attempt: 0,
@@ -533,6 +535,7 @@
   }
 
   function msgCount(m, what) {
+    if (m.local) return; // a reminder of the guide: the operator has nothing to count
     call("POST", "/mensajes/" + m.id + "/" + what).catch(function () {});
   }
 
@@ -557,6 +560,13 @@
   function nextMessage() {
     var seen = msgSeen(), now = Date.now() / 1000, reminded = msgReminders();
     var kids = kidsMode(), pick = null;
+    // A programme of the guide the family asked for, that began up to ten minutes ago.
+    guideReminders().forEach(function (r) {
+      if (pick || kids || now < r.start - 30) return;
+      var m = { id: "guia:" + r.key + ":" + r.start, local: r, kind: "evento", channel: r.key, title: r.title, eventAt: r.start };
+      if (msgChannel(m) >= 0) pick = { m: m, begun: true, reminded: true };
+    });
+    if (pick) return pick;
     msgs.list.forEach(function (m) {
       if (pick || (kids && !m.kids)) return;
       var times = seen.n[m.id] || 0;
@@ -576,6 +586,10 @@
   function showMessage(p) {
     var m = p.m, el = $("msg");
     msgs.on = p;
+    if (m.local) { // told once: the reminder is done
+      var rest = guideReminders().filter(function (r) { return !(r.key === m.local.key && r.start === m.local.start); });
+      localStorage.setItem(KEY_GUIDE_REMIND, JSON.stringify(rest));
+    }
     var seen = msgSeen();
     seen.n[m.id] = p.reminded ? 99 : (seen.n[m.id] || 0) + 1;
     localStorage.setItem(KEY_MSG_SEEN, JSON.stringify(seen));
@@ -584,7 +598,7 @@
     el.className = "msg " + size + (m.kind === "evento" ? " live" : "");
     $("msg-icon").textContent = { evento: "●", banner: "i", recordatorio: "!", anuncio: "★" }[m.kind] || "i";
     var ch = m.kind === "evento" ? state.channels[msgChannel(m)] : null;
-    $("msg-kicker").textContent = m.kind !== "evento" ? "" : p.begun ? "Empieza ahora · en vivo" : "Hoy " + hhmm(m.eventAt) + " · en vivo";
+    $("msg-kicker").textContent = m.local ? "Empieza ahora · su aviso" : m.kind !== "evento" ? "" : p.begun ? "Empieza ahora · en vivo" : "Hoy " + hhmm(m.eventAt) + " · en vivo";
     $("msg-title").textContent = m.title;
     $("msg-text").textContent = (m.text || "") + (ch ? (m.text ? " · " : "") + ch.name : "");
     var ok = m.kind === "evento" ? (p.begun ? "OK · Ver ahora" : "OK · Recordarme") : m.kind === "banner" ? "" : "OK · Entendido";
@@ -2003,7 +2017,7 @@
     if (d && Date.now() - d.at < 300000) return;
     clearTimeout(dayTimer);
     dayTimer = setTimeout(function () {
-      call("GET", "/guia/" + encodeURIComponent(key) + "?horas=24").then(function (r) {
+      call("GET", "/guia/" + encodeURIComponent(key) + "?horas=192").then(function (r) {
         if (r.status !== 200 || !r.data) return;
         state.day[key] = { at: Date.now(), list: r.data.programmes || [] };
         var c = state.channels[state.guideSel];
@@ -2020,6 +2034,54 @@
     return ["DOMINGO", "LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO"][d.getDay()];
   }
 
+  // dayLists splits a channel's programmes by day, from what is on now: [{name, date, items}].
+  function dayLists(key) {
+    var d = state.day[key];
+    if (!d) return null;
+    var t = Date.now() / 1000, out = [], by = {};
+    d.list.forEach(function (p) {
+      if (p.end && p.end <= t) return;
+      var day = p.start ? new Date(Math.max(p.start, t) * 1000).toDateString() : "";
+      if (!by[day]) {
+        var at = p.start ? Math.max(p.start, t) : t;
+        by[day] = { name: dayName(at), date: new Date(at * 1000).getDate(), items: [] };
+        out.push(by[day]);
+      }
+      by[day].items.push(p);
+    });
+    return out;
+  }
+
+  // The day panel's picked programme, while the remote is in it.
+  function dayPicked() {
+    var c = state.channels[state.guideSel];
+    var days = c && dayLists(c.key);
+    var day = days && days[state.dayOff];
+    return day ? day.items[state.daySel] || null : null;
+  }
+
+  // ---- reminders of programmes of the guide ----
+
+  function guideReminders() {
+    var t = Date.now() / 1000;
+    try {
+      return JSON.parse(localStorage.getItem(KEY_GUIDE_REMIND) || "[]").filter(function (r) { return r.start + 600 > t; });
+    } catch (e) { return []; }
+  }
+
+  function reminded(key, p) {
+    return guideReminders().some(function (r) { return r.key === key && r.start === p.start; });
+  }
+
+  // toggleReminder asks to be told when a programme begins, or stops asking.
+  function toggleReminder(key, p) {
+    var list = guideReminders(), had = false;
+    list = list.filter(function (r) { if (r.key === key && r.start === p.start) { had = true; return false; } return true; });
+    if (!had) list.push({ key: key, start: p.start, title: p.title });
+    localStorage.setItem(KEY_GUIDE_REMIND, JSON.stringify(list.slice(-30)));
+    return !had;
+  }
+
   function renderDay() {
     var box = $("guide-day");
     box.innerHTML = "";
@@ -2030,25 +2092,30 @@
     head.appendChild(el("small", "", "PROGRAMACIÓN"));
     head.appendChild(document.createTextNode(c.name));
     box.appendChild(head);
-    var d = state.day[c.key];
-    if (!d) { box.appendChild(el("p", "empty", "Cargando…")); return; }
-    var t = Date.now() / 1000;
-    var list = d.list.filter(function (p) { return !p.end || p.end > t; });
-    if (!list.length) { box.appendChild(el("p", "empty", "Este canal no tiene programación para las próximas horas.")); return; }
+    var days = dayLists(c.key);
+    if (!days) { box.appendChild(el("p", "empty", "Cargando…")); return; }
+    if (!days.length) { box.appendChild(el("p", "empty", "Este canal no tiene programación para las próximas horas.")); return; }
+    if (!state.dayFocus) state.dayOff = 0;
+    state.dayOff = Math.max(0, Math.min(state.dayOff, days.length - 1));
+    var day = days[state.dayOff], list = day.items, t = Date.now() / 1000;
+    // Which day, and whether there are more: ◀ ▶ walk them while the remote is here.
+    var nav = el("div", "dnav");
+    nav.appendChild(el("span", "arrow" + (state.dayFocus ? "" : " off"), state.dayOff > 0 ? "◀" : ""));
+    nav.appendChild(el("b", "", day.name + (day.name === "HOY" || day.name === "MAÑANA" ? "" : " " + day.date)));
+    nav.appendChild(el("span", "arrow" + (state.dayFocus ? "" : " off"), state.dayOff < days.length - 1 ? "▶" : ""));
+    box.appendChild(nav);
     state.daySel = Math.max(0, Math.min(state.daySel, list.length - 1));
     // Keep the picked programme in view: a few before it at most.
     var from = state.dayFocus ? Math.max(0, state.daySel - 2) : 0;
-    var lastDay = "";
     list.slice(from, from + 7).forEach(function (p, k) {
       var i = from + k;
-      var name = p.start ? dayName(p.start) : "";
-      if (name && name !== lastDay && (lastDay || name !== "HOY")) box.appendChild(el("div", "day", name));
-      lastDay = name;
       var on = p.start && p.start <= t && (!p.end || t < p.end);
       var sel = state.dayFocus ? i === state.daySel : i === 0;
       var row = el("div", "prog" + (on ? " now" : "") + (state.dayFocus && sel ? " sel" : ""));
       row.appendChild(el("time", "", on ? "AHORA" : p.start ? hhmm(p.start) : ""));
-      row.appendChild(el("b", "", p.title));
+      var title = el("b", "", p.title);
+      if (!on && p.start && reminded(c.key, p)) title.insertBefore(el("i", "bell", "⏰"), title.firstChild);
+      row.appendChild(title);
       if (on) {
         var pct = progress(p);
         if (pct >= 0) {
@@ -2063,14 +2130,21 @@
     });
   }
 
+  // dayHint says what the keys do in the day panel, for the programme picked.
+  function dayHint() {
+    var c = state.channels[state.guideSel], p = dayPicked(), t = Date.now() / 1000;
+    var ok = "OK ver este canal";
+    if (c && p && p.start > t) ok = reminded(c.key, p) ? "OK quitar el aviso" : "OK avisarme cuando empiece";
+    return "▲ ▼ recorrer · ◀ ▶ otro día · " + ok + " · Atrás volver a la TV";
+  }
+
   function renderGuide() {
     var box = $("guide-rows");
     box.innerHTML = "";
     var picked = state.channels[state.guideSel];
     if (picked) loadDay(picked.key);
     renderDay();
-    $("guide-hint").textContent = state.dayFocus ? "▲ ▼ recorrer el día · ◀ volver a los canales · OK ver este canal · Atrás volver a la TV"
-      : "▲ ▼ recorrer · ▶ programación del día · OK ver ahora · Atrás volver a la TV";
+    $("guide-hint").textContent = state.dayFocus ? dayHint() : "▲ ▼ recorrer · ▶ programación de los próximos días · OK ver ahora · Atrás volver a la TV";
     var n = state.channels.length;
     var from = Math.max(0, Math.min(state.guideSel - 2, n - GUIDE_ROWS));
     state.channels.slice(from, from + GUIDE_ROWS).forEach(function (c, k) {
@@ -2551,14 +2625,26 @@
         return;
       case "guide":
         var n = state.channels.length;
-        if (state.dayFocus && (k === 38 || k === 40 || k === 37)) {
-          if (k === 37) state.dayFocus = false;
-          else state.daySel = Math.max(0, state.daySel + (k === 40 ? 1 : -1));
+        if (state.dayFocus && (k === 38 || k === 40 || k === 37 || k === 39 || k === 13)) {
+          var dc = state.channels[state.guideSel], days = dc ? dayLists(dc.key) || [] : [];
+          if (k === 37 && state.dayOff === 0) state.dayFocus = false;
+          else if (k === 37) { state.dayOff--; state.daySel = 0; }
+          else if (k === 39 && state.dayOff < days.length - 1) { state.dayOff++; state.daySel = 0; }
+          else if (k === 38 || k === 40) state.daySel = Math.max(0, state.daySel + (k === 40 ? 1 : -1));
+          else if (k === 13) {
+            var dp = dayPicked();
+            if (!dp || !dp.start || dp.start <= Date.now() / 1000) { tune(state.guideSel); ev.preventDefault(); return; }
+            var on = toggleReminder(dc.key, dp);
+            $("guide-hint").textContent = on ? "Listo: le avisamos a las " + hhmm(dp.start) + " (" + dayName(dp.start).toLowerCase() + ")" : "Aviso quitado";
+            renderDay();
+            ev.preventDefault();
+            return;
+          }
           renderGuide();
           ev.preventDefault();
           return;
         }
-        if (k === 39) { state.dayFocus = true; state.daySel = 0; }
+        if (k === 39) { state.dayFocus = true; state.daySel = 0; state.dayOff = 0; }
         else if (k === 38) state.guideSel = Math.max(0, state.guideSel - 1);
         else if (k === 40) state.guideSel = Math.min(n - 1, state.guideSel + 1);
         else if (k === 33) state.guideSel = Math.max(0, state.guideSel - GUIDE_ROWS);

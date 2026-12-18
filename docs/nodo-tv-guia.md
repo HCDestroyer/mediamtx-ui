@@ -154,6 +154,9 @@ entregado por el otro y el error queda a la vista en la tarjeta.
   apps de Nodo en su banner y su guía. Donde la señal trae EIT, el ahora/después sale de la señal.
 - En Nodo TV web y en la app Android (0.8.0), la **Guía** (tecla amarilla o «g»; en Android también ◄) tiene a la derecha la programación del día del canal elegido:
   ▶ entra en ella, ▲ ▼ recorre los programas y muestra la descripción, ◀ vuelve a los canales, OK pone el canal.
+- En Nodo TV web, dentro de esa programación ◀ ▶ cambian de día (hoy, mañana y los siguientes que tenga la guía).
+  OK sobre un programa que aún no empieza pone un **aviso** (⏰): cuando empieza, la TV muestra «Empieza ahora · su
+  aviso» y OK pone el canal. Los avisos se guardan en la TV, no en el servidor; hasta 30, y no salen en modo niños.
 
 ## Nodo TV web (LG, Samsung y navegador)
 
