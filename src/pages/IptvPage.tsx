@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { SubscriberLists } from "../components/SubscriberLists";
 import { LogoPicker, LogosSection } from "../components/LogoGallery";
 import { RowMenu } from "../components/RowMenu";
 import { StickyBar } from "../components/StickyBar";
@@ -529,6 +530,7 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
   const accessState = useOverlayState();
   const billState = useOverlayState();
   const sheetState = useOverlayState();
+  const listsState = useOverlayState();
 
   const load = useCallback(async () => {
     try {
@@ -609,7 +611,7 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
                     <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${s.username}`} onPress={() => { setEditing(s); formState.open(); }}><Pencil size={14} /></Button>
                     <RowMenu label={fmt(T.moreFor, { name: s.username })} actions={[
                       { id: "sheet", label: T.sheet.title, icon: Users, onAction: () => { setTarget(s); sheetState.open(); } },
-                      { id: "m3u", label: T.sub.copyM3u, icon: Copy, onAction: () => void copy(playerUrls(config?.listen ?? "", host, s.username, "CONTRASEÑA").m3u) },
+                      { id: "lists", label: T.lists.open, icon: Download, onAction: () => { setTarget(s); listsState.open(); } },
                       !s.argosServiceId
                         ? { id: "pass", label: T.sub.changePassword, icon: KeyRound, onAction: () => { setTarget(s); passState.open(); } }
                         : { id: "ask", label: T.sub.askArgos, icon: KeyRound, onAction: () => { setTarget(s); askState.open(); } },
@@ -624,6 +626,7 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
         })}
       </ul>
 
+      {listsState.isOpen && target ? <SubscriberLists state={listsState} api={api} id={target.id} name={target.username} /> : null}
       {formState.isOpen ? (
         <SubscriberForm key={editing?.id ?? "new"} state={formState} api={api} catalog={catalog} editing={editing} taken={(u) => names.has(u)}
           onDone={(created) => {
@@ -2018,6 +2021,48 @@ function ChannelForm({ state, api, catalog, channel, onDone }: { state: ReturnTy
   );
 }
 
+/**
+ * The listener's extra ports, typed as a list ("80, 25461"), each shown with whether it opened: a port another
+ * program holds says so instead of failing in silence.
+ */
+function PortsField({ api, listen, value, onChange, disabled }: { api: IptvApi; listen: string; value: number[]; onChange: (v: number[]) => void; disabled: boolean }) {
+  const P = T.set.ports;
+  const [text, setText] = useState(value.join(", "));
+  const [states, setStates] = useState<NonNullable<IptvSummary["ports"]>>([]);
+  useEffect(() => { api.summary().then((s) => setStates(s.ports ?? []), () => setStates([])); }, [api, listen, value.join(",")]);
+  const parsed = text.split(/[\s,;]+/).filter(Boolean);
+  const bad = parsed.filter((p) => !/^\d{1,5}$/.test(p) || Number(p) < 1 || Number(p) > 65535);
+  const main = Number(listen.split(":").pop() || 0);
+  const dup = parsed.some((p) => Number(p) === main);
+  const set = (v: string) => {
+    setText(v);
+    const nums = v.split(/[\s,;]+/).filter((p) => /^\d{1,5}$/.test(p)).map(Number).filter((n) => n >= 1 && n <= 65535 && n !== main);
+    onChange([...new Set(nums)].sort((a, b) => a - b));
+  };
+  return (
+    <div className="flex min-w-0 flex-col gap-2" data-testid="iptv-ports">
+      <TextField value={text} onChange={set} isDisabled={disabled} isInvalid={bad.length > 0 || dup}>
+        <Label>{P.label}</Label>
+        <Input fullWidth placeholder="80, 25461" inputMode="numeric" className="font-mono" />
+        <p className="text-xs text-[var(--muted)]">{bad.length ? fmt(P.bad, { ports: bad.join(", ") }) : dup ? P.dup : P.help}</p>
+      </TextField>
+      {states.length ? (
+        <ul className="flex flex-wrap gap-1.5">
+          {states.map((s) => (
+            <li key={s.port}>
+              <Chip size="sm" variant="soft" color={s.up ? "success" : "danger"}>
+                <span className="font-mono tabular-nums">{s.port}</span>
+                {s.main ? ` · ${P.main}` : ""}{s.up ? ` · ${P.up}` : ` · ${P.down}`}
+              </Chip>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {states.some((s) => !s.up) ? <p className="text-xs text-[var(--danger)]">{P.downHelp}</p> : null}
+    </div>
+  );
+}
+
 /** Minutes as words: 45 min, 2 h 10 min, 1 d 3 h. */
 function minutesText(min: number): string {
   if (min < 60) return `${min} min`;
@@ -3277,7 +3322,7 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
   const saved = settingsPayload(base, settingsText(base));
   // Which parts hold a change, for the dots of the menu.
   const pick = (x: IptvConfig): Record<SettingsPart, unknown> => ({
-    server: [x.listen, x.serverName, x.supportPhone], payment: x.payment, guide: x.guideSources, alerts: x.alerts, cut: x.cutChannel,
+    server: [x.listen, x.extraPorts ?? [], (x.publicUrls ?? []).map((u) => u.trim()).filter(Boolean), x.serverName, x.supportPhone], payment: x.payment, guide: x.guideSources, alerts: x.alerts, cut: x.cutChannel,
     app: [x.multicastNetworks, x.wirelessNetworks],
     argos: [x.argos.enabled, x.argos.allowIps, x.argos.url, x.argos.companyId, x.argos.outToken, x.argos.outSecret],
   });
@@ -3341,6 +3386,16 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
           <Field label={T.set.listen} help={T.set.listenHelp} value={c.listen} onChange={(v) => setC({ ...c, listen: v })} disabled={!isAdmin} placeholder=":8080" testId="iptv-listen" />
           <Field label={T.set.serverName} value={c.serverName ?? ""} onChange={(v) => setC({ ...c, serverName: v })} disabled={!isAdmin} />
           <Field label={T.set.supportPhone} help={T.set.supportHelp} value={c.supportPhone ?? ""} onChange={(v) => setC({ ...c, supportPhone: v })} disabled={!isAdmin} />
+          <div className="sm:col-span-2">
+            <TextField value={(c.publicUrls ?? []).join("\n")} onChange={(v) => setC({ ...c, publicUrls: v.split("\n") })} isDisabled={!isAdmin}>
+              <Label>{T.set.publicUrls}</Label>
+              <TextArea fullWidth rows={2} placeholder="https://tv.example" className="font-mono text-sm" />
+              <p className="text-xs text-[var(--muted)]">{T.set.publicUrlsHelp}</p>
+            </TextField>
+          </div>
+          <div className="sm:col-span-2">
+            <PortsField api={api} listen={c.listen} value={c.extraPorts ?? []} onChange={(extraPorts) => setC({ ...c, extraPorts })} disabled={!isAdmin || !c.listen} />
+          </div>
         </Card.Content>
       </Card>
     ),

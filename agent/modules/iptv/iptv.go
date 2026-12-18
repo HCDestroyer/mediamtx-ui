@@ -8,6 +8,9 @@
 package iptv
 
 import (
+	"net/url"
+	"sort"
+	"slices"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
@@ -33,6 +36,13 @@ func init() { module.Register(&Module{}) }
 type Config struct {
 	// Listen is the address of the subscribers' listener (":8080"); empty means off.
 	Listen string `json:"listen"`
+	// ExtraPorts are more ports of the same listener, on the same address: players behind a network that allows
+	// only port 80, or the port an old panel used, kept so its subscribers change nothing.
+	ExtraPorts []int `json:"extraPorts,omitempty"`
+	// PublicURLs are how subscribers reach this server from outside when it sits behind a reverse proxy or a NAT
+	// ("https://tv.example", "http://203.0.113.5:25461"): the panel builds downloaded lists and copied links with
+	// them. Players asking the server directly get links by the address they used, with or without this.
+	PublicURLs []string `json:"publicUrls,omitempty"`
 	// ServerName is what players show as the server.
 	ServerName string `json:"serverName,omitempty"`
 	// SupportPhone appears on the TV when the service is cut and the account data cannot be read.
@@ -82,6 +92,70 @@ func saveConfig(dir string, c Config) error {
 	return os.Rename(tmp, filepath.Join(dir, configFile))
 }
 
+// maxExtraPorts keeps the list short: a few ports cover every case.
+const maxExtraPorts = 8
+
+// cleanPorts sorts the extra ports and refuses a bad or repeated one, or the main port again.
+func cleanPorts(listen string, ports []int) ([]int, error) {
+	if len(ports) > maxExtraPorts {
+		return nil, fmt.Errorf("%w: up to %d extra ports", ErrInvalid, maxExtraPorts)
+	}
+	main := 0
+	if _, p, err := net.SplitHostPort(listen); err == nil {
+		main, _ = strconv.Atoi(p)
+	}
+	seen := map[int]bool{}
+	out := make([]int, 0, len(ports))
+	for _, p := range ports {
+		if p < 1 || p > 65535 {
+			return nil, fmt.Errorf("%w: port %d is not between 1 and 65535", ErrInvalid, p)
+		}
+		if p == main {
+			return nil, fmt.Errorf("%w: port %d is already the main one", ErrInvalid, p)
+		}
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	sort.Ints(out)
+	if len(out) > 0 && listen == "" {
+		return nil, fmt.Errorf("%w: extra ports need the main listener on", ErrInvalid)
+	}
+	return out, nil
+}
+
+// cleanPublicURLs keeps up to 5 http(s) addresses without a path, as origins ("https://tv.example:8443").
+func cleanPublicURLs(in []string) ([]string, error) {
+	out := []string{}
+	for _, raw := range in {
+		raw = strings.TrimRight(strings.TrimSpace(raw), "/")
+		if raw == "" {
+			continue
+		}
+		u, err := url.Parse(raw)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.User != nil {
+			return nil, fmt.Errorf("%w: %q must be like https://tv.example or http://203.0.113.5:25461", ErrInvalid, raw)
+		}
+		o := u.Scheme + "://" + u.Host
+		if !slices.Contains(out, o) {
+			out = append(out, o)
+		}
+	}
+	if len(out) > 5 {
+		return nil, fmt.Errorf("%w: up to 5 public addresses", ErrInvalid)
+	}
+	return out, nil
+}
+
+// PortState says whether one of the listener's ports is taking players.
+type PortState struct {
+	Port  int    `json:"port"`
+	Main  bool   `json:"main,omitempty"`
+	Up    bool   `json:"up"`
+	Error string `json:"error,omitempty"`
+}
+
 func validListen(addr string) error {
 	if addr == "" {
 		return nil
@@ -118,6 +192,7 @@ type Module struct {
 	mu     sync.Mutex
 	cfg    Config
 	server *http.Server
+	ports  []PortState // the listener's ports and whether each opened
 	key    ed25519.PrivateKey // signs the site descriptor (device_api.go)
 
 	ffmpeg string // the host's FFmpeg, for the photos of the kids channels (thumbs.go)
@@ -194,17 +269,19 @@ func (m *Module) Start(s module.Streams) error {
 	}()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.listen(m.cfg.Listen)
+	return m.listen(m.cfg.Listen, m.cfg.ExtraPorts)
 }
 
-// listen (re)starts the listener on addr; m.mu is held.
-func (m *Module) listen(addr string) error {
+// listen (re)starts the listener on addr and its extra ports; m.mu is held. The main address must open; an extra
+// port that cannot (taken by another program) is reported in ports and does not stop the rest.
+func (m *Module) listen(addr string, extra []int) error {
 	if m.server != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		_ = m.server.Shutdown(ctx)
 		cancel()
 		m.server = nil
 	}
+	m.ports = nil
 	if addr == "" {
 		return nil
 	}
@@ -212,22 +289,43 @@ func (m *Module) listen(addr string) error {
 	if err != nil {
 		return fmt.Errorf("IPTV listener %s: %w", addr, err)
 	}
+	host, mainPort, _ := net.SplitHostPort(addr)
+	mp, _ := strconv.Atoi(mainPort)
 	srv := &http.Server{Handler: m.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 1 << 15}
 	m.server = srv
-	go func() {
-		m.log.Info("IPTV listening", "address", addr)
-		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			m.log.Error("IPTV listener stopped", "error", err)
+	m.ports = []PortState{{Port: mp, Main: true, Up: true}}
+	serve := func(l net.Listener) {
+		m.log.Info("IPTV listening", "address", l.Addr().String())
+		if err := srv.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			m.log.Error("IPTV listener stopped", "address", l.Addr().String(), "error", err)
 		}
-	}()
+	}
+	go serve(ln)
+	for _, p := range extra {
+		l, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(p)))
+		if err != nil {
+			m.log.Warn("IPTV extra port did not open", "port", p, "error", err)
+			m.ports = append(m.ports, PortState{Port: p, Error: err.Error()})
+			continue
+		}
+		m.ports = append(m.ports, PortState{Port: p, Up: true})
+		go serve(l)
+	}
 	return nil
+}
+
+// portStates copies the state of the listener's ports.
+func (m *Module) portStates() []PortState {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]PortState(nil), m.ports...)
 }
 
 // Close stops the listener and closes the database.
 func (m *Module) Close() {
 	m.haltOutbox()
 	m.mu.Lock()
-	_ = m.listen("")
+	_ = m.listen("", nil)
 	m.mu.Unlock()
 	if m.store != nil {
 		_ = m.store.Close()
@@ -247,6 +345,13 @@ func (m *Module) setConfig(c Config) (Config, error) {
 	c.SupportPhone = clean(c.SupportPhone, 40)
 	if err := validListen(c.Listen); err != nil {
 		return c, err
+	}
+	var perr error
+	if c.ExtraPorts, perr = cleanPorts(c.Listen, c.ExtraPorts); perr != nil {
+		return c, perr
+	}
+	if c.PublicURLs, perr = cleanPublicURLs(c.PublicURLs); perr != nil {
+		return c, perr
 	}
 	if c.CutChannel < 0 {
 		return c, fmt.Errorf("%w: the operator's channel must be a stream id", ErrInvalid)
@@ -280,9 +385,9 @@ func (m *Module) setConfig(c Config) (Config, error) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if c.Listen != m.cfg.Listen && m.streams != nil {
-		if err := m.listen(c.Listen); err != nil {
-			_ = m.listen(m.cfg.Listen)
+	if (c.Listen != m.cfg.Listen || !slices.Equal(c.ExtraPorts, m.cfg.ExtraPorts)) && m.streams != nil {
+		if err := m.listen(c.Listen, c.ExtraPorts); err != nil {
+			_ = m.listen(m.cfg.Listen, m.cfg.ExtraPorts)
 			return c, err
 		}
 	}

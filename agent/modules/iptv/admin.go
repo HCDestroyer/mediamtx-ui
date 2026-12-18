@@ -72,6 +72,9 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("PUT /api/v1/iptv/subscribers/{id}", sup(m.updateSubscriber))
 	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers/{id}/password", sup(m.setPassword))
 	r.Mux.HandleFunc("DELETE /api/v1/iptv/subscribers/{id}", sup(m.deleteSubscriber))
+	r.Mux.HandleFunc("GET /api/v1/iptv/subscribers/{id}/lists", sup(m.getLists))
+	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers/{id}/lists/key", sup(m.rotateListKey))
+	r.Mux.HandleFunc("GET /api/v1/iptv/subscribers/{id}/lists/file", sup(m.getListFile))
 	r.Mux.HandleFunc("GET /api/v1/iptv/subscribers/{id}/billing", sup(m.getBilling))
 	r.Mux.HandleFunc("PUT /api/v1/iptv/subscribers/{id}/billing", sup(m.putBilling))
 	r.Mux.HandleFunc("POST /api/v1/iptv/subscribers/{id}/movements", sup(m.addMovement))
@@ -205,6 +208,7 @@ type Summary struct {
 	Linked      int  `json:"linked"` // to Argos
 	Streams     int  `json:"streams"`
 	Listening   bool `json:"listening"`
+	Ports       []PortState `json:"ports,omitempty"`
 	// Devices of the app: waiting to be enabled, and enabled or preset.
 	DevicesPending int `json:"devicesPending"`
 	Devices        int `json:"devices"`
@@ -231,6 +235,7 @@ func (m *Module) summary(w http.ResponseWriter, _ *http.Request) {
 	}
 	m.mu.Lock()
 	s.Listening = m.server != nil
+	s.Ports = m.ports
 	m.mu.Unlock()
 	httpx.WriteJSON(w, http.StatusOK, s)
 }

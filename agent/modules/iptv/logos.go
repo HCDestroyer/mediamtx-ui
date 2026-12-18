@@ -505,6 +505,5 @@ func logoURL(r *http.Request, logo string) string {
 	if !strings.HasPrefix(logo, "/") {
 		return logo
 	}
-	scheme, _, _ := originOf(r)
-	return scheme + "://" + r.Host + logo
+	return publicOrigin(r) + logo
 }

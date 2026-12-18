@@ -145,14 +145,27 @@ func writeJSON(w http.ResponseWriter, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+// originOf is the address the player used to reach this server, so every link it gets back goes the same way: the
+// request itself, or what a reverse proxy in front (Nginx Proxy Manager, Traefik) says in X-Forwarded-Proto and
+// X-Forwarded-Host. Behind a DST-NAT the Host header already holds the public address. A client that forges these
+// headers only sends its own links astray.
 func originOf(r *http.Request) (scheme, host, port string) {
 	scheme = "http"
 	if r.TLS != nil {
 		scheme = "https"
 	}
-	host = r.Host
-	if h, p, err := net.SplitHostPort(r.Host); err == nil {
+	if p := strings.ToLower(strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0])); p == "http" || p == "https" {
+		scheme = p
+	}
+	full := r.Host
+	if fh := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Host"), ",")[0]); fh != "" && !strings.ContainsAny(fh, "/ @?#") {
+		full = fh
+	}
+	host = full
+	if h, p, err := net.SplitHostPort(full); err == nil {
 		host, port = h, p
+	} else if xp := strings.TrimSpace(r.Header.Get("X-Forwarded-Port")); xp != "" && full != r.Host {
+		port = xp
 	}
 	if port == "" {
 		port = "80"
@@ -161,6 +174,19 @@ func originOf(r *http.Request) (scheme, host, port string) {
 		}
 	}
 	return scheme, host, port
+}
+
+// publicOrigin is originOf as an address: "https://tv.example" (the usual port left out) or "http://host:8080".
+func publicOrigin(r *http.Request) string {
+	scheme, host, port := originOf(r)
+	host = strings.Trim(host, "[]")
+	if (scheme == "http" && port == "80") || (scheme == "https" && port == "443") {
+		if strings.Contains(host, ":") {
+			return scheme + "://[" + host + "]"
+		}
+		return scheme + "://" + host
+	}
+	return scheme + "://" + net.JoinHostPort(host, port)
 }
 
 func (m *Module) playerAPI(w http.ResponseWriter, r *http.Request) {
@@ -337,28 +363,37 @@ func (m *Module) getPlaylist(w http.ResponseWriter, r *http.Request) {
 	if o := q.Get("output"); o == "m3u8" || o == "hls" {
 		ext = ".m3u8"
 	}
-	scheme, _, _ := originOf(r)
-	base := fmt.Sprintf("%s://%s/live/%s/%s/", scheme, r.Host, url.PathEscape(user), url.PathEscape(pass))
+	text := buildM3U(publicOrigin(r), user, pass, items, names, q.Get("type") != "m3u", ext)
+	w.Header().Set("Content-Type", "audio/x-mpegurl; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="playlist.m3u"`)
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write([]byte(text))
+}
+
+// buildM3U writes a subscriber's playlist against origin ("http://host:port"): plus carries ids, logos, numbers and
+// groups (#EXTINF with tvg-*), plain only the names. A gallery logo becomes an address on origin too.
+func buildM3U(origin, user, pass string, items []lineupItem, groups map[int64]string, plus bool, ext string) string {
+	base := fmt.Sprintf("%s/live/%s/%s/", origin, url.PathEscape(user), url.PathEscape(pass))
 	var b strings.Builder
-	fmt.Fprintf(&b, "#EXTM3U url-tvg=\"%s://%s/xmltv.php?username=%s&password=%s\"\n", scheme, r.Host, url.QueryEscape(user), url.QueryEscape(pass))
-	plus := q.Get("type") != "m3u"
+	fmt.Fprintf(&b, "#EXTM3U url-tvg=\"%s/xmltv.php?username=%s&password=%s\"\n", origin, url.QueryEscape(user), url.QueryEscape(pass))
 	for _, it := range items {
-		group := names[it.Category]
+		group := groups[it.Category]
 		if group == "" {
 			group = "Canales"
 		}
 		if plus {
+			logo := it.Meta.Logo
+			if strings.HasPrefix(logo, "/") {
+				logo = origin + logo
+			}
 			fmt.Fprintf(&b, "#EXTINF:-1 tvg-id=\"%s\" tvg-name=\"%s\" tvg-logo=\"%s\" tvg-chno=\"%d\" group-title=\"%s\",%s\n",
-				m3uEscape(epgID(it)), m3uEscape(it.Channel.Name), m3uEscape(logoURL(r, it.Meta.Logo)), it.Num, m3uEscape(group), m3uEscape(it.Channel.Name))
+				m3uEscape(epgID(it)), m3uEscape(it.Channel.Name), m3uEscape(logo), it.Num, m3uEscape(group), m3uEscape(it.Channel.Name))
 		} else {
 			fmt.Fprintf(&b, "#EXTINF:-1,%s\n", m3uEscape(it.Channel.Name))
 		}
 		fmt.Fprintf(&b, "%s%d%s\n", base, it.Meta.StreamID, ext)
 	}
-	w.Header().Set("Content-Type", "audio/x-mpegurl; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="playlist.m3u"`)
-	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write([]byte(b.String()))
+	return b.String()
 }
 
 // xmltv is the guide of the subscriber's channels: each with what it shows now and next, from the EIT of its source.

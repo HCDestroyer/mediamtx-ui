@@ -261,6 +261,7 @@ var migrations = []string{
 	audienceTable,
 	channelDaysTable,
 	logosTable,
+	`ALTER TABLE subscribers ADD COLUMN list_key TEXT NOT NULL DEFAULT '';`,
 }
 
 // passwordIterations is lower than the panel accounts': players send the password with every request. The cache of
@@ -1116,7 +1117,8 @@ func (s *Store) Login(username, pw string) (Subscriber, error) {
 	var id int64
 	var salt, sum []byte
 	var iter int
-	err := s.db.QueryRow(`SELECT id, salt, iterations, hash FROM subscribers WHERE username = ?`, strings.ToLower(username)).Scan(&id, &salt, &iter, &sum)
+	var listKey string
+	err := s.db.QueryRow(`SELECT id, salt, iterations, hash, list_key FROM subscribers WHERE username = ?`, strings.ToLower(username)).Scan(&id, &salt, &iter, &sum, &listKey)
 	if errors.Is(err, sql.ErrNoRows) {
 		_, _ = pbkdf2.Key(sha256.New, pw, make([]byte, 16), passwordIterations, 32) // same time as a wrong password
 		return Subscriber{}, ErrBadLogin
@@ -1124,9 +1126,12 @@ func (s *Store) Login(username, pw string) (Subscriber, error) {
 	if err != nil {
 		return Subscriber{}, err
 	}
-	got, err := pbkdf2.Key(sha256.New, pw, salt, iter, len(sum))
-	if err != nil || subtle.ConstantTimeCompare(got, sum) != 1 {
-		return Subscriber{}, ErrBadLogin
+	// The list key stands in for the password in a downloaded playlist (lists.go); it never opens anything else.
+	if !(listKey != "" && strings.HasPrefix(pw, listKeyPrefix) && subtle.ConstantTimeCompare([]byte(pw), []byte(listKey)) == 1) {
+		got, err := pbkdf2.Key(sha256.New, pw, salt, iter, len(sum))
+		if err != nil || subtle.ConstantTimeCompare(got, sum) != 1 {
+			return Subscriber{}, ErrBadLogin
+		}
 	}
 	s.mu.Lock()
 	if len(s.logins) > 20000 {

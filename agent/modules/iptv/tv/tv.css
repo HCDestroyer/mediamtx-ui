@@ -489,3 +489,20 @@ video::cue { font-family: "Nunito TV", Nunito, sans-serif; font-size: 1.75rem; f
 @media (orientation: portrait) {
   .quick { top: auto; left: 1rem; right: 1rem; bottom: 1rem; width: auto; max-width: none; max-height: 75%; }
 }
+
+/* The family PIN on a phone or a low window: it scrolls instead of spilling, centred only while it fits
+   ("safe" keeps the title reachable), and the pad shrinks. */
+.pin { overflow-y: auto; justify-content: safe center; }
+@media (max-height: 640px) {
+  .pin { gap: 0.5rem; padding-block: 1rem; }
+  .pin h1 { font-size: 1.75rem; margin: 0; }
+  .pin-text { font-size: 1rem; }
+  .pin-pad { gap: 0.5rem; }
+  .pin-pad button { height: 3.25rem; font-size: 1.5rem; }
+  .pin-error { min-height: 1.25rem; font-size: 1rem; }
+}
+@media (max-width: 480px) {
+  .pin { padding-inline: 1rem; }
+  .pin-pad { grid-template-columns: repeat(3, minmax(0, 4.75rem)); }
+  .pin-text, .pin-also, .pin .kids-hint { font-size: 0.9375rem; }
+}

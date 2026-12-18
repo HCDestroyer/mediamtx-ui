@@ -238,6 +238,8 @@ export interface IptvSummary {
   linked: number;
   streams: number;
   listening: boolean;
+  /** The listener's ports and whether each opened. */
+  ports?: Array<{ port: number; main?: boolean; up: boolean; error?: string }>;
   devicesPending?: number;
   devices?: number;
   /** Zones whose TVs look worse in the last two days than in the week before. */
@@ -263,7 +265,11 @@ export interface IptvPayAccount { bank: string; kind?: string; number: string; h
 /** How subscribers pay: Argos's own data wins for its subscribers, field by field. */
 export interface IptvPayment { instructions?: string; accounts?: IptvPayAccount[]; qr?: string; qrImage?: string; currency?: string }
 
-export interface IptvConfig { listen: string; serverName?: string; supportPhone?: string;
+export interface IptvConfig { listen: string;
+  /** More ports of the same listener (players behind a network that allows only 80, an old panel's port). */
+  extraPorts?: number[];
+  /** How subscribers reach this server from outside (reverse proxy, NAT): lists and links are built with them. */
+  publicUrls?: string[]; serverName?: string; supportPhone?: string;
   /** Stream id of the operator's channel a subscriber cut for not paying can still watch; absent or 0: none. */
   cutChannel?: number; payment?: IptvPayment; multicastNetworks?: string[]; wirelessNetworks?: string[]; argos: IptvArgos;
   /** XMLTV addresses (plain or .gz) for the guide of the days ahead; the EIT gives now and next. */
@@ -594,6 +600,12 @@ export function iptvApi(client: AgentClient) {
     sessions: () => r<IptvSession[]>("GET", `${base}/sessions`),
     kick: (subscriberId: number) => r<void>("DELETE", `${base}/sessions/${subscriberId}`),
     channels: () => r<IptvChannel[]>("GET", `${base}/channels`),
+    /** A subscriber's playlist links, with the list key in place of the password (made the first time). */
+    lists: (id: number, origin = 0) => r<ListLinks>("GET", `${base}/subscribers/${id}/lists?origin=${origin}`),
+    /** A new list key: lists downloaded before stop working. */
+    rotateListKey: (id: number, origin = 0) => r<ListLinks>("POST", `${base}/subscribers/${id}/lists/key?origin=${origin}`),
+    /** The playlist itself, as text. */
+    listFile: (id: number, type: "m3u_plus" | "m3u", output: "ts" | "m3u8" = "ts", origin = 0) => r<string>("GET", `${base}/subscribers/${id}/lists/file?type=${type}&output=${output}&origin=${origin}`),
     logos: () => r<IptvLogo[]>("GET", `${base}/logos`),
     /** Uploads up to 40 pictures (base64 or data: URLs); each answers with its logo or why it was refused. */
     uploadLogos: (files: Array<{ name: string; data: string }>) => r<Array<{ name: string; logo?: IptvLogo; error?: string }>>("POST", `${base}/logos`, { files }, 120_000),
@@ -775,4 +787,17 @@ export function logoSrc(logo: string | undefined): string {
   if (!logo) return "";
   if (logo.startsWith(GALLERY_PREFIX)) return `${logoBase}/api/v1/iptv/logo-files/${logo.slice(GALLERY_PREFIX.length)}`;
   return logo;
+}
+
+/** The addresses a player takes for one subscriber, carrying the list key (k_…) instead of the password. */
+export interface ListLinks {
+  /** The addresses to build with: the public ones of the settings, then this server as the panel sees it. */
+  origins: string[];
+  server: string;
+  username: string;
+  key: string;
+  m3uPlus: string;
+  m3u: string;
+  hls: string;
+  epg: string;
 }

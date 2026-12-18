@@ -16,6 +16,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -587,39 +588,68 @@ private fun fetch(url: String): ByteArray? {
 @Composable
 internal fun PinScreen(title: String, text: String, typed: Int, keys: List<String>, selected: Int, error: String, tv: Boolean, onKey: (Int) -> Unit, onCancel: () -> Unit) {
     val ink = Color(0xFF2B2112)
-    Column(
-        Modifier.fillMaxSize().background(Color(0xFFFFF4D6)).padding(px(40)),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(px(16), Alignment.CenterVertically),
-    ) {
-        T(title, 40, ink, FontWeight.Black)
-        T(text, 20, Color(0xFF5A4A20), modifier = Modifier.width(px(720)))
-        Row(horizontalArrangement = Arrangement.spacedBy(px(20))) {
-            repeat(4) { i ->
-                Box(Modifier.size(px(24)).background(if (i < typed) ink else Color.Transparent, CircleShape).border(px(3), ink, CircleShape))
+    val soft = Color(0xFF5A4A20)
+    // The pad and the words around it: one column when the screen is tall enough, side by side when it is low (a
+    // phone on its side), and it scrolls rather than spill off the screen.
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFFFFF4D6)).padding(px(24))) {
+        val low = maxHeight < px(780)
+        val info: @Composable () -> Unit = {
+            T(title, if (low) 32 else 40, ink, FontWeight.Black)
+            T(text, 18, soft, modifier = Modifier.widthIn(max = px(640)))
+            Row(horizontalArrangement = Arrangement.spacedBy(px(20))) {
+                repeat(4) { i ->
+                    Box(Modifier.size(px(22)).background(if (i < typed) ink else Color.Transparent, CircleShape).border(px(3), ink, CircleShape))
+                }
             }
+            if (error.isNotEmpty()) T(error, 18, Color(0xFFB3261E), FontWeight.Black)
         }
-        keys.chunked(3).forEachIndexed { r, row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(px(14))) {
-                row.forEachIndexed { k, key ->
-                    val i = r * 3 + k
-                    val shape = RoundedCornerShape(px(20))
-                    Box(
-                        Modifier.size(px(88), px(70)).background(Color(0xFFFFE3A3), shape)
-                            .then(if (i == selected) Modifier.border(px(5), ink, shape) else Modifier)
-                            .clickable { onKey(i) },
-                        contentAlignment = Alignment.Center,
-                    ) { T(key, 30, ink, FontWeight.Black) }
+        val foot: @Composable () -> Unit = {
+            Box(
+                Modifier.background(Color(0x1F2B2112), RoundedCornerShape(px(20))).clickable(onClick = onCancel)
+                    .padding(horizontal = px(28), vertical = px(10)),
+            ) { T("Cancelar", 20, ink, FontWeight.Black) }
+            T(if (tv) "También puede marcarlo con los números del control. Atrás: cancelar." else "También puede escribirlo con los números del teclado.", 14, soft,
+                modifier = Modifier.widthIn(max = px(560)))
+            T("¿Olvidó el PIN? Pida al operador que apague y vuelva a encender el modo niños de este equipo.", 14, soft, modifier = Modifier.widthIn(max = px(560)))
+        }
+        val pad: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(px(12)), horizontalAlignment = Alignment.CenterHorizontally) {
+                keys.chunked(3).forEachIndexed { r, row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(px(12))) {
+                        row.forEachIndexed { k, key ->
+                            val i = r * 3 + k
+                            val shape = RoundedCornerShape(px(18))
+                            Box(
+                                Modifier.size(px(84), px(if (low) 60 else 68)).background(Color(0xFFFFE3A3), shape)
+                                    .then(if (i == selected) Modifier.border(px(5), ink, shape) else Modifier)
+                                    .clickable { onKey(i) },
+                                contentAlignment = Alignment.Center,
+                            ) { T(key, 28, ink, FontWeight.Black) }
+                        }
+                    }
                 }
             }
         }
-        T(error, 20, Color(0xFFB3261E), FontWeight.Black)
-        T(if (tv) "También puede marcarlo con los números del control. Atrás: cancelar." else "También puede escribirlo con los números del teclado.", 16, Color(0xFF5A4A20))
-        Box(
-            Modifier.background(Color(0x1F2B2112), RoundedCornerShape(px(20))).clickable(onClick = onCancel)
-                .padding(horizontal = px(28), vertical = px(10)),
-        ) { T("Cancelar", 22, ink, FontWeight.Black) }
-        T("¿Olvidó el PIN? Pida al operador que apague y vuelva a encender el modo niños de este equipo.", 16, Color(0xFF5A4A20))
+        if (low) {
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(px(40), Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                Column(
+                    Modifier.weight(1f, fill = false).widthIn(max = px(640)).verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(px(12)),
+                ) { info(); foot() }
+                Box(Modifier.verticalScroll(rememberScrollState())) { pad() }
+            }
+        } else {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(px(14), Alignment.CenterVertically),
+            ) {
+                info()
+                pad()
+                foot()
+            }
+        }
     }
 }
 
