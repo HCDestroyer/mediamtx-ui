@@ -12,12 +12,16 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -253,57 +257,82 @@ fun AccountsScreen(
     var confirm by remember { mutableStateOf("") }
     // Changing the kind of device redraws everything: it asks first, with what will happen.
     var deviceAsk by remember { mutableStateOf(false) }
-    Solid {
-        Column(Modifier.widthIn(max = px(720)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(px(18))) {
-            if (formFactor == "phone") Mono("⇄", 72) // a TV screen needs the room for the device section
-            T("Ajustes", 36, weight = FontWeight.Black)
-            T("CUENTAS", 15, C.gold, FontWeight.Black)
-            T("Cambie entre sus servidores Nodo y sus cuentas Xtream sin volver a escribirlas. Se guardan solo en este equipo.", 18, C.muted)
-            if (accounts.isEmpty()) T("Todavía no hay cuentas guardadas.", 18, C.muted)
-            accounts.forEachIndexed { i, a ->
-                val inUse = a.key == active
-                Column(verticalArrangement = Arrangement.spacedBy(px(6))) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(px(12)), verticalAlignment = Alignment.CenterVertically) {
-                        NodoButton(
-                            (if (a.xtream) "XC  " else "Nodo  ") + a.name + if (inUse) "  · en uso" else "",
-                            { onPick(a) },
-                            Modifier.weight(1f),
-                            primary = inUse,
-                            focus = if (i == 0) first else null,
-                        )
-                        NodoButton(if (confirm == a.key) "¿Quitar?" else "Quitar", {
-                            if (confirm == a.key) { confirm = ""; onForget(a) } else confirm = a.key
-                        })
-                    }
-                    T(a.server + if (a.xtream) " · usuario ${a.user}" else "", 15, C.muted, maxLines = 1)
+    val tv = formFactor != "phone"
+    Box(Modifier.fillMaxSize().background(C.ink).padding(horizontal = px(36), vertical = px(28)), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = px(760)).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(px(22))) {
+            BackBar("Ajustes", onBack, null, tv)
+            SettingsGroup("CUENTAS", footer = "Toque una cuenta para usarla. Se guardan solo en este equipo, con su usuario y contraseña.") {
+                if (accounts.isEmpty()) SettingRow("Todavía no hay cuentas guardadas", valueColor = C.muted)
+                accounts.forEachIndexed { i, a ->
+                    val inUse = a.key == active
+                    if (i > 0) RowLine()
+                    SettingRow(
+                        a.name,
+                        subtitle = a.server.removePrefix("http://").removePrefix("https://") + if (a.xtream) " · usuario ${a.user}" else "",
+                        onClick = { if (!inUse) onPick(a) },
+                        chevron = false,
+                        focus = if (i == 0) first else null,
+                        leading = { Mono(if (a.xtream) "XC" else "N", 52, bg = if (a.xtream) C.track else C.gold, fg = if (a.xtream) C.text else C.ink, exact = true) },
+                        trailing = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(px(10)), verticalAlignment = Alignment.CenterVertically) {
+                                if (inUse) Pill("En uso", C.green)
+                                // «Quitar» asks once: a remote's OK pressed one row too far must not lose an account.
+                                SmallAction(if (confirm == a.key) "¿Quitar?" else "Quitar", C.red) {
+                                    if (confirm == a.key) { confirm = ""; onForget(a) } else confirm = a.key
+                                }
+                            }
+                        },
+                    )
                 }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(px(16))) {
-                NodoButton("+ Servidor Nodo", { onAdd(false) }, focus = if (accounts.isEmpty()) first else null)
-                NodoButton("+ Cuenta Xtream", { onAdd(true) })
+                RowLine()
+                SettingRow("Agregar servidor Nodo", onClick = { onAdd(false) }, focus = if (accounts.isEmpty()) first else null,
+                    leading = { Mono("+", 52, bg = C.chip, fg = C.gold, exact = true) })
+                RowLine()
+                SettingRow("Agregar cuenta Xtream", onClick = { onAdd(true) },
+                    leading = { Mono("+", 52, bg = C.chip, fg = C.gold, exact = true) })
             }
             if (formFactor.isNotEmpty()) {
-                val tv = formFactor == "tv"
-                Spacer(Modifier.height(px(8)))
-                T("ESTE EQUIPO", 15, C.gold, FontWeight.Black)
-                T("Se usa como " + (if (tv) "televisor (con control remoto)." else "teléfono o tableta (con el dedo)."), 18, C.muted)
-                if (!deviceAsk) {
-                    NodoButton(if (tv) "Cambiar a teléfono o tableta" else "Cambiar a televisor", { deviceAsk = true })
-                } else {
-                    T(
-                        if (tv) "¿Usar este equipo como teléfono o tableta? La pantalla se reorganiza para el dedo y en vertical."
-                        else "¿Usar este equipo como televisor? La pantalla pasa a horizontal y se maneja con control remoto.",
-                        18, C.text, FontWeight.Black,
+                val isTv = formFactor == "tv"
+                SettingsGroup("ESTE EQUIPO", footer = "Cambia cómo se ve y se maneja la app en este equipo.") {
+                    SettingRow(
+                        "Tipo de equipo",
+                        subtitle = if (isTv) "Control remoto, siempre a lo ancho" else "Con el dedo, gira como se sostenga",
+                        value = if (isTv) "Televisor" else "Teléfono o tableta",
+                        onClick = { deviceAsk = !deviceAsk },
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(px(16))) {
-                        NodoButton("Sí, cambiar", { deviceAsk = false; onFormFactor() }, primary = true)
-                        NodoButton("No", { deviceAsk = false })
+                    if (deviceAsk) {
+                        RowLine()
+                        Column(Modifier.padding(horizontal = px(24), vertical = px(14)), verticalArrangement = Arrangement.spacedBy(px(14))) {
+                            T(
+                                if (isTv) "¿Usar este equipo como teléfono o tableta? La pantalla se reorganiza para el dedo y en vertical."
+                                else "¿Usar este equipo como televisor? La pantalla pasa a horizontal y se maneja con control remoto.",
+                                18, C.text, FontWeight.Bold,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(px(16))) {
+                                NodoButton("Sí, cambiar", { deviceAsk = false; onFormFactor() }, primary = true)
+                                NodoButton("No", { deviceAsk = false })
+                            }
+                        }
                     }
                 }
             }
-            NodoButton("Volver", onBack)
+            Spacer(Modifier.height(px(12)))
         }
     }
+}
+
+/** A small text action inside a row, such as «Quitar». */
+@Composable
+private fun SmallAction(label: String, color: Color, onClick: () -> Unit) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    Box(
+        Modifier.border(px(3), if (focused) C.gold else Color.Transparent, RoundedCornerShape(px(18)))
+            .background(if (focused) C.track else C.ink.copy(alpha = 0.35f), RoundedCornerShape(px(18)))
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .focusable(interactionSource = source)
+            .padding(horizontal = px(14), vertical = px(8)),
+    ) { T(label, 16, color, FontWeight.Black, maxLines = 1) }
 }
 
 @Composable

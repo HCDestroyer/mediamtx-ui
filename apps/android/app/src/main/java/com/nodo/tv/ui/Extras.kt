@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -77,7 +78,13 @@ internal fun GuideScreen(
     onDayShift: (Int) -> Unit = {},
     /** Touch: a programme of the days (the one on now plays, a later one sets or clears its reminder). */
     onProgram: (com.nodo.tv.data.Program) -> Unit = {},
+    /** A phone held upright: one list, the channel tapped opens its days under itself. */
+    upright: Boolean = false,
 ) {
+    if (upright) {
+        GuideUpright(channels, selected, currentKey, guide, onPick, onClose, day, daySel, dayOff, reminded, onSelect, onDayShift, onProgram)
+        return
+    }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(15_000); now = System.currentTimeMillis() } }
     val list = rememberLazyListState()
@@ -150,6 +157,88 @@ internal fun GuideScreen(
                 else -> "▲ ▼: canal · ►: programación de los próximos días · OK: ver · Atrás: volver"
             }, 15, C.muted,
         )
+    }
+}
+
+/**
+ * The guide on a phone held upright: the channels with what is on now and next; a tap opens the channel's days under
+ * it, with «Ver ahora», and a programme that comes later sets a reminder.
+ */
+@Composable
+private fun GuideUpright(
+    channels: List<Channel>,
+    selected: Int,
+    currentKey: String?,
+    guide: Map<String, GuideEntry>,
+    onPick: (Channel) -> Unit,
+    onClose: () -> Unit,
+    day: List<com.nodo.tv.data.Program>?,
+    daySel: Int,
+    dayOff: Int,
+    reminded: (com.nodo.tv.data.Program) -> Boolean,
+    onSelect: (Int) -> Unit,
+    onDayShift: (Int) -> Unit,
+    onProgram: (com.nodo.tv.data.Program) -> Unit,
+) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { delay(15_000); now = System.currentTimeMillis() } }
+    // Nothing opens until a channel is tapped: the list first, then the days of the one picked.
+    var open by remember { mutableStateOf(false) }
+    val list = rememberLazyListState()
+    LaunchedEffect(Unit) { runCatching { list.scrollToItem(maxOf(0, selected - 1)) } }
+    Column(Modifier.fillMaxSize().background(C.ink).padding(horizontal = px(22), vertical = px(22)), verticalArrangement = Arrangement.spacedBy(px(14))) {
+        BackBar("Guía", onClose)
+        T(SimpleDateFormat("EEEE d 'de' MMMM · HH:mm", Locale("es")).format(Date(now)).replaceFirstChar { it.uppercase() }, 17, C.muted)
+        LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(px(8)), modifier = Modifier.weight(1f)) {
+            itemsIndexed(channels, key = { _, c -> c.key }) { i, c ->
+                val sel = open && i == selected
+                val g = guide[c.key]
+                val shape = RoundedCornerShape(px(18))
+                Column(
+                    Modifier.fillMaxWidth().background(if (sel) C.track else C.chip, shape)
+                        .then(if (sel) Modifier.border(px(3), C.gold, shape) else Modifier),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { if (sel) open = false else { open = true; onSelect(i) } }
+                            .padding(horizontal = px(14), vertical = px(12)),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(px(12)),
+                    ) {
+                        T(c.num.toString(), 17, if (sel) C.gold else C.muted, FontWeight.Black, Modifier.width(px(38)))
+                        Logo(c, 46)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(px(3))) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(px(8))) {
+                                T(c.name, 17, C.text, FontWeight.Black, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                                if (c.key == currentKey) Pill("Viendo", C.gold)
+                            }
+                            val p = g?.now
+                            T(p?.title ?: "Sin información de la programación", 15, if (p != null) C.soft else C.muted, FontWeight.Bold, maxLines = 1)
+                            if (p != null && p.start > 0 && p.end > p.start) {
+                                val f = ((now / 1000f - p.start) / (p.end - p.start)).coerceIn(0f, 1f)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(px(8))) {
+                                    Box(Modifier.weight(1f).height(px(4)).background(C.ink, CircleShape)) {
+                                        Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(C.gold, CircleShape))
+                                    }
+                                    T("${hhmm(p.start)}–${hhmm(p.end)}", 12, C.muted)
+                                }
+                            }
+                            g?.next?.let { n -> T("Después${if (n.start > 0) " " + hhmm(n.start) else ""} · ${n.title}", 13, C.muted, FontWeight.Normal, maxLines = 1) }
+                        }
+                        T(if (sel) "⌃" else "⌄", 22, C.muted, FontWeight.Normal)
+                    }
+                    if (sel) {
+                        Column(Modifier.padding(start = px(10), end = px(10), bottom = px(12)), verticalArrangement = Arrangement.spacedBy(px(10))) {
+                            NodoButton("▶  Ver ahora", { onPick(c) }, Modifier.fillMaxWidth(), primary = true)
+                            if (day == null || day.isNotEmpty()) {
+                                DayPanel(c, day, true, daySel, dayOff, now / 1000, reminded, Modifier.fillMaxWidth(),
+                                    touch = true, onDayShift = onDayShift, onProgram = onProgram)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        T("Toque un canal para ver su programación · toque un programa que viene para que le avisemos", 13, C.muted)
     }
 }
 
@@ -246,9 +335,15 @@ internal fun NetScreen(p: NetProgress?, tv: Boolean, onAgain: () -> Unit, onClos
         verticalArrangement = Arrangement.spacedBy(px(16)),
     ) {
         T("Prueba de red", 38, weight = FontWeight.Black)
-        T("Mide la conexión de este equipo con el servidor de Nodo. El resultado también llega al operador.", 19, C.soft)
+        val channel = p?.via == "canal"
+        T(
+            if (channel) "Mide la conexión de este equipo con el servidor Xtream. La velocidad se mide con el canal que estaba viendo, que se pausa unos segundos y vuelve solo."
+            else "Mide la conexión de este equipo con el servidor de Nodo. El resultado también llega al operador.",
+            19, C.soft,
+        )
         Spacer(Modifier.height(px(6)))
-        NET_STEPS.forEach { (key, title, text) ->
+        NET_STEPS.forEach { (key, title, general) ->
+            val text = if (channel && key == "down") "Leemos el canal como lo haría el reproductor: no pasa de lo que el servidor manda para ese canal." else general
             val pings = p?.pings.orEmpty()
             val tail = if (pings.size > 1) pings.drop(1) else pings
             val (value, state) = when (key) {
@@ -262,7 +357,7 @@ internal fun NetScreen(p: NetProgress?, tv: Boolean, onAgain: () -> Unit, onClos
                     else -> "" to 0
                 }
                 else -> when {
-                    r != null -> "%.1f Mbps".format(Locale.US, r.downMbps) to grade(r.downMbps >= 10, r.downMbps >= 5)
+                    r != null -> "%.1f Mbps".format(Locale.US, r.downMbps) to (if (r.channelOnly) grade(r.downMbps >= 3, r.downMbps >= 1.5) else grade(r.downMbps >= 10, r.downMbps >= 5))
                     p != null && p.downSec > 0 -> "%.1f Mbps".format(Locale.US, p.downBytes * 8 / p.downSec / 1e6) to 0
                     else -> "" to 0
                 }
@@ -284,6 +379,8 @@ internal fun NetScreen(p: NetProgress?, tv: Boolean, onAgain: () -> Unit, onClos
         val verdict = when {
             p?.phase == "error" -> p.error
             r == null -> "Midiendo… tarda unos segundos."
+            r.verdict == "buena" && r.channelOnly -> "Conexión buena: el canal llega sin problema."
+            r.verdict == "lenta" && r.channelOnly -> "El canal llega lento: puede haber cortes. Acerque el equipo al módem o use cable."
             r.verdict == "buena" -> "Conexión buena: los canales en HD se ven sin cortes."
             r.verdict == "justa" -> "Conexión justa: alcanza para HD, con poco margen si otros equipos usan internet."
             r.verdict == "inestable" -> "La conexión varía mucho: el equipo guardará más video de reserva para evitar cortes."
@@ -652,6 +749,70 @@ internal fun UpdateCard(s: AppModel.UpdateState, tv: Boolean, modifier: Modifier
             Box(Modifier.background(C.chip, RoundedCornerShape(px(24))).clickable(onClick = onLater).padding(horizontal = px(22), vertical = px(10))) {
                 T(if (tv) "Atrás · Más tarde" else "Más tarde", 18, weight = FontWeight.Black)
             }
+        }
+    }
+}
+
+/**
+ * «Mi cuenta», full screen in either way the phone is held: who is signed in, how the account stands, this device, and
+ * signing out. «Volver» (or Back) goes to the options.
+ */
+@Composable
+internal fun AccountScreen(
+    account: com.nodo.tv.data.Account?,
+    statement: com.nodo.tv.data.Statement?,
+    deviceLabel: String,
+    version: String,
+    xtream: Boolean,
+    tv: Boolean,
+    onLogout: () -> Unit,
+    onBack: () -> Unit,
+    onVersionTap: () -> Unit,
+) {
+    val first = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    Box(Modifier.fillMaxSize().background(C.ink).padding(horizontal = px(36), vertical = px(28)), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.widthIn(max = px(760)).fillMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(px(22)),
+        ) {
+            BackBar("Mi cuenta", onBack, first, tv)
+            val name = account?.name?.ifEmpty { account.user }.orEmpty()
+            val (state, color) = when {
+                account?.overdue == true -> "Pago pendiente" to C.gold
+                account?.state == "activo" -> "Al día" to C.green
+                account?.state == "corte" -> "En pausa" to C.red
+                account?.state == "pendiente" -> "Por activar" to C.gold
+                else -> (account?.state ?: "") to C.muted
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(px(18))) {
+                Mono(name.ifEmpty { "?" }, 76)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(px(6))) {
+                    T(name.ifEmpty { "Sin nombre" }, 28, weight = FontWeight.Black, maxLines = 2)
+                    if (account?.user?.isNotEmpty() == true && account.user != name) T("Usuario ${account.user}", 16, C.muted)
+                    if (state.isNotEmpty()) Pill(state, color)
+                }
+            }
+            if (statement != null && (statement.balance.isNotEmpty() || statement.reference.isNotEmpty())) {
+                SettingsGroup("ESTADO DE CUENTA") {
+                    if (statement.balance.isNotEmpty()) SettingRow("Saldo", value = "${statement.currency} ${statement.balance}".trim())
+                    if (statement.balance.isNotEmpty() && statement.reference.isNotEmpty()) RowLine()
+                    if (statement.reference.isNotEmpty()) SettingRow("Referencia de pago", value = statement.reference, valueColor = C.text)
+                }
+            }
+            SettingsGroup("ESTE EQUIPO") {
+                if (deviceLabel.isNotEmpty()) { SettingRow("Nombre", value = deviceLabel, valueColor = C.text); RowLine() }
+                SettingRow("Servicio", value = if (xtream) "Cuenta Xtream" else "Nodo", valueColor = C.text)
+                RowLine()
+                SettingRow("Versión", subtitle = version, modifier = Modifier.clickable(onClick = onVersionTap))
+            }
+            SettingsGroup("", footer = if (xtream) "La cuenta queda guardada en Ajustes para volver a entrar." else "Para volver a ver, este equipo se habilita otra vez con su código.") {
+                SettingRow(
+                    if (tv) "Cerrar sesión en esta TV" else "Cerrar sesión en este equipo",
+                    titleColor = C.red, onClick = onLogout, chevron = false,
+                )
+            }
+            Spacer(Modifier.height(px(12)))
         }
     }
 }

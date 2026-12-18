@@ -45,7 +45,7 @@ fun resolve(origin: String, url: String): String = when {
 class Response(val status: Int, val body: String, val headers: Map<String, String>)
 
 /** The device side of the Lineup API, at [origin] + [base] ("/nodo/v1"). */
-class Api(val origin: String, private val base: String = "/nodo/v1") {
+class Api(val origin: String, private val base: String = "/nodo/v1") : NetProbe {
     @Volatile var token: String = ""
     /** Told of every device status the server answers, so the app sees an update as soon as one is on offer. */
     @Volatile var onDevice: ((DeviceState) -> Unit)? = null
@@ -133,7 +133,7 @@ class Api(val origin: String, private val base: String = "/nodo/v1") {
     }
 
     /** One round trip to the server (GET /prueba, empty answer): its time in milliseconds. */
-    suspend fun ping(): Double = withContext(Dispatchers.IO) {
+    override suspend fun ping(): Double = withContext(Dispatchers.IO) {
         val c = URL(url("/prueba")).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 5000
@@ -151,7 +151,7 @@ class Api(val origin: String, private val base: String = "/nodo/v1") {
     }
 
     /** Downloads [kb] kilobytes of test data; [progress] gets the bytes read so far. Returns bytes and seconds. */
-    suspend fun download(kb: Int, progress: (Long) -> Unit = {}): Pair<Long, Double> = withContext(Dispatchers.IO) {
+    override suspend fun download(kb: Int, progress: (Long) -> Unit): Pair<Long, Double> = withContext(Dispatchers.IO) {
         val c = URL(url("/prueba?kb=$kb")).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 5000

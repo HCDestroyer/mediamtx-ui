@@ -82,6 +82,13 @@ class Xtream(val origin: String, val user: String, val password: String) {
     /** Now and next of one channel. */
     suspend fun shortEpg(streamId: Int): GuideEntry? = parseShortEpg(JSONObject(get("get_short_epg", "&stream_id=$streamId&limit=2")))
 
+    /** A channel's programmes from now on, as many as the server gives (up to [limit]), for the guide's days. */
+    suspend fun programmes(streamId: Int, limit: Int = 60): List<Program> =
+        parseListings(JSONObject(get("get_short_epg", "&stream_id=$streamId&limit=$limit")))
+
+    /** The network test against this server, its speed read from [streamUrl]. */
+    fun probe(streamUrl: String, userAgent: String) = StreamProbe("$origin/player_api.php?username=${q(user)}&password=${q(password)}", streamUrl, userAgent)
+
     fun liveUrl(streamId: Int, ext: String) = "$origin/live/${seg(user)}/${seg(password)}/$streamId.$ext"
 
     companion object {
@@ -126,13 +133,18 @@ class Xtream(val origin: String, val user: String, val password: String) {
         }.getOrElse { runCatching { String(java.util.Base64.getMimeDecoder().decode(s)) }.getOrDefault(s) }
 
         fun parseShortEpg(o: JSONObject): GuideEntry? {
-            val list = o.optJSONArray("epg_listings") ?: return null
-            val progs = (0 until list.length()).mapNotNull { list.optJSONObject(it) }.map { e ->
+            val progs = parseListings(o)
+            if (progs.isEmpty()) return null
+            return GuideEntry(progs.getOrNull(0), progs.getOrNull(1))
+        }
+
+        /** The epg_listings of get_short_epg (titles and descriptions in base64), in order. */
+        fun parseListings(o: JSONObject): List<Program> {
+            val list = o.optJSONArray("epg_listings") ?: return emptyList()
+            return (0 until list.length()).mapNotNull { list.optJSONObject(it) }.map { e ->
                 Program(b64(e.optString("title")), b64(e.optString("description")),
                     e.optString("start_timestamp").toLongOrNull() ?: 0, e.optString("stop_timestamp").toLongOrNull() ?: 0)
             }.filter { it.title.isNotEmpty() }.sortedBy { it.start }
-            if (progs.isEmpty()) return null
-            return GuideEntry(progs.getOrNull(0), progs.getOrNull(1))
         }
     }
 }

@@ -250,6 +250,24 @@ Xtream en producción. Se entra con «Usar una cuenta Xtream» en la pantalla de
   decodificador por software de Android y lo recuerda en ese equipo. Si un canal igual no arranca, la tarjeta
   «Recuperando la señal» dice qué vio el reproductor (estado, códec, segundos en memoria y error).
 
+### Teléfono: Mi cuenta, Ajustes, guía vertical y EPG de Xtream (0.11.1)
+
+- **Opciones** se agrupa en secciones (Este canal, Cuenta y equipo, Niños). Lo que abre otra pantalla lleva ›.
+- **Mi cuenta** ocupa la pantalla entera, derecha o acostada, con «‹ Volver». Muestra el estado (Al día, Pago
+  pendiente, En pausa), el estado de cuenta, este equipo y la versión, y abajo «Cerrar sesión». Con el control remoto el
+  foco empieza en Volver, así que un OK de más ya no cierra la sesión.
+- **Ajustes** es una lista con secciones: cuentas (toque para usar, «En uso», «Quitar» pide confirmación, agregar
+  servidor Nodo o cuenta Xtream) y Este equipo (tipo de equipo, con confirmación).
+- **Guía en vertical:** el teléfono ya no gira. Cada canal muestra lo de ahora con su avance y lo que sigue. Un toque
+  abre debajo «▶ Ver ahora» y la programación de los próximos días.
+- **Con un menú abierto** (Opciones, guía, Mi cuenta…), deslizar sobre la imagen ya no cambia de canal.
+- **Prueba de red con cuentas Xtream:** mide la respuesta del servidor Xtream y la velocidad leyendo el canal que se
+  estaba viendo (se pausa unos segundos, porque muchas líneas aceptan una sola conexión, y vuelve solo). La velocidad no
+  pasa de lo que el servidor manda para ese canal, así que el veredicto se ajusta a eso.
+- **EPG de Xtream:** la guía pide lo de ahora y lo que sigue de todos los canales (seis a la vez, cada 5 minutos). Un
+  canal sin guía se vuelve a preguntar a la media hora. La programación de los próximos días también llega por Xtream.
+  Si el servidor Xtream no tiene EPG cargada (`get_short_epg` vacío, XMLTV sin programas), no hay nada que mostrar.
+
 ### Imagen entrelazada: campos juntados y recuperados (0.11.0)
 
 Muchos canales de satélite llegan entrelazados y en campos: cada imagen va en dos mitades, líneas pares e impares.

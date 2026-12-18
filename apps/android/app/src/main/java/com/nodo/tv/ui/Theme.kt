@@ -6,7 +6,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -142,3 +148,85 @@ fun initials(name: String): String {
 }
 
 val Zero = 0.dp
+
+/** A titled group of rows on one card, as in a phone's settings: the rows read as a list, not as buttons. */
+@Composable
+fun SettingsGroup(title: String, modifier: Modifier = Modifier, footer: String = "", content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(px(8))) {
+        if (title.isNotEmpty()) T(title, 14, C.gold, FontWeight.Black, Modifier.padding(start = px(10)))
+        Column(Modifier.fillMaxWidth().background(C.chip, RoundedCornerShape(px(22))).padding(vertical = px(6)), content = content)
+        if (footer.isNotEmpty()) T(footer, 14, C.muted, modifier = Modifier.padding(horizontal = px(10)))
+    }
+}
+
+/**
+ * One row of a [SettingsGroup]: what it is, a line under it, and its value or where it leads (›). With [onClick] it
+ * takes the remote's focus (a gold edge) and a tap.
+ */
+@Composable
+fun SettingRow(
+    title: String,
+    subtitle: String = "",
+    value: String = "",
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    valueColor: Color = C.gold,
+    titleColor: Color = C.text,
+    chevron: Boolean = onClick != null,
+    focus: FocusRequester? = null,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(px(16))
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = px(6))
+            .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+            .border(px(3), if (focused) C.gold else Color.Transparent, shape)
+            .background(if (focused) C.track else Color.Transparent, shape)
+            .then(if (onClick != null) Modifier.clickable(interactionSource = source, indication = null, onClick = onClick).focusable(interactionSource = source) else Modifier)
+            .padding(horizontal = px(18), vertical = px(14)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(px(16)),
+    ) {
+        leading?.invoke()
+        Column(Modifier.weight(1f)) {
+            T(title, 21, titleColor, FontWeight.Bold, maxLines = 2)
+            if (subtitle.isNotEmpty()) T(subtitle, 15, C.muted, FontWeight.Normal, maxLines = 2)
+        }
+        if (value.isNotEmpty()) T(value, 18, valueColor, FontWeight.Black, maxLines = 1)
+        trailing?.invoke()
+        if (chevron) T("›", 30, C.muted, FontWeight.Normal, maxLines = 1)
+    }
+}
+
+/** The thin line between two rows of a card. */
+@Composable
+fun RowLine() = Box(Modifier.fillMaxWidth().padding(horizontal = px(24)).height(px(1)).background(C.track.copy(alpha = 0.6f)))
+
+/** A small rounded label, such as «En uso». */
+@Composable
+fun Pill(text: String, color: Color, fg: Color = C.ink) =
+    Box(Modifier.background(color, RoundedCornerShape(px(14))).padding(horizontal = px(12), vertical = px(4))) { T(text, 14, fg, FontWeight.Black, maxLines = 1) }
+
+/** The «‹ Volver» of a full screen, at its top left. */
+@Composable
+fun BackBar(title: String, onBack: () -> Unit, focus: FocusRequester? = null, tv: Boolean = false) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(px(16))) {
+        Box(
+            Modifier
+                .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+                .border(px(3), if (focused) C.gold else Color.Transparent, RoundedCornerShape(px(26)))
+                .background(if (focused) C.track else C.chip, RoundedCornerShape(px(26)))
+                .clickable(interactionSource = source, indication = null, onClick = onBack)
+                .focusable(interactionSource = source)
+                .padding(horizontal = px(20), vertical = px(10)),
+        ) { T(if (tv) "‹ Atrás" else "‹ Volver", 18, C.text, FontWeight.Black, maxLines = 1) }
+        T(title, 32, C.text, FontWeight.Black, Modifier.weight(1f), maxLines = 1)
+    }
+}

@@ -337,7 +337,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 api = Api(origin)
                 device = DeviceState(Xtream.DEVICE_ID, "", "", "habilitado", "", "", 0, DeviceConfig(delivery = "http-ts", fallback = "hls"), acc)
                 _lineup.value = l
-                _guide.value = emptyMap()
+                forgetGuide()
                 if (l.channels.isEmpty()) {
                     _screen.value = Screen.NoAccess("Esta cuenta no tiene canales en vivo", "El servidor Xtream no devolvió canales para este usuario.")
                 } else {
@@ -379,7 +379,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         device = null
         _lineup.value = null
         _current.value = null
-        _guide.value = emptyMap()
+        forgetGuide()
         store.xtServer = ""
         store.xtUser = ""
         store.xtPass = ""
@@ -700,16 +700,58 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshGuide(force: Boolean = false) {
-        // Xtream: the short guide of the channel on screen (asking every channel would be one call each).
+        // Xtream has no guide of all channels in one call: the channel on screen at once, the rest a few at a time.
         xtream?.let { x ->
-            val ch = _current.value ?: return
-            viewModelScope.launch { runCatching { x.shortEpg(ch.id) }.getOrNull()?.let { _guide.value = _guide.value + (ch.key to it) } }
+            _current.value?.let { ch ->
+                viewModelScope.launch { runCatching { x.shortEpg(ch.id) }.getOrNull()?.let { _guide.value = _guide.value + (ch.key to it) } }
+            }
+            val now = System.currentTimeMillis()
+            val channels = _lineup.value?.channels.orEmpty()
+            if (channels.isEmpty() || (!force && now - guideAt < 300_000)) return
+            guideAt = now
+            viewModelScope.launch { xtreamGuide(x, channels) }
             return
         }
         val now = System.currentTimeMillis()
         if (!force && now - guideAt < 60_000) return
         guideAt = now
         viewModelScope.launch { runCatching { api?.guide() }.getOrNull()?.let { _guide.value = it } }
+    }
+
+    /**
+     * Now and next of every channel of an Xtream line, six requests at a time. A channel the server has no guide for
+     * is left out of the next rounds for half an hour, so a line without a guide costs one round, not one every time.
+     */
+    private suspend fun xtreamGuide(x: com.nodo.tv.data.Xtream, channels: List<Channel>) {
+        val now = System.currentTimeMillis()
+        val ask = channels.filter { now - (xtNoGuide[it.key] ?: 0L) > 1_800_000 }
+        val gate = kotlinx.coroutines.sync.Semaphore(6)
+        val found = java.util.concurrent.ConcurrentHashMap<String, GuideEntry>()
+        kotlinx.coroutines.coroutineScope {
+            ask.forEach { ch ->
+                launch {
+                    gate.acquire()
+                    try {
+                        val e = runCatching { x.shortEpg(ch.id) }.getOrNull()
+                        if (e != null) found[ch.key] = e else xtNoGuide[ch.key] = System.currentTimeMillis()
+                    } finally {
+                        gate.release()
+                    }
+                }
+            }
+        }
+        if (found.isNotEmpty()) _guide.value = _guide.value + found
+    }
+
+    private val xtNoGuide = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Another account: its channels share keys with the last one's (xt:<id>), so nothing of that guide may stay. */
+    private fun forgetGuide() {
+        _guide.value = emptyMap()
+        _day.value = emptyMap()
+        dayAt.clear()
+        xtNoGuide.clear()
+        guideAt = 0
     }
 
     // ---- the day of a channel, for the guide ----
@@ -719,14 +761,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val day: StateFlow<Map<String, List<com.nodo.tv.data.Program>>> = _day
     private val dayAt = HashMap<String, Long>()
 
-    /** Asks for a channel's next hours, once every five minutes at most. Not in the Xtream mode. */
+    /** Asks for a channel's next hours, once every five minutes at most. */
     fun loadDay(key: String) {
-        if (xtream != null) return
         val now = System.currentTimeMillis()
         if (now - (dayAt[key] ?: 0L) < 300_000) return
         dayAt[key] = now
+        val x = xtream
         viewModelScope.launch {
-            val list = runCatching { api?.channelGuide(key, 192) }.getOrNull() // the week the node has
+            val list = runCatching {
+                if (x != null) _lineup.value?.channels?.firstOrNull { it.key == key }?.let { x.programmes(it.id) } ?: emptyList()
+                else api?.channelGuide(key, 192) // the week the node has
+            }.getOrNull()
             if (list == null) dayAt.remove(key) else _day.value = _day.value + (key to list)
         }
     }
@@ -893,9 +938,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** The Prueba de red screen: measures the link to Nodo and sends the result to the panel. */
     fun runNetTest() {
-        if (xtream != null) return
-        val a = api ?: return
         if (netJob?.isActive == true) return
+        val x = xtream
+        if (x != null) {
+            runXtreamNetTest(x)
+            return
+        }
+        val a = api ?: return
         netJob = viewModelScope.launch {
             try {
                 netResult = NetTest.run(a) { _net.value = it }
@@ -904,6 +953,33 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 _net.value = (_net.value ?: NetProgress()).copy(phase = "error", error = (e as? ApiProblem)?.mensaje?.ifEmpty { null } ?: "No se pudo terminar la prueba: revise la conexión.")
+            }
+        }
+    }
+
+    /**
+     * An Xtream server has no test file: round trips go to its API and the speed is read from the channel being
+     * watched. The player lets go of the channel meanwhile, since many lines allow a single connection, and takes it
+     * back at the end.
+     */
+    private fun runXtreamNetTest(x: com.nodo.tv.data.Xtream) {
+        val ch = _current.value ?: _lineup.value?.channels?.firstOrNull()
+        val url = ch?.deliveries?.firstOrNull { it.type == "http-ts" }?.url ?: ch?.deliveries?.firstOrNull()?.url
+        if (url == null) {
+            _net.value = NetProgress(via = "canal", phase = "error", error = "Ponga un canal primero: la prueba mide con él.")
+            return
+        }
+        val watching = _current.value
+        netJob = viewModelScope.launch {
+            player?.stop()
+            try {
+                NetTest.run(x.probe(url, "NodoTV-Android/" + BuildConfig.VERSION_NAME)) { _net.value = it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _net.value = (_net.value ?: NetProgress(via = "canal")).copy(phase = "error", error = e.message?.takeIf { it.isNotBlank() } ?: "No se pudo terminar la prueba: revise la conexión.")
+            } finally {
+                watching?.let { tune(it) }
             }
         }
     }

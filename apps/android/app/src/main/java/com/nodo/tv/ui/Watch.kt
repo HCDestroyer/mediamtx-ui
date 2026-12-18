@@ -12,6 +12,8 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.border
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -158,9 +161,9 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
     val portrait = !vm.isTv && androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
         android.content.res.Configuration.ORIENTATION_PORTRAIT
-    // Options and the account open as a sheet while upright; the rest needs the width.
-    val sheet = layer == Layer.Options || layer == Layer.Account
-    val wide = !vm.isTv && (full || (layer != Layer.None && !sheet) || msg != null || cut || (update != null && !kids))
+    // Upright, the options open as a sheet and the account and the guide fill the screen; the rest needs the width.
+    val upright = layer == Layer.Options || layer == Layer.Account || layer == Layer.Guide
+    val wide = !vm.isTv && (full || (layer != Layer.None && !upright) || msg != null || cut || (update != null && !kids))
     LaunchedEffect(wide) { vm.wide.value = wide }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.wide.value = false } }
 
@@ -176,7 +179,12 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     }
 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    LaunchedEffect(layer) { if (layer == Layer.None) runCatching { focus.requestFocus() } }
+    // The account screen moves the remote's focus onto its own rows; leaving it, the keys come back here.
+    var lastLayer by remember { mutableStateOf(layer) }
+    LaunchedEffect(layer) {
+        if (layer == Layer.None || lastLayer == Layer.Account) runCatching { focus.requestFocus() }
+        lastLayer = layer
+    }
     // The hidden combination (▲ ▼ ▲ ▼ ▲ with volume or channel): the technician's menu, behind its PIN.
     val secret by vm.secret.collectAsState()
     LaunchedEffect(secret) { if (secret > 0 && layer != Layer.Pin && layer != Layer.Bed) layer = Layer.Tech }
@@ -308,9 +316,9 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             "Formato" to (FITS.firstOrNull { it.first == fit }?.second ?: "Ajustar"),
             "Video" to videoText(vm.store.videoMode, decoder),
             "Favorito" to if (current?.key in favourites) "★ Sí" else "No",
-            *(if (vm.isXtream) emptyArray() else arrayOf("Prueba de red" to "")),
-            "Mi cuenta" to "",
-            "Ajustes" to "Cuentas y este equipo",
+            "Prueba de red" to "Velocidad y estabilidad de la conexión",
+            "Mi cuenta" to "Estado de cuenta y cerrar sesión",
+            "Ajustes" to "Cuentas y tipo de equipo",
         ) + (if (vm.kidsEnabled) listOf(
             "Canales para niños" to "${kidsList.size}",
             "Tiempo de pantalla" to if (vm.store.kidsLimit > 0) minutesText(vm.store.kidsLimit * 60) + " al día" else "Sin límite",
@@ -630,12 +638,9 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 return true
             }
             Layer.Account -> {
-                when {
-                    ok -> { vm.logout(); layer = Layer.None }
-                    back -> layer = Layer.Options
-                    else -> return true
-                }
-                return true
+                // Its rows take the remote's focus (Volver first), so OK never signs out by surprise.
+                if (back) { layer = Layer.Options; return true }
+                return false
             }
             Layer.Tech -> {
                 if (!techUnlocked) {
@@ -728,51 +733,96 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
         return false
     }
 
-    // Options and the account: a panel at the side when sideways, a sheet over the channels when upright.
+    // The options: a panel at the side when sideways, a sheet over the channels when upright.
     val sheets: @Composable (Modifier) -> Unit = { m ->
         if (layer == Layer.Options) {
-            Panel("Opciones", m) {
-                options().forEachIndexed { i, (label, value) ->
+            val scroll = androidx.compose.foundation.rememberScrollState()
+            val items = options()
+            // The remote's selection stays in view: the list scrolls by the share of the way down it is.
+            LaunchedEffect(optIndex, scroll.maxValue) {
+                if (items.size > 1) scroll.animateScrollTo(scroll.maxValue * optIndex / (items.size - 1))
+            }
+            Panel("Opciones", m, scroll) {
+                var section = ""
+                items.forEachIndexed { i, (label, value) ->
+                    val s = optionSection(label)
+                    if (s != section) {
+                        section = s
+                        if (s.isNotEmpty()) T(s, 13, C.gold, FontWeight.Black, Modifier.padding(start = px(20), top = px(if (i == 0) 0 else 14), bottom = px(2)))
+                    }
+                    val nav = label in OPTION_SCREENS
+                    val sel = vm.isTv && i == optIndex
                     Row(
-                        Modifier.fillMaxWidth().background(if (i == optIndex) C.track else Color.Transparent, RoundedCornerShape(px(16)))
-                            .clickable { optIndex = i; optionPressed(i) }.padding(horizontal = px(20), vertical = px(16)),
+                        Modifier.fillMaxWidth()
+                            .border(px(3), if (sel) C.gold else Color.Transparent, RoundedCornerShape(px(16)))
+                            .background(if (sel) C.track else Color.Transparent, RoundedCornerShape(px(16)))
+                            .clickable { optIndex = i; optionPressed(i) }.padding(horizontal = px(20), vertical = px(13)),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(px(12)),
                     ) {
-                        T(label, 22, if (i == optIndex) C.text else C.soft, FontWeight.Black, Modifier.weight(1f))
-                        if (value.isNotEmpty()) T(value, 20, C.gold)
+                        Column(Modifier.weight(1f)) {
+                            T(label, 21, if (label == "Volver a la TV") C.muted else C.text, FontWeight.Bold, maxLines = 1)
+                            if (nav && value.isNotEmpty()) T(value, 15, C.muted, FontWeight.Normal, maxLines = 1)
+                        }
+                        if (!nav && value.isNotEmpty()) T(value, 19, C.gold, FontWeight.Black, maxLines = 1)
+                        if (nav) T("›", 28, C.muted, FontWeight.Normal)
                     }
                 }
                 Spacer(Modifier.height(px(8)))
-                T(if (vm.isTv) "Verde: audio · Rojo: subtítulos · Azul: opciones" else "", 15, C.muted)
+                if (vm.isTv) T("Verde: audio · Rojo: subtítulos · Azul: opciones", 15, C.muted)
             }
         }
-        if (layer == Layer.Account) {
-            Panel("Mi cuenta", m) {
-                val acc = vm.device?.account
-                T(acc?.name?.ifEmpty { acc.user } ?: "", 26, weight = FontWeight.Black)
-                val estado = when (acc?.state) { "activo" -> "Al día"; "corte" -> "En pausa"; "pendiente" -> "Por activar"; else -> acc?.state ?: "" }
-                if (estado.isNotEmpty()) T("Estado: $estado" + if (acc?.overdue == true) " · pago pendiente" else "", 20, C.soft)
-                statement?.let { s ->
-                    if (s.balance.isNotEmpty()) T("Saldo: ${s.currency} ${s.balance}".trim(), 22, C.gold, FontWeight.Black)
-                    if (s.reference.isNotEmpty()) T("Referencia de pago: ${s.reference}", 18, C.soft)
+    }
+
+    val accountScreen: @Composable () -> Unit = {
+        AccountScreen(
+            account = vm.device?.account,
+            statement = statement,
+            deviceLabel = vm.device?.config?.label.orEmpty(),
+            version = versionText(vm.verified),
+            xtream = vm.isXtream,
+            tv = vm.isTv,
+            onLogout = { vm.logout(); layer = Layer.None },
+            onBack = { layer = Layer.Options },
+            onVersionTap = { versionTaps++; if (versionTaps >= 7) { versionTaps = 0; layer = Layer.Tech } },
+        )
+    }
+
+    // The guide: beside the channel's days when sideways; upright, one list where a channel opens under itself.
+    val guideLayer: @Composable (Boolean) -> Unit = { upright ->
+        val picked = all.getOrNull(guideIndex)
+        // The day of the channel picked, once the remote rests on it a moment.
+        LaunchedEffect(picked?.key) { delay(250); picked?.let { vm.loadDay(it.key) } }
+        val pickedDay = picked?.let { day[it.key] }
+        val nowSec = System.currentTimeMillis() / 1000
+        val pickedDays = pickedDay?.let { com.nodo.tv.data.GuideDays.split(it, nowSec) }.orEmpty()
+        if ((dayFocus || !vm.isTv) && pickedDays.isNotEmpty()) {
+            dayOff = dayOff.coerceIn(0, pickedDays.size - 1)
+            daySel = daySel.coerceIn(0, maxOf(0, pickedDays[dayOff].size - 1))
+        }
+        val pickedProg = pickedDays.getOrNull(dayOff)?.getOrNull(daySel)
+        val hint = "▲ ▼: recorrer · ◄ ►: otro día · " + when {
+            picked == null || pickedProg == null || pickedProg.start <= nowSec -> "OK: ver este canal"
+            reminders.any { it.key == picked.key && it.start == pickedProg.start } -> "OK: quitar el aviso"
+            else -> "OK: avisarme cuando empiece"
+        } + " · Atrás: volver"
+        GuideScreen(all, guideIndex, current?.key, guide, vm.isTv, upright = upright, onPick = { vm.tune(it); layer = Layer.None }, onClose = { layer = Layer.None },
+            day = pickedDay, dayFocus = dayFocus, daySel = daySel, dayOff = dayOff,
+            reminded = { p -> picked != null && reminders.any { it.key == picked.key && it.start == p.start } }, dayHint = hint,
+            onSelect = { guideIndex = it; dayOff = 0; daySel = 0 },
+            onDayShift = { d -> dayOff = maxOf(0, dayOff + d); daySel = 0 },
+            onProgram = { p ->
+                val ch = picked ?: return@GuideScreen
+                when {
+                    p.start <= nowSec -> { vm.tune(ch); layer = Layer.None }
+                    else -> {
+                        daySel = pickedDays.getOrNull(dayOff)?.indexOf(p)?.coerceAtLeast(0) ?: 0
+                        val on = vm.toggleReminder(ch.key, p)
+                        reminders = vm.guideReminders()
+                        toast = if (on) "Listo: le avisamos a las ${hourOf(p.start)}" else "Aviso quitado"
+                    }
                 }
-                val label = vm.device?.config?.label.orEmpty()
-                if (label.isNotEmpty()) T("Este equipo: $label", 18, C.soft)
-                Spacer(Modifier.height(px(10)))
-                Box(
-                    Modifier.background(C.track, RoundedCornerShape(px(30))).clickable { vm.logout(); layer = Layer.None }
-                        .padding(horizontal = px(24), vertical = px(14)),
-                ) { T(if (vm.isTv) "OK: cerrar sesión en esta TV" else "Cerrar sesión en este equipo", 20, weight = FontWeight.Black) }
-                Spacer(Modifier.height(px(10)))
-                T(
-                    versionText(vm.verified), 15, C.muted,
-                    modifier = Modifier.clickable {
-                        versionTaps++
-                        if (versionTaps >= 7) { versionTaps = 0; layer = Layer.Tech }
-                    },
-                )
-            }
-        }
+            })
     }
 
     Box(
@@ -799,7 +849,8 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                     var total = 0f
                     detectVerticalDragGestures(
                         onDragStart = { total = 0f },
-                        onDragEnd = { if (!cut && kotlin.math.abs(total) > 120) vm.step(if (total < 0) +1 else -1) },
+                        // Only over the bare picture: with a menu, the guide or a message open, a swipe is theirs.
+                        onDragEnd = { if (!cut && layer == Layer.None && msg == null && kotlin.math.abs(total) > 120) vm.step(if (total < 0) +1 else -1) },
                     ) { _, d -> total += d }
                 }),
     ) {
@@ -839,7 +890,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                             detectDragGestures(
                                 onDragStart = { dy = 0f; dx = 0f },
                                 onDragEnd = {
-                                    if (!zapOk) return@detectDragGestures
+                                    if (!zapOk || layer != Layer.None) return@detectDragGestures
                                     if (kotlin.math.abs(dy) > 90 && kotlin.math.abs(dy) > kotlin.math.abs(dx)) vm.step(if (dy < 0) +1 else -1)
                                     else if (dx > 160) vm.previous()
                                 },
@@ -879,9 +930,11 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 )
             }
             if (numPad) NumberPad(onGo = { vm.tuneNumber(it) }, onClose = { numPad = false })
-            if (layer == Layer.Options || layer == Layer.Account) Scaled {
+            if (layer == Layer.Account) Scaled { accountScreen() }
+            if (layer == Layer.Guide) Scaled { guideLayer(true) }
+            if (layer == Layer.Options) Scaled {
                 Box(Modifier.fillMaxSize().background(Color(0x99000000)).pointerInput(Unit) { detectTapGestures { layer = Layer.None } }) {
-                    sheets(Modifier.align(Alignment.BottomCenter).pointerInput(Unit) { detectTapGestures { } })
+                    sheets(Modifier.align(Alignment.BottomCenter).heightIn(max = px(880)).pointerInput(Unit) { detectTapGestures { } })
                 }
             }
         } else Scaled {
@@ -941,41 +994,8 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                         onFavourite = { toggleFav(it) },
                     )
                 }
-                if (layer == Layer.Guide) {
-                    val picked = all.getOrNull(guideIndex)
-                    // The day of the channel picked, once the remote rests on it a moment.
-                    LaunchedEffect(picked?.key) { delay(250); picked?.let { vm.loadDay(it.key) } }
-                    val pickedDay = picked?.let { day[it.key] }
-                    val nowSec = System.currentTimeMillis() / 1000
-                    val pickedDays = pickedDay?.let { com.nodo.tv.data.GuideDays.split(it, nowSec) }.orEmpty()
-                    if ((dayFocus || !vm.isTv) && pickedDays.isNotEmpty()) {
-                        dayOff = dayOff.coerceIn(0, pickedDays.size - 1)
-                        daySel = daySel.coerceIn(0, maxOf(0, pickedDays[dayOff].size - 1))
-                    }
-                    val pickedProg = pickedDays.getOrNull(dayOff)?.getOrNull(daySel)
-                    val hint = "▲ ▼: recorrer · ◄ ►: otro día · " + when {
-                        picked == null || pickedProg == null || pickedProg.start <= nowSec -> "OK: ver este canal"
-                        reminders.any { it.key == picked.key && it.start == pickedProg.start } -> "OK: quitar el aviso"
-                        else -> "OK: avisarme cuando empiece"
-                    } + " · Atrás: volver"
-                    GuideScreen(all, guideIndex, current?.key, guide, vm.isTv, onPick = { vm.tune(it); layer = Layer.None }, onClose = { layer = Layer.None },
-                        day = if (vm.isXtream) emptyList() else pickedDay, dayFocus = dayFocus, daySel = daySel, dayOff = dayOff,
-                        reminded = { p -> picked != null && reminders.any { it.key == picked.key && it.start == p.start } }, dayHint = hint,
-                        onSelect = { guideIndex = it; dayOff = 0; daySel = 0 },
-                        onDayShift = { d -> dayOff = maxOf(0, dayOff + d); daySel = 0 },
-                        onProgram = { p ->
-                            val ch = picked ?: return@GuideScreen
-                            when {
-                                p.start <= nowSec -> { vm.tune(ch); layer = Layer.None }
-                                else -> {
-                                    daySel = pickedDays.getOrNull(dayOff)?.indexOf(p)?.coerceAtLeast(0) ?: 0
-                                    val on = vm.toggleReminder(ch.key, p)
-                                    reminders = vm.guideReminders()
-                                    toast = if (on) "Listo: le avisamos a las ${hourOf(p.start)}" else "Aviso quitado"
-                                }
-                            }
-                        })
-                }
+                if (layer == Layer.Guide) guideLayer(false)
+                if (layer == Layer.Account) accountScreen()
                 if (layer == Layer.Net) {
                     NetScreen(net, vm.isTv, onAgain = { vm.runNetTest() }, onClose = { vm.closeNetTest(); layer = Layer.Options })
                 }
@@ -1084,15 +1104,27 @@ private fun Chip(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Panel(title: String, modifier: Modifier, content: @Composable () -> Unit) {
+private fun Panel(title: String, modifier: Modifier, scroll: androidx.compose.foundation.ScrollState? = null, content: @Composable () -> Unit) {
     Column(
-        modifier.padding(px(28)).width(px(480)).background(C.panel, RoundedCornerShape(px(28))).padding(px(26)),
+        modifier.padding(px(28)).width(px(480)).background(C.panel, RoundedCornerShape(px(28)))
+            .then(if (scroll != null) Modifier.verticalScroll(scroll) else Modifier).padding(px(26)),
         verticalArrangement = Arrangement.spacedBy(px(6)),
     ) {
         T(title, 28, weight = FontWeight.Black)
         Spacer(Modifier.height(px(6)))
         content()
     }
+}
+
+/** Options that open a screen of their own (shown with ›), not a value that changes in place. */
+private val OPTION_SCREENS = setOf("Prueba de red", "Mi cuenta", "Ajustes", "Canales para niños", "Cambiar el PIN", "Volver al modo niños")
+
+/** The heading an option goes under. */
+private fun optionSection(label: String) = when (label) {
+    "Audio", "Subtítulos", "Formato", "Video", "Favorito" -> "ESTE CANAL"
+    "Prueba de red", "Mi cuenta", "Ajustes" -> "CUENTA Y EQUIPO"
+    "Volver a la TV" -> ""
+    else -> "NIÑOS"
 }
 
 /** What the viewer sees when there is no picture yet: tuning, recovering, or why not. */
