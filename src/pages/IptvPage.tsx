@@ -9,7 +9,7 @@ import {
   type ArgosOutbox, type ArgosSync, type IptvPayAccount, type IptvPayment, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
   type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary, netQuality, type IptvNetReport, type NetQuality,
   formatMoney, parseMoney, reportCsv, effectOf, type IptvReport, type IptvBilling, type PayMethod, type BillingStatus,
-  messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, netAdvice, netIssues, qualityRows, appVersions, type AppRelease, type GuideState, type IptvAlerts, type QualityRow, type QualityDay, type QualityHistory, type AudienceReport } from "../core/agent/iptv";
+  messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, netAdvice, netIssues, qualityRows, appVersions, type AppRelease, type GuideState, type IptvAlerts, type QualityRow, type QualityDay, type QualityHistory, type AudienceReport, type AvailabilityReport } from "../core/agent/iptv";
 import { FormTabs } from "../components/FormTabs";
 import { areaOf } from "../components/Sidebar";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../components/StateViews";
@@ -1846,12 +1846,81 @@ function ChannelForm({ state, api, catalog, channel, onDone }: { state: ReturnTy
   );
 }
 
+/** Minutes as words: 45 min, 2 h 10 min, 1 d 3 h. */
+function minutesText(min: number): string {
+  if (min < 60) return `${min} min`;
+  if (min < 24 * 60) return `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`;
+  const h = Math.floor(min / 60);
+  return `${Math.floor(h / 24)} d${h % 24 ? ` ${h % 24} h` : ""}`;
+}
+
+const pctText = (v: number) => (v * 100).toLocaleString("es", { maximumFractionDigits: v >= 0.999 && v < 1 ? 2 : 1 });
+
+/** Which channels lost their signal in the last days, how long and how often, with a square per day. */
+function SignalCard({ api }: { api: IptvApi }) {
+  const S = T.ch.signal;
+  const [days, setDays] = useState("7");
+  const [rep, setRep] = useState<AvailabilityReport | null>(null);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api.availability(Number(days)).then((v) => live && setRep(v), () => live && setRep({ days: Number(days), from: "", available: 0, channels: [] }));
+    return () => { live = false; };
+  }, [api, days]);
+  if (!rep) return null;
+  const lost = rep.channels.filter((c) => c.down > 0);
+  const counted = rep.channels.some((c) => c.up + c.down > 0);
+  const shown = all ? lost : lost.slice(0, 6);
+  const dayClass = (d: { up: number; down: number }) =>
+    d.up + d.down === 0 ? "bg-[var(--surface-secondary)]" : d.down === 0 ? "bg-[var(--success)]" : d.down < 30 ? "bg-[var(--warning)]" : "bg-[var(--danger)]";
+  const dayState = (d: { up: number; down: number }) => (d.up + d.down === 0 ? S.noRun : d.down === 0 ? S.fine : fmt(S.lost, { time: minutesText(d.down) }));
+  return (
+    <section className="mb-4 flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4" data-testid="iptv-signal">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h3 className="font-semibold">{S.title}</h3>
+          <p className="max-w-xl text-xs text-[var(--muted)]">{S.help}</p>
+        </div>
+        <div className="w-40"><Pick label={T.audience.period} value={days} onChange={setDays} options={["7", "30"].map((n) => [n, fmt(T.audience.days, { n })])} /></div>
+      </div>
+      {!counted ? <p className="text-sm text-[var(--muted)]">{S.noData}</p> : lost.length === 0 ? (
+        <p className="flex items-center gap-2 text-sm"><span className="size-2.5 rounded-full bg-[var(--success)]" aria-hidden />{S.allGood}</p>
+      ) : (
+        <>
+          <p className="text-sm">{fmt(S.summary, { n: lost.length, pct: pctText(rep.available) })}</p>
+          <ul className="flex flex-col gap-2.5">
+            {shown.map((c) => (
+              <li key={c.channel} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{c.name}</p>
+                  <p className="text-xs tabular-nums text-[var(--muted)]">{fmt(S.line, { time: minutesText(c.down), cuts: c.cuts === 1 ? S.cut : fmt(S.cuts, { n: c.cuts }), pct: pctText(c.available) })}</p>
+                </div>
+                <div className="flex gap-[3px]" role="img" aria-label={c.days.map((d) => fmt(S.dayTip, { day: dayLabel(d.day, { weekday: "short", day: "numeric" }), state: dayState(d) })).join(". ")}>
+                  {c.days.map((d) => <span key={d.day} title={fmt(S.dayTip, { day: dayLabel(d.day, { weekday: "short", day: "numeric", month: "short" }), state: dayState(d) })} className={`h-4 rounded-[3px] ${rep.days > 7 ? "w-1.5" : "w-4"} ${dayClass(d)}`} />)}
+                </div>
+              </li>
+            ))}
+          </ul>
+          {lost.length > shown.length ? <button type="button" className="self-start text-xs underline" onClick={() => setAll(true)}>{fmt(S.more, { n: lost.length - shown.length })}</button> : null}
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[var(--muted)]">
+            {([["bg-[var(--success)]", S.legendFine], ["bg-[var(--warning)]", S.legendSome], ["bg-[var(--danger)]", S.legendMuch], ["bg-[var(--surface-secondary)]", S.legendNone]] as const).map(([c, l]) => (
+              <span key={l} className="flex items-center gap-1.5"><span className={`size-2.5 rounded-[3px] ${c}`} aria-hidden />{l}</span>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 function ChannelsSection({ api, catalog, onChange }: { api: IptvApi; catalog: Catalog; onChange: () => void }) {
   const [editing, setEditing] = useState<IptvChannel | null>(null);
   const formState = useOverlayState();
   const catName = (id?: number) => catalog.categories.find((c) => c.id === id)?.name;
   if (catalog.channels.length === 0) return <p className="py-6 text-center text-sm text-[var(--muted)]">{T.ch.empty} <a className="underline" href={hrefFor({ name: "services" })}>{t.nav.services}</a></p>;
   return (
+    <>
+    <SignalCard api={api} />
     <div className="overflow-x-auto">
       <table className="w-full text-sm" data-testid="iptv-channels">
         <thead className="text-left text-xs text-[var(--muted)]">
@@ -1879,6 +1948,7 @@ function ChannelsSection({ api, catalog, onChange }: { api: IptvApi; catalog: Ca
       </table>
       {formState.isOpen && editing ? <ChannelForm key={editing.serviceId} state={formState} api={api} catalog={catalog} channel={editing} onDone={onChange} /> : null}
     </div>
+    </>
   );
 }
 

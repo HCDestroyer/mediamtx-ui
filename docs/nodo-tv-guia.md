@@ -133,6 +133,14 @@ y guarda la suma por hora durante 120 días.
 
 No guarda quién vio qué: solo cuántos por canal y por hora.
 
+## Señal de los canales
+
+Arriba de **Canales y paquetes → Canales** está «Señal de los canales»: qué canales perdieron la señal en los
+últimos 7 o 30 días, cuánto tiempo, cuántos cortes y qué parte del tiempo la tuvieron, con un cuadrito por día
+(verde con señal, amarillo menos de 30 min sin señal, rojo 30 min o más, gris no corrió). Nodo lo revisa cada minuto;
+un canal detenido desde el panel no cuenta. Sirve para ver qué fuentes hay que revisar; el aviso en el momento llega
+por «Avisos al celular».
+
 ## Avisos al celular
 
 IPTV → Ajustes → **Avisos al celular** manda fuera del panel lo que necesita a alguien:

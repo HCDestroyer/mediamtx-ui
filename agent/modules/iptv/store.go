@@ -259,6 +259,7 @@ var migrations = []string{
 	messageImagesTable,
 	epgTable,
 	audienceTable,
+	channelDaysTable,
 }
 
 // passwordIterations is lower than the panel accounts': players send the password with every request. The cache of

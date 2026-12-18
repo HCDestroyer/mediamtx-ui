@@ -434,6 +434,18 @@ export interface QualityZone { zone: string; tvs: number; good: number; fair: nu
 export interface ZoneTrend { zone: string; badTvs: number; tvs: number; recent: number; before: number; beforeTvs: number }
 export interface QualityHistory { days: QualityDay[]; zones: QualityZone[]; worse?: ZoneTrend[] }
 
+/** A channel's signal in the last days: minutes with and without it, the cuts, and one entry per day. */
+export interface ChannelAvailability {
+  channel: string;
+  name: string;
+  up: number;
+  down: number;
+  cuts: number;
+  available: number;
+  days: Array<{ day: string; up: number; down: number }>;
+}
+export interface AvailabilityReport { days: number; from: string; available: number; channels: ChannelAvailability[] }
+
 /** A channel in the audience report: hours watched by everyone together, its share of all, the most at once. */
 export interface AudienceChannel { channel: string; name: string; hours: number; share: number; peak: number; peakAt?: number }
 /** Who watched what in the last days; byHour is the average viewers at each hour of the day. */
@@ -611,6 +623,7 @@ export function iptvApi(client: AgentClient) {
     packageGroups: (id: number) => r<PackageGroups>("GET", `${base}/packages/${id}/groups`),
     messages: () => r<IptvMessage[]>("GET", `${base}/messages`),
     qualityHistory: (days = 14) => r<QualityHistory>("GET", `${base}/quality?days=${days}`),
+    availability: (days = 7) => r<AvailabilityReport>("GET", `${base}/availability?dias=${days}`),
     audience: (days = 7) => r<AudienceReport>("GET", `${base}/audience?dias=${days}`),
     saveMessage: (m: Partial<IptvMessage> & Pick<IptvMessage, "kind" | "title" | "target" | "active">) => (m.id ? r<IptvMessage>("PUT", `${base}/messages/${m.id}`, m) : r<IptvMessage>("POST", `${base}/messages`, m)),
     deleteMessage: (id: number) => r<void>("DELETE", `${base}/messages/${id}`),

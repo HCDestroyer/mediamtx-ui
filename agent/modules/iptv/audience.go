@@ -217,11 +217,12 @@ func (m *Module) countViewers() map[string]int {
 	return out
 }
 
-// runAudience counts the viewers every minute, and forgets old days once a day.
+// runAudience counts the viewers and the channels' signal every minute, and forgets old days once a day.
 func (m *Module) runAudience(ctx context.Context) {
 	t := time.NewTicker(audienceEvery)
 	defer t.Stop()
 	pruned := ""
+	var signal signalTracker
 	for {
 		select {
 		case <-ctx.Done():
@@ -230,9 +231,13 @@ func (m *Module) runAudience(ctx context.Context) {
 			if err := m.store.AddAudience(now, m.countViewers()); err != nil {
 				m.log.Debug("audience not counted", "err", err)
 			}
+			if err := m.store.AddSignalMinute(now, signal.minute(m)); err != nil {
+				m.log.Debug("channel signal not counted", "err", err)
+			}
 			if day := now.Format(time.DateOnly); day != pruned {
 				pruned = day
 				_ = m.store.PruneAudience(now)
+				_ = m.store.PruneSignal(now)
 			}
 		}
 	}
