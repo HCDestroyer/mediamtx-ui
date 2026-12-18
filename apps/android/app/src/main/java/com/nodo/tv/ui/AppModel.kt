@@ -129,12 +129,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private var reminderShown = false
     private var guideAt = 0L
 
-    init {
-        start()
-        viewModelScope.launch {
-            Updater.failure.collect { f -> if (f.isNotEmpty()) _update.value?.let { _update.value = it.copy(progress = -1, error = f) } }
-        }
-    }
 
     // ---- updates from the node ----
 
@@ -929,5 +923,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         player?.release()
         player = null
+    }
+
+    // Last in the class: start() runs at once, and every property above must already hold its first value
+    // (an init block higher up would run before the properties below it, which then overwrite what it set).
+    init {
+        start()
+        viewModelScope.launch {
+            Updater.failure.collect { f -> if (f.isNotEmpty()) _update.value?.let { _update.value = it.copy(progress = -1, error = f) } }
+        }
     }
 }
