@@ -13,7 +13,7 @@ Todo esto es del módulo `iptv` (edición Full), en `main` desde diciembre de 20
 |---|---|---|
 | Abonados | Abonados (con la ficha de cada uno), En línea, Cobros, Migrar | Operador y Atención |
 | Equipos de TV | Equipos, **Calidad**, **Mensajes** | Operador; Atención y Técnico ven Equipos y Calidad |
-| Canales y paquetes | Canales, Categorías, Bouquets, Paquetes, Ajustes | Operador |
+| Canales y paquetes | Canales, **Audiencia**, Categorías, Bouquets, Paquetes, Ajustes | Operador |
 
 **Roles del panel** (Usuarios, solo el administrador los asigna):
 - **Atención**, para quien cobra o atiende: abonados, cobros, equipos de TV y quién está viendo. No ve la parte técnica.
@@ -116,6 +116,22 @@ cliente dice «se me corta».
   menos 2 TV (de 3 o más que mandan informe) tuvieron red con problemas en los últimos 2 días, y eso es claramente peor
   que la semana anterior (sube 20 puntos y al menos se duplica). Una sola casa nunca hace saltar la zona, y una zona
   que siempre anda mal tampoco: el aviso es para lo que cambió. Los abonados sin zona no cuentan.
+
+## Audiencia
+
+En **Canales y paquetes → Audiencia** se ve qué canales mira la gente, cuánto y a qué hora. Nodo cuenta cada minuto
+quién está viendo cada canal, sin importar cómo lo recibe (app de Nodo, Nodo TV web, listas M3U/Xtream o multicast),
+y guarda la suma por hora durante 120 días.
+
+- Arriba: horas vistas entre todos, el máximo de espectadores a la vez, cuántos canales se vieron y cuántos no.
+- **Canales más vistos**: los 15 primeros con sus horas, su parte del total y cuántos llegaron a verlo a la vez;
+  «Ver como tabla» muestra todos.
+- **A qué hora se ve**: espectadores en promedio a cada hora del día (útil para saber cuándo mandar un mensaje o
+  hacer un mantenimiento).
+- **Canales que nadie vio**: candidatos a revisar al armar los paquetes.
+- Período: últimos 7, 30 o 90 días. Si Nodo empezó a contar hace menos, el informe lo dice.
+
+No guarda quién vio qué: solo cuántos por canal y por hora.
 
 ## Avisos al celular
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AlertDialog, Alert, Button, Card, Chip, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
-import { TriangleAlert, ArrowDown, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, RefreshCw, Send, Smartphone, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
+import { TriangleAlert, ArrowDown, ChartColumn, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, RefreshCw, Send, Smartphone, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
 import { cardChannel, SLATE_TEXT_MAX, SLATE_TITLE_MAX } from "../core/agent/form";
 import type { SlateBackground } from "../core/agent/types";
@@ -9,7 +9,7 @@ import {
   type ArgosOutbox, type ArgosSync, type IptvPayAccount, type IptvPayment, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
   type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary, netQuality, type IptvNetReport, type NetQuality,
   formatMoney, parseMoney, reportCsv, effectOf, type IptvReport, type IptvBilling, type PayMethod, type BillingStatus,
-  messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, netAdvice, netIssues, qualityRows, appVersions, type AppRelease, type GuideState, type IptvAlerts, type QualityRow, type QualityDay, type QualityHistory } from "../core/agent/iptv";
+  messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, netAdvice, netIssues, qualityRows, appVersions, type AppRelease, type GuideState, type IptvAlerts, type QualityRow, type QualityDay, type QualityHistory, type AudienceReport } from "../core/agent/iptv";
 import { FormTabs } from "../components/FormTabs";
 import { areaOf } from "../components/Sidebar";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../components/StateViews";
@@ -1314,6 +1314,121 @@ function QualityDays({ days }: { days: QualityDay[] }) {
 }
 
 /** The quality history: the days as columns and the zones, the most troubled first, each with a table view. */
+const hoursText = (h: number) => `${h.toLocaleString("es", { maximumFractionDigits: h < 10 ? 1 : 0 })} ${T.audience.hoursShort}`;
+
+/** Who watched what: hours by channel, the most at once, the hours of the day, and the channels nobody watched. */
+function AudienceSection({ api }: { api: IptvApi }) {
+  const A = T.audience;
+  const [days, setDays] = useState("7");
+  const [rep, setRep] = useState<AudienceReport | null>(null);
+  const [failed, setFailed] = useState<ReturnType<typeof problemOf> | null>(null);
+  const [hour, setHour] = useState<number | null>(null);
+  const load = useCallback(async () => {
+    try {
+      setRep(await api.audience(Number(days)));
+      setFailed(null);
+    } catch (e) {
+      setFailed(problemOf(e));
+    }
+  }, [api, days]);
+  useEffect(() => { setRep(null); void load(); }, [load]);
+
+  if (rep === null) return failed ? <ErrorView title={T.loadFailed} problem={failed} onRetry={load} /> : <LoadingView rows={4} />;
+  const top = Math.max(0.001, ...rep.channels.map((c) => c.hours));
+  const hourTop = Math.max(0.001, ...rep.byHour);
+  const shown = rep.channels.slice(0, 15);
+  return (
+    <div className="flex flex-col gap-4" data-testid="iptv-audience">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <p className="max-w-2xl text-sm text-[var(--muted)]">{A.intro}</p>
+        <div className="w-44"><Pick label={A.period} value={days} onChange={setDays} options={["7", "30", "90"].map((n) => [n, fmt(A.days, { n })])} /></div>
+      </div>
+      {rep.since ? <p className="text-xs text-[var(--muted)]">{fmt(A.since, { day: dayLabel(rep.since, { day: "numeric", month: "long" }) })}</p> : null}
+      {rep.channels.length === 0 ? <EmptyView icon={ChartColumn} title={A.empty} text={A.emptyHelp} /> : (
+        <>
+          <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(8rem,1fr))]">
+            <div className="rounded-xl border border-[var(--border)] px-3 py-2">
+              <div className="text-xl font-bold tabular-nums sm:text-2xl">{hoursText(rep.hours)}</div>
+              <div className="text-xs text-[var(--muted)]">{A.hours}</div>
+            </div>
+            <Kpi label={A.peak} value={rep.peak} tone="accent" />
+            <Kpi label={A.watched} value={rep.channels.length} />
+            <Kpi label={A.unwatched} value={rep.unwatched.length} tone="warning" />
+          </div>
+          <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
+            <section className="flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4">
+              <div>
+                <h3 className="font-semibold">{A.top}</h3>
+                <p className="text-xs text-[var(--muted)]">{A.topHelp}</p>
+              </div>
+              <ol className="flex flex-col gap-2.5" data-testid="iptv-audience-top">
+                {shown.map((c, i) => (
+                  <li key={c.channel} className="flex flex-col gap-1">
+                    <div className="flex items-baseline justify-between gap-2 text-sm">
+                      <span className="truncate"><span className="mr-2 tabular-nums text-[var(--muted)]">{i + 1}</span><span className="font-medium">{c.name}</span></span>
+                      <span className="shrink-0 text-xs tabular-nums text-[var(--muted)]">
+                        {hoursText(c.hours)} · {Math.round(c.share * 100)} % · {fmt(A.peakLine, { n: c.peak })}
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-[var(--surface-secondary)]" aria-hidden>
+                      <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${Math.max(2, (c.hours / top) * 100)}%` }} />
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              <details className="text-xs">
+                <summary className="cursor-pointer text-[var(--muted)]">{A.asTable}</summary>
+                <table className="mt-2 w-full tabular-nums">
+                  <thead className="text-left text-[var(--muted)]"><tr><th className="font-medium">{A.channel}</th><th className="text-right font-medium">{A.hours}</th><th className="text-right font-medium">{A.share}</th><th className="text-right font-medium">{A.peak}</th></tr></thead>
+                  <tbody>{rep.channels.map((c) => <tr key={c.channel}><td>{c.name}</td><td className="text-right">{hoursText(c.hours)}</td><td className="text-right">{Math.round(c.share * 100)} %</td><td className="text-right">{c.peak}</td></tr>)}</tbody>
+                </table>
+              </details>
+            </section>
+            <div className="flex flex-col gap-4">
+              <section className="flex flex-col gap-3 rounded-xl border border-[var(--border)] p-4">
+                <div>
+                  <h3 className="font-semibold">{A.byHour}</h3>
+                  <p className="text-xs text-[var(--muted)]">{A.byHourHelp}</p>
+                </div>
+                <div className="relative h-28" onMouseLeave={() => setHour(null)} data-testid="iptv-audience-hours">
+                  <div className="absolute inset-0 flex items-end gap-[2px] border-b border-[var(--border)]">
+                    {rep.byHour.map((v, h) => (
+                      <button
+                        key={h}
+                        type="button"
+                        className="flex h-full min-w-0 flex-1 items-end outline-offset-2 focus-visible:outline-2"
+                        onMouseEnter={() => setHour(h)}
+                        onFocus={() => setHour(h)}
+                        onBlur={() => setHour(null)}
+                        aria-label={fmt(A.hourTip, { h, n: v.toLocaleString("es", { maximumFractionDigits: 1 }) })}
+                      >
+                        {v > 0 ? <span className={`w-full rounded-t bg-[var(--accent)] ${hour === null || hour === h ? "" : "opacity-50"}`} style={{ height: `${Math.max(3, (v / hourTop) * 100)}%` }} /> : null}
+                      </button>
+                    ))}
+                  </div>
+                  {hour !== null ? (
+                    <div className="pointer-events-none absolute z-10 -translate-x-1/2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs shadow-lg" style={{ left: `${((hour + 0.5) / 24) * 100}%`, bottom: "100%" }} role="status">
+                      {fmt(A.hourTip, { h: hour, n: rep.byHour[hour]!.toLocaleString("es", { maximumFractionDigits: 1 }) })}
+                    </div>
+                  ) : null}
+                </div>
+                <div className="flex justify-between text-[10px] tabular-nums text-[var(--muted)]" aria-hidden>{[0, 6, 12, 18, 23].map((h) => <span key={h}>{h}:00</span>)}</div>
+              </section>
+              {rep.unwatched.length ? (
+                <section className="flex flex-col gap-2 rounded-xl border border-[var(--border)] p-4" data-testid="iptv-audience-unwatched">
+                  <h3 className="font-semibold">{A.noneWatched}</h3>
+                  <p className="text-xs text-[var(--muted)]">{A.noneWatchedHelp}</p>
+                  <ul className="flex flex-wrap gap-1.5">{rep.unwatched.map((n) => <li key={n} className="rounded-full border border-[var(--border)] px-2.5 py-0.5 text-xs">{n}</li>)}</ul>
+                </section>
+              ) : null}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function QualityHistoryView({ api }: { api: IptvApi }) {
   const Q = T.dev.quality;
   const [days, setDays] = useState("14");
@@ -3068,6 +3183,7 @@ export default function IptvPage() {
     { id: "quality", label: T.tabs.quality, content: <QualitySection api={api} /> },
     { id: "messages", label: T.tabs.messages, content: <MessagesSection api={api} catalog={catalog} /> },
     { id: "channels", label: T.tabs.channels, content: <ChannelsSection api={api} catalog={catalog} onChange={() => void load()} /> },
+    { id: "audience", label: T.tabs.audience, content: <AudienceSection api={api} /> },
     { id: "categories", label: T.tabs.categories, content: <CategoriesSection api={api} catalog={catalog} onChange={() => void load()} /> },
     { id: "bouquets", label: T.tabs.bouquets, content: <BouquetsSection api={api} catalog={catalog} onChange={() => void load()} /> },
     { id: "packages", label: T.tabs.packages, content: <PackagesSection api={api} catalog={catalog} onChange={() => void load()} /> },

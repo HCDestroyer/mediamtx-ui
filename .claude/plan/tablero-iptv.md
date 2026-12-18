@@ -221,6 +221,7 @@ Hecho cuando: **la app corre en un Roku real con HLS, entra con abonado por cód
 - [ ] Reproductor HLS con el nodo `Video` (necesita el HLS de salida y la transcodificación de la fase 4)
 - [ ] Cliente de la Lineup API escrito a mano, probado con los fixtures comunes
 - [ ] Emparejamiento por código y PIN parental
+- [x] Audiencia por canal: Nodo cuenta cada minuto los espectadores de cada canal (TS, HLS y permisos multicast, las mismas pantallas que limitan los planes) y guarda la suma por hora y el máximo a la vez (120 días, sin guardar quién). Canales y paquetes → **Audiencia** (operador): horas vistas, máximo a la vez, canales más vistos con su parte, a qué hora se ve, y canales que nadie vio en 7, 30 o 90 días; `GET /api/v1/iptv/audience?dias=`
 - [ ] Latido de QoE cada 60 s
 - [ ] Clave de firma de Roku guardada fuera del repo, con copia
 

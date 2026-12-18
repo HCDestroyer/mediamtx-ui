@@ -67,7 +67,7 @@ export const GROUPS: Array<{ id: NavGroup; title: string; hint?: string; open?: 
 export const IPTV_TAB_OWNER: Record<string, string> = {
   subscribers: "subscribers", sessions: "subscribers", collections: "subscribers", import: "subscribers",
   devices: "devices", messages: "devices", quality: "devices",
-  channels: "lineup", packages: "lineup", bouquets: "lineup", categories: "lineup", settings: "lineup",
+  channels: "lineup", audience: "lineup", packages: "lineup", bouquets: "lineup", categories: "lineup", settings: "lineup",
 };
 
 /** The three parts of IPTV the menu opens, each with its own tabs: whoever opens "Equipos" sees only the TVs. */
