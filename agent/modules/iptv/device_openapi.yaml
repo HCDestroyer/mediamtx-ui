@@ -259,6 +259,22 @@ paths:
         "401": { description: "Ticket inválido o vencido: pedir de nuevo la lista de canales" }
         "403": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/Problema" }
+  /foto/{token}/{file}:
+    get:
+      summary: Foto de lo que da un canal para niños (`<streamId>.ts` o `<streamId>.jpg`)
+      security: []
+      description: |
+        Las URLs vienen en `frame` y `thumb` de la lista de canales, solo en los canales de categorías «Para niños» y
+        mientras alguna TV en modo niños está encendida; se renuevan cada minuto y medio (la app agrega `?t=`).
+        `.ts` es un MPEG-TS de un solo fotograma clave que Nodo corta sin decodificar: la app lo decodifica con el
+        decodificador del equipo. `.jpg` es la misma imagen, solo si el servidor tiene FFmpeg.
+      parameters:
+        - { name: token, in: path, required: true, description: Ticket firmado de la lista de canales., schema: { type: string } }
+        - { name: file, in: path, required: true, schema: { type: string, examples: ["17.ts", "17.jpg"] } }
+      responses:
+        "200": { description: "MPEG-TS de un fotograma, o JPEG" }
+        "401": { description: "Ticket inválido o vencido: pedir de nuevo la lista de canales" }
+        "404": { description: "Ese canal no tiene foto todavía" }
   /live/{token}/{id}/{seg}:
     get:
       summary: Segmento HLS
@@ -426,6 +442,7 @@ components:
               id: { type: integer }
               name: { type: string }
               sort: { type: integer }
+              kids: { type: boolean, description: "El operador ofrece sus canales de inicio en el modo niños; cada familia los ajusta en su TV." }
         channels:
           type: array
           items: { $ref: "#/components/schemas/Canal" }
@@ -440,6 +457,8 @@ components:
         name: { type: string }
         category: { type: integer }
         logo: { type: string }
+        frame: { type: string, description: "Canales para niños: MPEG-TS de un fotograma clave de lo que da ahora (ver /foto)." }
+        thumb: { type: string, description: "Canales para niños: la misma foto en JPEG, si el servidor tiene FFmpeg." }
         epgId: { type: string }
         audio: { type: array, items: { type: string }, description: "Idiomas ISO 639-2, en el orden del flujo." }
         subtitles: { type: array, items: { type: string } }

@@ -1,6 +1,16 @@
 package com.nodo.tv.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -191,16 +201,26 @@ private fun grade(good: Boolean, fair: Boolean) = if (good) 1 else if (fair) 2 e
 
 private val KIDS_PALETTE = listOf(0xFFFF9F43, 0xFFFF8A8A, 0xFF5EC8F2, 0xFFC9A0FF, 0xFFFF8FB8, 0xFF7ED957).map { Color(it) }
 
-/** Kids mode: big coloured tiles, six to a page, only the channels the family keeps for kids. */
+/** Kids mode: big coloured tiles, six to a page, with a photo of what each channel shows and what is on now. */
 @Composable
-internal fun KidsScreen(channels: List<Channel>, selected: Int, tv: Boolean, onPick: (Channel) -> Unit) {
+internal fun KidsScreen(channels: List<Channel>, selected: Int, guide: Map<String, GuideEntry>, tv: Boolean, leftSec: Int, onPick: (Channel) -> Unit) {
     val per = 6
     val from = (selected / per) * per
+    // The server cuts a new photo every minute and a half; the tiles ask for it as often.
+    var bucket by remember { mutableLongStateOf(System.currentTimeMillis() / 90_000) }
+    LaunchedEffect(Unit) { while (true) { delay(30_000); bucket = System.currentTimeMillis() / 90_000 } }
     Column(
         Modifier.fillMaxSize().background(Color(0xFF1B1530)).padding(horizontal = px(56), vertical = px(36)),
         verticalArrangement = Arrangement.spacedBy(px(22)),
     ) {
-        T("¿Qué vemos?", 44, weight = FontWeight.Black)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            T("¿Qué vemos?", 44, weight = FontWeight.Black, modifier = Modifier.weight(1f))
+            if (leftSec >= 0) {
+                Box(Modifier.background(Color(0xFFFFE3A3), RoundedCornerShape(px(22))).padding(horizontal = px(20), vertical = px(10))) {
+                    T("Te quedan ${minutesText(leftSec)}", 22, Color(0xFF2B2112), FontWeight.Black)
+                }
+            }
+        }
         if (channels.isEmpty()) {
             T("No hay canales para niños en esta TV. Una persona adulta puede elegirlos en Opciones → Canales para niños.", 22, C.soft)
         }
@@ -208,24 +228,156 @@ internal fun KidsScreen(channels: List<Channel>, selected: Int, tv: Boolean, onP
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(px(22))) {
                 items.forEachIndexed { k, c ->
                     val i = from + row * 3 + k
-                    val sel = i == selected
-                    Column(
-                        Modifier.weight(1f).fillMaxHeight().background(KIDS_PALETTE[i % KIDS_PALETTE.size], RoundedCornerShape(px(36)))
-                            .then(if (sel) Modifier.border(px(6), Color.White, RoundedCornerShape(px(36))) else Modifier)
-                            .clickable { onPick(c) }.padding(px(20)),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Logo(c, if (sel) 120 else 104)
-                        Spacer(Modifier.height(px(14)))
-                        T(c.name, 26, Color(0xFF1B1530), FontWeight.Black, maxLines = 1)
-                    }
+                    KidsTile(c, i, i == selected, guide[c.key]?.now, bucket, Modifier.weight(1f).fillMaxHeight()) { onPick(c) }
                 }
                 repeat(3 - items.size) { Spacer(Modifier.weight(1f)) }
             }
         }
         if (channels.size > per) T("Página ${from / per + 1} de ${(channels.size + per - 1) / per}", 18, C.soft)
         T(if (tv) "Para salir del modo niños, una persona adulta mantiene Atrás 3 segundos." else "", 16, C.muted)
+    }
+}
+
+@Composable
+private fun KidsTile(c: Channel, i: Int, sel: Boolean, now: com.nodo.tv.data.Program?, bucket: Long, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(px(36))
+    val photo = rememberPhoto(c, bucket)
+    val ink = Color(0xFF1B1530)
+    Box(
+        modifier.background(KIDS_PALETTE[i % KIDS_PALETTE.size], shape)
+            .then(if (sel) Modifier.border(px(6), Color.White, shape) else Modifier)
+            .clip(shape).clickable(onClick = onClick),
+    ) {
+        if (photo != null) {
+            Image(photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Row(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xEBFFF8E6)).padding(horizontal = px(16), vertical = px(10)),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(px(12)),
+            ) {
+                Logo(c, 48)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(px(3))) {
+                    T(c.name, 22, ink, FontWeight.Black, maxLines = 1)
+                    now?.let { T(it.title, 16, Color(0xFF5A4A20), maxLines = 1) }
+                    NowBar(now, ink, Modifier.fillMaxWidth())
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxSize().padding(px(20)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Logo(c, if (sel) 120 else 104)
+                Spacer(Modifier.height(px(14)))
+                T(c.name, 26, ink, FontWeight.Black, maxLines = 1)
+                now?.let { T(it.title, 18, ink.copy(alpha = 0.8f), maxLines = 1) }
+                Spacer(Modifier.height(px(6)))
+                NowBar(now, ink, Modifier.fillMaxWidth(0.7f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun NowBar(p: com.nodo.tv.data.Program?, color: Color, modifier: Modifier) {
+    if (p == null || p.start <= 0 || p.end <= p.start) return
+    val f = ((System.currentTimeMillis() / 1000f - p.start) / (p.end - p.start)).coerceIn(0f, 1f)
+    Box(modifier.height(px(6)).background(color.copy(alpha = 0.15f), CircleShape)) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(color, CircleShape))
+    }
+}
+
+/**
+ * The photo of a kids channel: the server's JPEG when it has FFmpeg, else the one-keyframe clip Nodo cut, decoded here
+ * by the device's own decoder. Null until it loads, or when the channel has none: the tile shows the logo.
+ */
+@Composable
+private fun rememberPhoto(c: Channel, bucket: Long): ImageBitmap? {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var bmp by remember(c.key) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(c.thumb, c.frame, bucket) {
+        if (c.thumb.isEmpty() && c.frame.isEmpty()) return@LaunchedEffect
+        val got = withContext(Dispatchers.IO) {
+            runCatching {
+                if (c.thumb.isNotEmpty()) {
+                    fetch(c.thumb + "?t=" + bucket)?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }
+                } else {
+                    val bytes = fetch(c.frame + "?t=" + bucket) ?: return@runCatching null
+                    val f = java.io.File(ctx.cacheDir, "frame-${c.id}.ts")
+                    f.writeBytes(bytes)
+                    val r = android.media.MediaMetadataRetriever()
+                    try {
+                        r.setDataSource(f.absolutePath)
+                        r.getFrameAtTime(0, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    } finally {
+                        runCatching { r.release() }
+                    }
+                }
+            }.getOrNull()?.asImageBitmap()
+        }
+        if (got != null) bmp = got
+    }
+    return bmp
+}
+
+private fun fetch(url: String): ByteArray? {
+    val c = URL(url).openConnection() as HttpURLConnection
+    return try {
+        c.connectTimeout = 4000
+        c.readTimeout = 8000
+        if (c.responseCode != 200) null else c.inputStream.use { it.readBytes() }
+    } finally {
+        c.disconnect()
+    }
+}
+
+/** The family's PIN, with a keypad the remote's arrows move on (many remotes have no digits). */
+@Composable
+internal fun PinScreen(title: String, text: String, typed: Int, keys: List<String>, selected: Int, error: String, onKey: (Int) -> Unit) {
+    val ink = Color(0xFF2B2112)
+    Column(
+        Modifier.fillMaxSize().background(Color(0xFFFFF4D6)).padding(px(40)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(px(16), Alignment.CenterVertically),
+    ) {
+        T(title, 40, ink, FontWeight.Black)
+        T(text, 20, Color(0xFF5A4A20), modifier = Modifier.width(px(720)))
+        Row(horizontalArrangement = Arrangement.spacedBy(px(20))) {
+            repeat(4) { i ->
+                Box(Modifier.size(px(24)).background(if (i < typed) ink else Color.Transparent, CircleShape).border(px(3), ink, CircleShape))
+            }
+        }
+        keys.chunked(3).forEachIndexed { r, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(px(14))) {
+                row.forEachIndexed { k, key ->
+                    val i = r * 3 + k
+                    val shape = RoundedCornerShape(px(20))
+                    Box(
+                        Modifier.size(px(88), px(70)).background(Color(0xFFFFE3A3), shape)
+                            .then(if (i == selected) Modifier.border(px(5), ink, shape) else Modifier)
+                            .clickable { onKey(i) },
+                        contentAlignment = Alignment.Center,
+                    ) { T(key, 30, ink, FontWeight.Black) }
+                }
+            }
+        }
+        T(error, 20, Color(0xFFB3261E), FontWeight.Black)
+        T("¿Olvidó el PIN? Pida al operador que apague y vuelva a encender el modo niños de este equipo.", 16, Color(0xFF5A4A20))
+    }
+}
+
+/** Kids mode resting: bedtime (until 6 in the morning) or the day's screen time used up; an adult goes on with the PIN. */
+@Composable
+internal fun BedScreen(time: Boolean, tv: Boolean, onAdult: () -> Unit) {
+    val colors = if (time) listOf(Color(0xFF3B6B3A), Color(0xFF102A14)) else listOf(Color(0xFF2A2F6B), Color(0xFF0E1030))
+    Column(
+        Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(colors))
+            .clickable(onClick = onAdult).padding(px(40)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(px(18), Alignment.CenterVertically),
+    ) {
+        T(if (time) "⏳" else "🌙", 110)
+        T(if (time) "Se acabó el tiempo de hoy" else "Hora de dormir", 52, weight = FontWeight.Black)
+        T(if (time) "Mañana hay más tele. ¡Hora de jugar a otra cosa!" else "Mañana seguimos viendo. ¡Buenas noches!", 26, Color(0xFFC9CCF2))
+        Spacer(Modifier.height(px(24)))
+        T(if (tv) "Una persona adulta puede seguir con OK y el PIN." else "Una persona adulta puede seguir tocando la pantalla y con el PIN.", 18, Color(0xFF9CA0D6))
     }
 }
 

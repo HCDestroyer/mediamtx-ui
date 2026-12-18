@@ -72,6 +72,10 @@ data class Channel(
     val audio: List<String>,
     val subtitles: List<String>,
     val deliveries: List<Delivery>,
+    /** Kids channels: a one-keyframe MPEG-TS clip of what is on, cut by Nodo, which the app decodes itself. */
+    val frame: String = "",
+    /** The same picture as a JPEG, when the server has FFmpeg. */
+    val thumb: String = "",
 )
 
 /** [kids]: the operator offers this category's channels by default on a TV in kids mode. */
@@ -181,6 +185,7 @@ object Json {
                 deliveries = c.optJSONArray("deliveries").objects { d ->
                     Delivery(d.str("type"), d.str("url"), d.optJSONArray("networks").strings())
                 },
+                frame = c.str("frame"), thumb = c.str("thumb"),
             )
         }.sortedBy { it.num },
     )

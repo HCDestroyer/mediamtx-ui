@@ -41,6 +41,30 @@ class Store(context: Context) {
         get() = p.getStringSet("kidsRemoved", emptySet()) ?: emptySet()
         set(v) = p.edit().putStringSet("kidsRemoved", HashSet(v)).apply()
 
+    /** Kids mode: the family's PIN (chosen on this device), bedtime "HH:MM" and until when an adult let it go on. */
+    var kidsPin: String
+        get() = p.getString("kidsPin", "") ?: ""
+        set(v) = p.edit().putString("kidsPin", v).apply()
+    var kidsBed: String
+        get() = p.getString("kidsBed", "") ?: ""
+        set(v) = p.edit().putString("kidsBed", v).apply()
+    /** Screen time a day in kids mode, in minutes (0: no limit), and today's use: day, seconds, minutes added. */
+    var kidsLimit: Int
+        get() = p.getInt("kidsLimit", 0)
+        set(v) = p.edit().putInt("kidsLimit", v).apply()
+    var kidsUsedDay: String
+        get() = p.getString("kidsUsedDay", "") ?: ""
+        set(v) = p.edit().putString("kidsUsedDay", v).apply()
+    var kidsUsedSec: Int
+        get() = p.getInt("kidsUsedSec", 0)
+        set(v) = p.edit().putInt("kidsUsedSec", v).apply()
+    var kidsExtraMin: Int
+        get() = p.getInt("kidsExtraMin", 0)
+        set(v) = p.edit().putInt("kidsExtraMin", v).apply()
+    var bedOkUntil: Long
+        get() = p.getLong("bedOkUntil", 0)
+        set(v) = p.edit().putLong("bedOkUntil", v).apply()
+
     /** Favourite channels, by their stable key. */
     var favourites: Set<String>
         get() = p.getStringSet("favourites", emptySet()) ?: emptySet()

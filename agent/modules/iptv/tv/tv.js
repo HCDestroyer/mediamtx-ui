@@ -12,6 +12,11 @@
   var KEY_FAV = "nodo.tv.fav";
   var KEY_REMIND = "nodo.tv.remind";
   var KEY_KIDS_OFF = "nodo.tv.kidsOff";
+  var KEY_KIDS_PIN = "nodo.tv.kidsPin"; // the family's PIN, chosen on this TV the first time it leaves kids mode
+  var KEY_KIDS_BED = "nodo.tv.kidsBed"; // bedtime "HH:MM", or empty
+  var KEY_BED_OK = "nodo.tv.bedOk";
+  var KEY_KIDS_LIMIT = "nodo.tv.kidsLimit"; // screen time a day in kids mode, in minutes; empty: no limit
+  var KEY_KIDS_USED = "nodo.tv.kidsUsed"; // {day, sec, extra}: what kids mode watched today, and minutes an adult added // until when (ms) an adult let kids mode go on past bedtime
   var KEY_KIDS_PICK = "nodo.tv.kidsPick"; // {add: [keys], del: [keys]}: what the family changed in kids mode
   var KEY_PREFS = "nodo.tv.prefs";
   var APP_VERSION = "web-0.3";
@@ -163,6 +168,8 @@
       return;
     }
     state.config = st.config || {};
+    // The operator turning kids mode off is how a family that forgot its PIN starts again.
+    if (!state.config.kids) localStorage.removeItem(KEY_KIDS_PIN);
     state.account = st.account || null;
     state.code = st.code || "";
     if (state.account && state.account.support) state.support = state.account.support;
@@ -1139,7 +1146,7 @@
     return e;
   }
 
-  var SCREENS = ["boot", "login", "notice", "pay", "guide", "kids", "kidsedit", "settings", "quick", "net"];
+  var SCREENS = ["boot", "login", "notice", "pay", "guide", "kids", "kidsedit", "pin", "bed", "settings", "quick", "net"];
   function show(view) {
     if (state.view === "notice" && view !== "notice") clearRetry();
     state.view = view;
@@ -1353,6 +1360,7 @@
       if (ch && !$("banner").hidden) fillGuide(ch);
       if (!$("list").hidden) renderList();
       if (state.view === "guide") renderGuide();
+      if (state.view === "kids") renderKids();
     }).catch(function () {});
   }
 
@@ -1660,6 +1668,16 @@
     rows.push({ label: "Prueba de red", note: "Velocidad y estabilidad de la conexión", action: openNet });
     if (state.config && state.config.kids) {
       rows.push({ label: "Canales para niños", note: kidsList().length + " canales", action: openKidsEdit });
+      rows.push({ label: "Tiempo de pantalla al día", values: ["", "30", "60", "90", "120", "180", "240"],
+        get: function () { return localStorage.getItem(KEY_KIDS_LIMIT) || ""; },
+        set: function (v) { if (v) localStorage.setItem(KEY_KIDS_LIMIT, v); else localStorage.removeItem(KEY_KIDS_LIMIT); },
+        show: function (v) { return v ? minutesText(Number(v) * 60) + " en modo niños" : "Sin límite"; } });
+      rows.push({ label: "Hora de dormir", values: ["", "19:00", "19:30", "20:00", "20:30", "21:00", "21:30", "22:00"], get: bedtimeAt,
+        set: function (v) { if (v) localStorage.setItem(KEY_KIDS_BED, v); else localStorage.removeItem(KEY_KIDS_BED); localStorage.removeItem(KEY_BED_OK); },
+        show: function (v) { return v ? "A las " + v + " · hasta las 6:00" : "Sin horario"; } });
+      if (localStorage.getItem(KEY_KIDS_PIN)) {
+        rows.push({ label: "Cambiar el PIN de la familia", action: function () { openPin("set", function () { openSettings("Cambiar el PIN de la familia"); }); } });
+      }
       if (!kidsMode()) {
         rows.push({ label: "Volver al modo niños", action: function () { sessionStorage.removeItem(KEY_KIDS_OFF); showKids(); } });
       }
@@ -1948,7 +1966,19 @@
   }
 
   function showKids() {
+    if (bedtime()) {
+      showBed();
+      return;
+    }
+    if (timeUp()) {
+      showRest("time");
+      return;
+    }
+    var left = kidsLeft();
+    $("kids-left").hidden = left < 0;
+    if (left >= 0) $("kids-left").textContent = "Te quedan " + minutesText(left);
     stop();
+    loadGuide();
     var at = kidsList().indexOf(state.current);
     state.kidsSel = at < 0 ? 0 : at;
     show("kids");
@@ -1963,11 +1993,37 @@
     var list = kidsList();
     list.slice(from, from + per).forEach(function (ci, k) {
       var i = from + k, c = state.channels[ci];
-      var t = el("button", "ktile" + (i === state.kidsSel ? " sel" : ""));
+      var t = el("button", "ktile" + (i === state.kidsSel ? " sel" : "") + (c.thumb ? " photo" : ""));
       t.type = "button";
       t.style.background = KIDS_PALETTE[i % KIDS_PALETTE.length];
-      t.appendChild(logoTile(c, "round", KIDS_PALETTE));
-      t.appendChild(el("span", "", c.name));
+      var g = nowOf(c.key), now = g && g.now ? g.now : null;
+      if (c.thumb) {
+        // A photo of what is on, renewed every minute and a half (the server cuts one as often).
+        var img = el("img", "kthumb");
+        img.alt = "";
+        img.src = c.thumb + "?t=" + Math.floor(Date.now() / 90000);
+        img.onerror = function () { img.remove(); t.className = t.className.replace(" photo", ""); };
+        t.appendChild(img);
+        var info = el("div", "kinfo");
+        info.appendChild(logoTile(c, "round", KIDS_PALETTE));
+        var tx = el("div", "ktext");
+        tx.appendChild(el("span", "kname", c.name));
+        if (now) tx.appendChild(el("span", "know", now.title));
+        info.appendChild(tx);
+        t.appendChild(info);
+      } else {
+        t.appendChild(logoTile(c, "round", KIDS_PALETTE));
+        t.appendChild(el("span", "kname", c.name));
+        if (now) t.appendChild(el("span", "know", now.title));
+      }
+      var pct = now ? progress(now) : -1;
+      if (pct >= 0) {
+        var bar = el("div", "kbar"), fill = el("i");
+        fill.style.width = pct.toFixed(1) + "%";
+        bar.appendChild(fill);
+        bar.style.width = c.thumb ? "100%" : "70%";
+        (c.thumb ? t.querySelector(".ktext") : t).appendChild(bar);
+      }
       t.addEventListener("click", function () { tune(ci); });
       box.appendChild(t);
     });
@@ -1981,18 +2037,191 @@
     $("kids-hint").className = "kids-hint on";
     backState.timer = setTimeout(function () {
       backState.held = true;
-      sessionStorage.setItem(KEY_KIDS_OFF, "1");
       $("kids-hint").className = "kids-hint";
-      $("kids-banner").hidden = true;
-      if (state.view === "kids") {
-        show("");
-        tune(startIndex());
-      } else {
-        var ch = state.channels[state.current];
-        if (ch) banner(ch, "");
-      }
+      openPin("leave", leaveKids);
     }, 3000);
   }
+
+  // leaveKids turns kids mode off on this TV until the app opens again (after the PIN).
+  function leaveKids() {
+    sessionStorage.setItem(KEY_KIDS_OFF, "1");
+    $("kids-banner").hidden = true;
+    show("");
+    tune(state.current >= 0 ? state.current : startIndex());
+  }
+
+  // ---- the family's PIN ----
+
+  var PIN_LEN = 4;
+  var PIN_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "✓"];
+
+  // openPin asks for the PIN and runs done once it is right. Without a PIN yet the family chooses one (twice).
+  // why: "leave" (leaving kids mode), "bed" (going on after bedtime) or "set" (a new PIN, from Ajustes). Back goes
+  // back where it was.
+  function openPin(why, done) {
+    var saved = localStorage.getItem(KEY_KIDS_PIN) || "";
+    state.pin = { why: why, done: done, typed: "", first: "", creating: !saved || why === "set", sel: 0, back: state.view };
+    show("pin");
+    renderPin("");
+  }
+
+  function renderPin(error) {
+    var p = state.pin;
+    $("pin-title").textContent = p.creating ? (p.first ? "Repita el PIN" : "Elija un PIN de la familia") : "PIN de la familia";
+    $("pin-text").textContent = p.creating
+      ? "Cuatro números que solo sepan las personas adultas. Se pedirá para salir del modo niños, después de la hora de dormir y para dar más tiempo de tele."
+      : p.why === "bed" ? "Para seguir viendo después de la hora de dormir."
+      : p.why === "time" ? "Para dar media hora más de tele hoy." : "Para salir del modo niños.";
+    var dots = $("pin-dots");
+    dots.innerHTML = "";
+    for (var i = 0; i < PIN_LEN; i++) dots.appendChild(el("i", i < p.typed.length ? "on" : ""));
+    var pad = $("pin-pad");
+    pad.innerHTML = "";
+    PIN_KEYS.forEach(function (k, i) {
+      var b = el("button", i === p.sel ? "sel" : "", k);
+      b.type = "button";
+      b.addEventListener("click", function () { p.sel = i; pinKey(k); });
+      pad.appendChild(b);
+    });
+    $("pin-error").textContent = error || "";
+  }
+
+  function pinKey(k) {
+    var p = state.pin;
+    if (!p) return;
+    if (k === "⌫") p.typed = p.typed.slice(0, -1);
+    else if (k === "✓") { if (p.typed.length === PIN_LEN) pinDone(); return; }
+    else if (p.typed.length < PIN_LEN) p.typed += k;
+    if (p.typed.length === PIN_LEN) { pinDone(); return; }
+    renderPin("");
+  }
+
+  function pinDone() {
+    var p = state.pin;
+    if (p.creating && !p.first) {
+      p.first = p.typed;
+      p.typed = "";
+      renderPin("");
+      return;
+    }
+    if (p.creating) {
+      if (p.typed !== p.first) {
+        p.first = "";
+        p.typed = "";
+        renderPin("No coinciden. Elija el PIN otra vez.");
+        return;
+      }
+      localStorage.setItem(KEY_KIDS_PIN, p.typed);
+    } else if (p.typed !== localStorage.getItem(KEY_KIDS_PIN)) {
+      p.typed = "";
+      renderPin("PIN incorrecto");
+      return;
+    }
+    state.pin = null;
+    p.done();
+  }
+
+  function cancelPin() {
+    var p = state.pin;
+    state.pin = null;
+    if (p && p.back === "bed") showRest(state.rest || "bed");
+    else if (p && p.back === "settings") openSettings("Cambiar el PIN de la familia");
+    else showKids();
+  }
+
+  // ---- bedtime ----
+
+  function bedtimeAt() {
+    return localStorage.getItem(KEY_KIDS_BED) || "";
+  }
+
+  // bedtime reports kids mode resting now: from the family's hour until 6 in the morning, unless an adult let it go on.
+  function bedtime() {
+    var at = bedtimeAt();
+    if (!at || !kidsMode()) return false;
+    if (Number(localStorage.getItem(KEY_BED_OK) || 0) > Date.now()) return false;
+    var d = new Date(), mins = d.getHours() * 60 + d.getMinutes();
+    var parts = at.split(":"), bed = Number(parts[0]) * 60 + Number(parts[1]);
+    return mins >= bed || mins < 6 * 60;
+  }
+
+  function showBed() {
+    showRest("bed");
+  }
+
+  // showRest is the screen of kids mode resting: "bed" (bedtime) or "time" (the day's screen time used up).
+  function showRest(why) {
+    stop();
+    state.rest = why;
+    var time = why === "time";
+    $("bed").className = "screen bed" + (time ? " time" : "");
+    $("bed-icon").textContent = time ? "⏳" : "🌙";
+    $("bed-title").textContent = time ? "Se acabó el tiempo de hoy" : "Hora de dormir";
+    $("bed-text").textContent = time ? "Mañana hay más tele. ¡Hora de jugar a otra cosa!" : "Mañana seguimos viendo. ¡Buenas noches!";
+    show("bed");
+  }
+
+  // ---- screen time ----
+
+  function today() {
+    var d = new Date();
+    return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+  }
+
+  function kidsUsage() {
+    try {
+      var u = JSON.parse(localStorage.getItem(KEY_KIDS_USED) || "{}");
+      if (u.day === today()) return { day: u.day, sec: u.sec || 0, extra: u.extra || 0 };
+    } catch (e) {}
+    return { day: today(), sec: 0, extra: 0 };
+  }
+
+  // kidsLeft is the screen time left today in seconds, or -1 without a limit.
+  function kidsLeft() {
+    var limit = Number(localStorage.getItem(KEY_KIDS_LIMIT) || 0);
+    if (!limit) return -1;
+    var u = kidsUsage();
+    return Math.max(0, (limit + u.extra) * 60 - u.sec);
+  }
+
+  function timeUp() {
+    return kidsMode() && kidsLeft() === 0;
+  }
+
+  // An adult's PIN adds half an hour to today.
+  function addTime() {
+    var u = kidsUsage();
+    u.extra += 30;
+    localStorage.setItem(KEY_KIDS_USED, JSON.stringify(u));
+    showKids();
+  }
+
+  function minutesText(sec) {
+    var m = Math.ceil(sec / 60), h = Math.floor(m / 60);
+    return h ? h + " h" + (m % 60 ? " " + (m % 60) + " min" : "") : m + " min";
+  }
+
+  // Every 15 s of a channel playing in kids mode counts; at the limit the picture rests.
+  setInterval(function () {
+    if (!kidsMode() || state.view !== "" || state.current < 0 || kidsLeft() < 0) return;
+    var u = kidsUsage();
+    u.sec += 15;
+    localStorage.setItem(KEY_KIDS_USED, JSON.stringify(u));
+    if (timeUp()) showRest("time");
+  }, 15000);
+
+  // An adult's PIN lets kids mode go on until 6 in the morning.
+  function bedUnlock() {
+    var until = new Date();
+    if (until.getHours() >= 6) until.setDate(until.getDate() + 1);
+    until.setHours(6, 0, 0, 0);
+    localStorage.setItem(KEY_BED_OK, String(until.getTime()));
+    showKids();
+  }
+
+  setInterval(function () {
+    if (bedtime() && state.view !== "bed" && state.view !== "pin" && state.view !== "settings" && state.view !== "kidsedit") showBed();
+  }, 30000);
   function backUp() {
     clearTimeout(backState.timer);
     backState.timer = 0;
@@ -2066,7 +2295,7 @@
       return;
     }
 
-    if ((k >= 48 && k <= 57) || (k >= 96 && k <= 105)) {
+    if (((k >= 48 && k <= 57) || (k >= 96 && k <= 105)) && state.view !== "pin") {
       if (state.view && state.view !== "guide" && state.view !== "notice") return;
       dialDigit(String(k >= 96 ? k - 96 : k - 48));
       ev.preventDefault();
@@ -2135,6 +2364,24 @@
         else if (BACK[k] || k === 77 || k === 406) { closeSettings(); ev.preventDefault(); return; }
         else return;
         renderSettings();
+        ev.preventDefault();
+        return;
+      case "pin":
+        var ps = state.pin ? state.pin.sel : 0;
+        if (k >= 48 && k <= 57) pinKey(String(k - 48));
+        else if (k >= 96 && k <= 105) pinKey(String(k - 96));
+        else if (k === 37 && ps % 3 > 0) state.pin.sel = ps - 1;
+        else if (k === 39 && ps % 3 < 2) state.pin.sel = ps + 1;
+        else if (k === 38 && ps >= 3) state.pin.sel = ps - 3;
+        else if (k === 40 && ps < 9) state.pin.sel = ps + 3;
+        else if (k === 13) pinKey(PIN_KEYS[ps]);
+        else if (BACK[k]) { cancelPin(); ev.preventDefault(); return; }
+        else return;
+        if (state.pin) renderPin($("pin-error").textContent);
+        ev.preventDefault();
+        return;
+      case "bed":
+        if (k === 13) openPin(state.rest === "time" ? "time" : "bed", state.rest === "time" ? addTime : bedUnlock);
         ev.preventDefault();
         return;
       case "kidsedit":

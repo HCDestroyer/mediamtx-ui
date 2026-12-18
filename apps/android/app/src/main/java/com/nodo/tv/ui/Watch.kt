@@ -69,7 +69,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class Layer { None, List, Guide, Options, Account, Tech, Net, Kids, KidsEdit }
+private enum class Layer { None, List, Guide, Options, Account, Tech, Net, Kids, KidsEdit, Pin, Bed }
 
 private val FITS = listOf("fit" to "Ajustar", "zoom" to "Llenar", "fill" to "Estirar")
 
@@ -98,7 +98,9 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     val idle = remember { kotlinx.coroutines.flow.MutableStateFlow<PlayState>(PlayState.Idle) }
     val playState by (player?.state ?: idle).collectAsState()
 
-    var layer by remember { mutableStateOf(if (vm.kids) Layer.Kids else Layer.None) }
+    var layer by remember {
+        mutableStateOf(if (vm.bedtime() || vm.timeUp()) Layer.Bed else if (vm.kids) Layer.Kids else Layer.None)
+    }
     var banner by remember { mutableStateOf(true) }
     var touched by remember { mutableLongStateOf(0L) }
     var number by remember { mutableStateOf("") }
@@ -107,6 +109,14 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     var guideIndex by remember { mutableIntStateOf(0) }
     var kidsIndex by remember { mutableIntStateOf(0) }
     var kidsEditIndex by remember { mutableIntStateOf(0) }
+    // The family's PIN: why it is asked (leave, bed, set), what was typed, the first entry when choosing one.
+    var pinWhy by remember { mutableStateOf("leave") }
+    var pinTyped by remember { mutableStateOf("") }
+    var pinFirst by remember { mutableStateOf("") }
+    var pinSel by remember { mutableIntStateOf(0) }
+    var pinError by remember { mutableStateOf("") }
+    var pinBack by remember { mutableStateOf(Layer.Kids) }
+    var rest by remember { mutableStateOf("bed") } // why kids mode rests: bed or time
     var okHeld by remember { mutableStateOf(false) }
     var okPending by remember { mutableStateOf(false) }
     var backDownAt by remember { mutableLongStateOf(0L) }
@@ -147,6 +157,31 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
         if (!vm.tuneNumber(number.toInt())) toast = "No hay canal ${number}"
         number = ""
     }
+    // Bedtime is checked every half minute: kids mode rests until morning.
+    LaunchedEffect(Unit) {
+        while (true) {
+            if (vm.bedtime() && layer != Layer.Bed && layer != Layer.Pin && layer != Layer.Options && layer != Layer.KidsEdit) {
+                rest = "bed"
+                vm.stopPlayback()
+                layer = Layer.Bed
+            }
+            delay(30_000)
+        }
+    }
+    // Screen time: every 15 s of a channel playing in kids mode counts; at the limit the picture rests.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(15_000)
+            if (vm.kids && layer == Layer.None && vm.current.value != null) {
+                vm.addKidsUsage(15)
+                if (vm.timeUp()) {
+                    rest = "time"
+                    vm.stopPlayback()
+                    layer = Layer.Bed
+                }
+            }
+        }
+    }
     LaunchedEffect(toast) {
         if (toast.isNotEmpty()) {
             delay(2500)
@@ -165,6 +200,9 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             vm.refreshGuide()
             guideIndex = all.indexOfFirst { it.key == current?.key }.coerceAtLeast(0)
         }
+        if (layer == Layer.Bed) vm.stopPlayback()
+        if (layer == Layer.Kids && vm.bedtime()) { rest = "bed"; layer = Layer.Bed }
+        if (layer == Layer.Kids && vm.timeUp()) { rest = "time"; layer = Layer.Bed }
         if (layer == Layer.Kids) kidsIndex = kidsList.indexOfFirst { it.key == current?.key }.coerceAtLeast(0)
         if (layer == Layer.KidsEdit) kidsEditIndex = 0
         if (layer == Layer.Net) vm.runNetTest()
@@ -193,8 +231,73 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             "Favorito" to if (current?.key in favourites) "★ Sí" else "No",
             "Prueba de red" to "",
             "Mi cuenta" to "",
-        ) + (if (vm.kidsEnabled) listOf("Canales para niños" to "${kidsList.size}", "Volver al modo niños" to "") else emptyList()) +
+        ) + (if (vm.kidsEnabled) listOf(
+            "Canales para niños" to "${kidsList.size}",
+            "Tiempo de pantalla" to if (vm.store.kidsLimit > 0) minutesText(vm.store.kidsLimit * 60) + " al día" else "Sin límite",
+            "Hora de dormir" to vm.store.kidsBed.ifEmpty { "Sin horario" },
+        ) + (if (vm.store.kidsPin.isNotEmpty()) listOf("Cambiar el PIN" to "") else emptyList()) +
+            listOf("Volver al modo niños" to "") else emptyList()) +
             listOf("Volver a la TV" to "")
+    }
+
+    fun openPin(why: String, back: Layer) {
+        pinWhy = why
+        pinTyped = ""
+        pinFirst = ""
+        pinSel = 0
+        pinError = ""
+        pinBack = back
+        layer = Layer.Pin
+    }
+
+    fun pinDone() {
+        val creating = vm.store.kidsPin.isEmpty() || pinWhy == "set"
+        if (creating && pinFirst.isEmpty()) {
+            pinFirst = pinTyped
+            pinTyped = ""
+            pinError = ""
+            return
+        }
+        if (creating) {
+            if (pinTyped != pinFirst) {
+                pinFirst = ""
+                pinTyped = ""
+                pinError = "No coinciden. Elija el PIN otra vez."
+                return
+            }
+            vm.store.kidsPin = pinTyped
+        } else if (pinTyped != vm.store.kidsPin) {
+            pinTyped = ""
+            pinError = "PIN incorrecto"
+            return
+        }
+        when (pinWhy) {
+            "leave" -> {
+                vm.leaveKids()
+                layer = Layer.None
+                (current ?: kidsList.firstOrNull())?.let { vm.tune(it) }
+            }
+            "bed" -> {
+                vm.unlockBedtime()
+                layer = Layer.Kids
+            }
+            "time" -> {
+                vm.addKidsTime()
+                layer = Layer.Kids
+            }
+            else -> { layer = Layer.Options; toast = "PIN cambiado" }
+        }
+    }
+
+    fun pinKey(k: String) {
+        when (k) {
+            "⌫" -> pinTyped = pinTyped.dropLast(1)
+            "✓" -> if (pinTyped.length == 4) pinDone()
+            else -> if (pinTyped.length < 4) {
+                pinTyped += k
+                if (pinTyped.length == 4) pinDone()
+            }
+        }
     }
 
     fun toggleFav(ch: Channel?) {
@@ -235,6 +338,18 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             5 -> layer = Layer.Account
             else -> when (options().getOrNull(i)?.first) {
                 "Canales para niños" -> layer = Layer.KidsEdit
+                "Tiempo de pantalla" -> {
+                    val at = LIMITS.indexOf(vm.store.kidsLimit).coerceAtLeast(0)
+                    vm.store.kidsLimit = LIMITS[(at + 1) % LIMITS.size]
+                    toast = if (vm.store.kidsLimit == 0) "Sin límite de tiempo" else "Tiempo de pantalla: ${minutesText(vm.store.kidsLimit * 60)} al día"
+                }
+                "Hora de dormir" -> {
+                    val at = BEDTIMES.indexOf(vm.store.kidsBed)
+                    vm.store.kidsBed = BEDTIMES[(at + 1) % BEDTIMES.size]
+                    vm.store.bedOkUntil = 0
+                    toast = if (vm.store.kidsBed.isEmpty()) "Sin hora de dormir" else "Hora de dormir: ${vm.store.kidsBed}, hasta las 6:00"
+                }
+                "Cambiar el PIN" -> openPin("set", Layer.Options)
                 "Volver al modo niños" -> { vm.enterKids(); layer = Layer.Kids }
                 else -> layer = Layer.None
             }
@@ -281,8 +396,24 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             if (back || ok) vm.leaveCutChannel()
             return true
         }
-        if (kids && back) backDownAt = System.currentTimeMillis()
+        if (kids && back && layer != Layer.Pin && layer != Layer.Bed) backDownAt = System.currentTimeMillis()
         when (layer) {
+            Layer.Pin -> {
+                when {
+                    digit >= 0 -> pinKey(digit.toString())
+                    code == AKey.KEYCODE_DPAD_LEFT -> if (pinSel % 3 > 0) pinSel--
+                    code == AKey.KEYCODE_DPAD_RIGHT -> if (pinSel % 3 < 2) pinSel++
+                    code == AKey.KEYCODE_DPAD_UP -> if (pinSel >= 3) pinSel -= 3
+                    code == AKey.KEYCODE_DPAD_DOWN -> if (pinSel < 9) pinSel += 3
+                    ok -> pinKey(PIN_KEYS[pinSel])
+                    back -> layer = pinBack
+                }
+                return true
+            }
+            Layer.Bed -> {
+                if (ok) openPin(rest, Layer.Bed)
+                return true
+            }
             Layer.Kids -> {
                 val n = kidsList.size
                 when {
@@ -431,11 +562,9 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             return true
         }
         if (isBack(code) && kids) {
-            if (backDownAt > 0 && System.currentTimeMillis() - backDownAt >= 3000) {
+            if (backDownAt > 0 && System.currentTimeMillis() - backDownAt >= 3000 && layer != Layer.Pin && layer != Layer.Bed) {
                 backDownAt = 0
-                vm.leaveKids()
-                layer = Layer.None
-                toast = "Modo niños apagado hasta que vuelva a abrir la app"
+                openPin("leave", Layer.Kids)
             }
             return true
         }
@@ -556,7 +685,21 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                     NetScreen(net, vm.isTv, onAgain = { vm.runNetTest() }, onClose = { vm.closeNetTest(); layer = Layer.Options })
                 }
                 if (layer == Layer.Kids) {
-                    KidsScreen(kidsList, kidsIndex, vm.isTv, onPick = { vm.tune(it); layer = Layer.None })
+                    KidsScreen(kidsList, kidsIndex, guide, vm.isTv, vm.kidsLeft(), onPick = { vm.tune(it); layer = Layer.None })
+                }
+                if (layer == Layer.Pin) {
+                    val creating = vm.store.kidsPin.isEmpty() || pinWhy == "set"
+                    PinScreen(
+                        title = if (creating) (if (pinFirst.isEmpty()) "Elija un PIN de la familia" else "Repita el PIN") else "PIN de la familia",
+                        text = if (creating) "Cuatro números que solo sepan las personas adultas. Se pedirá para salir del modo niños, después de la hora de dormir y para dar más tiempo de tele."
+                        else if (pinWhy == "bed") "Para seguir viendo después de la hora de dormir."
+                        else if (pinWhy == "time") "Para dar media hora más de tele hoy." else "Para salir del modo niños.",
+                        typed = pinTyped.length, keys = PIN_KEYS, selected = pinSel, error = pinError,
+                        onKey = { i -> pinSel = i; pinKey(PIN_KEYS[i]) },
+                    )
+                }
+                if (layer == Layer.Bed) {
+                    BedScreen(rest == "time", vm.isTv, onAdult = { openPin(rest, Layer.Bed) })
                 }
                 if (layer == Layer.KidsEdit) {
                     KidsEditPanel(all, kidsKeys, kidsEditIndex, vm.isTv, Modifier.align(Alignment.CenterEnd),
@@ -645,6 +788,17 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
 }
 
 private fun cutPad(cut: Boolean) = if (cut) 80 else 28
+
+private val PIN_KEYS = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "✓")
+private val LIMITS = listOf(0, 30, 60, 90, 120, 180, 240)
+
+internal fun minutesText(sec: Int): String {
+    val m = (sec + 59) / 60
+    val h = m / 60
+    return if (h > 0) "$h h" + (if (m % 60 > 0) " ${m % 60} min" else "") else "$m min"
+}
+
+private val BEDTIMES = listOf("", "19:00", "19:30", "20:00", "20:30", "21:00", "21:30", "22:00")
 
 @Composable
 private fun Diag(label: String, value: String) {

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // Devices are the TVs, set-top boxes and phones that watch through the Nodo app (plan §4.5–4.6). A device registers
@@ -370,6 +371,14 @@ func (s *Store) DeviceByToken(tok string) (Device, error) {
 		return Device{}, ErrNotFound
 	}
 	return scanDevice(s.db.QueryRow(`SELECT `+deviceCols+deviceFrom+`WHERE d.token_hash = ?`, tokenHash(tok)))
+}
+
+// KidsDevicesSeen counts the enabled TVs in kids mode seen since then: the photos of the kids channels are taken
+// only while there are some.
+func (s *Store) KidsDevicesSeen(since time.Time) (int, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM devices WHERE kids = 1 AND state = ? AND last_seen >= ?`, DevEnabled, since.Unix()).Scan(&n)
+	return n, err
 }
 
 // Touch records that a device was seen.

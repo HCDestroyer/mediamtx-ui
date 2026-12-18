@@ -90,6 +90,20 @@ una persona adulta mantiene **Atrás 3 segundos** para salir del modo niños, en
 marca o quita los que quiera (también puede volver a los del operador). Opciones → **Volver al modo niños** lo enciende
 otra vez. La elección queda guardada en ese equipo. Nodo TV web (LG, Samsung y navegador) hace lo mismo desde Ajustes.
 
+- **Fichas con foto y programa de ahora.** Cada ficha muestra lo que el canal está dando (renovado cada minuto y
+  medio) y el programa de la guía con su avance. Nodo corta un fotograma clave de cada canal infantil con su propia
+  librería de transport stream, sin decodificar video, y solo mientras alguna TV en modo niños está encendida; la app
+  lo decodifica con el decodificador del equipo. FFmpeg es solo el respaldo: si el servidor lo tiene, la misma imagen
+  sale también en JPEG para Nodo TV web. Sin foto, la ficha muestra el logo.
+- **PIN de la familia.** La primera vez que un adulto mantiene Atrás, elige un PIN de 4 números (con teclado en
+  pantalla para controles sin números). Se pide para salir del modo niños, después de la hora de dormir y para dar más
+  tiempo. Si la familia lo olvida, el operador apaga y vuelve a encender el modo niños del equipo.
+- **Hora de dormir.** Opciones → Hora de dormir (19:00 a 22:00): desde esa hora hasta las 6:00 sale «Hora de dormir»;
+  con el PIN se sigue hasta la mañana.
+- **Tiempo de pantalla.** Opciones → Tiempo de pantalla (30 min a 4 h al día): solo cuenta mientras se ve un canal en
+  modo niños; las fichas muestran «Te quedan…» y al llegar al límite sale «Se acabó el tiempo de hoy». Con el PIN, media
+  hora más.
+
 ## Prueba de red
 
 Opciones → **Prueba de red**: nueve idas y vueltas al servidor (la mediana es la respuesta y su variación la

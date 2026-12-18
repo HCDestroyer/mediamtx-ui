@@ -113,6 +113,9 @@ type Module struct {
 	cfg    Config
 	server *http.Server
 	key    ed25519.PrivateKey // signs the site descriptor (device_api.go)
+
+	ffmpeg string // the host's FFmpeg, for the photos of the kids channels (thumbs.go)
+	thumbs thumbs
 }
 
 // Name is the module's id.
@@ -130,6 +133,9 @@ func (m *Module) Setup(h *module.Host) error {
 		return fmt.Errorf("%s: %w", configFile, err)
 	}
 	m.ctx, m.log, m.dir, m.store, m.cfg, m.audit = h.Ctx, h.Log, h.DataDir, st, cfg, h.Audit
+	if h.Media != nil {
+		m.ffmpeg = h.Media.FFmpeg
+	}
 	st.wireless = func(ip string) bool { return inNetworks(ip, m.config().WirelessNetworks) }
 	st.deviceEvent = m.deviceEvent
 	m.outboxKick = make(chan struct{}, 1)
@@ -155,6 +161,11 @@ func (m *Module) Start(s module.Streams) error {
 		go func() {
 			defer wg.Done()
 			m.runBilling(ctx)
+		}()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			m.runThumbs(ctx)
 		}()
 		m.runOutbox(ctx)
 		wg.Wait()

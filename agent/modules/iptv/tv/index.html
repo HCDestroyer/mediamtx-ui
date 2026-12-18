@@ -145,9 +145,27 @@
 
 <!-- Niños: what to watch, in big friendly tiles. -->
 <section id="kids" class="screen kids" hidden>
-  <h1>¿Qué vemos?</h1>
+  <div class="kids-head"><h1>¿Qué vemos?</h1><span id="kids-left" class="kids-left" hidden></span></div>
   <div id="kids-tiles" class="kids-tiles"></div>
   <div id="kids-hint" class="kids-hint">Para salir: mantén Atrás 3 segundos</div>
+</section>
+
+<!-- The family's PIN: to leave kids mode, or to go on after bedtime. A keypad for remotes without digits. -->
+<section id="pin" class="screen kids pin" hidden>
+  <h1 id="pin-title">PIN de la familia</h1>
+  <p id="pin-text" class="pin-text"></p>
+  <div id="pin-dots" class="pin-dots"></div>
+  <div id="pin-pad" class="pin-pad"></div>
+  <p id="pin-error" class="pin-error"></p>
+  <div class="kids-hint">¿Olvidó el PIN? Pida al operador que apague y vuelva a encender el modo niños de esta TV.</div>
+</section>
+
+<!-- Bedtime, or the day's screen time used up: kids mode rests; an adult goes on with the PIN. -->
+<section id="bed" class="screen bed" hidden>
+  <div id="bed-icon" class="bed-moon" aria-hidden="true">🌙</div>
+  <h1 id="bed-title">Hora de dormir</h1>
+  <p id="bed-text">Mañana seguimos viendo. ¡Buenas noches!</p>
+  <div class="bed-hint">Una persona adulta puede seguir con OK y el PIN.</div>
 </section>
 
 <!-- Ajustes: language, subtitles, how the TV starts, and the account and this device. -->

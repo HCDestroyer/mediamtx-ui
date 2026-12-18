@@ -83,7 +83,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var verified = false
         private set
     var device: DeviceState? = null
-        private set
+        private set(v) {
+            field = v
+            // The operator turning kids mode off is how a family that forgot its PIN starts again.
+            if (v != null && !v.config.kids && store.kidsPin.isNotEmpty()) store.kidsPin = ""
+        }
     var api: Api? = null
         private set
     var player: NodoPlayer? = null
@@ -460,6 +464,61 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         _kidsOff.value = false
     }
 
+    /** Bedtime: kids mode rests from the family's hour until 6 in the morning, unless an adult let it go on. */
+    fun bedtime(now: java.util.Calendar = java.util.Calendar.getInstance()): Boolean {
+        val at = store.kidsBed
+        if (at.isEmpty() || !kids || store.bedOkUntil > now.timeInMillis) return false
+        val p = at.split(":")
+        val bed = (p.getOrNull(0)?.toIntOrNull() ?: return false) * 60 + (p.getOrNull(1)?.toIntOrNull() ?: 0)
+        val mins = now.get(java.util.Calendar.HOUR_OF_DAY) * 60 + now.get(java.util.Calendar.MINUTE)
+        return mins >= bed || mins < 6 * 60
+    }
+
+    private fun today(): String {
+        val c = java.util.Calendar.getInstance()
+        return "${c.get(java.util.Calendar.YEAR)}-${c.get(java.util.Calendar.DAY_OF_YEAR)}"
+    }
+
+    private fun usageToday() {
+        if (store.kidsUsedDay != today()) {
+            store.kidsUsedDay = today()
+            store.kidsUsedSec = 0
+            store.kidsExtraMin = 0
+        }
+    }
+
+    /** Screen time left today in kids mode, in seconds; -1 without a limit. */
+    fun kidsLeft(): Int {
+        if (store.kidsLimit <= 0) return -1
+        usageToday()
+        return maxOf(0, (store.kidsLimit + store.kidsExtraMin) * 60 - store.kidsUsedSec)
+    }
+
+    fun timeUp(): Boolean = kids && kidsLeft() == 0
+
+    /** Counts seconds of a channel playing in kids mode. */
+    fun addKidsUsage(sec: Int) {
+        if (!kids || store.kidsLimit <= 0) return
+        usageToday()
+        store.kidsUsedSec = store.kidsUsedSec + sec
+    }
+
+    /** An adult's PIN adds half an hour to today. */
+    fun addKidsTime() {
+        usageToday()
+        store.kidsExtraMin = store.kidsExtraMin + 30
+    }
+
+    /** An adult's PIN lets kids mode go on until 6 in the morning. */
+    fun unlockBedtime() {
+        val c = java.util.Calendar.getInstance()
+        if (c.get(java.util.Calendar.HOUR_OF_DAY) >= 6) c.add(java.util.Calendar.DAY_OF_MONTH, 1)
+        c.set(java.util.Calendar.HOUR_OF_DAY, 6); c.set(java.util.Calendar.MINUTE, 0); c.set(java.util.Calendar.SECOND, 0)
+        store.bedOkUntil = c.timeInMillis
+    }
+
+
+
     /** The Prueba de red screen: measures the link to Nodo and sends the result to the panel. */
     fun runNetTest() {
         val a = api ?: return
@@ -565,7 +624,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    private fun stopPlayback() {
+    fun stopPlayback() {
         player?.stop()
         _current.value = null
     }

@@ -61,6 +61,7 @@ func (m *Module) deviceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+deviceAPI+"/guia", m.deviceGuide)
 	mux.HandleFunc("GET "+deviceAPI+"/live/{token}/{file}", m.deviceLive)
 	mux.HandleFunc("GET "+deviceAPI+"/live/{token}/{id}/{seg}", m.deviceSegment)
+	mux.HandleFunc("GET "+deviceAPI+"/foto/{token}/{file}", m.deviceThumb)
 }
 
 // ---- the site key ----
@@ -558,6 +559,12 @@ type AppChannel struct {
 	Audio      []string      `json:"audio"`     // ISO 639-2, in the order the stream carries them
 	Subtitles  []string      `json:"subtitles"` // ISO 639-2
 	Deliveries []AppDelivery `json:"deliveries"`
+	// Frame and Thumb show what a kids channel is on, renewed every minute and a half while TVs in kids mode are on
+	// (the app adds ?t= to fetch the newest): Frame is an MPEG-TS clip of one keyframe, cut by Nodo, for apps that
+	// decode it themselves; Thumb is the same picture as a JPEG, only when the host has FFmpeg. Absent before the
+	// first cut.
+	Frame string `json:"frame,omitempty"`
+	Thumb string `json:"thumb,omitempty"`
 }
 
 // AppDelivery is one way to receive a channel.
@@ -639,6 +646,13 @@ func (m *Module) deviceChannels(w http.ResponseWriter, r *http.Request) {
 				c.Deliveries = append(c.Deliveries, AppDelivery{Type: "http-ts", URL: base + strconv.FormatInt(c.ID, 10) + ".ts"})
 			}
 			c.Deliveries = append(c.Deliveries, AppDelivery{Type: "hls", URL: base + strconv.FormatInt(c.ID, 10) + ".m3u8"})
+			if frame, jpeg := m.thumbOf(it.Channel.ID); frame {
+				foto := strings.Replace(base, "/live/", "/foto/", 1) + strconv.FormatInt(c.ID, 10)
+				c.Frame = foto + ".ts"
+				if jpeg {
+					c.Thumb = foto + ".jpg"
+				}
+			}
 			out.Channels = append(out.Channels, c)
 			used[it.Category] = true
 		}
