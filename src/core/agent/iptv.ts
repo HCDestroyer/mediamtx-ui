@@ -748,7 +748,9 @@ export function iptvApi(client: AgentClient) {
     /** day 1 to 28 turns billing on; 0 turns it off (the ledger stays). */
     setBilling: (id: number, day: number, grace: number) => r<IptvBilling>("PUT", `${base}/subscribers/${id}/billing`, { day, grace }),
     addMovement: (id: number, m: { kind: "pago" | "ajuste"; amount: number; method?: PayMethod; note?: string }) => r<IptvBilling>("POST", `${base}/subscribers/${id}/movements`, m),
-    subscribers: (q = "", state = "", limit = 500) => r<IptvSubscriber[]>("GET", `${base}/subscribers?q=${enc(q)}&state=${enc(state)}&limit=${limit}`),
+    /** owner: a reseller's user, "@operador" (the operator's own lines) or "@revendedores" (any reseller's); "" for all. */
+    subscribers: (q = "", state = "", limit = 500, owner = "") =>
+      r<IptvSubscriber[]>("GET", `${base}/subscribers?q=${enc(q)}&state=${enc(state)}&limit=${limit}${owner ? `&owner=${enc(owner)}` : ""}`),
     createSubscriber: (s: Partial<IptvSubscriber> & { username: string; password: string }) => r<IptvSubscriber>("POST", `${base}/subscribers`, s),
     updateSubscriber: (s: IptvSubscriber) => r<IptvSubscriber>("PUT", `${base}/subscribers/${s.id}`, s),
     /** Gives a line to a reseller, or back to the operator with "" (no credits move). */

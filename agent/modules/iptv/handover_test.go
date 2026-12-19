@@ -57,3 +57,27 @@ func TestTheOperatorHandsALineToAResellerAndBack(t *testing.T) {
 		t.Fatalf("the reseller lost the line: %+v", r)
 	}
 }
+
+func TestTheOperatorFiltersSubscribersByWhoHoldsThem(t *testing.T) {
+	m, _ := newModule(t)
+	own := seed(t, m, 1)
+	if _, err := m.store.PutReseller(Reseller{Username: "pedro"}); err != nil {
+		t.Fatal(err)
+	}
+	sold, err := m.store.CreateSubscriber(Subscriber{Username: "de-pedro", Password: "clave-de-pedro", Kind: KindHome, State: StateActive, Screens: 1}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.store.HandOver(sold.ID, "pedro", "sara"); err != nil {
+		t.Fatal(err)
+	}
+	for holder, want := range map[string]int64{"pedro": sold.ID, HolderResellers: sold.ID, HolderOperator: own.ID} {
+		v, err := m.store.Subscribers(SubscriberFilter{Holder: holder})
+		if err != nil || len(v) != 1 || v[0].ID != want {
+			t.Errorf("%s: %v %+v", holder, err, v)
+		}
+	}
+	if v, _ := m.store.Subscribers(SubscriberFilter{}); len(v) != 2 {
+		t.Errorf("all: %d", len(v))
+	}
+}

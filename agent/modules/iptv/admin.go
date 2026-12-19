@@ -562,7 +562,7 @@ func (m *Module) deletePackage(w http.ResponseWriter, r *http.Request) {
 func (m *Module) listSubscribers(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
-	v, err := m.store.Subscribers(SubscriberFilter{Query: q.Get("q"), State: q.Get("state"), Limit: limit})
+	v, err := m.store.Subscribers(SubscriberFilter{Query: q.Get("q"), State: q.Get("state"), Holder: q.Get("owner"), Limit: limit})
 	if err != nil {
 		fail(w, err)
 		return

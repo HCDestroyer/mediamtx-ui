@@ -80,7 +80,9 @@ Movimientos; en **Abonados** el operador las ve con la etiqueta «Prueba».
 **Pasar a un revendedor**, y elige quién la tiene, o **El operador** para devolverla. La línea pasa tal cual, con su
 paquete y su vencimiento; no se cobran ni devuelven créditos, y el traspaso queda en los **Movimientos** del revendedor
 que la recibe y del que la pierde. Un revendedor pausado o que ya tiene todas sus líneas no puede recibirla, y una línea
-vinculada a Argos sigue siendo del operador. En la lista, las líneas de un revendedor llevan la etiqueta «de usuario».
+vinculada a Argos sigue siendo del operador. En la lista, las líneas de un revendedor llevan la etiqueta «de usuario». El
+filtro **Dueño**, junto a Estado, muestra solo las líneas propias, solo las de revendedores o las de uno en particular
+(aparece cuando hay revendedores y quien mira puede verlos).
 
 ## Modo niños
 

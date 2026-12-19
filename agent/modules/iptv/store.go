@@ -852,8 +852,17 @@ type SubscriberFilter struct {
 	Query string // in the user, name, contact or Argos service
 	State string
 	Owner string // only the lines of this reseller
-	Limit int
+	// Holder is the operator's filter: a reseller's user, HolderOperator (the operator's own lines) or
+	// HolderResellers (any reseller's); empty for all.
+	Holder string
+	Limit  int
 }
+
+// The special values of SubscriberFilter.Holder; '@' is never in a panel user.
+const (
+	HolderOperator  = "@operador"
+	HolderResellers = "@revendedores"
+)
 
 // Subscribers lists subscribers, newest first.
 func (s *Store) Subscribers(f SubscriberFilter) ([]Subscriber, error) {
@@ -871,6 +880,16 @@ func (s *Store) Subscribers(f SubscriberFilter) ([]Subscriber, error) {
 	if f.Owner != "" {
 		q += ` AND owner = ?`
 		args = append(args, f.Owner)
+	}
+	switch f.Holder {
+	case "":
+	case HolderOperator:
+		q += ` AND owner = ''`
+	case HolderResellers:
+		q += ` AND owner != ''`
+	default:
+		q += ` AND owner = ?`
+		args = append(args, f.Holder)
 	}
 	if f.Limit <= 0 || f.Limit > 5000 {
 		f.Limit = 500

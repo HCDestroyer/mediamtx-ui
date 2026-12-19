@@ -627,6 +627,12 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
   const [list, setList] = useState<IptvSubscriber[] | null>(null);
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState("all");
+  const [ownerFilter, setOwnerFilter] = useState("");
+  // The resellers, for the owner filter; support and tech cannot list them, and then the filter stays hidden.
+  const [resellers, setResellers] = useState<Array<{ username: string; name?: string }>>([]);
+  useEffect(() => {
+    api.resellerChoices().then(setResellers, () => setResellers([]));
+  }, [api]);
   const [failed, setFailed] = useState<ReturnType<typeof problemOf> | null>(null);
   const [editing, setEditing] = useState<IptvSubscriber | null>(null);
   const [target, setTarget] = useState<IptvSubscriber | null>(null);
@@ -647,12 +653,12 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
 
   const load = useCallback(async () => {
     try {
-      setList(await api.subscribers(query.trim(), stateFilter === "all" ? "" : stateFilter, SUB_FETCH));
+      setList(await api.subscribers(query.trim(), stateFilter === "all" ? "" : stateFilter, SUB_FETCH, ownerFilter));
       setFailed(null);
     } catch (e) {
       setFailed(problemOf(e));
     }
-  }, [api, query, stateFilter]);
+  }, [api, query, stateFilter, ownerFilter]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 250);
@@ -731,6 +737,13 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
           <Pick label={T.sub.state} value={stateFilter} onChange={setStateFilter}
             options={[["all", T.sub.allStates], ...(["activo", "pendiente", "corte", "baja"] as const).map((s): [string, string] => [s, T.state[s]])]} />
         </div>
+        {resellers.length > 0 ? (
+          <div className="w-52">
+            <Pick label={T.sub.holder} value={ownerFilter} onChange={setOwnerFilter}
+              options={[["", T.sub.holderAll], ["@operador", T.sub.holderOwn], ["@revendedores", T.sub.holderResellers],
+                ...resellers.map((r): [string, string] => [r.username, r.name ? `${r.name} (${r.username})` : r.username])]} />
+          </div>
+        ) : null}
         <Button variant="primary" onPress={() => { setEditing(null); formState.open(); }}><Plus size={16} aria-hidden /> {T.sub.add}</Button>
       </div>
       </StickyBar>

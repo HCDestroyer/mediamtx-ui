@@ -1,1 +1,0 @@
-import{n as e,nt as t,r as n}from"./es-Drab0c-q.js";var r=t();function i(){return(0,r.jsxs)(`div`,{className:`flex flex-col items-center gap-4 py-20 text-center`,children:[(0,r.jsx)(`h1`,{className:`text-xl font-bold`,children:e.notFound.title}),(0,r.jsx)(n,{variant:`primary`,onPress:()=>window.location.hash=`#/`,children:e.notFound.back})]})}export{i as default};
