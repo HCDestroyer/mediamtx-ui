@@ -1876,76 +1876,73 @@ function MessageForm({ state, api, catalog, editing, onDone }: {
   };
 
   return (
-    <ResponsiveOverlay state={state} title={editing ? `${T.edit}: ${editing.title}` : M.add} size="lg"
+    <ResponsiveOverlay state={state} title={editing ? `${T.edit}: ${editing.title}` : M.add} size="xl"
       footer={<Button variant="primary" type="submit" form="iptv-msg" isPending={pending} isDisabled={!title.trim() || (target !== "todos" && !value.trim())}>{T.save}</Button>}>
       <Form id="iptv-msg" onSubmit={submit} className="flex flex-col gap-4" validationBehavior="aria">
         {error ? <Danger>{error}</Danger> : null}
-        <div className="flex flex-col gap-1">
-          <Pick label={M.kind} value={kind} onChange={(v) => setKind(v as MessageKind)} options={(Object.keys(M.kinds) as MessageKind[]).map((k) => [k, M.kinds[k]])} />
-          <p className="text-xs text-[var(--muted)]">{M.kindHelp[kind]}</p>
-        </div>
-        <Field label={M.title} value={title} onChange={setTitle} testId="iptv-msg-title" />
-        <TextField value={text} onChange={setText}>
-          <Label>{M.text}</Label>
-          <TextArea rows={2} data-testid="iptv-msg-text" />
-          <p className="text-xs text-[var(--muted)]">{M.textHelp}</p>
-        </TextField>
-        {kind !== "banner" ? (
-          <div className="flex flex-col gap-2" data-testid="iptv-msg-image">
-            <Label>{M.image}</Label>
-            <p className="text-xs text-[var(--muted)]">{M.imageHelp}</p>
-            <div className="flex flex-wrap items-center gap-3">
-              {image ? <img src={image} alt={M.image} className="h-24 max-w-[12rem] rounded-lg object-cover" /> : null}
-              <input ref={imageInput} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { pickImage(e.target.files?.[0]); e.target.value = ""; }} />
-              <Button size="sm" variant="secondary" onPress={() => imageInput.current?.click()}><Upload size={14} aria-hidden /> {M.imagePick}</Button>
-              {image ? <Button size="sm" variant="ghost" onPress={() => { setImage(""); setImageChanged(true); }}><Trash2 size={14} aria-hidden /> {M.imageRemove}</Button> : null}
-            </div>
-          </div>
-        ) : null}
-        {kind === "banner" || kind === "recordatorio" ? (
-          <div className="grid items-start gap-4 sm:grid-cols-2">
-            <PlacePicker value={place || (kind === "banner" ? "abajo" : "centro")} onChange={setPlace} />
-            {kind === "banner" ? (
-              <div className="flex flex-col gap-1">
-                <Field label={M.seconds} mode="numeric" value={seconds} onChange={setSeconds} testId="iptv-msg-seconds" />
-                <p className="text-xs text-[var(--muted)]">{M.secondsHelp}</p>
-              </div>
+        <FormSteps label={T.form.parts} steps={[
+          { id: "content", title: M.partContent, icon: Megaphone, invalid: kind === "evento" && (!channel || !eventAt), content: (<>
+            <FormGroup title={M.partContent} help={M.kindHelp[kind]} icon={Megaphone} cols={1}>
+              <Pick label={M.kind} value={kind} onChange={(v) => setKind(v as MessageKind)} options={(Object.keys(M.kinds) as MessageKind[]).map((k) => [k, M.kinds[k]])} />
+              <Field label={M.title} value={title} onChange={setTitle} testId="iptv-msg-title" />
+              <TextField value={text} onChange={setText}>
+                <Label>{M.text}</Label>
+                <TextArea rows={2} data-testid="iptv-msg-text" />
+                <p className="text-xs text-[var(--muted)]">{M.textHelp}</p>
+              </TextField>
+            </FormGroup>
+            {kind === "evento" ? (
+              <FormGroup title={M.partEvent} help={M.partEventHelp} icon={Radio}>
+                <Pick label={M.channel} value={channel} onChange={setChannel} options={[["", T.none], ...catalog.channels.filter((c) => !c.hidden).map((c): [string, string] => [c.serviceId, c.name])]} />
+                <Field label={M.eventAt} type="datetime-local" value={eventAt} onChange={setEventAt} testId="iptv-msg-event" />
+              </FormGroup>
             ) : null}
-          </div>
-        ) : null}
-        {kind === "evento" ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Pick label={M.channel} value={channel} onChange={setChannel} options={[["", T.none], ...catalog.channels.filter((c) => !c.hidden).map((c): [string, string] => [c.serviceId, c.name])]} />
-            <Field label={M.eventAt} type="datetime-local" value={eventAt} onChange={setEventAt} testId="iptv-msg-event" />
-          </div>
-        ) : null}
-        <fieldset className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
-          <legend className="px-1 text-sm font-semibold">{M.target}</legend>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Pick label={M.targetPick} value={target} onChange={(v) => { setTarget(v as MessageTarget); setValue(""); }} options={(Object.keys(M.targets) as MessageTarget[]).map((k) => [k, M.targets[k]])} />
-            {target === "paquete" ? <Pick label={M.targets.paquete} value={value} onChange={setValue} options={[["", T.none], ...catalog.packages.map((p): [string, string] => [String(p.id), p.name])]} /> : null}
-            {target === "estado" ? <Pick label={M.targets.estado} value={value} onChange={setValue} options={[["", T.none], ...(Object.keys(M.states) as Array<keyof typeof M.states>).map((k): [string, string] => [k, M.states[k]])]} /> : null}
-            {target === "zona" ? <Field label={M.zone} value={value} onChange={setValue} /> : null}
-            {target === "abonado" ? <Field label={M.subscriber} value={value} onChange={setValue} testId="iptv-msg-sub" /> : null}
-          </div>
-        </fieldset>
-        <fieldset className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
-          <legend className="px-1 text-sm font-semibold">{M.when}</legend>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Pick label={M.startMode} value={startAt ? "at" : "now"} onChange={(v) => setStartAt(v === "at")} options={[["now", M.startNow], ["at", M.startAt]]} />
-            {startAt ? <Field label={M.starts} type="datetime-local" value={starts} onChange={setStarts} testId="iptv-msg-starts" /> : <span className="hidden sm:block" />}
-            <Field label={M.ends} type="datetime-local" value={ends} onChange={setEnds} />
-          </div>
-          <p className="text-xs text-[var(--muted)]">{M.datesHelp}</p>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Field label={M.from} type="time" value={from} onChange={setFrom} />
-            <Field label={M.to} type="time" value={to} onChange={setTo} />
-            <Field label={M.perDay} mode="numeric" value={perDay} onChange={setPerDay} />
-          </div>
-          <p className="text-xs text-[var(--muted)]">{M.hoursHelp}</p>
-        </fieldset>
-        <SwitchField label={M.kids} help={M.kidsHelp} isSelected={kids} onChange={setKids} />
-        <SwitchField label={M.active} isSelected={active} onChange={setActive} />
+            {kind !== "banner" ? (
+              <FormGroup title={M.image} help={M.imageHelp} icon={Upload} cols={1} testId="iptv-msg-image">
+                <div className="flex flex-wrap items-center gap-3">
+                  {image ? <img src={image} alt={M.image} className="h-24 max-w-[12rem] rounded-lg object-cover" /> : null}
+                  <input ref={imageInput} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { pickImage(e.target.files?.[0]); e.target.value = ""; }} />
+                  <Button size="sm" variant="secondary" onPress={() => imageInput.current?.click()}><Upload size={14} aria-hidden /> {M.imagePick}</Button>
+                  {image ? <Button size="sm" variant="ghost" onPress={() => { setImage(""); setImageChanged(true); }}><Trash2 size={14} aria-hidden /> {M.imageRemove}</Button> : null}
+                </div>
+              </FormGroup>
+            ) : null}
+          </>) },
+          (kind === "banner" || kind === "recordatorio") && { id: "screen", title: M.partScreen, icon: Tv, content: (
+            <FormGroup title={M.partScreen} help={kind === "banner" ? M.partScreenHelpBanner : M.partScreenHelpReminder} icon={Tv}>
+              <PlacePicker value={place || (kind === "banner" ? "abajo" : "centro")} onChange={setPlace} />
+              {kind === "banner" ? (
+                <div className="flex flex-col gap-1">
+                  <Field label={M.seconds} mode="numeric" value={seconds} onChange={setSeconds} testId="iptv-msg-seconds" />
+                  <p className="text-xs text-[var(--muted)]">{M.secondsHelp}</p>
+                </div>
+              ) : null}
+            </FormGroup>
+          ) },
+          { id: "target", title: M.target, icon: Users, invalid: target !== "todos" && !value.trim(), content: (
+            <FormGroup title={M.target} help={M.partTargetHelp} icon={Users}>
+              <Pick label={M.targetPick} value={target} onChange={(v) => { setTarget(v as MessageTarget); setValue(""); }} options={(Object.keys(M.targets) as MessageTarget[]).map((k) => [k, M.targets[k]])} />
+              {target === "paquete" ? <Pick label={M.targets.paquete} value={value} onChange={setValue} options={[["", T.none], ...catalog.packages.map((p): [string, string] => [String(p.id), p.name])]} /> : null}
+              {target === "estado" ? <Pick label={M.targets.estado} value={value} onChange={setValue} options={[["", T.none], ...(Object.keys(M.states) as Array<keyof typeof M.states>).map((k): [string, string] => [k, M.states[k]])]} /> : null}
+              {target === "zona" ? <Field label={M.zone} value={value} onChange={setValue} /> : null}
+              {target === "abonado" ? <Field label={M.subscriber} value={value} onChange={setValue} testId="iptv-msg-sub" /> : null}
+              <div className="sm:col-span-2"><SwitchField label={M.kids} help={M.kidsHelp} isSelected={kids} onChange={setKids} /></div>
+            </FormGroup>
+          ) },
+          { id: "when", title: M.when, icon: Clock, invalid: startAt && !starts, content: (<>
+            <FormGroup title={M.partDates} help={M.datesHelp} icon={Clock}>
+              <Pick label={M.startMode} value={startAt ? "at" : "now"} onChange={(v) => setStartAt(v === "at")} options={[["now", M.startNow], ["at", M.startAt]]} />
+              {startAt ? <Field label={M.starts} type="datetime-local" value={starts} onChange={setStarts} testId="iptv-msg-starts" /> : <span className="hidden sm:block" />}
+              <Field label={M.ends} type="datetime-local" value={ends} onChange={setEnds} />
+            </FormGroup>
+            <FormGroup title={M.partHours} help={M.hoursHelp} icon={Bell} cols={3}>
+              <Field label={M.from} type="time" value={from} onChange={setFrom} />
+              <Field label={M.to} type="time" value={to} onChange={setTo} />
+              <Field label={M.perDay} mode="numeric" value={perDay} onChange={setPerDay} />
+            </FormGroup>
+            <SwitchField label={M.active} isSelected={active} onChange={setActive} />
+          </>) },
+        ]} />
       </Form>
     </ResponsiveOverlay>
   );
