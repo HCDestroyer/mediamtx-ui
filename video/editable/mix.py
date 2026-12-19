@@ -5,8 +5,8 @@ MODE=sys.argv[1] if len(sys.argv)>1 else 'app'   # app | panel
 CFG={
  'app':  dict(DUR=40.6, cuts=[0.4,6.4,13.4,20.8,27.2,33.6], risers=[4.8,11.8,19.0,25.8,31.8], blips=[[15.0,15.6,16.2,16.8]], outw=33.0, hit=34.2,
               starts={'n1':2.7,'a2':7.0,'a3':14.0,'a4':21.4,'a5':27.8,'a6':34.4}, out='../public/nodo/nodo_mix.wav'),
- 'panel':dict(DUR=34.0, cuts=[0.4,6.0,12.5,19.0,25.5], risers=[10.5,17.0,23.5], blips=[[7.0,7.5,8.0,8.5],[13.5,14.0,14.5]], outw=28.5, hit=31.0,
-              starts={'p1':2.6,'p2':6.8,'p3':13.2,'p4':19.8,'p5':26.4}, out='../public/nodo/panel_mix.wav'),
+ 'panel':dict(DUR=42.0, cuts=[0.4,6.0,13.8,19.8,26.6,34.0], risers=[4.0,12.2,18.2,25.0,32.4], blips=[[20.4,20.9,21.4]], outw=33.4, hit=34.6,
+              starts={'p1':2.6,'q2':6.8,'q3':14.0,'p3':20.4,'p4':27.2,'p5':34.6}, out='../public/nodo/panel_mix.wav'),
 }[MODE]
 DUR=CFG['DUR']; N=int(SR*DUR)
 rng=np.random.default_rng(7)

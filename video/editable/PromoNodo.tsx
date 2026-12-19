@@ -247,6 +247,37 @@ const PanelShot: React.FC<{seg: number; len: number}> = ({seg, len}) => {
   );
 };
 
+// Escena con la captura real del panel IPTV (servidor real, tema claro)
+const PanelInicio: React.FC<{len: number}> = ({len}) => {
+  const f = useCurrentFrame();
+  const W = 1440;
+  const rotY = lerp(f, 0, len, -16, 12, Easing.inOut(Easing.sin));
+  const rotX = lerp(f, 0, len, 8, -3);
+  const to2 = lerp(f, 225, 262, 0, 1, Easing.inOut(Easing.cubic));
+  const fx = 55 + (40 - 55) * to2, fy = 30 + (80 - 30) * to2;
+  const k = lerp(f, 50, 92, 1, 1.38, Easing.inOut(Easing.cubic)) * (1 + 0.1 * to2) * lerp(f, len - 40, len - 5, 1, 0.94);
+  const enter = lerp(f, 0, 16, 0, 1);
+  const label1 = lerp(f, 10, 28, 0, 1) * lerp(f, 215, 230, 1, 0);
+  const label2 = lerp(f, 240, 258, 0, 1);
+  const pill = (t: string, v: number) => <div style={{position: 'absolute', left: 0, right: 0, top: 44, textAlign: 'center', opacity: v, transform: `translateY(${(1 - v) * -24}px)`}}>
+    <span style={{fontFamily: oswald, fontWeight: 600, fontSize: 52, letterSpacing: 5, color: C.bg, background: C.lime, padding: '10px 38px', borderRadius: 99, boxShadow: '0 14px 40px #000a'}}>{t}</span></div>;
+  return (
+    <AbsoluteFill style={{perspective: 1800, alignItems: 'center', justifyContent: 'center'}}>
+      <div style={{transformStyle: 'preserve-3d', transform: `translateY(105px) rotateX(${rotX}deg) rotateY(${rotY}deg)`, opacity: enter}}>
+        <div style={{transform: `translateX(${(0.5 - fx / 100) * W * (k - 1)}px) translateY(${(0.5 - fy / 100) * 900 * (k - 1) * 0.6}px) scale(${k})`, transformOrigin: '50% 50%'}}>
+          <Win src={appImg('panel-desk-01-inicio')} w={W}>
+            <Hi x={23} y={21} w={71.5} h={23} f={f} at={70} />
+            <Hi x={23} y={51} w={71.5} h={9.5} f={f} at={250} />
+            <Hi x={23} y={67.5} w={53.5} h={10.5} f={f} at={290} />
+          </Win>
+        </div>
+      </div>
+      {pill('TODO TU SERVICIO DE TV', label1)}
+      {pill('QUIÉN PAGA Y QUIÉN VE AHORA', label2)}
+    </AbsoluteFill>
+  );
+};
+
 const PanelOutro: React.FC = () => {
   const f = useCurrentFrame(); // 0..255
   const mascot = spring({frame: f - 40, fps: 30, config: {damping: 12}});
@@ -413,16 +444,16 @@ export const PromoNodo: React.FC = () => (
   </AbsoluteFill>
 );
 
-// Video 2: panel de operación Nodo Panel (34 s)
+// Video 2: panel de operación Nodo Panel (captura real del panel IPTV + modo demo)
 export const PromoPanel: React.FC = () => (
   <AbsoluteFill style={{background: C.bg}}>
     <Audio src={staticFile('nodo/panel_mix.wav')} />
     <Bg />
     <Sequence from={0} durationInFrames={190}><Intro pill="pastilla-panel-lima" pillW={215} /></Sequence>
-    <Sequence from={180} durationInFrames={210}><PanelShot seg={0} len={210} /></Sequence>
-    <Sequence from={375} durationInFrames={200}><PanelShot seg={1} len={200} /></Sequence>
-    <Sequence from={570} durationInFrames={205}><PanelShot seg={2} len={205} /></Sequence>
-    <Sequence from={765} durationInFrames={255}><PanelOutro /></Sequence>
-    <Flash cuts={[180, 375, 570, 765]} />
+    <Sequence from={180} durationInFrames={424}><PanelInicio len={424} /></Sequence>
+    <Sequence from={594} durationInFrames={214}><PanelShot seg={1} len={214} /></Sequence>
+    <Sequence from={798} durationInFrames={232}><PanelShot seg={2} len={232} /></Sequence>
+    <Sequence from={1020} durationInFrames={240}><PanelOutro /></Sequence>
+    <Flash cuts={[180, 410, 594, 798, 1020]} />
   </AbsoluteFill>
 );
