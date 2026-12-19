@@ -65,6 +65,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.nodo.tv.BuildConfig
+import com.nodo.tv.data.Logos
 import com.nodo.tv.data.Channel
 import com.nodo.tv.data.GuideEntry
 import com.nodo.tv.data.MessagePick
@@ -1249,22 +1250,13 @@ private fun Banner(ch: Channel, g: com.nodo.tv.data.GuideEntry?, st: PlayState, 
     }
 }
 
-private val logoCache = android.util.LruCache<String, ImageBitmap>(80)
-
-/** The channel's logo when it has one and it loads, else its initials. */
+/** The channel's logo when it has one and it loads, else its initials (logos are kept on the device: data/Logos). */
 @Composable
 fun Logo(ch: Channel, sizePx: Int) {
-    var bmp by remember(ch.logo) { mutableStateOf(logoCache.get(ch.logo)) }
+    var bmp by remember(ch.logo) { mutableStateOf(Logos.cached(ch.logo)?.asImageBitmap()) }
     LaunchedEffect(ch.logo) {
-        if (bmp != null || ch.logo.isEmpty() || !ch.logo.startsWith("http")) return@LaunchedEffect
-        bmp = withContext(Dispatchers.IO) {
-            runCatching {
-                val c = URL(ch.logo).openConnection() as HttpURLConnection
-                c.connectTimeout = 4000
-                c.readTimeout = 6000
-                c.inputStream.use { android.graphics.BitmapFactory.decodeStream(it) }?.asImageBitmap()
-            }.getOrNull()
-        }?.also { logoCache.put(ch.logo, it) }
+        if (bmp != null || !ch.logo.startsWith("http")) return@LaunchedEffect
+        bmp = Logos.get(ch.logo)?.asImageBitmap()
     }
     val b = bmp
     if (b != null) {

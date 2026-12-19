@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.util.UnstableApi
 import com.nodo.tv.BuildConfig
 import com.nodo.tv.Updater
+import com.nodo.tv.data.Logos
 import com.nodo.tv.data.SavedAccount
 import com.nodo.tv.data.Api
 import com.nodo.tv.data.NotNodo
@@ -91,6 +92,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private val _lineup = MutableStateFlow<Lineup?>(null)
     val lineup: StateFlow<Lineup?> = _lineup
+
+    init {
+        // The logos live on the device: every lineup that comes fetches ahead the ones still missing.
+        Logos.init(app.cacheDir)
+        viewModelScope.launch {
+            _lineup.collect { l -> l?.channels?.let { chs -> runCatching { Logos.prefetch(chs.map { it.logo }) } } }
+        }
+    }
     private val _guide = MutableStateFlow<Map<String, GuideEntry>>(emptyMap())
     val guide: StateFlow<Map<String, GuideEntry>> = _guide
     private val _current = MutableStateFlow<Channel?>(null)

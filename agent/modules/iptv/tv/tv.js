@@ -389,6 +389,7 @@
       state.etag = r.headers.get("ETag") || "";
       state.lineup = r.data;
       listen(r.data.events);
+      keepLogos(state.channels);
       state.channels = r.data.channels || [];
       var print = r.data.status || "";
       if (state.statusSeen === null) state.statusSeen = print;
@@ -1652,6 +1653,31 @@
   }
 
   // logoTile is the channel's logo on a light tile, or its initials on a tile of its own colour.
+  // The logos are fetched ahead as soon as a lineup comes and stay held in memory, so zapping fast never shows a
+  // channel without its logo: an <img> with an address already loaded draws at once. The browser keeps the files
+  // between switch-ons (a gallery logo is cached for good; a changed one is a new address, fetched again).
+  var logos = { held: {}, queue: [], busy: 0 };
+  function keepLogos(channels) {
+    var want = {};
+    channels.forEach(function (c) {
+      if (!c.logo) return;
+      want[c.logo] = true;
+      if (!logos.held[c.logo]) { logos.held[c.logo] = new Image(); logos.queue.push(c.logo); }
+    });
+    for (var u in logos.held) if (!want[u]) delete logos.held[u]; // a logo the operator changed lets the old one go
+    pumpLogos();
+  }
+  function pumpLogos() {
+    // Four at a time, so a long lineup does not hold back the channel that is starting.
+    while (logos.busy < 4 && logos.queue.length) {
+      var u = logos.queue.shift(), img = logos.held[u];
+      if (!img) continue;
+      logos.busy++;
+      img.onload = img.onerror = function () { logos.busy--; pumpLogos(); };
+      img.src = u;
+    }
+  }
+
   function logoTile(ch, cls, palette) {
     var base = "mono" + (cls ? " " + cls : "");
     var t = el("span", base);
