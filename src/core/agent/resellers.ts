@@ -1,5 +1,5 @@
 import type { AgentClient } from "./api";
-import type { ListLinks } from "./iptv";
+import { csvText, type ListLinks } from "./iptv";
 
 /** A package a reseller may sell and what one month of it costs in credits. */
 export interface ResellerPackage {
@@ -77,6 +77,26 @@ export interface ResellerSale {
 
 const base = "/api/v1/iptv";
 const enc = encodeURIComponent;
+
+/**
+ * A reseller's lines as a spreadsheet (CSV that Excel and LibreOffice open as is): user, name, contact, package,
+ * expiry, state, whether it is a trial, note and last connection. Text a spreadsheet would run as a formula stays text.
+ */
+export function resellerLinesCsv(lines: ResellerLine[], labels: {
+  header: readonly string[]; states: Record<string, string>; pkgName: (id?: number) => string; yes: string;
+}): string {
+  const day = (at?: number) => {
+    if (!at) return "";
+    const d = new Date(at * 1000);
+    const p = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  };
+  const rows = lines.map((l) => [
+    csvText(l.username), csvText(l.name ?? ""), csvText(l.contact ?? ""), csvText(labels.pkgName(l.packageId)), day(l.expiresAt),
+    labels.states[l.state] ?? l.state, l.trial ? labels.yes : "", csvText(l.note ?? ""), day(l.lastSeen),
+  ].join(","));
+  return "\uFEFF" + [labels.header.join(","), ...rows].join("\r\n") + "\r\n";
+}
 
 /** The operator's side: the resellers and their credits. */
 export function resellersApi(client: AgentClient) {

@@ -188,15 +188,18 @@ export function effectOf(line: Pick<IptvMovement, "kind" | "amount">): number {
 
 const cents = (n: number) => `${n < 0 ? "-" : ""}${Math.floor(Math.abs(n) / 100)}.${String(Math.abs(n) % 100).padStart(2, "0")}`;
 
+/** One CSV cell of free text: quoted when needed, and kept as text when a spreadsheet would run it as a formula. */
+export function csvText(v: string): string {
+  const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+  return /[",\n\r;]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
 /**
  * The month's collections as a spreadsheet (CSV that Excel and LibreOffice open as is): one row per movement, the
  * amount with its effect on the balance. Text that a spreadsheet would run as a formula is kept as text.
  */
 export function reportCsv(rep: IptvReport, labels: { kinds: Record<string, string>; methods: Record<string, string>; header: readonly string[] }): string {
-  const text = (v: string) => {
-    const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
-    return /[",\n\r;]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
-  };
+  const text = csvText;
   const when = (at: number) => {
     const d = new Date(at * 1000);
     const p = (n: number) => String(n).padStart(2, "0");

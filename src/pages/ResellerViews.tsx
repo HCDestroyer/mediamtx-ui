@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertDialog, Button, Chip, Input, Label, TextField, toast, useOverlayState } from "@heroui/react";
-import { Coins, Copy, Gift, KeyRound, Link2, Pause, Pencil, Play, Plus, RefreshCw, Search, Store, Trash2, Users } from "lucide-react";
+import { Coins, Copy, FileSpreadsheet, Gift, KeyRound, Link2, Pause, Pencil, Play, Plus, RefreshCw, Search, Store, Trash2, Users } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
 import type { IptvPackage, ListLinks } from "../core/agent/iptv";
 import {
-  myResellerApi, resellersApi, type Reseller, type ResellerLine, type ResellerMe, type ResellerMove, type ResellerPackage,
+  myResellerApi, resellerLinesCsv, resellersApi, type Reseller, type ResellerLine, type ResellerMe, type ResellerMove, type ResellerPackage,
 } from "../core/agent/resellers";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../components/StateViews";
 import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
@@ -84,6 +84,17 @@ function Moves({ moves }: { moves: ResellerMove[] | null }) {
 }
 
 // ---- the operator's page ----
+
+/** Downloads the lines on screen (with the view and search applied) as a spreadsheet. */
+function exportLines(lines: ResellerLine[], pkgName: (id?: number) => string) {
+  const csv = resellerLinesCsv(lines, { header: R.exportHeader, states: R.states, pkgName, yes: R.exportYes });
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `mis-lineas-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 /** Abonados filtered to one reseller's lines. */
 function linesHref(username: string): string {
@@ -324,6 +335,11 @@ export default function ResellerHome() {
         {me?.trialsPerDay ? (
           <Button variant="secondary" isDisabled={me.disabled || me.packages.length === 0 || trialsLeft === 0} onPress={trial.open} data-testid="reseller-trial">
             <Gift size={16} aria-hidden /> {R.trial} · {trialsLeft}/{me.trialsPerDay}
+          </Button>
+        ) : null}
+        {shown.length > 0 ? (
+          <Button variant="ghost" onPress={() => exportLines(shown, pkgName)} data-testid="reseller-export">
+            <FileSpreadsheet size={16} aria-hidden /> {R.export}
           </Button>
         ) : null}
       </div>
