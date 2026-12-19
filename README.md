@@ -11,7 +11,7 @@ Es una rama aparte, sin el código de la app.
 | `brand/manual-de-marca.pdf` | Manual: casos de uso, tamaños y tamaños mínimos, adaptación por fondo, colores y reglas. |
 | `brand/hoja-de-marca.html` | El mismo manual en HTML (usa las carpetas `png/` de al lado). |
 | `brand/editables/` | `build.py` genera todos los SVG; `export.js` los pasa a PNG; `capturas.js` captura el panel en modo demo. |
-| `video/` | `NODO_PLAY_promo_1080p.mp4` (36 s, 1080p) y `editable/` con la escena en Remotion, la mezcla de audio y los guiones de voz. |
+| `video/` | `NODO_PLAY_promo_1080p.mp4` (app, 30 s) y `NODO_PANEL_promo_1080p.mp4` (panel, 34 s), ambos 1080p. `editable/` trae las composiciones Remotion (`PromoNodo` y `PromoPanel`), la mezcla de audio (`mix.py app` y `mix.py panel`) y los guiones de voz. |
 | `capturas/` | Capturas del panel de Nodo (modo demo, tema oscuro): inicio, rutas, canal, servicios y móvil. |
 
 ## Colores

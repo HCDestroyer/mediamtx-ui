@@ -107,7 +107,7 @@ const Title: React.FC<{text: string; f: number; at?: number; size?: number; styl
 );
 
 // ---- Escenas ----
-const Intro: React.FC = () => {
+const Intro: React.FC<{pill?: string; pillW?: number}> = ({pill = 'pastilla-play-lima', pillW = 190}) => {
   const f = useCurrentFrame();
   const nodes = Array.from({length: 16}, (_, i) => ({x: 160 + ((i * 397) % 1600), y: 120 + ((i * 251) % 840)}));
   const conv = lerp(f, 20, 80, 0, 1);
@@ -129,7 +129,7 @@ const Intro: React.FC = () => {
           <Pantallin h={470} />
         </div>
         <Img src={brand('wordmark-blanco')} style={{width: 520, marginTop: -10, opacity: word, transform: `translateY(${(1 - word) * 30}px)`}} />
-        <Img src={brand('pastilla-play-lima')} style={{width: 190, marginTop: 6, opacity: pillP, transform: `scale(${0.8 + pillP * 0.2})`}} />
+        <Img src={brand(pill)} style={{width: pillW, marginTop: 6, opacity: pillP, transform: `scale(${0.8 + pillP * 0.2})`}} />
       </AbsoluteFill>
     </AbsoluteFill>
   );
@@ -200,42 +200,58 @@ const Hi: React.FC<{x: number; y: number; w: number; h: number; f: number; at: n
   const pulse = 1 + Math.sin(f / 5) * 0.012;
   return <div style={{position: 'absolute', left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%`, border: `4px solid ${C.lime}`, borderRadius: 18, boxShadow: `0 0 30px rgba(184,255,61,0.6), inset 0 0 30px rgba(184,255,61,0.12)`, opacity: p, transform: `scale(${pulse})`}} />;
 };
-const PanelScene: React.FC = () => {
-  const f = useCurrentFrame(); // 0..180
+const PanelShot: React.FC<{seg: number; len: number}> = ({seg, len}) => {
+  const f = useCurrentFrame();
   const W = 1440;
-  // camara: entra en perspectiva y empuja hacia la zona resaltada de cada captura
-  const seg = f < 62 ? 0 : f < 122 ? 1 : 2;
   const shots = ['panel-rutas', 'panel-canal', 'panel-servicios'];
-  const sf = seg === 0 ? f : seg === 1 ? f - 62 : f - 122;
-  const rotY = lerp(f, 0, 180, -16, 12, Easing.inOut(Easing.sin));
-  const rotX = lerp(f, 0, 180, 8, -3);
-  const focus: [number, number, number][] = [[62, 24, 1.4], [82, 60, 1.5], [60, 36, 1.35]]; // [x%, y%, escala]
+  const rotY = lerp(f, 0, len, seg === 1 ? 12 : -14, seg === 1 ? -10 : 12, Easing.inOut(Easing.sin));
+  const rotX = lerp(f, 0, len, 8, -3);
+  const focus: [number, number, number][] = [[62, 24, 1.4], [82, 60, 1.5], [60, 36, 1.35]];
   const [fx, fy, fs] = focus[seg];
-  const k = lerp(sf, 8, 42, 1, fs, Easing.inOut(Easing.cubic));
-  const enter = lerp(f, 0, 24, 0, 1);
-  const swap = seg === 0 ? 1 : lerp(sf, 0, 8, 0, 1);
+  const k = lerp(f, 40, 80, 1, fs, Easing.inOut(Easing.cubic)) * lerp(f, len - 40, len - 5, 1, 0.94);
+  const enter = lerp(f, 0, 16, 0, 1);
   const labels = ['CANALES EN VIVO', 'MULTISTREAM Y VISTA PREVIA', 'SERVICIOS ESTABLES'];
   const phone = lerp(f, 118, 150, 0, 1);
   return (
     <AbsoluteFill style={{perspective: 1800, alignItems: 'center', justifyContent: 'center'}}>
       <div style={{transformStyle: 'preserve-3d', transform: `translateY(105px) rotateX(${rotX}deg) rotateY(${rotY}deg)`, opacity: enter}}>
-        <div style={{transform: `translateX(${(0.5 - fx / 100) * W * (k - 1)}px) translateY(${(0.5 - fy / 100) * 940 * (k - 1) * 0.55}px) scale(${k})`, transformOrigin: '50% 50%', opacity: swap}}>
+        <div style={{transform: `translateX(${(0.5 - fx / 100) * W * (k - 1)}px) translateY(${(0.5 - fy / 100) * 940 * (k - 1) * 0.55}px) scale(${k})`, transformOrigin: '50% 50%'}}>
           <Win src={cap(shots[seg])} w={W}>
-            {seg === 0 && <><Hi x={19.5} y={17} w={77} h={16} f={sf} at={14} /><Hi x={19.5} y={41} w={77} h={38} f={sf} at={34} /></>}
-            {seg === 1 && <><Hi x={67.5} y={53} w={29.5} h={14} f={sf} at={10} /><Hi x={67.5} y={68.5} w={29.5} h={20} f={sf} at={26} /></>}
-            {seg === 2 && <Hi x={19.5} y={31} w={77} h={9.5} f={sf} at={10} />}
+            {seg === 0 && <><Hi x={19.5} y={17} w={77} h={16} f={f} at={44} /><Hi x={19.5} y={41} w={77} h={38} f={f} at={100} /></>}
+            {seg === 1 && <><Hi x={67.5} y={53} w={29.5} h={14} f={f} at={40} /><Hi x={67.5} y={68.5} w={29.5} h={20} f={f} at={100} /></>}
+            {seg === 2 && <Hi x={19.5} y={31} w={77} h={9.5} f={f} at={40} />}
           </Win>
         </div>
       </div>
-      <div style={{position: 'absolute', left: 90, top: 48, opacity: lerp(f, 6, 24, 0, 1) * lerp(f, 44, 60, 1, 0)}}>
-        <div style={{fontFamily: oswald, fontSize: 30, letterSpacing: 8, color: C.lime}}>TAMBIÉN PARA OPERADORES</div>
-        <div style={{fontFamily: montserrat, fontWeight: 900, fontSize: 64, color: C.white, lineHeight: 1.05, marginTop: 6, textShadow: '0 0 40px rgba(184,255,61,0.4)'}}>El panel de Nodo</div>
-      </div>
-      <div key={seg} style={{position: 'absolute', left: 0, right: 0, bottom: 56, textAlign: 'center', opacity: lerp(sf, 12, 28, 0, 1), transform: `translateY(${lerp(sf, 12, 28, 24, 0)}px)`}}>
+      <div style={{position: 'absolute', left: 0, right: 0, top: 44, textAlign: 'center', opacity: lerp(f, 10, 28, 0, 1), transform: `translateY(${lerp(f, 10, 28, -24, 0)}px)`}}>
         <span style={{fontFamily: oswald, fontWeight: 600, fontSize: 52, letterSpacing: 5, color: C.bg, background: C.lime, padding: '10px 38px', borderRadius: 99, boxShadow: '0 14px 40px #000a'}}>{labels[seg]}</span>
       </div>
-      <div style={{position: 'absolute', right: 120, bottom: 60, opacity: phone, transform: `translateY(${(1 - phone) * 200}px) rotate(${6 - phone * 6}deg)`}}>
-        <div style={{width: 240, borderRadius: 40, overflow: 'hidden', border: '9px solid #2b2d33', boxShadow: `0 30px 70px #000c, 0 0 80px rgba(184,255,61,0.25)`}}><Img src={cap('movil-rutas')} style={{width: '100%', display: 'block'}} /></div>
+      {seg === 2 && (
+        <div style={{position: 'absolute', right: 110, bottom: 50, opacity: phone, transform: `translateY(${(1 - phone) * 200}px) rotate(${6 - phone * 6}deg)`}}>
+          <div style={{width: 250, borderRadius: 40, overflow: 'hidden', border: '9px solid #2b2d33', boxShadow: `0 30px 70px #000c, 0 0 80px rgba(184,255,61,0.25)`}}><Img src={cap('movil-rutas')} style={{width: '100%', display: 'block'}} /></div>
+          <div style={{textAlign: 'center', marginTop: 14, fontFamily: oswald, fontSize: 30, letterSpacing: 4, color: C.lime}}>TAMBIÉN EN EL CELULAR</div>
+        </div>
+      )}
+    </AbsoluteFill>
+  );
+};
+
+const PanelOutro: React.FC = () => {
+  const f = useCurrentFrame(); // 0..255
+  const mascot = spring({frame: f - 40, fps: 30, config: {damping: 12}});
+  const code = lerp(f, 40, 70, 0, 1);
+  return (
+    <AbsoluteFill>
+      <div style={{position: 'absolute', left: 130, top: 200, opacity: lerp(f, 0, 30, 0, 1), transform: `translateX(${lerp(f, 0, 40, -80, 0)}px)`}}>
+        <Img src={brand('horizontal-transparente-blanco-panel')} style={{width: 860}} />
+        <div style={{fontFamily: montserrat, fontWeight: 900, fontSize: 70, color: C.white, marginTop: 34, lineHeight: 1.05}}>INSTÁLALO CON<br /><span style={{color: C.lime}}>UNA SOLA LÍNEA</span></div>
+        <div style={{marginTop: 36, padding: '22px 30px', borderRadius: 18, background: '#10121a', border: '2px solid #ffffff22', fontFamily: 'Consolas, monospace', fontSize: 30, color: C.lime, opacity: code, transform: `translateY(${(1 - code) * 30}px)`, boxShadow: '0 0 60px rgba(184,255,61,0.18)'}}>
+          <span style={{color: C.dim}}>$ </span>curl -fsSL …/get.sh | sudo bash
+        </div>
+        <div style={{fontFamily: oswald, fontSize: 46, letterSpacing: 9, color: C.dim, marginTop: 34, opacity: lerp(f, 110, 140, 0, 1)}}>TU SEÑAL, BAJO CONTROL</div>
+      </div>
+      <div style={{position: 'absolute', right: 120, top: 150, transform: `scale(${mascot}) translateY(${(1 - mascot) * 120}px)`, opacity: Math.min(1, mascot * 2), transformOrigin: '50% 100%'}}>
+        <Pantallin h={700} />
       </div>
     </AbsoluteFill>
   );
@@ -285,21 +301,36 @@ const CtaScene: React.FC = () => {
   );
 };
 
-export const PromoNodo: React.FC = () => {
+const Flash: React.FC<{cuts: number[]}> = ({cuts}) => {
   const f = useCurrentFrame();
-  const flash = (at: number) => lerp(f, at, at + 10, 0.8, 0, Easing.out(Easing.quad)) * (f >= at ? 1 : 0);
-  const flashes = [195, 420, 575, 755, 880].reduce((m, a) => Math.max(m, flash(a)), 0);
-  return (
-    <AbsoluteFill style={{background: C.bg}}>
-      <Audio src={staticFile('nodo/nodo_mix.wav')} />
-      <Bg />
-      <Sequence from={0} durationInFrames={200}><Intro /></Sequence>
-      <Sequence from={195} durationInFrames={230}><PhoneScene /></Sequence>
-      <Sequence from={420} durationInFrames={160}><DevicesScene /></Sequence>
-      <Sequence from={575} durationInFrames={185}><PanelScene /></Sequence>
-      <Sequence from={755} durationInFrames={130}><SpeedScene /></Sequence>
-      <Sequence from={880} durationInFrames={210}><CtaScene /></Sequence>
-      <AbsoluteFill style={{background: C.lime, opacity: flashes * 0.45, pointerEvents: 'none'}} />
-    </AbsoluteFill>
-  );
+  const v = cuts.reduce((m, at) => Math.max(m, lerp(f, at, at + 10, 0.8, 0, Easing.out(Easing.quad)) * (f >= at ? 1 : 0)), 0);
+  return <AbsoluteFill style={{background: C.lime, opacity: v * 0.45, pointerEvents: 'none'}} />;
 };
+
+// Video 1: app Nodo Play (30 s)
+export const PromoNodo: React.FC = () => (
+  <AbsoluteFill style={{background: C.bg}}>
+    <Audio src={staticFile('nodo/nodo_mix.wav')} />
+    <Bg />
+    <Sequence from={0} durationInFrames={200}><Intro /></Sequence>
+    <Sequence from={195} durationInFrames={230}><PhoneScene /></Sequence>
+    <Sequence from={420} durationInFrames={155}><DevicesScene /></Sequence>
+    <Sequence from={570} durationInFrames={125}><SpeedScene /></Sequence>
+    <Sequence from={690} durationInFrames={210}><CtaScene /></Sequence>
+    <Flash cuts={[195, 420, 570, 690]} />
+  </AbsoluteFill>
+);
+
+// Video 2: panel de operación Nodo Panel (34 s)
+export const PromoPanel: React.FC = () => (
+  <AbsoluteFill style={{background: C.bg}}>
+    <Audio src={staticFile('nodo/panel_mix.wav')} />
+    <Bg />
+    <Sequence from={0} durationInFrames={190}><Intro pill="pastilla-panel-lima" pillW={215} /></Sequence>
+    <Sequence from={180} durationInFrames={210}><PanelShot seg={0} len={210} /></Sequence>
+    <Sequence from={375} durationInFrames={200}><PanelShot seg={1} len={200} /></Sequence>
+    <Sequence from={570} durationInFrames={205}><PanelShot seg={2} len={205} /></Sequence>
+    <Sequence from={765} durationInFrames={255}><PanelOutro /></Sequence>
+    <Flash cuts={[180, 375, 570, 765]} />
+  </AbsoluteFill>
+);
