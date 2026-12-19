@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { humanBytes, usageBy, type ServiceUsage } from "./service";
+import { humanBytes, list, usageBy, type ServiceUsage } from "./service";
 
 describe("service use", () => {
   it("reads bytes as people do", () => {
@@ -16,5 +16,12 @@ describe("service use", () => {
     ];
     expect(usageBy(rows, "license")).toEqual([{ id: "b", bytes: 500, sessions: 2 }, { id: "a", bytes: 400, sessions: 5 }]);
     expect(usageBy(rows, "server").map((r) => r.id)).toEqual(["tv1", "tv2"]);
+  });
+});
+
+describe("service lists", () => {
+  it("reads null as an empty list", async () => {
+    expect(await list(Promise.resolve(null))).toEqual([]);
+    expect(await list(Promise.resolve([1]))).toEqual([1]);
   });
 });

@@ -451,7 +451,7 @@ func (m *Module) deleteLicense(w http.ResponseWriter, r *http.Request) {
 func (m *Module) listSeen(w http.ResponseWriter, _ *http.Request) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := slices.Clone(m.st.Seen)
+	out := append([]Seen{}, m.st.Seen...) // [] when empty, never null: the panel reads a list
 	sort.Slice(out, func(i, j int) bool { return out[i].Last > out[j].Last })
 	httpx.WriteJSON(w, http.StatusOK, out)
 }

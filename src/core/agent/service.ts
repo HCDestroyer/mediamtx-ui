@@ -73,12 +73,17 @@ export interface ServiceSettings {
 const base = "/api/v1/service";
 const enc = encodeURIComponent;
 
+/** A list answer, empty when the service sent null (v0.8.0 did for a service with no Nodo yet). */
+export async function list<V>(p: Promise<V[] | null>): Promise<V[]> {
+  return (await p) ?? [];
+}
+
 export function serviceApi(client: AgentClient) {
   const r = client.request.bind(client);
   return {
     settings: () => r<ServiceSettings>("GET", `${base}/settings`),
     saveSettings: (s: { publicUrl: string; authDays: number }) => r<ServiceSettings>("PUT", `${base}/settings`, s),
-    catalog: () => r<ServiceEntry[]>("GET", `${base}/catalog`),
+    catalog: () => list(r<ServiceEntry[] | null>("GET", `${base}/catalog`)),
     addEntry: (e: { id?: string; name: string; server: string; blocked: boolean }) => r<ServiceEntry>("POST", `${base}/catalog`, e),
     saveEntry: (id: string, e: { name: string; server: string; blocked: boolean }) => r<ServiceEntry>("PUT", `${base}/catalog/${enc(id)}`, e),
     removeEntry: (id: string) => r<void>("DELETE", `${base}/catalog/${enc(id)}`),
@@ -87,14 +92,14 @@ export function serviceApi(client: AgentClient) {
     removeLogo: (id: string) => r<ServiceEntry>("DELETE", `${base}/catalog/${enc(id)}/logo`),
     /** The public logo the Nodo copy: no sign-in needed. */
     logoPath: (id: string) => `/api/v1/relay/logos/${enc(id)}`,
-    licenses: () => r<ServiceLicense[]>("GET", `${base}/licenses`),
+    licenses: () => list(r<ServiceLicense[] | null>("GET", `${base}/licenses`)),
     addLicense: (l: ServiceLicenseInput) => r<ServiceLicense>("POST", `${base}/licenses`, l),
     saveLicense: (id: string, l: ServiceLicenseInput) => r<ServiceLicense>("PUT", `${base}/licenses/${enc(id)}`, l),
     removeLicense: (id: string) => r<void>("DELETE", `${base}/licenses/${enc(id)}`),
     rotateLicense: (id: string) => r<ServiceLicense>("POST", `${base}/licenses/${enc(id)}/rotate`),
-    nodos: () => r<ServiceSeen[]>("GET", `${base}/nodos`),
+    nodos: () => list(r<ServiceSeen[] | null>("GET", `${base}/nodos`)),
     forgetNodo: (license: string, nodo: string) => r<void>("DELETE", `${base}/nodos/${enc(license)}/${enc(nodo)}`),
-    usage: (days = 31) => r<ServiceUsage[]>("GET", `${base}/usage?days=${days}`),
+    usage: (days = 31) => list(r<ServiceUsage[] | null>("GET", `${base}/usage?days=${days}`)),
   };
 }
 

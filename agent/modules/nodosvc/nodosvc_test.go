@@ -287,3 +287,14 @@ func TestServiceRateLimits(t *testing.T) {
 		t.Fatalf("address after the minute: %d", code)
 	}
 }
+
+func TestServiceListsAreNeverNull(t *testing.T) {
+	s := newSvc(t, t.TempDir())
+	for _, path := range []string{"/catalog", "/licenses", "/nodos", "/usage"} {
+		var raw json.RawMessage
+		s.admin("GET", path, nil, &raw)
+		if string(raw) != "[]" {
+			t.Errorf("%s on a new service: %s", path, raw)
+		}
+	}
+}
