@@ -62,6 +62,31 @@
   </div>
 </section>
 
+<!-- Xtream: the live channels of an Xtream Codes server. Hidden: ▲ ▼ ▲ ▼ ▲ within 5 s on the code, login or settings
+     screens, 7 taps on the title, or "xtream" typed as the user. -->
+<section id="xtream" class="screen solid" hidden>
+  <div class="login">
+    <form id="xt-form" class="login-main" autocomplete="off">
+      <button id="xt-back" class="back-link" type="button">← Volver</button>
+      <h1>Otro servidor</h1>
+      <label for="xt-server">Servidor</label>
+      <input id="xt-server" name="server" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="Vacío: este mismo servidor">
+      <label for="xt-user">Usuario</label>
+      <input id="xt-user" name="username" autocapitalize="off" spellcheck="false" required>
+      <label for="xt-pass">Contraseña</label>
+      <input id="xt-pass" name="password" type="password" required>
+      <p id="xt-error" class="error" role="alert"></p>
+      <button id="xt-go" class="btn primary big" type="submit">Entrar</button>
+    </form>
+    <div class="notes">
+      <div><b>Canales en vivo</b>Categorías, favoritos y lo que están dando ahora, con el usuario y la contraseña de otro servidor.</div>
+      <div><b>Directo o por Nodo</b>Si el servidor no deja entrar al navegador, Nodo TV pasa por este Nodo, cuando el operador lo autorizó.</div>
+      <div><b>Sin funciones de Nodo</b>Mensajes, pantalla de pago y prueba de red necesitan una cuenta de Nodo.</div>
+      <div><b>Queda en esta TV</b>La línea se guarda en el equipo. Para salir: Ajustes → Volver a Nodo.</div>
+    </div>
+  </div>
+</section>
+
 <!-- Sin señal, and the other messages over the picture: what happened, and what the viewer can do. -->
 <section id="notice" class="screen solid" hidden>
   <div class="notice">

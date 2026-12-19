@@ -202,6 +202,19 @@ entregado por el otro y el error queda a la vista en la tarjeta.
 - Tiene lo mismo que la app Android en modo niños (fotos con JPEG si el servidor tiene FFmpeg, programa de ahora, PIN,
   hora de dormir, tiempo de pantalla) y en mensajes.
 - Ajustes: botón azul, tecla «m» o «Ajustes» al final de la fila de categorías.
+- **Otro servidor (modo Xtream escondido).** En la pantalla del código, la de usuario y contraseña, un aviso o Ajustes:
+  **▲ ▼ ▲ ▼ ▲** (flechas o canal) en menos de 5 segundos; en un teléfono, 7 toques seguidos en el título; o escribir
+  `xtream` como usuario. Pide servidor (vacío: este mismo Nodo), usuario y contraseña de una línea y muestra sus
+  categorías, canales, favoritos y lo que están dando. La TV nunca dice «Xtream»: dice «Otro servidor», y para salir
+  Ajustes → **Volver a Nodo**.
+  - Primero le habla **directo** al servidor. Si el servidor no deja entrar al navegador (CORS), pasa **por este
+    Nodo**, pero solo hacia los servidores de Ajustes → Nodo TV → «Servidores Xtream que Nodo TV puede usar a través
+    de este Nodo». Ajustes de la TV muestra «por Nodo» cuando va así.
+  - Cada servidor nuevo de esa lista se confirma con el servicio de Nodo antes de guardarse (envía la dirección del
+    servidor y el identificador de este Nodo). Si el servicio dice que no, o no responde, no se guarda. La dirección del
+    servicio se pone al compilar la versión (variable `NODO_WHITELIST_URL` del repositorio); una compilación sin ella no
+    puede autorizar servidores.
+  - Mensajes, pantalla de pago, modo niños del operador y prueba de red necesitan una cuenta de Nodo y no están en este modo.
 
 ## App Android
 

@@ -120,6 +120,8 @@ func fail(w http.ResponseWriter, err error) {
 		httpx.WriteError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, ErrInvalid):
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, ErrWhitelist):
+		httpx.WriteError(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, ErrArgos):
 		httpx.WriteError(w, http.StatusBadGateway, err.Error())
 	default:
@@ -178,7 +180,17 @@ func (m *Module) putConfig(w http.ResponseWriter, r *http.Request) {
 	case "-":
 		c.Alerts.TelegramToken = ""
 	}
-	c, err := m.setConfig(c)
+	// A new server for the web app's relay is authorized by the operator's service before it is saved.
+	relay, err := cleanOrigins(c.XtreamRelay, 10, "Xtream servers for the relay")
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if err := m.checkRelayAdds(r.Context(), cur.XtreamRelay, relay); err != nil {
+		fail(w, err)
+		return
+	}
+	c, err = m.setConfig(c)
 	if err != nil {
 		fail(w, err)
 		return

@@ -43,6 +43,9 @@ type Config struct {
 	// ("https://tv.example", "http://203.0.113.5:25461"): the panel builds downloaded lists and copied links with
 	// them. Players asking the server directly get links by the address they used, with or without this.
 	PublicURLs []string `json:"publicUrls,omitempty"`
+	// XtreamRelay are Xtream servers ("http://tv.example:8080") Nodo TV may reach through this Nodo when the
+	// server does not let a browser ask it directly (CORS). Empty: the web app only talks to servers that allow it.
+	XtreamRelay []string `json:"xtreamRelay,omitempty"`
 	// Blocks keep addresses and players out of the subscribers' listener (blocks.go).
 	Blocks Blocks `json:"blocks"`
 	// ServerName is what players show as the server.
@@ -128,7 +131,10 @@ func cleanPorts(listen string, ports []int) ([]int, error) {
 }
 
 // cleanPublicURLs keeps up to 5 http(s) addresses without a path, as origins ("https://tv.example:8443").
-func cleanPublicURLs(in []string) ([]string, error) {
+func cleanPublicURLs(in []string) ([]string, error) { return cleanOrigins(in, 5, "public addresses") }
+
+// cleanOrigins keeps up to max http(s) addresses without a path, as origins.
+func cleanOrigins(in []string, max int, what string) ([]string, error) {
 	out := []string{}
 	for _, raw := range in {
 		raw = strings.TrimRight(strings.TrimSpace(raw), "/")
@@ -144,8 +150,8 @@ func cleanPublicURLs(in []string) ([]string, error) {
 			out = append(out, o)
 		}
 	}
-	if len(out) > 5 {
-		return nil, fmt.Errorf("%w: up to 5 public addresses", ErrInvalid)
+	if len(out) > max {
+		return nil, fmt.Errorf("%w: up to %d %s", ErrInvalid, max, what)
 	}
 	return out, nil
 }
@@ -355,6 +361,9 @@ func (m *Module) setConfig(c Config) (Config, error) {
 		return c, perr
 	}
 	if c.PublicURLs, perr = cleanPublicURLs(c.PublicURLs); perr != nil {
+		return c, perr
+	}
+	if c.XtreamRelay, perr = cleanOrigins(c.XtreamRelay, 10, "Xtream servers for the relay"); perr != nil {
 		return c, perr
 	}
 	if c.Blocks, perr = cleanBlocks(c.Blocks); perr != nil {

@@ -3811,10 +3811,10 @@ const SETTINGS_PARTS = ["server", "payment", "guide", "alerts", "cut", "app", "b
 type SettingsPart = (typeof SETTINGS_PARTS)[number];
 
 /** The settings as they would be saved: the draft and the saved config go through it to tell whether anything changed. */
-function settingsPayload(c: IptvConfig, text: { nets: string; wnets: string; guides: string; allow: string }): IptvConfig {
+function settingsPayload(c: IptvConfig, text: { nets: string; wnets: string; guides: string; allow: string; relay: string }): IptvConfig {
   const lines = (s: string) => s.split(/\s+/).map((x) => x.trim()).filter(Boolean);
   return { ...c, multicastNetworks: lines(text.nets), wirelessNetworks: lines(text.wnets), guideSources: lines(text.guides),
-    argos: { ...c.argos, allowIps: lines(text.allow) } };
+    xtreamRelay: lines(text.relay), argos: { ...c.argos, allowIps: lines(text.allow) } };
 }
 
 
@@ -3823,6 +3823,7 @@ function settingsPayload(c: IptvConfig, text: { nets: string; wnets: string; gui
 const settingsText = (c: IptvConfig) => ({
   nets: (c.multicastNetworks ?? []).join("\n"), wnets: (c.wirelessNetworks ?? []).join("\n"),
   guides: (c.guideSources ?? []).join("\n"), allow: (c.argos.allowIps ?? []).join("\n"),
+  relay: (c.xtreamRelay ?? []).join("\n"),
 });
 
 /**
@@ -3857,7 +3858,7 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
   // Which parts hold a change, for the dots of the menu.
   const pick = (x: IptvConfig): Record<SettingsPart, unknown> => ({
     server: [x.listen, x.extraPorts ?? [], (x.publicUrls ?? []).map((u) => u.trim()).filter(Boolean), x.serverName, x.supportPhone], payment: x.payment, guide: x.guideSources, alerts: x.alerts, cut: x.cutChannel,
-    app: [x.multicastNetworks, x.wirelessNetworks],
+    app: [x.multicastNetworks, x.wirelessNetworks, x.xtreamRelay ?? []],
     blocks: [(x.blocks?.ips ?? []).map((s) => s.trim()).filter(Boolean), (x.blocks?.agents ?? []).map((s) => s.trim()).filter(Boolean)],
     argos: [x.argos.enabled, x.argos.allowIps, x.argos.url, x.argos.companyId, x.argos.outToken, x.argos.outSecret],
   });
@@ -3957,6 +3958,11 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
             <Label>{T.set.wirelessNets}</Label>
             <TextArea rows={2} spellCheck={false} className="font-mono text-xs" placeholder="100.64.0.0/10" data-testid="iptv-wireless-nets" />
             <p className="text-xs text-[var(--muted)]">{T.set.wirelessNetsHelp}</p>
+          </TextField>
+          <TextField value={text.relay} onChange={setTextField("relay")} isDisabled={!isAdmin}>
+            <Label>{T.set.xtreamRelay}</Label>
+            <TextArea rows={2} spellCheck={false} className="font-mono text-xs" placeholder="http://tv.example:8080" data-testid="iptv-xtream-relay" />
+            <p className="text-xs text-[var(--muted)]">{T.set.xtreamRelayHelp}</p>
           </TextField>
           {key ? (
             <dl className="grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1 rounded-xl bg-[var(--surface-secondary)] p-3 text-xs">

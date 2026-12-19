@@ -26,7 +26,8 @@ var guesses = auth.NewLimiter(10, time.Second, 2*time.Minute)
 // Handler serves the subscribers' listener.
 func (m *Module) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /player_api.php", m.playerAPI)
+	// Nodo TV on another port of this listener asks the API and the live channels from another origin.
+	mux.HandleFunc("GET /player_api.php", anyOrigin(m.playerAPI))
 	mux.HandleFunc("GET /panel_api.php", m.playerAPI)
 	mux.HandleFunc("GET /get.php", m.getPlaylist)
 	mux.HandleFunc("GET /xmltv.php", m.xmltv)
@@ -35,17 +36,26 @@ func (m *Module) Handler() http.Handler {
 	mux.HandleFunc("POST /panel_api.php", m.playerAPI)
 	mux.HandleFunc("POST /get.php", m.getPlaylist)
 	mux.HandleFunc("POST /xmltv.php", m.xmltv)
-	mux.HandleFunc("GET /live/{user}/{pass}/{file}", m.live)
-	mux.HandleFunc("GET /live/{user}/{pass}/{id}/{seg}", m.liveSegment)
+	mux.HandleFunc("GET /live/{user}/{pass}/{file}", anyOrigin(m.live))
+	mux.HandleFunc("GET /live/{user}/{pass}/{id}/{seg}", anyOrigin(m.liveSegment))
 	mux.HandleFunc("GET /{user}/{pass}/{file}", m.live) // the short form some players use
 	m.integrationRoutes(mux)
 	m.deviceRoutes(mux)
 	m.webTVRoutes(mux)
+	m.relayRoutes(mux)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = w.Write([]byte("Nodo IPTV\n"))
 	})
 	return m.guard(mux)
+}
+
+// anyOrigin lets a page of another origin read the answer: the credentials travel in the address, never in cookies.
+func anyOrigin(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		next(w, r)
+	}
 }
 
 func remoteIP(r *http.Request) string {

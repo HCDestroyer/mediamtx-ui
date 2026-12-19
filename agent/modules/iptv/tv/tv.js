@@ -130,6 +130,7 @@
   var KEY_KIDS_USED = "nodo.tv.kidsUsed"; // {day, sec, extra}: what kids mode watched today, and minutes an adult added // until when (ms) an adult let kids mode go on past bedtime
   var KEY_KIDS_PICK = "nodo.tv.kidsPick"; // {add: [keys], del: [keys]}: what the family changed in kids mode
   var KEY_PREFS = "nodo.tv.prefs";
+  var KEY_XC = "nodo.tv.xtream"; // {server, user, pass, via}: the Xtream line of the hidden Xtream mode, or nothing
   var APP_VERSION = "web-0.3";
   // The build this page runs (the ?v= the server put on tv.js); empty when the app carries its own files.
   var WEB_BUILD = (function () {
@@ -209,6 +210,8 @@
     gearFocus: false, // in the categories row: Ajustes has the focus
     catScroll: 0, // how far the categories row is scrolled
     view: "", // the full screen shown: boot, login, notice, pay, guide, kids; "" is the picture
+    xc: xcSaved(), // Xtream mode: the line it plays; null is Nodo
+    xcGuideAt: {},
   };
 
   // ---- the device API ----
@@ -267,6 +270,7 @@
 
   function start() {
     clearTimeout(state.pollTimer);
+    if (state.xc) return xcLoad(true);
     if (!state.support) {
       call("GET", "/sitio").then(function (r) { if (r.data && r.data.support) state.support = r.data.support; }).catch(function () {});
     }
@@ -371,6 +375,7 @@
   $("login-form").addEventListener("submit", function (ev) {
     ev.preventDefault();
     $("login-error").textContent = "";
+    if ($("login-user").value.trim().toLowerCase() === "xtream") { $("login-user").value = ""; openXtream(); return; }
     call("POST", "/equipo/acceso", { username: $("login-user").value.trim(), password: $("login-pass").value }).then(function (r) {
       if (r.status === 200) {
         $("login-pass").value = "";
@@ -383,9 +388,247 @@
     });
   });
 
+  // ---- Xtream mode: the live channels of an Xtream Codes server (this Nodo's own port, or another panel) ----
+  // Like the Android app's: categories, channels in HLS, favourites and now and next. The browser asks the server
+  // directly when it allows it (CORS); otherwise through this Nodo's relay (/tv/xc/…), for the servers the operator
+  // authorized. Nodo's own features (messages, payment, network test) need the Nodo API and are not in this mode.
+
+  function xcSaved() {
+    try {
+      var x = JSON.parse(localStorage.getItem(KEY_XC) || "null");
+      return x && x.server && x.user ? x : null;
+    } catch (e) { return null; }
+  }
+
+  // xcOrigin turns what was typed into an origin: "tv.example:8080" is http://tv.example:8080; empty is this Nodo.
+  function xcOrigin(raw) {
+    raw = String(raw || "").trim();
+    if (!raw) return location.origin;
+    if (!/^https?:\/\//i.test(raw)) raw = "http://" + raw;
+    var m = /^(https?:\/\/[^\/?#]+)/i.exec(raw);
+    return m ? m[1].toLowerCase() : raw;
+  }
+
+  function xcQuery(x, action, extra) {
+    return "username=" + encodeURIComponent(x.user) + "&password=" + encodeURIComponent(x.pass) + (action ? "&action=" + action : "") + (extra || "");
+  }
+
+  // xcFetch asks the API directly, and through the relay when the browser may not (a network error is what a
+  // refused CORS looks like). The way that worked is kept for the line.
+  function xcFetch(x, q) {
+    var go = function (via) {
+      var url = via === "relay" ? "/tv/xc/api?o=" + encodeURIComponent(x.server) + "&" + q : x.server + "/player_api.php?" + q;
+      return fetch(url, { cache: "no-store" }).then(function (r) { return { via: via, r: r }; });
+    };
+    if (x.server === location.origin) return go("direct");
+    return go(x.via || "direct").catch(function (e) {
+      if (x.via === "relay") throw e;
+      return go("relay");
+    }).catch(function () {
+      throw new Error("No se pudo llegar a ese servidor. Revise la dirección y el puerto.");
+    });
+  }
+
+  function xcApi(x, action, extra) {
+    return xcFetch(x, xcQuery(x, action, extra)).then(function (o) {
+      var r = o.r;
+      return r.text().then(function (t) {
+        var d = null;
+        try { d = t ? JSON.parse(t) : null; } catch (e) { d = undefined; }
+        if (o.via === "relay" && d && d.code && d.mensaje) throw new Error(d.mensaje);
+        if (r.status === 401 || r.status === 403) throw new Error("Usuario o contraseña incorrectos.");
+        if (!r.ok) throw new Error("El servidor respondió " + r.status + ".");
+        if (d === undefined) throw new Error("El servidor respondió, pero no es un servidor compatible. Revise la dirección y el puerto.");
+        x.via = o.via;
+        return d;
+      });
+    });
+  }
+
+  function xcLogin(x) {
+    return xcApi(x, "").then(function (d) {
+      var info = d && d.user_info;
+      if (!info) throw new Error("Esa dirección no es un servidor compatible.");
+      if (String(info.auth) !== "1") throw new Error("Usuario o contraseña incorrectos.");
+      var st = String(info.status || "");
+      if (st && st.toLowerCase() !== "active") throw new Error(st.toLowerCase() === "expired" ? "La cuenta venció." : "La cuenta está en pausa (" + st + ").");
+      return info;
+    });
+  }
+
+  function xcLive(x, id) {
+    if (x.via === "relay") return "/tv/xc/live?o=" + encodeURIComponent(x.server) + "&" + xcQuery(x) + "&id=" + id;
+    return x.server + "/live/" + encodeURIComponent(x.user) + "/" + encodeURIComponent(x.pass) + "/" + id + ".m3u8";
+  }
+
+  function xcLineup(x) {
+    return Promise.all([xcApi(x, "get_live_categories"), xcApi(x, "get_live_streams")]).then(function (res) {
+      var cats = (res[0] || []).map(function (c) { return { id: String(c.category_id), name: String(c.category_name || "") }; });
+      var seen = {}, pos = 0, chans = [];
+      (res[1] || []).forEach(function (s) {
+        if ((s.stream_type || "live") !== "live") return;
+        pos++;
+        var num = Number(s.num) > 0 ? Number(s.num) : pos;
+        if (seen[num]) return;
+        seen[num] = true;
+        var id = Number(s.stream_id);
+        chans.push({ id: id, key: "xt:" + id, num: num, name: String(s.name || "Canal " + num), category: String(s.category_id || ""),
+          logo: s.stream_icon || "", audio: [], subtitles: [], deliveries: [{ type: "hls", url: xcLive(x, id) }] });
+      });
+      chans.sort(function (a, b) { return a.num - b.num; });
+      return { version: "xtream", watch: true, cut: false, categories: cats, channels: chans };
+    });
+  }
+
+  function xcLoad(play) {
+    clearTimeout(state.pollTimer);
+    clearTimeout(state.refreshTimer);
+    var x = state.xc;
+    state.refreshTimer = setTimeout(function () { xcLoad(false); }, 30 * 60 * 1000);
+    var again = function () { xcLoad(true); };
+    return xcLogin(x).then(function () { return xcLineup(x); }).then(function (l) {
+      if (state.xc !== x) return;
+      localStorage.setItem(KEY_XC, JSON.stringify(x));
+      state.lineup = l;
+      keepLogos(state.channels);
+      state.channels = l.channels;
+      state.config = null;
+      state.account = null;
+      if (!state.channels.length) {
+        showNotice({ title: "Esta cuenta no tiene canales", text: "Ese servidor no devolvió canales en vivo para esta cuenta.", retry: again, quiet: true,
+          actions: [{ label: "Volver a Nodo", run: xcExit }] });
+        return;
+      }
+      if (state.view !== "" && state.view !== "settings" && state.view !== "guide") show("");
+      if (play || state.current < 0) tune(startIndex());
+      else if (state.current >= state.channels.length) tune(0);
+    }).catch(function (e) {
+      if (state.xc !== x) return;
+      stop();
+      showNotice({ kind: "offline", title: "No se pudo entrar a ese servidor", text: e.message, retry: again,
+        actions: [{ label: "Reintentar", primary: true, run: again }, { label: "Volver a Nodo", run: xcExit }] });
+    });
+  }
+
+  function xcExit() {
+    localStorage.removeItem(KEY_XC);
+    localStorage.removeItem(KEY_LAST);
+    state.xc = null;
+    stop();
+    state.channels = [];
+    state.current = -1;
+    state.lineup = null;
+    state.etag = "";
+    state.guide = {};
+    state.day = {};
+    state.xcGuideAt = {};
+    show("");
+    start();
+  }
+
+  function xcB64(s) {
+    try { return decodeURIComponent(escape(atob(s || ""))); } catch (e) { return s || ""; }
+  }
+
+  // xcEpg is a channel's programmes from now on (get_short_epg), as the guide keeps them.
+  function xcEpg(ch, limit) {
+    return xcApi(state.xc, "get_short_epg", "&stream_id=" + ch.id + "&limit=" + limit).then(function (d) {
+      var t = Date.now() / 1000;
+      return ((d && d.epg_listings) || []).map(function (p) {
+        return { title: xcB64(p.title), desc: xcB64(p.description), start: Number(p.start_timestamp) || 0, end: Number(p.stop_timestamp) || 0 };
+      }).filter(function (p) { return p.title && (!p.end || p.end > t); });
+    });
+  }
+
+  // xcGuide fills now and next for the channel on screen and, in the guide, the rows around the one picked.
+  function xcGuide(force) {
+    var want = [], now = Date.now();
+    var add = function (i) { var c = state.channels[i]; if (c && want.indexOf(c) < 0) want.push(c); };
+    add(state.current);
+    if (state.view === "guide") for (var i = -2; i <= 3; i++) add(state.guideSel + i);
+    want.forEach(function (c) {
+      if (now - (state.xcGuideAt[c.key] || 0) < (force ? 60000 : 300000)) return;
+      state.xcGuideAt[c.key] = now;
+      xcEpg(c, 2).then(function (list) {
+        state.guide[c.key] = { key: c.key, now: list[0] || null, next: list[1] || null };
+        var cur = state.channels[state.current];
+        if (cur && cur.key === c.key && !$("banner").hidden) fillGuide(cur);
+        if (state.view === "guide") renderGuide();
+      }).catch(function () {});
+    });
+  }
+
+  function openXtream() {
+    clearTimeout(state.pollTimer);
+    var x = state.xc || {};
+    $("xt-server").value = x.server && x.server !== location.origin ? x.server : "";
+    $("xt-user").value = x.user || "";
+    $("xt-pass").value = "";
+    $("xt-error").textContent = "";
+    show("xtream");
+    $("xt-server").focus();
+  }
+
+  $("xt-back").addEventListener("click", function () {
+    if (state.channels.length) { show(""); return; }
+    show("boot");
+    start();
+  });
+  $("xt-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var x = { server: xcOrigin($("xt-server").value), user: $("xt-user").value.trim(), pass: $("xt-pass").value, via: "" };
+    var go = $("xt-go");
+    if (go.disabled) return;
+    $("xt-error").textContent = "";
+    go.disabled = true;
+    go.textContent = "Entrando…";
+    xcLogin(x).then(function () {
+      stop();
+      state.xc = x;
+      state.current = -1;
+      state.etag = "";
+      state.guide = {};
+      state.day = {};
+      state.xcGuideAt = {};
+      localStorage.removeItem(KEY_LAST);
+      $("xt-pass").value = "";
+      return xcLoad(true);
+    }).catch(function (e) {
+      $("xt-error").textContent = e.message;
+    }).then(function () {
+      go.disabled = false;
+      go.textContent = "Entrar";
+    });
+  });
+
+  // The hidden way in: ▲ ▼ ▲ ▼ ▲ (arrows or channel keys) within 5 s on the code, login, notice or settings screens,
+  // or 7 quick taps on the title of the code or login screen (a phone).
+  var combo = { seq: "", at: 0 };
+  function comboKey(k) {
+    var d = k === 38 || k === 33 || k === 427 ? "u" : k === 40 || k === 34 || k === 428 ? "d" : "";
+    if (!d) { combo.seq = ""; return false; }
+    if (["boot", "login", "notice", "settings"].indexOf(state.view) < 0) return false;
+    var now = Date.now();
+    if (now - combo.at > 5000) { combo.seq = ""; combo.at = now; }
+    combo.seq += d;
+    if (combo.seq.slice(-5) !== "ududu") return false;
+    combo.seq = "";
+    return true;
+  }
+  [document.querySelector("#boot h1"), document.querySelector("#login h1")].forEach(function (h) {
+    var taps = 0, last = 0;
+    h.addEventListener("click", function () {
+      var now = Date.now();
+      taps = now - last < 1500 ? taps + 1 : 1;
+      last = now;
+      if (taps >= 7) { taps = 0; openXtream(); }
+    });
+  });
+
   // ---- the lineup ----
 
   function loadLineup(play) {
+    if (state.xc) return xcLoad(play);
     clearTimeout(state.refreshTimer);
     // Every minute: an unchanged lineup is a 304 of a few bytes, and a change in the panel shows within it.
     state.refreshTimer = setTimeout(function () { loadLineup(false); }, 60 * 1000);
@@ -672,6 +915,7 @@
   var MSG_AGAIN = 3600; // seconds between two showings of one message
 
   function loadMessages() {
+    if (state.xc) return Promise.resolve();
     return call("GET", "/mensajes").then(function (r) {
       if (r.status === 200 && r.data && r.data.messages) {
         msgs.list = r.data.messages;
@@ -965,6 +1209,8 @@
       failed(ch, { title: "Este canal no se ve en este equipo", text: "Elija otro canal de la lista." });
       return;
     }
+    // An Xtream server's channel opens directly: its playlist may be good for one request only.
+    if (state.xc) { attach(url, ch, attempt); return; }
     // Ask first: a refused stream answers with the message to show (screens in use, account cut, expired URL).
     fetch(url, { cache: "no-store" }).then(function (r) {
       if (attempt !== state.attempt) return;
@@ -1320,7 +1566,7 @@
   // scheduleNet starts the routine once a channel plays: a test a little later (not while the first picture loads),
   // then every six hours, and a report every ten minutes.
   function scheduleNet() {
-    if (state.netScheduled) return;
+    if (state.netScheduled || state.xc) return;
     state.netScheduled = true;
     setTimeout(function () { netTest().catch(function () {}); }, 8000);
     setInterval(function () { netTest().catch(function () {}); }, 6 * 3600 * 1000);
@@ -1563,7 +1809,7 @@
     return e;
   }
 
-  var SCREENS = ["boot", "login", "notice", "pay", "guide", "kids", "kidsedit", "pin", "bed", "settings", "quick", "net"];
+  var SCREENS = ["boot", "login", "xtream", "notice", "pay", "guide", "kids", "kidsedit", "pin", "bed", "settings", "quick", "net"];
   function show(view) {
     if (state.view === "notice" && view !== "notice") clearRetry();
     state.view = view;
@@ -1807,6 +2053,7 @@
   }
 
   function loadGuide(force) {
+    if (state.xc) return xcGuide(force);
     if (!force && Date.now() - state.guideAt < 60000) return;
     state.guideAt = Date.now();
     call("GET", "/guia").then(function (r) {
@@ -2174,8 +2421,13 @@
       rows.push({ label: "Al encender la TV", values: ["last", "first"], get: function () { return state.prefs.start; },
         set: function (v) { state.prefs.start = v; }, show: function (v) { return v === "first" ? "Canal de inicio" : "Último canal visto"; } });
     }
-    rows.push({ label: "Mi cuenta", note: "Estado de cuenta y cerrar sesión", action: showStatement });
-    rows.push({ label: "Prueba de red", note: "Velocidad y estabilidad de la conexión", action: openNet });
+    if (state.xc) {
+      rows.push({ label: "Otro servidor", note: state.xc.user + " · " + state.xc.server.replace(/^https?:\/\//, "") + (state.xc.via === "relay" ? " · por Nodo" : ""), action: openXtream });
+      rows.push({ label: "Volver a Nodo", note: "Deja el otro servidor y vuelve a la cuenta de Nodo de esta TV", action: xcExit });
+    } else {
+      rows.push({ label: "Mi cuenta", note: "Estado de cuenta y cerrar sesión", action: showStatement });
+      rows.push({ label: "Prueba de red", note: "Velocidad y estabilidad de la conexión", action: openNet });
+    }
     if (state.config && state.config.kids) {
       rows.push({ label: "Canales para niños", note: kidsList().length + " canales", action: openKidsEdit });
       rows.push({ label: "Tiempo de pantalla al día", values: ["", "30", "60", "90", "120", "180", "240"],
@@ -2200,7 +2452,7 @@
 
   // openSettings opens Ajustes on the first row, or on the row labelled at (coming back from its screen).
   function openSettings(at) {
-    if (!state.config) return;
+    if (!state.config && !state.xc) return;
     if (kidsMode()) { showKids(); return; } // Ajustes are for the grown-ups: out of kids mode first (with the PIN)
     state.settingsSel = 0;
     if (typeof at === "string") {
@@ -2363,7 +2615,7 @@
     if (a.expiresAt) add("Servicio hasta", new Date(a.expiresAt * 1000).toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" }));
     add("Este equipo", (KINDS[kind] || kind) + (state.config && state.config.label ? " · " + state.config.label : ""));
     add("Código del equipo", state.code);
-    add("Servidor", location.host);
+    add("Servidor", state.xc ? state.xc.server.replace(/^https?:\/\//, "") + (state.xc.via === "relay" ? " · por Nodo" : "") : location.host);
     add("Canales", String(state.channels.length));
     add("Reproducción", "HLS" + (state.config && state.config.delivery && state.config.delivery !== "hls" ? " (operador: " + (DELIVERY_NAMES[state.config.delivery] || state.config.delivery) + ")" : ""));
     var n = state.net, tst = n.test;
@@ -2389,11 +2641,15 @@
   // The day of the channel picked in the guide: asked once it stays on a channel a moment, kept five minutes.
   var dayTimer = 0;
   function loadDay(key) {
+    if (state.xc) xcGuide(false);
     var d = state.day[key];
     if (d && Date.now() - d.at < 300000) return;
     clearTimeout(dayTimer);
     dayTimer = setTimeout(function () {
-      call("GET", "/guia/" + encodeURIComponent(key) + "?horas=192").then(function (r) {
+      var ask = state.xc
+        ? xcEpg(state.channels.filter(function (c) { return c.key === key; })[0] || { id: 0 }, 60).then(function (l) { return { status: 200, data: { programmes: l } }; })
+        : call("GET", "/guia/" + encodeURIComponent(key) + "?horas=192");
+      ask.then(function (r) {
         if (r.status !== 200 || !r.data) return;
         state.day[key] = { at: Date.now(), list: r.data.programmes || [] };
         var c = state.channels[state.guideSel];
@@ -3052,6 +3308,7 @@
       if (vk === 173 || vk === 449 || name === "AudioVolumeMute") { changeVolume(0); ev.preventDefault(); return; }
     }
     var k = ev.keyCode;
+    if (comboKey(k)) { openXtream(); ev.preventDefault(); return; }
     var tag = (ev.target && ev.target.tagName) || "";
     var typing = tag === "INPUT" || tag === "TEXTAREA";
     // While typing only the arrows up and down (to move between fields) and the remote's Back leave the field.
@@ -3114,6 +3371,13 @@
         if (k === 38) moveFocus($("login"), -1);
         else if (k === 40) moveFocus($("login"), 1);
         else if (BACK[k]) $("login-back").click();
+        else return;
+        ev.preventDefault();
+        return;
+      case "xtream":
+        if (k === 38) moveFocus($("xtream"), -1);
+        else if (k === 40) moveFocus($("xtream"), 1);
+        else if (BACK[k]) $("xt-back").click();
         else return;
         ev.preventDefault();
         return;

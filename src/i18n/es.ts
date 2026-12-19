@@ -2780,6 +2780,8 @@ export const es = {
         kindAgent: "Reproductor",
       },
       publicUrls: "Direcciones públicas para abonados",
+      xtreamRelay: "Servidores Xtream que Nodo TV puede usar a través de este Nodo",
+      xtreamRelayHelp: "Para el modo Xtream de Nodo TV web cuando el servidor no deja entrar al navegador. Uno por línea, como http://tv.ejemplo.com:8080. Cada servidor nuevo se confirma con el servicio de Nodo antes de guardarse; los que ya están no se vuelven a consultar.",
       publicUrlsHelp: "Si entran por un proxy (Nginx Proxy Manager) o un NAT: una por línea, como https://tv.tuempresa.com o http://203.0.113.5:25461. Con ellas se arman las listas que descargas. Los reproductores reciben siempre los enlaces por la dirección que usaron.",
       ports: {
         label: "Puertos adicionales",

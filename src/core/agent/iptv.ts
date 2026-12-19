@@ -294,6 +294,8 @@ export interface IptvConfig { listen: string;
   extraPorts?: number[];
   /** How subscribers reach this server from outside (reverse proxy, NAT): lists and links are built with them. */
   publicUrls?: string[];
+  /** Xtream servers Nodo TV may reach through this Nodo (each one authorized by the operator's service when added). */
+  xtreamRelay?: string[];
   /** Addresses (or networks) and players (pieces of the User-Agent) kept out of the subscribers' listener. */
   blocks?: { ips?: string[]; agents?: string[] }; serverName?: string; supportPhone?: string;
   /** Stream id of the operator's channel a subscriber cut for not paying can still watch; absent or 0: none. */
