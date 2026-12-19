@@ -3,7 +3,7 @@ import { SubscriberLists } from "../components/SubscriberLists";
 import { LogoPicker, LogosSection } from "../components/LogoGallery";
 import { RowMenu } from "../components/RowMenu";
 import { StickyBar } from "../components/StickyBar";
-import { AlertDialog, Alert, Button, Card, Chip, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
+import { AlertDialog, Alert, Button, Card, Chip, ComboBox, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
 import { TriangleAlert, Repeat, ArrowDown, Bell, Info, Tv, Undo2, Package, Users, CircleCheck, Clock, Ban, Radio, Layers, MonitorSmartphone, ListVideo, Gauge, type LucideIcon, ChartColumn, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, RefreshCw, Send, Smartphone, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
 import { cardChannel, SLATE_TEXT_MAX, SLATE_TITLE_MAX } from "../core/agent/form";
@@ -223,7 +223,32 @@ function PaymentCard({ value, onChange, disabled }: { value: IptvPayment; onChan
   );
 }
 
+/** Lists longer than this get a search box: typing narrows them (accents and case ignored). */
+const PICK_SEARCH_FROM = 8;
+
 function Pick({ label, value, onChange, options, disabled }: { label: string; value: string; onChange: (v: string) => void; options: Array<[string, string]>; disabled?: boolean }) {
+  // What is typed in the search box; null shows the chosen name. Entering the box empties it, so typing starts a search
+  // and the whole list shows; leaving it puts the chosen name back.
+  const [query, setQuery] = useState<string | null>(null);
+  if (options.length > PICK_SEARCH_FROM) {
+    const chosen = options.find(([id]) => id === value)?.[1] ?? "";
+    return (
+      <ComboBox selectedKey={value} onSelectionChange={(k) => { if (k !== null) onChange(String(k)); setQuery(null); }}
+        inputValue={query ?? chosen} onInputChange={(v) => setQuery(v)}
+        aria-label={label} isDisabled={disabled} menuTrigger="focus" allowsEmptyCollection>
+        <Label>{label}</Label>
+        <ComboBox.InputGroup>
+          <Input placeholder={chosen || T.form.searchList} onFocus={() => setQuery("")} onBlur={() => setQuery(null)} />
+          <ComboBox.Trigger />
+        </ComboBox.InputGroup>
+        <ComboBox.Popover>
+          <ListBox renderEmptyState={() => <p className="px-3 py-2 text-sm text-[var(--muted)]">{T.form.searchNone}</p>}>
+            {options.map(([id, text]) => <ListBox.Item key={id} id={id} textValue={text}>{text}</ListBox.Item>)}
+          </ListBox>
+        </ComboBox.Popover>
+      </ComboBox>
+    );
+  }
   return (
     <Select selectedKey={value} onSelectionChange={(k) => onChange(String(k))} aria-label={label} isDisabled={disabled}>
       <Label>{label}</Label>

@@ -1905,6 +1905,8 @@ export const es = {
     },
     form: {
       parts: "Partes del formulario",
+      searchList: "Escriba para buscar…",
+      searchNone: "Nada coincide con lo escrito.",
       pkgStart: "Al encender",
       pkgData: "Datos del paquete",
       pkgDataHelp: "Cómo se llama y cuánto cuesta. Un paquete inactivo no se puede asignar.",
