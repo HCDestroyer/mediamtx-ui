@@ -71,8 +71,8 @@ export function PageSections({ sections, selected, onSelect, label }: Props) {
   const shown = sections.find((s) => s.id === selected) ?? sections[0]!;
   return (
     <Tabs selectedKey={shown.id} onSelectionChange={(key) => onSelect(String(key))}>
-      <Tabs.ListContainer className={`scroll-area fade-x overflow-x-auto ${rail ? "" : "lg:hidden"}`}>
-        <Tabs.List aria-label={label}>
+      <Tabs.ListContainer className={rail ? "" : "lg:hidden"}>
+        <Tabs.List aria-label={label} className="flex-wrap">
           {sections.map((s) => (
             <Tabs.Tab key={s.id} id={s.id} className="whitespace-nowrap px-3">
               {s.label}

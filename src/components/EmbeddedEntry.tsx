@@ -72,7 +72,7 @@ export function EmbeddedEntry({ agent, onOther }: Props) {
             </Form>
           ) : (
             <>
-              <pre className="overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--surface-secondary)] p-3 font-mono text-sm"><code>{t.entry.noAccountCommand}</code></pre>
+              <pre className="whitespace-pre-wrap break-all rounded-lg border border-[var(--border)] bg-[var(--surface-secondary)] p-3 font-mono text-sm"><code>{t.entry.noAccountCommand}</code></pre>
               <Alert status="accent">
                 <Alert.Indicator />
                 <Alert.Content>

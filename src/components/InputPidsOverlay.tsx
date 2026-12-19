@@ -161,8 +161,8 @@ function Body({ state, url, known, onUseStructure }: { state: ReturnType<typeof 
               ))}
             </dl>
 
-            <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
-              <table className="w-full text-sm" data-testid="input-pids">
+            <div className="overflow-hidden rounded-xl border border-[var(--border)]">
+              <table className="w-full table-fixed break-words text-sm" data-testid="input-pids">
                 <thead className="bg-[var(--surface-secondary)] text-left text-[11px] uppercase tracking-wider text-[var(--muted)]">
                   <tr>
                     <th className="px-3 py-2 font-semibold">PID</th>
