@@ -100,6 +100,7 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("PUT /api/v1/iptv/sites/{id}", op(m.putSite))
 	r.Mux.HandleFunc("GET /api/v1/iptv/site-key", op(m.getSiteKey))
 	m.messageRoutes(r.Mux, op, sup)
+	m.resellerRoutes(r.Mux, op, r.Reseller)
 	r.Mux.HandleFunc("GET /api/v1/iptv/quality", tech(m.qualityHistory))
 	r.Mux.HandleFunc("GET /api/v1/iptv/audience", op(m.getAudience))
 	r.Mux.HandleFunc("GET /api/v1/iptv/audience/now", op(m.getLiveAudience))
@@ -586,6 +587,7 @@ func (m *Module) createSubscriber(w http.ResponseWriter, r *http.Request) {
 	}
 	// The panel creates Nodo-only subscribers; a link to Argos comes through the integration (contract §4.2 vincular).
 	v.ArgosService, v.ArgosClient, v.ArgosCompany, v.Version = "", "", "", 0
+	v.Owner = "" // a reseller's lines are sold from its own page
 	defaults := v.Defaults
 	v, err := m.store.CreateSubscriber(v, true)
 	if err != nil {

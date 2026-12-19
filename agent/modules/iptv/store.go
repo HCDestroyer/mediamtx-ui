@@ -142,6 +142,8 @@ type Subscriber struct {
 	// Defaults is how a device of this subscriber is set up when nobody chooses: the technician's shortcut with the
 	// subscriber's password, pairing by code, or the panel left on automatic. Nodo's own, kept apart from Argos's data.
 	Defaults DeviceDefaults `json:"deviceDefaults"`
+	// Owner is the reseller (a panel account) that sold the line; empty for the operator's own.
+	Owner string `json:"owner,omitempty"`
 }
 
 // DeviceDefaults are the mode and deliveries a device of the subscriber starts with; empty means automatic (by the
@@ -266,6 +268,7 @@ var migrations = []string{
 	messagesPlaceColumns,
 	messageSeqTable,
 	messageOnceTables,
+	resellerTables,
 }
 
 // passwordIterations is lower than the panel accounts': players send the password with every request. The cache of
@@ -828,14 +831,14 @@ func dedup(in []int64) []int64 {
 
 const subscriberCols = `id, username, name, contact, zone, note, kind, state, overdue, COALESCE(package_id, 0), screens, expires_at,
 	COALESCE(argos_service, ''), argos_client, argos_company, version, created, updated, first_login, last_seen, last_ip, access,
-	device_mode, device_delivery, device_fallback`
+	device_mode, device_delivery, device_fallback, owner`
 
 func scanSubscriber(sc interface{ Scan(...any) error }) (Subscriber, error) {
 	var v Subscriber
 	var overdue int
 	err := sc.Scan(&v.ID, &v.Username, &v.Name, &v.Contact, &v.Zone, &v.Note, &v.Kind, &v.State, &overdue, &v.PackageID, &v.Screens,
 		&v.ExpiresAt, &v.ArgosService, &v.ArgosClient, &v.ArgosCompany, &v.Version, &v.Created, &v.Updated, &v.FirstLogin, &v.LastSeen, &v.LastIP, &v.Access,
-		&v.Defaults.Mode, &v.Defaults.Delivery, &v.Defaults.Fallback)
+		&v.Defaults.Mode, &v.Defaults.Delivery, &v.Defaults.Fallback, &v.Owner)
 	v.Overdue = overdue == 1
 	return v, err
 }
@@ -844,6 +847,7 @@ func scanSubscriber(sc interface{ Scan(...any) error }) (Subscriber, error) {
 type SubscriberFilter struct {
 	Query string // in the user, name, contact or Argos service
 	State string
+	Owner string // only the lines of this reseller
 	Limit int
 }
 
@@ -859,6 +863,10 @@ func (s *Store) Subscribers(f SubscriberFilter) ([]Subscriber, error) {
 	if f.State != "" {
 		q += ` AND state = ?`
 		args = append(args, f.State)
+	}
+	if f.Owner != "" {
+		q += ` AND owner = ?`
+		args = append(args, f.Owner)
 	}
 	if f.Limit <= 0 || f.Limit > 5000 {
 		f.Limit = 500
@@ -958,6 +966,19 @@ func nullable(v string) any {
 // CreateSubscriber adds a subscriber; v.Password is required. strict checks the user and password against the format
 // agreed with Argos; the importer of lines from another panel passes false and only rejects what cannot work.
 func (s *Store) CreateSubscriber(v Subscriber, strict bool) (Subscriber, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return v, err
+	}
+	defer tx.Rollback()
+	if v, err = s.createSubscriberTx(tx, v, strict); err != nil {
+		return v, err
+	}
+	return v, s.commit(tx)
+}
+
+// createSubscriberTx is CreateSubscriber inside a transaction the caller commits (a reseller's sale pays with it).
+func (s *Store) createSubscriberTx(tx *sql.Tx, v Subscriber, strict bool) (Subscriber, error) {
 	if err := normalizeSubscriber(&v); err != nil {
 		return v, err
 	}
@@ -978,11 +999,6 @@ func (s *Store) CreateSubscriber(v Subscriber, strict bool) (Subscriber, error) 
 	v.Password = ""
 	now := s.now().Unix()
 	v.Created, v.Updated = now, now
-	tx, err := s.db.Begin()
-	if err != nil {
-		return v, err
-	}
-	defer tx.Rollback()
 	if err := s.checkBouquets(tx, v.Bouquets); err != nil {
 		return v, err
 	}
@@ -991,9 +1007,9 @@ func (s *Store) CreateSubscriber(v Subscriber, strict bool) (Subscriber, error) 
 		pkg = v.PackageID
 	}
 	res, err := tx.Exec(`INSERT INTO subscribers(username, salt, iterations, hash, name, contact, zone, note, kind, state, overdue, package_id,
-		screens, expires_at, argos_service, argos_client, argos_company, version, created, updated, access) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		screens, expires_at, argos_service, argos_client, argos_company, version, created, updated, access, owner) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		v.Username, salt, passwordIterations, sum, v.Name, v.Contact, v.Zone, v.Note, v.Kind, v.State, b2i(v.Overdue), pkg,
-		v.Screens, v.ExpiresAt, nullable(v.ArgosService), v.ArgosClient, v.ArgosCompany, v.Version, v.Created, v.Updated, v.Access)
+		v.Screens, v.ExpiresAt, nullable(v.ArgosService), v.ArgosClient, v.ArgosCompany, v.Version, v.Created, v.Updated, v.Access, v.Owner)
 	if err != nil {
 		msg := err.Error()
 		switch {
@@ -1012,7 +1028,7 @@ func (s *Store) CreateSubscriber(v Subscriber, strict bool) (Subscriber, error) 
 			return v, err
 		}
 	}
-	return v, s.commit(tx)
+	return v, nil
 }
 
 // validImported accepts the users of other panels: no spaces, slashes or control characters (they go in URL paths).

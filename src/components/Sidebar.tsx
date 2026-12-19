@@ -4,6 +4,7 @@ import {
   ChevronDown, Cpu, PlayCircle, FileCog, Package, Radio, Link2, Server, Waypoints, ScrollText, Users, SlidersHorizontal, Satellite, KeyRound, Tv,
   Network, House, MonitorSmartphone, ListVideo, UserCog, PanelLeftClose, PanelLeftOpen, Wallet, Megaphone, ChartColumn, Gauge, Upload, HardDrive, Settings2,
   type LucideIcon,
+  Store,
 } from "lucide-react";
 import { t } from "../i18n/es";
 import { useAccount } from "../store/account";
@@ -76,6 +77,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "audit", route: "audit", label: t.nav.audit, icon: ScrollText, group: "watch" },
   { key: "iptvSettings", route: "iptv", tab: "settings", label: t.nav.iptvSettings, icon: Tv, group: "admin", module: "iptv", parts: true },
   { key: "import", route: "iptv", tab: "import", label: t.nav.import, icon: Upload, group: "admin", module: "iptv" },
+  { key: "resellers", route: "iptv", tab: "resellers", label: t.nav.resellers, icon: Store, group: "admin", module: "iptv" },
   { key: "svcSettings", route: "service", tab: "settings", label: t.nav.svcSettings, icon: Settings2, group: "admin", module: "service", adminOnly: true },
   { key: "users", route: "users", label: t.nav.users, icon: UserCog, group: "admin", adminOnly: true },
   { key: "servers", route: "servers", label: t.nav.servers, icon: Server, group: "admin" },
@@ -95,7 +97,7 @@ export const GROUPS: Array<{ id: NavGroup; title: string; hint?: string; open?: 
 
 /** Which menu entry owns each IPTV tab: the IPTV page's other tabs light up the closest entry. */
 export const IPTV_TAB_OWNER: Record<string, IptvArea> = {
-  subscribers: "subscribers", collections: "collections", import: "import",
+  subscribers: "subscribers", collections: "collections", import: "import", resellers: "resellers",
   devices: "devices", messages: "messages", quality: "quality",
   channels: "lineup", packages: "lineup", bouquets: "lineup", categories: "lineup", logos: "lineup",
   audience: "audience", settings: "iptvSettings",
@@ -105,7 +107,7 @@ export const IPTV_TAB_OWNER: Record<string, IptvArea> = {
  * The parts of IPTV the menu opens, each a screen of its own: only "Canales y paquetes" keeps tabs (the catalog is
  * built across them). Whoever opens "Equipos" sees only the TVs.
  */
-export type IptvArea = "subscribers" | "collections" | "import" | "devices" | "messages" | "quality" | "lineup" | "audience" | "iptvSettings";
+export type IptvArea = "subscribers" | "collections" | "import" | "devices" | "messages" | "quality" | "lineup" | "audience" | "iptvSettings" | "resellers";
 
 /** Which area an IPTV tab belongs to: the same map that lights the menu entry; an unknown tab is the subscribers'. */
 export function areaOf(tab: string): IptvArea {
@@ -130,6 +132,9 @@ export const SUPPORT_KEYS: ReadonlySet<string> = new Set(["home", "subscribers",
 /** What the field technician ("Técnico") sees: the TVs, and the signal side to check (read only). */
 export const TECH_KEYS: ReadonlySet<string> = new Set(["home", "devices", "quality", "services", "channels", "multicast", "connections"]);
 
+/** What a reseller sees: its lines, which are its start page. */
+export const RESELLER_KEYS: ReadonlySet<string> = new Set(["home"]);
+
 /** What is left when the server refuses the saved sign-in: only where to fix it. */
 export const SIGNED_OUT_KEYS: ReadonlySet<string> = new Set(["home", "servers", "settings"]);
 
@@ -137,6 +142,8 @@ export const SIGNED_OUT_KEYS: ReadonlySet<string> = new Set(["home", "servers", 
 export function navLimit(role: string | undefined, areas?: Record<string, string>): ReadonlySet<string> | undefined {
   // A custom role sees the start page and the areas it opens, nothing else.
   if (role?.startsWith("custom:")) return new Set(["home", ...Object.entries(areas ?? {}).filter(([, v]) => v === "read" || v === "write").map(([k]) => k)]);
+  // A reseller sees only its own lines, on the start page.
+  if (role === "reseller") return RESELLER_KEYS;
   return role === "support" ? SUPPORT_KEYS : role === "tech" ? TECH_KEYS : undefined;
 }
 

@@ -114,6 +114,14 @@ Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT 
 - [x] Registro de equipos pendientes (MAC o identificador, código corto, tipo detectado, pruebas de entrega)
 - [~] Portal de operación con listener propio y roles atención y técnico (plan §4.9): rol **Atención** hecho en el panel (abonados, equipos de TV, quién está viendo y la contraseña de Argos; sin catálogo, servicios ni ajustes; menú y pestañas reducidos a su trabajo). rol **Técnico** hecho (activar, preasignar y configurar TVs, su calidad, y servicios/rutas/multicast en lectura; sin abonados ni cobros: el servidor lo cierra ruta por ruta, `auth.Allows`). Falta el listener propio del portal
 
+- [x] Revendedores (2026-12-19): rol «Revendedor» en las cuentas del panel, que solo llega a sus líneas (ni lectura del
+  resto); en IPTV → Revendedores el operador le asigna paquetes con su precio en créditos por mes, un máximo de líneas,
+  lo pausa y le carga créditos (con historial). El revendedor vende (1 a 12 meses), renueva, pausa, cambia contraseña,
+  ve los datos de conexión y elimina (sin devolución). Cada venta y renovación descuenta créditos en la misma
+  transacción. Quitar un revendedor deja sus líneas al operador.
+- [ ] Revendedores, siguiente: conservar el revendedor al migrar lines de XC (`member_id` → dueño, con sus créditos),
+  líneas de prueba (24 h, sin créditos, con tope diario), que el operador pase una línea a un revendedor, y
+  sub-revendedores si hace falta
 - [ ] Portal: abonados (alta, baja, suspender, paquete, límite de equipos), paquetes con sus canales, sitios y habitaciones
 - [ ] El central manda: abonados y paquetes en el central, copia de lo suyo en cada nodo de sitio
 - [x] Panel "Equipos por habilitar": asignar a abonado, sitio o habitación, modo, entrega principal y respaldo, canal de arranque, modo niños; "Habilitar y enviar" (pestaña Equipos de IPTV, con vista por sitio y cuadrícula de habitaciones)

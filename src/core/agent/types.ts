@@ -680,7 +680,7 @@ export interface LinkPeer {
   findings?: LinkFinding[];
 }
 
-export type AgentRole = "admin" | "operator" | "support" | "tech" | "viewer";
+export type AgentRole = "admin" | "operator" | "support" | "tech" | "viewer" | "reseller";
 
 /** An account of the agent, as the panel may see it (no secrets). */
 /** A role the administrator made: "custom:<id>". */

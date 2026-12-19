@@ -12,7 +12,7 @@ import { ErrorView, LoadingView } from "../components/StateViews";
 import { hrefFor } from "../router";
 import { useAccount } from "../store/account";
 
-const ROLES: AgentRole[] = ["admin", "operator", "support", "tech", "viewer"];
+const ROLES: AgentRole[] = ["admin", "operator", "support", "tech", "viewer", "reseller"];
 const MIN_PASSWORD = 8;
 
 /** The areas a custom role opens, grouped as the menu groups them. */

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -26,6 +27,9 @@ const (
 	// subscribers' data or passwords.
 	RoleTech   = "tech"
 	RoleViewer = "viewer" // read only
+	// RoleReseller sells lines: it reaches only its own lines and credits (the iptv module's reseller routes), not
+	// any other part of Nodo, not even to read.
+	RoleReseller = "reseller"
 )
 
 // RoleRank orders roles; an unknown role ranks below viewer.
@@ -47,6 +51,9 @@ func RoleRank(role string) int {
 // reading, but the front desk's own routes stay closed to it; the routes for TVs (need RoleTech) let in the
 // technician, the front desk and everyone above.
 func Allows(role, need string) bool {
+	if role == RoleReseller || need == RoleReseller {
+		return role == need
+	}
 	switch need {
 	case "":
 		return RoleRank(role) > 0
@@ -59,11 +66,20 @@ func Allows(role, need string) bool {
 }
 
 // ValidRole reports whether a role name can be assigned.
-func ValidRole(role string) bool { return RoleRank(role) > 0 }
+func ValidRole(role string) bool { return RoleRank(role) > 0 || role == RoleReseller }
+
+// ResellerAllows reports whether a reseller may use a route of the core that needs need: only its own routes and
+// reading the agent's identity (the panel needs it to start).
+func ResellerAllows(need, method, path string) bool {
+	if need == RoleReseller {
+		return true
+	}
+	return need == "" && (method == http.MethodGet || method == http.MethodHead) && path == "/api/v1/info"
+}
 
 var (
 	ErrLastAdmin   = errors.New("there must be at least one active administrator")
-	ErrBadRole     = errors.New("the role must be admin, operator, support, tech, viewer or an existing custom role")
+	ErrBadRole     = errors.New("the role must be admin, operator, support, tech, viewer, reseller or an existing custom role")
 	ErrDisabled    = errors.New("this account is disabled")
 	ErrNeeds2FA    = errors.New("a verification code is required")
 	ErrBad2FA      = errors.New("the verification code is not correct")

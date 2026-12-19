@@ -141,6 +141,10 @@ func (s *Server) gateway() http.Handler {
 			writeError(w, http.StatusUnauthorized, "missing or wrong credentials")
 			return
 		}
+		if role == auth.RoleReseller {
+			writeError(w, http.StatusForbidden, "your role cannot do this")
+			return
+		}
 		if strings.HasPrefix(role, auth.CustomPrefix) {
 			// A custom role reads the live state; changing it (kicking a connection, editing a path) needs the
 			// connections or the channels area open for writing.

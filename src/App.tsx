@@ -24,7 +24,7 @@ const BinariesPage = lazy(() => import("./pages/BinariesPage"));
 const SystemPage = lazy(() => import("./pages/SystemPage"));
 const PlayPage = lazy(() => import("./pages/PlayPage"));
 import { TwoFactorPrompt } from "./components/TwoFactorPrompt";
-import { useAccountLoader } from "./store/account";
+import { useAccount, useAccountLoader } from "./store/account";
 import { useAgentInfoLoader, useHasModule } from "./store/agentInfo";
 const AuditPage = lazy(() => import("./pages/AuditPage"));
 const SatellitePage = lazy(() => import("./pages/SatellitePage"));
@@ -35,6 +35,7 @@ const SoftcamPage = lazy(() => import("./pages/SoftcamPage"));
 const UsersPage = lazy(() => import("./pages/UsersPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
+const ResellerHome = lazy(() => import("./pages/ResellerViews"));
 const SetupScreen = lazy(() => import("./components/auth/SetupScreen"));
 const LockScreen = lazy(() => import("./components/auth/LockScreen"));
 
@@ -46,6 +47,10 @@ function ModulePage({ module, children }: { module: string; children: ReactNode 
 
 function Page() {
   const route = useRoute();
+  const role = useAccount((s) => (s.status === "ready" ? s.user?.role : undefined));
+  // A reseller reaches only its own lines (and its profile, servers and local settings); every other page would
+  // only show refusals.
+  if (role === "reseller" && !["profile", "servers", "settings"].includes(route.name)) return <ResellerHome />;
   switch (route.name) {
     case "home":
       return <HomePage />;

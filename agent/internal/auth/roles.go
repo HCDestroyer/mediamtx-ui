@@ -259,6 +259,7 @@ var areaRoutes = []struct{ prefix, area string }{
 	{"/api/v1/iptv/subscribers", "subscribers"},
 	{"/api/v1/iptv/sites", "subscribers"},
 	{"/api/v1/iptv/billing", "collections"},
+	{"/api/v1/iptv/resellers", "collections"}, // credits are money
 	{"/api/v1/iptv/devices", "devices"},
 	{"/api/v1/iptv/availability", "devices"},
 	{"/api/v1/iptv/quality", "quality"},

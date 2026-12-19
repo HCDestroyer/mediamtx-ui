@@ -42,6 +42,9 @@ type Router struct {
 	Support func(http.HandlerFunc) http.HandlerFunc
 	// Tech lets the field technician in as well as the front desk and operators: for the TVs. Nil means Support.
 	Tech func(http.HandlerFunc) http.HandlerFunc
+	// Reseller lets in only accounts with the reseller role, for the routes of their own lines (the caller is
+	// module.Actor). Nil: the host has no resellers.
+	Reseller func(http.HandlerFunc) http.HandlerFunc
 }
 
 // Module is an optional part of the agent.

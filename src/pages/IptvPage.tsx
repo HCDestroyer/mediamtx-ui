@@ -4,7 +4,7 @@ import { LogoPicker, LogosSection } from "../components/LogoGallery";
 import { RowMenu } from "../components/RowMenu";
 import { StickyBar } from "../components/StickyBar";
 import { AlertDialog, Alert, Button, Card, Chip, ComboBox, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
-import { TriangleAlert, Repeat, ArrowDown, Bell, Info, Tv, Undo2, Package, Users, CircleCheck, Clock, Ban, Radio, Layers, MonitorSmartphone, ListVideo, Gauge, type LucideIcon, ChartColumn, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, RefreshCw, Send, Smartphone, Plus, Power, Trash2, Upload, Wallet, X } from "lucide-react";
+import { Store, TriangleAlert, Repeat, ArrowDown, Bell, Info, Tv, Undo2, Package, Users, CircleCheck, Clock, Ban, Radio, Layers, MonitorSmartphone, ListVideo, Gauge, type LucideIcon, ChartColumn, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, RefreshCw, Send, Smartphone, Plus, Power, Trash2, Upload, Wallet, X } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
 import { cardChannel, SLATE_TEXT_MAX, SLATE_TITLE_MAX } from "../core/agent/form";
 import type { SlateBackground } from "../core/agent/types";
@@ -25,6 +25,7 @@ import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
 import { hrefFor, useRoute } from "../router";
 import { useAccount } from "../store/account";
+import { ResellersSection } from "./ResellerViews";
 
 const T = t.iptv;
 
@@ -4356,7 +4357,7 @@ const TONE_SOFT: Record<Tone, string> = {
 
 const AREA_ICON: Record<IptvArea, LucideIcon> = {
   subscribers: Users, collections: Wallet, import: Upload, devices: MonitorSmartphone, messages: Megaphone, quality: Gauge,
-  lineup: ListVideo, audience: ChartColumn, iptvSettings: Tv,
+  lineup: ListVideo, audience: ChartColumn, iptvSettings: Tv, resellers: Store,
 };
 
 /**
@@ -4524,6 +4525,7 @@ export default function IptvPage() {
     { id: "subscribers", label: T.tabs.subscribers, content: <SubscribersSection api={api} catalog={catalog} config={config} host={host} onChange={() => void load()} /> },
     { id: "collections", label: T.tabs.collections, content: <CollectionsSection api={api} /> },
     { id: "import", label: T.tabs.import, content: <ImportSection api={api} catalog={catalog} isAdmin={isAdmin} onChange={() => void load()} /> },
+    { id: "resellers", label: t.nav.resellers, content: <ResellersSection client={client} packages={catalog.packages} /> },
     { id: "devices", label: T.tabs.devices, invalid: Boolean(summary?.devicesPending), content: <DevicesSection api={api} catalog={catalog} onChange={() => void load()} /> },
     { id: "quality", label: T.tabs.quality, content: <QualitySection api={api} /> },
     { id: "messages", label: T.tabs.messages, content: <MessagesSection api={api} catalog={catalog} /> },

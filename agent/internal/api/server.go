@@ -117,7 +117,8 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 	s.mux.HandleFunc("PATCH /api/v1/mediamtx/paths/{name...}", s.auth(s.mtxPath("patch")))
 	s.mux.HandleFunc("DELETE /api/v1/mediamtx/paths/{name...}", s.auth(s.mtxPath("remove")))
 	for _, m := range cfg.Modules {
-		m.Routes(module.Router{Mux: s.mux, Auth: s.auth, Operator: s.operator, Admin: s.admin, Support: s.support, Tech: s.tech})
+		m.Routes(module.Router{Mux: s.mux, Auth: s.auth, Operator: s.operator, Admin: s.admin, Support: s.support, Tech: s.tech,
+			Reseller: s.reseller})
 	}
 	if cfg.Play != nil {
 		// Not behind s.auth: viewers are not panel users. The handler applies address rules and tokens itself.
@@ -276,6 +277,9 @@ func (s *Server) tech(next http.HandlerFunc) http.HandlerFunc {
 // admin is for user management, MediaMTX configuration and process control, and binaries.
 func (s *Server) admin(next http.HandlerFunc) http.HandlerFunc { return s.guard(auth.RoleAdmin, next) }
 
+// reseller is for a reseller's own lines and credits; no other role passes.
+func (s *Server) reseller(next http.HandlerFunc) http.HandlerFunc { return s.guard(auth.RoleReseller, next) }
+
 func (s *Server) guard(min string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, role, ok := s.principal(r)
@@ -288,7 +292,12 @@ func (s *Server) guard(min string, next http.HandlerFunc) http.HandlerFunc {
 		if need == "" && r.Method != http.MethodGet && r.Method != http.MethodHead {
 			need = auth.RoleOperator
 		}
-		if strings.HasPrefix(role, auth.CustomPrefix) {
+		if role == auth.RoleReseller || min == auth.RoleReseller {
+			if role != auth.RoleReseller || !auth.ResellerAllows(min, r.Method, r.URL.Path) {
+				writeError(w, http.StatusForbidden, "your role cannot do this")
+				return
+			}
+		} else if strings.HasPrefix(role, auth.CustomPrefix) {
 			// A custom role: its areas decide, whatever rank the route asks of the fixed roles.
 			custom, found := s.cfg.Accounts.CustomRoleOf(role)
 			if !found || !auth.CustomAllows(custom, min, r.Method, r.URL.Path) {

@@ -286,3 +286,28 @@ func TestAreaOf(t *testing.T) {
 		}
 	}
 }
+
+func TestAResellerReachesNothingButItsOwnRoutes(t *testing.T) {
+	srv, accounts := newAuthServer(t)
+	_ = accounts.Create("admin", "correct horse")
+	admin := login(t, srv, "admin", "correct horse")
+	if resp, body := do(t, srv, "POST", "/api/v1/auth/users", admin, `{"name":"pedro","password":"seller password","role":"reseller"}`); resp.StatusCode != 201 {
+		t.Fatalf("create reseller account: %d %s", resp.StatusCode, body)
+	}
+	pedro := login(t, srv, "pedro", "seller password")
+	// The panel starts: who am I and what agent is this.
+	for _, path := range []string{"/api/v1/auth/me", "/api/v1/info"} {
+		if resp, _ := do(t, srv, "GET", path, pedro, ""); resp.StatusCode != 200 {
+			t.Fatalf("%s for a reseller: %d", path, resp.StatusCode)
+		}
+	}
+	// Nothing else, not even to read.
+	for _, path := range []string{"/api/v1/services", "/api/v1/audit", "/api/v1/auth/users", "/api/v1/host", "/api/v1/mediamtx/process"} {
+		if resp, _ := do(t, srv, "GET", path, pedro, ""); resp.StatusCode != 403 {
+			t.Fatalf("%s for a reseller: %d", path, resp.StatusCode)
+		}
+	}
+	if resp, _ := do(t, srv, "POST", "/api/v1/services", pedro, goodService); resp.StatusCode != 403 {
+		t.Fatalf("create a service as a reseller: %d", resp.StatusCode)
+	}
+}

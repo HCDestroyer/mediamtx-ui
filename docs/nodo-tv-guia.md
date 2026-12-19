@@ -26,6 +26,21 @@ Todo esto es del módulo `iptv` (edición Full), en `main` desde diciembre de 20
 de TV con su informe de red, sus cobros, **los mensajes que le tocan ahora** y las acciones (cobrar, editar,
 contraseña, M3U, vincular con Argos, eliminar).
 
+## Revendedores
+
+Un revendedor vende líneas por ti con créditos que le cargas, y en el panel solo ve las suyas.
+
+1. **Usuarios** → nueva cuenta con el rol **Revendedor**.
+2. **IPTV → Revendedores** → **Agregar revendedor** con el mismo usuario: qué paquetes puede vender y cuántos créditos
+   cuesta cada mes, un máximo de líneas (0 es sin límite) y si está pausado.
+3. **Cargar créditos** cuando te pague (un número negativo corrige). Cada carga, venta y renovación queda en
+   **Movimientos**.
+
+El revendedor entra al panel con su cuenta y ve **Mis líneas**: sus créditos, **Vender línea** (usuario, contraseña,
+paquete y 1, 3, 6 o 12 meses), **Renovar**, **Pausar**, **Cambiar contraseña**, **Datos de conexión** (servidor,
+usuario y lista M3U para la app del cliente) y **Eliminar** (los créditos no se devuelven). No ve canales, otros
+abonados, equipos ni nada técnico. Si lo quitas, sus líneas siguen funcionando y pasan a ser tuyas.
+
 ## Modo niños
 
 **Qué hace el operador**
