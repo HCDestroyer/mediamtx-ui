@@ -539,6 +539,45 @@ function AccessCard({ state, text }: { state: ReturnType<typeof useOverlayState>
   );
 }
 
+/** The most subscribers the list asks the server for (its own ceiling); search narrows the rest. */
+const SUB_FETCH = 5000;
+const PAGE_SIZES = [25, 50, 100] as const;
+type SubColumn = "username" | "state" | "plan" | "expires" | "zone" | "seen";
+const SUB_COLUMNS: Array<{ id: SubColumn; className: string }> = [
+  { id: "username", className: "" },
+  { id: "state", className: "w-32" },
+  { id: "plan", className: "" },
+  { id: "expires", className: "w-28" },
+  { id: "zone", className: "hidden w-32 xl:table-cell" },
+  { id: "seen", className: "hidden w-40 xl:table-cell" },
+];
+const STATUS_ORDER = Object.keys(STATUS_COLOR) as Array<keyof typeof STATUS_COLOR>;
+
+/** Page controls under a list: where we are, page size, and previous/next. Wraps on a phone. */
+function Pager({ page, pages, total, size, onPage, onSize }: {
+  page: number; pages: number; total: number; size: number; onPage: (p: number) => void; onSize: (n: number) => void;
+}) {
+  const from = total ? page * size + 1 : 0;
+  const to = Math.min(total, (page + 1) * size);
+  return (
+    <nav aria-label={T.sub.pages} className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm" data-testid="iptv-sub-pager">
+      <span className="text-[var(--muted)] tabular-nums">{fmt(T.sub.range, { from, to, total })}</span>
+      <label className="flex items-center gap-2 text-[var(--muted)]">
+        {T.sub.perPage}
+        <select value={size} onChange={(e) => onSize(Number(e.target.value))}
+          className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[var(--foreground)]">
+          {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </label>
+      <div className="ml-auto flex items-center gap-1">
+        <Button size="sm" variant="ghost" isDisabled={page <= 0} onPress={() => onPage(page - 1)} aria-label={T.sub.prev}><ChevronLeft size={16} aria-hidden /><span className="max-sm:sr-only">{T.sub.prev}</span></Button>
+        <span className="px-1 tabular-nums">{fmt(T.sub.pageOf, { n: page + 1, pages })}</span>
+        <Button size="sm" variant="ghost" isDisabled={page >= pages - 1} onPress={() => onPage(page + 1)} aria-label={T.sub.next}><span className="max-sm:sr-only">{T.sub.next}</span><ChevronRight size={16} aria-hidden /></Button>
+      </div>
+    </nav>
+  );
+}
+
 function SubscribersSection({ api, catalog, config, host, onChange }: { api: IptvApi; catalog: Catalog; config: IptvConfig | null; host: string; onChange: () => void }) {
   const [list, setList] = useState<IptvSubscriber[] | null>(null);
   const [query, setQuery] = useState("");
@@ -559,7 +598,7 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
 
   const load = useCallback(async () => {
     try {
-      setList(await api.subscribers(query.trim(), stateFilter === "all" ? "" : stateFilter));
+      setList(await api.subscribers(query.trim(), stateFilter === "all" ? "" : stateFilter, SUB_FETCH));
       setFailed(null);
     } catch (e) {
       setFailed(problemOf(e));
@@ -577,6 +616,55 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
     return fmt(T.sub.accessText, { server: u.server, user: username, pass: password, m3u: u.m3u, epg: u.epg });
   };
   const names = useMemo(() => new Set((list ?? []).map((s) => s.username)), [list]);
+  const [sort, setSort] = useState<{ by: SubColumn; desc: boolean }>({ by: "username", desc: false });
+  const [page, setPage] = useState(0);
+  const [size, setSize] = useState<number>(PAGE_SIZES[0]);
+  const listTop = useRef<HTMLDivElement>(null);
+  const goPage = (p: number) => {
+    setPage(p);
+    // A new page starts at its first row, under the sticky search bar.
+    requestAnimationFrame(() => listTop.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  };
+  useEffect(() => setPage(0), [query, stateFilter, size, sort]);
+  const sorted = useMemo(() => {
+    const key = (s: IptvSubscriber): string | number => {
+      switch (sort.by) {
+        case "state": return STATUS_ORDER.indexOf(statusOf(s));
+        case "plan": return (pkgName(s.packageId) ?? "").toLowerCase();
+        case "expires": return s.expiresAt || Number.MAX_SAFE_INTEGER;
+        case "zone": return (s.zone ?? "").toLowerCase();
+        case "seen": return s.lastSeen || 0;
+        default: return s.username.toLowerCase();
+      }
+    };
+    const out = [...(list ?? [])].sort((a, b) => {
+      const x = key(a), y = key(b);
+      const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "es", { numeric: true });
+      return c || a.username.localeCompare(b.username, "es", { numeric: true });
+    });
+    return sort.desc ? out.reverse() : out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list, sort, catalog.packages]);
+  const pages = Math.max(1, Math.ceil(sorted.length / size));
+  const at = Math.min(page, pages - 1);
+  const rows = sorted.slice(at * size, at * size + size);
+  const rowActions = (s: IptvSubscriber) => (
+    <div className="flex shrink-0 items-center gap-1">
+      {!s.argosServiceId ? (
+        <Button size="sm" variant="secondary" aria-label={`${T.bill.open}: ${s.username}`} onPress={() => { setTarget(s); billState.open(); }}><Wallet size={14} aria-hidden /><span className="max-2xl:sr-only">{T.bill.open}</span></Button>
+      ) : null}
+      <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${s.username}`} onPress={() => { setEditing(s); formState.open(); }}><Pencil size={14} /></Button>
+      <RowMenu label={fmt(T.moreFor, { name: s.username })} actions={[
+        { id: "sheet", label: T.sheet.title, icon: Users, onAction: () => { setTarget(s); sheetState.open(); } },
+        { id: "lists", label: T.lists.open, icon: Download, onAction: () => { setTarget(s); listsState.open(); } },
+        !s.argosServiceId
+          ? { id: "pass", label: T.sub.changePassword, icon: KeyRound, onAction: () => { setTarget(s); passState.open(); } }
+          : { id: "ask", label: T.sub.askArgos, icon: KeyRound, onAction: () => { setTarget(s); askState.open(); } },
+        !s.argosServiceId && s.kind !== "sitio" && { id: "link", label: T.sub.link, icon: Link2, onAction: () => { setTarget(s); linkState.open(); } },
+        !s.argosServiceId && { id: "remove", label: T.remove, icon: Trash2, danger: true, onAction: () => { setTarget(s); removeState.open(); } },
+      ]} />
+    </div>
+  );
 
   return (
     <div className="flex flex-col gap-3">
@@ -606,50 +694,86 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
           : <EmptyView title={T.sub.empty} text={T.sub.emptyHint} action={<Button variant="primary" onPress={() => { setEditing(null); formState.open(); }}><Plus size={16} aria-hidden /> {T.sub.add}</Button>} />
       ) : null}
 
-      <ul className="flex flex-col gap-2" data-testid="iptv-subscribers">
-        {(list ?? []).map((s) => {
-          const status = statusOf(s);
-          return (
-            <li key={s.id} data-testid={`iptv-sub-${s.username}`}>
-              <Card>
-                <Card.Content className="flex flex-row flex-wrap items-center gap-x-4 gap-y-1 text-left">
-                  <div className="min-w-48 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button type="button" className="font-semibold hover:underline" data-testid={`iptv-sub-open-${s.username}`}
+      {list && list.length > 0 ? (
+        <>
+          <div ref={listTop} className="scroll-mt-40" aria-hidden />
+          {/* Wide screens: a table with sortable columns. */}
+          <div className="hidden overflow-hidden rounded-2xl border border-[var(--border)] md:block">
+            <table className="w-full table-fixed text-sm" data-testid="iptv-subscribers">
+              <thead className="bg-[var(--surface-secondary)] text-left text-xs text-[var(--muted)]">
+                <tr>
+                  {SUB_COLUMNS.map((c) => (
+                    <th key={c.id} scope="col" className={`px-3 py-2 font-semibold ${c.className}`}
+                      aria-sort={sort.by === c.id ? (sort.desc ? "descending" : "ascending") : undefined}>
+                      <button type="button" className="inline-flex max-w-full items-center gap-1 rounded hover:text-[var(--foreground)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--focus)]"
+                        onClick={() => setSort((v) => ({ by: c.id, desc: v.by === c.id ? !v.desc : false }))}>
+                        <span className="truncate">{T.sub.cols[c.id]}</span>
+                        {sort.by === c.id ? (sort.desc ? <ArrowDown size={12} aria-hidden /> : <ArrowUp size={12} aria-hidden />) : null}
+                      </button>
+                    </th>
+                  ))}
+                  <th scope="col" className="w-32 px-3 py-2 2xl:w-40"><span className="sr-only">{T.sub.cols.actions}</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((s) => {
+                  const status = statusOf(s);
+                  return (
+                    <tr key={s.id} className="border-t border-[var(--border)] align-middle hover:bg-[var(--surface-secondary)]/50" data-testid={`iptv-sub-${s.username}`}>
+                      <td className="px-3 py-2">
+                        <button type="button" className="block max-w-full truncate font-semibold hover:underline" data-testid={`iptv-sub-open-${s.username}`}
+                          aria-label={fmt(T.sheet.open, { name: s.name || s.username })} onClick={() => { setTarget(s); sheetState.open(); }}>{s.username}</button>
+                        {s.name ? <span className="block truncate text-xs text-[var(--muted)]" title={s.name}>{s.name}</span> : null}
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="flex flex-wrap gap-1">
+                          <Chip size="sm" variant="soft" color={STATUS_COLOR[status]}>{T.status[status]}</Chip>
+                          {s.argosServiceId ? <Chip size="sm" variant="soft">{T.argos}</Chip> : null}
+                          {s.access === "inalambrico" ? <Chip size="sm" variant="soft" color="warning">{T.sub.accessWireless}</Chip> : null}
+                        </div>
+                      </td>
+                      <td className="truncate px-3 py-2" title={pkgName(s.packageId)}>{pkgName(s.packageId) ?? <span className="text-[var(--muted)]">—</span>}</td>
+                      <td className="whitespace-nowrap px-3 py-2">{s.expiresAt ? day(s.expiresAt) : <span className="text-[var(--muted)]">{T.sheet.never}</span>}</td>
+                      <td className="hidden truncate px-3 py-2 xl:table-cell" title={s.zone}>{s.zone || <span className="text-[var(--muted)]">—</span>}</td>
+                      <td className="hidden px-3 py-2 text-xs text-[var(--muted)] xl:table-cell">
+                        <span className="block truncate">{s.lastSeen ? when(s.lastSeen) : T.sub.firstLogin}</span>
+                        {s.lastIp ? <span className="block truncate">{s.lastIp}</span> : null}
+                      </td>
+                      <td className="px-3 py-2"><div className="flex justify-end">{rowActions(s)}</div></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Phones: the same rows, stacked, so nothing scrolls sideways. */}
+          <ul className="flex flex-col divide-y divide-[var(--border)] rounded-2xl border border-[var(--border)] md:hidden" data-testid="iptv-subscribers-compact">
+            {rows.map((s) => {
+              const status = statusOf(s);
+              return (
+                <li key={s.id} className="flex items-start gap-2 px-3 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <button type="button" className="min-w-0 truncate font-semibold hover:underline"
                         aria-label={fmt(T.sheet.open, { name: s.name || s.username })} onClick={() => { setTarget(s); sheetState.open(); }}>{s.username}</button>
                       <Chip size="sm" variant="soft" color={STATUS_COLOR[status]}>{T.status[status]}</Chip>
-                      {s.argosServiceId ? <Chip size="sm" variant="soft">{T.argos} · {s.argosServiceId}</Chip> : null}
-                      {s.access === "inalambrico" ? <Chip size="sm" variant="soft" color="warning">{T.sub.accessWireless}</Chip> : null}
-                      {s.access === "fibra" ? <Chip size="sm" variant="soft">{T.sub.accessFiber}</Chip> : null}
                     </div>
-                    <p className="text-xs text-[var(--muted)]">
+                    <p className="break-words text-xs text-[var(--muted)]">
                       {[s.name, pkgName(s.packageId), s.expiresAt ? `${T.sub.expires} ${day(s.expiresAt)}` : "", s.zone].filter(Boolean).join(" · ")}
                     </p>
-                    <p className="text-xs text-[var(--muted)]">
-                      {s.lastSeen ? fmt(T.sub.lastSeen, { when: when(s.lastSeen) }) + (s.lastIp ? ` · ${s.lastIp}` : "") : T.sub.firstLogin}
-                    </p>
+                    <p className="text-xs text-[var(--muted)]">{s.lastSeen ? fmt(T.sub.lastSeen, { when: when(s.lastSeen) }) : T.sub.firstLogin}</p>
                   </div>
-                  <div className="flex items-center gap-1">
-                    {!s.argosServiceId ? (
-                      <Button size="sm" variant="secondary" aria-label={`${T.bill.open}: ${s.username}`} onPress={() => { setTarget(s); billState.open(); }}><Wallet size={14} aria-hidden /><span className="max-sm:sr-only">{T.bill.open}</span></Button>
-                    ) : null}
-                    <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${s.username}`} onPress={() => { setEditing(s); formState.open(); }}><Pencil size={14} /></Button>
-                    <RowMenu label={fmt(T.moreFor, { name: s.username })} actions={[
-                      { id: "sheet", label: T.sheet.title, icon: Users, onAction: () => { setTarget(s); sheetState.open(); } },
-                      { id: "lists", label: T.lists.open, icon: Download, onAction: () => { setTarget(s); listsState.open(); } },
-                      !s.argosServiceId
-                        ? { id: "pass", label: T.sub.changePassword, icon: KeyRound, onAction: () => { setTarget(s); passState.open(); } }
-                        : { id: "ask", label: T.sub.askArgos, icon: KeyRound, onAction: () => { setTarget(s); askState.open(); } },
-                      !s.argosServiceId && s.kind !== "sitio" && { id: "link", label: T.sub.link, icon: Link2, onAction: () => { setTarget(s); linkState.open(); } },
-                      !s.argosServiceId && { id: "remove", label: T.remove, icon: Trash2, danger: true, onAction: () => { setTarget(s); removeState.open(); } },
-                    ]} />
-                  </div>
-                </Card.Content>
-              </Card>
-            </li>
-          );
-        })}
-      </ul>
+                  {rowActions(s)}
+                </li>
+              );
+            })}
+          </ul>
+
+          <Pager page={at} pages={pages} total={sorted.length} size={size} onPage={goPage} onSize={setSize} />
+          {list.length >= SUB_FETCH ? <p className="text-xs text-[var(--muted)]">{fmt(T.sub.truncated, { n: SUB_FETCH })}</p> : null}
+        </>
+      ) : null}
 
       {listsState.isOpen && target ? <SubscriberLists state={listsState} api={api} id={target.id} name={target.username} /> : null}
       {formState.isOpen ? (
