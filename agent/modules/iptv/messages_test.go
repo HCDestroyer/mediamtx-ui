@@ -124,3 +124,37 @@ func TestMessageImage(t *testing.T) {
 		t.Fatalf("the picture goes with its message, got %v", err)
 	}
 }
+
+func TestMessagePlaceAndSeconds(t *testing.T) {
+	m, _ := newModule(t)
+	for _, bad := range []Message{
+		{Kind: MsgBanner, Title: "x", Seconds: 2},
+		{Kind: MsgBanner, Title: "x", Seconds: MsgSecondsMax + 1},
+		{Kind: MsgBanner, Title: "x", Position: "esquina"},
+	} {
+		if _, err := m.store.PutMessage(bad); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("%+v should be refused, got %v", bad, err)
+		}
+	}
+	b, err := m.store.PutMessage(Message{Kind: MsgBanner, Title: "Corte programado", Seconds: 30, Position: "arriba-derecha", Active: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := m.store.Message(b.ID); got.Seconds != 30 || got.Position != "arriba-derecha" {
+		t.Fatalf("a banner keeps its seconds and place: %+v", got)
+	}
+	r, err := m.store.PutMessage(Message{Kind: MsgReminder, Title: "Pago", Seconds: 30, Position: "abajo", Active: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := m.store.Message(r.ID); got.Seconds != 0 || got.Position != "abajo" {
+		t.Fatalf("a reminder keeps its place, never closes by itself: %+v", got)
+	}
+	n, err := m.store.PutMessage(Message{Kind: MsgNotice, Title: "Bienvenido", Position: "abajo", Active: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := m.store.Message(n.ID); got.Position != "" {
+		t.Fatalf("a switch-on notice is full screen: %+v", got)
+	}
+}

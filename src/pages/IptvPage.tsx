@@ -13,7 +13,7 @@ import {
   type ArgosOutbox, type ArgosSync, type IptvPayAccount, type IptvPayment, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
   type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary, type BlockHit, netQuality, type IptvNetReport, type NetQuality,
   formatMoney, parseMoney, reportCsv, effectOf, type IptvReport, type IptvBilling, type PayMethod, type BillingStatus,
-  messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, netAdvice, netIssues, qualityRows, appVersions, type AppRelease, type GuideState, type IptvAlerts, type QualityRow, type QualityDay, type QualityHistory, type AudienceReport, type AvailabilityReport, type LiveAudience, logoSrc, setLogoBase } from "../core/agent/iptv";
+  messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, type MessagePosition, MESSAGE_POSITIONS, netAdvice, netIssues, qualityRows, appVersions, type AppRelease, type GuideState, type IptvAlerts, type QualityRow, type QualityDay, type QualityHistory, type AudienceReport, type AvailabilityReport, type LiveAudience, logoSrc, setLogoBase } from "../core/agent/iptv";
 import { sameSettings } from "../core/canonical";
 import { areaOf, type IptvArea } from "../components/Sidebar";
 import { usePrefs } from "../store/prefs";
@@ -1759,6 +1759,41 @@ function messageState(m: IptvMessage, now = new Date()): "on" | "scheduled" | "p
 
 const MESSAGE_COLOR = { on: "success", scheduled: "accent", paused: "default", ended: "default" } as const;
 
+/** The TV screen in small: nine places to pick (the sides, the corners, the middle), the one picked lit as the TV
+ * will show it. Arrow keys move between them, as in a radio group. */
+function PlacePicker({ value, onChange }: { value: MessagePosition; onChange: (v: MessagePosition) => void }) {
+  const M = T.msg;
+  const cells = useRef<Array<HTMLButtonElement | null>>([]);
+  const move = (event: React.KeyboardEvent, i: number) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[event.key];
+    if (step === undefined) return;
+    const next = i + step;
+    if (next < 0 || next > 8 || (Math.abs(step) === 1 && Math.floor(next / 3) !== Math.floor(i / 3))) return;
+    const p = MESSAGE_POSITIONS[next];
+    if (!p) return;
+    event.preventDefault();
+    onChange(p);
+    cells.current[next]?.focus();
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <Label id="iptv-msg-place-label">{M.position}</Label>
+      <div role="radiogroup" aria-labelledby="iptv-msg-place-label" data-testid="iptv-msg-place"
+        className="grid aspect-video w-full max-w-[15rem] grid-cols-3 grid-rows-3 gap-1.5 rounded-xl border-[6px] border-[var(--foreground)] bg-[var(--surface-secondary)] p-1.5">
+        {MESSAGE_POSITIONS.map((p, i) => {
+          const on = value === p;
+          return (
+            <button key={p} ref={(el) => { cells.current[i] = el; }} type="button" role="radio" aria-checked={on} aria-label={M.positions[p]}
+              title={M.positions[p]} tabIndex={on ? 0 : -1} onClick={() => onChange(p)} onKeyDown={(e) => move(e, i)}
+              className={`rounded-md outline-offset-2 transition-colors focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${on ? "bg-[var(--accent)]" : "bg-[var(--surface)] hover:bg-[color-mix(in_oklab,var(--accent)_25%,var(--surface))]"}`} />
+          );
+        })}
+      </div>
+      <p className="text-xs text-[var(--muted)]"><span className="font-medium text-[var(--foreground)]">{M.positions[value]}</span> · {M.positionHelp}</p>
+    </div>
+  );
+}
+
 function MessageForm({ state, api, catalog, editing, onDone }: {
   state: ReturnType<typeof useOverlayState>; api: IptvApi; catalog: Catalog; editing: IptvMessage | null; onDone: () => void;
 }) {
@@ -1770,7 +1805,10 @@ function MessageForm({ state, api, catalog, editing, onDone }: {
   const [eventAt, setEventAt] = useState(toLocalInput(editing?.eventAt));
   const [target, setTarget] = useState<MessageTarget>(editing?.target ?? "todos");
   const [value, setValue] = useState(editing?.targetValue ?? "");
+  const [startAt, setStartAt] = useState(Boolean(editing?.starts)); // false: it begins as soon as it is saved
   const [starts, setStarts] = useState(toLocalInput(editing?.starts));
+  const [seconds, setSeconds] = useState(editing?.seconds ? String(editing.seconds) : "");
+  const [place, setPlace] = useState<MessagePosition | "">(editing?.position ?? "");
   const [ends, setEnds] = useState(toLocalInput(editing?.ends));
   const [from, setFrom] = useState(editing?.from ?? "");
   const [to, setTo] = useState(editing?.to ?? "");
@@ -1803,12 +1841,22 @@ function MessageForm({ state, api, catalog, editing, onDone }: {
       setError(M.needEvent);
       return;
     }
+    if (startAt && !starts) {
+      setError(M.needStart);
+      return;
+    }
+    const secs = seconds.trim() ? Number.parseInt(seconds, 10) : 0;
+    if (kind === "banner" && seconds.trim() && !(secs >= 3 && secs <= 600)) {
+      setError(M.secondsBad);
+      return;
+    }
     setPending(true);
     try {
       const saved = await api.saveMessage({
         ...(editing ? { id: editing.id } : {}), kind, title: title.trim(), text: text.trim(), target, targetValue: target === "todos" ? "" : value.trim(),
         channel: kind === "evento" ? channel : "", eventAt: kind === "evento" ? fromLocalInput(eventAt) : 0,
-        starts: fromLocalInput(starts), ends: fromLocalInput(ends), from, to, maxPerDay: Number.parseInt(perDay, 10) || 1, kids, active,
+        starts: startAt ? fromLocalInput(starts) : 0, ends: fromLocalInput(ends), from, to,
+        seconds: kind === "banner" ? secs : 0, position: kind === "banner" || kind === "recordatorio" ? place || undefined : undefined, maxPerDay: Number.parseInt(perDay, 10) || 1, kids, active,
       });
       if (imageChanged) {
         try {
@@ -1854,6 +1902,17 @@ function MessageForm({ state, api, catalog, editing, onDone }: {
             </div>
           </div>
         ) : null}
+        {kind === "banner" || kind === "recordatorio" ? (
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <PlacePicker value={place || (kind === "banner" ? "abajo" : "centro")} onChange={setPlace} />
+            {kind === "banner" ? (
+              <div className="flex flex-col gap-1">
+                <Field label={M.seconds} mode="numeric" value={seconds} onChange={setSeconds} testId="iptv-msg-seconds" />
+                <p className="text-xs text-[var(--muted)]">{M.secondsHelp}</p>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         {kind === "evento" ? (
           <div className="grid gap-3 sm:grid-cols-2">
             <Pick label={M.channel} value={channel} onChange={setChannel} options={[["", T.none], ...catalog.channels.filter((c) => !c.hidden).map((c): [string, string] => [c.serviceId, c.name])]} />
@@ -1873,7 +1932,8 @@ function MessageForm({ state, api, catalog, editing, onDone }: {
         <fieldset className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
           <legend className="px-1 text-sm font-semibold">{M.when}</legend>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={M.starts} type="datetime-local" value={starts} onChange={setStarts} />
+            <Pick label={M.startMode} value={startAt ? "at" : "now"} onChange={(v) => setStartAt(v === "at")} options={[["now", M.startNow], ["at", M.startAt]]} />
+            {startAt ? <Field label={M.starts} type="datetime-local" value={starts} onChange={setStarts} testId="iptv-msg-starts" /> : <span className="hidden sm:block" />}
             <Field label={M.ends} type="datetime-local" value={ends} onChange={setEnds} />
           </div>
           <p className="text-xs text-[var(--muted)]">{M.datesHelp}</p>
@@ -1958,6 +2018,8 @@ function MessagesSection({ api, catalog }: { api: IptvApi; catalog: Catalog }) {
                       {m.kind === "evento" && m.eventAt ? ` · ${catalog.channels.find((c) => c.serviceId === m.channel)?.name ?? m.channel} · ${when(m.eventAt)}` : ""}
                       {m.from ? ` · ${m.from}–${m.to}` : ""}
                       {m.ends ? ` · ${M.ends.toLowerCase()} ${day(m.ends)}` : ""}
+                      {m.position ? ` · ${M.positions[m.position]}` : ""}
+                      {m.seconds ? ` · ${fmt(M.secondsShort, { n: m.seconds })}` : ""}
                     </p>
                     <p className="text-xs text-[var(--muted)]">{fmt(m.kind === "evento" ? M.stats : M.statsPlain, { shown: m.shown, closed: m.closed, watched: m.watched })}</p>
                   </div>
@@ -2256,6 +2318,17 @@ function CategoriesSection({ api, catalog, onChange }: { api: IptvApi; catalog: 
       toast.danger(errorText(e));
     }
   };
+  // Moves a category one place up (-1) or down (1) and numbers them all again from 1, saving only those that
+  // changed: two categories with the same number never block a move.
+  const moveCat = (i: number, dir: -1 | 1) => {
+    const order = [...catalog.categories];
+    const [c] = order.splice(i, 1);
+    if (!c) return;
+    order.splice(i + dir, 0, c);
+    void run(async () => {
+      for (const [k, cat] of order.entries()) if (cat.sort !== k + 1) await api.saveCategory({ ...cat, sort: k + 1 });
+    });
+  };
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
       <ListBar count={fmt(T.cat.count, { n: catalog.categories.length })} />
@@ -2285,10 +2358,9 @@ function CategoriesSection({ api, catalog, onChange }: { api: IptvApi; catalog: 
                   data-testid={`iptv-cat-kids-${c.id}`} onPress={() => void run(() => api.saveCategory({ ...c, kids: !c.kids }))}>
                   <Baby size={14} /><span className="hidden sm:inline">{c.kids ? T.cat.kidsOn : T.cat.kids}</span>
                 </Button>
-                <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.bq.up}: ${c.name}`} isDisabled={i === 0} onPress={() => {
-                  const prev = catalog.categories[i - 1]!;
-                  void run(async () => { await api.saveCategory({ ...c, sort: prev.sort }); await api.saveCategory({ ...prev, sort: c.sort === prev.sort ? c.sort + 1 : c.sort }); });
-                }}><ArrowUp size={12} /></Button>
+                <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.bq.up}: ${c.name}`} isDisabled={i === 0} onPress={() => moveCat(i, -1)}><ArrowUp size={12} /></Button>
+                <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.bq.down}: ${c.name}`} isDisabled={i === catalog.categories.length - 1}
+                  data-testid={`iptv-cat-down-${c.id}`} onPress={() => moveCat(i, 1)}><ArrowDown size={12} /></Button>
                 <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.remove}: ${c.name}`} onPress={() => void run(() => api.deleteCategory(c.id))}><Trash2 size={14} /></Button>
               </li>
             );

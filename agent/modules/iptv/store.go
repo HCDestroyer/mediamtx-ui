@@ -262,6 +262,7 @@ var migrations = []string{
 	channelDaysTable,
 	logosTable,
 	`ALTER TABLE subscribers ADD COLUMN list_key TEXT NOT NULL DEFAULT '';`,
+	messagesPlaceColumns,
 }
 
 // passwordIterations is lower than the panel accounts': players send the password with every request. The cache of

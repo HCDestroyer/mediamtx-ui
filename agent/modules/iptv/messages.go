@@ -25,6 +25,17 @@ const (
 	MsgNotice   = "anuncio"      // full screen once, at switch-on
 )
 
+// Where a banner or a reminder shows on the screen: a side, a corner or the middle. Empty is the kind's own place
+// (a banner at the bottom, a reminder in the middle).
+var msgPositions = map[string]bool{
+	"arriba-izquierda": true, "arriba": true, "arriba-derecha": true,
+	"izquierda": true, "centro": true, "derecha": true,
+	"abajo-izquierda": true, "abajo": true, "abajo-derecha": true,
+}
+
+// MsgSecondsMax is the longest a banner stays up by itself.
+const MsgSecondsMax = 600
+
 // Message targets: everybody, or the subscribers of a package, a zone, a state or one subscriber.
 const (
 	TargetAll        = "todos"
@@ -56,6 +67,10 @@ type Message struct {
 	TargetValue string `json:"targetValue,omitempty"`
 	// Kids lets the message show in kids mode too.
 	Kids bool `json:"kids,omitempty"`
+	// Seconds is how long a banner stays on the screen before it hides (0: the TV's own, 10 s).
+	Seconds int `json:"seconds,omitempty"`
+	// Position is where a banner or a reminder shows (msgPositions); empty: the kind's own place.
+	Position string `json:"position,omitempty"`
 	// Image is the hash of its picture, if it has one (uploaded apart: PUT /messages/{id}/image).
 	Image   string `json:"image,omitempty"`
 	Active  bool   `json:"active"`
@@ -90,15 +105,18 @@ const messagesTable = `CREATE TABLE messages (
 	watched INTEGER NOT NULL DEFAULT 0
 );`
 
+const messagesPlaceColumns = `ALTER TABLE messages ADD COLUMN seconds INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE messages ADD COLUMN position TEXT NOT NULL DEFAULT '';`
+
 const messageCols = `id, kind, title, text, channel, event_at, starts, ends, hour_from, hour_to, max_per_day, target, target_value,
-	kids, active, created, updated, shown, closed, watched,
+	kids, active, created, updated, shown, closed, watched, seconds, position,
 	COALESCE((SELECT hash FROM message_images i WHERE i.message_id = messages.id), '')`
 
 func scanMessage(row interface{ Scan(...any) error }) (Message, error) {
 	var m Message
 	var kids, active int
 	err := row.Scan(&m.ID, &m.Kind, &m.Title, &m.Text, &m.Channel, &m.EventAt, &m.Starts, &m.Ends, &m.From, &m.To, &m.MaxPerDay,
-		&m.Target, &m.TargetValue, &kids, &active, &m.Created, &m.Updated, &m.Shown, &m.Closed, &m.Watched, &m.Image)
+		&m.Target, &m.TargetValue, &kids, &active, &m.Created, &m.Updated, &m.Shown, &m.Closed, &m.Watched, &m.Seconds, &m.Position, &m.Image)
 	m.Kids, m.Active = kids == 1, active == 1
 	return m, err
 }
@@ -146,6 +164,17 @@ func (s *Store) PutMessage(m Message) (Message, error) {
 		return m, fmt.Errorf("%w: the hours are HH:MM, both or none", ErrInvalid)
 	case m.MaxPerDay < 0 || m.MaxPerDay > 24:
 		return m, fmt.Errorf("%w: at most 24 times a day", ErrInvalid)
+	case m.Seconds < 0 || m.Seconds > MsgSecondsMax || (m.Seconds > 0 && m.Seconds < 3):
+		return m, fmt.Errorf("%w: a banner stays 3 to %d seconds", ErrInvalid, MsgSecondsMax)
+	case m.Position != "" && !msgPositions[m.Position]:
+		return m, fmt.Errorf("%w: unknown position %q", ErrInvalid, m.Position)
+	}
+	// Only a banner hides by itself, and only a banner or a reminder takes a place on the screen.
+	if m.Kind != MsgBanner {
+		m.Seconds = 0
+	}
+	if m.Kind != MsgBanner && m.Kind != MsgReminder {
+		m.Position = ""
 	}
 	if m.Target == "" {
 		m.Target = TargetAll
@@ -172,9 +201,9 @@ func (s *Store) PutMessage(m Message) (Message, error) {
 	if m.ID == 0 {
 		m.Created = now
 		res, err := s.db.Exec(`INSERT INTO messages (kind, title, text, channel, event_at, starts, ends, hour_from, hour_to, max_per_day,
-			target, target_value, kids, active, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			target, target_value, kids, active, created, updated, seconds, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			m.Kind, m.Title, m.Text, m.Channel, m.EventAt, m.Starts, m.Ends, m.From, m.To, m.MaxPerDay, m.Target, m.TargetValue,
-			b2i(m.Kids), b2i(m.Active), m.Created, m.Updated)
+			b2i(m.Kids), b2i(m.Active), m.Created, m.Updated, m.Seconds, m.Position)
 		if err != nil {
 			return m, err
 		}
@@ -182,9 +211,9 @@ func (s *Store) PutMessage(m Message) (Message, error) {
 		return m, nil
 	}
 	res, err := s.db.Exec(`UPDATE messages SET kind = ?, title = ?, text = ?, channel = ?, event_at = ?, starts = ?, ends = ?,
-		hour_from = ?, hour_to = ?, max_per_day = ?, target = ?, target_value = ?, kids = ?, active = ?, updated = ? WHERE id = ?`,
+		hour_from = ?, hour_to = ?, max_per_day = ?, target = ?, target_value = ?, kids = ?, active = ?, updated = ?, seconds = ?, position = ? WHERE id = ?`,
 		m.Kind, m.Title, m.Text, m.Channel, m.EventAt, m.Starts, m.Ends, m.From, m.To, m.MaxPerDay, m.Target, m.TargetValue,
-		b2i(m.Kids), b2i(m.Active), m.Updated, m.ID)
+		b2i(m.Kids), b2i(m.Active), m.Updated, m.Seconds, m.Position, m.ID)
 	if err != nil {
 		return m, err
 	}
@@ -344,7 +373,9 @@ type TVMessage struct {
 	EventAt   int64  `json:"eventAt,omitempty"`
 	MaxPerDay int    `json:"maxPerDay"`
 	Kids      bool   `json:"kids,omitempty"`
-	Image     string `json:"image,omitempty"` // path of its picture on this server: /nodo/v1/imagenes/{hash}
+	Seconds   int    `json:"seconds,omitempty"`  // a banner: how long it stays up (0: the TV's own)
+	Position  string `json:"position,omitempty"` // a banner or a reminder: where it shows (empty: its own place)
+	Image     string `json:"image,omitempty"`    // path of its picture on this server: /nodo/v1/imagenes/{hash}
 }
 
 // deviceMessages answers GET /nodo/v1/mensajes: the messages on now for the device's subscriber.
@@ -369,7 +400,8 @@ func (m *Module) deviceMessages(w http.ResponseWriter, r *http.Request) {
 					continue
 				}
 				out.Messages = append(out.Messages, TVMessage{ID: msg.ID, Kind: msg.Kind, Title: msg.Title, Text: msg.Text,
-					Channel: msg.Channel, EventAt: msg.EventAt, MaxPerDay: max(1, msg.MaxPerDay), Kids: msg.Kids, Image: imagePath(msg.Image)})
+					Channel: msg.Channel, EventAt: msg.EventAt, MaxPerDay: max(1, msg.MaxPerDay), Kids: msg.Kids, Seconds: msg.Seconds, Position: msg.Position,
+					Image: imagePath(msg.Image)})
 			}
 		}
 	}

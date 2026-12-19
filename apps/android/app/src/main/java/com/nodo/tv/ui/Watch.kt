@@ -290,11 +290,11 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             }
         }
     }
-    // A banner hides by itself after 10 s; "Listo" after Recordarme, after 2.5 s.
+    // A banner hides by itself after the operator's seconds (10 if none); "Listo" after Recordarme, after 2.5 s.
     LaunchedEffect(msg, msgDone) {
         val m = msg ?: return@LaunchedEffect
         if (m.message.kind == "banner" || msgDone.isNotEmpty()) {
-            delay(if (msgDone.isNotEmpty()) 2500 else 10_000)
+            delay(if (msgDone.isNotEmpty()) 2500 else (m.message.seconds.takeIf { it > 0 } ?: 10) * 1000L)
             msg = null
         }
     }
@@ -1101,7 +1101,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
 
                 msg?.let { p ->
                     MessageCard(p, msgDone, vm.isTv, all.firstOrNull { it.key == p.message.channel }?.name.orEmpty(),
-                        if (p.message.kind == "banner") Modifier.align(Alignment.BottomCenter) else Modifier.align(Alignment.Center),
+                        Modifier.align(alignmentOf(p.message.place)),
                         onOk = { messageOk() }, onClose = { closeMessage(true) })
                 }
 
@@ -1561,6 +1561,19 @@ private fun PortraitPanel(
 }
 
 /** The layers kids mode may show: the tiles, the picture, the bedtime rest, the PIN (its editor opens only after it) and the technician's hidden menu. */
+/** The screen place of a message ("arriba-izquierda" … "abajo-derecha") as an alignment in the watch box. */
+private fun alignmentOf(place: String): Alignment = when (place) {
+    "arriba-izquierda" -> Alignment.TopStart
+    "arriba" -> Alignment.TopCenter
+    "arriba-derecha" -> Alignment.TopEnd
+    "izquierda" -> Alignment.CenterStart
+    "derecha" -> Alignment.CenterEnd
+    "abajo-izquierda" -> Alignment.BottomStart
+    "abajo" -> Alignment.BottomCenter
+    "abajo-derecha" -> Alignment.BottomEnd
+    else -> Alignment.Center
+}
+
 private val KIDS_LAYERS = setOf(Layer.None, Layer.Kids, Layer.Bed, Layer.Pin, Layer.KidsEdit, Layer.Tech)
 
 private val KIDS_INK = Color(0xFF1B1530)

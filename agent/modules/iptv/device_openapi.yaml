@@ -244,6 +244,11 @@ paths:
                         eventAt: { type: integer, description: Cuándo empieza el evento (unix) }
                         maxPerDay: { type: integer, description: Veces al día que el equipo lo muestra }
                         kids: { type: boolean, description: También en modo niños }
+                        seconds: { type: integer, description: "Solo banner: segundos que queda en pantalla antes de ocultarse (0 o ausente: 10)" }
+                        position:
+                          type: string
+                          description: "Banner o recordatorio: dónde se muestra. Ausente: el banner abajo, el recordatorio al centro"
+                          enum: [arriba-izquierda, arriba, arriba-derecha, izquierda, centro, derecha, abajo-izquierda, abajo, abajo-derecha]
                         image: { type: string, description: "Ruta de su imagen en este servidor (/nodo/v1/imagenes/{hash}); solo en recordatorio, anuncio y evento" }
         "401": { $ref: "#/components/responses/Problema" }
   /imagenes/{hash}:

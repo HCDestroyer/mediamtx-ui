@@ -23,6 +23,20 @@ class MessagesTest {
         assertEquals("http://10.0.0.1:8080/nodo/v1/imagenes/0123456789abcdef0123456789abcdef", list[0].image)
         assertEquals("", list[1].image)
     }
+
+    @Test
+    fun aBannerKeepsItsSecondsAndEachKindItsPlace() {
+        val placed = Json.messages(JSONObject("""{"messages":[
+          {"id":4,"kind":"banner","title":"Corte","maxPerDay":1,"seconds":30,"position":"arriba-derecha"},
+          {"id":5,"kind":"recordatorio","title":"Pago","maxPerDay":1,"position":"abajo"},
+          {"id":6,"kind":"anuncio","title":"Hola","maxPerDay":1,"position":"abajo"}]}"""))
+        assertEquals(30, placed[0].seconds)
+        assertEquals("arriba-derecha", placed[0].place)
+        assertEquals("abajo", placed[1].place)
+        assertEquals("centro", placed[2].place) // a switch-on notice is full screen, whatever it says
+        assertEquals("abajo", list[2].place) // a banner without a place: at the bottom, as before
+        assertEquals(0, list[2].seconds)
+    }
     private val all = { _: String -> true }
 
     @Test

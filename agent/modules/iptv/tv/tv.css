@@ -169,6 +169,22 @@ body.tuning video { opacity: 0.25; }
   border-radius: 1.5rem; padding: 1.25rem 1.5rem; box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.45); animation: msg-in 0.35s ease-out; }
 .msg.line { left: 4rem; right: 4rem; bottom: 2.5rem; }
 .msg.card { left: 50%; top: 50%; transform: translate(-50%, -50%); width: 52rem; max-width: 80vw; flex-wrap: wrap; padding: 2rem 2.25rem; }
+/* A banner or a reminder where the operator put it: a row (top, middle, bottom) and a column (left, middle, right). */
+.msg.placed { top: auto; right: auto; bottom: auto; left: auto; transform: none; }
+.msg.placed.v-top { top: 2.5rem; }
+.msg.placed.v-bot { bottom: 2.5rem; }
+.msg.placed.v-mid { top: 50%; -webkit-transform: translateY(-50%); transform: translateY(-50%); }
+.msg.placed.h-left { left: 4rem; }
+.msg.placed.h-right { right: 4rem; }
+.msg.placed.h-mid { left: 50%; -webkit-transform: translateX(-50%); transform: translateX(-50%); }
+.msg.placed.v-mid.h-mid { -webkit-transform: translate(-50%, -50%); transform: translate(-50%, -50%); }
+/* Off the middle columns a box narrow enough to leave the picture seen; a banner at the top or the bottom middle
+   spans the width, as at its own place. */
+.msg.line.placed { width: 40rem; max-width: 44vw; box-sizing: border-box; }
+.msg.line.placed.h-mid.v-top, .msg.line.placed.h-mid.v-bot { width: auto; max-width: none; left: 4rem; right: 4rem; -webkit-transform: none; transform: none; }
+.msg.line.placed .msg-body b { font-size: 1.375rem; line-height: 1.25; }
+.msg.line.placed.h-mid.v-top .msg-body b, .msg.line.placed.h-mid.v-bot .msg-body b { font-size: 1.75rem; }
+.msg.card.placed.h-left, .msg.card.placed.h-right { width: 44rem; max-width: 46vw; }
 .msg.full { top: 0; right: 0; bottom: 0; left: 0; border-radius: 0; flex-direction: column; justify-content: center; text-align: center; gap: 1.75rem;
   background: radial-gradient(circle at 50% 35%, #1D3A6B, #0A1020 70%); }
 .msg-icon { width: 3.5rem; height: 3.5rem; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 1.75rem;

@@ -749,7 +749,10 @@ internal fun MessageCard(p: com.nodo.tv.data.MessagePick, done: String, tv: Bool
     val picture = rememberPicture(if (m.kind == "banner") "" else m.image)
     val shape = RoundedCornerShape(if (full) 0.dp else px(26))
     val box = if (full) Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0xFF1D3A6B), Color(0xFF0A1020))))
-    else if (m.kind == "banner") modifier.padding(horizontal = px(64), vertical = px(40)).fillMaxWidth().background(Color(0xF0101216), shape)
+    // A banner spans the width at the top or the bottom; in a corner, a side or the middle it keeps narrow.
+    else if (m.kind == "banner" && (m.place == "abajo" || m.place == "arriba"))
+        modifier.padding(horizontal = px(64), vertical = px(40)).fillMaxWidth().background(Color(0xF0101216), shape)
+    else if (m.kind == "banner") modifier.padding(horizontal = px(64), vertical = px(40)).widthIn(max = px(760)).background(Color(0xF0101216), shape)
     else modifier.widthIn(max = px(840)).padding(px(40)).background(Color(0xF0101216), shape)
     Column(
         box.clickable(onClick = onOk).padding(horizontal = px(32), vertical = px(if (m.kind == "banner") 18 else 30)),

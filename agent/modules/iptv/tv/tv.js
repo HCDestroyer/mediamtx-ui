@@ -746,7 +746,7 @@
     localStorage.setItem(KEY_MSG_SEEN, JSON.stringify(seen));
     msgCount(m, "visto");
     var size = m.kind === "banner" ? "line" : m.kind === "anuncio" ? "full" : "card";
-    el.className = "msg " + size + (m.kind === "evento" ? " live" : "");
+    el.className = "msg " + size + (m.kind === "evento" ? " live" : "") + placeOf(m);
     $("msg-icon").textContent = { evento: "●", banner: "i", recordatorio: "!", anuncio: "★" }[m.kind] || "i";
     var ch = m.kind === "evento" ? state.channels[msgChannel(m)] : null;
     $("msg-kicker").textContent = m.local ? "Empieza ahora · su aviso" : m.kind !== "evento" ? "" : p.begun ? "Empieza ahora · en vivo" : "Hoy " + hhmm(m.eventAt) + " · en vivo";
@@ -763,7 +763,16 @@
     else img.removeAttribute("src");
     el.hidden = false;
     clearTimeout(msgs.timer);
-    if (m.kind === "banner") msgs.timer = setTimeout(function () { closeMessage(false); }, 10000);
+    if (m.kind === "banner") msgs.timer = setTimeout(function () { closeMessage(false); }, (m.seconds || 10) * 1000);
+  }
+  // placeOf gives the classes of where the operator put a banner or a reminder: a row (top, middle, bottom) and a
+  // column (left, middle, right); none for the kind's own place.
+  function placeOf(m) {
+    var pos = (m.kind === "banner" || m.kind === "recordatorio") && m.position;
+    if (!pos) return "";
+    var v = pos.indexOf("arriba") === 0 ? "v-top" : pos.indexOf("abajo") === 0 ? "v-bot" : "v-mid";
+    var h = /izquierda$/.test(pos) ? "h-left" : /derecha$/.test(pos) ? "h-right" : "h-mid";
+    return " placed " + v + " " + h;
   }
 
   // closeMessage hides the message; closed by a key it counts as closed.

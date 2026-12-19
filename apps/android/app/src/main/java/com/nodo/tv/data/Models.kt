@@ -125,7 +125,15 @@ data class TvMessage(
     val channel: String, val eventAt: Long, val maxPerDay: Int, val kids: Boolean,
     /** Full address of its picture, empty when it has none (the banner never shows one). */
     val image: String = "",
-)
+    /** A banner: seconds it stays up (0: the app's own, 10). */
+    val seconds: Int = 0,
+    /** A banner or a reminder: where it shows ("arriba-izquierda" … "abajo-derecha"); empty, the kind's own place. */
+    val position: String = "",
+) {
+    /** Where on the screen it goes: the operator's place, else a banner at the bottom and the rest in the middle. */
+    val place: String get() = position.takeIf { kind == "banner" || kind == "recordatorio" }?.ifEmpty { null }
+        ?: if (kind == "banner") "abajo" else "centro"
+}
 
 /** The message picked to show now; begun tells a live event already started. */
 data class MessagePick(val message: TvMessage, val begun: Boolean, val reminded: Boolean = false)
@@ -304,7 +312,8 @@ object Json {
     /** The messages; a picture's path is made absolute against [origin], the server that sent them. */
     fun messages(o: JSONObject, origin: String = ""): List<TvMessage> = o.optJSONArray("messages").objects {
         TvMessage(it.optLong("id"), it.str("kind"), it.str("title"), it.str("text"), it.str("channel"), it.optLong("eventAt"),
-            it.optInt("maxPerDay", 1), it.optBoolean("kids"), resolve(origin, it.str("image")))
+            it.optInt("maxPerDay", 1), it.optBoolean("kids"), resolve(origin, it.str("image")),
+            seconds = it.optInt("seconds"), position = it.str("position"))
     }
 
     fun statement(o: JSONObject) = Statement(

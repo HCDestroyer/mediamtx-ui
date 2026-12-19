@@ -11,6 +11,19 @@ export interface IptvCategory { id: number; name: string; sort: number; kids?: b
 export type MessageKind = "evento" | "banner" | "recordatorio" | "anuncio";
 export type MessageTarget = "todos" | "paquete" | "zona" | "estado" | "abonado";
 /** A message on the TVs (plan §4.11), to whom and when, and how it went. */
+/** Where a banner or a reminder shows: a side, a corner or the middle. */
+export type MessagePosition =
+  | "arriba-izquierda" | "arriba" | "arriba-derecha"
+  | "izquierda" | "centro" | "derecha"
+  | "abajo-izquierda" | "abajo" | "abajo-derecha";
+
+/** The screen's places in reading order, as the 3 × 3 picker lays them out. */
+export const MESSAGE_POSITIONS: MessagePosition[] = [
+  "arriba-izquierda", "arriba", "arriba-derecha",
+  "izquierda", "centro", "derecha",
+  "abajo-izquierda", "abajo", "abajo-derecha",
+];
+
 export interface IptvMessage {
   id: number;
   kind: MessageKind;
@@ -28,6 +41,10 @@ export interface IptvMessage {
   target: MessageTarget;
   targetValue?: string;
   kids?: boolean;
+  /** A banner: seconds it stays up (0 or absent: the TV's own, 10). */
+  seconds?: number;
+  /** A banner or a reminder: where it shows; absent, the kind's own place. */
+  position?: MessagePosition;
   /** Hash of its picture, when it has one. */
   image?: string;
   active: boolean;
