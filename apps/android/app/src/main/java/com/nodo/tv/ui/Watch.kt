@@ -150,6 +150,8 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     var exitHint by remember { mutableLongStateOf(0L) }
     var fit by remember { mutableStateOf(vm.store.fit) }
     var toast by remember { mutableStateOf("") }
+    val locked by vm.locked.collectAsState()
+    val lockHint by vm.lockHint.collectAsState()
     var statement by remember { mutableStateOf<Statement?>(null) }
     var pin by remember { mutableStateOf("") }
     var techIndex by remember { mutableIntStateOf(0) }
@@ -352,6 +354,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             "Prueba de red" to "Velocidad y estabilidad de la conexión",
             "Mi cuenta" to "Estado de cuenta y cerrar sesión",
             "Ajustes" to "Cuentas y tipo de equipo",
+            "Bloquear controles" to if (vm.isTv) "Para desbloquear: mantener OK 3 s" else "Para desbloquear: mantener el candado",
         ) + (if (vm.kidsEnabled) listOf(
             "Canales para niños" to "${kidsList.size}",
             "Tiempo de pantalla" to if (vm.store.kidsLimit > 0) minutesText(vm.store.kidsLimit * 60) + " al día" else "Sin límite",
@@ -474,6 +477,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 }
                 "Cambiar el PIN" -> openPin("set", Layer.Options)
                 "Volver al modo niños" -> { vm.enterKids(); layer = Layer.Kids }
+                "Bloquear controles" -> { layer = Layer.None; vm.lockControls() }
                 else -> layer = Layer.None
         }
     }
@@ -1118,6 +1122,28 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                         T(toast, 20, weight = FontWeight.Black)
                     }
                 }
+
+            }
+        }
+        // Controls locked: a layer over everything takes every touch; only the padlock, held 3 s, unlocks.
+        if (locked) {
+            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { vm.showLockHint() }, onLongPress = { vm.showLockHint() }) })
+        }
+        lockHint?.let { hint ->
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(start = px(24), end = px(24), bottom = px(48))
+                    .background(Color(0xF2101216), RoundedCornerShape(px(36)))
+                    .padding(start = px(12), end = px(28), top = px(12), bottom = px(12)),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(px(16)),
+            ) {
+                Box(
+                    Modifier.size(px(72)).background(C.tile, CircleShape).pointerInput(Unit) {
+                        detectTapGestures(onPress = { vm.unlockHold(true); tryAwaitRelease(); vm.unlockHold(false) })
+                    },
+                    contentAlignment = Alignment.Center,
+                ) { T("🔒", 30) }
+                T(hint, if (vm.isTv) 22 else 17, weight = FontWeight.Black)
             }
         }
     }
@@ -1170,12 +1196,12 @@ private fun Panel(title: String, modifier: Modifier, scroll: androidx.compose.fo
 }
 
 /** Options that open a screen of their own (shown with ›), not a value that changes in place. */
-private val OPTION_SCREENS = setOf("Prueba de red", "Mi cuenta", "Ajustes", "Canales para niños", "Cambiar el PIN", "Volver al modo niños")
+private val OPTION_SCREENS = setOf("Prueba de red", "Mi cuenta", "Ajustes", "Bloquear controles", "Canales para niños", "Cambiar el PIN", "Volver al modo niños")
 
 /** The heading an option goes under. */
 private fun optionSection(label: String) = when (label) {
     "Audio", "Subtítulos", "Formato", "Video", "Favorito" -> "ESTE CANAL"
-    "Prueba de red", "Mi cuenta", "Ajustes" -> "CUENTA Y EQUIPO"
+    "Prueba de red", "Mi cuenta", "Ajustes", "Bloquear controles" -> "CUENTA Y EQUIPO"
     "Volver a la TV" -> ""
     else -> "NIÑOS"
 }

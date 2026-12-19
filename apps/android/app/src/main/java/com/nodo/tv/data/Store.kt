@@ -75,6 +75,10 @@ class Store(context: Context) {
     var kidsBed: String
         get() = p.getString("kidsBed", "") ?: ""
         set(v) = p.edit().putString("kidsBed", v).apply()
+    /** The controls locked: keys and touches do nothing until OK (or the padlock) is held 3 s; kept on power-off. */
+    var locked: Boolean
+        get() = p.getBoolean("locked", false)
+        set(v) = p.edit().putBoolean("locked", v).apply()
     /** The operator's messages shown today ("day|id:n,id:n") and the live events the family asked to be reminded of. */
     var msgSeen: String
         get() = p.getString("msgSeen", "") ?: ""

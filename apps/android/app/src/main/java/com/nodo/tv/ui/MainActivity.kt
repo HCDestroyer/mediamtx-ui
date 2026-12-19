@@ -46,6 +46,17 @@ class MainActivity : ComponentActivity() {
 
     // Every key goes by here first: the hidden menu's combination is watched without taking the keys from anyone.
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        // Controls locked: every key is ours and does nothing; only OK held 3 s unlocks.
+        if (vm.locked.value) {
+            val ok = event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == android.view.KeyEvent.KEYCODE_ENTER ||
+                event.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+            when {
+                ok && event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0 -> vm.unlockHold(true)
+                ok && event.action == android.view.KeyEvent.ACTION_UP -> vm.unlockHold(false)
+                !ok && event.action == android.view.KeyEvent.ACTION_DOWN -> vm.showLockHint()
+            }
+            return true
+        }
         if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
             combo.feed(com.nodo.tv.data.SecretCombo.dir(event.keyCode), event.eventTime)
         ) {

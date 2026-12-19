@@ -333,6 +333,49 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val secret: StateFlow<Int> = _secret
 
     /** The hidden combination: the technician's menu while watching; elsewhere, straight to the Xtream sign-in. */
+    // ---- controls locked ----
+
+    private val _locked = MutableStateFlow(store.locked)
+    /** Keys and touches do nothing but show how to unlock: OK held 3 s, or the padlock held on a touch screen. */
+    val locked: StateFlow<Boolean> = _locked
+    private val _lockHint = MutableStateFlow<String?>(null)
+    val lockHint: StateFlow<String?> = _lockHint
+    private var lockHintJob: Job? = null
+    private var unlockJob: Job? = null
+
+    fun lockControls() {
+        store.locked = true
+        _locked.value = true
+        showLockHint(if (isTv) "Controles bloqueados · para desbloquear, mantenga OK 3 segundos"
+        else "Controles bloqueados · para desbloquear, mantenga presionado el candado")
+    }
+
+    fun showLockHint(text: String? = null) {
+        _lockHint.value = text ?: if (isTv) "Controles bloqueados · mantenga OK 3 segundos para desbloquear"
+        else "Controles bloqueados · mantenga presionado el candado para desbloquear"
+        lockHintJob?.cancel()
+        lockHintJob = viewModelScope.launch {
+            delay(4000)
+            if (unlockJob?.isActive != true) _lockHint.value = null
+        }
+    }
+
+    /** OK (or the padlock) pressed or let go: held 3 s, it unlocks. */
+    fun unlockHold(down: Boolean) {
+        if (!down) {
+            if (unlockJob?.isActive == true) { unlockJob?.cancel(); showLockHint() }
+            return
+        }
+        if (unlockJob?.isActive == true) return
+        showLockHint("Desbloqueando… siga manteniendo")
+        unlockJob = viewModelScope.launch {
+            delay(3000)
+            store.locked = false
+            _locked.value = false
+            showLockHint("Controles desbloqueados")
+        }
+    }
+
     fun secretMenu() {
         if (_screen.value is Screen.Watch) _secret.value++ else if (_screen.value !is Screen.Xtream) openXtream()
     }
