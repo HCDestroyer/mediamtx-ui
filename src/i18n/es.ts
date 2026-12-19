@@ -2234,6 +2234,7 @@ export const es = {
         recoveries: "reabrió {n} canales",
         recovery: "reabrió un canal",
         steady: "usa el colchón mayor",
+        player: { nativo: "reproductor de la TV", hlsjs: "reproductor hls.js", sistema: "reproductor del navegador" },
       },
       quality: {
         intro: "Cómo se ven las TV según lo que mide cada una: cortes de imagen, velocidad y estabilidad de su enlace con Nodo. Primero las que tienen problemas, con qué hacer.",

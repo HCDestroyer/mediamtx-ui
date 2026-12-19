@@ -385,6 +385,8 @@ export interface IptvNetReport {
   recoveries?: number;
   watchedMin?: number;
   steady?: boolean;
+  /** What plays the picture on the TV: its own player, hls.js or the browser's. */
+  player?: "nativo" | "hlsjs" | "sistema";
   at: number;
 }
 

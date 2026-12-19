@@ -29,12 +29,19 @@ func TestNetTestReportAndSignOut(t *testing.T) {
 	a.token = st.Token
 
 	// The report is kept clean and shown with the device.
-	if w := a.do(http.MethodPost, "/nodo/v1/equipo/red", NetReport{DownMbps: 87.345, RTTMs: 4, JitterMs: -3, Stalls: 2, OpenMs: 1200, Opens: 5, Steady: true}); w.Code != http.StatusNoContent {
+	if w := a.do(http.MethodPost, "/nodo/v1/equipo/red", NetReport{DownMbps: 87.345, RTTMs: 4, JitterMs: -3, Stalls: 2, OpenMs: 1200, Opens: 5, Steady: true, Player: "nativo"}); w.Code != http.StatusNoContent {
 		t.Fatalf("report: %d %s", w.Code, w.Body.String())
 	}
 	d, err := m.store.Device(st.ID)
-	if err != nil || d.Net == nil || d.Net.DownMbps != 87.3 || d.Net.JitterMs != 0 || d.Net.Stalls != 2 || !d.Net.Steady || d.Net.At == 0 {
+	if err != nil || d.Net == nil || d.Net.DownMbps != 87.3 || d.Net.JitterMs != 0 || d.Net.Stalls != 2 || !d.Net.Steady || d.Net.At == 0 || d.Net.Player != "nativo" {
 		t.Fatalf("stored report %+v %v", d.Net, err)
+	}
+	// A player name the panel does not know is dropped, not shown.
+	if w := a.do(http.MethodPost, "/nodo/v1/equipo/red", NetReport{Player: "<b>raro</b>"}); w.Code != http.StatusNoContent {
+		t.Fatalf("report: %d", w.Code)
+	}
+	if d, _ := m.store.Device(st.ID); d.Net == nil || d.Net.Player != "" {
+		t.Fatalf("unknown player kept: %+v", d.Net)
 	}
 
 	// Signing out: only an enabled TV; it goes back to waiting with its code, and its place is free again.

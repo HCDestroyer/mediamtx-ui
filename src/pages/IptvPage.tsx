@@ -72,6 +72,7 @@ function NetLine({ net }: { net: IptvNetReport }) {
     net.watchedMin ? fmt(net.stalls ? N.stalls : N.noStalls, { n: net.stalls ?? 0, h: dec(net.watchedMin / 60) }) : "",
     net.recoveries === 1 ? N.recovery : net.recoveries ? fmt(N.recoveries, { n: net.recoveries }) : "",
     net.steady ? N.steady : "",
+    net.player ? N.player[net.player] : "",
   ].filter(Boolean);
   return (
     <p className="flex flex-wrap items-center gap-x-1.5 text-xs" data-testid="iptv-dev-net">

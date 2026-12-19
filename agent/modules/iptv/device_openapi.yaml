@@ -134,6 +134,7 @@ paths:
                 recoveries: { type: integer, description: Veces que la app tuvo que reabrir un canal. }
                 watchedMin: { type: integer }
                 steady: { type: boolean, description: La app usa el colchón mayor. }
+                player: { type: string, enum: [nativo, hlsjs, sistema], description: "Qué reproduce la imagen: el reproductor de la TV (nativo), hls.js o el del navegador (sistema)." }
       responses:
         "204": { description: Recibido. }
         "400": { $ref: "#/components/responses/Problema" }

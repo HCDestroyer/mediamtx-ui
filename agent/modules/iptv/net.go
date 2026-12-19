@@ -27,6 +27,7 @@ type NetReport struct {
 	Recoveries int     `json:"recoveries,omitempty"` // times the app had to reopen a channel
 	WatchedMin int     `json:"watchedMin,omitempty"` // minutes watched
 	Steady     bool    `json:"steady,omitempty"`     // the app uses the larger cushion
+	Player     string  `json:"player,omitempty"`     // what plays the picture: "nativo" (the TV's own), "hlsjs" or "sistema"
 	At         int64   `json:"at"`                   // when Nodo received it
 }
 
@@ -107,9 +108,12 @@ func cleanNet(in NetReport) NetReport {
 	return NetReport{
 		DownMbps: f(in.DownMbps, 10000), RTTMs: i(in.RTTMs, 60000), JitterMs: i(in.JitterMs, 60000), SegMbps: f(in.SegMbps, 10000),
 		OpenMs: i(in.OpenMs, 600000), Opens: i(in.Opens, 1e6), Stalls: i(in.Stalls, 1e6), Recoveries: i(in.Recoveries, 1e6),
-		WatchedMin: i(in.WatchedMin, 1e6), Steady: in.Steady,
+		WatchedMin: i(in.WatchedMin, 1e6), Steady: in.Steady, Player: players[in.Player],
 	}
 }
+
+// players are the player names a TV may report; anything else is dropped.
+var players = map[string]string{"nativo": "nativo", "hlsjs": "hlsjs", "sistema": "sistema"}
 
 // SetDeviceNet keeps a device's last network report.
 func (s *Store) SetDeviceNet(id int64, rep NetReport) error {

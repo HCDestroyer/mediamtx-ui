@@ -1749,7 +1749,8 @@
     var n = state.net, tst = n.test || {};
     call("POST", "/equipo/red", { downMbps: tst.downMbps || 0, rttMs: tst.rttMs || 0, jitterMs: tst.jitterMs || 0,
       segMbps: n.segSec ? n.segBytes * 8 / n.segSec / 1e6 : 0, openMs: n.opens ? Math.round(n.openSum / n.opens) : 0, opens: n.opens,
-      stalls: n.stalls, recoveries: n.recoveries, watchedMin: n.watchedMin, steady: steadyNow() }).catch(function () {});
+      stalls: n.stalls, recoveries: n.recoveries, watchedMin: n.watchedMin, steady: steadyNow(),
+      player: nativeHls() ? "nativo" : window.Hls && window.Hls.isSupported() ? "hlsjs" : "sistema" }).catch(function () {});
   }
 
   // scheduleNet starts the routine once a channel plays: a test a little later (not while the first picture loads),
