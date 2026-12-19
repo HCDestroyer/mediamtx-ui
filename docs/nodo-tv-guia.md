@@ -202,6 +202,9 @@ entregado por el otro y el error queda a la vista en la tarjeta.
 - Tiene lo mismo que la app Android en modo niños (fotos con JPEG si el servidor tiene FFmpeg, programa de ahora, PIN,
   hora de dormir, tiempo de pantalla) y en mensajes.
 - Ajustes: botón azul, tecla «m» o «Ajustes» al final de la fila de categorías.
+- **Otro servidor sin Nodo (apps de LG y Samsung).** El lanzador de la app tiene **Otro servidor**: el abonado elige su
+  proveedor de la lista del servicio de Nodo (los servidores con «Visible en las apps»), pone su usuario y contraseña
+  y la TV se conecta directo, sin Nodo. Sale de la lista: la TV deja de entrar la próxima vez que se abre.
 - **Otro servidor.** Botón **Otro servidor** en la pantalla del código, enlace debajo del ingreso con usuario y
   contraseña, y fila en Ajustes. Atajos: **▲ ▼ ▲ ▼ ▲** (flechas o canal) en menos de 5 segundos; en un teléfono, 7
   toques seguidos en el título; o escribir `xtream` como usuario. Muestra los servidores para elegir **por nombre y logo** («Este mismo servidor» primero, con

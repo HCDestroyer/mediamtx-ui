@@ -171,6 +171,26 @@ Nodo lo suma a la próxima revisión.
 `401` licencia ausente o desconocida, `409` `nonce` repetido, `429` demasiados pedidos (con `Retry-After`), `5xx` el servicio falló.
 Ninguno lleva firma; Nodo los trata como «sin respuesta» (mantiene lo aprobado hasta `until`).
 
+## Apps de LG y Samsung sin Nodo (2026-12-19)
+
+Para el abonado cuyo proveedor solo tiene Xtream: la app de la TV abre el servidor directo, sin Nodo de por medio.
+Solo LG y Samsung; Android queda como está.
+
+- En el Catálogo cada servidor tiene **Visible en las apps de LG y Samsung**. Vetado gana: un servidor vetado no sale.
+- `GET /api/v1/apps/servers` → `{servidores: [{id, nombre, logo}]}`, sin direcciones.
+- `GET /api/v1/apps/connect?id=<id>&app=webos|tizen` → `{id, nombre, url}`; `404` con `mensaje` si ya no está.
+  Cada conexión suma una sesión del servidor en el uso, bajo la licencia `apps` y el tipo de app (`webos`, `tizen`).
+- Los dos responden con `Access-Control-Allow-Origin: *` (el origen de una app empaquetada es `null`) y
+  tienen límite de 30 pedidos por minuto por dirección.
+- Sin firma: van por HTTPS y la app no tiene cómo verificar Ed25519 en los TV viejos (Chrome 68).
+- La app pide la dirección otra vez cada vez que arranca: un servidor que sale de la lista deja de abrirse en la
+  siguiente apertura. Sin respuesta del servicio usa la dirección guardada.
+- **Límite:** la app necesita la dirección para conectarse. No se muestra en ninguna pantalla, pero se puede ver
+  en el tráfico del equipo. Ocultarla del todo solo se logra con el relay de un Nodo.
+
+En la app: el lanzador muestra **Otro servidor** (si el paquete trae `NODO_SERVICE_URL`) y abre la copia de Nodo TV
+que lleva dentro (`tv/index.html?direct=1`); la próxima vez entra sola. Ese modo cambia solo al reinstalar la app.
+
 ## Firmas en el servicio (referencia)
 
 ```

@@ -9,6 +9,8 @@ export interface ServiceEntry {
   /** MIME type of the uploaded logo; empty when there is none. */
   logo?: string;
   blocked?: boolean;
+  /** Offered to the packaged LG and Samsung apps, which open it without a Nodo. */
+  apps?: boolean;
   created: number;
   /** Licenses that see it and Nodo that have it authorized now. */
   licenses: number;
@@ -84,8 +86,8 @@ export function serviceApi(client: AgentClient) {
     settings: () => r<ServiceSettings>("GET", `${base}/settings`),
     saveSettings: (s: { publicUrl: string; authDays: number }) => r<ServiceSettings>("PUT", `${base}/settings`, s),
     catalog: () => list(r<ServiceEntry[] | null>("GET", `${base}/catalog`)),
-    addEntry: (e: { id?: string; name: string; server: string; blocked: boolean }) => r<ServiceEntry>("POST", `${base}/catalog`, e),
-    saveEntry: (id: string, e: { name: string; server: string; blocked: boolean }) => r<ServiceEntry>("PUT", `${base}/catalog/${enc(id)}`, e),
+    addEntry: (e: { id?: string; name: string; server: string; blocked: boolean; apps: boolean }) => r<ServiceEntry>("POST", `${base}/catalog`, e),
+    saveEntry: (id: string, e: { name: string; server: string; blocked: boolean; apps: boolean }) => r<ServiceEntry>("PUT", `${base}/catalog/${enc(id)}`, e),
     removeEntry: (id: string) => r<void>("DELETE", `${base}/catalog/${enc(id)}`),
     /** data: the image in base64 (up to 128 KiB). */
     setLogo: (id: string, data: string) => r<ServiceEntry>("PUT", `${base}/catalog/${enc(id)}/logo`, { data }),
@@ -118,6 +120,9 @@ export function humanBytes(n: number): string {
 }
 
 /** Sums the use by one key (license, server or Nodo), biggest first. */
+/** The license the LG and Samsung apps' connections are counted under (they open servers without a Nodo). */
+export const APPS_LICENSE = "apps";
+
 export function usageBy(rows: ServiceUsage[], key: "license" | "server" | "nodo"): Array<{ id: string; bytes: number; sessions: number }> {
   const m = new Map<string, { id: string; bytes: number; sessions: number }>();
   for (const u of rows) {

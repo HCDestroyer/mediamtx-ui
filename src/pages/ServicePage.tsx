@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import {
-  humanBytes, serviceApi, usageBy, type ServiceApi, type ServiceEntry, type ServiceLicense, type ServiceLicenseInput, type ServiceSeen,
+  APPS_LICENSE, humanBytes, serviceApi, usageBy, type ServiceApi, type ServiceEntry, type ServiceLicense, type ServiceLicenseInput, type ServiceSeen,
   type ServiceUsage,
 } from "../core/agent/service";
 import { KpiCard } from "../components/KpiCard";
@@ -202,6 +202,7 @@ function CatalogView({ api, base }: { api: ServiceApi; base: string }) {
                 <span className="block break-all text-xs text-[var(--muted)]">{e.server}</span>
               </div>
               <span className="order-last w-full pl-12 text-xs text-[var(--muted)] sm:order-none sm:w-auto sm:pl-0">{fmt(C.useLine, { l: e.licenses, n: e.nodos })}</span>
+              {e.apps && !e.blocked ? <Chip size="sm" variant="soft" color="accent">{C.appsChip}</Chip> : null}
               <Chip size="sm" variant="soft" color={e.blocked ? "danger" : "success"}>{e.blocked ? C.blocked : C.active}</Chip>
               {menu(e)}
             </li>
@@ -231,6 +232,7 @@ function EntryForm({ api, base, state, entry, bust, onSaved }: {
   const [server, setServer] = useState(entry?.server ?? "");
   const [id, setId] = useState("");
   const [blocked, setBlocked] = useState(entry?.blocked ?? false);
+  const [apps, setApps] = useState(entry?.apps ?? false);
   const [current, setCurrent] = useState<ServiceEntry | null>(entry);
   const [busy, setBusy] = useState(false);
   const [logoBust, setLogoBust] = useState(bust);
@@ -239,8 +241,8 @@ function EntryForm({ api, base, state, entry, bust, onSaved }: {
     setBusy(true);
     try {
       const saved = current
-        ? await api.saveEntry(current.id, { name, server, blocked })
-        : await api.addEntry({ id: id.trim() || undefined, name, server, blocked });
+        ? await api.saveEntry(current.id, { name, server, blocked, apps })
+        : await api.addEntry({ id: id.trim() || undefined, name, server, blocked, apps });
       toast.success(T.saved);
       onSaved();
       if (current) state.close();
@@ -283,6 +285,7 @@ function EntryForm({ api, base, state, entry, bust, onSaved }: {
         <Field label={C.name} value={name} onChange={setName} autoFocus testId="svc-entry-name" />
         <Field label={C.server} value={server} onChange={setServer} help={C.serverHelp} mode="url" placeholder="https://tv.ejemplo.com" testId="svc-entry-server" />
         {!current ? <Field label={C.id} value={id} onChange={setId} help={C.idHelp} /> : null}
+        <SwitchField label={C.apps} help={C.appsHelp} isSelected={apps} onChange={setApps} />
         <SwitchField label={C.block} help={C.blockHelp} isSelected={blocked} onChange={setBlocked} />
         {current ? (
           <div className="flex flex-col gap-2">
@@ -566,7 +569,7 @@ function UsageView({ api }: { api: ServiceApi }) {
   const { data, error, reload } = useLoad(useCallback(() => api.usage(Number(days)), [api, days]));
   const licenses = useLoad(useCallback(() => api.licenses(), [api]));
   const catalog = useLoad(useCallback(() => api.catalog(), [api]));
-  const client = (id: string) => licenses.data?.find((l) => l.id === id)?.client ?? id;
+  const client = (id: string) => id === APPS_LICENSE ? U.apps : licenses.data?.find((l) => l.id === id)?.client ?? id;
   const server = (id: string) => catalog.data?.find((e) => e.id === id)?.name ?? id;
   const rows = data ?? [];
   const byLicense = usageBy(rows, "license");

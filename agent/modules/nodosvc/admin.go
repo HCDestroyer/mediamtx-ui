@@ -19,6 +19,7 @@ import (
 // the Nodo seen and the use are the business.
 func (m *Module) Routes(r module.Router) {
 	m.publicRoutes(r.Mux)
+	m.appsRoutes(r.Mux)
 	const base = "/api/v1/service"
 	r.Mux.HandleFunc("GET "+base+"/settings", r.Admin(m.getSettings))
 	r.Mux.HandleFunc("PUT "+base+"/settings", r.Admin(m.putSettings))
@@ -128,10 +129,11 @@ type entryInput struct {
 	Name    string `json:"name"`
 	Server  string `json:"server"`
 	Blocked bool   `json:"blocked"`
+	Apps    bool   `json:"apps"`
 }
 
 func (m *Module) cleanEntry(in entryInput) (Entry, error) {
-	e := Entry{ID: strings.TrimSpace(in.ID), Name: cleanText(in.Name, 80), Blocked: in.Blocked}
+	e := Entry{ID: strings.TrimSpace(in.ID), Name: cleanText(in.Name, 80), Blocked: in.Blocked, Apps: in.Apps}
 	if e.Name == "" {
 		return e, fmt.Errorf("%w: the name is missing", ErrInvalid)
 	}
@@ -206,7 +208,7 @@ func (m *Module) putEntry(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	old := m.st.Catalog[i]
-	old.Name, old.Server, old.Blocked = e.Name, e.Server, e.Blocked
+	old.Name, old.Server, old.Blocked, old.Apps = e.Name, e.Server, e.Blocked, e.Apps
 	m.st.Catalog[i] = old
 	if err := m.save(); err != nil {
 		fail(w, err)

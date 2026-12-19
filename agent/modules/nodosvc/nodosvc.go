@@ -58,7 +58,9 @@ type Entry struct {
 	// Logo is the MIME type of the uploaded logo (service-logos/<id>); empty when there is none.
 	Logo    string `json:"logo,omitempty"`
 	Blocked bool   `json:"blocked,omitempty"` // vetoed: no license gets it, and the daily check turns it off
-	Created int64  `json:"created"`
+	// Apps offers it to the packaged LG and Samsung apps, which open it without a Nodo.
+	Apps    bool  `json:"apps,omitempty"`
+	Created int64 `json:"created"`
 }
 
 // License is what a client's Nodo send as Bearer. Only its SHA-256 is kept: the key is shown once, when made.
@@ -134,7 +136,7 @@ type Module struct {
 	nonces map[string]time.Time
 	// rate counts requests per license and failed licenses per address, a minute at a time.
 	rate map[string]*window
-	now    func() time.Time
+	now  func() time.Time
 }
 
 func (m *Module) Name() string { return "service" }

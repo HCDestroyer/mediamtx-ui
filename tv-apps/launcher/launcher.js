@@ -39,21 +39,41 @@
   }
 
   var platform = window.tizen ? "tizen" : /Web0S|webOS/i.test(navigator.userAgent) ? "webos" : "tv";
+  var MODE = "nodo.mode"; // "direct": the last time the app opened «Otro servidor»; otherwise a Nodo server
+  var SERVICE = String(window.NODO_SERVICE_URL || "").replace(/\/+$/, "");
 
   // The launcher stays in the history: "Cambiar servidor" in Nodo TV comes back here.
   function open(base) {
     remember(base);
+    localStorage.setItem(MODE, "nodo");
     sessionStorage.setItem("nodo.left", "1");
     location.href = base + "/tv/?app=" + platform;
   }
 
-  function starting(base) {
+  // «Otro servidor»: the copy of Nodo TV inside the package, which asks the Nodo service for the servers.
+  function openDirect() {
+    localStorage.setItem("nodo.service", SERVICE);
+    localStorage.setItem(MODE, "direct");
+    sessionStorage.setItem("nodo.left", "1");
+    location.href = "tv/index.html?app=" + platform + "&direct=1";
+  }
+  // The line «Otro servidor» saved on this TV, if any.
+  function directLine() {
+    try {
+      var x = JSON.parse(localStorage.getItem("nodo.tv.xtream") || "null");
+      return x && x.url && x.user && x.name ? x : null;
+    } catch (e) { return null; }
+  }
+  function lastDirect() { return SERVICE && localStorage.getItem(MODE) === "direct" ? directLine() : null; }
+
+  function starting(label, go) {
     $("ask").hidden = true;
     $("starting").hidden = false;
-    $("server-name").textContent = shown(base);
+    $("server-name").textContent = label;
     document.addEventListener("keydown", change);
-    timer = setTimeout(function () { open(base); }, 2500);
+    timer = setTimeout(go, 2500);
   }
+  function startNodo(base) { starting(shown(base), function () { open(base); }); }
 
   function change(ev) {
     ev.preventDefault();
@@ -112,6 +132,7 @@
     $("ask").hidden = false;
     $("server").value = shown(localStorage.getItem(KEY) || normalize(window.NODO_DEFAULT_SERVER) || "");
     $("error").textContent = message || "";
+    $("other").hidden = $("other-hint").hidden = !SERVICE;
     confirmForget = "";
     drawSaved();
     $("server").focus();
@@ -126,6 +147,7 @@
     }
     open(base);
   });
+  $("other").addEventListener("click", openDirect);
 
   // The remote: up and down (and left and right outside the text field) walk the controls in order, as the Android
   // app's focus does; Back goes to the server in use, or closes the app when there is none.
@@ -145,8 +167,9 @@
     }
     if (BACK[k] && !(k === 27 && inText && $("server").value)) {
       ev.preventDefault();
-      var current = normalize(localStorage.getItem(KEY));
-      if (current) starting(current);
+      var current = normalize(localStorage.getItem(KEY)), line = lastDirect();
+      if (line) starting(line.name, openDirect);
+      else if (current) startNodo(current);
       else try { window.close(); } catch (e) { /* the TV's own Back still leaves */ }
     }
   });
@@ -162,7 +185,10 @@
 
   // A package made for one operator's server (NODO_SERVER) goes straight there the first time.
   var saved = normalize(localStorage.getItem(KEY)) || normalize(window.NODO_DEFAULT_SERVER);
+  var line = lastDirect();
   // Back from Nodo TV (this session already opened it): the viewer wants another server.
-  if (saved && !sessionStorage.getItem("nodo.left")) starting(saved);
+  if (sessionStorage.getItem("nodo.left")) ask("");
+  else if (line) starting(line.name, openDirect);
+  else if (saved) startNodo(saved);
   else ask("");
 })();

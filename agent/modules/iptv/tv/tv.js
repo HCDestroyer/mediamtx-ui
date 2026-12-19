@@ -154,6 +154,12 @@
   // Opened by the packaged app of a TV (?app=webos|tizen): the kind of device, and a way back to its launcher.
   var fromApp = (/[?&]app=(webos|tizen|tv)\b/.exec(location.search) || [])[1] || "";
   var kind = fromApp === "webos" || fromApp === "tizen" ? fromApp : /Web0S|webOS/i.test(navigator.userAgent) ? "webos" : /Tizen/i.test(navigator.userAgent) ? "tizen" : "navegador";
+  // Opened by the packaged LG or Samsung app without a Nodo (?direct=1, from the app's own files): only «Otro servidor»,
+  // with the servers of the Nodo service's list for the apps, each asked directly. The app's launcher leaves the
+  // service's address in nodo.service.
+  var DIRECT = !!fromApp && /[?&]direct=1\b/.test(location.search);
+  var SERVICE = (localStorage.getItem("nodo.service") || "").replace(/\/+$/, "");
+  var XC_LEAVE = DIRECT ? "Elegir otro servidor" : "Volver a Nodo";
   Array.prototype.forEach.call(document.querySelectorAll(".change-server"), function (b) {
     b.hidden = !fromApp;
     b.addEventListener("click", function () { history.back(); });
@@ -217,6 +223,7 @@
   // ---- the device API ----
 
   function call(method, path, body, headers) {
+    if (DIRECT) return Promise.reject(new Error("Sin servidor Nodo.")); // nothing of Nodo's API without a Nodo
     var h = { Accept: "application/json" };
     if (state.token) h.Authorization = "Bearer " + state.token;
     if (body !== undefined) h["Content-Type"] = "application/json";
@@ -270,6 +277,7 @@
 
   function start() {
     clearTimeout(state.pollTimer);
+    if (DIRECT) return directStart();
     if (state.xc) return xcLoad(true);
     if (!state.support) {
       call("GET", "/sitio").then(function (r) { if (r.data && r.data.support) state.support = r.data.support; }).catch(function () {});
@@ -368,6 +376,19 @@
     $("login-error").textContent = "";
     $("login-user").focus();
   });
+  // Without a Nodo the notes beside the form speak of the app, not of an operator's Nodo.
+  if (DIRECT) {
+    $("xt-notes").innerHTML = "";
+    [["Canales en vivo", "Categorías, favoritos y lo que están dando ahora, con el usuario y la contraseña que le dio su proveedor."],
+      ["Elija su proveedor", "Búsquelo en la lista por su nombre. Si no aparece, su proveedor todavía no está disponible en esta app."],
+      ["Queda en esta TV", "La próxima vez la app entra sola. Para cambiar: Ajustes → Otro servidor."],
+      ["¿Tiene un servidor Nodo?", "Ajustes → Cambiar de proveedor, y escriba la dirección que le dio su proveedor."]].forEach(function (n) {
+      var d = el("div");
+      d.appendChild(el("b", "", n[0]));
+      d.appendChild(document.createTextNode(n[1]));
+      $("xt-notes").appendChild(d);
+    });
+  }
   // «Otro servidor» is offered in plain sight: on the code screen, under the login and in Settings.
   $("boot-other").addEventListener("click", openXtream);
   $("login-other").addEventListener("click", openXtream);
@@ -400,7 +421,9 @@
   function xcSaved() {
     try {
       var x = JSON.parse(localStorage.getItem(KEY_XC) || "null");
-      return x && x.user && typeof x.sid === "string" ? x : null;
+      if (!x || !x.user || typeof x.sid !== "string") return null;
+      return DIRECT === !!x.url ? x : null; // a line of the app without a Nodo carries its server's address
+
     } catch (e) { return null; }
   }
 
@@ -410,8 +433,8 @@
 
   // xcFetch asks this Nodo's own Xtream API, or another server's through the relay by its id.
   function xcFetch(x, q) {
-    var via = x.sid ? "relay" : "direct";
-    var url = x.sid ? "/tv/xc/api?s=" + encodeURIComponent(x.sid) + "&" + q : "/player_api.php?" + q;
+    var via = x.sid && !x.url ? "relay" : "direct";
+    var url = x.url ? x.url + "/player_api.php?" + q : x.sid ? "/tv/xc/api?s=" + encodeURIComponent(x.sid) + "&" + q : "/player_api.php?" + q;
     return fetch(url, { cache: "no-store" }).then(function (r) { return { via: via, r: r }; }, function () {
       throw new Error("No se pudo llegar a ese servidor. Pruebe de nuevo en un momento.");
     });
@@ -444,6 +467,7 @@
   }
 
   function xcLive(x, id) {
+    if (x.url) return x.url + "/live/" + encodeURIComponent(x.user) + "/" + encodeURIComponent(x.pass) + "/" + id + ".m3u8";
     if (x.sid) return "/tv/xc/live?s=" + encodeURIComponent(x.sid) + "&" + xcQuery(x) + "&id=" + id;
     return "/live/" + encodeURIComponent(x.user) + "/" + encodeURIComponent(x.pass) + "/" + id + ".m3u8";
   }
@@ -483,7 +507,7 @@
       state.account = null;
       if (!state.channels.length) {
         showNotice({ title: "Esta cuenta no tiene canales", text: "Ese servidor no devolvió canales en vivo para esta cuenta.", retry: again, quiet: true,
-          actions: [{ label: "Volver a Nodo", run: xcExit }] });
+          actions: [{ label: XC_LEAVE, run: xcExit }] });
         return;
       }
       if (state.view !== "" && state.view !== "settings" && state.view !== "guide") show("");
@@ -493,7 +517,7 @@
       if (state.xc !== x) return;
       stop();
       showNotice({ kind: "offline", title: "No se pudo entrar a ese servidor", text: e.message, retry: again,
-        actions: [{ label: "Reintentar", primary: true, run: again }, { label: "Volver a Nodo", run: xcExit }] });
+        actions: [{ label: "Reintentar", primary: true, run: again }, { label: XC_LEAVE, run: xcExit }] });
     });
   }
 
@@ -509,8 +533,51 @@
     state.guide = {};
     state.day = {};
     state.xcGuideAt = {};
+    if (DIRECT) { openXtream(); return; }
     show("");
     start();
+  }
+
+  // ---- the app without a Nodo: the servers of the Nodo service's list for the apps, asked directly ----
+
+  function serviceGet(path) {
+    if (!SERVICE) return Promise.reject(new Error("Esta app no trae la lista de servidores."));
+    return fetch(SERVICE + path, { cache: "no-store" }).then(function (r) {
+      return r.json().then(function (d) { return { status: r.status, data: d }; }, function () { return { status: r.status, data: null }; });
+    }, function () { throw new Error("No se pudo consultar la lista de servidores. Revise la conexión de la TV."); });
+  }
+
+  // directURL asks the service for the address of the server picked: a server taken off the list is gone at once.
+  function directURL(sid) {
+    return serviceGet("/api/v1/apps/connect?id=" + encodeURIComponent(sid) + "&app=" + kind).then(function (r) {
+      if (r.status === 200 && r.data && r.data.url) return String(r.data.url).replace(/\/+$/, "");
+      var e = new Error((r.data && r.data.mensaje) || (r.status === 429 ? "Demasiados intentos. Pruebe de nuevo en un minuto." : "Ese servidor no está disponible."));
+      e.gone = r.status === 404;
+      throw e;
+    });
+  }
+
+  function directStart() {
+    var x = state.xc;
+    if (!x) { openXtream(); return; }
+    // Each start asks for the address again; without an answer the saved one is used.
+    return directURL(x.sid).then(function (url) {
+      if (state.xc === x) x.url = url;
+      return xcLoad(true);
+    }, function (e) {
+      if (!e.gone) return xcLoad(true);
+      localStorage.removeItem(KEY_XC);
+      state.xc = null;
+      openXtream();
+      $("xt-error").textContent = e.message;
+    });
+  }
+
+  // Back to the app's first screen, to type a Nodo server's address instead.
+  function toLauncher() {
+    localStorage.setItem("nodo.mode", "nodo");
+    sessionStorage.setItem("nodo.left", "1");
+    location.href = "../index.html";
   }
 
   function xcB64(s) {
@@ -556,16 +623,24 @@
     $("xt-user").value = x.user || "";
     $("xt-pass").value = "";
     $("xt-error").textContent = "";
-    xtPick.list = [{ id: "", nombre: "Este mismo servidor" }];
+    xtPick.list = DIRECT ? [] : [{ id: "", nombre: "Este mismo servidor" }];
+    xtPick.loaded = false;
     closeServers(false);
     renderCurrent();
     show("xtream");
     $("xt-server").focus();
-    call("GET", "/servidores").then(function (r) {
-      xtPick.list = [{ id: "", nombre: "Este mismo servidor" }].concat((r.data && r.data.servidores) || []);
+    var list = DIRECT ? serviceGet("/api/v1/apps/servers") : call("GET", "/servidores");
+    list.then(function (r) {
+      var found = (r.data && r.data.servidores) || [];
+      xtPick.list = DIRECT ? found : [{ id: "", nombre: "Este mismo servidor" }].concat(found);
+      xtPick.loaded = true;
       renderCurrent();
       if (!$("xt-drop").hidden) renderServers();
-    }).catch(function () {});
+    }).catch(function (e) {
+      xtPick.loaded = true;
+      renderCurrent();
+      if (DIRECT) $("xt-error").textContent = e.message;
+    });
   }
 
   // A server's picture: its logo, or its first letter ("N" for this Nodo).
@@ -580,14 +655,19 @@
   }
   function pickedServer() {
     for (var i = 0; i < xtPick.list.length; i++) if (xtPick.list[i].id === xtPick.sid) return xtPick.list[i];
-    return xtPick.list[0];
+    return DIRECT ? null : xtPick.list[0]; // without a Nodo there is no server until one is picked
   }
   // The select's face: the chosen server and how many there are to choose from.
   function renderCurrent() {
     var b = $("xt-server"), s = pickedServer();
     b.innerHTML = "";
-    b.appendChild(serverMark(s));
-    b.appendChild(el("span", "", s.nombre));
+    if (s) {
+      b.appendChild(serverMark(s));
+      b.appendChild(el("span", "", s.nombre));
+    } else {
+      b.appendChild(el("i", "", "?"));
+      b.appendChild(el("span", "", xtPick.list.length ? "Elija un servidor" : xtPick.loaded ? "No hay servidores disponibles" : "Buscando servidores…"));
+    }
     b.appendChild(el("b", "", xtPick.list.length > 1 ? xtPick.list.length + " servidores ▾" : "▾"));
   }
   function openServers() {
@@ -608,7 +688,7 @@
     $("xt-find").hidden = xtPick.list.length < 6; // a short list needs no search
     box.innerHTML = "";
     var shown = xtPick.list.filter(function (s) { return !q || s.nombre.toLowerCase().indexOf(q) >= 0; });
-    if (!shown.length) box.appendChild(el("p", "empty", "Ningún servidor con ese nombre."));
+    if (!shown.length) box.appendChild(el("p", "empty", xtPick.list.length ? "Ningún servidor con ese nombre." : "Todavía no hay servidores disponibles."));
     shown.forEach(function (s) {
       var b = el("button", s.id === xtPick.sid ? "on" : "");
       b.type = "button";
@@ -637,6 +717,7 @@
 
   $("xt-back").addEventListener("click", function () {
     if (state.channels.length) { show(""); return; }
+    if (DIRECT) { toLauncher(); return; }
     show("boot");
     start();
   });
@@ -646,9 +727,16 @@
     var go = $("xt-go");
     if (go.disabled) return;
     $("xt-error").textContent = "";
+    if (DIRECT && !pickedServer()) {
+      $("xt-error").textContent = "Elija un servidor de la lista.";
+      $("xt-server").focus();
+      return;
+    }
     go.disabled = true;
     go.textContent = "Entrando…";
-    xcLogin(x).then(function () {
+    (DIRECT ? directURL(x.sid).then(function (url) { x.url = url; }) : Promise.resolve()).then(function () {
+      return xcLogin(x);
+    }).then(function () {
       stop();
       state.xc = x;
       state.current = -1;
@@ -2489,7 +2577,8 @@
     }
     if (state.xc) {
       rows.push({ label: "Otro servidor", note: state.xc.user + " · " + (state.xc.name || "Este mismo servidor"), action: openXtream });
-      rows.push({ label: "Volver a Nodo", note: "Deja el otro servidor y vuelve a la cuenta de Nodo de esta TV", action: xcExit });
+      if (DIRECT) rows.push({ label: "Cambiar de proveedor", note: "Vuelve al inicio de la app, para entrar con la dirección de un servidor Nodo", action: toLauncher });
+      else rows.push({ label: "Volver a Nodo", note: "Deja el otro servidor y vuelve a la cuenta de Nodo de esta TV", action: xcExit });
     } else {
       rows.push({ label: "Mi cuenta", note: "Estado de cuenta y cerrar sesión", action: showStatement });
       rows.push({ label: "Prueba de red", note: "Velocidad y estabilidad de la conexión", action: openNet });

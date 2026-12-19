@@ -8,8 +8,9 @@
 </head>
 <body>
 <!-- The packaged app of the TV remembers the Nodo servers and opens one's Nodo TV (/tv/). Its screens follow the Android
-     app's start (Conectando, the provider's address, the saved servers); the app itself lives on the server, so it
-     updates with Nodo and never needs a new package. -->
+     app's start (Conectando, the provider's address, the saved servers); that app lives on the server, so it updates
+     with Nodo. «Otro servidor» opens the copy of Nodo TV the package carries (tv/), without a Nodo: the servers of the
+     Nodo service's list for the apps, each asked directly. -->
 <main id="starting" class="solid" hidden>
   <div class="loader" aria-hidden="true"><span class="ring"></span><span class="mono">Nodo</span></div>
   <p class="kicker">Conectando con</p>
@@ -26,7 +27,11 @@
       <input id="server" placeholder="10.0.0.1:8080" autocapitalize="off" spellcheck="false">
     </label>
     <p id="error" class="error" role="alert"></p>
-    <div class="row"><button type="submit" class="btn primary">Conectar</button></div>
+    <div class="row">
+      <button type="submit" class="btn primary">Conectar</button>
+      <button type="button" id="other" class="btn" hidden>Otro servidor</button>
+    </div>
+    <p id="other-hint" class="sub" hidden>¿Su proveedor no tiene servidor Nodo? Búsquelo en «Otro servidor».</p>
     <section id="saved" class="saved" hidden>
       <h2>Servidores guardados</h2>
       <ul id="saved-list"></ul>
