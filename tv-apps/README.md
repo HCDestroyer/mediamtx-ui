@@ -28,6 +28,9 @@ Android (teléfonos, Android TV, cajas y Fire TV) tiene su app nativa con multic
 - Flechas del control para moverse; Atrás vuelve al servidor en uso o cierra la app.
 - Para un operador: `NODO_SERVER=10.0.0.1:8080 bash tv-apps/build.sh` arma el paquete con su servidor ya puesto.
 
+En LG (webOS) Nodo TV reproduce con el reproductor de la propia TV y no con hls.js: en una LG webOS 5, hls.js rayaba
+la imagen de a ratos y el reproductor de la TV no. `&player=hlsjs` en la dirección vuelve a hls.js para comparar.
+
 Los TV de 2020 (LG webOS 5, Tizen viejo) traen Chrome 68: Nodo TV dibuja el foco y los espacios de las filas con un
 respaldo propio cuando el navegador no los tiene.
 

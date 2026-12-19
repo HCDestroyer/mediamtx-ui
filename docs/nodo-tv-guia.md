@@ -180,6 +180,8 @@ cliente dice «se me corta».
 | Abre lento los canales | El tipo de entrega: HTTP-TS si usa HLS, o multicast si está en la red de fibra |
 
 - Un informe de hace más de un día se marca como viejo.
+- Cada informe dice también **con qué reproductor ve la TV**: «reproductor de la TV» (el propio del televisor),
+  «reproductor hls.js» o «reproductor del navegador». Sirve cuando una sola TV se ve mal y las demás no.
 - **Últimos días** (7, 14, 30 o 60): cada día, cuántas TV se vieron con red con problemas, regular o buena, por el peor
   informe que mandó cada una ese día. Pasando el mouse por un día salen sus números, y «Ver como tabla» los muestra
   todos. Nodo guarda dos meses.
@@ -265,6 +267,22 @@ entregado por el otro y el error queda a la vista en la tarjeta.
 - Tiene lo mismo que la app Android en modo niños (fotos con JPEG si el servidor tiene FFmpeg, programa de ahora, PIN,
   hora de dormir, tiempo de pantalla) y en mensajes.
 - Ajustes: botón azul, tecla «m» o «Ajustes» al final de la fila de categorías.
+- **Reproductor.** En las LG (webOS) la TV reproduce los canales con **su propio reproductor**; en Samsung y en el
+  navegador, con hls.js. En una LG de 2020 (webOS 5), hls.js mostraba un partido rayado de a ratos mientras un
+  modulador y una Android TV con la misma señal se veían bien; con el reproductor de la TV, el mismo canal se vio limpio.
+  Ajustes → Prueba de red → **Reproductor** dice cuál usa. Para comparar, agregar `&player=hlsjs` a la dirección de
+  Nodo TV vuelve a usar hls.js.
+
+### Una sola TV se ve rayada o se congela
+
+1. Si el mismo canal se ve bien en el modulador o en otro equipo, la señal está bien: el problema es de esa TV.
+2. En Calidad, mire su informe: cortes de imagen y canales reabiertos apuntan a la red (Wi-Fi, enlace); sin cortes y
+   aun así rayada, apunta al reproductor o a la imagen de la TV.
+3. Vea qué reproductor usa (línea del equipo o Ajustes de la TV). En una LG debe decir «reproductor de la TV»: si dice
+   hls.js, ese Nodo todavía no tiene la versión con el reproductor nativo.
+4. Revise los ajustes de imagen del televisor (movimiento suave tipo TruMotion, reducción de ruido MPEG): en partidos a
+   veces dibujan rayas que no vienen en la señal.
+5. Una TV con poca memoria libre se traba unos segundos y vuelve sola; reiniciar el televisor la libera.
 - **Otro servidor sin Nodo (apps de LG y Samsung).** El lanzador de la app tiene **Otro servidor**: el abonado escribe la
   dirección de su servidor, el servicio de Nodo comprueba que esté «Habilitado en las apps», y con su usuario y
   contraseña la TV se conecta directo, sin Nodo. Si no está habilitado: «Ese servidor no tiene una licencia activa de
@@ -464,6 +482,6 @@ Para probar sin tocar los servidores reales, un Nodo de demostración en el Linu
 - La app Android no se ha abierto todavía en una caja, TV ni emulador: compila y pasa sus pruebas, nada más.
 - La foto de las fichas de niños en Android (decodificar el fotograma con el equipo).
 - Las teclas de volumen para el menú escondido en cada modelo de caja.
-- Los lanzadores de LG y Samsung en un TV real.
+- El lanzador de Samsung en un TV real (el de LG ya se probó en una LG webOS 5, con un partido en vivo).
 - La actualización desde el nodo en una caja: el permiso de instalar, el instalador de Android y que vuelva a abrir
   en modo Televisor.
