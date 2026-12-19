@@ -186,14 +186,17 @@ func run(log *slog.Logger, o runOptions) error {
 	mtx.SetAvailability(func() bool { return validatorBin() != "" })
 	defer mtx.Flush() // a change still waiting for its turn must not be lost on shutdown
 	// A fresh install gets an API that only listens on localhost: the agent's gateway is how the panel reaches it.
-	if err := mtx.Seed(mtxSeed); err != nil {
-		return err
-	}
-	if err := mtx.Regenerate(); err != nil {
-		// A broken base must not stop the agent: the previous generated file stays in place.
-		log.Warn("could not regenerate the MediaMTX configuration", "error", err)
-	} else {
-		log.Info("MediaMTX configuration generated", "file", mtx.OutPath())
+	// An edition without MediaMTX writes no configuration for it.
+	if !edition.NoMediaMTX {
+		if err := mtx.Seed(mtxSeed); err != nil {
+			return err
+		}
+		if err := mtx.Regenerate(); err != nil {
+			// A broken base must not stop the agent: the previous generated file stays in place.
+			log.Warn("could not regenerate the MediaMTX configuration", "error", err)
+		} else {
+			log.Info("MediaMTX configuration generated", "file", mtx.OutPath())
+		}
 	}
 
 	supCtx, stopSup := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

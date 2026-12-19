@@ -41,6 +41,10 @@ func runUpdate(args []string, out io.Writer) error {
 	if fs.NArg() > 0 {
 		name = fs.Arg(0)
 	}
+	// The «Servicio» edition is the operator's own and is not in the public releases.
+	if edition.Name == "service" && *base == defaultReleases {
+		return fmt.Errorf("the Servicio edition is not published with the releases: update it with its package (sudo ./install.sh <port> <name> keeps the data), or give -base with a mirror that has nodo-agent-service tarballs")
+	}
 	client := &http.Client{Timeout: 5 * time.Minute}
 	target := *want
 	if target == "latest" {

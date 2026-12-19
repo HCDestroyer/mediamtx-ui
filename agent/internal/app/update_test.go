@@ -122,3 +122,14 @@ func TestUpdatesDownloadTheirOwnEdition(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdateSendsTheServiceEditionToItsPackage(t *testing.T) {
+	old := edition
+	edition = Edition{Name: "service", NoMediaMTX: true}
+	defer func() { edition = old }()
+	var out bytes.Buffer
+	err := runUpdate([]string{"-check"}, &out)
+	if err == nil || !strings.Contains(err.Error(), "install.sh") {
+		t.Fatalf("service update: %v", err)
+	}
+}
