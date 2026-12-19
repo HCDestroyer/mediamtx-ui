@@ -169,7 +169,7 @@ func (m *Module) getListFile(w http.ResponseWriter, r *http.Request) {
 		ext = ".m3u8"
 	}
 	_, origin := m.listOrigins(r)
-	text := buildM3U(origin, sub.Username, key, items, names, r.URL.Query().Get("type") != "m3u", ext)
+	text := buildM3U(origin, sub.Username, key, items, names, r.URL.Query().Get("type") != "m3u", ext, m.config().MonoLogos)
 	w.Header().Set("Content-Type", "audio/x-mpegurl; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+sub.Username+`.m3u"`)
 	w.Header().Set("Cache-Control", "no-store")

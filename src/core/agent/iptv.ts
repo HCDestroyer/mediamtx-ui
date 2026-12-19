@@ -302,6 +302,8 @@ export interface IptvConfig { listen: string;
   license?: string;
   /** Addresses (or networks) and players (pieces of the User-Agent) kept out of the subscribers' listener. */
   blocks?: { ips?: string[]; agents?: string[] }; serverName?: string; supportPhone?: string;
+  /** Logos in black and white for every player: Nodo greys its gallery's, its apps the outside ones. */
+  monoLogos?: boolean;
   /** Stream id of the operator's channel a subscriber cut for not paying can still watch; absent or 0: none. */
   cutChannel?: number; payment?: IptvPayment; multicastNetworks?: string[]; wirelessNetworks?: string[]; argos: IptvArgos;
   /** XMLTV addresses (plain or .gz) for the guide of the days ahead; the EIT gives now and next. */

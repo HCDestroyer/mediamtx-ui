@@ -1345,6 +1345,11 @@ private fun Banner(ch: Channel, g: com.nodo.tv.data.GuideEntry?, st: PlayState, 
     }
 }
 
+/** The operator's black-and-white logos (the lineup's monoLogos): the logos at outside addresses are greyed here. */
+var monoLogos by androidx.compose.runtime.mutableStateOf(false)
+
+private val greyLogo = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) })
+
 /** The channel's logo when it has one and it loads, else its initials (logos are kept on the device: data/Logos). */
 @Composable
 fun Logo(ch: Channel, sizePx: Int) {
@@ -1356,7 +1361,7 @@ fun Logo(ch: Channel, sizePx: Int) {
     val b = bmp
     if (b != null) {
         Box(Modifier.size(px(sizePx)).background(C.tile, RoundedCornerShape(px(sizePx / 4))).padding(px(sizePx / 10))) {
-            Image(b, ch.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            Image(b, ch.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, colorFilter = if (monoLogos) greyLogo else null)
         }
     } else {
         Mono(ch.name, sizePx)

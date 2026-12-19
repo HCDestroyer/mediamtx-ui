@@ -4106,7 +4106,7 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
   const saved = settingsPayload(base, settingsText(base));
   // Which parts hold a change, for the dots of the menu.
   const pick = (x: IptvConfig): Record<SettingsPart, unknown> => ({
-    server: [x.listen, x.extraPorts ?? [], (x.publicUrls ?? []).map((u) => u.trim()).filter(Boolean), x.serverName, x.supportPhone], payment: x.payment, guide: x.guideSources, alerts: x.alerts, cut: x.cutChannel,
+    server: [x.listen, x.extraPorts ?? [], (x.publicUrls ?? []).map((u) => u.trim()).filter(Boolean), x.serverName, x.supportPhone, !!x.monoLogos], payment: x.payment, guide: x.guideSources, alerts: x.alerts, cut: x.cutChannel,
     app: [x.multicastNetworks, x.wirelessNetworks, x.xtreamRelay ?? [], x.license ?? ""],
     blocks: [(x.blocks?.ips ?? []).map((s) => s.trim()).filter(Boolean), (x.blocks?.agents ?? []).map((s) => s.trim()).filter(Boolean)],
     argos: [x.argos.enabled, x.argos.allowIps, x.argos.url, x.argos.companyId, x.argos.outToken, x.argos.outSecret],
@@ -4182,6 +4182,10 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
           </div>
           <div className="sm:col-span-2">
             <PortsField api={api} listen={c.listen} value={c.extraPorts ?? []} onChange={(extraPorts) => setC({ ...c, extraPorts })} disabled={!isAdmin || !c.listen} />
+          </div>
+          <div className="sm:col-span-2" data-testid="iptv-mono-logos">
+            <SwitchField label={T.set.monoLogos} help={T.set.monoLogosHelp} isSelected={!!c.monoLogos} isDisabled={!isAdmin}
+              onChange={(monoLogos) => setC({ ...c, monoLogos })} />
           </div>
         </Card.Content>
       </Card>

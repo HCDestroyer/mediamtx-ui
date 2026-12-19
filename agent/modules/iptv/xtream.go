@@ -326,7 +326,7 @@ func (m *Module) liveStreams(w http.ResponseWriter, r *http.Request, sub Subscri
 		}
 		out = append(out, map[string]any{
 			"num": it.Num, "name": it.Channel.Name, "stream_type": "live", "stream_id": it.Meta.StreamID,
-			"stream_icon": logoURL(r, it.Meta.Logo), "epg_channel_id": epgID(it), "added": "0", "category_id": cat,
+			"stream_icon": logoURL(r, it.Meta.Logo, m.config().MonoLogos), "epg_channel_id": epgID(it), "added": "0", "category_id": cat,
 			"category_ids": []int64{it.Category}, "custom_sid": "", "tv_archive": 0, "direct_source": "", "tv_archive_duration": 0,
 		})
 	}
@@ -373,7 +373,7 @@ func (m *Module) getPlaylist(w http.ResponseWriter, r *http.Request) {
 	if o := q.Get("output"); o == "m3u8" || o == "hls" {
 		ext = ".m3u8"
 	}
-	text := buildM3U(publicOrigin(r), user, pass, items, names, q.Get("type") != "m3u", ext)
+	text := buildM3U(publicOrigin(r), user, pass, items, names, q.Get("type") != "m3u", ext, m.config().MonoLogos)
 	w.Header().Set("Content-Type", "audio/x-mpegurl; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="playlist.m3u"`)
 	w.Header().Set("Cache-Control", "no-store")
@@ -382,7 +382,7 @@ func (m *Module) getPlaylist(w http.ResponseWriter, r *http.Request) {
 
 // buildM3U writes a subscriber's playlist against origin ("http://host:port"): plus carries ids, logos, numbers and
 // groups (#EXTINF with tvg-*), plain only the names. A gallery logo becomes an address on origin too.
-func buildM3U(origin, user, pass string, items []lineupItem, groups map[int64]string, plus bool, ext string) string {
+func buildM3U(origin, user, pass string, items []lineupItem, groups map[int64]string, plus bool, ext string, mono bool) string {
 	base := fmt.Sprintf("%s/live/%s/%s/", origin, url.PathEscape(user), url.PathEscape(pass))
 	var b strings.Builder
 	fmt.Fprintf(&b, "#EXTM3U url-tvg=\"%s/xmltv.php?username=%s&password=%s\"\n", origin, url.QueryEscape(user), url.QueryEscape(pass))
@@ -392,7 +392,7 @@ func buildM3U(origin, user, pass string, items []lineupItem, groups map[int64]st
 			group = "Canales"
 		}
 		if plus {
-			logo := it.Meta.Logo
+			logo := galleryLogoURL(it.Meta.Logo, mono)
 			if strings.HasPrefix(logo, "/") {
 				logo = origin + logo
 			}
@@ -451,7 +451,7 @@ func (m *Module) xmltv(w http.ResponseWriter, r *http.Request) {
 		for _, it := range items {
 			c := channel{ID: epgID(it), Name: it.Channel.Name}
 			if it.Meta.Logo != "" {
-				c.Icon = &icon{Src: logoURL(r, it.Meta.Logo)}
+				c.Icon = &icon{Src: logoURL(r, it.Meta.Logo, m.config().MonoLogos)}
 			}
 			doc.Channels = append(doc.Channels, c)
 			for _, p := range m.programmes(it.Channel.ID, 0) {

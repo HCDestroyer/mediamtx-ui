@@ -102,7 +102,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         // The logos live on the device: every lineup that comes fetches ahead the ones still missing.
         Logos.init(app.cacheDir)
         viewModelScope.launch {
-            _lineup.collect { l -> l?.channels?.let { chs -> runCatching { Logos.prefetch(chs.map { it.logo }) } } }
+            _lineup.collect { l ->
+                if (l != null) monoLogos = l.monoLogos
+                l?.channels?.let { chs -> runCatching { Logos.prefetch(chs.map { it.logo }) } }
+            }
         }
         // Zapping: the logos of the channels around the one on screen are read into memory, the nearest first.
         viewModelScope.launch {

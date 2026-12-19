@@ -130,6 +130,9 @@ func (m *Module) eventKeys(id int64) (state, msgs string, ok bool) {
 	}
 	var b strings.Builder
 	b.WriteString(statusPrint(m.statusOf(d, "")))
+	if m.config().MonoLogos {
+		b.WriteString("|mono") // turning black-and-white logos on or off changes every logo address
+	}
 	if m.store.CanWatch(sub) {
 		if items, err := m.lineup(sub); err == nil {
 			for _, it := range items {

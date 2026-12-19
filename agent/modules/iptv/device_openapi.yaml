@@ -605,6 +605,9 @@ components:
         events:
           type: string
           description: "Dirección de `/eventos` con un ticket, para escuchar los avisos en vivo con EventSource."
+        monoLogos:
+          type: boolean
+          description: "El operador quiere los logos en blanco y negro. Los de la galería ya llegan en gris (`?bn=1`); la app pasa a gris los de direcciones externas."
         web:
           type: string
           description: "Versión de la app web (Nodo TV) que trae este servidor; una TV web con otra se recarga en un momento tranquilo."

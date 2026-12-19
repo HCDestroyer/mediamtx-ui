@@ -2760,6 +2760,8 @@ export const es = {
     },
     set: {
       serverHelp: "Dónde escucha el servidor de los abonados (apps, listas M3U y Xtream) y cómo se presenta.",
+      monoLogos: "Logos en blanco y negro",
+      monoLogosHelp: "Nodo convierte solo los logos de la galería y los entrega en blanco y negro a todos los reproductores (Nodo Play, TiviMate, Smarters, listas M3U), para que la lista se vea pareja. La galería guarda los originales: al apagarlo vuelven los colores. Los logos con dirección externa se ven en blanco y negro en las apps de Nodo; tráigalos a la galería para que también salgan así en los demás.",
       partGuide: "Guía de programación",
       partAlerts: "Avisos",
       partCut: "Canal durante el corte",

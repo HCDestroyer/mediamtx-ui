@@ -59,7 +59,7 @@ func TestLogoGallery(t *testing.T) {
 		t.Fatalf("serve: %d %v", rec.Code, rec.Header())
 	}
 	// Players get an absolute address on the server they asked.
-	if got := logoURL(httptest.NewRequest("GET", "http://tv.example:8080/player_api.php", nil), l.Path); got != "http://tv.example:8080"+l.Path {
+	if got := logoURL(httptest.NewRequest("GET", "http://tv.example:8080/player_api.php", nil), l.Path, false); got != "http://tv.example:8080"+l.Path {
 		t.Fatalf("logoURL: %s", got)
 	}
 	if err := m.store.DeleteLogo(l.ID); err != nil {

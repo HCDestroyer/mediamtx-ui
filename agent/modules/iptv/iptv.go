@@ -73,6 +73,9 @@ type Config struct {
 	GuideSources []string `json:"guideSources,omitempty"`
 	// Alerts go to the operator outside the panel: Telegram and/or a webhook.
 	Alerts AlertsConfig `json:"alerts"`
+	// MonoLogos hands the players the gallery's logos in black and white (logos_mono.go), for a lineup that looks
+	// like one set; Nodo's own apps grey the logos at outside addresses too.
+	MonoLogos bool `json:"monoLogos,omitempty"`
 }
 
 const configFile = "iptv.json"
@@ -199,6 +202,7 @@ func validListen(addr string) error {
 
 // Module is the IPTV server.
 type Module struct {
+	mono    monoCache // grey copies of gallery logos (logos_mono.go)
 	ctx     context.Context
 	log     *slog.Logger
 	dir     string

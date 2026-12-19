@@ -538,6 +538,11 @@ func (m *Module) serveLogo(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if r.URL.Query().Get("bn") == "1" { // the black-and-white copy (logos_mono.go), whatever the option says now
+		if grey, err := m.monoLogo(hash, data); err == nil {
+			mime, data = "image/png", grey
+		}
+	}
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -545,8 +550,9 @@ func (m *Module) serveLogo(w http.ResponseWriter, r *http.Request) {
 }
 
 // logoURL is a channel's logo as a player needs it: a gallery logo becomes an absolute address on the server the
-// player asked; an outside address goes as it is.
-func logoURL(r *http.Request, logo string) string {
+// player asked (its black-and-white copy when mono is on); an outside address goes as it is.
+func logoURL(r *http.Request, logo string, mono bool) string {
+	logo = galleryLogoURL(logo, mono)
 	if !strings.HasPrefix(logo, "/") {
 		return logo
 	}

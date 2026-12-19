@@ -217,6 +217,8 @@ body.tuning video { opacity: 0.25; }
   display: flex; align-items: center; justify-content: center; overflow: hidden; letter-spacing: -0.02em; }
 .mono img { width: 82%; height: 82%; object-fit: contain; }
 .mono.logo { background: #F4F1EA; }
+/* The operator's black-and-white logos: Nodo sends gallery logos grey already; this greys the outside ones. */
+body.mono-logos .mono.logo img { -webkit-filter: grayscale(1); filter: grayscale(1); }
 .mono.round { border-radius: 50%; }
 .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; }
 .banner .name { font-size: 2rem; font-weight: 800; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -586,6 +586,9 @@ type AppLineup struct {
 	Status string `json:"status,omitempty"`
 	// Events is where the app hears live that something of its own changed (Server-Sent Events, events.go).
 	Events string `json:"events,omitempty"`
+	// MonoLogos: the operator wants the logos in black and white. Gallery logos already come grey; the app greys the
+	// ones at outside addresses.
+	MonoLogos bool `json:"monoLogos,omitempty"`
 	// Web is the version of the web app (Nodo TV) this server carries: a web TV running another one reloads.
 	Web        string       `json:"web,omitempty"`
 	Categories []Category   `json:"categories"`
@@ -653,6 +656,7 @@ func (m *Module) deviceChannels(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusForbidden, "fuera_del_sitio", "this TV plays only from its site's network")
 		return
 	}
+	mono := m.config().MonoLogos
 	out := AppLineup{APIVersion: lineupAPIVersion, Watch: m.store.CanWatch(sub), Categories: []Category{}, Channels: []AppChannel{}}
 	var items []lineupItem
 	if out.Watch {
@@ -679,7 +683,7 @@ func (m *Module) deviceChannels(w http.ResponseWriter, r *http.Request) {
 		used := map[int64]bool{}
 		for _, it := range items {
 			c := AppChannel{Num: it.Num, LCN: it.Channel.Number, ID: it.Meta.StreamID, Key: it.Channel.ID, Name: it.Channel.Name,
-				Category: it.Category, Logo: logoURL(r, it.Meta.Logo), EPG: epgID(it), Audio: nonNil(it.Channel.Audio), Subtitles: nonNil(it.Channel.Subtitles)}
+				Category: it.Category, Logo: logoURL(r, it.Meta.Logo, mono), EPG: epgID(it), Audio: nonNil(it.Channel.Audio), Subtitles: nonNil(it.Channel.Subtitles)}
 			if g, ok := groups[it.Channel.ID]; ok && !onlyHLS(d.Kind) {
 				c.Deliveries = append(c.Deliveries, AppDelivery{Type: "multicast", URL: groupURL(g), Networks: networks})
 			}
@@ -706,6 +710,7 @@ func (m *Module) deviceChannels(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out.Status = statusPrint(m.statusOf(d, ""))
+	out.MonoLogos = mono
 	out.Web = webTVVersion
 	body, _ := json.Marshal(out)
 	sum := sha256.Sum256(body)

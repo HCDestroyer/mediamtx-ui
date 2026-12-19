@@ -113,6 +113,8 @@ data class Lineup(
     val cut: Boolean,
     val categories: List<Category>,
     val channels: List<Channel>,
+    /** The operator wants the logos in black and white: Nodo sends its gallery's grey, the app greys the rest. */
+    val monoLogos: Boolean = false,
 )
 
 data class Program(val title: String, val description: String, val start: Long, val end: Long)
@@ -306,6 +308,7 @@ object Json {
         version = o.str("version"),
         watch = o.optBoolean("watch", true),
         cut = o.optBoolean("cut"),
+        monoLogos = o.optBoolean("monoLogos"),
         categories = o.optJSONArray("categories").objects { Category(it.optInt("id"), it.str("name"), it.optInt("sort"), it.optBoolean("kids")) }
             .sortedBy { it.sort },
         channels = o.optJSONArray("channels").objects { c ->
