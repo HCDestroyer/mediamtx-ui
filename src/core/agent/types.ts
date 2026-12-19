@@ -561,6 +561,8 @@ export interface AuditEntry {
   action?: string;
   message: string;
   detail?: string[];
+  /** The IPTV item a change is about (a subscriber's id, a reseller's user); older agents omit it. */
+  target?: string;
 }
 
 export interface AuditQuery {

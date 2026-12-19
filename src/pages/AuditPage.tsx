@@ -22,7 +22,7 @@ export function entryTitle(e: AuditEntry): string {
   const failed = e.action?.endsWith(".failed");
   const base = e.action ? actions[failed ? e.action.slice(0, -".failed".length) : e.action] : undefined;
   if (!base) return e.message;
-  return base + (failed && e.action !== "auth.login.failed" ? t.audit.failedSuffix : "");
+  return base + (e.target ? ` (${e.target})` : "") + (failed && e.action !== "auth.login.failed" ? t.audit.failedSuffix : "");
 }
 
 const LEVEL_COLOR = { info: "default", warn: "warning", error: "danger" } as const;

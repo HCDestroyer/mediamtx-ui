@@ -33,6 +33,9 @@ type Entry struct {
 	Action  string    `json:"action,omitempty"` // machine readable: service.update, mediamtx.apply, ...
 	Message string    `json:"message"`
 	Detail  []string  `json:"detail,omitempty"` // for a change: the fields that changed
+	// Target is what a change is about when the action code does not say it (a subscriber's id, a reseller's user),
+	// so the panel can show it next to the translated action.
+	Target string `json:"target,omitempty"`
 }
 
 const memoryKept = 5000

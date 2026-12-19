@@ -74,13 +74,37 @@ func (s *Server) recorded(user string, next http.HandlerFunc, w http.ResponseWri
 	if svc == "" {
 		svc = ex.service
 	}
-	e := audit.Entry{Kind: audit.KindChange, Actor: user, IP: clientKey(r), Service: svc, Action: action, Message: msg, Detail: ex.detail}
+	e := audit.Entry{Kind: audit.KindChange, Actor: user, IP: clientKey(r), Service: svc, Action: action, Message: msg, Detail: ex.detail,
+		Target: auditTarget(r.URL.Path)}
 	if sw.status >= 400 {
 		e.Level = "warn"
 		e.Message += " (failed: HTTP " + strconv.Itoa(sw.status) + ")"
 		e.Action += ".failed"
 	}
 	s.cfg.Audit.Add(e)
+}
+
+// auditTarget is the IPTV item a change is about: the id or user after the collection in the path (the line's id for
+// a reseller's own lines). Other areas name their item in the service field or the message.
+func auditTarget(path string) string {
+	parts := strings.Split(strings.Trim(strings.TrimPrefix(path, "/api/v1/"), "/"), "/")
+	if len(parts) < 3 || parts[0] != "iptv" {
+		return ""
+	}
+	rest := parts[1:]
+	if rest[0] == "reseller" {
+		if len(rest) >= 3 && rest[1] == "lines" {
+			return rest[2]
+		}
+		return ""
+	}
+	switch rest[0] {
+	case "subscribers", "packages", "bouquets", "categories", "channels", "devices", "sites", "logos", "messages", "sessions", "resellers":
+		if rest[1] != "import" && rest[1] != "auto" {
+			return rest[1]
+		}
+	}
+	return ""
 }
 
 // describe turns a mutating request into an action code, the service it concerns and a readable line.
@@ -207,6 +231,38 @@ func (s *Server) auditList(w http.ResponseWriter, r *http.Request) {
 	})})
 }
 
+// describeReseller names what the operator does to a reseller (resellers/...) and what a reseller does to its own
+// lines (reseller/...). The line's id goes in the message, never in the action code.
+func describeReseller(method string, parts []string) (action, service, msg string) {
+	if parts[0] == "resellers" && len(parts) >= 2 {
+		who := parts[1]
+		switch {
+		case len(parts) == 2 && method == http.MethodPut:
+			return "iptv.reseller.save", "", "reseller " + who + " saved"
+		case len(parts) == 2 && method == http.MethodDelete:
+			return "iptv.reseller.delete", "", "reseller " + who + " removed"
+		case len(parts) == 3 && parts[2] == "credits":
+			return "iptv.reseller.credits", "", "credits of reseller " + who + " changed"
+		}
+		return "", "", ""
+	}
+	switch {
+	case len(parts) == 2 && parts[1] == "lines" && method == http.MethodPost:
+		return "iptv.reseller.sale", "", "line sold by a reseller"
+	case len(parts) == 2 && parts[1] == "trials" && method == http.MethodPost:
+		return "iptv.reseller.trial", "", "24-hour trial line opened by a reseller"
+	case len(parts) == 3 && parts[1] == "lines" && method == http.MethodPut:
+		return "iptv.reseller.line_edit", "", "reseller line " + parts[2] + " changed"
+	case len(parts) == 3 && parts[1] == "lines" && method == http.MethodDelete:
+		return "iptv.reseller.line_delete", "", "reseller line " + parts[2] + " deleted"
+	case len(parts) == 4 && parts[1] == "lines" && parts[3] == "extend":
+		return "iptv.reseller.extend", "", "reseller line " + parts[2] + " renewed"
+	case len(parts) == 4 && parts[1] == "lines" && parts[3] == "password":
+		return "iptv.reseller.line_password", "", "password of reseller line " + parts[2] + " changed (***)"
+	}
+	return "", "", ""
+}
+
 // describeIPTV names a change made in the IPTV pages. Passwords never reach the history: only that one changed.
 func describeIPTV(method string, parts []string) (action, service, msg string) {
 	what := map[string]string{"subscribers": "subscriber", "packages": "package", "bouquets": "channel group", "categories": "category",
@@ -227,6 +283,10 @@ func describeIPTV(method string, parts []string) (action, service, msg string) {
 		return "iptv.subscriber.argos_password", "", "new password of subscriber" + id + " asked to Argos"
 	case parts[0] == "subscribers" && len(parts) == 3 && parts[2] == "link":
 		return "iptv.subscriber.link", "", "subscriber" + id + " linked to Argos"
+	case parts[0] == "subscribers" && len(parts) == 3 && parts[2] == "owner":
+		return "iptv.subscriber.hand_over", "", "subscriber" + id + " handed to a reseller or back to the operator"
+	case parts[0] == "resellers" || parts[0] == "reseller":
+		return describeReseller(method, parts)
 	case parts[0] == "argos" && len(parts) >= 2:
 		return "iptv.argos." + parts[1], "", "Argos: " + strings.Join(parts[1:], " ")
 	case parts[0] == "catalog":
