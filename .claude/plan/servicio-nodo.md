@@ -27,6 +27,21 @@ Qué tiene su panel:
    `NODO_SERVICE_KEY`. La privada no sale del equipo.
 6. **API** (`/api/v1/relay/…`, abajo) con límite de pedidos por licencia y registro de cada respuesta.
 
+### Estado (2026-12-18)
+
+Hecho: `agent/modules/nodosvc` y `agent/cmd/nodo-service` (edición `service`). Servidor del contrato completo
+(catálogo, autorizar, revisión con uso, logos públicos), clave propia en `<data>/service-key`, licencias guardadas
+solo como hash (la clave se muestra una vez; se puede rotar), límites de servidores y de Nodo, servidores vetados,
+uso por día (400 días). API del panel en `/api/v1/service/…` (solo administradores): ajustes y clave pública,
+catálogo y logos, licencias, Nodo vistos (liberar el lugar de uno), uso. Pruebas propias y una de punta a punta con
+el cliente real de Nodo.
+
+Falta: las páginas del panel para esa edición, y el límite de pedidos por licencia.
+
+No va en las versiones públicas (`EDITIONS` por defecto es `full site tv`). Para el equipo del servicio:
+`EDITIONS=service scripts/release.sh <versión>`, y arrancar con `-mediamtx-rtsp "" -mediamtx-api ""` detrás de
+HTTPS (proxy con `X-Forwarded-Proto`), o con la dirección pública en sus ajustes.
+
 La dirección del servicio **no va en el repo** (es público). Se pone al compilar la versión:
 
 | Variable del repositorio | Qué es | Va en el binario como |
