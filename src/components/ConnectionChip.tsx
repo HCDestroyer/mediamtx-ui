@@ -4,6 +4,12 @@ import { fmt, t } from "../i18n/es";
 import { useActiveServer } from "../hooks/useActiveConnection";
 import { useAgentInfo } from "../store/agentInfo";
 
+/** The chip's words: read on screen from sm up; on a phone the icon and the chip's colour say it, the words stay for
+ * screen readers and as the chip's tooltip. */
+function Words({ children, title }: { children: string; title?: string }) {
+  return <span className="tabular sr-only sm:not-sr-only" title={title}>{children}</span>;
+}
+
 /** Header chip with the active network and its latency. */
 export function ConnectionChip() {
   const { server, connection } = useActiveServer();
@@ -22,9 +28,7 @@ export function ConnectionChip() {
       return (
         <Chip size="sm" color="success" variant="soft">
           <Wifi size={14} aria-hidden />
-          <span className="tabular">
-            {fmt(t.connection.online, { network, ms: connection.active?.latencyMs ?? 0 })}
-          </span>
+          <Words>{fmt(t.connection.online, { network, ms: connection.active?.latencyMs ?? 0 })}</Words>
         </Chip>
       );
     }
@@ -36,7 +40,7 @@ export function ConnectionChip() {
         return (
           <Chip size="sm" color="success" variant="soft">
             <Wifi size={14} aria-hidden />
-            <span>{network || t.connection.connected}</span>
+            <Words>{network || t.connection.connected}</Words>
           </Chip>
         );
       }
@@ -44,7 +48,7 @@ export function ConnectionChip() {
       return (
         <Chip size="sm" color="warning" variant="soft">
           <Wifi size={14} aria-hidden />
-          <span title={code === 503 ? t.connection.noMediamtxHint : undefined}>{network ? `${network} · ${text}` : text}</span>
+          <Words title={code === 503 ? t.connection.noMediamtxHint : undefined}>{network ? `${network} · ${text}` : text}</Words>
         </Chip>
       );
     }
@@ -52,21 +56,21 @@ export function ConnectionChip() {
       return (
         <Chip size="sm" color="warning" variant="soft">
           <WifiOff size={14} aria-hidden />
-          {t.connection.authError}
+          <Words>{t.connection.authError}</Words>
         </Chip>
       );
     case "offline":
       return (
         <Chip size="sm" color="danger" variant="soft">
           <WifiOff size={14} aria-hidden />
-          {t.connection.offline}
+          <Words>{t.connection.offline}</Words>
         </Chip>
       );
     default:
       return (
         <Chip size="sm" variant="soft">
           <Spinner size="sm" />
-          {t.connection.resolving}
+          <Words>{t.connection.resolving}</Words>
         </Chip>
       );
   }
