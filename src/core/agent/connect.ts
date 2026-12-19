@@ -61,7 +61,8 @@ export function buildAgentServer(input: ConnectInput): ServerDraft {
 export type ConnectFailure = "unauthorized" | "unreachable" | "limited" | "mixed" | "not-an-agent";
 
 export type ConnectResult =
-  | { ok: true; agentVersion: string; mediamtx: { state: "up"; version: string } | { state: "down" } }
+  /** mediamtx "none": an edition that runs without it (the «Servicio» one). */
+  | { ok: true; agentVersion: string; mediamtx: { state: "up"; version: string } | { state: "down" } | { state: "none" } }
   | { ok: false; reason: ConnectFailure };
 
 /** Looks at an address: is it a Nodo agent, does it accept this login, and is MediaMTX behind it answering? */
@@ -83,6 +84,9 @@ export async function checkAgent(
     if (!status.accounts) return { ok: false, reason: "not-an-agent" };
     await agent.login();
     const info = await agent.info();
+    if (info.edition === "service" || (Array.isArray(info.modules) && info.modules.includes("service"))) {
+      return { ok: true, agentVersion: info.version, mediamtx: { state: "none" } };
+    }
     let mediamtx: { state: "up"; version: string } | { state: "down" } = { state: "down" };
     try {
       const mtx = createApiClient({

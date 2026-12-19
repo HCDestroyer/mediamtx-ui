@@ -46,7 +46,8 @@ func (s *svc) admin(method, path string, body any, out any) int {
 	s.t.Helper()
 	var rd io.Reader
 	if b, ok := body.([]byte); ok {
-		rd = bytes.NewReader(b)
+		j, _ := json.Marshal(map[string]string{"data": base64.StdEncoding.EncodeToString(b)})
+		rd = bytes.NewReader(j)
 	} else if body != nil {
 		b, _ := json.Marshal(body)
 		rd = bytes.NewReader(b)

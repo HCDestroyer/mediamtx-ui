@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { hashWithSection, useSubnav, type SubnavItem } from "../store/subnav";
 import {
   ChevronDown, Cpu, PlayCircle, FileCog, Package, Radio, Link2, Server, Waypoints, ScrollText, Users, SlidersHorizontal, Satellite, KeyRound, Tv,
-  Network, House, MonitorSmartphone, ListVideo, UserCog, PanelLeftClose, PanelLeftOpen, Wallet, Megaphone, ChartColumn, Gauge, Upload,
+  Network, House, MonitorSmartphone, ListVideo, UserCog, PanelLeftClose, PanelLeftOpen, Wallet, Megaphone, ChartColumn, Gauge, Upload, HardDrive, Settings2,
   type LucideIcon,
 } from "lucide-react";
 import { t } from "../i18n/es";
@@ -23,7 +23,7 @@ export interface NavItem {
   /** Unique: IPTV has several entries on the same route, one per tab. */
   key: string;
   route: Exclude<Route["name"], "channel" | "not-found" | "profile">;
-  /** IPTV tab the entry opens. */
+  /** IPTV (or Servicio) tab the entry opens. */
   tab?: string;
   label: string;
   /** Shorter label for the phone's bottom tabs. */
@@ -36,6 +36,8 @@ export interface NavItem {
   adminOnly?: boolean;
   /** Reads MediaMTX through the agent: hidden when this Nodo has none. */
   mediamtx?: boolean;
+  /** About signals or viewers: hidden in the «Servicio» edition, which has neither. */
+  media?: boolean;
   /** Never one of the phone's four bottom tabs, even when it comes early in the menu: it waits behind "Más". */
   secondary?: boolean;
   /** IPTV tabs listed under the entry while it is open: a submenu. */
@@ -56,25 +58,30 @@ export const NAV_ITEMS: NavItem[] = [
       { tab: "bouquets", label: t.nav.subBouquets }, { tab: "packages", label: t.nav.subPackages },
       { tab: "logos", label: t.nav.subLogos },
     ] },
-  { key: "services", route: "services", label: t.nav.services, icon: Waypoints, group: "signal" },
-  { key: "channels", route: "channels", label: t.nav.channels, icon: Radio, group: "signal", mediamtx: true },
+  { key: "svcCatalog", route: "service", tab: "catalog", label: t.nav.svcCatalog, icon: Server, group: "day", module: "service", adminOnly: true },
+  { key: "svcLicenses", route: "service", tab: "licenses", label: t.nav.svcLicenses, icon: KeyRound, group: "day", module: "service", adminOnly: true },
+  { key: "svcNodos", route: "service", tab: "nodos", label: t.nav.svcNodos, short: t.nav.svcNodos, icon: HardDrive, group: "day", module: "service", adminOnly: true },
+  { key: "svcUsage", route: "service", tab: "usage", label: t.nav.svcUsage, icon: ChartColumn, group: "day", module: "service", adminOnly: true },
+  { key: "services", route: "services", label: t.nav.services, icon: Waypoints, group: "signal", media: true },
+  { key: "channels", route: "channels", label: t.nav.channels, icon: Radio, group: "signal", mediamtx: true, media: true },
   { key: "satellite", route: "satellite", label: t.nav.satellite, icon: Satellite, group: "signal", module: "dvb" },
   { key: "softcam", route: "softcam", label: t.nav.softcam, icon: KeyRound, group: "signal", module: "descramble", adminOnly: true },
   { key: "multicast", route: "multicast", label: t.nav.multicast, icon: Network, group: "signal", module: "multicast" },
-  { key: "play", route: "play", label: t.nav.play, icon: PlayCircle, group: "watch", parts: true },
+  { key: "play", route: "play", label: t.nav.play, icon: PlayCircle, group: "watch", parts: true, media: true },
   // Who is connected now (subscribers watching, the agent's own clients and MediaMTX's): always on, whatever this Nodo runs.
-  { key: "connections", route: "connections", label: t.nav.connections, icon: Link2, group: "watch" },
+  { key: "connections", route: "connections", label: t.nav.connections, icon: Link2, group: "watch", media: true },
   { key: "audience", route: "iptv", tab: "audience", label: t.nav.audience, icon: ChartColumn, group: "watch", module: "iptv" },
   { key: "quality", route: "iptv", tab: "quality", label: t.nav.quality, icon: Gauge, group: "watch", module: "iptv" },
   { key: "system", route: "system", label: t.nav.system, icon: Cpu, group: "watch", parts: true },
   { key: "audit", route: "audit", label: t.nav.audit, icon: ScrollText, group: "watch" },
   { key: "iptvSettings", route: "iptv", tab: "settings", label: t.nav.iptvSettings, icon: Tv, group: "admin", module: "iptv", parts: true },
   { key: "import", route: "iptv", tab: "import", label: t.nav.import, icon: Upload, group: "admin", module: "iptv" },
+  { key: "svcSettings", route: "service", tab: "settings", label: t.nav.svcSettings, icon: Settings2, group: "admin", module: "service", adminOnly: true },
   { key: "users", route: "users", label: t.nav.users, icon: UserCog, group: "admin", adminOnly: true },
   { key: "servers", route: "servers", label: t.nav.servers, icon: Server, group: "admin" },
   { key: "settings", route: "settings", label: t.nav.settings, icon: SlidersHorizontal, group: "admin", parts: true },
-  { key: "config", route: "config", label: t.nav.config, icon: FileCog, group: "advanced" },
-  { key: "binaries", route: "binaries", label: t.nav.binaries, icon: Package, group: "advanced", parts: true },
+  { key: "config", route: "config", label: t.nav.config, icon: FileCog, group: "advanced", media: true },
+  { key: "binaries", route: "binaries", label: t.nav.binaries, icon: Package, group: "advanced", parts: true, media: true },
 ];
 
 /** The menu's groups, in order; open says whether a folding group starts open. */
@@ -106,12 +113,15 @@ export function areaOf(tab: string): IptvArea {
 }
 
 export function hrefOf(item: NavItem): string {
-  return item.route === "iptv" ? hrefFor({ name: "iptv", tab: item.tab }) : hrefFor({ name: item.route } as Exclude<Route, { name: "not-found" | "channel" | "iptv" }>);
+  if (item.route === "iptv") return hrefFor({ name: "iptv", tab: item.tab });
+  if (item.route === "service") return hrefFor({ name: "service", tab: item.tab });
+  return hrefFor({ name: item.route } as Exclude<Route, { name: "not-found" | "channel" | "iptv" | "service" }>);
 }
 
 /** A channel detail page keeps "Rutas" highlighted; an IPTV tab, the entry that owns it. */
 export function isActive(item: NavItem, route: Route): boolean {
   if (item.route === "iptv") return route.name === "iptv" && IPTV_TAB_OWNER[route.tab ?? "subscribers"] === item.key;
+  if (item.route === "service") return route.name === "service" && (route.tab ?? "catalog") === item.tab;
   return route.name === item.route || (item.route === "channels" && route.name === "channel");
 }
 
@@ -136,6 +146,9 @@ export function filterNav(
 ): NavItem[] {
   return items
     .filter((item) => hasModule(modules, item.module))
+    // The service's pages need an agent that says it has it: an agent older than editions is a Nodo, never the service.
+    .filter((item) => item.module !== "service" || Boolean(modules?.includes("service")))
+    .filter((item) => !item.media || !modules?.includes("service"))
     .filter((item) => !item.mediamtx || mediamtx !== false)
     .filter((item) => !item.adminOnly || isAdmin)
     .filter((item) => !only || only.has(item.key));

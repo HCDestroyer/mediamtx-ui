@@ -1,9 +1,9 @@
 package nodosvc
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -238,10 +238,16 @@ func (m *Module) deleteEntry(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// putLogo takes the image as the body (PNG, JPEG, WebP, GIF or SVG, up to 128 KiB).
+// putLogo takes the image in base64, {"data": "..."} (PNG, JPEG, WebP, GIF or SVG, up to 128 KiB).
 func (m *Module) putLogo(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	data, err := io.ReadAll(io.LimitReader(r.Body, logoMax+1))
+	var in struct {
+		Data string `json:"data"`
+	}
+	if !httpx.DecodeBodyMax(w, r, &in, logoMax*2) {
+		return
+	}
+	data, err := base64.StdEncoding.DecodeString(in.Data)
 	if err != nil || len(data) == 0 || len(data) > logoMax {
 		fail(w, fmt.Errorf("%w: the logo is an image of up to 128 KiB", ErrInvalid))
 		return

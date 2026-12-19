@@ -5,7 +5,8 @@ import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
 import { hrefFor } from "../router";
 import { useAccount } from "../store/account";
-import { useHasModule } from "../store/agentInfo";
+import { useAgentInfo, useHasModule } from "../store/agentInfo";
+import { ServiceHome } from "./ServicePage";
 import { useChannelsFeed } from "../store/channels";
 
 const T = t.home;
@@ -54,6 +55,13 @@ function greeting(now: Date): string {
  * It shows only what this edition has: an installation without IPTV sees its channels and services.
  */
 export default function HomePage() {
+  const modules = useAgentInfo((s) => s.modules);
+  // The «Servicio» edition has no subscribers or signals: its start page is the service's own.
+  if (modules?.includes("service")) return <ServiceHome />;
+  return <NodoHome />;
+}
+
+function NodoHome() {
   const account = useAccount();
   // The front desk ("Atención") sees only its own work: subscribers and their TVs.
   const role = account.status === "ready" ? account.user?.role : undefined;

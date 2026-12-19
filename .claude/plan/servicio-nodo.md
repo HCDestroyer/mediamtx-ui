@@ -36,7 +36,10 @@ uso por día (400 días). API del panel en `/api/v1/service/…` (solo administr
 catálogo y logos, licencias, Nodo vistos (liberar el lugar de uno), uso. Pruebas propias y una de punta a punta con
 el cliente real de Nodo.
 
-Falta: las páginas del panel para esa edición, y el límite de pedidos por licencia.
+Panel (hecho): en esa edición el menú muestra Inicio (resumen y lo que hay que revisar), Catálogo, Licencias,
+Equipos Nodo, Uso (con CSV) y Ajustes → Servicio; esconde señales, reproducción, conexiones y MediaMTX.
+
+Falta: el límite de pedidos por licencia.
 
 No va en las versiones públicas (`EDITIONS` por defecto es `full site tv`). Para el equipo del servicio:
 `EDITIONS=service scripts/release.sh <versión>`, y arrancar con `-mediamtx-rtsp "" -mediamtx-api ""` detrás de

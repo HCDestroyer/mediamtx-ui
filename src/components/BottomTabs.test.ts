@@ -20,6 +20,18 @@ describe("bottom tabs on mobile", () => {
     expect(site.map((i) => i.key)).not.toContain("subscribers");
   });
 
+  it("show only the service and the server's own pages on the «Servicio» edition", () => {
+    const svc = filterNav(NAV_ITEMS, ["service"], true);
+    const keys = svc.map((i) => i.key);
+    expect(tabItems(svc).map((i) => i.key)).toEqual(["home", "svcCatalog", "svcLicenses", "svcNodos"]);
+    expect(keys).toEqual(expect.arrayContaining(["svcUsage", "svcSettings", "users", "system", "audit", "settings"]));
+    for (const k of ["services", "channels", "play", "connections", "config", "binaries", "subscribers"]) expect(keys).not.toContain(k);
+    // Only administrators run the business; and a Nodo, old or new, never shows it.
+    expect(filterNav(NAV_ITEMS, ["service"], false).map((i) => i.key)).not.toContain("svcLicenses");
+    expect(filterNav(NAV_ITEMS, null, true).map((i) => i.key)).not.toContain("svcCatalog");
+    expect(filterNav(NAV_ITEMS, ["iptv"], true).map((i) => i.key)).not.toContain("svcCatalog");
+  });
+
   it("reach every page either from a tab or from Más", () => {
     const all = filterNav(NAV_ITEMS, null, true);
     const reach = [...tabItems(all), ...moreGroups(all).flatMap((g) => g.items)];

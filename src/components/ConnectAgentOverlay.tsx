@@ -48,6 +48,8 @@ function Body({ state, initialUrl = "" }: Props) {
     state.close();
     if (result.mediamtx.state === "up") {
       toast.success(fmt(t.connect.connected, { name: server.name }), { description: fmt(t.connect.versions, { agent: result.agentVersion, mediamtx: result.mediamtx.version }) });
+    } else if (result.mediamtx.state === "none") {
+      toast.success(fmt(t.connect.connected, { name: server.name }));
     } else {
       toast.warning(fmt(t.connect.connectedNoMediamtx, { name: server.name }), { description: t.connect.mediamtxHint });
     }
