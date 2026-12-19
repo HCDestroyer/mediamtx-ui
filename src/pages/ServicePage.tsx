@@ -17,6 +17,7 @@ import { SwitchField } from "../components/SwitchField";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
 import { hrefFor, useRoute } from "../router";
+import { copyText } from "../core/clipboard";
 
 const T = t.svc;
 
@@ -64,7 +65,7 @@ function useLoad<V>(load: (() => Promise<V>) | null): { data: V | null; error: u
 }
 
 function copy(text: string, done: string) {
-  void navigator.clipboard?.writeText(text).then(() => toast.success(done), () => toast.danger(T.failed));
+  void copyText(text).then((ok) => (ok ? toast.success(done) : toast.danger(T.failed)));
 }
 
 function Confirm({ state, title, body, action, danger, onConfirm }: {

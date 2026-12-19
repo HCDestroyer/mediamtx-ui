@@ -28,6 +28,7 @@ import { hrefFor, useRoute } from "../router";
 import { useAccount } from "../store/account";
 import { useAgentInfo } from "../store/agentInfo";
 import { ResellersSection } from "./ResellerViews";
+import { copyText } from "../core/clipboard";
 
 const T = t.iptv;
 
@@ -52,12 +53,8 @@ function errorText(e: unknown): string {
 }
 
 async function copy(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast.success(T.sub.copied);
-  } catch {
-    toast.danger(T.failed);
-  }
+  if (await copyText(text)) toast.success(T.sub.copied);
+  else toast.danger(T.failed);
 }
 
 const NET_DOT: Record<NetQuality, string> = { good: "bg-[var(--success)]", fair: "bg-[var(--warning)]", bad: "bg-[var(--danger)]" };

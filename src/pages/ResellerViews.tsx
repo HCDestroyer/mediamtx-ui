@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertDialog, Button, Chip, Input, Label, TextField, toast, useOverlayState } from "@heroui/react";
-import { Coins, Copy, FileSpreadsheet, Gift, KeyRound, Link2, Pause, Pencil, Play, Plus, RefreshCw, Search, Store, Trash2, Users } from "lucide-react";
+import { Coins, Copy, FileSpreadsheet, Gift, KeyRound, Link2, MessageSquareText, Pause, Pencil, Play, Plus, RefreshCw, Search, Share2, Store, Trash2, Users } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
 import type { IptvPackage, ListLinks } from "../core/agent/iptv";
 import {
-  myResellerApi, resellerLinesCsv, resellersApi, type Reseller, type ResellerLine, type ResellerMe, type ResellerMove, type ResellerPackage,
+  clientMessage, myResellerApi, resellerLinesCsv, resellersApi, type Reseller, type ResellerLine, type ResellerMe, type ResellerMove, type ResellerPackage,
 } from "../core/agent/resellers";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../components/StateViews";
 import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
@@ -12,6 +12,7 @@ import { RowMenu } from "../components/RowMenu";
 import { SwitchField } from "../components/SwitchField";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
+import { copyText } from "../core/clipboard";
 
 const R = t.resellers;
 
@@ -444,22 +445,33 @@ function SellForm({ api, me, state, onDone, trial, left = 0 }: { api: MyApi; me:
   const [pkg, setPkg] = useState(me.packages[0]?.id ?? 0);
   const [months, setMonths] = useState("1");
   const [busy, setBusy] = useState(false);
+  // After the sale: the message for the client, built while the password typed here is still known.
+  const [ready, setReady] = useState<{ line: ResellerLine; server: string } | null>(null);
   const cost = trial ? 0 : (me.packages.find((p) => p.id === pkg)?.credits ?? 0) * Number(months);
   const short = cost > me.credits;
   const save = async () => {
     setBusy(true);
     try {
       const sale = { username: username.trim(), password, name, contact, note: "", packageId: pkg, months: Number(months) };
-      await (trial ? api.trial(sale) : api.sell(sale));
+      const line = await (trial ? api.trial(sale) : api.sell(sale));
       toast.success(trial ? R.trialOpened : R.sold);
       onDone();
-      state.close();
+      const links = await api.links(line.id).catch(() => null);
+      if (links) setReady({ line, server: links.server });
+      else state.close();
     } catch (e) {
       toast.danger(R.failed, { description: errorText(e) });
     } finally {
       setBusy(false);
     }
   };
+  if (ready) {
+    return (
+      <ResponsiveOverlay state={state} title={`${R.readyTitle} · ${ready.line.username}`} footer={null} cancel={R.close}>
+        <ClientMessage text={clientMessage({ server: ready.server, username: ready.line.username, password, expires: day(ready.line.expiresAt) }, R.message)} help={R.messageHelp} />
+      </ResponsiveOverlay>
+    );
+  }
   return (
     <ResponsiveOverlay state={state} title={trial ? R.trialTitle : R.sellTitle}
       footer={<Button variant="primary" isPending={busy} isDisabled={!username.trim() || password.length < 8 || short || !pkg} onPress={() => void save()} data-testid="reseller-sell-save">{trial ? R.trialOpen : R.sell}</Button>}>
@@ -550,6 +562,35 @@ function PasswordForm({ api, line, state }: { api: MyApi; line: ResellerLine; st
   );
 }
 
+/** Copies with the fallback the panel needs over plain http in a LAN, and says whether it worked. */
+async function copy(text: string, done: string) {
+  if (await copyText(text)) toast.success(done);
+  else toast.danger(R.failed);
+}
+
+/** The message for the client, with Copy and (on phones that can) Share, e.g. straight to WhatsApp. */
+function ClientMessage({ text, help }: { text: string; help?: string }) {
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+  return (
+    <div className="flex flex-col gap-2" data-testid="client-message">
+      <span className="flex items-center gap-1 text-xs text-[var(--muted)]"><MessageSquareText size={14} aria-hidden /> {R.messageLabel}</span>
+      <pre className="whitespace-pre-wrap break-words rounded-lg bg-[var(--surface-secondary)] p-3 font-sans text-sm">{text}</pre>
+      {help ? <p className="text-xs text-[var(--muted)]">{help}</p> : null}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="primary" data-testid="client-message-copy"
+          onPress={() => void copy(text, R.messageCopied)}>
+          <Copy size={14} aria-hidden /> {R.messageCopy}
+        </Button>
+        {canShare ? (
+          <Button size="sm" variant="secondary" onPress={() => void navigator.share({ text }).catch(() => undefined)}>
+            <Share2 size={14} aria-hidden /> {R.messageShare}
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function CopyRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-1">
@@ -557,7 +598,7 @@ function CopyRow({ label, value }: { label: string; value: string }) {
       <div className="flex items-start gap-2">
         <code className="min-w-0 flex-1 break-all rounded-lg bg-[var(--surface-secondary)] px-2 py-1 text-xs">{value}</code>
         <Button size="sm" variant="tertiary" isIconOnly aria-label={`${R.copy} ${label}`}
-          onPress={() => void navigator.clipboard?.writeText(value).then(() => toast.success(R.copied))}><Copy size={14} aria-hidden /></Button>
+          onPress={() => void copy(value, R.copied)}><Copy size={14} aria-hidden /></Button>
       </div>
     </div>
   );
@@ -572,6 +613,7 @@ function LinksOverlay({ api, line, state }: { api: MyApi; line: ResellerLine; st
         <p className="text-xs text-[var(--muted)]">{R.connectHelp}</p>
         {!links ? <LoadingView rows={2} /> : (
           <>
+            <ClientMessage text={clientMessage({ server: links.server, username: links.username, expires: day(line.expiresAt) }, R.message)} />
             <CopyRow label={R.server} value={links.server} />
             <CopyRow label={R.username} value={links.username} />
             <CopyRow label={R.m3u} value={links.m3uPlus} />

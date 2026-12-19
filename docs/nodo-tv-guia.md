@@ -65,6 +65,9 @@ El revendedor entra al panel con su cuenta y ve **Mis líneas**: sus créditos, 
 paquete y 1, 3, 6 o 12 meses), **Renovar**, **Pausar**, **Cambiar contraseña**, **Datos de conexión** (servidor,
 usuario y lista M3U para la app del cliente) y **Eliminar** (los créditos no se devuelven). No ve canales, otros
 abonados, equipos ni nada técnico. Si lo quitas, sus líneas siguen funcionando y pasan a ser tuyas.
+Al vender (o abrir una prueba) el panel le muestra el **mensaje para el cliente**, listo para mandar por WhatsApp:
+servidor, usuario, contraseña, vencimiento y qué app usar, con **Copiar mensaje** y, en el celular, **Compartir**. Es
+la única vez que se ve la contraseña; después, **Datos de conexión** trae el mismo mensaje sin ella.
 Sobre su lista, los botones **Todas**, **Vencen en 7 días**, **Vencidas** y **Pruebas** (con cuántas hay en cada una)
 le muestran a quién cobrarle la renovación; las que vencen salen ordenadas de la más próxima a la más lejana. **Exportar**
 baja a una planilla (CSV para Excel o LibreOffice) las líneas que tiene en pantalla, con la vista y la búsqueda

@@ -98,6 +98,33 @@ export function resellerLinesCsv(lines: ResellerLine[], labels: {
   return "\uFEFF" + [labels.header.join(","), ...rows].join("\r\n") + "\r\n";
 }
 
+/** The wording of the message a reseller sends its client; each field line has a {value}. */
+export interface ClientMessageText {
+  title: string;
+  server: string;
+  username: string;
+  password: string;
+  passwordKept: string;
+  expires: string;
+  app: string;
+}
+
+/**
+ * The message a reseller sends its client (WhatsApp, SMS): how to connect, ready to paste. Without the password
+ * (only known right after the sale) it says to use the one already given; without an expiry that line is left out.
+ */
+export function clientMessage(v: { server: string; username: string; password?: string; expires?: string }, t: ClientMessageText): string {
+  const line = (tpl: string, value: string) => tpl.replace("{value}", value);
+  return [
+    t.title,
+    line(t.server, v.server),
+    line(t.username, v.username),
+    v.password ? line(t.password, v.password) : t.passwordKept,
+    v.expires ? line(t.expires, v.expires) : "",
+    t.app,
+  ].filter(Boolean).join("\n");
+}
+
 /** The operator's side: the resellers and their credits. */
 export function resellersApi(client: AgentClient) {
   const r = client.request.bind(client);

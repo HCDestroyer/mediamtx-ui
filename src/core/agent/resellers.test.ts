@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resellerLinesCsv, type ResellerLine } from "./resellers";
+import { clientMessage, resellerLinesCsv, type ResellerLine } from "./resellers";
 
 describe("resellerLinesCsv", () => {
   const labels = {
@@ -26,5 +26,22 @@ describe("resellerLinesCsv", () => {
   it("keeps a formula as text", () => {
     const csv = resellerLinesCsv([{ id: 1, username: "x", name: "=HYPERLINK(\"evil\")", state: "activo", created: 0 }], labels);
     expect(csv).toContain(`"'=HYPERLINK(""evil"")"`);
+  });
+});
+
+describe("clientMessage", () => {
+  const t = {
+    title: "¡Lista!", server: "Servidor: {value}", username: "Usuario: {value}", password: "Contraseña: {value}",
+    passwordKept: "Contraseña: la que te di", expires: "Vence: {value}", app: "App: Nodo Play",
+  };
+
+  it("has everything the client needs right after the sale", () => {
+    expect(clientMessage({ server: "http://tv.example", username: "ana", password: "secreta1", expires: "5 ene 2027" }, t))
+      .toBe("¡Lista!\nServidor: http://tv.example\nUsuario: ana\nContraseña: secreta1\nVence: 5 ene 2027\nApp: Nodo Play");
+  });
+
+  it("later, without the password or an expiry", () => {
+    expect(clientMessage({ server: "http://tv.example", username: "ana" }, t))
+      .toBe("¡Lista!\nServidor: http://tv.example\nUsuario: ana\nContraseña: la que te di\nApp: Nodo Play");
   });
 });

@@ -12,6 +12,7 @@ import { ErrorView, LoadingView, problemOf } from "../components/StateViews";
 import { hrefFor } from "../router";
 import { useAccount } from "../store/account";
 import { useHasModule } from "../store/agentInfo";
+import { copyText } from "../core/clipboard";
 
 const T = t.multicast;
 
@@ -20,12 +21,8 @@ function errorText(e: unknown): string {
 }
 
 async function copy(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast.success(T.gw.copied);
-  } catch {
-    toast.danger(T.failed);
-  }
+  if (await copyText(text)) toast.success(T.gw.copied);
+  else toast.danger(T.failed);
 }
 
 function Field({ label, value, onChange, help, mode = "text", disabled, placeholder, testId }: {

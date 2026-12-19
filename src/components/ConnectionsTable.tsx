@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, UserX } from "luci
 import { health, nextSort, type ConnGroup, type ConnRow, type Health, type ProtoKey, type Sort, type SortKey } from "../core/connectionsView";
 import { formatBytes, formatMbps, formatSince } from "../core/format";
 import { fmt, t } from "../i18n/es";
+import { copyText as copyToClipboard } from "../core/clipboard";
 
 const PROTO_COLOR: Record<ProtoKey, "accent" | "success" | "warning" | "default"> = {
   rtsp: "accent", rtsps: "accent", rtmp: "warning", rtmps: "warning", srt: "success", webrtc: "default", hls: "default",
@@ -104,12 +105,8 @@ function GroupHeader({ group: g, open, onToggle }: { group: ConnGroup; open: boo
 }
 
 async function copyText(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast.success(t.connections.view.copied);
-  } catch {
-    toast.danger(t.connections.view.copyFailed);
-  }
+  if (await copyToClipboard(text)) toast.success(t.connections.view.copied);
+  else toast.danger(t.connections.view.copyFailed);
 }
 
 const Row = memo(function Row({ row: c, now, grouped, onKick }: { row: ConnRow; now: number; grouped: boolean; onKick: (row: ConnRow) => void }) {
