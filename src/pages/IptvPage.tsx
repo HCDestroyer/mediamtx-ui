@@ -554,13 +554,13 @@ const SUB_COLUMNS: Array<{ id: SubColumn; className: string }> = [
 const STATUS_ORDER = Object.keys(STATUS_COLOR) as Array<keyof typeof STATUS_COLOR>;
 
 /** Page controls under a list: where we are, page size, and previous/next. Wraps on a phone. */
-function Pager({ page, pages, total, size, onPage, onSize }: {
-  page: number; pages: number; total: number; size: number; onPage: (p: number) => void; onSize: (n: number) => void;
+function Pager({ page, pages, total, size, onPage, onSize, label = T.sub.pages, testId = "iptv-sub-pager" }: {
+  page: number; pages: number; total: number; size: number; onPage: (p: number) => void; onSize: (n: number) => void; label?: string; testId?: string;
 }) {
   const from = total ? page * size + 1 : 0;
   const to = Math.min(total, (page + 1) * size);
   return (
-    <nav aria-label={T.sub.pages} className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm" data-testid="iptv-sub-pager">
+    <nav aria-label={label} className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm" data-testid={testId}>
       <span className="text-[var(--muted)] tabular-nums">{fmt(T.sub.range, { from, to, total })}</span>
       <label className="flex items-center gap-2 text-[var(--muted)]">
         {T.sub.perPage}
@@ -3114,7 +3114,7 @@ function since(unix?: number): string {
 }
 
 type DeviceFilter = keyof typeof D.filters;
-const DEVICE_PAGE = 50;
+const DEVICE_PAGE = 25;
 
 function deviceAlert(d: IptvDevice): boolean {
   return Boolean(d.conflicts) || (d.net ? netQuality(d.net) === "bad" : false);
@@ -3132,8 +3132,10 @@ function EnabledDevices({ devices, channelName, onEdit, onRemove }: {
 }) {
   const [filter, setFilter] = useState<DeviceFilter>("all");
   const [sort, setSort] = useState("recent");
-  const [limit, setLimit] = useState(DEVICE_PAGE);
+  const [page, setPage] = useState(0);
+  const [size, setSize] = useState<number>(DEVICE_PAGE);
   const [open, setOpen] = useState<number | null>(null);
+  const top = useRef<HTMLElement>(null);
   const tests: Record<DeviceFilter, (d: IptvDevice) => boolean> = {
     all: () => true,
     online: (d) => d.state !== "preasignado" && isOnline(d),
@@ -3149,23 +3151,29 @@ function EnabledDevices({ devices, channelName, onEdit, onRemove }: {
     sort === "subscriber" ? who(a).localeCompare(who(b), "es") || title(a).localeCompare(title(b), "es")
       : sort === "name" ? title(a).localeCompare(title(b), "es", { numeric: true })
         : (b.lastSeen ?? 0) - (a.lastSeen ?? 0));
-  const shown = rows.slice(0, limit);
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const at = Math.min(page, pages - 1);
+  const shown = rows.slice(at * size, at * size + size);
+  const goPage = (p: number) => {
+    setPage(p);
+    requestAnimationFrame(() => top.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  };
 
   return (
-    <section className="flex flex-col gap-2" data-testid="iptv-dev-enabled">
+    <section ref={top} className="flex scroll-mt-40 flex-col gap-2" data-testid="iptv-dev-enabled">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="mr-2 text-sm font-semibold">{D.enabled} ({devices.length})</h2>
         <div role="radiogroup" aria-label={D.filterBy} className="flex flex-wrap gap-1">
           {(Object.keys(tests) as DeviceFilter[]).filter((k) => k === "all" || counts[k] > 0).map((k) => (
             <button key={k} type="button" role="radio" aria-checked={filter === k} data-testid={`iptv-dev-filter-${k}`}
-              onClick={() => { setFilter(k); setLimit(DEVICE_PAGE); }}
+              onClick={() => { setFilter(k); setPage(0); }}
               className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${filter === k ? "bg-[var(--accent)] text-[var(--accent-foreground)]" : "bg-[var(--surface-secondary)] text-[var(--muted)] hover:text-[var(--foreground)]"}`}>
               {D.filters[k]} <span className="tabular-nums opacity-75">{counts[k]}</span>
             </button>
           ))}
         </div>
         <div className="ml-auto w-44">
-          <Pick label={D.sortBy} value={sort} onChange={setSort} options={(Object.keys(D.sorts) as Array<keyof typeof D.sorts>).map((k): [string, string] => [k, D.sorts[k]])} />
+          <Pick label={D.sortBy} value={sort} onChange={(v) => { setSort(v); setPage(0); }} options={(Object.keys(D.sorts) as Array<keyof typeof D.sorts>).map((k): [string, string] => [k, D.sorts[k]])} />
         </div>
       </div>
       {devices.length === 0 ? <p className="py-3 text-center text-sm text-[var(--muted)]">{D.enabledEmpty}</p> : null}
@@ -3230,10 +3238,8 @@ function EnabledDevices({ devices, channelName, onEdit, onRemove }: {
           </ul>
         </div>
       ) : null}
-      {rows.length > shown.length ? (
-        <Button variant="secondary" className="self-center" onPress={() => setLimit(limit + DEVICE_PAGE)}>
-          {fmt(D.showMore, { n: Math.min(DEVICE_PAGE, rows.length - shown.length), left: rows.length - shown.length })}
-        </Button>
+      {rows.length > PAGE_SIZES[0] ? (
+        <Pager page={at} pages={pages} total={rows.length} size={size} onPage={goPage} onSize={(n) => { setSize(n); setPage(0); }} label={D.pages} testId="iptv-dev-pager" />
       ) : null}
     </section>
   );

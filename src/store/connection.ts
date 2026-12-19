@@ -14,7 +14,15 @@ export type ConnectionStatus =
   | "resolving"
   | "online"
   | "auth-error"
+  /** The server answered, but with an error that is not about the credentials (e.g. Nodo without MediaMTX). */
+  | "degraded"
   | "offline";
+
+/** What a reachable probe means: online, wrong credentials (401/403) or a server that answered with another error. */
+function reachedStatus(result: ProbeResult): ConnectionStatus {
+  if (result.ok) return "online";
+  return result.failure === "auth" ? "auth-error" : "degraded";
+}
 
 export interface Connection {
   status: ConnectionStatus;
@@ -88,7 +96,7 @@ export const useConnection = create<ConnectionState>()((set, get) => {
     if (generation !== runtime.generation) return;
 
     patch(server.id, {
-      status: !active ? "offline" : active.ok ? "online" : "auth-error",
+      status: !active ? "offline" : reachedStatus(active),
       active,
       probes,
       checkedAt: Date.now(),
@@ -102,7 +110,7 @@ export const useConnection = create<ConnectionState>()((set, get) => {
       const mustResolve = runtime.failures.record(result.reachable);
       if (mustResolve) return void connect(server);
       patch(server.id, {
-        status: result.ok ? "online" : result.reachable ? "auth-error" : (get().byServer[server.id]?.status ?? "offline"),
+        status: result.reachable ? reachedStatus(result) : (get().byServer[server.id]?.status ?? "offline"),
         active: result.reachable ? result : current,
         checkedAt: Date.now(),
       });

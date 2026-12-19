@@ -25,6 +25,18 @@ export function ConnectionChip() {
         </Chip>
       );
     }
+    case "degraded": {
+      // Nodo answers, MediaMTX behind it does not (503), or the server returned another error.
+      const network = connection.active ? t.network[connection.active.endpoint.type] : "";
+      const code = connection.active?.status;
+      const text = code === 503 ? t.connection.noMediamtx : fmt(t.connection.serverError, { code: code ?? "?" });
+      return (
+        <Chip size="sm" color="warning" variant="soft">
+          <Wifi size={14} aria-hidden />
+          <span title={code === 503 ? t.connection.noMediamtxHint : undefined}>{network ? `${network} · ${text}` : text}</span>
+        </Chip>
+      );
+    }
     case "auth-error":
       return (
         <Chip size="sm" color="warning" variant="soft">

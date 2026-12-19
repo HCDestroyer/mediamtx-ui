@@ -93,16 +93,17 @@ export default function ChannelsPage() {
   const trend = (pick: (p: (typeof history)[number]) => number) => history.map(pick);
   const connecting = connection.status === "idle" || connection.status === "resolving";
 
-  if (connection.status === "offline" || connection.status === "auth-error") {
+  if (connection.status === "offline" || connection.status === "auth-error" || connection.status === "degraded") {
     const offline = connection.status === "offline";
+    const degraded = connection.status === "degraded";
     return (
       <div className="flex flex-col gap-4">
         <h1 className="page-title">{t.channels.title}</h1>
         <Alert status={offline ? "danger" : "warning"}>
           <Alert.Indicator />
           <Alert.Content>
-            <Alert.Title>{offline ? t.channels.offlineTitle : t.channels.credentialsTitle}</Alert.Title>
-            <Alert.Description>{offline ? t.channels.offlineBody : t.channels.errorAuth}</Alert.Description>
+            <Alert.Title>{offline ? t.channels.offlineTitle : degraded ? t.channels.degradedTitle : t.channels.credentialsTitle}</Alert.Title>
+            <Alert.Description>{offline ? t.channels.offlineBody : degraded ? t.connection.noMediamtxHint : t.channels.errorAuth}</Alert.Description>
           </Alert.Content>
         </Alert>
         <div>
