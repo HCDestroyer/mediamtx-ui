@@ -728,7 +728,10 @@ internal fun KidsEditPanel(
 
 /** A message of the operator over the picture: a banner at the bottom, a card in the middle, the notice full screen. */
 @Composable
-internal fun MessageCard(p: com.nodo.tv.data.MessagePick, done: String, tv: Boolean, channelName: String, modifier: Modifier, onOk: () -> Unit, onClose: () -> Unit) {
+internal fun MessageCard(
+    p: com.nodo.tv.data.MessagePick, done: String, tv: Boolean, channelName: String, modifier: Modifier, onOk: () -> Unit, onClose: () -> Unit,
+    onClosePicked: Boolean = false,
+) {
     val m = p.message
     val live = m.kind == "evento"
     val kicker = when {
@@ -780,12 +783,20 @@ internal fun MessageCard(p: com.nodo.tv.data.MessagePick, done: String, tv: Bool
             T(m.title, 48, weight = FontWeight.Black)
             if (text.isNotEmpty()) T(text, 26, C.muted, modifier = Modifier.widthIn(max = px(780)))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(px(12)), modifier = if (full) Modifier else Modifier.align(Alignment.End)) {
-            if (ok.isNotEmpty()) Box(Modifier.background(C.gold, RoundedCornerShape(px(24))).clickable(onClick = onOk).padding(horizontal = px(22), vertical = px(10))) {
-                T(if (tv) "OK · $ok" else ok, 18, C.ink, FontWeight.Black)
+        // With a remote, a gold ring marks the button OK presses: OK first, Atrás · Cerrar after left or right.
+        val closeOn = tv && (onClosePicked || ok.isEmpty())
+        val ring = Modifier.border(px(4), C.gold, RoundedCornerShape(px(30))).padding(px(6))
+        val noRing = Modifier.padding(px(10))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = if (full) Modifier else Modifier.align(Alignment.End)) {
+            if (ok.isNotEmpty()) Box(if (tv && !closeOn) ring else noRing) {
+                Box(Modifier.background(C.gold, RoundedCornerShape(px(24))).clickable(onClick = onOk).padding(horizontal = px(22), vertical = px(10))) {
+                    T(if (tv) "OK · $ok" else ok, 18, C.ink, FontWeight.Black)
+                }
             }
-            Box(Modifier.background(C.chip, RoundedCornerShape(px(24))).clickable(onClick = onClose).padding(horizontal = px(22), vertical = px(10))) {
-                T(if (tv) "Atrás · Cerrar" else "Cerrar", 18, weight = FontWeight.Black)
+            Box(if (closeOn) ring else noRing) {
+                Box(Modifier.background(C.chip, RoundedCornerShape(px(24))).clickable(onClick = onClose).padding(horizontal = px(22), vertical = px(10))) {
+                    T(if (tv) "Atrás · Cerrar" else "Cerrar", 18, weight = FontWeight.Black)
+                }
             }
         }
     }

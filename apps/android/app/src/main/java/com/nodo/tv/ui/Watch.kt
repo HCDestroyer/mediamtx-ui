@@ -142,6 +142,8 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     var rest by remember { mutableStateOf("bed") } // why kids mode rests: bed or time
     var msg by remember { mutableStateOf<MessagePick?>(null) } // the operator's message on screen
     var msgDone by remember { mutableStateOf("") } // "Listo: le avisamos…" after Recordarme
+    var msgOnClose by remember { mutableStateOf(false) } // the remote is on "Atrás · Cerrar" instead of OK
+    LaunchedEffect(msg, msgDone) { msgOnClose = false }
     val update by vm.update.collectAsState() // an update of the app on offer from the node
     var msgBooted by remember { mutableStateOf(false) }
     var okHeld by remember { mutableStateOf(false) }
@@ -560,11 +562,17 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             if (ok) { vm.installUpdate(); return true }
             if (back) { vm.laterUpdate(); return true }
         }
-        // An operator's message: OK acts, Back closes; any other key closes a banner and goes on (zapping is never held).
+        // An operator's message: OK presses the button in focus (OK first), left and right move between OK and Atrás,
+        // Back closes; any other key closes a banner and goes on (zapping is never held).
         msg?.let { p ->
-            if (ok) { messageOk(); return true }
+            val card = p.message.kind != "banner"
+            if (ok) { if (card && msgOnClose) closeMessage(true) else messageOk(); return true }
             if (back) { closeMessage(true); return true }
-            if (p.message.kind != "banner") return true
+            if (card && msgDone.isEmpty() && code in listOf(AKey.KEYCODE_DPAD_LEFT, AKey.KEYCODE_DPAD_RIGHT, AKey.KEYCODE_DPAD_UP, AKey.KEYCODE_DPAD_DOWN)) {
+                msgOnClose = code == AKey.KEYCODE_DPAD_RIGHT || code == AKey.KEYCODE_DPAD_DOWN
+                return true
+            }
+            if (card) return true
             closeMessage(true)
         }
         val digit = when (code) {
@@ -1132,7 +1140,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
         msg?.let { p ->
             val card: @Composable (Modifier) -> Unit = { mod ->
                 MessageCard(p, msgDone, vm.isTv, all.firstOrNull { it.key == p.message.channel }?.name.orEmpty(), mod,
-                    onOk = { messageOk() }, onClose = { closeMessage(true) })
+                    onOk = { messageOk() }, onClose = { closeMessage(true) }, onClosePicked = msgOnClose)
             }
             if (portrait) Scaled { Box(Modifier.fillMaxSize()) { card(Modifier.align(alignmentOf(p.message.place))) } }
             else card(Modifier.align(alignmentOf(p.message.place)))
