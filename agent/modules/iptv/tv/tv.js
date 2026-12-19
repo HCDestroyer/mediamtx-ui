@@ -1736,7 +1736,7 @@
       ["Configurada por el operador", set + (c.delivery && c.delivery !== "hls" ? " (este equipo usa HLS)" : "")],
       ["Reserva de video", (steady ? "mayor, hasta 14 s" : "normal, hasta 8 s") + (state.prefs.buffer === "auto" ? " · automática" : "")],
       ["Conexión", c.link === "inalambrico" ? "inalámbrica" : "cable o fibra"],
-      ["Reproductor", window.Hls && window.Hls.isSupported() ? "hls.js " + (window.Hls.version || "") : "el del sistema"],
+      ["Reproductor", nativeHls() ? "el de la TV (HLS nativo)" : window.Hls && window.Hls.isSupported() ? "hls.js " + (window.Hls.version || "") : "el del sistema"],
     ];
   }
 
@@ -1817,6 +1817,15 @@
     return Boolean((state.config && state.config.link === "inalambrico") || state.netSteady);
   }
 
+  // nativeHls: LG webOS plays the channel with the TV's own HLS player. There hls.js repackages the picture in
+  // JavaScript before the TV decodes it, and a 2020 LG (webOS 5) showed a match striped now and then, while its own
+  // player showed the same channel clean (a modulator and an Android TV on the same signal were clean too).
+  // ?player=hlsjs in the address brings hls.js back, to compare.
+  function nativeHls() {
+    if (/[?&]player=hlsjs\b/.test(location.search)) return false;
+    return kind === "webos" && !!video.canPlayType("application/vnd.apple.mpegurl");
+  }
+
   function hlsOptions() {
     var steady = steadyNow();
     var retry = { maxNumRetry: steady ? 6 : 4, retryDelayMs: 500, maxRetryDelayMs: 4000 };
@@ -1834,7 +1843,7 @@
   function attach(url, ch, attempt) {
     stop();
     state.attached = attempt;
-    if (window.Hls && window.Hls.isSupported()) {
+    if (window.Hls && window.Hls.isSupported() && !nativeHls()) {
       var hls = new window.Hls(hlsOptions());
       state.hls = hls;
       var recoveries = 0;
@@ -1883,6 +1892,13 @@
       }, 12000);
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = url; // Safari and the TVs play HLS themselves
+      // The same watchdog as with hls.js: no picture in 12 s opens the channel again (errors: the "error" listener).
+      setTimeout(function () {
+        if (attempt === state.attempt && state.loading && !state.hls && video.readyState < 2) {
+          stop();
+          retune(ch, attempt);
+        }
+      }, 12000);
     } else {
       failed(ch, { title: "Este navegador no reproduce el canal", text: "Abra Nodo Play en otro navegador, o en la app de su TV." });
       return;
@@ -1933,6 +1949,20 @@
   }
   video.addEventListener("playing", shown);
   video.addEventListener("timeupdate", shown);
+
+  // The TV's own player (no hls.js): a failed channel opens again, and its stops count like hls.js's for the report.
+  video.addEventListener("error", function () {
+    var ch = state.channels[state.current];
+    if (state.hls || !video.getAttribute("src") || !ch || state.attached !== state.attempt) return;
+    var attempt = state.attempt;
+    stop();
+    retune(ch, attempt);
+  });
+  video.addEventListener("waiting", function () {
+    if (state.hls || state.loading || !video.getAttribute("src")) return;
+    state.net.stalls++;
+    if (++state.stallsRecent >= 3) state.netSteady = true;
+  });
 
   // ---- subtitles: the captions that come inside the picture (CEA-608/708) ----
 
