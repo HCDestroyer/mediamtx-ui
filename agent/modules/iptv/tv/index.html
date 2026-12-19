@@ -69,8 +69,9 @@
     <form id="xt-form" class="login-main" autocomplete="off">
       <button id="xt-back" class="back-link" type="button">← Volver</button>
       <h1>Otro servidor</h1>
-      <label for="xt-server">Servidor</label>
-      <input id="xt-server" name="server" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="Vacío: este mismo servidor">
+      <label for="xt-find">Servidor</label>
+      <input id="xt-find" name="find" autocapitalize="off" spellcheck="false" placeholder="Buscar por nombre">
+      <div id="xt-servers" class="xt-servers" role="listbox" aria-label="Servidores"></div>
       <label for="xt-user">Usuario</label>
       <input id="xt-user" name="username" autocapitalize="off" spellcheck="false" required>
       <label for="xt-pass">Contraseña</label>
@@ -80,7 +81,7 @@
     </form>
     <div class="notes">
       <div><b>Canales en vivo</b>Categorías, favoritos y lo que están dando ahora, con el usuario y la contraseña de otro servidor.</div>
-      <div><b>Directo o por Nodo</b>Si el servidor no deja entrar al navegador, Nodo TV pasa por este Nodo, cuando el operador lo autorizó.</div>
+      <div><b>Los que autorizó el operador</b>Elija el servidor de la lista por su nombre. La TV entra a través de este Nodo.</div>
       <div><b>Sin funciones de Nodo</b>Mensajes, pantalla de pago y prueba de red necesitan una cuenta de Nodo.</div>
       <div><b>Queda en esta TV</b>La línea se guarda en el equipo. Para salir: Ajustes → Volver a Nodo.</div>
     </div>

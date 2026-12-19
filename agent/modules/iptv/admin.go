@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"net/http"
 	"strconv"
 	"strings"
@@ -33,6 +34,7 @@ func (m *Module) Routes(r module.Router) {
 	}
 	r.Mux.HandleFunc("GET /api/v1/iptv/config", tech(m.getConfig))
 	r.Mux.HandleFunc("PUT /api/v1/iptv/config", r.Admin(m.putConfig))
+	r.Mux.HandleFunc("GET /api/v1/iptv/relay-catalog", r.Admin(m.getRelayCatalog))
 	r.Mux.HandleFunc("POST /api/v1/iptv/argos/secrets", r.Admin(m.rotateArgos))
 	r.Mux.HandleFunc("GET /api/v1/iptv/summary", tech(m.summary))
 	r.Mux.HandleFunc("GET /api/v1/iptv/sessions", tech(m.sessions))
@@ -120,7 +122,7 @@ func fail(w http.ResponseWriter, err error) {
 		httpx.WriteError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, ErrInvalid):
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, ErrWhitelist):
+	case errors.Is(err, ErrService):
 		httpx.WriteError(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, ErrArgos):
 		httpx.WriteError(w, http.StatusBadGateway, err.Error())
@@ -152,11 +154,60 @@ func hidden(c Config) Config {
 	}
 	c.Argos.Token, c.Argos.Secret, c.Argos.OutToken, c.Argos.OutSecret = mask(c.Argos.Token), mask(c.Argos.Secret), mask(c.Argos.OutToken), mask(c.Argos.OutSecret)
 	c.Alerts.TelegramToken = mask(c.Alerts.TelegramToken)
+	c.License = mask(c.License)
 	return c
 }
 
+// getRelayCatalog is the Nodo service's catalog for the saved license, asked now; when the service does not answer,
+// the last one it gave, with the reason.
+func (m *Module) getRelayCatalog(w http.ResponseWriter, r *http.Request) {
+	out := map[string]any{}
+	list, err := m.fetchCatalog(r.Context(), m.config().License)
+	if err != nil {
+		list = m.catalogItems()
+		out["error"] = err.Error()
+	}
+	// The logos go inside (small pictures): the panel's <img> cannot send the admin's credentials.
+	type item struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Logo string `json:"logo,omitempty"`
+	}
+	items := make([]item, 0, len(list))
+	for _, c := range list {
+		it := item{ID: c.ID, Name: c.Name}
+		if mime, data, ok := m.relayLogo(c.ID); ok {
+			it.Logo = "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)
+		}
+		items = append(items, it)
+	}
+	out["servers"] = items
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+// serveRelayLogo answers the copy of a catalog server's logo (panel and TVs).
+func serveRelayLogo(m *Module, w http.ResponseWriter, r *http.Request) {
+	mime, data, ok := m.relayLogo(r.PathValue("id"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", mime)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+	w.Header().Set("Cache-Control", "max-age=3600")
+	_, _ = w.Write(data)
+}
+
+// shownConfig is the settings as the panel sees them: secrets hidden, and the relay servers' authorizations.
+func (m *Module) shownConfig(c Config) Config {
+	out := hidden(c)
+	out.XtreamRelayState = m.relayStates(c.XtreamRelay)
+	return out
+}
+
 func (m *Module) getConfig(w http.ResponseWriter, _ *http.Request) {
-	httpx.WriteJSON(w, http.StatusOK, hidden(m.config()))
+	httpx.WriteJSON(w, http.StatusOK, m.shownConfig(m.config()))
 }
 
 // putConfig saves the settings. The token and secret Nodo generates keep their values ("set" or empty in the
@@ -180,13 +231,26 @@ func (m *Module) putConfig(w http.ResponseWriter, r *http.Request) {
 	case "-":
 		c.Alerts.TelegramToken = ""
 	}
-	// A new server for the web app's relay is authorized by the operator's service before it is saved.
-	relay, err := cleanOrigins(c.XtreamRelay, 10, "Xtream servers for the relay")
+	switch c.License { // "set" or empty keeps the license, "-" takes it away
+	case "set", "":
+		c.License = cur.License
+	case "-":
+		c.License = ""
+	}
+	// A new server for the web app's relay is authorized by the Nodo service before it is saved.
+	relay, err := cleanCatalogIDs(c.XtreamRelay)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	if err := m.checkRelayAdds(r.Context(), cur.XtreamRelay, relay); err != nil {
+	// Servers come only from the Nodo service's catalog: nobody types an address.
+	for _, s := range relay {
+		if !slices.Contains(cur.XtreamRelay, s) && !m.inCatalog(s) {
+			fail(w, fmt.Errorf("%w: %s is not in the Nodo service's list; choose the server from the list", ErrInvalid, s))
+			return
+		}
+	}
+	if err := m.authorizeRelay(r.Context(), strings.TrimSpace(c.License), cur.XtreamRelay, relay); err != nil {
 		fail(w, err)
 		return
 	}
@@ -195,7 +259,11 @@ func (m *Module) putConfig(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, hidden(c))
+	m.forgetRelay(c.XtreamRelay)
+	if c.License != cur.License {
+		m.kickService()
+	}
+	httpx.WriteJSON(w, http.StatusOK, m.shownConfig(c))
 }
 
 // rotateArgos generates a new token and signing secret for Argos → Nodo and shows them this once, to copy into

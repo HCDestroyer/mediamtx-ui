@@ -204,16 +204,18 @@ entregado por el otro y el error queda a la vista en la tarjeta.
 - Ajustes: botón azul, tecla «m» o «Ajustes» al final de la fila de categorías.
 - **Otro servidor (modo Xtream escondido).** En la pantalla del código, la de usuario y contraseña, un aviso o Ajustes:
   **▲ ▼ ▲ ▼ ▲** (flechas o canal) en menos de 5 segundos; en un teléfono, 7 toques seguidos en el título; o escribir
-  `xtream` como usuario. Pide servidor (vacío: este mismo Nodo), usuario y contraseña de una línea y muestra sus
-  categorías, canales, favoritos y lo que están dando. La TV nunca dice «Xtream»: dice «Otro servidor», y para salir
-  Ajustes → **Volver a Nodo**.
-  - Primero le habla **directo** al servidor. Si el servidor no deja entrar al navegador (CORS), pasa **por este
-    Nodo**, pero solo hacia los servidores de Ajustes → Nodo TV → «Servidores Xtream que Nodo TV puede usar a través
-    de este Nodo». Ajustes de la TV muestra «por Nodo» cuando va así.
-  - Cada servidor nuevo de esa lista se confirma con el servicio de Nodo antes de guardarse (envía la dirección del
-    servidor y el identificador de este Nodo). Si el servicio dice que no, o no responde, no se guarda. La dirección del
-    servicio se pone al compilar la versión (variable `NODO_WHITELIST_URL` del repositorio); una compilación sin ella no
-    puede autorizar servidores.
+  `xtream` como usuario. Muestra los servidores para elegir **por nombre y logo** («Este mismo servidor» primero, con
+  buscador si son muchos), pide usuario y contraseña de una línea y muestra sus categorías, canales, favoritos y lo
+  que están dando. La TV nunca dice «Xtream»: dice «Otro servidor», y para salir Ajustes → **Volver a Nodo**.
+  - Nadie escribe ni ve una dirección. Los otros servidores salen del **catálogo del servicio de Nodo**: en
+    Ajustes → App de Nodo va la **licencia de Nodo**, y debajo un buscador para agregar servidores del catálogo por
+    nombre. Cada uno se autoriza al guardar y todos se revisan una vez al día, informando el uso. Cada autorización
+    vence: sin respuesta del servicio sigue andando hasta esa fecha, y después se apaga sola. El panel muestra
+    «Autorizado hasta el…» o «No autorizado» con el motivo.
+  - La TV entra a esos servidores **a través de este Nodo**: las listas de video salen con enlaces cifrados, y Nodo
+    quita la dirección de las respuestas y pasa también los logos de los canales. Contrato en
+    `.claude/plan/servicio-nodo.md`; la dirección y la clave pública del servicio se ponen al compilar la versión
+    (variables `NODO_SERVICE_URL` y `NODO_SERVICE_KEY` del repositorio).
   - Mensajes, pantalla de pago, modo niños del operador y prueba de red necesitan una cuenta de Nodo y no están en este modo.
 
 ## App Android

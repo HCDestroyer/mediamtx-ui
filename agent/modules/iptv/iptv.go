@@ -43,9 +43,13 @@ type Config struct {
 	// ("https://tv.example", "http://203.0.113.5:25461"): the panel builds downloaded lists and copied links with
 	// them. Players asking the server directly get links by the address they used, with or without this.
 	PublicURLs []string `json:"publicUrls,omitempty"`
-	// XtreamRelay are Xtream servers ("http://tv.example:8080") Nodo TV may reach through this Nodo when the
-	// server does not let a browser ask it directly (CORS). Empty: the web app only talks to servers that allow it.
+	// XtreamRelay are the ids, in the Nodo service's catalog, of the servers Nodo TV's «Otro servidor» may open
+	// through this Nodo. Their addresses stay inside Nodo (service.go): the panel and the TVs see names and logos.
 	XtreamRelay []string `json:"xtreamRelay,omitempty"`
+	// XtreamRelayState is what the Nodo service said about each relay server: only in the panel's answers.
+	XtreamRelayState []RelayAuth `json:"xtreamRelayState,omitempty"`
+	// License is this Nodo's license from the Nodo service (service.go), which authorizes the relay's servers.
+	License string `json:"license,omitempty"`
 	// Blocks keep addresses and players out of the subscribers' listener (blocks.go).
 	Blocks Blocks `json:"blocks"`
 	// ServerName is what players show as the server.
@@ -133,6 +137,25 @@ func cleanPorts(listen string, ports []int) ([]int, error) {
 // cleanPublicURLs keeps up to 5 http(s) addresses without a path, as origins ("https://tv.example:8443").
 func cleanPublicURLs(in []string) ([]string, error) { return cleanOrigins(in, 5, "public addresses") }
 
+// cleanCatalogIDs keeps up to 20 distinct catalog ids.
+func cleanCatalogIDs(in []string) ([]string, error) {
+	out := []string{}
+	for _, id := range in {
+		id = strings.TrimSpace(id)
+		if id == "" || slices.Contains(out, id) {
+			continue
+		}
+		if !catalogIDRe.MatchString(id) {
+			return nil, fmt.Errorf("%w: %q is not a server of the Nodo service's list", ErrInvalid, id)
+		}
+		out = append(out, id)
+	}
+	if len(out) > 20 {
+		return nil, fmt.Errorf("%w: up to 20 servers", ErrInvalid)
+	}
+	return out, nil
+}
+
 // cleanOrigins keeps up to max http(s) addresses without a path, as origins.
 func cleanOrigins(in []string, max int, what string) ([]string, error) {
 	out := []string{}
@@ -204,6 +227,8 @@ type Module struct {
 	ports  []PortState // the listener's ports and whether each opened
 	key    ed25519.PrivateKey // signs the site descriptor (device_api.go)
 
+	service serviceState // the Nodo service's authorizations of the relay (service.go)
+
 	ffmpeg string // the host's FFmpeg, for the photos of the kids channels (thumbs.go)
 	thumbs thumbs
 }
@@ -268,6 +293,11 @@ func (m *Module) Start(s module.Streams) error {
 		go func() {
 			defer wg.Done()
 			m.runAlerts(ctx)
+		}()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			m.runService(ctx)
 		}()
 		wg.Add(1)
 		go func() {
@@ -363,9 +393,11 @@ func (m *Module) setConfig(c Config) (Config, error) {
 	if c.PublicURLs, perr = cleanPublicURLs(c.PublicURLs); perr != nil {
 		return c, perr
 	}
-	if c.XtreamRelay, perr = cleanOrigins(c.XtreamRelay, 10, "Xtream servers for the relay"); perr != nil {
+	if c.XtreamRelay, perr = cleanCatalogIDs(c.XtreamRelay); perr != nil {
 		return c, perr
 	}
+	c.XtreamRelayState = nil
+	c.License = clean(c.License, 200)
 	if c.Blocks, perr = cleanBlocks(c.Blocks); perr != nil {
 		return c, perr
 	}

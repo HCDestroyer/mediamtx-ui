@@ -4,7 +4,7 @@ import { LogoPicker, LogosSection } from "../components/LogoGallery";
 import { RowMenu } from "../components/RowMenu";
 import { StickyBar } from "../components/StickyBar";
 import { AlertDialog, Alert, Button, Card, Chip, ComboBox, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
-import { TriangleAlert, Repeat, ArrowDown, Bell, Info, Tv, Undo2, Package, Users, CircleCheck, Clock, Ban, Radio, Layers, MonitorSmartphone, ListVideo, Gauge, type LucideIcon, ChartColumn, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, RefreshCw, Send, Smartphone, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
+import { TriangleAlert, Repeat, ArrowDown, Bell, Info, Tv, Undo2, Package, Users, CircleCheck, Clock, Ban, Radio, Layers, MonitorSmartphone, ListVideo, Gauge, type LucideIcon, ChartColumn, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, RefreshCw, Send, Smartphone, Plus, Power, Trash2, Upload, Wallet, X } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
 import { cardChannel, SLATE_TEXT_MAX, SLATE_TITLE_MAX } from "../core/agent/form";
 import type { SlateBackground } from "../core/agent/types";
@@ -3811,10 +3811,88 @@ const SETTINGS_PARTS = ["server", "payment", "guide", "alerts", "cut", "app", "b
 type SettingsPart = (typeof SETTINGS_PARTS)[number];
 
 /** The settings as they would be saved: the draft and the saved config go through it to tell whether anything changed. */
-function settingsPayload(c: IptvConfig, text: { nets: string; wnets: string; guides: string; allow: string; relay: string }): IptvConfig {
+function settingsPayload(c: IptvConfig, text: { nets: string; wnets: string; guides: string; allow: string }): IptvConfig {
   const lines = (s: string) => s.split(/\s+/).map((x) => x.trim()).filter(Boolean);
   return { ...c, multicastNetworks: lines(text.nets), wirelessNetworks: lines(text.wnets), guideSources: lines(text.guides),
-    xtreamRelay: lines(text.relay), argos: { ...c.argos, allowIps: lines(text.allow) } };
+    argos: { ...c.argos, allowIps: lines(text.allow) } };
+}
+
+type RelayItem = { id: string; name: string; logo?: string };
+
+function RelayLogo({ item }: { item?: RelayItem }) {
+  return item?.logo
+    ? <img src={item.logo} alt="" className="size-7 shrink-0 rounded-lg bg-white/10 object-contain" />
+    : <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[var(--surface-secondary)] text-xs font-bold" aria-hidden>{(item?.name ?? "?").slice(0, 1).toUpperCase()}</span>;
+}
+
+/**
+ * The servers «Otro servidor» may open, picked by name from the Nodo service's catalog: nobody types or sees an
+ * address. Each one shows whether the service authorizes it and until when.
+ */
+function RelayPicker({ api, value, state, licensed, disabled, onChange }: {
+  api: ReturnType<typeof iptvApi>; value: string[]; state: NonNullable<IptvConfig["xtreamRelayState"]>; licensed: boolean; disabled: boolean;
+  onChange: (ids: string[]) => void;
+}) {
+  const [items, setItems] = useState<RelayItem[] | null>(null);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    if (!licensed) return;
+    let live = true;
+    api.relayCatalog().then((r) => { if (live) { setItems(r.servers); setError(r.error ?? ""); } }, (e) => { if (live) setError(errorText(e)); });
+    return () => { live = false; };
+  }, [api, licensed]);
+  const byId = new Map((items ?? []).map((i) => [i.id, i]));
+  const left = (items ?? []).filter((i) => !value.includes(i.id));
+  return (
+    <div className="flex flex-col gap-2" data-testid="iptv-relay">
+      <p className="text-sm font-medium">{T.set.xtreamRelay}</p>
+      {!licensed ? <p className="text-xs text-[var(--muted)]">{T.set.relayNeedsLicense}</p> : (
+        <ComboBox selectedKey={null} inputValue={query} onInputChange={setQuery} aria-label={T.set.relayAdd} isDisabled={disabled || !items}
+          menuTrigger="focus" allowsEmptyCollection
+          onSelectionChange={(k) => { if (k !== null) onChange([...value, String(k)]); setQuery(""); }}>
+          <ComboBox.InputGroup>
+            <Input placeholder={items ? T.set.relayAdd : T.set.relayLoading} data-testid="iptv-relay-search" />
+            <ComboBox.Trigger />
+          </ComboBox.InputGroup>
+          <ComboBox.Popover>
+            <ListBox renderEmptyState={() => <p className="px-3 py-2 text-sm text-[var(--muted)]">{items?.length ? T.form.searchNone : T.set.relayEmpty}</p>}>
+              {left.map((i) => (
+                <ListBox.Item key={i.id} id={i.id} textValue={i.name}>
+                  <span className="flex items-center gap-2"><RelayLogo item={i} /><span className="break-words">{i.name}</span></span>
+                </ListBox.Item>
+              ))}
+            </ListBox>
+          </ComboBox.Popover>
+        </ComboBox>
+      )}
+      {error ? <p className="text-xs text-[var(--danger)]" title={error}>{T.set.relayCatalogError}</p> : null}
+      {value.length ? (
+        <ul className="flex flex-col gap-1.5" data-testid="iptv-relay-state">
+          {value.map((id) => {
+            const s = state.find((x) => x.id === id);
+            const item = byId.get(id) ?? (s?.name ? { id, name: s.name } : undefined);
+            const on = Boolean(s?.allowed && (s.until ?? 0) * 1000 > Date.now());
+            return (
+              <li key={id} className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] px-3 py-2 text-sm">
+                <RelayLogo item={item} />
+                <span className="min-w-0 flex-1 basis-32 break-words font-medium">{item?.name ?? T.set.relayUnknown}</span>
+                {s ? (
+                  <>
+                    <Chip size="sm" variant="soft" color={on ? "success" : "danger"}>{on ? T.set.relayOn : T.set.relayOff}</Chip>
+                    <span className="text-xs text-[var(--muted)]">{on && s.until ? fmt(T.set.relayUntil, { date: new Date(s.until * 1000).toLocaleDateString("es") }) : s.message || ""}</span>
+                  </>
+                ) : <span className="text-xs text-[var(--muted)]">{T.set.relayPending}</span>}
+                <Button isIconOnly size="sm" variant="ghost" aria-label={fmt(T.set.relayRemove, { name: item?.name ?? id })} isDisabled={disabled}
+                  onPress={() => onChange(value.filter((x) => x !== id))}><X size={14} /></Button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      <p className="text-xs text-[var(--muted)]">{T.set.xtreamRelayHelp}</p>
+    </div>
+  );
 }
 
 
@@ -3823,7 +3901,6 @@ function settingsPayload(c: IptvConfig, text: { nets: string; wnets: string; gui
 const settingsText = (c: IptvConfig) => ({
   nets: (c.multicastNetworks ?? []).join("\n"), wnets: (c.wirelessNetworks ?? []).join("\n"),
   guides: (c.guideSources ?? []).join("\n"), allow: (c.argos.allowIps ?? []).join("\n"),
-  relay: (c.xtreamRelay ?? []).join("\n"),
 });
 
 /**
@@ -3858,7 +3935,7 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
   // Which parts hold a change, for the dots of the menu.
   const pick = (x: IptvConfig): Record<SettingsPart, unknown> => ({
     server: [x.listen, x.extraPorts ?? [], (x.publicUrls ?? []).map((u) => u.trim()).filter(Boolean), x.serverName, x.supportPhone], payment: x.payment, guide: x.guideSources, alerts: x.alerts, cut: x.cutChannel,
-    app: [x.multicastNetworks, x.wirelessNetworks, x.xtreamRelay ?? []],
+    app: [x.multicastNetworks, x.wirelessNetworks, x.xtreamRelay ?? [], x.license ?? ""],
     blocks: [(x.blocks?.ips ?? []).map((s) => s.trim()).filter(Boolean), (x.blocks?.agents ?? []).map((s) => s.trim()).filter(Boolean)],
     argos: [x.argos.enabled, x.argos.allowIps, x.argos.url, x.argos.companyId, x.argos.outToken, x.argos.outSecret],
   });
@@ -3959,11 +4036,11 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
             <TextArea rows={2} spellCheck={false} className="font-mono text-xs" placeholder="100.64.0.0/10" data-testid="iptv-wireless-nets" />
             <p className="text-xs text-[var(--muted)]">{T.set.wirelessNetsHelp}</p>
           </TextField>
-          <TextField value={text.relay} onChange={setTextField("relay")} isDisabled={!isAdmin}>
-            <Label>{T.set.xtreamRelay}</Label>
-            <TextArea rows={2} spellCheck={false} className="font-mono text-xs" placeholder="http://tv.example:8080" data-testid="iptv-xtream-relay" />
-            <p className="text-xs text-[var(--muted)]">{T.set.xtreamRelayHelp}</p>
-          </TextField>
+          <Field label={T.set.license} help={T.set.licenseHelp} type="password" disabled={!isAdmin} testId="iptv-license"
+            value={c.license === "set" ? "" : c.license ?? ""} placeholder={c.license === "set" ? T.set.licenseSet : ""}
+            onChange={(v) => setC({ ...c, license: v || (base.license === "set" ? "set" : "") })} />
+          <RelayPicker api={api} value={c.xtreamRelay ?? []} state={base.xtreamRelayState ?? []} licensed={base.license === "set"} disabled={!isAdmin}
+            onChange={(xtreamRelay) => setC({ ...c, xtreamRelay })} />
           {key ? (
             <dl className="grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1 rounded-xl bg-[var(--surface-secondary)] p-3 text-xs">
               <dt>{T.set.siteKey}</dt><dd className="break-all font-mono" data-testid="iptv-site-key">{key.publicKey}</dd>

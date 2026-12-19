@@ -43,6 +43,8 @@ func newDeviceLimits() deviceLimits {
 
 func (m *Module) deviceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+deviceAPI+"/sitio", m.siteDescriptor)
+	mux.HandleFunc("GET "+deviceAPI+"/servidores", m.otherServers)
+	mux.HandleFunc("GET "+deviceAPI+"/servidores/{id}/logo", func(w http.ResponseWriter, r *http.Request) { serveRelayLogo(m, w, r) })
 	mux.HandleFunc("GET "+deviceAPI+"/openapi.yaml", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
 		_, _ = w.Write(deviceOpenAPI)
@@ -774,6 +776,22 @@ func (m *Module) deviceSegment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.serveSegment(w, r, sub, r.PathValue("id"), seg, who)
+}
+
+// otherServers lists, by name, the servers Nodo TV's «Otro servidor» may open: the ones the operator chose from the
+// Nodo service's catalog and that are authorized now. The app picks one; nobody types an address.
+func (m *Module) otherServers(w http.ResponseWriter, _ *http.Request) {
+	list := []map[string]string{}
+	for _, c := range m.activeRelayServers() {
+		e := map[string]string{"id": c.ID, "nombre": c.Name}
+		if c.Logo {
+			e["logo"] = deviceAPI + "/servidores/" + c.ID + "/logo"
+		}
+		list = append(list, e)
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"servidores": list})
 }
 
 // tvProblem is an RFC 9457 answer with "mensaje": the text the TV shows as it is, for a viewer.

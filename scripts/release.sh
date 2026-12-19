@@ -12,10 +12,12 @@ version="${1:-$(git -C "$root" describe --tags --always 2>/dev/null || echo dev)
 out="$root/release"
 rm -rf "$out" && mkdir -p "$out"
 
-# NODO_WHITELIST_URL is the operator's service that authorizes the web app's Xtream relay servers; it comes from
-# the build environment (a repository variable in CI) so the address is not in the source.
-flags="-s -w -X main.version=$version"
-[ -n "${NODO_WHITELIST_URL:-}" ] && flags="$flags -X nodo/agent/modules/iptv.whitelistURL=$NODO_WHITELIST_URL"
+# NODO_SERVICE_URL and NODO_SERVICE_KEY are the Nodo service (licenses, relay authorizations) and its Ed25519
+# public key; they come from the build environment (repository variables in CI) so they are not in the source.
+iptv="nodo/agent/modules/iptv"
+flags="-s -w -X main.version=$version -X $iptv.nodoVersion=$version"
+[ -n "${NODO_SERVICE_URL:-}" ] && flags="$flags -X $iptv.serviceURL=$NODO_SERVICE_URL"
+[ -n "${NODO_SERVICE_KEY:-}" ] && flags="$flags -X $iptv.serviceKey=$NODO_SERVICE_KEY"
 for edition in ${EDITIONS:-full site tv}; do
   case "$edition" in
     full) prefix="nodo-agent"; cmd="./cmd/nodo-agent" ;;

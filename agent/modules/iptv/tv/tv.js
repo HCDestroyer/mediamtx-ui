@@ -130,7 +130,7 @@
   var KEY_KIDS_USED = "nodo.tv.kidsUsed"; // {day, sec, extra}: what kids mode watched today, and minutes an adult added // until when (ms) an adult let kids mode go on past bedtime
   var KEY_KIDS_PICK = "nodo.tv.kidsPick"; // {add: [keys], del: [keys]}: what the family changed in kids mode
   var KEY_PREFS = "nodo.tv.prefs";
-  var KEY_XC = "nodo.tv.xtream"; // {server, user, pass, via}: the Xtream line of the hidden Xtream mode, or nothing
+  var KEY_XC = "nodo.tv.xtream"; // {sid, name, user, pass}: the line of «Otro servidor» (sid "" is this Nodo), or nothing
   var APP_VERSION = "web-0.3";
   // The build this page runs (the ?v= the server put on tv.js); empty when the app carries its own files.
   var WEB_BUILD = (function () {
@@ -388,44 +388,29 @@
     });
   });
 
-  // ---- Xtream mode: the live channels of an Xtream Codes server (this Nodo's own port, or another panel) ----
-  // Like the Android app's: categories, channels in HLS, favourites and now and next. The browser asks the server
-  // directly when it allows it (CORS); otherwise through this Nodo's relay (/tv/xc/…), for the servers the operator
-  // authorized. Nodo's own features (messages, payment, network test) need the Nodo API and are not in this mode.
+  // ---- «Otro servidor»: the live channels of an Xtream Codes server (the hidden Xtream mode) ----
+  // Like the Android app's: categories, channels in HLS, favourites and now and next. The viewer picks the server by
+  // name from the ones the operator authorized (GET /servidores) and never sees or types an address: this Nodo's own
+  // Xtream is asked directly, the others through this Nodo's relay (/tv/xc/…, by the server's id). Nodo's own
+  // features (messages, payment, network test) need the Nodo API and are not in this mode.
 
   function xcSaved() {
     try {
       var x = JSON.parse(localStorage.getItem(KEY_XC) || "null");
-      return x && x.server && x.user ? x : null;
+      return x && x.user && typeof x.sid === "string" ? x : null;
     } catch (e) { return null; }
-  }
-
-  // xcOrigin turns what was typed into an origin: "tv.example:8080" is http://tv.example:8080; empty is this Nodo.
-  function xcOrigin(raw) {
-    raw = String(raw || "").trim();
-    if (!raw) return location.origin;
-    if (!/^https?:\/\//i.test(raw)) raw = "http://" + raw;
-    var m = /^(https?:\/\/[^\/?#]+)/i.exec(raw);
-    return m ? m[1].toLowerCase() : raw;
   }
 
   function xcQuery(x, action, extra) {
     return "username=" + encodeURIComponent(x.user) + "&password=" + encodeURIComponent(x.pass) + (action ? "&action=" + action : "") + (extra || "");
   }
 
-  // xcFetch asks the API directly, and through the relay when the browser may not (a network error is what a
-  // refused CORS looks like). The way that worked is kept for the line.
+  // xcFetch asks this Nodo's own Xtream API, or another server's through the relay by its id.
   function xcFetch(x, q) {
-    var go = function (via) {
-      var url = via === "relay" ? "/tv/xc/api?o=" + encodeURIComponent(x.server) + "&" + q : x.server + "/player_api.php?" + q;
-      return fetch(url, { cache: "no-store" }).then(function (r) { return { via: via, r: r }; });
-    };
-    if (x.server === location.origin) return go("direct");
-    return go(x.via || "direct").catch(function (e) {
-      if (x.via === "relay") throw e;
-      return go("relay");
-    }).catch(function () {
-      throw new Error("No se pudo llegar a ese servidor. Revise la dirección y el puerto.");
+    var via = x.sid ? "relay" : "direct";
+    var url = x.sid ? "/tv/xc/api?s=" + encodeURIComponent(x.sid) + "&" + q : "/player_api.php?" + q;
+    return fetch(url, { cache: "no-store" }).then(function (r) { return { via: via, r: r }; }, function () {
+      throw new Error("No se pudo llegar a ese servidor. Pruebe de nuevo en un momento.");
     });
   }
 
@@ -438,8 +423,7 @@
         if (o.via === "relay" && d && d.code && d.mensaje) throw new Error(d.mensaje);
         if (r.status === 401 || r.status === 403) throw new Error("Usuario o contraseña incorrectos.");
         if (!r.ok) throw new Error("El servidor respondió " + r.status + ".");
-        if (d === undefined) throw new Error("El servidor respondió, pero no es un servidor compatible. Revise la dirección y el puerto.");
-        x.via = o.via;
+        if (d === undefined) throw new Error("El servidor respondió, pero no como se esperaba. Pruebe de nuevo en un momento.");
         return d;
       });
     });
@@ -448,7 +432,7 @@
   function xcLogin(x) {
     return xcApi(x, "").then(function (d) {
       var info = d && d.user_info;
-      if (!info) throw new Error("Esa dirección no es un servidor compatible.");
+      if (!info) throw new Error("Ese servidor no respondió como se esperaba.");
       if (String(info.auth) !== "1") throw new Error("Usuario o contraseña incorrectos.");
       var st = String(info.status || "");
       if (st && st.toLowerCase() !== "active") throw new Error(st.toLowerCase() === "expired" ? "La cuenta venció." : "La cuenta está en pausa (" + st + ").");
@@ -457,8 +441,8 @@
   }
 
   function xcLive(x, id) {
-    if (x.via === "relay") return "/tv/xc/live?o=" + encodeURIComponent(x.server) + "&" + xcQuery(x) + "&id=" + id;
-    return x.server + "/live/" + encodeURIComponent(x.user) + "/" + encodeURIComponent(x.pass) + "/" + id + ".m3u8";
+    if (x.sid) return "/tv/xc/live?s=" + encodeURIComponent(x.sid) + "&" + xcQuery(x) + "&id=" + id;
+    return "/live/" + encodeURIComponent(x.user) + "/" + encodeURIComponent(x.pass) + "/" + id + ".m3u8";
   }
 
   function xcLineup(x) {
@@ -558,16 +542,58 @@
     });
   }
 
+  // The servers to pick from: this Nodo first, then the ones the operator authorized, by name and logo.
+  var xtPick = { list: [], sid: "", name: "" };
   function openXtream() {
     clearTimeout(state.pollTimer);
     var x = state.xc || {};
-    $("xt-server").value = x.server && x.server !== location.origin ? x.server : "";
+    xtPick.sid = x.sid || "";
+    xtPick.name = x.name || "";
+    $("xt-find").value = "";
     $("xt-user").value = x.user || "";
     $("xt-pass").value = "";
     $("xt-error").textContent = "";
+    xtPick.list = [{ id: "", nombre: "Este mismo servidor" }];
+    renderServers();
     show("xtream");
-    $("xt-server").focus();
+    call("GET", "/servidores").then(function (r) {
+      xtPick.list = [{ id: "", nombre: "Este mismo servidor" }].concat((r.data && r.data.servidores) || []);
+      renderServers();
+    }).catch(function () {});
+    var first = $("xt-servers").querySelector("button.on") || $("xt-servers").querySelector("button");
+    if (first) first.focus();
   }
+
+  function renderServers() {
+    var box = $("xt-servers"), q = $("xt-find").value.trim().toLowerCase();
+    $("xt-find").hidden = xtPick.list.length < 6; // a short list needs no search
+    box.innerHTML = "";
+    var shown = xtPick.list.filter(function (s) { return !q || s.nombre.toLowerCase().indexOf(q) >= 0; });
+    if (!shown.length) box.appendChild(el("p", "empty", "Ningún servidor con ese nombre."));
+    shown.forEach(function (s) {
+      var b = el("button", s.id === xtPick.sid ? "on" : "");
+      b.type = "button";
+      b.setAttribute("role", "option");
+      b.setAttribute("aria-selected", s.id === xtPick.sid ? "true" : "false");
+      if (s.logo) {
+        var img = el("img");
+        img.alt = "";
+        img.src = s.logo;
+        b.appendChild(img);
+      } else {
+        b.appendChild(el("i", "", s.id ? s.nombre.slice(0, 1).toUpperCase() : "N"));
+      }
+      b.appendChild(el("span", "", s.nombre));
+      b.addEventListener("click", function () {
+        xtPick.sid = s.id;
+        xtPick.name = s.id ? s.nombre : "";
+        renderServers();
+        $("xt-user").focus();
+      });
+      box.appendChild(b);
+    });
+  }
+  $("xt-find").addEventListener("input", renderServers);
 
   $("xt-back").addEventListener("click", function () {
     if (state.channels.length) { show(""); return; }
@@ -576,7 +602,7 @@
   });
   $("xt-form").addEventListener("submit", function (ev) {
     ev.preventDefault();
-    var x = { server: xcOrigin($("xt-server").value), user: $("xt-user").value.trim(), pass: $("xt-pass").value, via: "" };
+    var x = { sid: xtPick.sid, name: xtPick.name, user: $("xt-user").value.trim(), pass: $("xt-pass").value };
     var go = $("xt-go");
     if (go.disabled) return;
     $("xt-error").textContent = "";
@@ -2422,7 +2448,7 @@
         set: function (v) { state.prefs.start = v; }, show: function (v) { return v === "first" ? "Canal de inicio" : "Último canal visto"; } });
     }
     if (state.xc) {
-      rows.push({ label: "Otro servidor", note: state.xc.user + " · " + state.xc.server.replace(/^https?:\/\//, "") + (state.xc.via === "relay" ? " · por Nodo" : ""), action: openXtream });
+      rows.push({ label: "Otro servidor", note: state.xc.user + " · " + (state.xc.name || "Este mismo servidor"), action: openXtream });
       rows.push({ label: "Volver a Nodo", note: "Deja el otro servidor y vuelve a la cuenta de Nodo de esta TV", action: xcExit });
     } else {
       rows.push({ label: "Mi cuenta", note: "Estado de cuenta y cerrar sesión", action: showStatement });
@@ -2615,7 +2641,7 @@
     if (a.expiresAt) add("Servicio hasta", new Date(a.expiresAt * 1000).toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" }));
     add("Este equipo", (KINDS[kind] || kind) + (state.config && state.config.label ? " · " + state.config.label : ""));
     add("Código del equipo", state.code);
-    add("Servidor", state.xc ? state.xc.server.replace(/^https?:\/\//, "") + (state.xc.via === "relay" ? " · por Nodo" : "") : location.host);
+    add("Servidor", state.xc ? state.xc.name || "Este mismo servidor" : location.host);
     add("Canales", String(state.channels.length));
     add("Reproducción", "HLS" + (state.config && state.config.delivery && state.config.delivery !== "hls" ? " (operador: " + (DELIVERY_NAMES[state.config.delivery] || state.config.delivery) + ")" : ""));
     var n = state.net, tst = n.test;

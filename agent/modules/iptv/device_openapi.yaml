@@ -352,6 +352,40 @@ paths:
       summary: Soltar el permiso de multicast (dejó de ver o pasó a HTTP)
       responses:
         "204": { description: Soltado }
+  /servidores:
+    get:
+      summary: Otros servidores que el operador autorizó para «Otro servidor» de Nodo TV web
+      security: []
+      description: |
+        Solo nombre y logo: la dirección queda dentro de Nodo y la TV entra por él (`/tv/xc/…?s=<id>`). Son los que
+        el operador eligió del catálogo del servicio de Nodo y que el servicio autoriza ahora. Vacía si no hay.
+      responses:
+        "200":
+          description: Los servidores.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [servidores]
+                properties:
+                  servidores:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, nombre]
+                      properties:
+                        id: { type: string, examples: ["42"] }
+                        nombre: { type: string, examples: ["TV Ejemplo"] }
+                        logo: { type: string, description: Ruta del logo en este Nodo, si lo tiene., examples: ["/nodo/v1/servidores/42/logo"] }
+  /servidores/{id}/logo:
+    get:
+      summary: Logo de un servidor del catálogo (copia en este Nodo)
+      security: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: La imagen. }
+        "404": { description: Sin logo. }
   /live/{token}/{file}:
     get:
       summary: Reproducción por HTTP-TS (`<streamId>.ts`) o lista HLS (`<streamId>.m3u8`)

@@ -24,7 +24,8 @@ jobs:
       - name: Linux amd64 and arm64 tarballs with checksums
         run: scripts/release.sh "${GITHUB_REF_NAME}"
         env:
-          NODO_WHITELIST_URL: ${{ vars.NODO_WHITELIST_URL }}
+          NODO_SERVICE_URL: ${{ vars.NODO_SERVICE_URL }}
+          NODO_SERVICE_KEY: ${{ vars.NODO_SERVICE_KEY }}
       - uses: actions/upload-artifact@v4
         with:
           name: agent

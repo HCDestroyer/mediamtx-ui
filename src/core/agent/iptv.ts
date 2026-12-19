@@ -294,8 +294,12 @@ export interface IptvConfig { listen: string;
   extraPorts?: number[];
   /** How subscribers reach this server from outside (reverse proxy, NAT): lists and links are built with them. */
   publicUrls?: string[];
-  /** Xtream servers Nodo TV may reach through this Nodo (each one authorized by the operator's service when added). */
+  /** Catalog ids of the servers «Otro servidor» may open through this Nodo (each authorized by the Nodo service). */
   xtreamRelay?: string[];
+  /** What the Nodo service said about each relay server (answers only). */
+  xtreamRelayState?: { id: string; name?: string; allowed: boolean; until?: number; code?: string; message?: string; checkedAt?: number }[];
+  /** This Nodo's license from the Nodo service; "set" when there is one, "-" to remove it. */
+  license?: string;
   /** Addresses (or networks) and players (pieces of the User-Agent) kept out of the subscribers' listener. */
   blocks?: { ips?: string[]; agents?: string[] }; serverName?: string; supportPhone?: string;
   /** Stream id of the operator's channel a subscriber cut for not paying can still watch; absent or 0: none. */
@@ -622,6 +626,8 @@ export function iptvApi(client: AgentClient) {
   return {
     config: () => r<IptvConfig>("GET", `${base}/config`),
     saveConfig: (c: IptvConfig) => r<IptvConfig>("PUT", `${base}/config`, c),
+    /** The Nodo service's catalog for the saved license: names and logos, never addresses. */
+    relayCatalog: () => r<{ servers: { id: string; name: string; logo?: string }[]; error?: string }>("GET", `${base}/relay-catalog`),
     /** New token and secret for Argos → Nodo, returned this once. */
     rotateArgos: () => r<{ token: string; secret: string }>("POST", `${base}/argos/secrets`),
     summary: () => r<IptvSummary>("GET", `${base}/summary`),
