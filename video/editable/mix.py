@@ -3,8 +3,8 @@ from scipy.signal import butter, lfilter, resample_poly
 SR=44100
 MODE=sys.argv[1] if len(sys.argv)>1 else 'app'   # app | panel
 CFG={
- 'app':  dict(DUR=30.0, cuts=[0.4,6.5,14.0,19.0,23.2], risers=[12.2,17.5], blips=[[8.0,8.4,8.8,9.2,9.6,10.0,10.4,10.8],[15.0,15.6,16.2,16.8]], outw=21.0, hit=26.5,
-              starts={'n1':2.7,'n2':7.0,'n3':14.6,'n4':19.6,'n5':25.2}, out='../public/nodo/nodo_mix.wav'),
+ 'app':  dict(DUR=40.6, cuts=[0.4,6.4,13.4,20.8,27.2,33.6], risers=[4.8,11.8,19.0,25.8,31.8], blips=[[15.0,15.6,16.2,16.8]], outw=33.0, hit=34.2,
+              starts={'n1':2.7,'a2':7.0,'a3':14.0,'a4':21.4,'a5':27.8,'a6':34.4}, out='../public/nodo/nodo_mix.wav'),
  'panel':dict(DUR=34.0, cuts=[0.4,6.0,12.5,19.0,25.5], risers=[10.5,17.0,23.5], blips=[[7.0,7.5,8.0,8.5],[13.5,14.0,14.5]], outw=28.5, hit=31.0,
               starts={'p1':2.6,'p2':6.8,'p3':13.2,'p4':19.8,'p5':26.4}, out='../public/nodo/panel_mix.wav'),
 }[MODE]

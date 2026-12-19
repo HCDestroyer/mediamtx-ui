@@ -34,7 +34,18 @@ const CH: [string, string][] = [
   ['SERIES', '#34d399'], ['MÚSICA', '#f472b6'], ['INFANTIL', '#fcd34d'],
   ['FÚTBOL', C.lime], ['DOCUMENTALES', '#60a5fa'], ['ESTRENOS', '#f87171'],
 ];
-const AppScreen: React.FC<{w: number; h: number; t: number; cols?: number}> = ({w, h, t, cols = 2}) => {
+type Shot = {src: string; at: number};
+const appImg = (n: string) => staticFile(`nodo/app/${n}.png`);
+// Pantalla con capturas reales: cada captura entra con fundido en su cuadro `at`
+const RealScreen: React.FC<{w: number; h: number; t: number; shots: Shot[]}> = ({w, h, t, shots}) => (
+  <div style={{width: w, height: h, background: '#101216', position: 'relative', overflow: 'hidden'}}>
+    {shots.map((sh, i) => (
+      <Img key={i} src={sh.src} style={{position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: i === 0 ? 1 : lerp(t, sh.at, sh.at + 10, 0, 1)}} />
+    ))}
+  </div>
+);
+const AppScreen: React.FC<{w: number; h: number; t: number; cols?: number; shots?: Shot[]}> = ({w, h, t, cols = 2, shots}) => {
+  if (shots) return <RealScreen w={w} h={h} t={t} shots={shots} />;
   const rows = Math.ceil(9 / cols);
   const pad = w * 0.04;
   const gw = (w - pad * (cols + 1)) / cols;
@@ -73,21 +84,21 @@ const Shell: React.FC<{w: number; h: number; r: number; bezel: number; children:
     <div style={{borderRadius: r * 0.7, overflow: 'hidden', width: w, height: h}}>{children}</div>
   </div>
 );
-const Phone: React.FC<{t: number; style?: React.CSSProperties}> = ({t, style}) => (
-  <Shell w={320} h={680} r={52} bezel={12} style={style}><AppScreen w={320} h={680} t={t} cols={2} /></Shell>
+const Phone: React.FC<{t: number; style?: React.CSSProperties; shots?: Shot[]}> = ({t, style, shots}) => (
+  <Shell w={320} h={680} r={52} bezel={12} style={style}><AppScreen w={320} h={680} t={t} cols={2} shots={shots} /></Shell>
 );
-const Tablet: React.FC<{t: number; style?: React.CSSProperties}> = ({t, style}) => (
-  <Shell w={620} h={430} r={34} bezel={14} style={style}><AppScreen w={620} h={430} t={t} cols={3} /></Shell>
+const Tablet: React.FC<{t: number; style?: React.CSSProperties; shots?: Shot[]}> = ({t, style, shots}) => (
+  <Shell w={620} h={430} r={34} bezel={14} style={style}><AppScreen w={620} h={430} t={t} cols={3} shots={shots} /></Shell>
 );
-const Laptop: React.FC<{t: number; style?: React.CSSProperties}> = ({t, style}) => (
+const Laptop: React.FC<{t: number; style?: React.CSSProperties; shots?: Shot[]}> = ({t, style, shots}) => (
   <div style={{transformStyle: 'preserve-3d', ...style}}>
-    <Shell w={720} h={430} r={22} bezel={12}><AppScreen w={720} h={430} t={t} cols={3} /></Shell>
+    <Shell w={720} h={430} r={22} bezel={12}><AppScreen w={720} h={430} t={t} cols={3} shots={shots} /></Shell>
     <div style={{width: 820, height: 22, margin: '0 -50px', borderRadius: '0 0 30px 30px', background: 'linear-gradient(#4a4d57,#17181c)', boxShadow: '0 20px 40px #000a'}} />
   </div>
 );
-const Tv: React.FC<{t: number; style?: React.CSSProperties}> = ({t, style}) => (
+const Tv: React.FC<{t: number; style?: React.CSSProperties; shots?: Shot[]}> = ({t, style, shots}) => (
   <div style={{transformStyle: 'preserve-3d', ...style}}>
-    <Shell w={960} h={540} r={20} bezel={10}><AppScreen w={960} h={540} t={t} cols={3} /></Shell>
+    <Shell w={960} h={540} r={20} bezel={10}><AppScreen w={960} h={540} t={t} cols={3} shots={shots} /></Shell>
     <div style={{width: 160, height: 60, margin: '0 auto', background: 'linear-gradient(#4a4d57,#17181c)', clipPath: 'polygon(25% 0,75% 0,100% 100%,0 100%)'}} />
     <div style={{width: 420, height: 14, margin: '0 auto', borderRadius: 8, background: '#23252d'}} />
   </div>
@@ -307,17 +318,98 @@ const Flash: React.FC<{cuts: number[]}> = ({cuts}) => {
   return <AbsoluteFill style={{background: C.lime, opacity: v * 0.45, pointerEvents: 'none'}} />;
 };
 
-// Video 1: app Nodo Play (30 s)
+// ---- Escenas con capturas reales de Nodo TV ----
+const TvStage: React.FC<{len: number; shots: Shot[]; labels: [string, number][]; rot?: [number, number]; zoomTo?: number; focus?: [number, number]}> = ({len, shots, labels, rot = [-24, 18], zoomTo = 260, focus = [0, 0]}) => {
+  const f = useCurrentFrame();
+  const rotY = lerp(f, 0, len, rot[0], rot[1], Easing.inOut(Easing.sin));
+  const rotX = lerp(f, 0, len, 9, -4);
+  const zoom = lerp(f, 0, 50, -800, 0) + lerp(f, 40, len, 0, zoomTo, Easing.inOut(Easing.cubic));
+  const enter = lerp(f, 0, 22, 0, 1);
+  return (
+    <AbsoluteFill style={{perspective: 1500, alignItems: 'center', justifyContent: 'center'}}>
+      <div style={{transformStyle: 'preserve-3d', transform: `translateY(-20px) translateX(${lerp(f, 40, len, 0, focus[0])}px) translateY(${lerp(f, 40, len, 0, focus[1])}px) translateZ(${zoom}px) rotateX(${rotX}deg) rotateY(${rotY}deg)`, opacity: enter}}>
+        <Tv t={f} shots={shots} style={{transform: 'scale(1.35)'}} />
+      </div>
+      {labels.map(([text, at], i) => {
+        const next = labels[i + 1] ? labels[i + 1][1] : 9999;
+        const show = lerp(f, at, at + 16, 0, 1) * lerp(f, next - 8, next, 1, 0);
+        return <div key={text} style={{position: 'absolute', left: 0, right: 0, bottom: 46, textAlign: 'center', opacity: show, transform: `translateY(${(1 - show) * 26}px)`}}>
+          <span style={{fontFamily: oswald, fontWeight: 600, fontSize: 52, letterSpacing: 5, color: C.bg, background: C.lime, padding: '10px 38px', borderRadius: 99, boxShadow: '0 14px 40px #000a'}}>{text}</span>
+        </div>;
+      })}
+    </AbsoluteFill>
+  );
+};
+const SceneEncender: React.FC = () => (
+  <TvStage len={210} shots={[{src: appImg('tv-01-encender'), at: 0}, {src: appImg('tv-02-entrar'), at: 82}, {src: appImg('tv-03-en-vivo'), at: 150}]}
+    labels={[['CON UN CÓDIGO', 14], ['O CON USUARIO Y CONTRASEÑA', 82], ['LISTO EN SEGUNDOS', 150]]} rot={[-26, 16]} />
+);
+const SceneVivo: React.FC = () => (
+  <TvStage len={225} shots={[{src: appImg('tv-04-pantalla-completa'), at: 0}, {src: appImg('tv-05-cambio-canal'), at: 70}, {src: appImg('tv-03-en-vivo'), at: 150}]}
+    labels={[['CANALES EN VIVO EN HD', 14], ['CAMBIA CON UN BOTÓN', 70], ['AHORA Y DESPUÉS, EN PANTALLA', 150]]} rot={[20, -16]} zoomTo={220} />
+);
+const SceneLista: React.FC = () => (
+  <TvStage len={200} shots={[{src: appImg('tv-07-categorias'), at: 0}, {src: appImg('tv-06-lista'), at: 60}, {src: appImg('tv-08-guia'), at: 105}, {src: appImg('tv-09-guia-dias'), at: 150}]}
+    labels={[['POR CATEGORÍAS', 12], ['FAVORITOS', 60], ['GUÍA DE VARIOS DÍAS', 105], ['CON RECORDATORIOS', 150]]} rot={[-20, 20]} zoomTo={200} />
+);
+const SceneDispositivos: React.FC = () => {
+  const f = useCurrentFrame(); // 0..200
+  const orbit = lerp(f, 0, 200, -28, 28, Easing.inOut(Easing.sin));
+  const zoom = lerp(f, 0, 200, -700, 150);
+  const pop = (a: number) => spring({frame: f - a, fps: 30, config: {damping: 13}});
+  const py = (a: number) => (1 - pop(a)) * 400;
+  return (
+    <AbsoluteFill style={{perspective: 1600}}>
+      <div style={{position: 'absolute', inset: 0, transformStyle: 'preserve-3d', transform: `translateZ(${zoom}px) rotateY(${orbit}deg)`}}>
+        <Tv t={f} shots={[{src: appImg('tv-03-en-vivo'), at: 0}]} style={{position: 'absolute', left: 480, top: 130, transform: `translateZ(-300px) translateY(${py(0)}px) scale(${0.8 + pop(0) * 0.2})`}} />
+        <Laptop t={f} shots={[{src: appImg('tv-08-guia'), at: 0}]} style={{position: 'absolute', left: -60, top: 500, transform: `translateZ(80px) rotateY(18deg) translateY(${py(20)}px)`}} />
+        <Tablet t={f} shots={[{src: appImg('atv-05-lista'), at: 0}]} style={{position: 'absolute', left: 1180, top: 540, transform: `translateZ(120px) rotateY(-18deg) translateY(${py(35)}px)`}} />
+        <Phone t={f} shots={[{src: appImg('phone-08-guia'), at: 0}]} style={{position: 'absolute', left: 850, top: 560, transform: `translateZ(300px) translateY(${py(50)}px) scale(.8)`}} />
+      </div>
+      <Label text="LG · SAMSUNG" f={f} at={10} style={{left: 790, top: 60}} />
+      <Label text="NAVEGADOR" f={f} at={50} style={{left: 100, top: 440}} />
+      <Label text="ANDROID TV" f={f} at={90} style={{right: 110, top: 440}} />
+      <Label text="CELULAR" f={f} at={130} style={{left: 835, bottom: 40}} />
+    </AbsoluteFill>
+  );
+};
+const AppCta: React.FC = () => {
+  const f = useCurrentFrame(); // 0..210
+  const zoomOut = lerp(f, 0, 90, 900, -150, Easing.out(Easing.cubic));
+  const ry = lerp(f, 0, 210, 14, -10);
+  const mascot = spring({frame: f - 85, fps: 30, config: {damping: 12}});
+  return (
+    <AbsoluteFill style={{perspective: 1800}}>
+      <AbsoluteFill style={{alignItems: 'center', justifyContent: 'center', transformStyle: 'preserve-3d', transform: `translateZ(${zoomOut}px) rotateY(${ry}deg) translateY(-90px)`, opacity: lerp(f, 60, 100, 1, 0.12)}}>
+        <Tv t={f} shots={[{src: appImg('atv-02-en-vivo'), at: 0}]} />
+      </AbsoluteFill>
+      <div style={{position: 'absolute', left: 130, top: 250, opacity: lerp(f, 70, 100, 0, 1), transform: `translateX(${lerp(f, 70, 110, -80, 0)}px)`}}>
+        <Img src={brand('horizontal-transparente-blanco')} style={{width: 860}} />
+        <div style={{fontFamily: montserrat, fontWeight: 900, fontSize: 74, color: C.white, marginTop: 30, lineHeight: 1.05}}>PÍDELO A<br /><span style={{color: C.lime}}>TU OPERADOR</span></div>
+        <div style={{display: 'flex', gap: 18, marginTop: 36, opacity: lerp(f, 110, 135, 0, 1)}}>
+          {['LG', 'Samsung', 'Android TV', 'Navegador'].map((x) => <div key={x} style={{fontFamily: oswald, fontWeight: 600, fontSize: 38, color: C.bg, padding: '12px 30px', borderRadius: 16, background: C.lime}}>{x}</div>)}
+        </div>
+        <div style={{fontFamily: oswald, fontSize: 46, letterSpacing: 9, color: C.dim, marginTop: 34, opacity: lerp(f, 135, 160, 0, 1)}}>TU TELE, DONDE TÚ ESTÉS</div>
+      </div>
+      <div style={{position: 'absolute', right: 120, top: 150, transform: `scale(${mascot}) translateY(${(1 - mascot) * 120}px)`, opacity: Math.min(1, mascot * 2), transformOrigin: '50% 100%'}}>
+        <Pantallin h={700} />
+      </div>
+    </AbsoluteFill>
+  );
+};
+
+// Video 1: app Nodo Play (capturas reales de Nodo TV)
 export const PromoNodo: React.FC = () => (
   <AbsoluteFill style={{background: C.bg}}>
     <Audio src={staticFile('nodo/nodo_mix.wav')} />
     <Bg />
     <Sequence from={0} durationInFrames={200}><Intro /></Sequence>
-    <Sequence from={195} durationInFrames={230}><PhoneScene /></Sequence>
-    <Sequence from={420} durationInFrames={155}><DevicesScene /></Sequence>
-    <Sequence from={570} durationInFrames={125}><SpeedScene /></Sequence>
-    <Sequence from={690} durationInFrames={210}><CtaScene /></Sequence>
-    <Flash cuts={[195, 420, 570, 690]} />
+    <Sequence from={192} durationInFrames={218}><SceneEncender /></Sequence>
+    <Sequence from={402} durationInFrames={233}><SceneVivo /></Sequence>
+    <Sequence from={624} durationInFrames={208}><SceneLista /></Sequence>
+    <Sequence from={816} durationInFrames={208}><SceneDispositivos /></Sequence>
+    <Sequence from={1008} durationInFrames={210}><AppCta /></Sequence>
+    <Flash cuts={[192, 402, 624, 816, 1008]} />
   </AbsoluteFill>
 );
 
