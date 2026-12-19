@@ -59,6 +59,22 @@ func TestAppsCheckTheAddressTyped(t *testing.T) {
 	}
 }
 
+func TestOperatorChecksAnAddressWithoutCountingUse(t *testing.T) {
+	s := newSvc(t, t.TempDir())
+	s.admin("POST", "/catalog", map[string]any{"id": "mt", "name": "Montaña TV", "server": "http://tv.example:8080", "apps": true}, nil)
+	var out map[string]any
+	if code := s.admin("GET", "/apps/check?server=tv.example", nil, &out); code != 200 || out["disponible"] != true || out["id"] != "mt" {
+		t.Fatalf("check: %d %v", code, out)
+	}
+	if s.admin("GET", "/apps/check?server=otro.example", nil, &out); out["disponible"] != false {
+		t.Fatalf("not enabled: %v", out)
+	}
+	var use []Usage
+	if s.admin("GET", "/usage", nil, &use); len(use) != 0 {
+		t.Fatalf("the operator's check counted use: %+v", use)
+	}
+}
+
 func TestAppsUseIsWrittenOnCloseAtTheLatest(t *testing.T) {
 	dir := t.TempDir()
 	s := newSvc(t, dir)

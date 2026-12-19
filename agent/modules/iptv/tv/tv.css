@@ -638,6 +638,9 @@ video::cue { font-family: "Nunito TV", Nunito, sans-serif; font-size: 1.75rem; f
   border-radius: 1.25rem; background: var(--tile); color: var(--text); font-size: 1.25rem; font-weight: 800; border: 0.1875rem solid transparent; text-align: left; }
 .xt-current span, .xt-servers button span { flex: 1; min-width: 0; overflow-wrap: anywhere; margin-left: 0.75rem; }
 .xt-current b { flex: none; margin-left: 0.75rem; color: var(--muted); font-size: 1rem; }
+.xt-current .chev { flex: none; width: 0.75rem; height: 0.75rem; margin: 0 0.5rem 0.375rem 1rem; border-right: 0.1875rem solid currentColor;
+  border-bottom: 0.1875rem solid currentColor; transform: rotate(45deg); transition: transform 0.15s; }
+.xt-current[aria-expanded="true"] .chev { transform: rotate(-135deg); margin-bottom: -0.375rem; }
 .xt-current:focus, .xt-servers button:focus { outline: none; box-shadow: 0 0 0 0.1875rem var(--gold, #FFC83D); }
 .xt-servers button.on { border-color: var(--gold, #FFC83D); }
 .xt-drop { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; margin-top: 0.5rem; padding: 0.75rem; border-radius: 1.25rem;

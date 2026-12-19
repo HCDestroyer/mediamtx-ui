@@ -2,7 +2,9 @@ package host
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -58,6 +60,38 @@ func TunableIDs() []string {
 	sort.Strings(ids)
 	return ids
 }
+
+// TunableOn lists, sorted, the fixes this system lets the agent apply: every setting of the fix exists and can be
+// opened for writing. A container (LXC) has most of net.core read-only, an agent without root has all of it: there the
+// panel shows how to do it by hand instead of a button that can only fail.
+func TunableOn(root string) []string {
+	ids := []string{}
+	for _, id := range TunableIDs() {
+		if writable(root, tunings[id]) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+func writable(root string, list []setting) bool {
+	found := 0
+	for _, s := range list {
+		paths, _ := filepath.Glob(filepath.Join(root, s.glob))
+		for _, p := range paths {
+			f, err := os.OpenFile(p, os.O_WRONLY, 0) // opening writes nothing
+			if err != nil {
+				return false
+			}
+			f.Close()
+			found++
+		}
+	}
+	return found > 0
+}
+
+// ErrReadOnly marks a setting the kernel does not let this system change.
+var ErrReadOnly = errors.New("the kernel does not let this system change it: in a container (LXC) it is set on the host")
 
 const tuningFile = "tuning.json"
 
@@ -134,6 +168,9 @@ func apply(root string, list []setting) (int, error) {
 				}
 			}
 			if err := os.WriteFile(p, []byte(s.value+"\n"), 0o644); err != nil {
+				if errors.Is(err, fs.ErrPermission) || errors.Is(err, os.ErrNotExist) || isReadOnlyFS(err) {
+					return changed, fmt.Errorf("%s: %w", strings.TrimPrefix(p, root), ErrReadOnly)
+				}
 				return changed, fmt.Errorf("cannot write %s: %w", strings.TrimPrefix(p, root), err)
 			}
 			changed++

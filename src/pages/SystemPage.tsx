@@ -136,7 +136,11 @@ function Recommendations({ findings, tunable }: { findings: HostFinding[]; tunab
       await client.tune(id);
       setDone((d) => ({ ...d, [id]: t.system.applied }));
     } catch (e) {
-      setDone((d) => ({ ...d, [id]: fmt(t.system.applyFailed, { error: e instanceof Error ? e.message : String(e) }) }));
+      // The agent's reason, not "HTTP 422": a setting the kernel keeps read-only (a container) has its own text.
+      const reason = e instanceof AgentError && e.detail
+        ? (/container \(LXC\)/.test(e.detail) ? t.system.readOnly : e.detail)
+        : e instanceof Error ? e.message : String(e);
+      setDone((d) => ({ ...d, [id]: fmt(t.system.applyFailed, { error: reason }) }));
     } finally {
       setBusy("");
     }

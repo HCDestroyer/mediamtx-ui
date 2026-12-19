@@ -38,6 +38,7 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("GET "+base+"/nodos", r.Admin(m.listSeen))
 	r.Mux.HandleFunc("DELETE "+base+"/nodos/{license}/{nodo}", r.Admin(m.forgetSeen))
 	r.Mux.HandleFunc("GET "+base+"/usage", r.Admin(m.listUsage))
+	r.Mux.HandleFunc("GET "+base+"/apps/check", r.Admin(m.adminAppsCheck))
 }
 
 func fail(w http.ResponseWriter, err error) {

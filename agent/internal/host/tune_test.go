@@ -1,6 +1,7 @@
 package host
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -92,5 +93,29 @@ func TestSmallBacklogIsAHint(t *testing.T) {
 	v.Tuning.Backlog = 1000
 	if ids(Advise(v, allTools, nil))["net-backlog"] != "info" {
 		t.Fatal("backlog 1000 must be suggested")
+	}
+}
+
+func TestReadOnlySettingsAreNotOfferedAndSaySo(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes read-only files")
+	}
+	root, data := t.TempDir(), t.TempDir()
+	put(t, root, "proc/sys/net/core/rmem_max", "4194304\n")
+	put(t, root, "proc/sys/net/core/rmem_default", "212992\n")
+	put(t, root, "proc/sys/net/core/wmem_max", "212992\n")
+	put(t, root, "proc/sys/net/core/wmem_default", "212992\n")
+	// As in a container: net.core.rmem_* belong to the host.
+	for _, f := range []string{"rmem_max", "rmem_default"} {
+		if err := os.Chmod(filepath.Join(root, "proc/sys/net/core", f), 0o444); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := strings.Join(TunableOn(root), ",")
+	if got != "net-send-drops" {
+		t.Fatalf("offered %q", got)
+	}
+	if _, err := Tune(root, data, "net-rmem-low"); !errors.Is(err, ErrReadOnly) {
+		t.Fatalf("want ErrReadOnly, got %v", err)
 	}
 }

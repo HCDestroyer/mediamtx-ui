@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AlertDialog, Button, Card, Chip, Input, Label, TextField, toast, useOverlayState } from "@heroui/react";
+import { AlertDialog, Button, Card, Chip, Input, Label, Spinner, TextField, toast, useOverlayState } from "@heroui/react";
 import {
   BadgeCheck, ChartColumn, ChevronRight, Copy, Download, HardDrive, ImagePlus, KeyRound, Pencil, Plus, RefreshCw, Search, Server, Settings2,
   Trash2, TriangleAlert, Unlink, type LucideIcon,
@@ -209,12 +209,45 @@ function CatalogView({ api, base }: { api: ServiceApi; base: string }) {
           ))}
         </ul>
       ) : null}
+      {data && data.some((e) => e.apps && !e.blocked) ? <AddressProbe api={api} /> : null}
       {form.isOpen ? <EntryForm api={api} base={base} state={form} entry={editing} bust={bust} onSaved={() => { setBust(Date.now()); reload(); }} /> : null}
       <Confirm state={del} danger title={fmt(C.removeTitle, { name: target?.name ?? "" })} body={C.removeText} action={C.remove} onConfirm={() => void remove()} />
     </section>
   );
 }
 const C = T.catalog;
+
+/** For support: what the LG and Samsung apps find for an address a viewer types. */
+function AddressProbe({ api }: { api: ServiceApi }) {
+  const [server, setServer] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const run = async () => {
+    if (!server.trim()) return;
+    setBusy(true);
+    try {
+      const r = await api.checkAddress(server.trim());
+      setResult(r.disponible ? { ok: true, text: fmt(C.probeYes, { name: r.nombre ?? "", server: r.url ?? "" }) } : { ok: false, text: C.probeNo });
+    } catch (e) {
+      setResult({ ok: false, text: errorText(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="flex flex-col gap-2 rounded-2xl border border-[var(--border)] p-3" onSubmit={(ev) => { ev.preventDefault(); void run(); }} data-testid="svc-probe">
+      <span className="font-semibold">{C.probe}</span>
+      <span className="text-xs text-[var(--muted)]">{C.probeHelp}</span>
+      <div className="flex flex-wrap items-center gap-2">
+        <TextField value={server} onChange={(v) => { setServer(v); setResult(null); }} className="min-w-0 flex-1 basis-60" aria-label={C.probe}>
+          <Input fullWidth placeholder="proveedor.com:8080" />
+        </TextField>
+        <Button type="submit" variant="secondary" isDisabled={busy || !server.trim()}>{busy ? <Spinner size="sm" /> : null}{C.probeRun}</Button>
+      </div>
+      {result ? <Chip size="sm" variant="soft" color={result.ok ? "success" : "danger"} className="h-auto whitespace-normal break-words py-1">{result.text}</Chip> : null}
+    </form>
+  );
+}
 
 function readBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {

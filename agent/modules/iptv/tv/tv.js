@@ -690,7 +690,8 @@
       b.appendChild(el("span", "", xtPick.list.length ? "Elija un servidor" : xtPick.loaded ? "No hay servidores disponibles" : "Buscando servidores…"));
     }
     var n = xtPick.list.filter(function (s) { return s.id !== ADDR; }).length;
-    b.appendChild(el("b", "", n > 1 ? n + " servidores ▾" : "▾"));
+    b.appendChild(el("b", "", n > 1 ? n + " servidores" : ""));
+    b.appendChild(el("em", "chev")); // drawn by CSS: the TVs' fonts lack the arrow characters
   }
   function openServers() {
     $("xt-find").value = "";

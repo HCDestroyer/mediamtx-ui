@@ -102,6 +102,8 @@ export function serviceApi(client: AgentClient) {
     nodos: () => list(r<ServiceSeen[] | null>("GET", `${base}/nodos`)),
     forgetNodo: (license: string, nodo: string) => r<void>("DELETE", `${base}/nodos/${enc(license)}/${enc(nodo)}`),
     usage: (days = 31) => list(r<ServiceUsage[] | null>("GET", `${base}/usage?days=${days}`)),
+    /** What an LG or Samsung app would find for an address typed by a viewer; counts no use. */
+    checkAddress: (server: string) => r<{ disponible: boolean; id?: string; nombre?: string; url?: string }>("GET", `${base}/apps/check?server=${encodeURIComponent(server)}`),
   };
 }
 

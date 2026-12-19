@@ -149,6 +149,7 @@ func (m *Monitor) Sample(now time.Time) {
 		m.samples = m.samples[1:]
 	}
 	view := buildView(m.samples)
+	view.Tunable = TunableOn(m.root)
 	disks := append([]string(nil), m.disks...)
 	m.mu.Unlock()
 	view.Disks = []Disk{}

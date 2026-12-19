@@ -108,6 +108,20 @@ func (m *Module) appsCheck(w http.ResponseWriter, r *http.Request) {
 	writeAppsJSON(w, http.StatusOK, map[string]any{"disponible": true, "id": e.ID, "nombre": e.Name, "url": e.Server})
 }
 
+// adminAppsCheck tells the operator what an app would find for an address, without counting any use: for support,
+// when a viewer says the app does not let them in.
+func (m *Module) adminAppsCheck(w http.ResponseWriter, r *http.Request) {
+	raw := r.URL.Query().Get("server")
+	m.mu.Lock()
+	e, ok := m.appServer(raw)
+	m.mu.Unlock()
+	out := map[string]any{"disponible": ok}
+	if ok {
+		out["id"], out["nombre"], out["url"] = e.ID, e.Name, e.Server
+	}
+	writeAppsJSON(w, http.StatusOK, out)
+}
+
 // addAppUse counts a connection of an app to a server today. The caller holds mu.
 func (m *Module) addAppUse(server, kind string) {
 	day := m.now().Format("2006-01-02")
