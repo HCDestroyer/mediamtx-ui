@@ -482,6 +482,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     val techUnlocked = techPin.isEmpty() || pin == techPin
     val techActions = listOf(
         "Cambiar servidor", "Pantalla de inicio: " + if (vm.homeMode()) "Nodo" else "la del equipo",
+        "Abrir al encender: " + if (vm.homeMode() || vm.canAutostart()) "listo" else "dar permiso",
         if (vm.isXtream) "Dejar la cuenta Xtream" else "Cuenta Xtream", "Cerrar",
     )
 
@@ -489,7 +490,13 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
         when (i) {
             0 -> vm.changeServer()
             1 -> vm.setHomeMode(!vm.homeMode()).also { techIndex = 1; toast = if (vm.homeMode()) "Nodo es la pantalla de inicio" else "Pantalla de inicio del equipo" }
-            2 -> if (vm.isXtream) vm.leaveXtream() else vm.openXtream()
+            2 -> when {
+                vm.homeMode() -> toast = "Nodo es la pantalla de inicio: abre solo al encender"
+                vm.canAutostart() -> toast = "Nodo abre solo al encender"
+                // The system's screen: "Mostrar sobre otras apps" → Nodo TV → permitir.
+                !vm.askAutostart() -> toast = "Este equipo no tiene esa opción: usa Pantalla de inicio: Nodo"
+            }
+            3 -> if (vm.isXtream) vm.leaveXtream() else vm.openXtream()
             else -> layer = Layer.None
         }
     }

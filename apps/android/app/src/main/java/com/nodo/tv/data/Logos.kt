@@ -4,8 +4,12 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
@@ -14,7 +18,8 @@ import java.security.MessageDigest
 
 /**
  * The channel logos, kept on the device: a logo comes from memory, else from its file, and from the network only the
- * first time. The whole lineup is fetched ahead ([prefetch]), so zapping fast never shows a channel without its logo.
+ * first time. The whole lineup is fetched ahead ([prefetch]) and the channels around the one on screen are read into
+ * memory ([warm]), so zapping fast never shows a channel without its logo.
  *
  * A logo from Nodo's gallery has its content's hash in its address, so a changed logo is a new address and nothing
  * needs checking. A logo from elsewhere (an Xtream provider) can change under the same address: once a day it is
@@ -23,15 +28,16 @@ import java.security.MessageDigest
 object Logos {
     private const val RECHECK_MS = 24 * 3600 * 1000L
     private const val MAX_FILES = 3000
-    private const val MAX_SIDE = 192 // a logo shows at most some 150 pixels wide: decode it no bigger
+    private const val SIDE = 160 // a logo shows at most some 120 pixels wide: kept no bigger, so hundreds fit in memory
 
     @Volatile private var dir: File? = null
-    /** Decoded logos, by size: an eighth of the app's memory, at most 32 MB (some 300 logos). */
+    /** Decoded logos, by size: an eighth of the app's memory, at most 32 MB (some 300 logos of 160 px). */
     private val memKb = minOf(32 * 1024, (Runtime.getRuntime().maxMemory() / 1024 / 8).toInt())
     private val mem = object : LruCache<String, Bitmap>(memKb) {
         override fun sizeOf(key: String, value: Bitmap) = maxOf(1, value.byteCount / 1024)
     }
     private val lock = Mutex()
+    private val net = Semaphore(4) // downloads at a time: the stream keeps most of the link
 
     fun init(cacheDir: File) {
         if (dir != null) return
@@ -47,26 +53,35 @@ object Logos {
         mem.get(url)?.let { return it }
         return withContext(Dispatchers.IO) {
             val f = fileOf(url)
-            var bmp = f?.takeIf { it.exists() }?.let { decode(it.readBytes()) }
+            var bmp = f?.takeIf { it.exists() }?.let { runCatching { decode(it.readBytes()) }.getOrNull() }
             val stale = f != null && bmp != null && !isGallery(url) && System.currentTimeMillis() - f.lastModified() > RECHECK_MS
-            if (bmp == null || stale) download(url, if (stale) f else null)?.let { bmp = decode(it) ?: bmp }
+            if (bmp == null || stale) net.withPermit { download(url, if (stale) f else null) }?.let { bmp = decode(it) ?: bmp }
             bmp?.also { mem.put(url, it) }
         }
     }
 
-    /**
-     * Fetches ahead the logos not on the device yet, one at a time so the stream keeps the network, and reads into
-     * memory as many as fit, in the lineup's order, so the first channels show theirs at once.
-     */
+    /** Reads into memory the logos of [urls] (the channels around the one on screen), the nearest first. */
+    suspend fun warm(urls: List<String>) = withContext(Dispatchers.IO) {
+        coroutineScope {
+            for (u in urls.distinct()) if (u.startsWith("http") && mem.get(u) == null) launch { get(u) }
+        }
+    }
+
+    /** Fetches ahead the logos not on the device yet, four at a time, then reads into memory as many as fit. */
     suspend fun prefetch(urls: List<String>) = withContext(Dispatchers.IO) {
         lock.withLock {
-            for (u in urls.distinct()) {
-                if (!u.startsWith("http")) continue
-                val f = fileOf(u) ?: return@withLock
-                val bytes = if (f.exists()) null else download(u, null)
-                if (mem.get(u) == null && mem.size() < memKb * 3 / 4) {
-                    (bytes ?: runCatching { f.readBytes() }.getOrNull())?.let { b -> decode(b)?.let { mem.put(u, it) } }
+            val list = urls.distinct().filter { it.startsWith("http") }
+            coroutineScope {
+                for (u in list) {
+                    val f = fileOf(u) ?: return@coroutineScope
+                    if (!f.exists()) launch { net.withPermit { download(u, null) } }
                 }
+            }
+            for (u in list) {
+                if (mem.size() >= memKb * 3 / 4) break
+                if (mem.get(u) != null) continue
+                val f = fileOf(u) ?: break
+                runCatching { decode(f.readBytes()) }.getOrNull()?.let { mem.put(u, it) }
             }
             prune()
         }
@@ -97,9 +112,9 @@ object Logos {
                 200 -> {
                     val bytes = c.inputStream.use { it.readBytes() }
                     if (bytes.isEmpty() || bytes.size > 2 shl 20) return null
-                    val tmp = File(f.path + ".tmp")
+                    val tmp = File(f.path + "." + Thread.currentThread().id + ".tmp")
                     tmp.writeBytes(bytes)
-                    tmp.renameTo(f)
+                    if (!tmp.renameTo(f)) tmp.delete()
                     c.getHeaderField("ETag")?.let { tag.writeText(it) } ?: tag.delete()
                     bytes
                 }
@@ -110,13 +125,20 @@ object Logos {
         }
     }.getOrNull()
 
+    /** Decodes a logo no bigger than [SIDE] on its longer side. */
     private fun decode(bytes: ByteArray): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth <= 0) return null
+        val w = bounds.outWidth
+        val h = bounds.outHeight
+        if (w <= 0 || h <= 0) return null
         var sample = 1
-        while (bounds.outWidth / (sample * 2) >= MAX_SIDE && bounds.outHeight / (sample * 2) >= MAX_SIDE) sample *= 2
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+        while (maxOf(w, h) / (sample * 2) >= SIDE) sample *= 2
+        val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val longer = maxOf(b.width, b.height)
+        if (longer <= SIDE) return b
+        val k = SIDE.toFloat() / longer
+        return Bitmap.createScaledBitmap(b, maxOf(1, (b.width * k).toInt()), maxOf(1, (b.height * k).toInt()), true).also { if (it !== b) b.recycle() }
     }
 
     /** Keeps the folder within [MAX_FILES]: the logos not used for longest go first. */

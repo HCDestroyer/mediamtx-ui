@@ -4,7 +4,7 @@ import { LogoPicker, LogosSection } from "../components/LogoGallery";
 import { RowMenu } from "../components/RowMenu";
 import { StickyBar } from "../components/StickyBar";
 import { AlertDialog, Alert, Button, Card, Chip, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
-import { TriangleAlert, ArrowDown, Bell, Tv, Undo2, Package, Users, CircleCheck, Clock, Ban, Radio, Layers, MonitorSmartphone, ListVideo, Gauge, type LucideIcon, ChartColumn, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, RefreshCw, Send, Smartphone, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
+import { TriangleAlert, ArrowDown, Bell, Info, Tv, Undo2, Package, Users, CircleCheck, Clock, Ban, Radio, Layers, MonitorSmartphone, ListVideo, Gauge, type LucideIcon, ChartColumn, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, RefreshCw, Send, Smartphone, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
 import { cardChannel, SLATE_TEXT_MAX, SLATE_TITLE_MAX } from "../core/agent/form";
 import type { SlateBackground } from "../core/agent/types";
@@ -2802,6 +2802,143 @@ function AppCard({ api, devices }: { api: IptvApi; devices: IptvDevice[] }) {
   );
 }
 
+/** How long ago, short: "ahora", "hace 5 min", "hace 3 h", "hace 2 d", else the date. */
+function since(unix?: number): string {
+  if (!unix) return T.never;
+  const s = Math.max(0, Date.now() / 1000 - unix);
+  if (s < 90) return D.since.now;
+  if (s < 3600) return fmt(D.since.min, { n: Math.round(s / 60) });
+  if (s < 86400) return fmt(D.since.hour, { n: Math.round(s / 3600) });
+  if (s < 7 * 86400) return fmt(D.since.day, { n: Math.round(s / 86400) });
+  return new Date(unix * 1000).toLocaleDateString("es", { day: "numeric", month: "short" });
+}
+
+type DeviceFilter = keyof typeof D.filters;
+const DEVICE_PAGE = 50;
+
+function deviceAlert(d: IptvDevice): boolean {
+  return Boolean(d.conflicts) || (d.net ? netQuality(d.net) === "bad" : false);
+}
+
+/**
+ * The enabled devices as a compact list, one row each: a list of hundreds stays readable. Filters by state with
+ * their counts, an order, 50 rows at a time; a row opens to its details (MAC, address, delivery, network).
+ */
+function EnabledDevices({ devices, channelName, onEdit, onRemove }: {
+  devices: IptvDevice[];
+  channelName: (id?: string) => string | undefined;
+  onEdit: (d: IptvDevice) => void;
+  onRemove: (d: IptvDevice) => void;
+}) {
+  const [filter, setFilter] = useState<DeviceFilter>("all");
+  const [sort, setSort] = useState("recent");
+  const [limit, setLimit] = useState(DEVICE_PAGE);
+  const [open, setOpen] = useState<number | null>(null);
+  const tests: Record<DeviceFilter, (d: IptvDevice) => boolean> = {
+    all: () => true,
+    online: (d) => d.state !== "preasignado" && isOnline(d),
+    offline: (d) => d.state !== "preasignado" && !isOnline(d),
+    preset: (d) => d.state === "preasignado",
+    wireless: (d) => d.link === "inalambrico",
+    alerts: deviceAlert,
+  };
+  const counts = Object.fromEntries((Object.keys(tests) as DeviceFilter[]).map((k) => [k, devices.filter(tests[k]).length])) as Record<DeviceFilter, number>;
+  const title = (d: IptvDevice) => (d.room ? fmt(D.roomShort, { room: d.room }) : d.label || d.code);
+  const who = (d: IptvDevice) => d.subscriberName || d.username || "";
+  const rows = devices.filter(tests[filter]).sort((a, b) =>
+    sort === "subscriber" ? who(a).localeCompare(who(b), "es") || title(a).localeCompare(title(b), "es")
+      : sort === "name" ? title(a).localeCompare(title(b), "es", { numeric: true })
+        : (b.lastSeen ?? 0) - (a.lastSeen ?? 0));
+  const shown = rows.slice(0, limit);
+
+  return (
+    <section className="flex flex-col gap-2" data-testid="iptv-dev-enabled">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="mr-2 text-sm font-semibold">{D.enabled} ({devices.length})</h2>
+        <div role="radiogroup" aria-label={D.filterBy} className="flex flex-wrap gap-1">
+          {(Object.keys(tests) as DeviceFilter[]).filter((k) => k === "all" || counts[k] > 0).map((k) => (
+            <button key={k} type="button" role="radio" aria-checked={filter === k} data-testid={`iptv-dev-filter-${k}`}
+              onClick={() => { setFilter(k); setLimit(DEVICE_PAGE); }}
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${filter === k ? "bg-[var(--accent)] text-[var(--accent-foreground)]" : "bg-[var(--surface-secondary)] text-[var(--muted)] hover:text-[var(--foreground)]"}`}>
+              {D.filters[k]} <span className="tabular-nums opacity-75">{counts[k]}</span>
+            </button>
+          ))}
+        </div>
+        <div className="ml-auto w-44">
+          <Pick label={D.sortBy} value={sort} onChange={setSort} options={(Object.keys(D.sorts) as Array<keyof typeof D.sorts>).map((k): [string, string] => [k, D.sorts[k]])} />
+        </div>
+      </div>
+      {devices.length === 0 ? <p className="py-3 text-center text-sm text-[var(--muted)]">{D.enabledEmpty}</p> : null}
+      {devices.length > 0 && rows.length === 0 ? <p className="py-3 text-center text-sm text-[var(--muted)]">{D.emptyFilter}</p> : null}
+      {shown.length > 0 ? (
+        <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+          <div className="hidden grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_8rem_minmax(0,0.9fr)_4.5rem] gap-3 border-b border-[var(--border)] px-3 py-2 text-xs font-medium text-[var(--muted)] md:grid">
+            <span>{D.colDevice}</span><span>{D.colSubscriber}</span><span>{D.colSeen}</span><span /><span />
+          </div>
+          <ul className="divide-y divide-[var(--border)]">
+            {shown.map((d) => {
+              const on = d.state !== "preasignado" && isOnline(d);
+              const expanded = open === d.id;
+              return (
+                <li key={d.id} data-testid={`iptv-dev-row-${d.id}`}>
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_8rem_minmax(0,0.9fr)_4.5rem]">
+                    <button type="button" className="flex min-w-0 items-center gap-2 text-left" aria-expanded={expanded}
+                      aria-label={fmt(D.details, { name: title(d) })} onClick={() => setOpen(expanded ? null : d.id)}>
+                      <span className={`size-2 shrink-0 rounded-full ${d.state === "preasignado" ? "bg-[var(--accent)]" : on ? "bg-[var(--success)]" : "bg-[var(--muted)] opacity-50"}`} aria-hidden />
+                      <span className="truncate font-medium">{title(d)}</span>
+                      {d.room && d.label ? <span className="hidden truncate text-xs text-[var(--muted)] lg:inline">{d.label}</span> : null}
+                      <span className="hidden shrink-0 text-xs text-[var(--muted)] xl:inline">{D.kinds[d.kind] ?? d.kind}</span>
+                    </button>
+                    <span className="col-start-1 row-start-2 truncate text-xs text-[var(--muted)] md:col-start-auto md:row-start-auto md:text-sm md:text-[var(--foreground)]">
+                      {who(d)}<span className="md:hidden"> · {d.state === "preasignado" ? D.preset : on ? D.onlineNow : since(d.lastSeen)}</span>
+                    </span>
+                    <span className="hidden text-sm tabular-nums md:inline" title={when(d.lastSeen)}>
+                      {d.state === "preasignado" ? <span className="text-[var(--accent)]">{D.preset}</span> : on ? <span className="text-[var(--success)]">{D.onlineNow}</span> : <span className="text-[var(--muted)]">{since(d.lastSeen)}</span>}
+                    </span>
+                    <span className="hidden min-w-0 flex-wrap gap-1 md:flex">
+                      {d.kids ? <Chip size="sm" variant="soft" color="warning">{D.kids}</Chip> : null}
+                      {d.link === "inalambrico" ? <Chip size="sm" variant="soft" color="warning">{D.wireless}</Chip> : null}
+                      {d.conflicts ? <Chip size="sm" variant="soft" color="danger">MAC</Chip> : null}
+                      {d.net && netQuality(d.net) === "bad" ? <Chip size="sm" variant="soft" color="danger">{D.alertNet}</Chip> : null}
+                    </span>
+                    <span className="col-start-2 row-span-2 row-start-1 flex justify-end gap-0.5 md:col-start-auto md:row-span-1 md:row-start-auto">
+                      <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${title(d)}`} onPress={() => onEdit(d)}><Pencil size={14} /></Button>
+                      <RowMenu label={fmt(T.moreFor, { name: title(d) })} actions={[
+                        { id: "details", label: fmt(D.details, { name: title(d) }), icon: Info, onAction: () => setOpen(expanded ? null : d.id) },
+                        { id: "remove", label: D.remove, icon: Trash2, danger: true, onAction: () => onRemove(d) },
+                      ]} />
+                    </span>
+                  </div>
+                  {expanded ? (
+                    <div className="flex flex-col gap-1 bg-[var(--surface-secondary)] px-3 py-2 pl-7 text-xs text-[var(--muted)]" data-testid="iptv-dev-details">
+                      <p>
+                        {[D.kinds[d.kind] ?? d.kind, d.code, d.mac, d.state === "preasignado" ? D.presetHint : fmt(D.lastSeen, { when: when(d.lastSeen) }), d.lastIp,
+                          d.delivery ? `${D.deliveries[d.delivery]}${d.fallback ? ` → ${D.deliveries[d.fallback]}` : ""}` : "",
+                          d.startChannel && channelName(d.startChannel) ? `${D.startChannel}: ${channelName(d.startChannel)}` : ""].filter(Boolean).join(" · ")}
+                      </p>
+                      <div className="flex flex-wrap gap-1 md:hidden">
+                        {d.kids ? <Chip size="sm" variant="soft" color="warning">{D.kids}</Chip> : null}
+                        {d.link === "inalambrico" ? <Chip size="sm" variant="soft" color="warning">{D.wireless}</Chip> : null}
+                      </div>
+                      {d.conflicts ? <p className="text-[var(--warning)]">{fmt(D.conflicts, { n: d.conflicts, ip: d.conflictIp ?? "—" })}</p> : null}
+                      {d.net ? <NetLine net={d.net} /> : null}
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+      {rows.length > shown.length ? (
+        <Button variant="secondary" className="self-center" onPress={() => setLimit(limit + DEVICE_PAGE)}>
+          {fmt(D.showMore, { n: Math.min(DEVICE_PAGE, rows.length - shown.length), left: rows.length - shown.length })}
+        </Button>
+      ) : null}
+    </section>
+  );
+}
+
 function DevicesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Catalog; onChange: () => void }) {
   const [list, setList] = useState<IptvDevice[] | null>(null);
   const [sites, setSites] = useState<IptvSite[]>([]);
@@ -2864,8 +3001,8 @@ function DevicesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Cat
               <Card>
                 <Card.Content className="flex flex-col gap-2 text-left">
                   <div className="flex items-center gap-3">
-                    <span className="font-mono text-2xl font-bold tracking-widest" data-testid="iptv-dev-code">{d.code}</span>
-                    <span className="ml-auto text-xs text-[var(--muted)]">{D.kinds[d.kind] ?? d.kind}{d.model ? ` · ${d.model}` : ""}</span>
+                    <span className="whitespace-nowrap font-mono text-2xl font-bold tracking-widest" data-testid="iptv-dev-code">{d.code}</span>
+                    <span className="ml-auto line-clamp-2 min-w-0 text-right text-xs text-[var(--muted)]" title={d.model}>{D.kinds[d.kind] ?? d.kind}{d.model ? ` · ${d.model}` : ""}</span>
                   </div>
                   <p className="text-xs text-[var(--muted)]">
                     {d.mac ? <span className="font-mono">{d.mac} · </span> : null}{fmt(D.registered, { when: when(d.lastSeen || d.created), ip: d.lastIp || d.ip || "—" })}
@@ -2886,39 +3023,9 @@ function DevicesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Cat
       </section>
 
       {site ? <RoomGrid devices={enabled} onEdit={edit} /> : null}
-      <section className={site ? "hidden" : "flex flex-col gap-2"}>
-        <h2 className="text-sm font-semibold">{D.enabled} ({enabled.length})</h2>
-        {enabled.length === 0 ? <p className="py-3 text-center text-sm text-[var(--muted)]">{D.enabledEmpty}</p> : null}
-        <ul className="flex flex-col gap-2" data-testid="iptv-dev-enabled">
-          {enabled.map((d) => (
-            <li key={d.id}>
-              <Card>
-                <Card.Content className="flex flex-col gap-1 text-left">
-                  <div className="flex flex-row flex-wrap items-center gap-2">
-                    <span className="font-semibold">{d.room ? fmt(D.roomShort, { room: d.room }) : d.label || d.code}</span>
-                    {d.room && d.label ? <span className="text-sm text-[var(--muted)]">{d.label}</span> : null}
-                    <span className="text-sm">· {d.subscriberName || d.username}</span>
-                    {d.state === "preasignado" ? <Chip size="sm" variant="soft" color="accent">{D.preset}</Chip> : null}
-                    {d.delivery ? <Chip size="sm" variant="soft">{D.deliveries[d.delivery]}{d.fallback ? ` → ${D.deliveries[d.fallback]}` : ""}</Chip> : null}
-                    {d.kids ? <Chip size="sm" variant="soft" color="warning">{D.kids}</Chip> : null}
-                    {d.link === "inalambrico" ? <Chip size="sm" variant="soft" color="warning">{D.wireless}</Chip> : null}
-                    <span className="ml-auto flex gap-1">
-                      <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${d.label || d.code}`} onPress={() => { setEditing(d); formState.open(); }}><Pencil size={14} /></Button>
-                      <Button isIconOnly size="sm" variant="ghost" aria-label={`${D.remove}: ${d.label || d.code}`} onPress={() => { setTarget(d); removeState.open(); }}><Trash2 size={14} /></Button>
-                    </span>
-                  </div>
-                  <p className="text-xs text-[var(--muted)]">
-                    {D.kinds[d.kind] ?? d.kind}{d.mac ? ` · ${d.mac}` : ""} · {d.state === "preasignado" ? D.presetHint : fmt(D.lastSeen, { when: when(d.lastSeen) })}
-                    {d.lastIp ? ` · ${d.lastIp}` : ""}{d.startChannel && name(d.startChannel) ? ` · ${D.startChannel}: ${name(d.startChannel)}` : ""}
-                  </p>
-                  {d.conflicts ? <p className="text-xs text-[var(--warning)]">{fmt(D.conflicts, { n: d.conflicts, ip: d.conflictIp ?? "—" })}</p> : null}
-                  {d.net ? <NetLine net={d.net} /> : null}
-                </Card.Content>
-              </Card>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {!site ? (
+        <EnabledDevices devices={enabled} channelName={name} onEdit={edit} onRemove={(d) => { setTarget(d); removeState.open(); }} />
+      ) : null}
 
       <AppCard api={api} devices={list ?? []} />
 

@@ -7,6 +7,8 @@
     <!-- Multicast over Wi-Fi needs a MulticastLock. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Since Android 10 an app opens from the background (on power-on) only with "Mostrar sobre otras apps". -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Updates from the operator's own node, no store: Android asks once and checks the signature. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 

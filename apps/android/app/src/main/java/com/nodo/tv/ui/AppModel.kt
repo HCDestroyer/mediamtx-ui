@@ -39,6 +39,7 @@ import com.nodo.tv.player.NodoPlayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
@@ -92,6 +93,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private val _lineup = MutableStateFlow<Lineup?>(null)
     val lineup: StateFlow<Lineup?> = _lineup
+    private val _guide = MutableStateFlow<Map<String, GuideEntry>>(emptyMap())
+    val guide: StateFlow<Map<String, GuideEntry>> = _guide
+    private val _current = MutableStateFlow<Channel?>(null)
+    val current: StateFlow<Channel?> = _current
 
     init {
         // The logos live on the device: every lineup that comes fetches ahead the ones still missing.
@@ -99,11 +104,16 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _lineup.collect { l -> l?.channels?.let { chs -> runCatching { Logos.prefetch(chs.map { it.logo }) } } }
         }
+        // Zapping: the logos of the channels around the one on screen are read into memory, the nearest first.
+        viewModelScope.launch {
+            current.collectLatest { ch ->
+                val chs = _lineup.value?.channels ?: return@collectLatest
+                val i = chs.indexOfFirst { it.key == ch?.key }.takeIf { it >= 0 } ?: return@collectLatest
+                val near = (1..12).flatMap { d -> listOf(i + d, i - d) }.map { Math.floorMod(it, chs.size) }
+                runCatching { Logos.warm(listOf(chs[i].logo) + near.map { chs[it].logo }) }
+            }
+        }
     }
-    private val _guide = MutableStateFlow<Map<String, GuideEntry>>(emptyMap())
-    val guide: StateFlow<Map<String, GuideEntry>> = _guide
-    private val _current = MutableStateFlow<Channel?>(null)
-    val current: StateFlow<Channel?> = _current
     /** Goes up on every tune, so the screen shows the banner. */
     private val _tunes = MutableStateFlow(0)
     val tunes: StateFlow<Int> = _tunes
@@ -1126,6 +1136,28 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun setSubtitles(on: Boolean) {
         store.subtitles = on
         player?.setSubtitles(on, store.audio)
+    }
+
+    /**
+     * Whether Nodo may open by itself when the box turns on. Since Android 10 an app opens from the background only
+     * with "Mostrar sobre otras apps" granted (or as the home screen, [homeMode]); before, it always may.
+     */
+    fun canAutostart(): Boolean =
+        android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q || android.provider.Settings.canDrawOverlays(getApplication())
+
+    /** Opens the system screen where the viewer allows Nodo to open on power-on; false when the box has none. */
+    fun askAutostart(): Boolean {
+        val ctx = getApplication<Application>()
+        val pkg = android.net.Uri.parse("package:" + ctx.packageName)
+        val tries = listOf(
+            android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg),
+            android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+            android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg),
+        )
+        for (i in tries) {
+            if (runCatching { ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return true
+        }
+        return false
     }
 
     /** Operator mode on a box: Nodo as the home screen, so the box opens straight into TV. */
