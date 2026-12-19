@@ -10,7 +10,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"time"
 
 	"nodo/agent/internal/httpx"
 	"nodo/agent/internal/module"
@@ -486,7 +485,7 @@ func (m *Module) listUsage(w http.ResponseWriter, r *http.Request) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	from := m.now().UTC().Add(-time.Duration(days-1) * 24 * time.Hour).Format("2006-01-02")
+	from := m.now().AddDate(0, 0, -(days - 1)).Format("2006-01-02")
 	out := []Usage{}
 	for _, u := range m.st.Usage {
 		if u.Day >= from {

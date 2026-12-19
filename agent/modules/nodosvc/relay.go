@@ -95,6 +95,12 @@ func (m *Module) relay(answer func(c *call) map[string]any) http.HandlerFunc {
 		}
 		m.mu.Lock()
 		now := m.now()
+		ip := clientIP(r)
+		if over, wait := m.over("ip:"+ip, failuresPerMinute, now); over {
+			m.mu.Unlock()
+			tooMany(w, wait)
+			return
+		}
 		if d := now.Sub(time.Unix(req.Time, 0)); d > skew || d < -skew {
 			m.mu.Unlock()
 			httpx.WriteError(w, http.StatusBadRequest, "the clocks of the Nodo and the service differ by more than 10 minutes")
@@ -112,8 +118,14 @@ func (m *Module) relay(answer func(c *call) map[string]any) http.HandlerFunc {
 		}
 		lic, ok := m.licenseByKey(key)
 		if !ok {
+			m.hit("ip:"+ip, failuresPerMinute, now)
 			m.mu.Unlock()
 			httpx.WriteError(w, http.StatusUnauthorized, "unknown license")
+			return
+		}
+		if allowed, wait := m.hit("lic:"+m.st.Licenses[lic].ID, licensePerMinute, now); !allowed {
+			m.mu.Unlock()
+			tooMany(w, wait)
 			return
 		}
 		m.nonces[req.Nonce] = now
@@ -262,7 +274,8 @@ func (m *Module) answerCheck(c *call) map[string]any {
 }
 
 func (m *Module) addUsage(c *call, s relayServer) {
-	day := c.now.UTC().Format("2006-01-02")
+	// Days in the service's own time zone: what the operator calls "today".
+	day := c.now.Format("2006-01-02")
 	lic := m.st.Licenses[c.lic].ID
 	found := false
 	for i := range m.st.Usage {
@@ -277,7 +290,7 @@ func (m *Module) addUsage(c *call, s relayServer) {
 	if !found {
 		m.st.Usage = append(m.st.Usage, Usage{Day: day, License: lic, Nodo: c.req.Nodo, Server: s.ID, Bytes: max(s.Bytes, 0), Sessions: max(s.Sessions, 0)})
 	}
-	oldest := c.now.UTC().AddDate(0, 0, -usageDays).Format("2006-01-02")
+	oldest := c.now.AddDate(0, 0, -usageDays).Format("2006-01-02")
 	m.st.Usage = slices.DeleteFunc(m.st.Usage, func(u Usage) bool { return u.Day < oldest })
 }
 

@@ -39,7 +39,9 @@ el cliente real de Nodo.
 Panel (hecho): en esa edición el menú muestra Inicio (resumen y lo que hay que revisar), Catálogo, Licencias,
 Equipos Nodo, Uso (con CSV) y Ajustes → Servicio; esconde señales, reproducción, conexiones y MediaMTX.
 
-Falta: el límite de pedidos por licencia.
+Límites (hecho): 30 pedidos por minuto por licencia, y una dirección que prueba 10 licencias desconocidas en un
+minuto espera hasta que termine (`429` con `Retry-After`; detrás de un proxy en el mismo equipo cuenta el primer
+`X-Forwarded-For`). El uso se agrupa por día en la hora local del equipo del servicio.
 
 No va en las versiones públicas (`EDITIONS` por defecto es `full site tv`). Para el equipo del servicio:
 `EDITIONS=service scripts/release.sh <versión>`, y arrancar con `-mediamtx-rtsp "" -mediamtx-api ""` detrás de
@@ -161,7 +163,7 @@ Nodo lo suma a la próxima revisión.
 
 ### Errores
 
-`401` licencia ausente o desconocida, `429` demasiados pedidos (con `Retry-After`), `5xx` el servicio falló.
+`401` licencia ausente o desconocida, `409` `nonce` repetido, `429` demasiados pedidos (con `Retry-After`), `5xx` el servicio falló.
 Ninguno lleva firma; Nodo los trata como «sin respuesta» (mantiene lo aprobado hasta `until`).
 
 ## Firmas en el servicio (referencia)

@@ -94,7 +94,7 @@ type Seen struct {
 	Servers map[string]int64 `json:"servers,omitempty"` // authorized server id → until
 }
 
-// Usage is what one Nodo reported for one server on one day (UTC).
+// Usage is what one Nodo reported for one server on one day, in the service's time zone.
 type Usage struct {
 	Day      string `json:"day"` // 2026-12-18
 	License  string `json:"license"`
@@ -132,6 +132,8 @@ type Module struct {
 	st state
 	// nonces seen lately, so a replayed request gets nothing new.
 	nonces map[string]time.Time
+	// rate counts requests per license and failed licenses per address, a minute at a time.
+	rate map[string]*window
 	now    func() time.Time
 }
 
@@ -140,6 +142,7 @@ func (m *Module) Name() string { return "service" }
 func (m *Module) Setup(h *module.Host) error {
 	m.log, m.dir = h.Log.With("module", "service"), h.DataDir
 	m.nonces = map[string]time.Time{}
+	m.rate = map[string]*window{}
 	if m.now == nil {
 		m.now = time.Now
 	}

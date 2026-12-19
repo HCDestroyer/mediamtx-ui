@@ -247,3 +247,43 @@ func TestServiceCatalogLicensesAndLimits(t *testing.T) {
 		t.Fatalf("after restart: %q %q %d", before.PublicKey, after.PublicKey, len(cat2))
 	}
 }
+
+func TestServiceRateLimits(t *testing.T) {
+	s := newSvc(t, t.TempDir())
+	var lic licenseView
+	s.admin("POST", "/licenses", map[string]any{"client": "Cable Norte"}, &lic)
+
+	// A license gets licensePerMinute requests a minute; then 429 with Retry-After, until the minute ends.
+	for i := 0; i < licensePerMinute; i++ {
+		if code, _ := s.ask(lic.Key, "/api/v1/relay/catalog", nodoA, nil); code != 200 {
+			t.Fatalf("request %d: %d", i, code)
+		}
+	}
+	nonceN++
+	b, _ := json.Marshal(map[string]any{"nodo": nodoA, "version": "v1", "nonce": fmt.Sprintf("%032x", nonceN), "time": s.now.Unix()})
+	req, _ := http.NewRequest(http.MethodPost, s.srv.URL+"/api/v1/relay/catalog", bytes.NewReader(b))
+	req.Header.Set("Authorization", "Bearer "+lic.Key)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") == "" {
+		t.Fatalf("over the limit: %v %v", err, resp)
+	}
+	resp.Body.Close()
+	s.now = s.now.Add(time.Minute)
+	if code, _ := s.ask(lic.Key, "/api/v1/relay/catalog", nodoA, nil); code != 200 {
+		t.Fatalf("next minute: %d", code)
+	}
+
+	// An address that tries unknown licenses waits, even with a good one, until the minute ends.
+	for i := 0; i < failuresPerMinute; i++ {
+		if code, _ := s.ask(fmt.Sprintf("NODO-GUESS-%d", i), "/api/v1/relay/catalog", nodoB, nil); code != 401 {
+			t.Fatalf("guess %d: %d", i, code)
+		}
+	}
+	if code, _ := s.ask(lic.Key, "/api/v1/relay/catalog", nodoA, nil); code != http.StatusTooManyRequests {
+		t.Fatalf("address after too many guesses: %d", code)
+	}
+	s.now = s.now.Add(time.Minute)
+	if code, _ := s.ask(lic.Key, "/api/v1/relay/catalog", nodoA, nil); code != 200 {
+		t.Fatalf("address after the minute: %d", code)
+	}
+}
