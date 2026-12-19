@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { AlertDialog, Button, Chip, EmptyState, FieldError, Form, Input, Label, ListBox, Select, TextField, toast, useOverlayState } from "@heroui/react";
+import { AlertDialog, Button, Chip, EmptyState, FieldError, Form, Input, Label, TextField, toast, useOverlayState } from "@heroui/react";
 import { KeyRound, Lock, Pencil, ShieldCheck, ShieldOff, ShieldPlus, Trash2, UserCheck, UserPlus, Users, UserX } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import type { AgentRole, AgentRoleId, AgentUser, AreaAccess, CustomRole } from "../core/agent/types";
@@ -37,38 +37,42 @@ function errorText(error: unknown): string {
   return t.users.failed;
 }
 
-function RoleSelect({ value, onChange, label, custom, className = "w-full sm:w-52" }: {
-  value: AgentRoleId; onChange: (r: AgentRoleId) => void; label: string; custom: CustomRole[]; className?: string;
+/**
+ * The roles as a list to pick one from, each with what it allows in plain words: the text wraps instead of overflowing a
+ * narrow dropdown, and the choice of privileges is read, not guessed from a name.
+ */
+function RolePicker({ value, onChange, label, custom }: {
+  value: AgentRoleId; onChange: (r: AgentRoleId) => void; label: string; custom: CustomRole[];
 }) {
+  const options: Array<{ id: AgentRoleId; name: string; help: string; custom?: boolean }> = [
+    ...ROLES.map((r) => ({ id: r as AgentRoleId, name: t.account.roles[r], help: t.account.roleHelp[r] })),
+    ...custom.map((r) => ({ id: r.id as AgentRoleId, name: r.name, help: roleSummary(r), custom: true })),
+  ];
   return (
-    <Select selectedKey={value} onSelectionChange={(k) => onChange(String(k) as AgentRoleId)} aria-label={label} className={className}>
-      {/* The trigger shows only the role's name; the list below explains each one. */}
-      <Select.Trigger className="[&_.role-help]:hidden">
-        <Select.Value />
-        <Select.Indicator />
-      </Select.Trigger>
-      <Select.Popover>
-        <ListBox>
-          {ROLES.map((r) => (
-            <ListBox.Item key={r} id={r} textValue={t.account.roles[r]}>
-              <span className="flex flex-col">
-                <span>{t.account.roles[r]}</span>
-                <span className="role-help text-xs text-[var(--muted)]">{t.account.roleHelp[r]}</span>
-              </span>
-            </ListBox.Item>
-          ))}
-          {custom.map((r) => (
-            <ListBox.Item key={r.id} id={r.id} textValue={r.name}>
-              <span className="flex flex-col">
-                <span className="flex items-center gap-1.5"><ShieldCheck size={13} aria-hidden className="text-[var(--accent)]" />{r.name}</span>
-                <span className="role-help text-xs text-[var(--muted)]">{roleSummary(r)}</span>
-              </span>
-            </ListBox.Item>
-          ))}
-        </ListBox>
-      </Select.Popover>
-    </Select>
+    <div role="radiogroup" aria-label={label} className="flex flex-col gap-1.5" data-testid="role-picker">
+      {options.map((o) => {
+        const on = o.id === value;
+        return (
+          <button key={o.id} type="button" role="radio" aria-checked={on} onClick={() => onChange(o.id)} data-testid={`role-option-${o.id}`}
+            className={`flex min-w-0 items-start gap-3 rounded-xl border px-3 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus)] ${on
+              ? "border-[var(--accent)] bg-[color-mix(in_oklab,var(--accent)_10%,transparent)]" : "border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-secondary)]"}`}>
+            <span className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border-2 ${on ? "border-[var(--accent)]" : "border-[var(--muted)]"}`} aria-hidden>
+              {on ? <span className="size-2 rounded-full bg-[var(--accent)]" /> : null}
+            </span>
+            <span className="flex min-w-0 flex-col">
+              <span className="flex items-center gap-1.5 text-sm font-medium">{o.custom ? <ShieldCheck size={13} aria-hidden className="text-[var(--accent)]" /> : null}{o.name}</span>
+              <span className="break-words text-xs text-[var(--muted)]">{o.help}</span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
+}
+
+/** The name of a role, fixed or custom, as the list shows it. */
+function roleLabel(id: string, custom: CustomRole[]): string {
+  return (t.account.roles as Record<string, string>)[id] ?? custom.find((r) => r.id === id)?.name ?? id;
 }
 
 function roleSummary(r: CustomRole): string {
@@ -92,6 +96,7 @@ export default function UsersPage() {
   const resetDialog = useOverlayState();
   const roleDialog = useOverlayState();
   const roleRemoveDialog = useOverlayState();
+  const roleChangeDialog = useOverlayState();
 
   const load = useCallback(async () => {
     if (!client) return;
@@ -176,12 +181,11 @@ export default function UsersPage() {
                     {fmt(t.users.lastAccess, { when: u.lastLogin ? new Date(u.lastLogin * 1000).toLocaleString("es") : t.users.never })}
                   </p>
                 </div>
-                <RoleSelect
-                  value={u.role} custom={roles} className="w-full sm:w-52"
-                  label={fmt(t.users.role + " {name}", { name: u.name })}
-                  onChange={(role) => void act(() => client!.updateUser(u.name, { role }), t.users.changed)}
-                />
+                <Chip size="sm" variant="soft" color={u.role === "admin" ? "accent" : "default"} className="shrink-0" data-testid={`user-role-${u.name}`}>
+                  {u.role.startsWith("custom:") ? <ShieldCheck size={12} aria-hidden /> : null}{roleLabel(u.role, roles)}
+                </Chip>
                 <RowMenu label={fmt(t.users.more, { name: u.name })} actions={[
+                  !self && { id: "role", label: t.users.changeRole, icon: ShieldCheck, onAction: () => { setTarget(u); roleChangeDialog.open(); } },
                   { id: "pass", label: t.users.resetPassword, icon: KeyRound, onAction: () => { setTarget(u); passwordDialog.open(); } },
                   u.twoFactor && { id: "2fa", label: t.users.resetTwoFactor, icon: ShieldOff, onAction: () => { setTarget(u); resetDialog.open(); } },
                   !self && { id: "toggle", label: u.disabled ? t.users.enable : t.users.disable, icon: u.disabled ? UserCheck : UserX,
@@ -250,7 +254,15 @@ export default function UsersPage() {
 
       {client ? (
         <>
-          <AddUser state={addDialog} custom={roles} onCreate={(name, pw, role) => act(() => client.addUser(name, pw, role), t.users.created)} />
+          <AddUser state={addDialog} custom={roles} onCreate={(name, pw, role, confirm) => act(() => client.addUser(name, pw, role, confirm), t.users.created)} />
+          {roleChangeDialog.isOpen && target ? (
+            <ChangeRole key={target.name} state={roleChangeDialog} user={target} custom={roles}
+              onChange={async (role, confirm) => {
+                await client.updateUser(target.name, { role, confirmPassword: confirm });
+                toast.success(fmt(t.users.roleChanged, { user: target.name, role: roleLabel(role, roles) }));
+                await load();
+              }} />
+          ) : null}
           {passwordDialog.isOpen && target ? (
             <ResetPassword state={passwordDialog} user={target.name} onReset={(pw) => act(() => client.resetUserPassword(target.name, pw), t.users.passwordReset)} />
           ) : null}
@@ -354,24 +366,29 @@ function Confirm({ state, title, body, action, danger, onConfirm }: {
   );
 }
 
-function AddUser({ state, custom, onCreate }: { state: ReturnType<typeof useOverlayState>; custom: CustomRole[]; onCreate: (name: string, pw: string, role: AgentRoleId) => Promise<void> }) {
+type CreateUser = (name: string, pw: string, role: AgentRoleId, confirmPassword?: string) => Promise<void>;
+
+function AddUser({ state, custom, onCreate }: { state: ReturnType<typeof useOverlayState>; custom: CustomRole[]; onCreate: CreateUser }) {
   return state.isOpen ? <AddUserBody state={state} custom={custom} onCreate={onCreate} /> : null;
 }
 
-function AddUserBody({ state, custom, onCreate }: { state: ReturnType<typeof useOverlayState>; custom: CustomRole[]; onCreate: (name: string, pw: string, role: AgentRoleId) => Promise<void> }) {
+function AddUserBody({ state, custom, onCreate }: { state: ReturnType<typeof useOverlayState>; custom: CustomRole[]; onCreate: CreateUser }) {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<AgentRoleId>("operator");
-  const [errors, setErrors] = useState<{ name?: string; password?: string }>({});
+  const [confirm, setConfirm] = useState("");
+  const [errors, setErrors] = useState<{ name?: string; password?: string; confirm?: string }>({});
+  const needsApproval = role === "admin";
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const found: typeof errors = {};
     if (!name.trim() || /\s/.test(name)) found.name = t.users.name;
     if (password.length < MIN_PASSWORD) found.password = t.users.passwordHelp;
+    if (needsApproval && !confirm) found.confirm = t.users.approveNeeded;
     setErrors(found);
     if (Object.keys(found).length) return;
     state.close();
-    await onCreate(name.trim(), password, role);
+    await onCreate(name.trim(), password, role, needsApproval ? confirm : undefined);
   };
   const group = "flex min-w-0 flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-secondary)] p-4";
   return (
@@ -399,8 +416,21 @@ function AddUserBody({ state, custom, onCreate }: { state: ReturnType<typeof use
             <h3 className="text-sm font-semibold">{t.users.groupRole}</h3>
             <p className="text-xs text-[var(--muted)]">{t.users.groupRoleHelp}</p>
           </div>
-          <RoleSelect value={role} onChange={setRole} label={t.users.role} custom={custom} className="w-full" />
+          <RolePicker value={role} onChange={setRole} label={t.users.role} custom={custom} />
         </section>
+        {needsApproval ? (
+          <section className={group}>
+            <div>
+              <h3 className="text-sm font-semibold">{t.users.approveTitle}</h3>
+              <p className="text-xs text-[var(--muted)]">{t.users.approveAdmin}</p>
+            </div>
+            <TextField type="password" value={confirm} onChange={setConfirm} isInvalid={!!errors.confirm}>
+              <Label>{t.users.approvePassword}</Label>
+              <Input fullWidth autoComplete="current-password" />
+              <FieldError>{errors.confirm}</FieldError>
+            </TextField>
+          </section>
+        ) : null}
       </Form>
     </ResponsiveOverlay>
   );
@@ -422,6 +452,59 @@ function ResetPassword({ state, user, onReset }: { state: ReturnType<typeof useO
           <Input autoComplete="new-password" />
           <FieldError>{short ? t.users.passwordHelp : ""}</FieldError>
         </TextField>
+      </Form>
+    </ResponsiveOverlay>
+  );
+}
+
+/**
+ * Changing someone's role: the current one, the new one with what it allows, and the acting administrator's own
+ * password to approve it (the server checks it too, so the list alone can never change privileges).
+ */
+function ChangeRole({ state, user, custom, onChange }: {
+  state: ReturnType<typeof useOverlayState>; user: AgentUser; custom: CustomRole[];
+  onChange: (role: AgentRoleId, confirmPassword: string) => Promise<void>;
+}) {
+  const [role, setRole] = useState<AgentRoleId>(user.role as AgentRoleId);
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const same = role === user.role;
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (same) return;
+    if (!confirm) return setError(t.users.approveNeeded);
+    setPending(true);
+    try {
+      await onChange(role, confirm);
+      state.close();
+    } catch (e) {
+      setError(e instanceof AgentError && e.status === 403 ? t.users.approveWrong : errorText(e));
+    } finally {
+      setPending(false);
+    }
+  };
+  const group = "flex min-w-0 flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-secondary)] p-4";
+  return (
+    <ResponsiveOverlay state={state} title={fmt(t.users.changeRoleTitle, { user: user.name })}
+      footer={<Button variant="primary" type="submit" form="user-role-form" isDisabled={same} isPending={pending}>{t.users.changeRoleAction}</Button>}>
+      <Form id="user-role-form" onSubmit={submit} className="flex min-w-0 flex-col gap-4" validationBehavior="aria" data-testid="change-role">
+        <p className="text-sm">{fmt(t.users.currentRole, { role: roleLabel(user.role, custom) })}</p>
+        <section className={group}>
+          <h3 className="text-sm font-semibold">{t.users.newRole}</h3>
+          <RolePicker value={role} onChange={(r) => { setRole(r); setError(""); }} label={t.users.newRole} custom={custom} />
+        </section>
+        <section className={group}>
+          <div>
+            <h3 className="text-sm font-semibold">{t.users.approveTitle}</h3>
+            <p className="text-xs text-[var(--muted)]">{t.users.approveRole}</p>
+          </div>
+          <TextField type="password" value={confirm} onChange={(v) => { setConfirm(v); setError(""); }} isInvalid={!!error} isDisabled={same}>
+            <Label>{t.users.approvePassword}</Label>
+            <Input fullWidth autoComplete="current-password" />
+            <FieldError>{error}</FieldError>
+          </TextField>
+        </section>
       </Form>
     </ResponsiveOverlay>
   );

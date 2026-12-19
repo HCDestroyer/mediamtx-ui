@@ -100,8 +100,32 @@ func TestUserManagementOverHTTP(t *testing.T) {
 	if resp, _ := do(t, srv, "PUT", "/api/v1/auth/users/ana", admin, `{"role":"root"}`); resp.StatusCode != 400 {
 		t.Fatalf("bad role: %d", resp.StatusCode)
 	}
-	if resp, _ := do(t, srv, "PUT", "/api/v1/auth/users/ana", admin, `{"role":"operator"}`); resp.StatusCode != 200 {
+	// A role change is approved with the acting administrator's own password, never with someone else's.
+	if resp, _ := do(t, srv, "PUT", "/api/v1/auth/users/ana", admin, `{"role":"operator"}`); resp.StatusCode != 403 {
+		t.Fatalf("promote without approval: %d", resp.StatusCode)
+	}
+	if resp, _ := do(t, srv, "PUT", "/api/v1/auth/users/ana", admin, `{"role":"operator","confirmPassword":"wrong one"}`); resp.StatusCode != 403 {
+		t.Fatalf("promote with a wrong password: %d", resp.StatusCode)
+	}
+	if resp, _ := do(t, srv, "PUT", "/api/v1/auth/users/ana", admin, `{"role":"operator","confirmPassword":"correct horse"}`); resp.StatusCode != 200 {
 		t.Fatalf("promote: %d", resp.StatusCode)
+	}
+	if u, _ := accounts.Get("ana"); u.Role != auth.RoleOperator {
+		t.Fatalf("role after promote: %q", u.Role)
+	}
+	// Sending the same role again changes nothing and needs no approval.
+	if resp, _ := do(t, srv, "PUT", "/api/v1/auth/users/ana", admin, `{"role":"operator"}`); resp.StatusCode != 200 {
+		t.Fatalf("same role: %d", resp.StatusCode)
+	}
+	if resp, _ := do(t, srv, "PUT", "/api/v1/auth/users/admin", admin, `{"role":"viewer","confirmPassword":"correct horse"}`); resp.StatusCode != 400 {
+		t.Fatalf("changing your own role: %d", resp.StatusCode)
+	}
+	// A new administrator needs the approval too; other roles do not.
+	if resp, _ := do(t, srv, "POST", "/api/v1/auth/users", admin, `{"name":"beto","password":"beto long password","role":"admin"}`); resp.StatusCode != 403 {
+		t.Fatalf("new admin without approval: %d", resp.StatusCode)
+	}
+	if resp, _ := do(t, srv, "POST", "/api/v1/auth/users", admin, `{"name":"beto","password":"beto long password","role":"admin","confirmPassword":"correct horse"}`); resp.StatusCode != 201 {
+		t.Fatalf("new admin: %d", resp.StatusCode)
 	}
 	if resp, _ := do(t, srv, "POST", "/api/v1/auth/users/ana/password", admin, `{"password":"a brand new password"}`); resp.StatusCode != 204 {
 		t.Fatalf("reset: %d", resp.StatusCode)

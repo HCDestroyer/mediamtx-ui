@@ -82,8 +82,10 @@ export interface AgentClient {
   dvbSave(adapter: DvbAdapter, isNew: boolean): Promise<DvbView>;
   dvbDelete(id: string): Promise<void>;
   users(): Promise<AgentUser[]>;
-  addUser(name: string, password: string, role: AgentRoleId): Promise<AgentUser>;
-  updateUser(name: string, change: { role?: AgentRoleId; disabled?: boolean }): Promise<AgentUser>;
+  /** confirmPassword: the acting administrator's own password, needed to create another administrator. */
+  addUser(name: string, password: string, role: AgentRoleId, confirmPassword?: string): Promise<AgentUser>;
+  /** A role change needs confirmPassword, the acting administrator's own password. */
+  updateUser(name: string, change: { role?: AgentRoleId; disabled?: boolean; confirmPassword?: string }): Promise<AgentUser>;
   /** The custom roles and the areas a role can open (admin only). */
   roles(): Promise<{ areas: string[]; roles: CustomRole[] }>;
   /** Creates (no id) or changes a custom role. */
@@ -377,7 +379,7 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     dvbSave: (a, isNew) => (isNew ? call<DvbView>("POST", "/api/v1/dvb/adapters", a) : call<DvbView>("PUT", `/api/v1/dvb/adapters/${enc(a.id)}`, a)),
     dvbDelete: async (id) => void (await call("DELETE", `/api/v1/dvb/adapters/${enc(id)}`)),
     users: async () => (await call<{ users: AgentUser[] }>("GET", "/api/v1/auth/users")).users,
-    addUser: (name, password, role) => call<AgentUser>("POST", "/api/v1/auth/users", { name, password, role }),
+    addUser: (name, password, role, confirmPassword) => call<AgentUser>("POST", "/api/v1/auth/users", { name, password, role, confirmPassword }),
     updateUser: (name, change) => call<AgentUser>("PUT", `/api/v1/auth/users/${enc(name)}`, change),
     removeUser: async (name) => void (await call("DELETE", `/api/v1/auth/users/${enc(name)}`)),
     resetUserPassword: async (name, password) => void (await call("POST", `/api/v1/auth/users/${enc(name)}/password`, { password })),

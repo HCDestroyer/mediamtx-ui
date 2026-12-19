@@ -274,8 +274,13 @@ func (s *Server) usersAdd(w http.ResponseWriter, r *http.Request) {
 		Name     string `json:"name"`
 		Password string `json:"password"`
 		Role     string `json:"role"`
+		// The acting administrator's own password: needed to create another administrator.
+		ConfirmPassword string `json:"confirmPassword"`
 	}
 	if !decodeBody(w, r, &body) {
+		return
+	}
+	if body.Role == auth.RoleAdmin && !s.approved(w, r, body.ConfirmPassword) {
 		return
 	}
 	if err := s.cfg.Accounts.Add(body.Name, body.Password, body.Role); err != nil {
@@ -293,14 +298,37 @@ func (s *Server) usersUpdate(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Role     *string `json:"role"`
 		Disabled *bool   `json:"disabled"`
+		// The acting administrator's own password: a role change is approved with it.
+		ConfirmPassword string `json:"confirmPassword"`
 	}
 	if !decodeBody(w, r, &body) {
 		return
 	}
 	name := r.PathValue("name")
-	if self, _, _ := s.principal(r); self == name && body.Disabled != nil && *body.Disabled {
+	self, _, _ := s.principal(r)
+	if self == name && body.Disabled != nil && *body.Disabled {
 		writeError(w, http.StatusBadRequest, "you cannot disable your own account")
 		return
+	}
+	if body.Role != nil {
+		current, found := s.cfg.Accounts.Get(name)
+		if !found {
+			accountError(w, auth.ErrNoAccount)
+			return
+		}
+		if *body.Role != current.Role {
+			if self == name {
+				writeError(w, http.StatusBadRequest, "you cannot change your own role")
+				return
+			}
+			if !s.cfg.Accounts.CanAssign(*body.Role) {
+				accountError(w, auth.ErrBadRole)
+				return
+			}
+			if !s.approved(w, r, body.ConfirmPassword) {
+				return
+			}
+		}
 	}
 	if err := s.cfg.Accounts.Update(name, body.Role, body.Disabled); err != nil {
 		accountError(w, err)
@@ -308,6 +336,25 @@ func (s *Server) usersUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	u, _ := s.cfg.Accounts.Get(name)
 	writeJSON(w, http.StatusOK, u)
+}
+
+// approved checks the acting administrator's own password before a change of privileges (a role, a new
+// administrator). The API token, which has no password and is already an administrator, needs none.
+func (s *Server) approved(w http.ResponseWriter, r *http.Request, password string) bool {
+	self, _, _ := s.principal(r)
+	if self == "api-token" {
+		return true
+	}
+	if password == "" {
+		writeError(w, http.StatusForbidden, "confirm this change with your password")
+		return false
+	}
+	if _, err := s.cfg.Accounts.Verify(self, password); err != nil {
+		time.Sleep(300 * time.Millisecond) // slows down guessing
+		writeError(w, http.StatusForbidden, "wrong password: the change was not made")
+		return false
+	}
+	return true
 }
 
 func (s *Server) usersRemove(w http.ResponseWriter, r *http.Request) {

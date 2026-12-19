@@ -151,6 +151,13 @@ func (s *Store) findRole(id string) int {
 }
 
 // assignable reports whether an account may get this role: a fixed one or an existing custom one. Caller holds s.mu.
+// CanAssign tells whether an account may be given this role: a fixed role or an existing custom one.
+func (s *Store) CanAssign(role string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.assignable(role)
+}
+
 func (s *Store) assignable(role string) bool {
 	if strings.HasPrefix(role, CustomPrefix) {
 		return s.findRole(role) >= 0
