@@ -227,8 +227,10 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     // The hidden combination (▲ ▼ ▲ ▼ ▲ with volume or channel): the technician's menu, behind its PIN.
     val secret by vm.secret.collectAsState()
     LaunchedEffect(secret) { if (secret > 0 && layer != Layer.Pin && layer != Layer.Bed) layer = Layer.Tech }
-    // The banner shows on every tune and on a key or a tap, then hides after 4 s.
+    // The banner shows on every tune and on a key or a tap, then hides after 4 s; never over an operator's message.
+    LaunchedEffect(msg) { if (msg != null) banner = false }
     LaunchedEffect(tunes, touched) {
+        if (msg != null) return@LaunchedEffect
         banner = true
         delay(4500)
         banner = false
@@ -554,7 +556,8 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     }
 
     fun onKey(code: Int): Boolean {
-        touched = System.currentTimeMillis()
+        // A key on a message is the message's: it neither brings up the channel's banner nor shows it after closing.
+        if (msg == null) touched = System.currentTimeMillis()
         val back = code == AKey.KEYCODE_BACK || code == AKey.KEYCODE_ESCAPE || code == AKey.KEYCODE_DEL
         val ok = code == AKey.KEYCODE_DPAD_CENTER || code == AKey.KEYCODE_ENTER || code == AKey.KEYCODE_NUMPAD_ENTER
         // An update on offer: OK installs, Back puts it off; other keys go on (it never holds the remote).

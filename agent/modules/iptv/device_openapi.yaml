@@ -571,6 +571,9 @@ components:
         events:
           type: string
           description: "Dirección de `/eventos` con un ticket, para escuchar los avisos en vivo con EventSource."
+        web:
+          type: string
+          description: "Versión de la app web (Nodo TV) que trae este servidor; una TV web con otra se recarga en un momento tranquilo."
         categories:
           type: array
           items:

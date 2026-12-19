@@ -131,6 +131,12 @@
   var KEY_KIDS_PICK = "nodo.tv.kidsPick"; // {add: [keys], del: [keys]}: what the family changed in kids mode
   var KEY_PREFS = "nodo.tv.prefs";
   var APP_VERSION = "web-0.3";
+  // The build this page runs (the ?v= the server put on tv.js); empty when the app carries its own files.
+  var WEB_BUILD = (function () {
+    var s = document.querySelector('script[src*="tv.js"]');
+    var v = s && /[?&]v=([^&]+)/.exec(s.getAttribute("src") || "");
+    return v ? v[1] : "";
+  })();
   // ISO 639-2 codes as the viewer reads them.
   var LANGS = { spa: "Español", esl: "Español", eng: "Inglés", por: "Portugués", fra: "Francés", fre: "Francés", deu: "Alemán", ger: "Alemán",
     ita: "Italiano", jpn: "Japonés", kor: "Coreano", zho: "Chino", chi: "Chino", rus: "Ruso", ara: "Árabe", heb: "Hebreo", nld: "Neerlandés",
@@ -415,6 +421,8 @@
         tune(0);
       }
       remindLater();
+      // Nodo was updated while this page stayed open: reload with the new app at the next quiet moment.
+      if (r.data.web && WEB_BUILD && r.data.web !== WEB_BUILD) state.newBuild = true;
       // At start, a message that waited for this TV (a single-time one, the switch-on notice) comes up once the channel plays.
       if (play) loadMessages().then(function () { setTimeout(messageNow, 7000); });
     }).catch(function (e) {
@@ -841,6 +849,14 @@
     msgs.booted = true;
   }
   setInterval(messageNow, 20000);
+
+  // A newer app on the server: reload once nobody has touched the remote for two minutes and nothing is open on the
+  // screen (the channel comes back by itself, as at switch-on), or at once if the screen is on an error.
+  setInterval(function () {
+    if (!state.newBuild) return;
+    var idle = Date.now() - (state.lastKey || 0) > 120000;
+    if ((idle && quietNow()) || (idle && state.view === "notice")) location.reload();
+  }, 15000);
   setInterval(loadMessages, 5 * 60 * 1000);
 
   // ---- live events ----

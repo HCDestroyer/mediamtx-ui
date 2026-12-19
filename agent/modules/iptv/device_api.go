@@ -583,7 +583,9 @@ type AppLineup struct {
 	// switch-on.
 	Status string `json:"status,omitempty"`
 	// Events is where the app hears live that something of its own changed (Server-Sent Events, events.go).
-	Events     string       `json:"events,omitempty"`
+	Events string `json:"events,omitempty"`
+	// Web is the version of the web app (Nodo TV) this server carries: a web TV running another one reloads.
+	Web        string       `json:"web,omitempty"`
 	Categories []Category   `json:"categories"`
 	Channels   []AppChannel `json:"channels"`
 }
@@ -702,6 +704,7 @@ func (m *Module) deviceChannels(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out.Status = statusPrint(m.statusOf(d, ""))
+	out.Web = webTVVersion
 	body, _ := json.Marshal(out)
 	sum := sha256.Sum256(body)
 	out.Version = hex.EncodeToString(sum[:8])

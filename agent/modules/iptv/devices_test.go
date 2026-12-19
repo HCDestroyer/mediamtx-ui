@@ -165,6 +165,7 @@ func TestDeviceWaitsThenWatches(t *testing.T) {
 	var lineup struct {
 		Version  string       `json:"version"`
 		Status   string       `json:"status"`
+		Web      string       `json:"web"`
 		Channels []AppChannel `json:"channels"`
 	}
 	_ = json.Unmarshal(w.Body.Bytes(), &lineup)
@@ -213,6 +214,9 @@ func TestDeviceWaitsThenWatches(t *testing.T) {
 	// notices and asks /equipo again.
 	if lineup.Status == "" {
 		t.Fatal("lineup without a status print")
+	}
+	if lineup.Web == "" || lineup.Web != webTVVersion {
+		t.Fatalf("lineup names web app %q, the server carries %q", lineup.Web, webTVVersion)
 	}
 	if _, err := m.store.Configure(st.ID, DeviceConfig{SubscriberID: sub.ID, Label: "Sala", Kids: true}); err != nil {
 		t.Fatal(err)

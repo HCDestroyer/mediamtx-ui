@@ -32,6 +32,13 @@ func tvVersion(files fs.FS) string {
 	return hex.EncodeToString(sum.Sum(nil))[:12]
 }
 
+// webTVVersion is the version of the web app this server carries; the lineup names it, so a TV that kept an older
+// page open (days on the same channel) reloads at a quiet moment after Nodo is updated.
+var webTVVersion = func() string {
+	files, _ := fs.Sub(tvFiles, "tv")
+	return tvVersion(files)
+}()
+
 // versionedPage puts ?v=<version> on the page's own scripts and styles.
 func versionedPage(page []byte, version string) []byte {
 	for _, f := range []string{"tv.css", "tv.js", "qrcode.js", "hls.light.min.js"} {
@@ -42,7 +49,7 @@ func versionedPage(page []byte, version string) []byte {
 
 func (m *Module) webTVRoutes(mux *http.ServeMux) {
 	files, _ := fs.Sub(tvFiles, "tv")
-	version := tvVersion(files)
+	version := webTVVersion
 	page, _ := fs.ReadFile(files, "index.html")
 	page = versionedPage(page, version)
 	serve := func(w http.ResponseWriter, r *http.Request, name string) {
