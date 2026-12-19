@@ -202,9 +202,9 @@ entregado por el otro y el error queda a la vista en la tarjeta.
 - Tiene lo mismo que la app Android en modo niños (fotos con JPEG si el servidor tiene FFmpeg, programa de ahora, PIN,
   hora de dormir, tiempo de pantalla) y en mensajes.
 - Ajustes: botón azul, tecla «m» o «Ajustes» al final de la fila de categorías.
-- **Otro servidor (modo Xtream escondido).** En la pantalla del código, la de usuario y contraseña, un aviso o Ajustes:
-  **▲ ▼ ▲ ▼ ▲** (flechas o canal) en menos de 5 segundos; en un teléfono, 7 toques seguidos en el título; o escribir
-  `xtream` como usuario. Muestra los servidores para elegir **por nombre y logo** («Este mismo servidor» primero, con
+- **Otro servidor.** Botón **Otro servidor** en la pantalla del código, enlace debajo del ingreso con usuario y
+  contraseña, y fila en Ajustes. Atajos: **▲ ▼ ▲ ▼ ▲** (flechas o canal) en menos de 5 segundos; en un teléfono, 7
+  toques seguidos en el título; o escribir `xtream` como usuario. Muestra los servidores para elegir **por nombre y logo** («Este mismo servidor» primero, con
   buscador si son muchos), pide usuario y contraseña de una línea y muestra sus categorías, canales, favoritos y lo
   que están dando. La TV nunca dice «Xtream»: dice «Otro servidor», y para salir Ajustes → **Volver a Nodo**.
   - Nadie escribe ni ve una dirección. Los otros servidores salen del **catálogo del servicio de Nodo**: en

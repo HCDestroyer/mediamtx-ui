@@ -368,6 +368,9 @@
     $("login-error").textContent = "";
     $("login-user").focus();
   });
+  // «Otro servidor» is offered in plain sight: on the code screen, under the login and in Settings.
+  $("boot-other").addEventListener("click", openXtream);
+  $("login-other").addEventListener("click", openXtream);
   $("login-back").addEventListener("click", function () {
     show("boot");
     start();
@@ -388,7 +391,7 @@
     });
   });
 
-  // ---- «Otro servidor»: the live channels of an Xtream Codes server (the hidden Xtream mode) ----
+  // ---- «Otro servidor»: the live channels of an Xtream Codes server ----
   // Like the Android app's: categories, channels in HLS, favourites and now and next. The viewer picks the server by
   // name from the ones the operator authorized (GET /servidores) and never sees or types an address: this Nodo's own
   // Xtream is asked directly, the others through this Nodo's relay (/tv/xc/…, by the server's id). Nodo's own
@@ -627,8 +630,8 @@
     });
   });
 
-  // The hidden way in: ▲ ▼ ▲ ▼ ▲ (arrows or channel keys) within 5 s on the code, login, notice or settings screens,
-  // or 7 quick taps on the title of the code or login screen (a phone).
+  // Shortcuts besides the buttons: ▲ ▼ ▲ ▼ ▲ (arrows or channel keys) within 5 s on the code, login, notice or settings
+  // screens, or 7 quick taps on the title of the code or login screen (a phone).
   var combo = { seq: "", at: 0 };
   function comboKey(k) {
     var d = k === 38 || k === 33 || k === 427 ? "u" : k === 40 || k === 34 || k === 428 ? "d" : "";
@@ -2453,6 +2456,7 @@
     } else {
       rows.push({ label: "Mi cuenta", note: "Estado de cuenta y cerrar sesión", action: showStatement });
       rows.push({ label: "Prueba de red", note: "Velocidad y estabilidad de la conexión", action: openNet });
+      rows.push({ label: "Otro servidor", note: "Ver los canales de otro servidor con su usuario y contraseña", action: openXtream });
     }
     if (state.config && state.config.kids) {
       rows.push({ label: "Canales para niños", note: kidsList().length + " canales", action: openKidsEdit });
