@@ -142,16 +142,28 @@ def wordmark(color, dot=None, last_o=True):
     return s
 
 
-def pill(bg, fg, x=0, y=0):
-    """Pastilla 'PLAY' (92x24) con punto 'en vivo'. Letras hechas con trazos."""
-    def letter(path, lx):
-        return f'<path transform="translate({lx} 5)" d="{path}" fill="none" stroke="{fg}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'
-    P = 'M0 14V0H5.5a3.8 3.8 0 0 1 0 7.6H0'
-    Lt = 'M0 0V14H8'
-    A = 'M0 14L5 0L10 14M2 9.3H8'
-    Y = 'M0 0L5 7.2L10 0M5 7.2V14'
-    return (f'<g transform="translate({x} {y})"><rect width="92" height="24" rx="12" fill="{bg}"/><circle cx="13" cy="12" r="3.8" fill="{fg}"/>'
-            + letter(P, 27) + letter(Lt, 43) + letter(A, 57) + letter(Y, 73) + '</g>')
+GLYPHS = {  # letras de 10 px de ancho por 14 de alto, dibujadas con trazos
+    'P': ('M0 14V0H5.5a3.8 3.8 0 0 1 0 7.6H0', 10), 'L': ('M0 0V14H8', 8), 'A': ('M0 14L5 0L10 14M2 9.3H8', 10),
+    'Y': ('M0 0L5 7.2L10 0M5 7.2V14', 10), 'N': ('M0 14V0L10 14V0', 10), 'E': ('M8 0H0V14H8M0 7H6', 8),
+    'S': ('M9 3C7 .2 1 .6 1 3.8S4 6.8 5 7.2 9 9.3 9 11 3 14.4 0 11.4', 10), 'T': ('M0 0H10M5 0V14', 10),
+    'U': ('M0 0V9a5 5 0 0 0 10 0V0', 10), 'D': ('M0 0V14H3.5a5.5 7 0 0 0 0-14H0', 10), 'I': ('M2 0V14', 4),
+    'O': ('M5 0A5 7 0 1 1 4.99 0Z', 10), 'V': ('M0 0L5 14L10 0', 10), 'G': ('M10 3A5.5 7 0 1 0 10 11V7.5H5.5', 10),
+}
+
+
+def pill_width(word):
+    return 30 + sum(GLYPHS[c][1] for c in word) + 5 * (len(word) - 1) + 8
+
+
+def pill(bg, fg, x=0, y=0, word='PLAY'):
+    """Pastilla con punto 'en vivo' y una palabra (apellido del producto). Letras con trazos."""
+    w = pill_width(word)
+    parts, lx = '', 27
+    for c in word:
+        d, cw = GLYPHS[c]
+        parts += f'<path transform="translate({lx} 5)" d="{d}" fill="none" stroke="{fg}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'
+        lx += cw + 5
+    return (f'<g transform="translate({x} {y})"><rect width="{w}" height="24" rx="12" fill="{bg}"/><circle cx="13" cy="12" r="3.8" fill="{fg}"/>{parts}</g>')
 
 
 # ------------------------------------------------------------------ lockups
@@ -168,19 +180,19 @@ def tile_group(tile, x, y, size):
     return f'<g transform="translate({x} {y}) scale({size / 120})">{body}</g>'
 
 
-def lockup_h(theme='dark', apellido=True, transparent=False):
+def lockup_h(theme='dark', apellido=True, transparent=False, word='PLAY'):
     t = THEMES[theme]
     bg = '' if transparent else f'<rect width="380" height="132" fill="{t["bg"]}"/>'
     tl = tile_group(t['tile'], 0, 16, 100)
     # con apellido: wordmark arriba y pastilla abajo; sin apellido: wordmark centrado
     if apellido:
-        wm = f'<g transform="translate(124 34) scale(1.1)">{wordmark(t["word"])}</g>{pill(t["pill_bg"], t["pill_fg"], 126, 92)}'
+        wm = f'<g transform="translate(124 34) scale(1.1)">{wordmark(t["word"])}</g>{pill(t["pill_bg"], t["pill_fg"], 126, 92, word)}'
     else:
         wm = f'<g transform="translate(124 52) scale(1.1)">{wordmark(t["word"])}</g>'
     return svg(380, 132, bg + tl + wm)
 
 
-def lockup_v(theme='dark', apellido=True, transparent=False):
+def lockup_v(theme='dark', apellido=True, transparent=False, word='PLAY'):
     t = THEMES[theme]
     m = mascot('flat', rim=t['rim'])
     mb, _ = inner(m)
@@ -188,7 +200,7 @@ def lockup_v(theme='dark', apellido=True, transparent=False):
     body = (f'<g transform="translate(46 8) scale(1.4)">{mb}</g>'
             f'<g transform="translate(34 224) scale(.9)">{wordmark(t["word"])}</g>')
     if apellido:
-        body += pill(t['pill_bg'], t['pill_fg'], 84, 274)
+        body += pill(t['pill_bg'], t['pill_fg'], (260 - pill_width(word)) / 2, 274, word)
     return svg(260, 316, bg + body)
 
 
@@ -238,8 +250,15 @@ def write_all():
     save('vertical-transparente-negro', lockup_v('light', transparent=True))
     save('inline-oscuro', lockup_inline('dark'))
     save('inline-claro', lockup_inline('light'))
-    save('pastilla-play-lima', svg(92, 24, pill(L, K)))
-    save('pastilla-play-oscura', svg(92, 24, pill(K, L)))
+    for wd in ('PLAY', 'PANEL', 'VIVO', 'GO', 'STUDIO'):
+        wl = pill_width(wd)
+        save(f'pastilla-{wd.lower()}-lima', svg(wl, 24, pill(L, K, 0, 0, wd)))
+        save(f'pastilla-{wd.lower()}-oscura', svg(wl, 24, pill(K, L, 0, 0, wd)))
+    for th in ('dark', 'light', 'lime'):
+        save(f'horizontal-{th}-panel', lockup_h(th, word='PANEL'))
+        save(f'vertical-{th}-panel', lockup_v(th, word='PANEL'))
+    save('horizontal-transparente-blanco-panel', lockup_h('dark', transparent=True, word='PANEL'))
+    save('horizontal-transparente-negro-panel', lockup_h('light', transparent=True, word='PANEL'))
     save('marca-de-agua-blanca', watermark(W))
     save('marca-de-agua-negra', watermark(K))
 
