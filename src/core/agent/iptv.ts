@@ -615,7 +615,39 @@ export interface IptvImportReport {
   linesSkipped: number;
   unmatched: Array<{ id: string; name: string }>;
   matches: Record<string, string>;
+  /** Every old live stream not matched exactly: by a similar name, by hand, or with no service. Older agents omit it. */
+  review?: IptvReviewStream[];
   errors: string[];
+}
+
+export interface IptvReviewStream {
+  id: string;
+  name: string;
+  /** The service it goes to; absent: left out. */
+  service?: string;
+  why?: "similar" | "manual";
+  /** How alike the names are, in percent, for why = "similar". */
+  score?: number;
+}
+
+/** What the operator chose for a stream to review: a service id, "-" to leave it out, or nothing (as reported). */
+export function reviewChoice(row: IptvReviewStream, map: Record<string, string>): string {
+  return map[row.id] ?? row.service ?? "";
+}
+
+/**
+ * The services already given to a stream: matched exactly, or chosen for a review row. A row may still take any
+ * other service, or keep its own.
+ */
+export function takenServices(rows: IptvReviewStream[], matches: Record<string, string>, map: Record<string, string>): Set<string> {
+  const reviewed = new Set(rows.map((r) => r.id));
+  const taken = new Set<string>();
+  for (const [old, svc] of Object.entries(matches)) if (!reviewed.has(old)) taken.add(svc);
+  for (const r of rows) {
+    const c = reviewChoice(r, map);
+    if (c && c !== "-") taken.add(c);
+  }
+  return taken;
 }
 
 const enc = encodeURIComponent;
@@ -646,7 +678,7 @@ export function iptvApi(client: AgentClient) {
     uploadLogos: (files: Array<{ name: string; data: string }>) => r<Array<{ name: string; logo?: IptvLogo; error?: string }>>("POST", `${base}/logos`, { files }, 120_000),
     renameLogo: (id: number, name: string) => r<void>("PUT", `${base}/logos/${id}`, { name }),
     deleteLogo: (id: number) => r<void>("DELETE", `${base}/logos/${id}`),
-    autoLogos: (o: { template?: string; overwrite?: boolean; dryRun: boolean }) => r<AutoLogoReport>("POST", `${base}/logos/auto`, o, 150_000),
+    autoLogos: (o: { template?: string; overwrite?: boolean; dryRun: boolean; exclude?: string[] }) => r<AutoLogoReport>("POST", `${base}/logos/auto`, o, 150_000),
     saveChannel: (c: Pick<IptvChannel, "serviceId" | "streamId" | "categoryId" | "epgId" | "logo">) => r<IptvChannel>("PUT", `${base}/channels/${enc(c.serviceId)}`, c),
     categories: () => r<IptvCategory[]>("GET", `${base}/categories`),
     saveCategory: (c: Partial<IptvCategory> & { name: string }) => (c.id ? r<IptvCategory>("PUT", `${base}/categories/${c.id}`, c) : r<IptvCategory>("POST", `${base}/categories`, c)),
@@ -803,7 +835,7 @@ export interface IptvLogo {
 
 export interface AutoLogoReport {
   dryRun: boolean;
-  matched: Array<{ serviceId: string; channel: string; logo: string; logoName: string; source?: string }>;
+  matched: Array<{ serviceId: string; channel: string; logo: string; logoName: string; source?: string; score?: number }>;
   missing: string[];
   kept: number;
   imported: number;

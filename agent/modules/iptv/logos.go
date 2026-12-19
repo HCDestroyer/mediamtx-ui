@@ -204,9 +204,11 @@ func logoSlug(name, sep string) string {
 type LogoMatch struct {
 	ServiceID string `json:"serviceId"`
 	Channel   string `json:"channel"`
-	Logo      string `json:"logo"`           // the gallery path it gets
-	LogoName  string `json:"logoName"`       // the gallery name it matched
+	Logo      string `json:"logo"`             // the gallery path it gets
+	LogoName  string `json:"logoName"`         // the gallery name it matched
 	Source    string `json:"source,omitempty"` // the outside address it was brought from
+	// Score is how alike the channel and logo names are, in percent, when they matched by a similar name.
+	Score int `json:"score,omitempty"`
 }
 
 // AutoLogoReport says what the automatic assignment found.
@@ -220,8 +222,9 @@ type AutoLogoReport struct {
 
 // autoLogos gives each channel the gallery logo whose name matches its own; with a template it first tries the
 // outside gallery for the channels the local one cannot serve, bringing each picture into the gallery. Channels
-// that already have a logo are left alone unless overwrite.
-func (m *Module) autoLogos(ctx context.Context, template string, overwrite, dryRun bool) (AutoLogoReport, error) {
+// that already have a logo are left alone unless overwrite. A channel whose name is only like a logo's gets it when
+// no other channel has that logo. The channels in exclude are left as they are (the operator said no to their match).
+func (m *Module) autoLogos(ctx context.Context, template string, overwrite, dryRun bool, exclude []string) (AutoLogoReport, error) {
 	rep := AutoLogoReport{DryRun: dryRun, Matched: []LogoMatch{}, Missing: []string{}}
 	if m.streams == nil {
 		return rep, nil
@@ -247,24 +250,65 @@ func (m *Module) autoLogos(ctx context.Context, template string, overwrite, dryR
 			}
 		}
 	}
-	var outside []logoWant
+	skip := map[string]bool{}
+	for _, id := range exclude {
+		skip[id] = true
+	}
+	used := map[string]bool{} // gallery paths some channel keeps
+	for _, c := range chans {
+		if meta := metas[c.ID]; meta.Logo != "" && (!overwrite || skip[c.ID]) {
+			used[meta.Logo] = true
+		}
+	}
+	var outside, left []logoWant
 	for _, c := range chans {
 		meta := metas[c.ID]
+		if skip[c.ID] {
+			continue
+		}
 		if meta.Logo != "" && !overwrite {
 			rep.Kept++
 			continue
 		}
 		if l, ok := byKey[logoKey(c.Name)]; ok {
+			used[l.Path] = true
 			if meta.Logo != l.Path {
 				rep.Matched = append(rep.Matched, LogoMatch{ServiceID: c.ID, Channel: c.Name, Logo: l.Path, LogoName: l.Name})
 			}
 			continue
 		}
-		if template != "" {
-			outside = append(outside, logoWant{c.ID, c.Name})
+		left = append(left, logoWant{c.ID, c.Name})
+	}
+	// Names only alike: each free logo to the channel most like it.
+	free := map[string]string{}
+	byPath := map[string]Logo{}
+	for _, l := range gallery {
+		if !used[l.Path] {
+			free[l.Path] = l.Name
+			byPath[l.Path] = l
+		}
+	}
+	names := make([]string, len(left))
+	for i, w := range left {
+		names[i] = w.name
+	}
+	similar := map[int]similarPick{}
+	for _, p := range matchSimilar(names, free) {
+		similar[p.stream] = p
+	}
+	for i, w := range left {
+		if p, ok := similar[i]; ok {
+			l := byPath[p.service]
+			if metas[w.id].Logo != l.Path {
+				rep.Matched = append(rep.Matched, LogoMatch{ServiceID: w.id, Channel: w.name, Logo: l.Path, LogoName: l.Name, Score: int(p.score*100 + 0.5)})
+			}
 			continue
 		}
-		rep.Missing = append(rep.Missing, c.Name)
+		if template != "" {
+			outside = append(outside, w)
+			continue
+		}
+		rep.Missing = append(rep.Missing, w.name)
 	}
 	if len(outside) > 0 {
 		found := fetchOutsideLogos(ctx, template, outside)
@@ -457,11 +501,12 @@ func (m *Module) deleteLogo(w http.ResponseWriter, r *http.Request) {
 // postAutoLogos takes POST /api/v1/iptv/logos/auto with {"template", "overwrite", "dryRun"}.
 func (m *Module) postAutoLogos(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Template  string `json:"template"`
-		Overwrite bool   `json:"overwrite"`
-		DryRun    bool   `json:"dryRun"`
+		Template  string   `json:"template"`
+		Overwrite bool     `json:"overwrite"`
+		DryRun    bool     `json:"dryRun"`
+		Exclude   []string `json:"exclude"` // channels whose match the operator turned down
 	}
-	if !httpx.DecodeBodyMax(w, r, &in, 1<<12) {
+	if !httpx.DecodeBodyMax(w, r, &in, 1<<18) {
 		return
 	}
 	in.Template = strings.TrimSpace(in.Template)
@@ -473,7 +518,7 @@ func (m *Module) postAutoLogos(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()
-	rep, err := m.autoLogos(ctx, in.Template, in.Overwrite, in.DryRun)
+	rep, err := m.autoLogos(ctx, in.Template, in.Overwrite, in.DryRun, in.Exclude)
 	if err != nil {
 		fail(w, err)
 		return

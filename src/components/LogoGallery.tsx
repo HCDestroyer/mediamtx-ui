@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { Button, Chip, Input, Label, SearchField, TextField, toast, useOverlayState } from "@heroui/react";
+import { Button, Checkbox, Chip, Input, Label, SearchField, Spinner, TextField, toast, useOverlayState } from "@heroui/react";
 import { Check, Copy, ImageOff, ImagePlus, Moon, Pencil, Sparkles, Sun, Trash2, Upload, Wand2 } from "lucide-react";
 import type { AutoLogoReport, IptvApi, IptvChannel, IptvLogo } from "../core/agent/iptv";
 import { logoSrc } from "../core/agent/iptv";
 import { copyText } from "../core/clipboard";
+import { mostAlike } from "../core/agent/similar";
 import { fmt, t } from "../i18n/es";
 import { ResponsiveOverlay } from "./ResponsiveOverlay";
 import { RowMenu } from "./RowMenu";
@@ -104,7 +105,12 @@ export function LogosSection({ api, channels, onChange }: { api: IptvApi; channe
   const [onlyUnused, setOnlyUnused] = useState(false);
   const [dark, setDark] = useState(false);
   const [renaming, setRenaming] = useState<IptvLogo | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [giving, setGiving] = useState<IptvChannel | null>(null);
+  const [saving, setSaving] = useState<string | null>(null);
+  const [missingShown, setMissingShown] = useState(60);
   const autoState = useOverlayState();
+  const chooserState = useOverlayState();
 
   const load = useCallback(async () => {
     try {
@@ -116,10 +122,27 @@ export function LogosSection({ api, channels, onChange }: { api: IptvApi; channe
   useEffect(() => { void load(); }, [load]);
 
   const upload = async (files: FileList) => {
+    setUploading(true);
     try {
       if ((await uploadPictures(api, files)).length) await load();
     } catch {
       toast.danger(L.failed);
+    } finally {
+      setUploading(false);
+    }
+  };
+  const give = async (ch: IptvChannel, l: IptvLogo) => {
+    chooserState.close();
+    setSaving(ch.serviceId);
+    try {
+      await api.saveChannel({ serviceId: ch.serviceId, streamId: ch.streamId, categoryId: ch.categoryId, epgId: ch.epgId, logo: l.path });
+      toast.success(fmt(L.given, { channel: ch.name }));
+      await load();
+      onChange();
+    } catch {
+      toast.danger(L.failed);
+    } finally {
+      setSaving(null);
     }
   };
   const remove = async (l: IptvLogo) => {
@@ -140,7 +163,7 @@ export function LogosSection({ api, channels, onChange }: { api: IptvApi; channe
   return (
     <div className="flex flex-col gap-4" data-testid="iptv-logos">
       <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(11rem,1fr))]">
-        <Stat label={L.inGallery} value={logos?.length ?? "…"} />
+        <Stat label={L.inGallery} value={logos?.length ?? <Spinner size="sm" />} />
         <Stat label={L.coverage} value={channels.length ? `${withLogo}/${channels.length}` : "0"} tone={missing.length ? "warning" : "success"} />
         <Stat label={L.unused} value={(logos ?? []).filter((l) => l.used === 0).length} />
       </div>
@@ -162,8 +185,10 @@ export function LogosSection({ api, channels, onChange }: { api: IptvApi; channe
         </div>
       </StickyBar>
 
+      {uploading ? <p className="flex items-center gap-2 text-sm" role="status"><Spinner size="sm" /> {L.uploading}</p> : null}
+      {logos === null ? <p className="flex items-center gap-2 text-sm text-[var(--muted)]" role="status"><Spinner size="sm" /> {L.loading}</p> : null}
       <DropZone onFiles={(f) => void upload(f)} compact={(logos?.length ?? 0) > 0}>
-        {(logos?.length ?? 0) === 0 ? (
+        {logos !== null && logos.length === 0 ? (
           <>
             <ImagePlus size={28} aria-hidden className="text-[var(--muted)]" />
             <p className="font-semibold">{L.empty}</p>
@@ -201,13 +226,28 @@ export function LogosSection({ api, channels, onChange }: { api: IptvApi; channe
             <h3 className="font-semibold">{fmt(L.missingTitle, { n: missing.length })}</h3>
           </div>
           <p className="text-xs text-[var(--muted)]">{L.missingHelp}</p>
-          <ul className="flex flex-wrap gap-1.5">{missing.slice(0, 60).map((c) => <li key={c.serviceId}><Chip size="sm" variant="soft">{c.name}</Chip></li>)}</ul>
+          <ul className="flex flex-wrap gap-1.5" data-testid="logo-missing">
+            {missing.slice(0, missingShown).map((c) => (
+              <li key={c.serviceId}>
+                <Button size="sm" variant="secondary" isPending={saving === c.serviceId} isDisabled={saving !== null || !logos?.length}
+                  aria-label={fmt(L.giveTo, { name: c.name })} onPress={() => { setGiving(c); chooserState.open(); }}>
+                  <ImagePlus size={12} aria-hidden /> <span className="break-words">{c.name}</span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+          {missing.length > missingShown ? (
+            <Button size="sm" variant="ghost" className="self-start" onPress={() => setMissingShown(missingShown + 60)}>{fmt(L.moreMissing, { n: missing.length - missingShown })}</Button>
+          ) : null}
         </section>
       ) : null}
 
       {renaming ? <RenameLogo key={renaming.id} logo={renaming} onClose={() => setRenaming(null)} onSave={async (name) => {
         try { await api.renameLogo(renaming.id, name); setRenaming(null); await load(); } catch { toast.danger(L.failed); }
       }} /> : null}
+      {chooserState.isOpen && giving ? (
+        <LogoChooser state={chooserState} api={api} name={giving.name} value="" logos={logos} reload={load} onPick={(l) => void give(giving, l)} />
+      ) : null}
       {autoState.isOpen ? <AutoLogos state={autoState} api={api} onDone={() => { void load(); onChange(); }} /> : null}
     </div>
   );
@@ -245,12 +285,14 @@ function AutoLogos({ state, api, onDone }: { state: ReturnType<typeof useOverlay
   const [overwrite, setOverwrite] = useState(false);
   const [report, setReport] = useState<AutoLogoReport | null>(null);
   const [pending, setPending] = useState(false);
+  const [declined, setDeclined] = useState<Set<string>>(new Set());
   const run = async (dryRun: boolean) => {
     setPending(true);
     try {
       localStorage.setItem(TEMPLATE_KEY, template.trim());
-      const rep = await api.autoLogos({ template: template.trim() || undefined, overwrite, dryRun });
+      const rep = await api.autoLogos({ template: template.trim() || undefined, overwrite, dryRun, exclude: [...declined] });
       setReport(rep);
+      if (dryRun) setDeclined(new Set());
       if (!dryRun) {
         toast.success(fmt(L.applied, { n: rep.matched.length }));
         onDone();
@@ -266,7 +308,7 @@ function AutoLogos({ state, api, onDone }: { state: ReturnType<typeof useOverlay
     <ResponsiveOverlay state={state} size="xl" title={L.autoTitle}
       footer={<>
         <Button variant="secondary" isPending={pending && !report} onPress={() => void run(true)}><Sparkles size={14} aria-hidden /> {L.try}</Button>
-        <Button variant="primary" isPending={pending && !!report} isDisabled={!report || report.matched.length === 0} onPress={() => void run(false)}><Check size={14} aria-hidden /> {L.apply}</Button>
+        <Button variant="primary" isPending={pending && !!report} isDisabled={!report || report.matched.length === declined.size || pending} onPress={() => void run(false)}><Check size={14} aria-hidden /> {L.apply}</Button>
       </>}>
       <div className="flex min-w-0 flex-col gap-4">
         <p className="text-sm text-[var(--muted)]">{L.autoIntro}</p>
@@ -278,15 +320,24 @@ function AutoLogos({ state, api, onDone }: { state: ReturnType<typeof useOverlay
           </TextField>
           <SwitchField label={L.overwrite} isSelected={overwrite} onChange={(v) => { setOverwrite(v); setReport(null); }} />
         </section>
+        {pending ? (
+          <p className="flex items-center gap-2 text-sm" role="status"><Spinner size="sm" /> {template.trim() ? L.searchingOutside : L.searching}</p>
+        ) : null}
         {report ? (
           <section className="flex min-w-0 flex-col gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4" data-testid="logo-auto-report">
             <h3 className="font-semibold">{fmt(L.found, { n: report.matched.length, kept: report.kept, missing: report.missing.length })}</h3>
+            {report.matched.some((m) => m.score) ? <p className="text-xs text-[var(--muted)]">{L.similarHelp}</p> : null}
             <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto text-sm">
               {report.matched.map((m) => (
-                <li key={m.serviceId} className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1 odd:bg-[var(--surface-secondary)]">
+                <li key={m.serviceId} className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg px-2 py-1 odd:bg-[var(--surface-secondary)]">
+                  <Checkbox isSelected={!declined.has(m.serviceId)} aria-label={fmt(L.keepMatch, { name: m.channel })} isDisabled={pending}
+                    onChange={(on) => setDeclined((d) => { const n = new Set(d); if (on) n.delete(m.serviceId); else n.add(m.serviceId); return n; })}>
+                    <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
+                  </Checkbox>
                   {m.logo ? <LogoTile logo={m.logo} dark={false} size={32} /> : <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--surface-secondary)]"><ImagePlus size={14} aria-hidden /></span>}
-                  <span className="min-w-0 flex-1 truncate font-medium">{m.channel}</span>
-                  <span className="truncate text-xs text-[var(--muted)]">{m.source ? L.fromOutside : m.logoName}</span>
+                  <span className={`min-w-0 flex-1 basis-32 break-words font-medium ${declined.has(m.serviceId) ? "text-[var(--muted)] line-through" : ""}`}>{m.channel}</span>
+                  <span className="min-w-0 break-words text-xs text-[var(--muted)]">{m.source ? L.fromOutside : m.logoName}</span>
+                  {m.score ? <Chip size="sm" variant="soft" color="accent">{fmt(L.similar, { n: m.score })}</Chip> : null}
                 </li>
               ))}
             </ul>
@@ -305,19 +356,9 @@ function AutoLogos({ state, api, onDone }: { state: ReturnType<typeof useOverlay
 export function LogoPicker({ api, name, value, onChange }: { api: IptvApi; name: string; value: string; onChange: (v: string) => void }) {
   const state = useOverlayState();
   const [logos, setLogos] = useState<IptvLogo[] | null>(null);
-  const [query, setQuery] = useState("");
-  const [dark, setDark] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
   const load = useCallback(async () => setLogos(await api.logos().catch(() => [])), [api]);
   const open = () => { state.open(); if (!logos) void load(); };
   const outside = value && !value.startsWith("/");
-  const suggested = useMemo(() => {
-    const key = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\b(hd|fhd|uhd|sd|4k|tv|canal)\b/g, "").replace(/[^a-z0-9]/g, "");
-    const k = key(name);
-    return (logos ?? []).filter((l) => k && (key(l.name).includes(k) || k.includes(key(l.name))));
-  }, [logos, name]);
-  const list = (logos ?? []).filter((l) => l.name.toLowerCase().includes(query.trim().toLowerCase()));
-  const pick = (l: IptvLogo) => { onChange(l.path); state.close(); };
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
@@ -335,41 +376,67 @@ export function LogoPicker({ api, name, value, onChange }: { api: IptvApi; name:
         <Label className="text-xs text-[var(--muted)]">{L.outsideUrl}</Label>
         <Input fullWidth placeholder="https://" className="font-mono text-xs" />
       </TextField>
-      {state.isOpen ? (
-        <ResponsiveOverlay state={state} size="xl" title={fmt(L.pickFor, { name })} footer={null}>
-          <div className="flex min-w-0 flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <SearchField value={query} onChange={setQuery} aria-label={L.search} className="w-full min-w-0 sm:w-64" autoFocus>
-                <SearchField.Group>
-                  <SearchField.SearchIcon />
-                  <SearchField.Input placeholder={L.search} />
-                  <SearchField.ClearButton />
-                </SearchField.Group>
-              </SearchField>
-              <BgSwitch dark={dark} onChange={setDark} />
-              <input ref={input} type="file" accept={ACCEPT} multiple hidden onChange={async (e) => {
-                const files = e.target.files;
-                e.target.value = "";
-                if (!files?.length) return;
-                const stored = await uploadPictures(api, files).catch(() => []);
-                await load();
-                if (stored.length === 1) pick(stored[0]!);
-              }} />
-              <Button size="sm" variant="secondary" className="ml-auto" onPress={() => input.current?.click()}><Upload size={14} aria-hidden /> {L.pick}</Button>
-            </div>
-            {!query && suggested.length ? (
-              <section className="flex flex-col gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">{L.suggested}</h3>
-                <LogoChoices logos={suggested} dark={dark} value={value} onPick={pick} />
-              </section>
-            ) : null}
-            {logos === null ? <p className="text-sm text-[var(--muted)]">…</p> : list.length ? (
-              <LogoChoices logos={list} dark={dark} value={value} onPick={pick} />
-            ) : <p className="text-sm text-[var(--muted)]">{logos.length ? L.noMatch : L.emptyPicker}</p>}
-          </div>
-        </ResponsiveOverlay>
-      ) : null}
+      {state.isOpen ? <LogoChooser state={state} api={api} name={name} value={value} logos={logos} reload={load} onPick={(l) => { onChange(l.path); state.close(); }} /> : null}
     </div>
+  );
+}
+
+/**
+ * Choosing a logo for a channel: the ones whose name is like the channel's first, a search, upload right there. A
+ * logo another channel already has is hidden unless asked for.
+ */
+function LogoChooser({ state, api, name, value, logos, reload, onPick }: {
+  state: ReturnType<typeof useOverlayState>; api: IptvApi; name: string; value: string; logos: IptvLogo[] | null;
+  reload: () => Promise<void>; onPick: (l: IptvLogo) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [dark, setDark] = useState(false);
+  const [showUsed, setShowUsed] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const offered = useMemo(() => (logos ?? []).filter((l) => showUsed || l.used === 0 || l.path === value), [logos, showUsed, value]);
+  const suggested = useMemo(() => mostAlike(name, offered, (l) => l.name).slice(0, 8), [offered, name]);
+  const list = offered.filter((l) => l.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const hidden = (logos ?? []).length - offered.length;
+  return (
+    <ResponsiveOverlay state={state} size="xl" title={fmt(L.pickFor, { name })} footer={null}>
+      <div className="flex min-w-0 flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchField value={query} onChange={setQuery} aria-label={L.search} className="w-full min-w-0 sm:w-64" autoFocus>
+            <SearchField.Group>
+              <SearchField.SearchIcon />
+              <SearchField.Input placeholder={L.search} />
+              <SearchField.ClearButton />
+            </SearchField.Group>
+          </SearchField>
+          <BgSwitch dark={dark} onChange={setDark} />
+          <input ref={input} type="file" accept={ACCEPT} multiple hidden onChange={async (e) => {
+            const files = e.target.files;
+            e.target.value = "";
+            if (!files?.length) return;
+            setUploading(true);
+            try {
+              const stored = await uploadPictures(api, files).catch(() => []);
+              await reload();
+              if (stored.length === 1) onPick(stored[0]!);
+            } finally {
+              setUploading(false);
+            }
+          }} />
+          <Button size="sm" variant="secondary" className="ml-auto" isPending={uploading} onPress={() => input.current?.click()}><Upload size={14} aria-hidden /> {L.pick}</Button>
+        </div>
+        {hidden > 0 || showUsed ? <SwitchField label={fmt(L.showUsed, { n: (logos ?? []).filter((l) => l.used > 0 && l.path !== value).length })} isSelected={showUsed} onChange={setShowUsed} /> : null}
+        {!query && suggested.length ? (
+          <section className="flex flex-col gap-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">{L.suggested}</h3>
+            <LogoChoices logos={suggested} dark={dark} value={value} onPick={onPick} />
+          </section>
+        ) : null}
+        {logos === null ? <p className="flex items-center gap-2 text-sm text-[var(--muted)]" role="status"><Spinner size="sm" /> {L.loading}</p> : list.length ? (
+          <LogoChoices logos={list} dark={dark} value={value} onPick={onPick} />
+        ) : <p className="text-sm text-[var(--muted)]">{logos.length ? (offered.length ? L.noMatch : L.allUsed) : L.emptyPicker}</p>}
+      </div>
+    </ResponsiveOverlay>
   );
 }
 

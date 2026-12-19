@@ -94,7 +94,7 @@ func TestAutoLogosFromTheGalleryAndOutside(t *testing.T) {
 	}))
 	defer outside.Close()
 
-	rep, err := m.autoLogos(context.Background(), outside.URL+"/logos/{slug}.png", false, true)
+	rep, err := m.autoLogos(context.Background(), outside.URL+"/logos/{slug}.png", false, true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestAutoLogosFromTheGalleryAndOutside(t *testing.T) {
 	if metas, _ := m.store.ChannelMetas([]string{"canal-local"}); metas["canal-local"].Logo != "" {
 		t.Fatal("a dry run changes nothing")
 	}
-	rep, err = m.autoLogos(context.Background(), outside.URL+"/logos/{slug}.png", false, false)
+	rep, err = m.autoLogos(context.Background(), outside.URL+"/logos/{slug}.png", false, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestAutoLogosFromTheGalleryAndOutside(t *testing.T) {
 		t.Fatalf("assigned: %+v", metas)
 	}
 	// A second run keeps what is set.
-	rep, _ = m.autoLogos(context.Background(), "", false, false)
+	rep, _ = m.autoLogos(context.Background(), "", false, false, nil)
 	if len(rep.Matched) != 0 || rep.Kept < 2 {
 		t.Fatalf("second run: %+v", rep)
 	}
@@ -125,5 +125,35 @@ func TestAutoLogosFromTheGalleryAndOutside(t *testing.T) {
 	}
 	if err := validLogoTemplate("https://x/logo.png"); err == nil {
 		t.Fatal("a placeholder is needed")
+	}
+}
+
+func TestAutoLogosBySimilarName(t *testing.T) {
+	m, _ := newModule(t)
+	l, _ := m.store.AddLogo("MX Noticias 24 logo.png", pngBytes(t, 2))
+	rep, err := m.autoLogos(context.Background(), "", false, true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got *LogoMatch
+	for i := range rep.Matched {
+		if rep.Matched[i].ServiceID == "noticias" {
+			got = &rep.Matched[i]
+		}
+	}
+	if got == nil || got.Logo != l.Path || got.Score < 75 {
+		t.Fatalf("similar name: %+v", rep)
+	}
+	// Turned down: the channel stays as it is.
+	rep, _ = m.autoLogos(context.Background(), "", false, false, []string{"noticias"})
+	if metas, _ := m.store.ChannelMetas([]string{"noticias"}); metas["noticias"].Logo != "" || len(rep.Matched) != 0 {
+		t.Fatalf("excluded channel changed: %+v %+v", metas, rep)
+	}
+	// A logo another channel has is not offered again.
+	if _, err := m.store.SetChannelMeta(ChannelMeta{ServiceID: "canal-local", Logo: l.Path}); err != nil {
+		t.Fatal(err)
+	}
+	if rep, _ = m.autoLogos(context.Background(), "", false, true, nil); len(rep.Matched) != 0 {
+		t.Fatalf("a used logo went to another channel: %+v", rep.Matched)
 	}
 }

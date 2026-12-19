@@ -9,8 +9,8 @@ import { AgentError, type AgentClient } from "../core/agent/api";
 import { cardChannel, SLATE_TEXT_MAX, SLATE_TITLE_MAX } from "../core/agent/form";
 import type { SlateBackground } from "../core/agent/types";
 import {
-  DELIVERIES, USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, fromDateInput, isOnline, normalizeCode, generatePassword, iptvApi, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword,
-  type ArgosOutbox, type ArgosSync, type IptvPayAccount, type IptvPayment, type IptvMovement, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvPackage,
+  DELIVERIES, USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, fromDateInput, isOnline, normalizeCode, generatePassword, iptvApi, move, reviewChoice, takenServices, playerUrls, statusOf, suggestUsername, toDateInput, validPassword,
+  type ArgosOutbox, type ArgosSync, type IptvPayAccount, type IptvPayment, type IptvMovement, type Delivery, type PackageGroups, type IptvApi, type IptvBouquet, type IptvDevice, type IptvSite, type IptvCategory, type IptvChannel, type IptvConfig, type IptvImportReport, type IptvReviewStream, type IptvPackage,
   type IptvAccess, type IptvSession, type IptvState, type IptvStatus, type IptvSubscriber, type IptvSummary, type BlockHit, netQuality, type IptvNetReport, type NetQuality,
   formatMoney, parseMoney, reportCsv, effectOf, type IptvReport, type IptvBilling, type PayMethod, type BillingStatus,
   messageFor, messageLive, type IptvMessage, type MessageKind, type MessageTarget, type MessagePosition, MESSAGE_POSITIONS, netAdvice, netIssues, qualityRows, appVersions, type AppRelease, type GuideState, type IptvAlerts, type QualityRow, type QualityDay, type QualityHistory, type AudienceReport, type AvailabilityReport, type LiveAudience, logoSrc, setLogoBase } from "../core/agent/iptv";
@@ -2603,9 +2603,71 @@ function ChannelsSection({ api, catalog, onChange }: { api: IptvApi; catalog: Ca
   );
 }
 
+/**
+ * The channels of one category: each can leave it, and a search adds more. A channel has one category, so adding
+ * one from another category moves it (the list says where each one is now).
+ */
+function CategoryChannels({ api, catalog, category, onChange }: { api: IptvApi; catalog: Catalog; category: IptvCategory; onChange: () => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const inside = catalog.channels.filter((ch) => ch.categoryId === category.id);
+  const outside = catalog.channels.filter((ch) => ch.categoryId !== category.id);
+  const catName = new Map(catalog.categories.map((c) => [c.id, c.name]));
+  const put = async (ch: IptvChannel, categoryId: number | undefined) => {
+    setBusy(ch.serviceId);
+    try {
+      await api.saveChannel({ serviceId: ch.serviceId, streamId: ch.streamId, categoryId, epgId: ch.epgId, logo: ch.logo });
+      toast.success(categoryId ? fmt(T.cat.added, { channel: ch.name, category: category.name }) : fmt(T.cat.removed, { channel: ch.name }));
+      onChange();
+    } catch (e) {
+      toast.danger(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-2 border-t border-[var(--border)] bg-[var(--surface-secondary)] px-3 py-3 sm:px-4" data-testid={`iptv-cat-channels-${category.id}`}>
+      <ComboBox selectedKey={null} inputValue={query} onInputChange={setQuery} aria-label={fmt(T.cat.addChannel, { name: category.name })}
+        isDisabled={busy !== null || outside.length === 0} menuTrigger="focus" allowsEmptyCollection
+        onSelectionChange={(k) => { const ch = outside.find((c) => c.serviceId === k); setQuery(""); if (ch) void put(ch, category.id); }}>
+        <ComboBox.InputGroup>
+          <Input placeholder={outside.length ? T.cat.addChannelHint : T.cat.allIn} className="bg-[var(--surface)]" data-testid={`iptv-cat-add-${category.id}`} />
+          <ComboBox.Trigger />
+        </ComboBox.InputGroup>
+        <ComboBox.Popover>
+          <ListBox renderEmptyState={() => <p className="px-3 py-2 text-sm text-[var(--muted)]">{T.form.searchNone}</p>}>
+            {outside.map((ch) => (
+              <ListBox.Item key={ch.serviceId} id={ch.serviceId} textValue={ch.name}>
+                <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                  <span className="break-words">{ch.name}</span>
+                  {ch.categoryId && catName.get(ch.categoryId) ? <span className="text-xs text-[var(--muted)]">{fmt(T.cat.nowIn, { name: catName.get(ch.categoryId)! })}</span> : null}
+                </span>
+              </ListBox.Item>
+            ))}
+          </ListBox>
+        </ComboBox.Popover>
+      </ComboBox>
+      {inside.length === 0 ? <p className="text-sm text-[var(--muted)]">{T.cat.noChannels}</p> : (
+        <ul className="flex flex-wrap gap-1.5">
+          {inside.map((ch) => (
+            <li key={ch.serviceId} className="flex max-w-full items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] py-0.5 pl-3 pr-1 text-sm">
+              <span className="min-w-0 break-words">{ch.name}</span>
+              {busy === ch.serviceId ? <Spinner size="sm" className="mx-1" /> : (
+                <Button isIconOnly size="sm" variant="ghost" className="size-6 min-w-6" aria-label={fmt(T.cat.removeChannel, { channel: ch.name })}
+                  isDisabled={busy !== null} onPress={() => void put(ch, undefined)}><X size={12} /></Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function CategoriesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Catalog; onChange: () => void }) {
   const [name, setName] = useState("");
   const [names, setNames] = useState<Record<number, string>>({});
+  const [open, setOpen] = useState<number | null>(null);
   const run = async (f: () => Promise<unknown>) => {
     try {
       await f();
@@ -2645,11 +2707,15 @@ function CategoriesSection({ api, catalog, onChange }: { api: IptvApi; catalog: 
           {catalog.categories.map((c, i) => {
             const n = catalog.channels.filter((ch) => ch.categoryId === c.id).length;
             return (
-              <li key={c.id} className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:gap-3 sm:px-4">
+              <li key={c.id}>
+              <div className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:gap-3 sm:px-4">
                 <span className="w-6 shrink-0 text-right text-xs font-semibold tabular-nums text-[var(--muted)]">{i + 1}</span>
                 <Input aria-label={T.cat.rename} value={names[c.id] ?? c.name} onChange={(e) => setNames({ ...names, [c.id]: e.target.value })} variant="secondary"
                   onBlur={() => { const v = (names[c.id] ?? c.name).trim(); if (v && v !== c.name) void run(() => api.saveCategory({ ...c, name: v })); }} className="min-w-0 flex-1 font-medium" />
-                <span className="hidden shrink-0 rounded-full bg-[var(--surface-secondary)] px-2.5 py-1 text-xs font-medium tabular-nums text-[var(--foreground)] sm:inline">{fmt(T.pkg.channels, { n })}</span>
+                <Button size="sm" variant={open === c.id ? "secondary" : "ghost"} className="shrink-0 tabular-nums" aria-expanded={open === c.id}
+                  aria-label={fmt(T.cat.channelsOf, { name: c.name })} data-testid={`iptv-cat-open-${c.id}`} onPress={() => setOpen(open === c.id ? null : c.id)}>
+                  <ListVideo size={14} aria-hidden /><span className="hidden sm:inline">{fmt(T.pkg.channels, { n })}</span><span className="sm:hidden">{n}</span>
+                </Button>
                 <Button size="sm" className={`shrink-0 sm:min-w-32 ${c.kids ? "bg-[color-mix(in_oklab,var(--accent)_16%,transparent)] text-[var(--accent)]" : ""}`}
                   variant={c.kids ? "secondary" : "ghost"} aria-pressed={!!c.kids} aria-label={fmt(T.cat.kidsLabel, { name: c.name })}
                   data-testid={`iptv-cat-kids-${c.id}`} onPress={() => void run(() => api.saveCategory({ ...c, kids: !c.kids }))}>
@@ -2659,6 +2725,8 @@ function CategoriesSection({ api, catalog, onChange }: { api: IptvApi; catalog: 
                 <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.bq.down}: ${c.name}`} isDisabled={i === catalog.categories.length - 1}
                   data-testid={`iptv-cat-down-${c.id}`} onPress={() => moveCat(i, 1)}><ArrowDown size={12} /></Button>
                 <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.remove}: ${c.name}`} onPress={() => void run(() => api.deleteCategory(c.id))}><Trash2 size={14} /></Button>
+              </div>
+              {open === c.id ? <CategoryChannels api={api} catalog={catalog} category={c} onChange={onChange} /> : null}
               </li>
             );
           })}
@@ -3350,13 +3418,43 @@ function DevicesSection({ api, catalog, onChange }: { api: IptvApi; catalog: Cat
 // ---------------------------------------------------------------------------------------------------------------
 // Migration
 
+/** A searchable pick of the service an old stream goes to: only services no other stream has, plus "leave out". */
+function ServicePick({ value, channels, taken, label, disabled, onChange }: {
+  value: string; channels: IptvChannel[]; taken: Set<string>; label: string; disabled: boolean; onChange: (v: string) => void;
+}) {
+  const options = channels.filter((c) => c.serviceId === value || !taken.has(c.serviceId));
+  return (
+    <ComboBox selectedKey={value || null} aria-label={label} isDisabled={disabled} menuTrigger="focus" allowsEmptyCollection
+      onSelectionChange={(k) => { if (k !== null) onChange(String(k)); }} className="w-full min-w-0">
+      <ComboBox.InputGroup>
+        <Input placeholder={T.imp.pickService} />
+        <ComboBox.Trigger />
+      </ComboBox.InputGroup>
+      <ComboBox.Popover>
+        <ListBox renderEmptyState={() => <p className="px-3 py-2 text-sm text-[var(--muted)]">{T.form.searchNone}</p>}>
+          <ListBox.Item key="-" id="-" textValue={T.imp.leaveOut}><span className="text-[var(--muted)]">{T.imp.leaveOut}</span></ListBox.Item>
+          {options.map((c) => <ListBox.Item key={c.serviceId} id={c.serviceId} textValue={c.name}><span className="break-words">{c.name}</span></ListBox.Item>)}
+        </ListBox>
+      </ComboBox.Popover>
+    </ComboBox>
+  );
+}
+
+const REVIEW_PAGE = 40;
+type ReviewFilter = "all" | "none" | "similar";
+
 function ImportSection({ api, catalog, isAdmin, onChange }: { api: IptvApi; catalog: Catalog; isAdmin: boolean; onChange: () => void }) {
   const [data, setData] = useState("");
   const [fileName, setFileName] = useState("");
+  const [reading, setReading] = useState(false);
   const [report, setReport] = useState<IptvImportReport | null>(null);
   const [map, setMap] = useState<Record<string, string>>({});
-  const [pending, setPending] = useState(false);
+  const [busy, setBusy] = useState<"" | "simulate" | "run">("");
   const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<ReviewFilter>("all");
+  const [shown, setShown] = useState(REVIEW_PAGE);
+  const [changed, setChanged] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const confirmState = useOverlayState();
 
@@ -3368,28 +3466,51 @@ function ImportSection({ api, catalog, isAdmin, onChange }: { api: IptvApi; cata
     }
     setError("");
     setReport(null);
+    setMap({});
+    setReading(true);
     setFileName(fmt(T.imp.file, { name: file.name, size: `${(file.size / 1024 / 1024).toFixed(1)} MB` }));
-    setData(await file.text());
+    try {
+      setData(await file.text());
+    } catch {
+      setError(T.imp.readFailed);
+      setFileName("");
+    } finally {
+      setReading(false);
+    }
   };
 
   const run = async (dryRun: boolean) => {
-    setPending(true);
+    setBusy(dryRun ? "simulate" : "run");
     setError("");
     try {
-      const chosen = Object.fromEntries(Object.entries(map).filter(([, v]) => v));
-      const rep = await api.importLines(data, dryRun, chosen);
+      const rep = await api.importLines(data, dryRun, map);
       setReport(rep);
+      setChanged(false);
       if (!dryRun) {
         toast.success(T.imp.done);
+        setMap({});
         onChange();
       }
     } catch (e) {
       setError(errorText(e));
+    } finally {
+      setBusy("");
     }
-    setPending(false);
   };
 
-  const channelOptions: Array<[string, string]> = [["", T.imp.leaveOut], ...catalog.channels.map((c): [string, string] => [c.serviceId, c.name])];
+  const rows = useMemo((): IptvReviewStream[] => report ? (report.review ?? report.unmatched.map((u) => ({ id: u.id, name: u.name }))) : [], [report]);
+  const taken = useMemo(() => takenServices(rows, report?.matches ?? {}, map), [rows, report, map]);
+  const nameOf = useMemo(() => new Map(catalog.channels.map((c) => [c.serviceId, c.name])), [catalog.channels]);
+  const without = rows.filter((r) => { const c = reviewChoice(r, map); return !c || c === "-"; }).length;
+  const similar = rows.filter((r) => r.why === "similar").length;
+  const q = query.trim().toLowerCase();
+  const visible = rows.filter((r) => {
+    const c = reviewChoice(r, map);
+    if (filter === "none" && c && c !== "-") return false;
+    if (filter === "similar" && r.why !== "similar") return false;
+    return !q || r.name.toLowerCase().includes(q) || (nameOf.get(c) ?? "").toLowerCase().includes(q) || r.id === q;
+  });
+  const choose = (id: string, v: string) => { setMap((m) => ({ ...m, [id]: v })); setChanged(true); };
 
   return (
     <div className="flex max-w-3xl flex-col gap-4">
@@ -3401,20 +3522,26 @@ function ImportSection({ api, catalog, isAdmin, onChange }: { api: IptvApi; cata
       {error ? <Danger>{error}</Danger> : null}
       <div className="flex flex-wrap items-center gap-2">
         <input ref={input} type="file" accept=".sql,.csv,.txt,text/plain,text/csv" className="hidden" data-testid="iptv-import-file" onChange={(e) => void onFile(e.target.files?.[0])} />
-        <Button variant="secondary" onPress={() => input.current?.click()} isDisabled={!isAdmin}><Upload size={14} aria-hidden /> {T.imp.pick}</Button>
-        {fileName ? <span className="text-sm text-[var(--muted)]">{fileName}</span> : null}
+        <Button variant="secondary" onPress={() => input.current?.click()} isDisabled={!isAdmin || reading || busy !== ""} isPending={reading}><Upload size={14} aria-hidden /> {T.imp.pick}</Button>
+        {fileName ? <span className="min-w-0 break-words text-sm text-[var(--muted)]">{reading ? T.imp.reading : fileName}</span> : null}
       </div>
-      <TextField value={fileName ? "" : data} onChange={(v) => { setData(v); setFileName(""); setReport(null); }} isDisabled={!isAdmin || Boolean(fileName)}>
+      <TextField value={fileName ? "" : data} onChange={(v) => { setData(v); setFileName(""); setReport(null); setMap({}); }} isDisabled={!isAdmin || Boolean(fileName) || busy !== ""}>
         <Label>{T.imp.paste}</Label>
         <TextArea rows={5} spellCheck={false} className="font-mono text-xs" data-testid="iptv-import-text" />
       </TextField>
-      <div className="flex gap-2">
-        <Button variant="secondary" isPending={pending} isDisabled={!isAdmin || !data.trim()} onPress={() => void run(true)}>{T.imp.simulate}</Button>
-        <Button variant="primary" isDisabled={!isAdmin || !report?.dryRun || pending} onPress={confirmState.open}>{T.imp.run}</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" isPending={busy === "simulate"} isDisabled={!isAdmin || !data.trim() || reading || busy !== ""} onPress={() => void run(true)}>{changed ? T.imp.simulateAgain : T.imp.simulate}</Button>
+        <Button variant="primary" isPending={busy === "run"} isDisabled={!isAdmin || !report?.dryRun || busy !== ""} onPress={confirmState.open}>{T.imp.run}</Button>
       </div>
+      {busy ? (
+        <div className="flex items-center gap-3 rounded-xl border border-[var(--border)] px-4 py-3 text-sm" role="status" data-testid="iptv-import-busy">
+          <Spinner size="sm" />
+          <span>{busy === "run" ? T.imp.running : T.imp.simulating}</span>
+        </div>
+      ) : null}
 
       {report ? (
-        <Card data-testid="iptv-import-report">
+        <Card data-testid="iptv-import-report" className={busy ? "opacity-60" : undefined}>
           <Card.Header><Card.Title>{T.imp.report}</Card.Title></Card.Header>
           <Card.Content className="flex flex-col gap-3">
             <p className="text-sm">{report.dryRun ? T.imp.dryRun : T.imp.done}</p>
@@ -3424,28 +3551,60 @@ function ImportSection({ api, catalog, isAdmin, onChange }: { api: IptvApi; cata
               <Chip variant="soft">{report.bouquets} {T.tabs.bouquets.toLowerCase()}</Chip>
               <Chip variant="soft">{report.categories} {T.tabs.categories.toLowerCase()}</Chip>
               <Chip variant="soft">{fmt(T.imp.matched, { n: report.channelsMatched })}</Chip>
+              {similar ? <Chip variant="soft" color="accent">{fmt(T.imp.similarCount, { n: similar })}</Chip> : null}
+              {without ? <Chip variant="soft" color="warning">{fmt(T.imp.withoutCount, { n: without })}</Chip> : null}
             </div>
-            {report.unmatched.length > 0 && report.dryRun ? (
-              <div className="flex flex-col gap-2">
-                <p className="text-sm font-medium">{T.imp.unmatched} ({report.unmatched.length})</p>
-                <p className="text-xs text-[var(--muted)]">{T.imp.unmatchedHelp}</p>
-                <ul className="flex max-h-80 flex-col gap-1 overflow-y-auto">
-                  {report.unmatched.map((u) => (
-                    <li key={u.id} className="grid grid-cols-[1fr_14rem] items-center gap-2 text-sm">
-                      <span className="truncate"><span className="font-mono text-xs text-[var(--muted)]">{u.id}</span> {u.name}</span>
-                      <Select selectedKey={map[u.id] ?? ""} onSelectionChange={(k) => setMap({ ...map, [u.id]: String(k) })} aria-label={`${T.imp.unmatched}: ${u.name}`}>
-                        <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
-                        <Select.Popover><ListBox>{channelOptions.map(([id, text]) => <ListBox.Item key={id || "none"} id={id} textValue={text}>{text}</ListBox.Item>)}</ListBox></Select.Popover>
-                      </Select>
-                    </li>
-                  ))}
-                </ul>
+            {rows.length > 0 && report.dryRun ? (
+              <div className="flex flex-col gap-2" data-testid="iptv-import-review">
+                <p className="text-sm font-medium">{fmt(T.imp.review, { n: rows.length })}</p>
+                <p className="text-xs text-[var(--muted)]">{T.imp.reviewHelp}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <SearchField value={query} onChange={(v) => { setQuery(v); setShown(REVIEW_PAGE); }} aria-label={T.imp.reviewSearch} className="min-w-0 flex-1 basis-48">
+                    <SearchField.Group>
+                      <SearchField.SearchIcon />
+                      <SearchField.Input placeholder={T.imp.reviewSearch} />
+                      <SearchField.ClearButton />
+                    </SearchField.Group>
+                  </SearchField>
+                  <div className="flex flex-wrap gap-1" role="group" aria-label={T.imp.reviewFilter}>
+                    {(["all", "none", "similar"] as const).map((f) => (
+                      <Button key={f} size="sm" variant={filter === f ? "primary" : "ghost"} onPress={() => { setFilter(f); setShown(REVIEW_PAGE); }}>
+                        {f === "all" ? T.imp.filterAll : f === "none" ? T.imp.filterNone : T.imp.filterSimilar}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                {visible.length === 0 ? <p className="text-sm text-[var(--muted)]">{T.form.searchNone}</p> : (
+                  <ul className="flex flex-col divide-y divide-[var(--border)]">
+                    {visible.slice(0, shown).map((r) => {
+                      const c = reviewChoice(r, map);
+                      return (
+                        <li key={r.id} className="grid gap-2 py-2 text-sm sm:grid-cols-[minmax(0,1fr)_16rem] sm:items-center">
+                          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="font-mono text-xs text-[var(--muted)]">{r.id}</span>
+                            <span className="min-w-0 break-words">{r.name}</span>
+                            {r.why === "similar" && map[r.id] === undefined ? <Chip size="sm" variant="soft" color="accent">{fmt(T.imp.similar, { n: r.score ?? 0 })}</Chip> : null}
+                            {!c || c === "-" ? <Chip size="sm" variant="soft" color="warning">{c === "-" ? T.imp.leftOut : T.imp.noService}</Chip> : null}
+                          </div>
+                          <ServicePick value={c} channels={catalog.channels} taken={taken} disabled={!isAdmin || busy !== ""}
+                            label={fmt(T.imp.pickFor, { name: r.name })} onChange={(v) => choose(r.id, v)} />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {visible.length > shown ? (
+                  <Button size="sm" variant="secondary" className="self-start" onPress={() => setShown(shown + REVIEW_PAGE)}>
+                    {fmt(T.imp.more, { n: Math.min(REVIEW_PAGE, visible.length - shown), left: visible.length - shown })}
+                  </Button>
+                ) : null}
+                {changed ? <p className="text-xs text-[var(--muted)]">{T.imp.changedHelp}</p> : null}
               </div>
             ) : null}
             {report.errors.length > 0 ? (
               <details>
                 <summary className="cursor-pointer text-sm">{T.imp.errors} ({report.errors.length})</summary>
-                <ul className="mt-1 max-h-48 overflow-y-auto font-mono text-xs text-[var(--muted)]">{report.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+                <ul className="mt-1 max-h-48 overflow-y-auto break-words font-mono text-xs text-[var(--muted)]">{report.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
               </details>
             ) : null}
           </Card.Content>

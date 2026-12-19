@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, isOnline, fromDateInput, normalizeCode, generatePassword, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword, messageFor, messageLive, netAdvice, netIssues, qualityRows, appVersions } from "./iptv";
-import type { IptvDevice } from "./iptv";
+import { USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, isOnline, fromDateInput, normalizeCode, generatePassword, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword, messageFor, messageLive, netAdvice, netIssues, qualityRows, appVersions, reviewChoice, takenServices } from "./iptv";
+import type { IptvDevice, IptvReviewStream } from "./iptv";
 
 describe("iptv helpers", () => {
   it("suggests a free username from a name", () => {
@@ -142,5 +142,23 @@ describe("app versions on the TVs", () => {
     expect(appVersions(devices, release)).toEqual({ versions: [["0.6.0", 2], ["0.5.0", 1]], behind: 1 });
     expect(appVersions(devices, null).behind).toBe(0);
     expect(appVersions([dev("android_tv", "0.10.0"), dev("android_tv", "0.9.0")], null).versions.map((v) => v[0])).toEqual(["0.10.0", "0.9.0"]);
+  });
+});
+
+describe("migration review", () => {
+  const similar: IptvReviewStream = { id: "10", name: "MX: Canal Once", service: "once", why: "similar", score: 88 };
+  const none: IptvReviewStream = { id: "11", name: "Otro" };
+  const rows = [similar, none];
+  it("takes the reported service unless the operator chose another or left it out", () => {
+    expect(reviewChoice(similar, {})).toBe("once");
+    expect(reviewChoice(similar, { "10": "-" })).toBe("-");
+    expect(reviewChoice(none, { "11": "tele" })).toBe("tele");
+    expect(reviewChoice(none, {})).toBe("");
+  });
+  it("counts exact matches and every row's choice as taken, but not what a row gave up", () => {
+    const matches = { "1": "noticias", "10": "once" };
+    expect([...takenServices(rows, matches, {})].sort()).toEqual(["noticias", "once"]);
+    expect([...takenServices(rows, matches, { "10": "-", "11": "once" })].sort()).toEqual(["noticias", "once"]);
+    expect([...takenServices(rows, matches, { "10": "tele" })].sort()).toEqual(["noticias", "tele"]);
   });
 });

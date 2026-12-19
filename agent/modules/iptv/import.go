@@ -31,7 +31,7 @@ import (
 type ImportRequest struct {
 	Format string `json:"format"` // "sql", "csv" or "" (guessed)
 	Data   string `json:"data"`
-	// Map says which service each old stream id is, for the ones the names do not match.
+	// Map says which service each old stream id is, for the ones the names do not match; "-" leaves it out.
 	Map    map[string]string `json:"map,omitempty"`
 	DryRun bool              `json:"dryRun"`
 }
@@ -46,7 +46,20 @@ type ImportReport struct {
 	LinesSkipped    int               `json:"linesSkipped"`
 	Unmatched       []UnmatchedStream `json:"unmatched"` // old live streams with no service yet
 	Matches         map[string]string `json:"matches"`   // old stream id → service id
-	Errors          []string          `json:"errors"`
+	// Review is every old live stream not matched exactly (by guide id or name): the ones matched by a similar
+	// name or by hand, for the operator to check, and the ones left without a service.
+	Review []ReviewStream `json:"review"`
+	Errors []string       `json:"errors"`
+}
+
+// ReviewStream is an old live stream to check before migrating.
+type ReviewStream struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Service string `json:"service,omitempty"` // the service it goes to; empty: left out
+	// Why is "similar" (a name like it, Score in percent), "manual" (chosen by hand) or "" (no service).
+	Why   string `json:"why,omitempty"`
+	Score int    `json:"score,omitempty"`
 }
 
 // UnmatchedStream is an old live stream the import could not place.
@@ -145,12 +158,13 @@ func normName(s string) string {
 }
 
 func (m *Module) apply(d oldData, manual map[string]string, dry bool) (ImportReport, error) {
-	rep := ImportReport{DryRun: dry, Matches: map[string]string{}, Unmatched: []UnmatchedStream{}, Errors: []string{}}
+	rep := ImportReport{DryRun: dry, Matches: map[string]string{}, Unmatched: []UnmatchedStream{}, Review: []ReviewStream{}, Errors: []string{}}
 	// Match old live streams to services: the manual map first, then the guide id, then the name.
-	byName, byID := map[string]string{}, map[string]bool{}
+	byName, byID, names := map[string]string{}, map[string]bool{}, map[string]string{}
 	if m.streams != nil {
 		for _, c := range m.streams.Channels() {
 			byID[c.ID] = true
+			names[c.ID] = c.Name
 			if k := normName(c.Name); k != "" {
 				if _, dup := byName[k]; !dup {
 					byName[k] = c.ID
@@ -159,21 +173,59 @@ func (m *Module) apply(d oldData, manual map[string]string, dry bool) (ImportRep
 		}
 	}
 	used := map[string]bool{}
-	for _, s := range d.streams {
-		svc := ""
-		if v := manual[s.id]; v != "" && byID[v] {
-			svc = v
+	review := map[string]*ReviewStream{}
+	var left []int // streams with no service yet, for the similar names
+	for i, s := range d.streams {
+		svc, why := "", ""
+		if v := manual[s.id]; v == "-" {
+			review[s.id] = &ReviewStream{ID: s.id, Name: s.name, Why: "manual"}
+			continue
+		} else if v != "" && byID[v] {
+			svc, why = v, "manual"
 		} else if s.epg != "" && byID[s.epg] {
 			svc = s.epg
 		} else if v, ok := byName[normName(s.name)]; ok {
 			svc = v
 		}
 		if svc == "" || used[svc] {
-			rep.Unmatched = append(rep.Unmatched, UnmatchedStream{ID: s.id, Name: s.name})
+			left = append(left, i)
 			continue
 		}
 		used[svc] = true
 		rep.Matches[s.id] = svc
+		if why != "" {
+			review[s.id] = &ReviewStream{ID: s.id, Name: s.name, Service: svc, Why: why}
+		}
+	}
+	free := map[string]string{}
+	for id, name := range names {
+		if !used[id] {
+			free[id] = name
+		}
+	}
+	leftNames := make([]string, len(left))
+	for j, i := range left {
+		leftNames[j] = d.streams[i].name
+	}
+	similar := map[int]similarPick{}
+	for _, p := range matchSimilar(leftNames, free) {
+		similar[left[p.stream]] = p
+	}
+	for _, i := range left {
+		s := d.streams[i]
+		if p, ok := similar[i]; ok {
+			rep.Matches[s.id] = p.service
+			review[s.id] = &ReviewStream{ID: s.id, Name: s.name, Service: p.service, Why: "similar", Score: int(p.score*100 + 0.5)}
+			continue
+		}
+		rep.Unmatched = append(rep.Unmatched, UnmatchedStream{ID: s.id, Name: s.name})
+		review[s.id] = &ReviewStream{ID: s.id, Name: s.name}
+	}
+	rep.Review = []ReviewStream{}
+	for _, s := range d.streams {
+		if r := review[s.id]; r != nil {
+			rep.Review = append(rep.Review, *r)
+		}
 	}
 	rep.ChannelsMatched = len(rep.Matches)
 	rep.Categories = len(d.categories)
