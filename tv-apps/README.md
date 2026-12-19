@@ -41,9 +41,9 @@ El equipo se registra con su tipo (`webos` o `tizen`), así el panel muestra qu�
 ## LG webOS
 
 1. Instalar el [webOS TV CLI](https://webostv.developer.lge.com/develop/tools/cli-installation) (`ares-*`): `npm install -g @webos-tools/cli`.
-2. `bash tv-apps/build.sh` deja `tv-apps/build/com.nodo.tv_0.3.1_all.ipk`.
+2. `bash tv-apps/build.sh` deja `tv-apps/build/com.nodo.tv_0.3.2_all.ipk`.
 3. En el TV: activar el **Developer Mode** (app de LG Content Store, con una cuenta de desarrollador LG),
-   después `ares-setup-device` con la IP del TV y `ares-install -d <tv> tv-apps/build/com.nodo.tv_0.3.1_all.ipk`.
+   después `ares-setup-device` con la IP del TV y `ares-install -d <tv> tv-apps/build/com.nodo.tv_0.3.2_all.ipk`.
    El modo desarrollador caduca a las 50 horas y se renueva desde la misma app.
 4. Para muchos TV sin modo desarrollador, la vía es publicar la app en LG Content Store (privada o
    pública) o el modo hotel/Pro:Centric del TV.
