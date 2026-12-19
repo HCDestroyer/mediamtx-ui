@@ -124,6 +124,7 @@
   var KEY_MSG_SEEN = "nodo.tv.msgSeen"; // {day, n: {id: times}, t: {id: unix}}: the operator's messages shown today, and when last
   var KEY_MSG_REMIND = "nodo.tv.msgRemind"; // ids of live events the family asked to be reminded of
   var KEY_GUIDE_REMIND = "nodo.tv.guideRemind"; // [{key, start, title}]: programmes of the guide to tell when they begin
+  var KEY_LOCK = "nodo.tv.lock"; // "1": the remote and the screen do nothing until OK is held 3 s (kept on power-off)
   var KEY_KIDS_LIMIT = "nodo.tv.kidsLimit"; // screen time a day in kids mode, in minutes; empty: no limit
   var KEY_KIDS_USED = "nodo.tv.kidsUsed"; // {day, sec, extra}: what kids mode watched today, and minutes an adult added // until when (ms) an adult let kids mode go on past bedtime
   var KEY_KIDS_PICK = "nodo.tv.kidsPick"; // {add: [keys], del: [keys]}: what the family changed in kids mode
@@ -696,7 +697,7 @@
 
   // quietNow tells whether a message may come up: a channel playing, nothing else on the screen.
   function quietNow() {
-    return state.view === "" && !state.loading && state.current >= 0 && $("banner").hidden && $("list").hidden &&
+    return !locked() && state.view === "" && !state.loading && state.current >= 0 && $("banner").hidden && $("list").hidden &&
       $("remind").hidden && $("dial").hidden && !msgs.on && Date.now() - (state.lastKey || 0) > 4000;
   }
 
@@ -2134,6 +2135,7 @@
       }
     }
     if (fromApp) rows.push({ label: "Cambiar servidor", action: function () { history.back(); } });
+    rows.push({ label: "Bloquear controles", note: "Para desbloquear: mantener OK 3 segundos", action: lockControls });
     rows.push({ label: "Volver a la TV", action: closeSettings });
     return rows;
   }
@@ -2907,11 +2909,80 @@
     items[at < 0 ? 0 : Math.max(0, Math.min(items.length - 1, at + step))].focus();
   }
 
+  // ---- controls locked ----
+
+  // Locked, the remote and the screen do nothing (no channel, no menu, no volume): only OK held 3 s, or the padlock
+  // held on a touch screen, unlocks. A key or a touch shows how. It stays locked after the TV turns off.
+  var lock = { timer: 0, hint: 0, box: null };
+  function locked() { return localStorage.getItem(KEY_LOCK) === "1"; }
+  function lockBox() {
+    if (lock.box) return lock.box;
+    var box = el("div", "lock-hint");
+    box.setAttribute("role", "status");
+    box.hidden = true;
+    var pad = el("button", "lock-pad", "🔒");
+    pad.type = "button";
+    pad.setAttribute("aria-label", "Mantener presionado para desbloquear");
+    var words = el("span", "lock-words");
+    box.appendChild(pad);
+    box.appendChild(words);
+    var start = function (ev) { ev.preventDefault(); unlockHold(true); };
+    var stop = function () { unlockHold(false); };
+    pad.addEventListener("mousedown", start);
+    pad.addEventListener("touchstart", start);
+    pad.addEventListener("mouseup", stop);
+    pad.addEventListener("mouseleave", stop);
+    pad.addEventListener("touchend", stop);
+    document.body.appendChild(box);
+    lock.box = box;
+    return box;
+  }
+  function lockHint(text) {
+    var box = lockBox();
+    box.lastChild.textContent = text || "Controles bloqueados · mantenga OK 3 segundos para desbloquear";
+    box.hidden = false;
+    clearTimeout(lock.hint);
+    lock.hint = setTimeout(function () { if (!lock.timer) box.hidden = true; }, 4000);
+  }
+  function lockControls() {
+    localStorage.setItem(KEY_LOCK, "1");
+    closeSettings();
+    lockHint("Controles bloqueados · para desbloquear, mantenga OK 3 segundos");
+  }
+  function unlockHold(down) {
+    if (!down) {
+      if (lock.timer) { clearTimeout(lock.timer); lock.timer = 0; lockHint(); }
+      return;
+    }
+    if (lock.timer) return;
+    lockHint("Desbloqueando… siga manteniendo");
+    lock.timer = setTimeout(function () {
+      lock.timer = 0;
+      localStorage.removeItem(KEY_LOCK);
+      lockHint("Controles desbloqueados");
+    }, 3000);
+  }
+  // A touch or a click anywhere but the padlock does nothing while locked.
+  ["click", "mousedown", "touchstart", "contextmenu", "wheel"].forEach(function (type) {
+    document.addEventListener(type, function (ev) {
+      if (!locked() || (lock.box && lock.box.contains(ev.target))) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (type !== "wheel") lockHint("Controles bloqueados · mantenga presionado el candado para desbloquear");
+    }, { capture: true, passive: false });
+  });
+
   var okState = { timer: 0, held: false };
   var BACK = { 8: true, 27: true, 461: true, 10009: true }; // Backspace, Escape, webOS Back, Tizen Return
   var GUIDE = { 71: true, 458: true, 10073: true }; // g, webOS Guide, Tizen Guide
 
   document.addEventListener("keydown", function (ev) {
+    if (locked()) {
+      ev.preventDefault();
+      if (ev.keyCode === 13) { if (!ev.repeat) unlockHold(true); }
+      else if (!lock.timer) lockHint();
+      return;
+    }
     state.soundOK = true;
     state.lastKey = Date.now();
     if (video.muted && !state.prefs.mute) video.muted = false; // the first key gives the sound back
@@ -3202,6 +3273,11 @@
 
   document.addEventListener("keyup", function (ev) {
     var k = ev.keyCode;
+    if (lock.timer || locked()) {
+      if (k === 13) unlockHold(false);
+      ev.preventDefault();
+      return;
+    }
     if (BACK[k] && kidsMode() && (state.view === "kids" || state.view === "")) {
       if (backUp() && state.view === "") showKids(); // a short Back goes back to the tiles
       ev.preventDefault();

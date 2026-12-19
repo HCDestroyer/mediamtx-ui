@@ -621,3 +621,11 @@ video::cue { font-family: "Nunito TV", Nunito, sans-serif; font-size: 1.75rem; f
   .pin-pad { grid-template-columns: repeat(3, minmax(0, 4.75rem)); }
   .pin-text, .pin-also, .pin .kids-hint { font-size: 0.9375rem; }
 }
+
+/* Controls locked: how to unlock, at the bottom; the padlock is held on a touch screen. */
+.lock-hint { position: fixed; left: 50%; bottom: 3rem; z-index: 60; transform: translateX(-50%); display: flex; align-items: center;
+  gap: 1rem; background: rgba(16, 18, 22, 0.92); border-radius: 1.5rem; padding: 0.75rem 1.5rem 0.75rem 0.75rem; max-width: 80vw;
+  box-shadow: 0 0 2.5rem rgba(0, 0, 0, 0.45); }
+.lock-pad { width: 3.5rem; height: 3.5rem; flex: none; border-radius: 50%; background: var(--chip); font-size: 1.625rem; padding: 0;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.lock-words { font-size: 1.375rem; font-weight: 800; }
