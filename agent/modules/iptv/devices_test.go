@@ -225,6 +225,64 @@ func TestDeviceWaitsThenWatches(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Live events: the lineup names where to listen, with a ticket; a new message comes as "mensajes" and kids mode
+	// switched on as "estado", within seconds.
+	if !strings.Contains(kids.Events, "/nodo/v1/eventos?t=t") || strings.Contains(kids.Events, a.token) {
+		t.Fatalf("events url %q", kids.Events)
+	}
+	srv := httptest.NewServer(m.Handler())
+	defer srv.Close()
+	resp, err := http.Get(srv.URL + kids.Events[strings.Index(kids.Events, "/nodo/v1/"):])
+	if err != nil || resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("events: %v %+v", err, resp)
+	}
+	defer resp.Body.Close()
+	lines := make(chan string, 16)
+	go func() {
+		buf := make([]byte, 512)
+		for {
+			n, err := resp.Body.Read(buf)
+			if n > 0 {
+				lines <- string(buf[:n])
+			}
+			if err != nil {
+				close(lines)
+				return
+			}
+		}
+	}()
+	await := func(event string) {
+		t.Helper()
+		deadline := time.After(8 * time.Second)
+		for {
+			select {
+			case s, ok := <-lines:
+				if !ok {
+					t.Fatalf("the stream ended waiting for %s", event)
+				}
+				if strings.Contains(s, "event: "+event) {
+					return
+				}
+			case <-deadline:
+				t.Fatalf("no %s event", event)
+			}
+		}
+	}
+	if _, err := m.store.PutMessage(Message{Kind: MsgBanner, Title: "Nuevo canal", Active: true}); err != nil {
+		t.Fatal(err)
+	}
+	await("mensajes")
+	if _, err := m.store.Configure(st.ID, DeviceConfig{SubscriberID: sub.ID, Label: "Sala", Kids: true}); err != nil {
+		t.Fatal(err)
+	}
+	await("estado")
+	if _, err := m.store.Configure(st.ID, DeviceConfig{SubscriberID: sub.ID, Label: "Sala"}); err != nil {
+		t.Fatal(err)
+	}
+	if w := a.do(http.MethodGet, "/nodo/v1/eventos?t=tnotaticket", nil); w.Code != http.StatusUnauthorized {
+		t.Fatalf("a bad ticket: %d", w.Code)
+	}
+
 	// The same MAC without the token is refused and noted; deleting the device frees it.
 	other := &app{t: t, h: m.Handler(), ip: "10.99.0.1"}
 	if w := other.do(http.MethodPost, "/nodo/v1/equipos", Registration{MAC: "aabbcc000001"}); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "mac_en_uso") {

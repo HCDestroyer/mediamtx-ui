@@ -45,17 +45,17 @@ func (s *Store) SetMessageImage(id int64, data []byte) (string, error) {
 	}
 	sum := sha256.Sum256(data)
 	hash := hex.EncodeToString(sum[:16])
-	_, err := s.db.Exec(`INSERT INTO message_images(message_id, mime, hash, data) VALUES (?, ?, ?, ?)
+	_, err := s.exec(`INSERT INTO message_images(message_id, mime, hash, data) VALUES (?, ?, ?, ?)
 		ON CONFLICT(message_id) DO UPDATE SET mime = excluded.mime, hash = excluded.hash, data = excluded.data`, id, mime, hash, data)
 	if err == nil {
-		_, err = s.db.Exec(`UPDATE messages SET updated = ? WHERE id = ?`, s.now().Unix(), id)
+		_, err = s.exec(`UPDATE messages SET updated = ? WHERE id = ?`, s.now().Unix(), id)
 	}
 	return hash, err
 }
 
 // DeleteMessageImage takes the picture off a message.
 func (s *Store) DeleteMessageImage(id int64) error {
-	_, err := s.db.Exec(`DELETE FROM message_images WHERE message_id = ?`, id)
+	_, err := s.exec(`DELETE FROM message_images WHERE message_id = ?`, id)
 	return err
 }
 

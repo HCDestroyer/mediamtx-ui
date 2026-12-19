@@ -212,6 +212,24 @@ paths:
               schema: { $ref: "#/components/schemas/GuiaCanal" }
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+  /eventos:
+    get:
+      summary: Avisos en vivo (Server-Sent Events)
+      description: >-
+        Un flujo `text/event-stream` que avisa en segundos que algo del equipo cambió, para no esperar al próximo sondeo:
+        `mensajes` (cambiaron los mensajes que debe mostrar: pida `/mensajes`) y `estado` (cambió su lista, su
+        configuración o su cuenta: pida `/canales` y `/equipo`). Los eventos no traen datos; los sondeos siguen siendo
+        la verdad y un equipo sin el flujo funciona igual. Se autentica con el token (`Authorization`) o con el
+        ticket que trae `events` en la lista (`?t=`), porque EventSource no envía cabeceras; el ticket vence con los
+        de las URL de los canales, y entonces responde 401: vuelva a pedir la lista. Un comentario cada 25 s mantiene
+        viva la conexión.
+      security: [{}, { equipo: [] }]
+      parameters:
+        - { name: t, in: query, required: false, schema: { type: string }, description: Ticket de la lista (campo `events`) }
+      responses:
+        "200": { description: El flujo de eventos, content: { text/event-stream: { schema: { type: string } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
   /mensajes:
     get:
       summary: Mensajes del operador que tocan ahora a este equipo
@@ -549,6 +567,9 @@ components:
         status:
           type: string
           description: "Huella de lo que dice `/equipo` (config y cuenta). Si cambia respecto de la última que vio la app, la app vuelve a pedir `/equipo`: así un cambio en el panel (modo niños, canal de inicio, aviso de pago) llega en la siguiente revisión de la lista."
+        events:
+          type: string
+          description: "Dirección de `/eventos` con un ticket, para escuchar los avisos en vivo con EventSource."
         categories:
           type: array
           items:

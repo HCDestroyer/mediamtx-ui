@@ -110,9 +110,10 @@ body.tuning video { opacity: 0.25; }
 .loader-text b { font-size: 1.625rem; font-weight: 900; }
 .loader-text span { font-size: 1.25rem; color: var(--muted); }
 .loader.slow .loader-arc { stroke-dasharray: 14 86; }
-/* Recuperando: smaller and lower, the picture behind stays visible. */
-.loader.stall { top: auto; bottom: 3rem; transform: translateX(-50%); flex-direction: row; gap: 1rem; }
-.loader.stall .loader-ring { width: 3.5rem; height: 3.5rem; }
+/* Recuperando: smaller and lower, the picture behind stays visible; the ring centred above the words, no bigger
+   than they read. */
+.loader.stall { top: auto; bottom: 3rem; transform: translateX(-50%); flex-direction: column; gap: 0.625rem; }
+.loader.stall .loader-ring { width: 3rem; height: 3rem; box-shadow: none; }
 .loader.stall .loader-ring .mono { display: none; }
 .loader.stall .loader-text { padding: 0.5rem 1.25rem; }
 .loader.stall .loader-text b { font-size: 1.25rem; }

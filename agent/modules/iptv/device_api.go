@@ -64,6 +64,7 @@ func (m *Module) deviceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+deviceAPI+"/live/{token}/{id}/{seg}", m.deviceSegment)
 	mux.HandleFunc("GET "+deviceAPI+"/foto/{token}/{file}", m.deviceThumb)
 	mux.HandleFunc("GET "+deviceAPI+"/mensajes", m.deviceMessages)
+	mux.HandleFunc("GET "+deviceAPI+"/eventos", m.deviceEvents)
 	mux.HandleFunc("GET "+deviceAPI+"/imagenes/{hash}", m.deviceMessageImage)
 	mux.HandleFunc("GET "+logoPrefix+"{hash}", m.serveLogo)
 	mux.HandleFunc("GET "+deviceAPI+"/app.apk", m.deviceApp)
@@ -580,7 +581,9 @@ type AppLineup struct {
 	// the one the app last saw, it asks /equipo again. The lineup is what apps check often, so a change in the
 	// panel (kids mode, the start channel, a payment reminder) reaches the TV within a check, not at the next
 	// switch-on.
-	Status     string       `json:"status,omitempty"`
+	Status string `json:"status,omitempty"`
+	// Events is where the app hears live that something of its own changed (Server-Sent Events, events.go).
+	Events     string       `json:"events,omitempty"`
 	Categories []Category   `json:"categories"`
 	Channels   []AppChannel `json:"channels"`
 }
@@ -657,14 +660,16 @@ func (m *Module) deviceChannels(w http.ResponseWriter, r *http.Request) {
 	} else if it, ok := m.cutItem(sub); ok {
 		items, out.Cut = []lineupItem{it}, true
 	}
+	ticket, err := m.streamTicket(d.ID)
+	if err != nil {
+		problem(w, http.StatusInternalServerError, "error", "server error")
+		return
+	}
+	scheme, host, port := originOf(r)
+	origin := scheme + "://" + net.JoinHostPort(strings.Trim(host, "[]"), port)
+	out.Events = eventsURL(origin, ticket)
 	if len(items) > 0 {
-		ticket, err := m.streamTicket(d.ID)
-		if err != nil {
-			problem(w, http.StatusInternalServerError, "error", "server error")
-			return
-		}
-		scheme, host, port := originOf(r)
-		base := scheme + "://" + net.JoinHostPort(strings.Trim(host, "[]"), port) + deviceAPI + "/live/" + ticket + "/"
+		base := origin + deviceAPI + "/live/" + ticket + "/"
 		groups := m.groups()
 		networks := m.config().MulticastNetworks
 		used := map[int64]bool{}

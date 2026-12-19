@@ -223,7 +223,7 @@ func (s *Store) BillingOf(sub Subscriber) (Billing, error) {
 // on charges from today: a cycle day that already passed this month is charged next month.
 func (s *Store) SetBilling(id int64, day, grace int) error {
 	if day == 0 {
-		_, err := s.db.Exec(`DELETE FROM billing WHERE subscriber_id = ?`, id)
+		_, err := s.exec(`DELETE FROM billing WHERE subscriber_id = ?`, id)
 		return err
 	}
 	if day < 1 || day > 28 {
@@ -232,7 +232,7 @@ func (s *Store) SetBilling(id int64, day, grace int) error {
 	if grace < 0 || grace > maxGraceDays {
 		return fmt.Errorf("%w: grace days must be 0 to %d", ErrInvalid, maxGraceDays)
 	}
-	_, err := s.db.Exec(`INSERT INTO billing(subscriber_id, day, grace, since) VALUES(?, ?, ?, ?)
+	_, err := s.exec(`INSERT INTO billing(subscriber_id, day, grace, since) VALUES(?, ?, ?, ?)
 		ON CONFLICT(subscriber_id) DO UPDATE SET day = excluded.day, grace = excluded.grace`, id, day, grace, s.now().Unix())
 	if err != nil && strings.Contains(err.Error(), "FOREIGN KEY") {
 		return ErrNotFound
@@ -245,7 +245,7 @@ func (s *Store) SetPackagePrice(id, price int64) (Package, error) {
 	if price < 0 || price > maxAmount {
 		return Package{}, fmt.Errorf("%w: the price is out of range", ErrInvalid)
 	}
-	res, err := s.db.Exec(`UPDATE packages SET price = ? WHERE id = ?`, price, id)
+	res, err := s.exec(`UPDATE packages SET price = ? WHERE id = ?`, price, id)
 	if err != nil {
 		return Package{}, err
 	}
@@ -281,7 +281,7 @@ func (s *Store) AddMovement(id int64, mv Movement) (Movement, error) {
 		return mv, fmt.Errorf("%w: a movement is a payment or an adjustment", ErrInvalid)
 	}
 	mv.At, mv.Period = s.now().Unix(), ""
-	res, err := s.db.Exec(`INSERT INTO ledger(subscriber_id, kind, amount, method, note, at, actor) VALUES(?, ?, ?, ?, ?, ?, ?)`,
+	res, err := s.exec(`INSERT INTO ledger(subscriber_id, kind, amount, method, note, at, actor) VALUES(?, ?, ?, ?, ?, ?, ?)`,
 		id, mv.Kind, mv.Amount, mv.Method, mv.Note, mv.At, mv.Actor)
 	if err != nil {
 		if strings.Contains(err.Error(), "FOREIGN KEY") {
@@ -308,7 +308,7 @@ func (s *Store) chargeCycles(row billingRow, price int64, now time.Time) (int, e
 	}
 	added := 0
 	for at := start; !at.After(now); at = at.AddDate(0, 1, 0) {
-		res, err := s.db.Exec(`INSERT OR IGNORE INTO ledger(subscriber_id, kind, amount, period, at) VALUES(?, ?, ?, ?, ?)`,
+		res, err := s.exec(`INSERT OR IGNORE INTO ledger(subscriber_id, kind, amount, period, at) VALUES(?, ?, ?, ?, ?)`,
 			row.Subscriber, MoveCharge, price, at.Format("2006-01"), at.Unix())
 		if err != nil {
 			return added, err
@@ -333,7 +333,7 @@ func (s *Store) setBillingState(id int64, state string, overdue, autoCut bool) e
 	if _, err := tx.Exec(`UPDATE billing SET auto_cut = ? WHERE subscriber_id = ?`, b2i(autoCut), id); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return s.commit(tx)
 }
 
 // ---- module ----

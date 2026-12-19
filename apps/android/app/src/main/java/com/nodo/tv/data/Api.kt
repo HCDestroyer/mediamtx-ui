@@ -1,5 +1,6 @@
 package com.nodo.tv.data
 
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -82,6 +83,31 @@ class Api(val origin: String, private val base: String = "/nodo/v1") : NetProbe 
                 c.disconnect()
             }
         }
+
+    /**
+     * Listens to the live events (/eventos, Server-Sent Events) until the server or the network closes the stream;
+     * [onEvent] gets each event's name ("mensajes", "estado"). A ping comes every 25 s, so a minute of silence means
+     * the stream is gone.
+     */
+    suspend fun events(onEvent: (String) -> Unit) = withContext(Dispatchers.IO) {
+        val c = URL(url("/eventos")).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 6000
+            c.readTimeout = 60_000
+            c.useCaches = false
+            c.setRequestProperty("Accept", "text/event-stream")
+            if (token.isNotEmpty()) c.setRequestProperty("Authorization", "Bearer $token")
+            c.setRequestProperty("X-Nodo-App", BuildConfig.VERSION_NAME)
+            if (c.responseCode != 200) throw IOException("eventos ${c.responseCode}")
+            val reader = c.inputStream.bufferedReader()
+            while (isActive) {
+                val line = reader.readLine() ?: break
+                Sse.eventName(line)?.let(onEvent)
+            }
+        } finally {
+            c.disconnect()
+        }
+    }
 
     /** The signed site descriptor: the raw body (what was signed) and its signature. */
     suspend fun site(): Pair<ByteArray, String> = withContext(Dispatchers.IO) {
@@ -231,4 +257,10 @@ class Api(val origin: String, private val base: String = "/nodo/v1") : NetProbe 
     suspend fun report(r: JSONObject) {
         runCatching { call("POST", "/equipo/red", r) }
     }
+}
+
+/** Server-Sent Events, the little the app reads of them: the name on an "event:" line. */
+object Sse {
+    fun eventName(line: String): String? =
+        if (line.startsWith("event:")) line.substring(6).trim().ifEmpty { null } else null
 }

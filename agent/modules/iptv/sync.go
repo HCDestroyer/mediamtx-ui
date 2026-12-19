@@ -73,12 +73,12 @@ func (s *Store) syncState() (since string, lastFull int64, report SyncReport, er
 func (s *Store) saveSync(since string, full bool, r SyncReport) {
 	data, _ := json.Marshal(r)
 	if since != "" {
-		_, _ = s.db.Exec(`UPDATE argos_sync SET since = ? WHERE id = 1`, since)
+		_, _ = s.exec(`UPDATE argos_sync SET since = ? WHERE id = 1`, since)
 	}
 	if full && r.Error == "" {
-		_, _ = s.db.Exec(`UPDATE argos_sync SET last_full = ? WHERE id = 1`, r.Started)
+		_, _ = s.exec(`UPDATE argos_sync SET last_full = ? WHERE id = 1`, r.Started)
 	}
-	_, _ = s.db.Exec(`UPDATE argos_sync SET report = ? WHERE id = 1`, string(data))
+	_, _ = s.exec(`UPDATE argos_sync SET report = ? WHERE id = 1`, string(data))
 }
 
 // Reconcile makes one sweep; full reads every service, otherwise only those changed since the last good sweep.

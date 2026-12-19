@@ -383,12 +383,12 @@ func (s *Store) KidsDevicesSeen(since time.Time) (int, error) {
 
 // Touch records that a device was seen.
 func (s *Store) Touch(id int64, ip string) {
-	_, _ = s.db.Exec(`UPDATE devices SET last_seen = ?, last_ip = ? WHERE id = ?`, s.now().Unix(), clean(ip, 64), id)
+	_, _ = s.exec(`UPDATE devices SET last_seen = ?, last_ip = ? WHERE id = ?`, s.now().Unix(), clean(ip, 64), id)
 }
 
 // SetAppVersion records the app version a device reports, so the panel sees which TVs still run an older app.
 func (s *Store) SetAppVersion(id int64, version string) {
-	_, _ = s.db.Exec(`UPDATE devices SET app_version = ? WHERE id = ?`, clean(version, 32), id)
+	_, _ = s.exec(`UPDATE devices SET app_version = ? WHERE id = ?`, clean(version, 32), id)
 }
 
 // Register records a device that contacted the server. A device already waiting gets a new token; a MAC the operator
@@ -430,14 +430,14 @@ func (s *Store) Register(reg Registration, ip string) (Device, string, error) {
 	fields := []any{clean(reg.Serial, 64), kind, clean(reg.Model, 80), clean(reg.AppVersion, 32), string(tests), clean(ip, 64), now}
 	switch {
 	case err == nil && existing.State == DevEnabled:
-		_, _ = s.db.Exec(`UPDATE devices SET conflicts = conflicts + 1, conflict_ip = ?, conflict_at = ? WHERE id = ?`, clean(ip, 64), now, existing.ID)
+		_, _ = s.exec(`UPDATE devices SET conflicts = conflicts + 1, conflict_ip = ?, conflict_at = ? WHERE id = ?`, clean(ip, 64), now, existing.ID)
 		return Device{}, "", ErrMACInUse
 	case err == nil:
 		state, enabledAt := existing.State, existing.EnabledAt
 		if state == DevPreset {
 			state, enabledAt = DevEnabled, now
 		}
-		_, err = s.db.Exec(`UPDATE devices SET serial = ?, kind = ?, model = ?, app_version = ?, tests = ?, ip = ?, last_ip = ?, last_seen = ?,
+		_, err = s.exec(`UPDATE devices SET serial = ?, kind = ?, model = ?, app_version = ?, tests = ?, ip = ?, last_ip = ?, last_seen = ?,
 			install_id = CASE WHEN install_id = '' THEN ? ELSE install_id END, token_hash = ?, state = ?, enabled_at = ? WHERE id = ?`,
 			append(fields[:6:6], clean(ip, 64), now, install, hash, state, enabledAt, existing.ID)...)
 		if err != nil {
@@ -459,7 +459,7 @@ func (s *Store) Register(reg Registration, ip string) (Device, string, error) {
 		return Device{}, "", fmt.Errorf("%w: too many devices are waiting; enable or delete some first", ErrInUse)
 	}
 	for try := 0; try < 5; try++ {
-		res, err := s.db.Exec(`INSERT INTO devices (code, mac, install_id, serial, kind, model, app_version, mode, state, tests, ip, last_ip,
+		res, err := s.exec(`INSERT INTO devices (code, mac, install_id, serial, kind, model, app_version, mode, state, tests, ip, last_ip,
 			last_seen, created, token_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			newCode(), mac, install, clean(reg.Serial, 64), kind, clean(reg.Model, 80), clean(reg.AppVersion, 32), defaultMode(kind),
 			DevPending, string(tests), clean(ip, 64), clean(ip, 64), now, now, hash)
@@ -488,7 +488,7 @@ func (s *Store) fillDefaults(d Device) error {
 	} else if fallback != "" && !canDeliver(d, fallback) {
 		fallback = ""
 	}
-	_, err := s.db.Exec(`UPDATE devices SET mode = ?, delivery = ?, fallback = ? WHERE id = ?`, mode, primary, fallback, d.ID)
+	_, err := s.exec(`UPDATE devices SET mode = ?, delivery = ?, fallback = ? WHERE id = ?`, mode, primary, fallback, d.ID)
 	return err
 }
 
@@ -568,7 +568,7 @@ func (s *Store) Configure(id int64, c DeviceConfig) (Device, error) {
 	if err != nil {
 		return d, err
 	}
-	_, err = s.db.Exec(`UPDATE devices SET subscriber_id = ?, mode = ?, label = ?, delivery = ?, fallback = ?, start_channel = ?, kids = ?,
+	_, err = s.exec(`UPDATE devices SET subscriber_id = ?, mode = ?, label = ?, delivery = ?, fallback = ?, start_channel = ?, kids = ?,
 		state = ?, enabled_at = ?, room = ? WHERE id = ?`, sub.ID, c.Mode, clean(c.Label, 60), c.Delivery, c.Fallback, clean(c.StartChannel, 64),
 		b2i(c.Kids), state, enabledAt, room, d.ID)
 	if err != nil {
@@ -624,7 +624,7 @@ func (s *Store) Preset(mac string, c DeviceConfig) (Device, error) {
 		}
 	}
 	for try := 0; try < 5; try++ {
-		res, err := s.db.Exec(`INSERT INTO devices (code, mac, kind, mode, state, subscriber_id, label, delivery, fallback, start_channel, kids, created, room)
+		res, err := s.exec(`INSERT INTO devices (code, mac, kind, mode, state, subscriber_id, label, delivery, fallback, start_channel, kids, created, room)
 			VALUES (?, ?, 'otro', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, newCode(), mac, c.Mode, DevPreset, sub.ID, clean(c.Label, 60), c.Delivery,
 			c.Fallback, clean(c.StartChannel, 64), b2i(c.Kids), s.now().Unix(), room)
 		if err != nil {
@@ -648,7 +648,7 @@ func (s *Store) Preset(mac string, c DeviceConfig) (Device, error) {
 // DeleteDevice removes a device: its token stops working and its MAC is free to register again.
 func (s *Store) DeleteDevice(id int64) error {
 	before, _ := s.Device(id)
-	res, err := s.db.Exec(`DELETE FROM devices WHERE id = ?`, id)
+	res, err := s.exec(`DELETE FROM devices WHERE id = ?`, id)
 	if err != nil {
 		return err
 	}

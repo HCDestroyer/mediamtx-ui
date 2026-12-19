@@ -105,6 +105,11 @@ const messagesTable = `CREATE TABLE messages (
 	watched INTEGER NOT NULL DEFAULT 0
 );`
 
+// messageSeq hands out message ids that are never used twice: the TVs count by id how often each message showed,
+// and a new message that took the id of a deleted one would inherit its counts and stay hidden.
+const messageSeqTable = `CREATE TABLE message_seq (n INTEGER NOT NULL);
+	INSERT INTO message_seq SELECT COALESCE(MAX(id), 0) FROM messages;`
+
 const messagesPlaceColumns = `ALTER TABLE messages ADD COLUMN seconds INTEGER NOT NULL DEFAULT 0;
 	ALTER TABLE messages ADD COLUMN position TEXT NOT NULL DEFAULT '';`
 
@@ -200,17 +205,23 @@ func (s *Store) PutMessage(m Message) (Message, error) {
 	m.Updated = now
 	if m.ID == 0 {
 		m.Created = now
-		res, err := s.db.Exec(`INSERT INTO messages (kind, title, text, channel, event_at, starts, ends, hour_from, hour_to, max_per_day,
-			target, target_value, kids, active, created, updated, seconds, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			m.Kind, m.Title, m.Text, m.Channel, m.EventAt, m.Starts, m.Ends, m.From, m.To, m.MaxPerDay, m.Target, m.TargetValue,
-			b2i(m.Kids), b2i(m.Active), m.Created, m.Updated, m.Seconds, m.Position)
+		tx, err := s.db.Begin()
 		if err != nil {
 			return m, err
 		}
-		m.ID, _ = res.LastInsertId()
-		return m, nil
+		defer tx.Rollback()
+		if err := tx.QueryRow(`UPDATE message_seq SET n = n + 1 RETURNING n`).Scan(&m.ID); err != nil {
+			return m, err
+		}
+		if _, err := tx.Exec(`INSERT INTO messages (id, kind, title, text, channel, event_at, starts, ends, hour_from, hour_to, max_per_day,
+			target, target_value, kids, active, created, updated, seconds, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			m.ID, m.Kind, m.Title, m.Text, m.Channel, m.EventAt, m.Starts, m.Ends, m.From, m.To, m.MaxPerDay, m.Target, m.TargetValue,
+			b2i(m.Kids), b2i(m.Active), m.Created, m.Updated, m.Seconds, m.Position); err != nil {
+			return m, err
+		}
+		return m, s.commit(tx)
 	}
-	res, err := s.db.Exec(`UPDATE messages SET kind = ?, title = ?, text = ?, channel = ?, event_at = ?, starts = ?, ends = ?,
+	res, err := s.exec(`UPDATE messages SET kind = ?, title = ?, text = ?, channel = ?, event_at = ?, starts = ?, ends = ?,
 		hour_from = ?, hour_to = ?, max_per_day = ?, target = ?, target_value = ?, kids = ?, active = ?, updated = ?, seconds = ?, position = ? WHERE id = ?`,
 		m.Kind, m.Title, m.Text, m.Channel, m.EventAt, m.Starts, m.Ends, m.From, m.To, m.MaxPerDay, m.Target, m.TargetValue,
 		b2i(m.Kids), b2i(m.Active), m.Updated, m.Seconds, m.Position, m.ID)
@@ -234,7 +245,7 @@ func (s *Store) Message(id int64) (Message, error) {
 
 // DeleteMessage removes a message.
 func (s *Store) DeleteMessage(id int64) error {
-	res, err := s.db.Exec(`DELETE FROM messages WHERE id = ?`, id)
+	res, err := s.exec(`DELETE FROM messages WHERE id = ?`, id)
 	if err != nil {
 		return err
 	}
@@ -250,7 +261,7 @@ func (s *Store) CountMessage(id int64, what string) error {
 	if col == "" {
 		return fmt.Errorf("%w: the action is visto, cerrado or ver", ErrInvalid)
 	}
-	res, err := s.db.Exec(`UPDATE messages SET `+col+` = `+col+` + 1 WHERE id = ?`, id)
+	res, err := s.exec(`UPDATE messages SET `+col+` = `+col+` + 1 WHERE id = ?`, id)
 	if err != nil {
 		return err
 	}

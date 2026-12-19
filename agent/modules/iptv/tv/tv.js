@@ -388,6 +388,7 @@
       if (r.status !== 200) throw problemOf(r, "No se pudo leer la lista de canales.");
       state.etag = r.headers.get("ETag") || "";
       state.lineup = r.data;
+      listen(r.data.events);
       state.channels = r.data.channels || [];
       var print = r.data.status || "";
       if (state.statusSeen === null) state.statusSeen = print;
@@ -811,14 +812,42 @@
   $("msg-ok").addEventListener("click", messageOK);
   $("msg-close").addEventListener("click", function () { closeMessage(true); });
 
-  // Every 20 s, a message that is due comes up if the screen is quiet; the list is asked again every 5 minutes.
-  setInterval(function () {
+  // Every 20 s, a message that is due comes up if the screen is quiet; the list is asked again every 5 minutes, and
+  // at once when the live events say it changed.
+  function messageNow() {
     if (!quietNow()) return;
     var p = nextMessage();
     if (p) showMessage(p);
     msgs.booted = true;
-  }, 20000);
+  }
+  setInterval(messageNow, 20000);
   setInterval(loadMessages, 5 * 60 * 1000);
+
+  // ---- live events ----
+
+  // The lineup names a stream (Server-Sent Events) where Nodo says, within seconds, that something of this TV
+  // changed: "mensajes" brings the messages again and shows one that is due; "estado" reads the lineup, which
+  // brings the config and the account with it (kids mode, a payment reminder). The polls stay as they were, so a
+  // TV whose stream breaks (a proxy, a network that cuts long connections) only hears it a little later.
+  var live = { src: null, url: "", wait: 0 };
+  function listen(url) {
+    if (!window.EventSource || !url || url === live.url) return;
+    if (live.src) live.src.close();
+    live.url = url;
+    var src = new EventSource(url);
+    live.src = src;
+    src.addEventListener("mensajes", function () {
+      loadMessages().then(function () { setTimeout(messageNow, 1500); });
+    });
+    src.addEventListener("estado", function () { loadLineup(false); });
+    src.onerror = function () {
+      // Closed for good (an expired ticket answers 401): the next lineup brings a fresh address.
+      if (src.readyState !== 2) return;
+      live.url = "";
+      clearTimeout(live.wait);
+      live.wait = setTimeout(function () { loadLineup(false); }, 15000);
+    };
+  }
 
   // ---- playing ----
 

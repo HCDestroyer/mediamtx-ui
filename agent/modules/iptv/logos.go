@@ -78,7 +78,7 @@ func (s *Store) AddLogo(name string, data []byte) (Logo, error) {
 	name = logoName(name)
 	sum := sha256.Sum256(data)
 	hash := hex.EncodeToString(sum[:16])
-	_, err := s.db.Exec(`INSERT INTO logos(name, mime, hash, data, created) VALUES (?, ?, ?, ?, ?)
+	_, err := s.exec(`INSERT INTO logos(name, mime, hash, data, created) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(hash) DO UPDATE SET name = excluded.name`, name, mime, hash, data, s.now().Unix())
 	if err != nil {
 		return Logo{}, err
@@ -134,7 +134,7 @@ func (s *Store) Logos() ([]Logo, error) {
 
 // RenameLogo changes the name a logo is matched by.
 func (s *Store) RenameLogo(id int64, name string) error {
-	res, err := s.db.Exec(`UPDATE logos SET name = ? WHERE id = ?`, logoName(name), id)
+	res, err := s.exec(`UPDATE logos SET name = ? WHERE id = ?`, logoName(name), id)
 	if err == nil {
 		if n, _ := res.RowsAffected(); n == 0 {
 			err = ErrNotFound
@@ -162,7 +162,7 @@ func (s *Store) DeleteLogo(id int64) error {
 	if _, err := tx.Exec(`DELETE FROM logos WHERE id = ?`, id); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return s.commit(tx)
 }
 
 func (s *Store) logoData(hash string) (mime string, data []byte, err error) {

@@ -116,7 +116,7 @@ func (s *Store) PutSite(v Site) (Site, error) {
 		return v, fmt.Errorf("%w: enabling TVs on their own needs the site's networks", ErrInvalid)
 	}
 	data, _ := json.Marshal(nets)
-	_, err = s.db.Exec(`INSERT INTO sites (subscriber_id, networks, auto_enable, welcome) VALUES (?, ?, ?, ?)
+	_, err = s.exec(`INSERT INTO sites (subscriber_id, networks, auto_enable, welcome) VALUES (?, ?, ?, ?)
 		ON CONFLICT (subscriber_id) DO UPDATE SET networks = excluded.networks, auto_enable = excluded.auto_enable, welcome = excluded.welcome`,
 		v.SubscriberID, string(data), b2i(v.AutoEnable), clean(v.Welcome, 200))
 	if err != nil {
@@ -180,7 +180,7 @@ func (s *Store) SiteForIP(ip string) (Site, bool) {
 
 // SuggestSite puts a waiting device in a site, so the operator only has to give it a room.
 func (s *Store) SuggestSite(id, site int64) error {
-	_, err := s.db.Exec(`UPDATE devices SET subscriber_id = ? WHERE id = ? AND state = 'pendiente'`, site, id)
+	_, err := s.exec(`UPDATE devices SET subscriber_id = ? WHERE id = ? AND state = 'pendiente'`, site, id)
 	return err
 }
 

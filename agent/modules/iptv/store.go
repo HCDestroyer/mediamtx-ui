@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	_ "modernc.org/sqlite" // pure Go driver: the agent stays a single static binary (CGO_ENABLED=0)
@@ -263,6 +264,7 @@ var migrations = []string{
 	logosTable,
 	`ALTER TABLE subscribers ADD COLUMN list_key TEXT NOT NULL DEFAULT '';`,
 	messagesPlaceColumns,
+	messageSeqTable,
 }
 
 // passwordIterations is lower than the panel accounts': players send the password with every request. The cache of
@@ -298,6 +300,28 @@ type Store struct {
 	wireless func(ip string) bool
 	// deviceEvent is told when a device is enabled, changed or revoked (the module reports it to Argos).
 	deviceEvent func(d Device, action string)
+
+	// gen counts the writes that can change what a TV shows (subscribers, devices, packages, messages…); the live
+	// events (events.go) look again only when it moved.
+	gen atomic.Uint64
+}
+
+// exec runs a write and counts it in gen.
+func (s *Store) exec(query string, args ...any) (sql.Result, error) {
+	res, err := s.db.Exec(query, args...)
+	if err == nil {
+		s.gen.Add(1)
+	}
+	return res, err
+}
+
+// commit commits a transaction and counts it in gen.
+func (s *Store) commit(tx *sql.Tx) error {
+	err := tx.Commit()
+	if err == nil {
+		s.gen.Add(1)
+	}
+	return err
 }
 
 type cachedLogin struct {
@@ -403,28 +427,28 @@ func (s *Store) PutCategory(c Category) (Category, error) {
 		return c, fmt.Errorf("%w: the category needs a name", ErrInvalid)
 	}
 	if c.ID == 0 {
-		res, err := s.db.Exec(`INSERT INTO categories(name, sort, kids) VALUES(?, ?, ?)`, c.Name, c.Sort, b2i(c.Kids))
+		res, err := s.exec(`INSERT INTO categories(name, sort, kids) VALUES(?, ?, ?)`, c.Name, c.Sort, b2i(c.Kids))
 		if err != nil {
 			return c, err
 		}
 		c.ID, _ = res.LastInsertId()
 		return c, nil
 	}
-	_, err := s.db.Exec(`INSERT INTO categories(id, name, sort, kids) VALUES(?, ?, ?, ?)
+	_, err := s.exec(`INSERT INTO categories(id, name, sort, kids) VALUES(?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET name = excluded.name, sort = excluded.sort, kids = excluded.kids`, c.ID, c.Name, c.Sort, b2i(c.Kids))
 	return c, err
 }
 
 // DeleteCategory removes a category; its channels go uncategorized.
 func (s *Store) DeleteCategory(id int64) error {
-	res, err := s.db.Exec(`DELETE FROM categories WHERE id = ?`, id)
+	res, err := s.exec(`DELETE FROM categories WHERE id = ?`, id)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	_, err = s.db.Exec(`UPDATE channels SET category_id = 0 WHERE category_id = ?`, id)
+	_, err = s.exec(`UPDATE channels SET category_id = 0 WHERE category_id = ?`, id)
 	return err
 }
 
@@ -454,7 +478,7 @@ func (s *Store) ChannelMetas(serviceIDs []string) (map[string]ChannelMeta, error
 		if err := s.db.QueryRow(`SELECT COALESCE(MAX(stream_id), 0) + 1 FROM channels`).Scan(&next); err != nil {
 			return nil, err
 		}
-		if _, err := s.db.Exec(`INSERT INTO channels(service_id, stream_id) VALUES(?, ?)`, id, next); err != nil {
+		if _, err := s.exec(`INSERT INTO channels(service_id, stream_id) VALUES(?, ?)`, id, next); err != nil {
 			return nil, err
 		}
 		out[id] = ChannelMeta{ServiceID: id, StreamID: next}
@@ -485,7 +509,7 @@ func (s *Store) SetChannelMeta(m ChannelMeta) (ChannelMeta, error) {
 	if m.StreamID == 0 {
 		m.StreamID = cur[m.ServiceID].StreamID
 	}
-	_, err = s.db.Exec(`UPDATE channels SET stream_id = ?, category_id = ?, epg_id = ?, logo = ? WHERE service_id = ?`,
+	_, err = s.exec(`UPDATE channels SET stream_id = ?, category_id = ?, epg_id = ?, logo = ? WHERE service_id = ?`,
 		m.StreamID, m.CategoryID, m.EPGID, m.Logo, m.ServiceID)
 	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
 		return m, fmt.Errorf("%w: stream id %d belongs to another channel", ErrExists, m.StreamID)
@@ -572,7 +596,7 @@ func (s *Store) PutBouquet(b Bouquet) (Bouquet, error) {
 		}
 		pos++
 	}
-	return b, tx.Commit()
+	return b, s.commit(tx)
 }
 
 // DeleteBouquet removes a bouquet that no package or subscriber uses (contract §5: 409 grupo_en_uso otherwise).
@@ -585,7 +609,7 @@ func (s *Store) DeleteBouquet(id int64) error {
 	if used > 0 {
 		return fmt.Errorf("%w: the bouquet is in %d packages or subscribers", ErrInUse, used)
 	}
-	res, err := s.db.Exec(`DELETE FROM bouquets WHERE id = ?`, id)
+	res, err := s.exec(`DELETE FROM bouquets WHERE id = ?`, id)
 	if err != nil {
 		return err
 	}
@@ -748,7 +772,7 @@ func (s *Store) PutPackage(p Package) (Package, error) {
 			return p, err
 		}
 	}
-	return p, tx.Commit()
+	return p, s.commit(tx)
 }
 
 // SetPackageStart sets the channel the package's TVs open when switched on ("" for none) and whether it wins over
@@ -758,7 +782,7 @@ func (s *Store) SetPackageStart(id int64, channel string, always bool) (Package,
 	if channel == "" {
 		always = false
 	}
-	res, err := s.db.Exec(`UPDATE packages SET start_channel = ?, start_always = ? WHERE id = ?`, channel, b2i(always), id)
+	res, err := s.exec(`UPDATE packages SET start_channel = ?, start_always = ? WHERE id = ?`, channel, b2i(always), id)
 	if err != nil {
 		return Package{}, err
 	}
@@ -777,7 +801,7 @@ func (s *Store) DeletePackage(id int64) error {
 	if used > 0 {
 		return fmt.Errorf("%w: %d subscribers have the package", ErrInUse, used)
 	}
-	res, err := s.db.Exec(`DELETE FROM packages WHERE id = ?`, id)
+	res, err := s.exec(`DELETE FROM packages WHERE id = ?`, id)
 	if err != nil {
 		return err
 	}
@@ -987,7 +1011,7 @@ func (s *Store) CreateSubscriber(v Subscriber, strict bool) (Subscriber, error) 
 			return v, err
 		}
 	}
-	return v, tx.Commit()
+	return v, s.commit(tx)
 }
 
 // validImported accepts the users of other panels: no spaces, slashes or control characters (they go in URL paths).
@@ -1054,7 +1078,7 @@ func (s *Store) UpdateSubscriber(v Subscriber) (Subscriber, error) {
 			return v, err
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.commit(tx); err != nil {
 		return v, err
 	}
 	s.forgetLogins()
@@ -1082,7 +1106,7 @@ func (s *Store) SetPassword(id int64, username, pw string, strict bool) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`UPDATE subscribers SET username = ?, salt = ?, iterations = ?, hash = ?, updated = ? WHERE id = ?`,
+	_, err = s.exec(`UPDATE subscribers SET username = ?, salt = ?, iterations = ?, hash = ?, updated = ? WHERE id = ?`,
 		username, salt, passwordIterations, sum, s.now().Unix(), id)
 	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
 		return fmt.Errorf("%w: user %s is taken", ErrExists, username)
@@ -1093,7 +1117,7 @@ func (s *Store) SetPassword(id int64, username, pw string, strict bool) error {
 
 // DeleteSubscriber removes a subscriber.
 func (s *Store) DeleteSubscriber(id int64) error {
-	res, err := s.db.Exec(`DELETE FROM subscribers WHERE id = ?`, id)
+	res, err := s.exec(`DELETE FROM subscribers WHERE id = ?`, id)
 	if err != nil {
 		return err
 	}
@@ -1146,12 +1170,12 @@ func (s *Store) Login(username, pw string) (Subscriber, error) {
 // Seen records that a subscriber used the service from ip; it reports true on the first login ever.
 func (s *Store) Seen(id int64, ip string) (first bool, err error) {
 	now := s.now().Unix()
-	res, err := s.db.Exec(`UPDATE subscribers SET first_login = ? WHERE id = ? AND first_login = 0`, now, id)
+	res, err := s.exec(`UPDATE subscribers SET first_login = ? WHERE id = ? AND first_login = 0`, now, id)
 	if err != nil {
 		return false, err
 	}
 	n, _ := res.RowsAffected()
-	_, err = s.db.Exec(`UPDATE subscribers SET last_seen = ?, last_ip = ? WHERE id = ?`, now, ip, id)
+	_, err = s.exec(`UPDATE subscribers SET last_seen = ?, last_ip = ? WHERE id = ?`, now, ip, id)
 	return n == 1, err
 }
 
@@ -1244,7 +1268,7 @@ func (s *Store) SetDeviceDefaults(id int64, d DeviceDefaults) (Subscriber, error
 	if d.Delivery == "" || d.Fallback == d.Delivery {
 		d.Fallback = ""
 	}
-	res, err := s.db.Exec(`UPDATE subscribers SET device_mode = ?, device_delivery = ?, device_fallback = ? WHERE id = ?`, d.Mode, d.Delivery, d.Fallback, id)
+	res, err := s.exec(`UPDATE subscribers SET device_mode = ?, device_delivery = ?, device_fallback = ? WHERE id = ?`, d.Mode, d.Delivery, d.Fallback, id)
 	if err != nil {
 		return Subscriber{}, err
 	}

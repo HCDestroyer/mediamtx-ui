@@ -34,7 +34,7 @@ func (s *Store) ListKey(id int64, rotate bool) (string, error) {
 		return "", err
 	}
 	key = listKeyPrefix + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b))
-	if _, err := s.db.Exec(`UPDATE subscribers SET list_key = ? WHERE id = ?`, key, id); err != nil {
+	if _, err := s.exec(`UPDATE subscribers SET list_key = ? WHERE id = ?`, key, id); err != nil {
 		return "", err
 	}
 	s.forgetLogins()

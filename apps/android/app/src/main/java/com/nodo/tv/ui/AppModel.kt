@@ -137,6 +137,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         private set
 
     private var loops: Job? = null
+    private var events: Job? = null
+    /** The live events asked for a device check now, without waiting for the half minute. */
+    private val nudge = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     private var reminderShown = false
     private var guideAt = 0L
 
@@ -658,6 +661,28 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private val _messages = MutableStateFlow<List<TvMessage>>(emptyList())
     val messages: StateFlow<List<TvMessage>> = _messages
 
+    /**
+     * Keeps the live events open while watching: "mensajes" brings the messages again, "estado" checks the device and
+     * the lineup now. When the stream breaks it opens again after a pause; the half-minute check goes on meanwhile.
+     */
+    private fun listenEvents() {
+        if (xtream != null || events?.isActive == true) return
+        events = viewModelScope.launch {
+            while (isActive) {
+                val a = api ?: return@launch
+                runCatching {
+                    a.events { name ->
+                        when (name) {
+                            "mensajes" -> refreshMessages()
+                            "estado" -> nudge.trySend(Unit)
+                        }
+                    }
+                }.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+                delay(10_000)
+            }
+        }
+    }
+
     fun refreshMessages() {
         if (xtream != null) return
         viewModelScope.launch { runCatching { api?.messages() }.getOrNull()?.let { _messages.value = it } }
@@ -822,8 +847,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         loops = viewModelScope.launch {
             mine?.takeIf { it != coroutineContext[Job] }?.cancel()
             var tick = 0
+            listenEvents()
             while (isActive) {
-                delay(30_000)
+                kotlinx.coroutines.withTimeoutOrNull(30_000) { nudge.receive() }
                 tick++
                 val a = api ?: return@launch
                 try {
@@ -1116,6 +1142,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun stopWatching() {
+        events?.cancel()
         stopPlayback()
         _cutWatching.value = false
     }

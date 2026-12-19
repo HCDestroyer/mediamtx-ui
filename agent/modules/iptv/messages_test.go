@@ -158,3 +158,21 @@ func TestMessagePlaceAndSeconds(t *testing.T) {
 		t.Fatalf("a switch-on notice is full screen: %+v", got)
 	}
 }
+
+func TestMessageIDsAreNeverReused(t *testing.T) {
+	m, _ := newModule(t)
+	a, err := m.store.PutMessage(Message{Kind: MsgBanner, Title: "uno", Active: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.store.DeleteMessage(a.ID); err != nil {
+		t.Fatal(err)
+	}
+	b, err := m.store.PutMessage(Message{Kind: MsgBanner, Title: "dos", Active: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.ID == a.ID {
+		t.Fatalf("a new message took the id %d of a deleted one: the TVs would count it as already seen", a.ID)
+	}
+}

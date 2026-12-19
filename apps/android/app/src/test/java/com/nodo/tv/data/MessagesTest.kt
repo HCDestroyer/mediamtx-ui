@@ -74,3 +74,15 @@ class MessagesTest {
         assertEquals(7L, Messages.next(many, mapOf(7L to 1, 8L to 1), emptySet(), false, true, now + 3600, mapOf(7L to now - 60, 8L to now - 30), hasChannel = all)?.message?.id)
     }
 }
+
+class SseTest {
+    @Test
+    fun onlyEventLinesNameAnEvent() {
+        assertEquals("mensajes", Sse.eventName("event: mensajes"))
+        assertEquals("estado", Sse.eventName("event:estado"))
+        assertNull(Sse.eventName(": ping"))
+        assertNull(Sse.eventName("data: "))
+        assertNull(Sse.eventName("retry: 5000"))
+        assertNull(Sse.eventName("event: "))
+    }
+}
