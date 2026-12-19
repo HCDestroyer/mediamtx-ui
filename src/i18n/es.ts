@@ -3098,6 +3098,8 @@ export const es = {
     trialLeft: "Te quedan {n} de {max} pruebas en las últimas 24 horas.",
     trialOpened: "Línea de prueba abierta por 24 horas.",
     trialChip: "Prueba",
+    viewsLabel: "Mostrar líneas",
+    views: { all: "Todas", soon: "Vencen en 7 días", late: "Vencidas", trial: "Pruebas" },
     username: "Usuario",
     usernameHelp: "4 a 32 letras minúsculas, números, punto, guion o guion bajo.",
     password: "Contraseña",

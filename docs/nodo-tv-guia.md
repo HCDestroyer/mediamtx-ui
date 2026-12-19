@@ -65,6 +65,8 @@ El revendedor entra al panel con su cuenta y ve **Mis líneas**: sus créditos, 
 paquete y 1, 3, 6 o 12 meses), **Renovar**, **Pausar**, **Cambiar contraseña**, **Datos de conexión** (servidor,
 usuario y lista M3U para la app del cliente) y **Eliminar** (los créditos no se devuelven). No ve canales, otros
 abonados, equipos ni nada técnico. Si lo quitas, sus líneas siguen funcionando y pasan a ser tuyas.
+Sobre su lista, los botones **Todas**, **Vencen en 7 días**, **Vencidas** y **Pruebas** (con cuántas hay en cada una)
+le muestran a quién cobrarle la renovación; las que vencen salen ordenadas de la más próxima a la más lejana.
 
 **Líneas de prueba** (desde la versión siguiente a v0.9.1): en el revendedor, **Líneas de prueba por día** dice cuántas
 líneas gratis de 24 horas puede abrir en cualquier periodo de 24 horas (0 = ninguna). El revendedor ve el botón

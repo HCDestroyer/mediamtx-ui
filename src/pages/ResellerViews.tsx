@@ -253,6 +253,7 @@ export default function ResellerHome() {
   const [lines, setLines] = useState<ResellerLine[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [query, setQuery] = useState("");
+  const [view, setView] = useState<LineView>("all");
   const [target, setTarget] = useState<ResellerLine | null>(null);
   const sell = useOverlayState();
   const trial = useOverlayState();
@@ -273,9 +274,12 @@ export default function ResellerHome() {
     return notSetUp ? <EmptyView icon={Store} title={R.title} text={R.notSetUp} /> : <ErrorView title={R.failed} problem={problemOf(error)} onRetry={reload} />;
   }
   const q = query.trim().toLowerCase();
-  const shown = (lines ?? []).filter((l) => !q || [l.username, l.name, l.contact].some((s) => s?.toLowerCase().includes(q)));
-  const pkgName = (id?: number) => me?.packages.find((p) => p.id === id)?.name ?? "";
   const now = Date.now() / 1000;
+  const counts = Object.fromEntries(LINE_VIEWS.map((v) => [v, (lines ?? []).filter((l) => inView(l, v, now)).length])) as Record<LineView, number>;
+  const shown = (lines ?? [])
+    .filter((l) => inView(l, view, now) && (!q || [l.username, l.name, l.contact].some((s) => s?.toLowerCase().includes(q))))
+    .sort(view === "soon" || view === "late" ? (a, b) => (a.expiresAt ?? 0) - (b.expiresAt ?? 0) : () => 0);
+  const pkgName = (id?: number) => me?.packages.find((p) => p.id === id)?.name ?? "";
   const toggle = async (l: ResellerLine) => {
     const state = l.state === "corte" ? "activo" : "corte";
     try {
@@ -317,6 +321,15 @@ export default function ResellerHome() {
           </Button>
         ) : null}
       </div>
+      {lines && lines.length > 0 ? (
+        <div className="flex flex-wrap gap-2" role="group" aria-label={R.viewsLabel} data-testid="reseller-views">
+          {LINE_VIEWS.filter((v) => v === "all" || counts[v] > 0 || view === v).map((v) => (
+            <Button key={v} size="sm" variant={view === v ? "primary" : "secondary"} aria-pressed={view === v} onPress={() => setView(v)}>
+              {R.views[v]} <span className="tabular-nums">{counts[v]}</span>
+            </Button>
+          ))}
+        </div>
+      ) : null}
       {!lines ? <LoadingView rows={4} /> : null}
       {lines && lines.length === 0 ? <EmptyView icon={Users} title={R.noLines} text={R.noLinesHint} /> : null}
       {lines && lines.length > 0 && shown.length === 0 ? <EmptyView title={R.noneFound} /> : null}
@@ -361,6 +374,21 @@ export default function ResellerHome() {
 }
 
 type MyApi = ReturnType<typeof myResellerApi>;
+
+/** Quick views of the reseller's lines: what to renew this week, what already ended, the trials. */
+const LINE_VIEWS = ["all", "soon", "late", "trial"] as const;
+type LineView = (typeof LINE_VIEWS)[number];
+const SOON = 7 * 24 * 3600;
+
+function inView(l: ResellerLine, v: LineView, now: number): boolean {
+  const ends = l.expiresAt ?? 0;
+  switch (v) {
+    case "soon": return ends > now && ends - now <= SOON && l.state !== "baja";
+    case "late": return ends > 0 && ends <= now;
+    case "trial": return isTrial(l);
+    default: return true;
+  }
+}
 
 /** A trial line until it is renewed; older agents do not say, so a line that lives about a day counts as one. */
 function isTrial(l: ResellerLine): boolean {

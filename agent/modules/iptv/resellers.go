@@ -589,7 +589,7 @@ type myLine struct {
 	ExpiresAt int64  `json:"expiresAt,omitempty"`
 	Created   int64  `json:"created"`
 	LastSeen  int64  `json:"lastSeen,omitempty"`
-	Trial     bool   `json:"trial,omitempty"`
+	Trial     bool   `json:"trial"` // always sent, so the panel tells "not a trial" from an older agent
 }
 
 func toMyLine(v Subscriber) myLine {
