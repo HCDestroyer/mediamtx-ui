@@ -176,9 +176,10 @@ fun SettingRow(
     focus: FocusRequester? = null,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    picked: Boolean = false, // ringed by the screen's own remote handling, without taking the focus
 ) {
     val source = remember { MutableInteractionSource() }
-    val focused by source.collectIsFocusedAsState()
+    val focused = source.collectIsFocusedAsState().value || picked
     val shape = RoundedCornerShape(px(16))
     Row(
         modifier
@@ -214,9 +215,9 @@ fun Pill(text: String, color: Color, fg: Color = C.ink) =
 
 /** The «‹ Volver» of a full screen, at its top left. */
 @Composable
-fun BackBar(title: String, onBack: () -> Unit, focus: FocusRequester? = null, tv: Boolean = false) {
+fun BackBar(title: String, onBack: () -> Unit, focus: FocusRequester? = null, tv: Boolean = false, picked: Boolean = false) {
     val source = remember { MutableInteractionSource() }
-    val focused by source.collectIsFocusedAsState()
+    val focused = source.collectIsFocusedAsState().value || picked
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(px(16))) {
         Box(
             Modifier

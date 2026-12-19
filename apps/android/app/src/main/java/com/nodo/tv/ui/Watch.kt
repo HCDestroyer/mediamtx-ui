@@ -148,6 +148,8 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     var msgBooted by remember { mutableStateOf(false) }
     var okHeld by remember { mutableStateOf(false) }
     var okPending by remember { mutableStateOf(false) }
+    var netBack by remember { mutableStateOf(false) } // the network test: the remote's ring on Volver, not Repetir
+    var accIndex by remember { mutableIntStateOf(0) } // Mi cuenta on a TV: 0 Atrás, 1 Versión, 2 Cerrar sesión
     var backDownAt by remember { mutableLongStateOf(0L) }
     var optIndex by remember { mutableIntStateOf(0) }
     var downs by remember { mutableIntStateOf(0) }
@@ -330,7 +332,8 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             listIndex = i
             runCatching { listState.scrollToItem(maxOf(0, i - 3)) }
         }
-        if (layer == Layer.Account) statement = vm.statement()
+        if (layer == Layer.Account) { accIndex = 0; statement = vm.statement() }
+        if (layer == Layer.Net) netBack = false
         if (layer == Layer.Guide) {
             dayFocus = false
             vm.refreshGuide()
@@ -678,6 +681,9 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             }
             Layer.Net -> {
                 when {
+                    code == AKey.KEYCODE_DPAD_LEFT || code == AKey.KEYCODE_DPAD_UP -> netBack = false
+                    code == AKey.KEYCODE_DPAD_RIGHT || code == AKey.KEYCODE_DPAD_DOWN -> netBack = true
+                    ok && netBack -> { vm.closeNetTest(); layer = Layer.Options }
                     ok -> vm.runNetTest()
                     back -> { vm.closeNetTest(); layer = Layer.Options }
                 }
@@ -713,9 +719,18 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 return true
             }
             Layer.Account -> {
-                // Its rows take the remote's focus (Volver first), so OK never signs out by surprise.
-                if (back) { layer = Layer.Options; return true }
-                return false
+                // The ring starts on Atrás, so OK never signs out by surprise; the rows never take the focus.
+                when {
+                    back -> layer = Layer.Options
+                    code == AKey.KEYCODE_DPAD_UP -> accIndex = (accIndex + 2) % 3
+                    code == AKey.KEYCODE_DPAD_DOWN -> accIndex = (accIndex + 1) % 3
+                    ok -> when (accIndex) {
+                        0 -> layer = Layer.Options
+                        1 -> { versionTaps++; if (versionTaps >= 7) { versionTaps = 0; layer = Layer.Tech } }
+                        else -> { vm.logout(); layer = Layer.None }
+                    }
+                }
+                return true
             }
             Layer.Tech -> {
                 if (!techUnlocked) {
@@ -855,6 +870,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             onLogout = { vm.logout(); layer = Layer.None },
             onBack = { layer = Layer.Options },
             onVersionTap = { versionTaps++; if (versionTaps >= 7) { versionTaps = 0; layer = Layer.Tech } },
+            picked = if (vm.isTv) accIndex else -1,
         )
     }
 
@@ -1077,7 +1093,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 if (layer == Layer.Guide) guideLayer(false)
                 if (layer == Layer.Account) accountScreen()
                 if (layer == Layer.Net) {
-                    NetScreen(net, vm.isTv, onAgain = { vm.runNetTest() }, onClose = { vm.closeNetTest(); layer = Layer.Options })
+                    NetScreen(net, vm.isTv, onAgain = { vm.runNetTest() }, onClose = { vm.closeNetTest(); layer = Layer.Options }, backPicked = netBack)
                 }
                 if (layer == Layer.Kids) {
                     KidsScreen(kidsList, kidsIndex, guide, vm.isTv, vm.kidsLeft(), onPick = { vm.tune(it); layer = Layer.None },

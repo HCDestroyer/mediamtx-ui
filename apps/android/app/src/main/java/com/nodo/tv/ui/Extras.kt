@@ -330,7 +330,7 @@ private val NET_STEPS = listOf(
 
 /** Prueba de red: each measure with what it means, live while it runs, and a verdict at the end. */
 @Composable
-internal fun NetScreen(p: NetProgress?, tv: Boolean, onAgain: () -> Unit, onClose: () -> Unit, upright: Boolean = false) {
+internal fun NetScreen(p: NetProgress?, tv: Boolean, onAgain: () -> Unit, onClose: () -> Unit, upright: Boolean = false, backPicked: Boolean = false) {
     val r = p?.result
     Column(
         Modifier.fillMaxSize().background(if (upright) C.ink else C.ink.copy(alpha = 0.97f))
@@ -409,14 +409,22 @@ internal fun NetScreen(p: NetProgress?, tv: Boolean, onAgain: () -> Unit, onClos
             return@Column
         }
         Spacer(Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.spacedBy(px(14))) {
-            Box(Modifier.background(C.gold, RoundedCornerShape(px(28))).clickable(onClick = onAgain).padding(horizontal = px(26), vertical = px(14))) {
-                T(if (tv) "OK: repetir la prueba" else "Repetir la prueba", 20, C.ink, FontWeight.Black)
+        // With a remote a gold ring marks the button OK presses; ‹ › move it, Atrás always goes back.
+        val ring = Modifier.border(px(4), C.gold, RoundedCornerShape(px(34))).padding(px(6))
+        val noRing = Modifier.padding(px(10))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(if (tv && !backPicked) ring else noRing) {
+                Box(Modifier.background(C.gold, RoundedCornerShape(px(28))).clickable(onClick = onAgain).padding(horizontal = px(26), vertical = px(14))) {
+                    T("Repetir la prueba", 20, C.ink, FontWeight.Black)
+                }
             }
-            Box(Modifier.background(C.chip, RoundedCornerShape(px(28))).clickable(onClick = onClose).padding(horizontal = px(26), vertical = px(14))) {
-                T(if (tv) "Atrás: volver" else "Volver", 20, weight = FontWeight.Black)
+            Box(if (tv && backPicked) ring else noRing) {
+                Box(Modifier.background(C.chip, RoundedCornerShape(px(28))).clickable(onClick = onClose).padding(horizontal = px(26), vertical = px(14))) {
+                    T("Volver", 20, weight = FontWeight.Black)
+                }
             }
         }
+        if (tv) T("‹ ›: elegir · OK: pulsar · Atrás: volver", 15, C.muted)
     }
 }
 
@@ -850,15 +858,20 @@ internal fun AccountScreen(
     onLogout: () -> Unit,
     onBack: () -> Unit,
     onVersionTap: () -> Unit,
+    picked: Int = -1, // with a remote: 0 Atrás, 1 Versión, 2 Cerrar sesión, ringed; the TV's key handler moves it
 ) {
+    // A TV never hands the focus to these rows: the OK that opened the screen would be released on «Atrás» and close
+    // it at once. Touch screens keep the focus behaviour.
     val first = remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    LaunchedEffect(Unit) { if (picked < 0) runCatching { first.requestFocus() } }
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    LaunchedEffect(picked) { if (picked == 2) scroll.animateScrollTo(scroll.maxValue) else if (picked == 0) scroll.animateScrollTo(0) }
     Box(Modifier.fillMaxSize().background(C.ink).padding(horizontal = px(36), vertical = px(28)), contentAlignment = Alignment.TopCenter) {
         Column(
-            Modifier.widthIn(max = px(760)).fillMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState()),
+            Modifier.widthIn(max = px(760)).fillMaxHeight().verticalScroll(scroll),
             verticalArrangement = Arrangement.spacedBy(px(22)),
         ) {
-            BackBar("Mi cuenta", onBack, first, tv)
+            BackBar("Mi cuenta", onBack, if (picked < 0) first else null, tv, picked = picked == 0)
             val name = account?.name?.ifEmpty { account.user }.orEmpty()
             val (state, color) = when {
                 account?.overdue == true -> "Pago pendiente" to C.gold
@@ -886,12 +899,12 @@ internal fun AccountScreen(
                 if (deviceLabel.isNotEmpty()) { SettingRow("Nombre", value = deviceLabel, valueColor = C.text); RowLine() }
                 SettingRow("Servicio", value = if (xtream) "Cuenta Xtream" else "Nodo", valueColor = C.text)
                 RowLine()
-                SettingRow("Versión", subtitle = version, modifier = Modifier.clickable(onClick = onVersionTap))
+                SettingRow("Versión", subtitle = version, modifier = Modifier.clickable(onClick = onVersionTap), picked = picked == 1)
             }
             SettingsGroup("", footer = if (xtream) "La cuenta queda guardada en Ajustes para volver a entrar." else "Para volver a ver, este equipo se habilita otra vez con su código.") {
                 SettingRow(
                     if (tv) "Cerrar sesión en esta TV" else "Cerrar sesión en este equipo",
-                    titleColor = C.red, onClick = onLogout, chevron = false,
+                    titleColor = C.red, onClick = onLogout, chevron = false, picked = picked == 2,
                 )
             }
             Spacer(Modifier.height(px(12)))
