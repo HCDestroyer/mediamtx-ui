@@ -1,0 +1,23 @@
+/* Nodo colors, for ads and slides. */
+:root {
+  /* Nodo TV (TV and phone apps) */
+  --nodo-tv-ink: #101216;
+  --nodo-tv-card: #1a1d23;
+  --nodo-tv-tile: #1c2027;
+  --nodo-tv-chip: #262b34;
+  --nodo-tv-text: #f4f1ea;
+  --nodo-tv-muted: #c3c8d2;
+  --nodo-tv-gold: #ffc83d;
+  --nodo-tv-green: #3ddc97;
+  --nodo-tv-red: #ff8a8a;
+  /* Panel */
+  --nodo-blue: #2b62e6;
+  --nodo-panel-bg: #f6f5f2;
+  --nodo-panel-surface: #ffffff;
+  --nodo-panel-bg-dark: #0f1115;
+  --nodo-panel-surface-dark: #171a20;
+  --nodo-accent-amber: #ffc83d;
+  --nodo-accent-green: #20a464;
+  --nodo-accent-coral: #f0623f;
+  --nodo-accent-violet: #7c5cff;
+}
