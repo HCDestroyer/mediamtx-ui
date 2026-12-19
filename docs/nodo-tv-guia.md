@@ -5,7 +5,8 @@ web y la app Android. Para compilar e instalar cada app están sus propias guía
 [app Android](../apps/android/README.md) y [lanzadores de LG y Samsung](../tv-apps/README.md). El avance de cada punto
 está en el [tablero](../.claude/plan/tablero-iptv.md).
 
-Todo esto es del módulo `iptv` (edición Full), en `main` desde diciembre de 2026, todavía sin publicar en una versión.
+Todo esto es del módulo `iptv` (ediciones Full y TV), publicado desde la versión v0.7.0; cada sección dice desde
+cuándo está lo más reciente.
 
 ## Dónde está cada cosa en el panel
 
@@ -25,6 +26,30 @@ Todo esto es del módulo `iptv` (edición Full), en `main` desde diciembre de 20
 **La ficha del abonado** se abre tocando su nombre en Abonados. Reúne sus datos, lo que está viendo ahora, sus equipos
 de TV con su informe de red, sus cobros, **los mensajes que le tocan ahora** y las acciones (cobrar, editar,
 contraseña, M3U, vincular con Argos, eliminar).
+
+## Nombre del Nodo y del servidor (v0.9.1)
+
+- **Ajustes → General → Nombre de este Nodo**: el administrador le pone nombre al Nodo (por ejemplo «Hotel Centro»,
+  hasta 60 caracteres). Todos los que abren ese Nodo lo ven en el selector de servidores, en la página Servidores
+  (desde la versión siguiente a v0.9.1) y en la pestaña del navegador («Hotel Centro · Nodo»); así dos pestañas de dos Nodos no se confunden. Cada cambio queda
+  en el historial y el nombre viaja en el respaldo completo del Nodo (Ajustes → Agente): al restaurarlo vuelve; al
+  combinar un archivo sin nombre, el Nodo conserva el suyo.
+- **Canales y paquetes → Ajustes → Servidor de abonados → Nombre que ven los reproductores**: el nombre que reciben
+  TiviMate, Smarters y las apps de Nodo, y el que antecede a los avisos al celular. Desde la versión siguiente a
+  v0.9.1, **vacío usa el nombre del Nodo** (el campo lo muestra en gris); escribe otro solo si los abonados deben ver una marca distinta (por ejemplo «Utz Go»).
+
+## Logos en blanco y negro (v0.9.1)
+
+En **Canales y paquetes → Ajustes → Servidor de abonados**, el interruptor **Logos en blanco y negro** hace que Nodo
+convierta los logos de la galería a escala de grises y los entregue así a todos: apps de Nodo, TiviMate, Smarters,
+listas M3U y la guía XMLTV. Sirve para que una grilla con logos de mil colores se vea como un solo juego.
+
+- La galería guarda los **originales**: al apagarlo vuelven los colores, sin volver a subir nada.
+- Solo se convierten los logos subidos a la galería. Un logo que es un enlace a otro sitio llega con su color a los
+  reproductores de terceros; en las apps de Nodo (web y Android) también se ve gris porque la app lo pinta así.
+  Para que salga gris en todas partes, tráelo a la galería.
+- Los reproductores guardan los logos un tiempo: tras cambiar el interruptor, puede hacer falta refrescar la lista en
+  TiviMate o Smarters.
 
 ## Revendedores
 
@@ -391,6 +416,15 @@ guardadas en ese equipo: servidores Nodo y líneas Xtream, la última usada prim
 
 En vertical, debajo del canal: **‹ Anterior · 123 · Siguiente ›**. «123» abre un teclado para ir al canal por número.
 No aparecen en modo niños ni con el servicio cortado. «Ampliar» pone la imagen a pantalla completa.
+
+## El panel en el celular (v0.9.1)
+
+- Las pestañas de cada página van en una fila si caben y, si no, pasan a la siguiente; nunca hay que deslizar de lado.
+- En **Servicios** cada fila deja a la vista iniciar/detener y guarda vista previa, editar, historial y eliminar
+  en el botón **⋯** (desde la versión siguiente a v0.9.1).
+- En **Multicast** cada canal ocupa una fila: número, nombre, grupo y SID, con el interruptor de salida al final.
+- La cabecera muestra el nombre del servidor completo; el estado de la conexión queda como un ícono de color
+  (verde conectado, naranja con aviso, rojo sin conexión).
 
 ## Probar en una demo local
 
