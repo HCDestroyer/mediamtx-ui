@@ -242,6 +242,8 @@ export interface IptvSubscriber {
   expiresAt?: number;
   argosServiceId?: string;
   argosClientId?: string;
+  /** The reseller that holds the line; absent for the operator's own. */
+  owner?: string;
   version?: number;
   created: number;
   updated: number;
@@ -747,6 +749,10 @@ export function iptvApi(client: AgentClient) {
     subscribers: (q = "", state = "", limit = 500) => r<IptvSubscriber[]>("GET", `${base}/subscribers?q=${enc(q)}&state=${enc(state)}&limit=${limit}`),
     createSubscriber: (s: Partial<IptvSubscriber> & { username: string; password: string }) => r<IptvSubscriber>("POST", `${base}/subscribers`, s),
     updateSubscriber: (s: IptvSubscriber) => r<IptvSubscriber>("PUT", `${base}/subscribers/${s.id}`, s),
+    /** Gives a line to a reseller, or back to the operator with "" (no credits move). */
+    handOver: (id: number, owner: string) => r<IptvSubscriber>("PUT", `${base}/subscribers/${id}/owner`, { owner }),
+    /** The resellers a line can go to. */
+    resellerChoices: async () => (await r<Array<{ username: string; name?: string; disabled: boolean; maxLines: number; lines: number }> | null>("GET", `${base}/resellers`)) ?? [],
     setPassword: (id: number, password: string, username?: string) => r<void>("POST", `${base}/subscribers/${id}/password`, { password, ...(username ? { username } : {}) }),
     deleteSubscriber: (id: number) => r<void>("DELETE", `${base}/subscribers/${id}`),
     devices: (state = "") => r<IptvDevice[]>("GET", `${base}/devices${state ? `?state=${enc(state)}` : ""}`),

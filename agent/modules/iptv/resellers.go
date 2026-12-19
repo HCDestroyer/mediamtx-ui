@@ -48,6 +48,7 @@ const (
 	MoveTopUp  = "recarga" // the operator adds (or takes away) credits
 	MoveSale   = "venta"   // a new line
 	MoveExtend = "renovacion"
+	MoveHandOver = "traspaso" // the operator gives a line to a reseller or takes it back: no credits move
 )
 
 const maxSaleMonths = 12
@@ -57,6 +58,7 @@ var (
 	ErrLineCap     = errors.New("the reseller reached its limit of lines")
 	ErrNotForSale  = errors.New("that package is not for sale to this reseller")
 	ErrResellerOff = errors.New("the reseller is disabled")
+	ErrLinkedLine  = errors.New("a line linked to Argos stays the operator's")
 )
 
 // ResellerPackage is a package a reseller may sell and what one month of it costs in credits.
@@ -205,7 +207,7 @@ func move(tx *sql.Tx, now int64, username string, delta int64, reason, line, act
 		return 0, err
 	}
 	bal += delta
-	if bal < 0 && reason != MoveTopUp {
+	if bal < 0 && delta < 0 && reason != MoveTopUp {
 		return 0, ErrNoCredits
 	}
 	if _, err := tx.Exec(`UPDATE resellers SET credits = ? WHERE username = ?`, bal, username); err != nil {
@@ -376,6 +378,7 @@ func (m *Module) resellerRoutes(mux *http.ServeMux, op, res func(http.HandlerFun
 	mux.HandleFunc("DELETE /api/v1/iptv/resellers/{user}", op(m.deleteReseller))
 	mux.HandleFunc("POST /api/v1/iptv/resellers/{user}/credits", op(m.topUp))
 	mux.HandleFunc("GET /api/v1/iptv/resellers/{user}/moves", op(m.resellerMoves))
+	mux.HandleFunc("PUT /api/v1/iptv/subscribers/{id}/owner", op(m.handOver))
 	if res == nil {
 		return
 	}
@@ -658,4 +661,90 @@ func (m *Module) myLineLists(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, m.listLinks(r, cur, key))
+}
+
+// HandOver gives a line to a reseller, or back to the operator with owner "". It moves no credits: it is a change of
+// hands, not a sale. The reseller must be on and below its cap; a line linked to Argos stays the operator's. Both the
+// reseller who loses the line and the one who gets it see it in their history.
+func (s *Store) HandOver(id int64, owner, actor string) (Subscriber, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Subscriber{}, err
+	}
+	defer tx.Rollback()
+	var user, was string
+	var argos sql.NullString
+	if err := tx.QueryRow(`SELECT username, owner, argos_service FROM subscribers WHERE id = ?`, id).Scan(&user, &was, &argos); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return Subscriber{}, ErrNotFound
+		}
+		return Subscriber{}, err
+	}
+	if owner == was {
+		return s.Subscriber(id)
+	}
+	if owner != "" {
+		if argos.Valid && argos.String != "" {
+			return Subscriber{}, ErrLinkedLine
+		}
+		r, err := s.resellerIn(tx, owner)
+		if err != nil {
+			return Subscriber{}, err
+		}
+		if r.Disabled {
+			return Subscriber{}, ErrResellerOff
+		}
+		if r.MaxLines > 0 && r.Lines >= r.MaxLines {
+			return Subscriber{}, ErrLineCap
+		}
+	}
+	now := s.now().Unix()
+	if _, err := tx.Exec(`UPDATE subscribers SET owner = ?, updated = ? WHERE id = ?`, owner, now, id); err != nil {
+		return Subscriber{}, err
+	}
+	if was != "" {
+		if _, err := move(tx, now, was, 0, MoveHandOver, user+" → "+nameOr(owner, "operador"), actor); err != nil && !errors.Is(err, ErrNotFound) {
+			return Subscriber{}, err
+		}
+	}
+	if owner != "" {
+		if _, err := move(tx, now, owner, 0, MoveHandOver, nameOr(was, "operador")+" → "+user, actor); err != nil {
+			return Subscriber{}, err
+		}
+	}
+	if err := s.commit(tx); err != nil {
+		return Subscriber{}, err
+	}
+	return s.Subscriber(id)
+}
+
+func nameOr(s, def string) string {
+	if s == "" {
+		return def
+	}
+	return s
+}
+
+// handOver handles PUT /api/v1/iptv/subscribers/{id}/owner {"owner": "reseller" or ""}.
+func (m *Module) handOver(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Owner string `json:"owner"`
+	}
+	if !httpx.DecodeBodyMax(w, r, &body, 1<<10) {
+		return
+	}
+	v, err := m.store.HandOver(id, strings.TrimSpace(body.Owner), module.Actor(r.Context()))
+	switch {
+	case errors.Is(err, ErrLineCap), errors.Is(err, ErrResellerOff), errors.Is(err, ErrLinkedLine):
+		httpx.WriteError(w, http.StatusConflict, err.Error())
+		return
+	case err != nil:
+		fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, v)
 }

@@ -66,6 +66,12 @@ paquete y 1, 3, 6 o 12 meses), **Renovar**, **Pausar**, **Cambiar contraseña**,
 usuario y lista M3U para la app del cliente) y **Eliminar** (los créditos no se devuelven). No ve canales, otros
 abonados, equipos ni nada técnico. Si lo quitas, sus líneas siguen funcionando y pasan a ser tuyas.
 
+**Pasar una línea a un revendedor** (desde la versión siguiente a v0.9.1): en **Abonados**, el botón **⋯** de la línea →
+**Pasar a un revendedor**, y elige quién la tiene, o **El operador** para devolverla. La línea pasa tal cual, con su
+paquete y su vencimiento; no se cobran ni devuelven créditos, y el traspaso queda en los **Movimientos** del revendedor
+que la recibe y del que la pierde. Un revendedor pausado o que ya tiene todas sus líneas no puede recibirla, y una línea
+vinculada a Argos sigue siendo del operador. En la lista, las líneas de un revendedor llevan la etiqueta «de usuario».
+
 ## Modo niños
 
 **Qué hace el operador**

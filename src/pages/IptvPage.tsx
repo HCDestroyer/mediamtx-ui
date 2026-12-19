@@ -5,7 +5,7 @@ import { CatalogTransfer } from "../components/CatalogTransfer";
 import { RowMenu } from "../components/RowMenu";
 import { StickyBar } from "../components/StickyBar";
 import { AlertDialog, Alert, Button, Card, Chip, ComboBox, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
-import { Store, TriangleAlert, Repeat, ArrowDown, Bell, Info, Tv, Undo2, Package, Users, CircleCheck, Clock, Ban, Radio, Layers, MonitorSmartphone, ListVideo, Gauge, type LucideIcon, ChartColumn, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, RefreshCw, Send, Smartphone, Plus, Power, Trash2, Upload, Wallet, X } from "lucide-react";
+import { ArrowRightLeft, Store, TriangleAlert, Repeat, ArrowDown, Bell, Info, Tv, Undo2, Package, Users, CircleCheck, Clock, Ban, Radio, Layers, MonitorSmartphone, ListVideo, Gauge, type LucideIcon, ChartColumn, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, RefreshCw, Send, Smartphone, Plus, Power, Trash2, Upload, Wallet, X } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
 import { cardChannel, SLATE_TEXT_MAX, SLATE_TITLE_MAX } from "../core/agent/form";
 import type { SlateBackground } from "../core/agent/types";
@@ -46,7 +46,7 @@ const STATUS_COLOR: Record<IptvStatus, "success" | "warning" | "danger" | "defau
 function errorText(e: unknown): string {
   if (e instanceof AgentError) {
     if (e.status === 409 && /in use/i.test(e.detail ?? "")) return T.inUse;
-    return e.detail || T.failed;
+    return (e.detail && T.agentErrors[e.detail]) || e.detail || T.failed;
   }
   return T.failed;
 }
@@ -466,6 +466,48 @@ function SubscriberForm({ state, api, catalog, editing, taken, onDone }: {
   );
 }
 
+// HandOverForm gives a line to a reseller or back to the operator. Full and paused resellers show but cannot be picked.
+function HandOverForm({ state, api, sub, onDone }: { state: ReturnType<typeof useOverlayState>; api: IptvApi; sub: IptvSubscriber; onDone: () => void }) {
+  const [choices, setChoices] = useState<Awaited<ReturnType<IptvApi["resellerChoices"]>> | null>(null);
+  const [owner, setOwner] = useState(sub.owner ?? "");
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  useEffect(() => {
+    api.resellerChoices().then(setChoices).catch((e) => setError(errorText(e)));
+  }, [api]);
+  const label = (r: NonNullable<typeof choices>[number]) => {
+    const name = r.name ? `${r.name} (${r.username})` : r.username;
+    if (r.disabled) return fmt(T.sub.handOverOff, { name });
+    if (r.maxLines > 0 && r.lines >= r.maxLines && r.username !== sub.owner) return fmt(T.sub.handOverFull, { name, n: r.lines, max: r.maxLines });
+    return name;
+  };
+  const blocked = (r: NonNullable<typeof choices>[number]) => r.username !== sub.owner && (r.disabled || (r.maxLines > 0 && r.lines >= r.maxLines));
+  const picked = choices?.find((r) => r.username === owner);
+  return (
+    <ResponsiveOverlay state={state} title={fmt(T.sub.handOverTitle, { name: sub.username })}
+      footer={<Button variant="primary" isPending={pending} isDisabled={owner === (sub.owner ?? "") || (picked ? blocked(picked) : false)} onPress={async () => {
+        setPending(true);
+        try {
+          await api.handOver(sub.id, owner);
+          toast.success(fmt(T.sub.handOverDone, { line: sub.username, who: owner || T.sub.handOverOperator }));
+          onDone();
+          state.close();
+        } catch (e) {
+          setError(errorText(e));
+          setPending(false);
+        }
+      }}>{T.save}</Button>}>
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-[var(--muted)]">{T.sub.handOverHelp}</p>
+        {error ? <Danger>{error}</Danger> : null}
+        {choices && choices.length === 0 ? <p className="text-sm">{T.sub.handOverNone}</p> : null}
+        <Pick label={T.sub.handOverWho} value={owner} onChange={setOwner} disabled={!choices}
+          options={[["", T.sub.handOverOperator], ...(choices ?? []).map((r): [string, string] => [r.username, label(r)])]} />
+      </div>
+    </ResponsiveOverlay>
+  );
+}
+
 function PasswordForm({ state, api, sub, onDone }: { state: ReturnType<typeof useOverlayState>; api: IptvApi; sub: IptvSubscriber; onDone: (password: string) => void }) {
   const [password, setPassword] = useState(generatePassword());
   const [error, setError] = useState("");
@@ -598,6 +640,10 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
   const billState = useOverlayState();
   const sheetState = useOverlayState();
   const listsState = useOverlayState();
+  const ownerState = useOverlayState();
+  // Handing lines to resellers is the operator's (the agent refuses the others anyway).
+  const subAccount = useAccount();
+  const canHandOver = subAccount.status !== "ready" || subAccount.user?.role === "admin" || subAccount.user?.role === "operator";
 
   const load = useCallback(async () => {
     try {
@@ -664,6 +710,7 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
           ? { id: "pass", label: T.sub.changePassword, icon: KeyRound, onAction: () => { setTarget(s); passState.open(); } }
           : { id: "ask", label: T.sub.askArgos, icon: KeyRound, onAction: () => { setTarget(s); askState.open(); } },
         !s.argosServiceId && s.kind !== "sitio" && { id: "link", label: T.sub.link, icon: Link2, onAction: () => { setTarget(s); linkState.open(); } },
+        canHandOver && !s.argosServiceId && { id: "owner", label: T.sub.handOver, icon: ArrowRightLeft, onAction: () => { setTarget(s); ownerState.open(); } },
         !s.argosServiceId && { id: "remove", label: T.remove, icon: Trash2, danger: true, onAction: () => { setTarget(s); removeState.open(); } },
       ]} />
     </div>
@@ -732,6 +779,7 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
                         <div className="flex flex-wrap gap-1">
                           <Chip size="sm" variant="soft" color={STATUS_COLOR[status]}>{T.status[status]}</Chip>
                           {s.argosServiceId ? <Chip size="sm" variant="soft">{T.argos}</Chip> : null}
+                          {s.owner ? <Chip size="sm" variant="soft" color="accent">{fmt(T.sub.ownerChip, { name: s.owner })}</Chip> : null}
                           {s.access === "inalambrico" ? <Chip size="sm" variant="soft" color="warning">{T.sub.accessWireless}</Chip> : null}
                         </div>
                       </td>
@@ -761,6 +809,7 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
                       <button type="button" className="min-w-0 truncate font-semibold hover:underline"
                         aria-label={fmt(T.sheet.open, { name: s.name || s.username })} onClick={() => { setTarget(s); sheetState.open(); }}>{s.username}</button>
                       <Chip size="sm" variant="soft" color={STATUS_COLOR[status]}>{T.status[status]}</Chip>
+                      {s.owner ? <Chip size="sm" variant="soft" color="accent">{fmt(T.sub.ownerChip, { name: s.owner })}</Chip> : null}
                     </div>
                     <p className="break-words text-xs text-[var(--muted)]">
                       {[s.name, pkgName(s.packageId), s.expiresAt ? `${T.sub.expires} ${day(s.expiresAt)}` : "", s.zone].filter(Boolean).join(" · ")}
@@ -790,6 +839,7 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
             }
           }} />
       ) : null}
+      {ownerState.isOpen && target ? <HandOverForm key={target.id} state={ownerState} api={api} sub={target} onDone={() => void load()} /> : null}
       {passState.isOpen && target ? (
         <PasswordForm key={target.id} state={passState} api={api} sub={target} onDone={(password) => {
           setAccess(accessText(target.username, password));
