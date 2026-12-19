@@ -148,6 +148,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     var msgBooted by remember { mutableStateOf(false) }
     var okHeld by remember { mutableStateOf(false) }
     var okPending by remember { mutableStateOf(false) }
+    var topSel by remember { mutableIntStateOf(-1) } // TV list: -1 on the channels, 0 Favoritos, 1 Opciones
     var netBack by remember { mutableStateOf(false) } // the network test: the remote's ring on Volver, not Repetir
     var accIndex by remember { mutableIntStateOf(0) } // Mi cuenta on a TV: 0 Atrás, 1 Versión, 2 Cerrar sesión
     var backDownAt by remember { mutableLongStateOf(0L) }
@@ -179,10 +180,15 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
 
     val all = lineup?.channels.orEmpty()
     val categories = lineup?.categories.orEmpty().filter { c -> all.any { it.category == c.id } }
-    // On a TV, Opciones sits next to Favoritos in the list: many remotes have no Menu key to open it.
-    val optionsChip = if (vm.isTv) 2 else -1
-    val firstCategory = if (vm.isTv) 3 else 2
-    val chips = listOf("Todos", "★ Favoritos") + (if (vm.isTv) listOf("⚙ Opciones") else emptyList()) + categories.map { it.name }
+    val chips = listOf("Todos", "★ Favoritos") + categories.map { it.name }
+    // On a TV, Favoritos and Opciones sit in a row of their own above the categories (many remotes have no Menu key to
+    // open Opciones): ▲ from the first channel reaches it, and ‹ › on the categories never stop on them.
+    val catSteps = if (vm.isTv) listOf(0) + (2 until chips.size) else chips.indices.toList()
+    fun stepCategory(d: Int) {
+        val at = catSteps.indexOf(category)
+        category = if (at < 0) catSteps[if (d > 0) 0 else catSteps.size - 1] else catSteps[(at + d + catSteps.size) % catSteps.size]
+        listIndex = 0
+    }
     val kidsList = lineup?.let { com.nodo.tv.data.Kids.channels(it, kidsPick.first, kidsPick.second) }.orEmpty()
     val kidsKeys = kidsList.map { it.key }.toSet()
     // Kids mode has its own channels and no menus. Whatever the way (a swipe, a reminder, the guide opened a moment
@@ -219,8 +225,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     val shown = when (category) {
         0 -> all
         1 -> all.filter { it.key in favourites }
-        optionsChip -> emptyList()
-        else -> all.filter { it.category == categories.getOrNull(category - firstCategory)?.id }
+        else -> all.filter { it.category == categories.getOrNull(category - 2)?.id }
     }
 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -692,14 +697,24 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             }
             Layer.List -> {
                 if (code == AKey.KEYCODE_DPAD_DOWN) downs++ else if (!ok) downs = 0
+                if (topSel >= 0) {
+                    // The row above the categories: ‹ › between Favoritos and Opciones, OK opens, ▼ or Atrás back down.
+                    when {
+                        code == AKey.KEYCODE_DPAD_LEFT || code == AKey.KEYCODE_DPAD_RIGHT -> topSel = 1 - topSel
+                        ok && topSel == 0 -> { category = 1; listIndex = 0; topSel = -1 }
+                        ok -> { topSel = -1; optIndex = 0; layer = Layer.Options }
+                        code == AKey.KEYCODE_DPAD_DOWN || back -> topSel = -1
+                    }
+                    return true
+                }
                 when {
+                    vm.isTv && code == AKey.KEYCODE_DPAD_UP && (listIndex == 0 || shown.isEmpty()) -> topSel = 0
                     code == AKey.KEYCODE_DPAD_UP -> listIndex = (listIndex - 1 + shown.size).coerceAtLeast(0) % maxOf(1, shown.size)
                     code == AKey.KEYCODE_DPAD_DOWN -> listIndex = (listIndex + 1) % maxOf(1, shown.size)
                     code == AKey.KEYCODE_CHANNEL_UP || code == AKey.KEYCODE_PAGE_UP -> listIndex = maxOf(0, listIndex - 8)
                     code == AKey.KEYCODE_CHANNEL_DOWN || code == AKey.KEYCODE_PAGE_DOWN -> listIndex = minOf(shown.size - 1, listIndex + 8)
-                    code == AKey.KEYCODE_DPAD_LEFT -> { category = (category - 1 + chips.size) % chips.size; listIndex = 0 }
-                    code == AKey.KEYCODE_DPAD_RIGHT -> { category = (category + 1) % chips.size; listIndex = 0 }
-                    ok && category == optionsChip -> { optIndex = 0; layer = Layer.Options }
+                    code == AKey.KEYCODE_DPAD_LEFT -> stepCategory(-1)
+                    code == AKey.KEYCODE_DPAD_RIGHT -> stepCategory(+1)
                     // OK acts when released, so holding it can mark a favourite instead.
                     ok -> { okPending = true; okHeld = false }
                     back -> layer = Layer.None
@@ -1086,6 +1101,8 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 if (layer == Layer.List) {
                     ChannelList(
                         shown, chips, category, listIndex, current?.key, guide, listState, favourites, vm.isTv,
+                        topSel = topSel,
+                        onTop = { if (it == 0) { category = 1; listIndex = 0 } else { optIndex = 0; layer = Layer.Options } },
                         onCategory = { category = it; listIndex = 0 },
                         onPick = { vm.tune(it); layer = Layer.None },
                         onFavourite = { toggleFav(it) },
@@ -1346,6 +1363,33 @@ fun Logo(ch: Channel, sizePx: Int) {
     }
 }
 
+/**
+ * A row of chips showing the [at] one plus as many neighbours as fit in the width, growing right then left in turn;
+ * the chips that don't fit are not drawn, so the row is always full and never scrolls sideways.
+ */
+@Composable
+private fun ChipWindow(at: Int, gap: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content, modifier) { measurables, c ->
+        val max = c.maxWidth
+        val chips = measurables.map { it.measure(c.copy(minWidth = 0, maxWidth = max)) }
+        if (chips.isEmpty()) return@Layout layout(0, 0) {}
+        val g = gap.roundToPx()
+        var lo = at.coerceIn(0, chips.size - 1)
+        var hi = lo
+        var w = chips[lo].width
+        var grew = true
+        while (grew) {
+            grew = false
+            if (hi + 1 < chips.size && w + g + chips[hi + 1].width <= max) { hi++; w += g + chips[hi].width; grew = true }
+            if (lo > 0 && w + g + chips[lo - 1].width <= max) { lo--; w += g + chips[lo].width; grew = true }
+        }
+        layout(max, chips.maxOf { it.height }) {
+            var x = 0
+            for (i in lo..hi) { chips[i].placeRelative(x, 0); x += chips[i].width + g }
+        }
+    }
+}
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ChannelList(
@@ -1358,6 +1402,8 @@ private fun ChannelList(
     state: androidx.compose.foundation.lazy.LazyListState,
     favourites: Set<String>,
     tv: Boolean,
+    topSel: Int = -1,
+    onTop: (Int) -> Unit = {},
     onCategory: (Int) -> Unit,
     onPick: (Channel) -> Unit,
     onFavourite: (Channel) -> Unit,
@@ -1366,15 +1412,30 @@ private fun ChannelList(
         Modifier.fillMaxHeight().width(px(560)).background(C.panel).padding(horizontal = px(26), vertical = px(24)),
         verticalArrangement = Arrangement.spacedBy(px(12)),
     ) {
+        if (tv) {
+            // Favoritos and Opciones, fixed above the categories; the gold ring marks the one OK opens.
+            Row(horizontalArrangement = Arrangement.spacedBy(px(10))) {
+                listOf("★ Favoritos", "⚙ Opciones").forEachIndexed { i, n ->
+                    val lit = i == 0 && category == 1
+                    Box(
+                        Modifier.border(px(3), if (topSel == i) C.gold else Color.Transparent, RoundedCornerShape(px(22)))
+                            .padding(px(3))
+                            .background(if (lit) C.gold else C.chip, RoundedCornerShape(px(20))).clickable { onTop(i) }
+                            .padding(horizontal = px(16), vertical = px(8)),
+                    ) { T(n, 17, if (lit) C.ink else C.soft, FontWeight.Black, maxLines = 1) }
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(px(8)), verticalAlignment = Alignment.CenterVertically) {
             T("‹", 26, C.muted)
-            val names = categories
-            val at = category
-            // Only the chosen category and its neighbours: the row never overflows on a small screen.
-            names.forEachIndexed { i, n ->
-                if (kotlin.math.abs(i - at) <= 1) {
+            // On a TV, Favoritos lives in the row above: the categories are Todos and the lineup's.
+            val names = if (tv) categories.filterIndexed { i, _ -> i != 1 } else categories
+            val at = if (tv) (if (category == 1) -9 else if (category > 1) category - 1 else 0) else category
+            // As many categories as fit around the chosen one: the row fills its width and never scrolls sideways.
+            ChipWindow(at.coerceAtLeast(0), px(8), Modifier.weight(1f)) {
+                names.forEachIndexed { i, n ->
                     Box(
-                        Modifier.background(if (i == at) C.gold else C.chip, RoundedCornerShape(px(20))).clickable { onCategory(i) }
+                        Modifier.background(if (i == at) C.gold else C.chip, RoundedCornerShape(px(20))).clickable { onCategory(if (tv && i > 0) i + 1 else i) }
                             .padding(horizontal = px(16), vertical = px(8)),
                     ) { T(n, 17, if (i == at) C.ink else C.soft, FontWeight.Black, maxLines = 1) }
                 }
@@ -1400,13 +1461,11 @@ private fun ChannelList(
                     if (c.key == currentKey) Box(Modifier.size(px(12)).background(C.gold, CircleShape))
                 }
             }
-            if (channels.isEmpty() && tv && category == 2) item {
-                T("OK: abrir Opciones · audio, subtítulos, prueba de red, Mi cuenta, Ajustes y cuentas, bloquear controles.", 18, C.soft)
-            } else if (channels.isEmpty()) item {
+            if (channels.isEmpty()) item {
                 T(if (category == 1) "Todavía no hay favoritos: " + (if (tv) "mantenga OK" else "mantenga el dedo") + " sobre un canal para guardarlo aquí." else "No hay canales en esta categoría.", 18, C.muted)
             }
         }
-        T(if (tv) "OK: ver · mantener OK: favorito · ‹ ›: categorías y Opciones" else "Toque: ver · mantener: favorito", 15, C.muted)
+        T(if (tv) "OK: ver · mantener OK: favorito · ‹ ›: categoría · ▲ arriba: Favoritos y Opciones" else "Toque: ver · mantener: favorito", 15, C.muted)
     }
 }
 
