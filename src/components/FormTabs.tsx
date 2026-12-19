@@ -27,7 +27,7 @@ export function FormTabs({ tabs, selected, onSelect, label }: Props) {
   return (
     <Tabs selectedKey={selected} onSelectionChange={(key) => onSelect(String(key))}>
       <Tabs.ListContainer>
-        <Tabs.List aria-label={label} className="flex-wrap">
+        <Tabs.List aria-label={label}>
           {tabs.map((tab) => (
             <Tabs.Tab key={tab.id} id={tab.id} className="whitespace-nowrap px-2.5">
               {tab.label}

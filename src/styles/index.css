@@ -232,3 +232,9 @@ body {
   .stack-table td[data-label]::before { content: attr(data-label); flex: none; color: var(--muted); font-size: 0.75rem; font-family: inherit; text-align: left; }
   .stack-table td:empty { display: none; }
 }
+
+/* Tabs. HeroUI gives every horizontal tab w-full and lets the list grow wider than the page (it scrolls sideways
+   under a fade). The panel never scrolls sideways: a horizontal list wraps onto another row when its tabs do not fit,
+   and each tab keeps its own width, so short tab sets stay one row instead of one tab per row. */
+.tabs__list[data-orientation="horizontal"] { flex-wrap: wrap; width: 100%; min-width: 0; row-gap: 0.25rem; }
+.tabs__list[data-orientation="horizontal"] > .tabs__tab { width: auto; flex: 1 1 auto; }

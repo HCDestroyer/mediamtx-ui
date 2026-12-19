@@ -72,7 +72,7 @@ export function PageSections({ sections, selected, onSelect, label }: Props) {
   return (
     <Tabs selectedKey={shown.id} onSelectionChange={(key) => onSelect(String(key))}>
       <Tabs.ListContainer className={rail ? "" : "lg:hidden"}>
-        <Tabs.List aria-label={label} className="flex-wrap">
+        <Tabs.List aria-label={label}>
           {sections.map((s) => (
             <Tabs.Tab key={s.id} id={s.id} className="whitespace-nowrap px-3">
               {s.label}
