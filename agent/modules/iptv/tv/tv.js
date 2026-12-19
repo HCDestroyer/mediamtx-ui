@@ -1403,10 +1403,7 @@
     // Ask first: a refused stream answers with the message to show (screens in use, account cut, expired URL).
     fetch(url, { cache: "no-store" }).then(function (r) {
       if (attempt !== state.attempt) return;
-      if (r.status === 401) {
-        state.etag = "";
-        return loadLineup(true); // the ticket expired: fresh URLs
-      }
+      if (r.status === 401) return lostAccess(ch); // the ticket expired: fresh URLs
       if (!r.ok) {
         stop(); // the channel before must not keep playing under the message
         return r.text().then(function (t) {
@@ -1425,6 +1422,20 @@
   }
 
   // retune opens the channel again after a short pause; after three tries in a row it shows "sin señal".
+  // lostAccess: the channel's address answered 401. Its ticket may be old, so the lineup is read again (fresh addresses,
+  // or the screen for a line that lost its access). Once in 15 s at most: a server that keeps answering 401 with a
+  // lineup that loads would otherwise be asked a hundred times a second.
+  function lostAccess(ch) {
+    stop();
+    if (Date.now() - (state.reauthAt || 0) < 15000) {
+      noSignal(ch);
+      return;
+    }
+    state.reauthAt = Date.now();
+    state.etag = "";
+    loadLineup(true);
+  }
+
   function retune(ch, attempt) {
     state.net.recoveries++;
     state.retunes = (state.retuneOf === ch.key ? state.retunes || 0 : 0) + 1;
@@ -1874,8 +1885,7 @@
         }
         var code = data.response && data.response.code;
         if (code === 401) {
-          state.etag = "";
-          loadLineup(true);
+          lostAccess(ch);
           return;
         }
         stop();
@@ -1957,7 +1967,7 @@
     if (state.hls || !video.getAttribute("src") || !ch || state.attached !== state.attempt) return;
     var attempt = state.attempt;
     stop();
-    retune(ch, attempt);
+    retune(ch, attempt); // tune asks the playlist first, so a lost access (401) is read there
   });
   video.addEventListener("waiting", function () {
     if (state.hls || state.loading || !video.getAttribute("src")) return;
