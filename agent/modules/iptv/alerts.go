@@ -114,8 +114,9 @@ func (m *Module) saveAlerts() {
 // not sent again, twice to the place that works) and returns the first error.
 func (m *Module) sendAlert(ctx context.Context, cfg Config, event, text string, data any) (bool, error) {
 	a := cfg.Alerts
-	if cfg.ServerName != "" {
-		text = cfg.ServerName + " · " + text
+	server := m.serverName(cfg)
+	if server != "" {
+		text = server + " · " + text
 	}
 	var first error
 	reached := false
@@ -128,7 +129,7 @@ func (m *Module) sendAlert(ctx context.Context, cfg Config, event, text string, 
 		}
 	}
 	if a.Webhook != "" {
-		body, _ := json.Marshal(map[string]any{"event": event, "text": text, "at": time.Now().Unix(), "server": cfg.ServerName, "data": data})
+		body, _ := json.Marshal(map[string]any{"event": event, "text": text, "at": time.Now().Unix(), "server": server, "data": data})
 		if err := postJSON(ctx, a.Webhook, body); err != nil {
 			if first == nil {
 				first = fmt.Errorf("webhook: %w", err)

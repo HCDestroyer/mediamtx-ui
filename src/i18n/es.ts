@@ -2923,6 +2923,8 @@ export const es = {
         downHelp: "Un puerto que no abrió lo tiene otro programa (o necesita permisos, como el 80). Los demás siguen atendiendo.",
       },
       serverName: "Nombre que ven los reproductores",
+      serverNameHelp: "Vacío usa el nombre de este Nodo (Ajustes → General): {name}.",
+      serverNameHelpNone: "Vacío usa el nombre de este Nodo, que se pone en Ajustes → General.",
       supportPhone: "Teléfono de soporte",
       supportHelp: "Sale en la TV cuando el servicio está cortado.",
       payTitle: "Cómo pagan los abonados",

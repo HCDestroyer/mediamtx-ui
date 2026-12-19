@@ -28,6 +28,7 @@ import (
 
 	"nodo/agent/internal/audit"
 	"nodo/agent/internal/module"
+	"nodo/agent/internal/nodeinfo"
 )
 
 func init() { module.Register(&Module{}) }
@@ -52,7 +53,7 @@ type Config struct {
 	License string `json:"license,omitempty"`
 	// Blocks keep addresses and players out of the subscribers' listener (blocks.go).
 	Blocks Blocks `json:"blocks"`
-	// ServerName is what players show as the server.
+	// ServerName is what players show as the server; empty uses the node's own name (see serverName).
 	ServerName string `json:"serverName,omitempty"`
 	// SupportPhone appears on the TV when the service is cut and the account data cannot be read.
 	SupportPhone string `json:"supportPhone,omitempty"`
@@ -649,4 +650,13 @@ func (s *screens) kick(id int64) {
 		}
 	}
 	delete(s.byID, id)
+}
+
+// serverName is the name players, apps and alerts give this server: the IPTV setting, else the node's own name
+// (Settings > General), else empty.
+func (m *Module) serverName(cfg Config) string {
+	if cfg.ServerName != "" {
+		return cfg.ServerName
+	}
+	return nodeinfo.Name(m.dir)
 }

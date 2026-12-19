@@ -26,6 +26,7 @@ import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
 import { hrefFor, useRoute } from "../router";
 import { useAccount } from "../store/account";
+import { useAgentInfo } from "../store/agentInfo";
 import { ResellersSection } from "./ResellerViews";
 
 const T = t.iptv;
@@ -4086,6 +4087,8 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
   const [base, setBase] = useState(config);
   const [c, setC] = useState(config);
   const [text, setText] = useState(() => settingsText(config));
+  // The node's own name: what players see while the IPTV name is empty.
+  const nodeName = useAgentInfo((s) => s.name);
   const [partId, setPart] = useSection("iptvSettings", SETTINGS_PARTS as unknown as string[]);
   const part = partId as SettingsPart;
   const rail = usePrefs((s) => s.navRail);
@@ -4171,7 +4174,8 @@ function SettingsSection({ api, client, channels, config, isAdmin, host, onSaved
         <Card.Header><Card.Title>{T.set.server}</Card.Title><Card.Description>{T.set.serverHelp}</Card.Description></Card.Header>
         <Card.Content className="grid gap-3 sm:grid-cols-2">
           <Field label={T.set.listen} help={T.set.listenHelp} value={c.listen} onChange={(v) => setC({ ...c, listen: v })} disabled={!isAdmin} placeholder=":8080" testId="iptv-listen" />
-          <Field label={T.set.serverName} value={c.serverName ?? ""} onChange={(v) => setC({ ...c, serverName: v })} disabled={!isAdmin} />
+          <Field label={T.set.serverName} value={c.serverName ?? ""} onChange={(v) => setC({ ...c, serverName: v })} disabled={!isAdmin}
+            placeholder={nodeName ?? undefined} help={nodeName ? fmt(T.set.serverNameHelp, { name: nodeName }) : T.set.serverNameHelpNone} />
           <Field label={T.set.supportPhone} help={T.set.supportHelp} value={c.supportPhone ?? ""} onChange={(v) => setC({ ...c, supportPhone: v })} disabled={!isAdmin} />
           <div className="sm:col-span-2">
             <TextField value={(c.publicUrls ?? []).join("\n")} onChange={(v) => setC({ ...c, publicUrls: v.split("\n") })} isDisabled={!isAdmin}>

@@ -248,7 +248,7 @@ func (m *Module) userInfo(w http.ResponseWriter, r *http.Request, sub Subscriber
 	info := map[string]any{
 		"username":               user,
 		"password":               pass,
-		"message":                m.config().ServerName,
+		"message":                m.serverName(m.config()),
 		"auth":                   1,
 		"status":                 xstatus(m, sub),
 		"exp_date":               exp,

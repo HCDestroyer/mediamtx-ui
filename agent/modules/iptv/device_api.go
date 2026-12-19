@@ -214,7 +214,7 @@ func (m *Module) siteDescriptor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := m.config()
-	d := SiteDescriptor{V: 1, Name: cfg.ServerName, Time: m.store.now().Unix(), API: deviceAPI, Deliveries: []string{"http-ts", "hls"},
+	d := SiteDescriptor{V: 1, Name: m.serverName(cfg), Time: m.store.now().Unix(), API: deviceAPI, Deliveries: []string{"http-ts", "hls"},
 		Recommended: "http-ts", Support: cfg.SupportPhone, Key: keyID(key.Public().(ed25519.PublicKey))}
 	if d.Name == "" {
 		d.Name = "Nodo"
