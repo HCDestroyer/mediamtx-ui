@@ -1581,8 +1581,13 @@
 
   // showNotice is the full screen of Sin señal and the other messages: what happened, what can be done, and a
   // countdown when it keeps trying alone.
+  // A retry pressed by hand: the screen that comes back the same right after says it tried, so the press is seen.
+  var noticeTry = { title: "", n: 0, at: 0 };
   function showNotice(o) {
     var kind = o.kind || "signal";
+    var again = o.title === noticeTry.title && Date.now() - noticeTry.at < 30000;
+    noticeTry.n = again ? noticeTry.n + 1 : 0;
+    if (!again) noticeTry.title = "";
     var icons = document.querySelectorAll("#notice .notice-ico");
     for (var k = 0; k < icons.length; k++) {
       // An SVG has no hidden property: the attribute is what [hidden] in the CSS sees.
@@ -1590,7 +1595,7 @@
       else icons[k].setAttribute("hidden", "");
     }
     $("notice-title").textContent = o.title;
-    $("notice-text").textContent = o.text || "";
+    $("notice-text").textContent = (o.text || "") + (again ? "\nTodavía sin respuesta (intento " + (noticeTry.n + 1) + ")." : "");
     var box = $("notice-actions");
     box.innerHTML = "";
     (o.actions || []).forEach(function (a) {
@@ -1598,7 +1603,18 @@
       b.type = "button";
       if (a.ch) b.appendChild(logoTile(a.ch, ""));
       b.appendChild(document.createTextNode(a.label));
-      b.addEventListener("click", function () { a.run(); });
+      b.addEventListener("click", function () {
+        if (a.label !== "Reintentar") { a.run(); return; }
+        if (b.disabled) return;
+        // Seen at once: the button says it is trying, and a moment later it tries.
+        b.disabled = true;
+        b.textContent = "Intentando…";
+        clearRetry();
+        $("notice-retry").textContent = "Intentando…";
+        noticeTry.title = o.title;
+        noticeTry.at = Date.now();
+        setTimeout(function () { a.run(); }, 700);
+      });
       box.appendChild(b);
     });
     if (o.changeServer && fromApp) {
