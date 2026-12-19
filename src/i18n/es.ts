@@ -1791,6 +1791,7 @@ export const es = {
     save: "Guardar",
     tabs: { channels: "Canales", settings: "Plan", gateway: "Pasarela", check: "Chequeo de red" },
     channels: "Canales",
+    channelCol: "Canal",
     on: "Salida multicast",
     group: "Grupo",
     port: "Puerto",

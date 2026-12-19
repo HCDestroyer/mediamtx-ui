@@ -133,11 +133,31 @@ function ChannelsSection({ api, plan, reload, gateway, host }: { api: MulticastA
     setBusy(null);
   };
 
+  // The multicast switch and the row's buttons, shared by the phone list and the wide table.
+  const outputSwitch = (c: (typeof visible)[number]) => (
+    <span className="inline-flex items-center">
+      <Switch isSelected={c.on} isDisabled={busy !== null || !c.ip || Boolean(c.conflict)} onChange={(v) => void toggle(c, v)} aria-label={`${T.on}: ${c.name}`}>
+        <Switch.Content className="flex flex-row items-center"><Switch.Control><Switch.Thumb /></Switch.Control></Switch.Content>
+      </Switch>
+      {busy === c.id ? <Spinner size="sm" className="ml-2" /> : null}
+    </span>
+  );
+  const rowActions = (c: (typeof visible)[number]) => (
+    <>
+      {c.on && gateway?.listening && c.ip ? (
+        <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.gw.copyUrl}: ${c.name}`}
+          onPress={() => void copy(gatewayUrl(gateway.listen, host, `${c.ip}:${c.port}`, plan.rtp))}><Copy size={14} /></Button>
+      ) : null}
+      <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.editGroup}: ${c.name}`} onPress={() => { setEditing(c); formState.open(); }}><Pencil size={14} /></Button>
+    </>
+  );
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-[var(--muted)]" data-testid="mc-summary">{fmt(T.summary, { on: onCount, total: visible.length, range: plan.range, capacity: plan.capacity })}</p>
-        <div className="flex flex-wrap gap-2">
+        {/* Two even columns on a phone, a row from sm up. */}
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
           <Button size="sm" variant="secondary" onPress={() => { setAllOn(true); allState.open(); }}>{T.allOn}</Button>
           <Button size="sm" variant="ghost" onPress={() => { setAllOn(false); allState.open(); }}>{T.allOff}</Button>
           <Button size="sm" variant="ghost" onPress={async () => { try { download("plan-multicast.csv", await api.exportCsv(), "text/csv"); } catch (e) { toast.danger(errorText(e)); } }}>
@@ -150,39 +170,52 @@ function ChannelsSection({ api, plan, reload, gateway, host }: { api: MulticastA
       </div>
       <Warnings list={plan.warnings} />
       {visible.length === 0 ? <p className="py-6 text-center text-sm text-[var(--muted)]">{T.empty} <a className="underline" href={hrefFor({ name: "services" })}>{t.nav.services}</a></p> : null}
-      <div className="min-w-0">
-        <table className="stack-table w-full text-sm" data-testid="mc-channels">
+      {/* Phones and tablets: one compact line per channel (number, name, group; the switch and the actions at the
+          end), so a screen shows a dozen channels instead of three tall cards. Wide screens keep the table. */}
+      <ul className="flex flex-col gap-2 lg:hidden" data-testid="mc-channels-list">
+        {visible.map((c) => (
+          <li key={c.id} className="flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5">
+            <span className="grid h-9 min-w-9 shrink-0 place-items-center rounded-lg bg-[var(--surface-secondary)] px-1.5 text-xs font-semibold tabular-nums text-[var(--muted)]">{c.number ?? "—"}</span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-semibold">{c.name}</div>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--muted)]">
+                <span className="font-mono">{c.ip ? `${c.ip}:${c.port}` : "—"}</span>
+                {c.manual ? <Chip size="sm" variant="soft">{T.manual}</Chip> : null}
+                {c.serviceId ? <span className="tabular-nums">SID {c.serviceId}</span> : null}
+                {plan.lcn ? <span className="tabular-nums">{T.lcnCol} {c.lcn || "—"}</span> : null}
+              </div>
+              {c.conflict ? <p className="text-xs text-[var(--danger)]">{fmt(T.conflict, { other: c.conflict })}</p> : null}
+              {c.others?.length ? <p className="text-xs text-[var(--muted)]">{fmt(T.others, { list: c.others.join(", ") })}</p> : null}
+            </div>
+            <div className="flex shrink-0 items-center">
+              {outputSwitch(c)}
+              {rowActions(c)}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="hidden min-w-0 lg:block">
+        <table className="w-full text-sm" data-testid="mc-channels">
           <thead className="text-left text-xs text-[var(--muted)]">
-            <tr><th className="p-2">#</th><th className="p-2">{T.channels}</th><th className="p-2">{T.group}</th><th className="p-2">SID</th>{plan.lcn ? <th className="p-2">{T.lcnCol}</th> : null}<th className="p-2">{T.on}</th><th className="p-2" /></tr>
+            <tr><th className="p-2">#</th><th className="p-2">{T.channelCol}</th><th className="p-2">{T.group}</th><th className="p-2">SID</th>{plan.lcn ? <th className="p-2">{T.lcnCol}</th> : null}<th className="p-2">{T.on}</th><th className="p-2" /></tr>
           </thead>
           <tbody>
             {visible.map((c) => (
               <tr key={c.id} className="border-t border-[var(--border)]" data-testid={`mc-${c.id}`}>
-                <td data-label="#" className="p-2 tabular-nums text-[var(--muted)]">{c.number ?? ""}</td>
-                <td data-label={T.channels} className="p-2">
+                <td className="p-2 tabular-nums text-[var(--muted)]">{c.number ?? ""}</td>
+                <td className="p-2">
                   <div>{c.name}</div>
                   {c.conflict ? <p className="text-xs text-[var(--danger)]">{fmt(T.conflict, { other: c.conflict })}</p> : null}
                   {c.others?.length ? <p className="text-xs text-[var(--muted)]">{fmt(T.others, { list: c.others.join(", ") })}</p> : null}
                 </td>
-                <td data-label={T.group} className="p-2 font-mono text-xs">
+                <td className="p-2 font-mono text-xs">
                   {c.ip ? `${c.ip}:${c.port}` : "—"}
                   {c.manual ? <Chip size="sm" variant="soft" className="ml-1">{T.manual}</Chip> : null}
                 </td>
-                <td data-label="SID" className="p-2 tabular-nums text-xs text-[var(--muted)]">{c.serviceId || ""}</td>
-                {plan.lcn ? <td data-label={T.lcnCol} className="p-2 tabular-nums text-xs" data-testid={`mc-lcn-${c.id}`}>{c.lcn || "—"}</td> : null}
-                <td data-label={T.on} className="p-2">
-                  <Switch isSelected={c.on} isDisabled={busy !== null || !c.ip || Boolean(c.conflict)} onChange={(v) => void toggle(c, v)} aria-label={`${T.on}: ${c.name}`}>
-                    <Switch.Content className="flex flex-row items-center"><Switch.Control><Switch.Thumb /></Switch.Control></Switch.Content>
-                  </Switch>
-                  {busy === c.id ? <Spinner size="sm" className="ml-2" /> : null}
-                </td>
-                <td className="p-2 text-right whitespace-nowrap">
-                  {c.on && gateway?.listening && c.ip ? (
-                    <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.gw.copyUrl}: ${c.name}`}
-                      onPress={() => void copy(gatewayUrl(gateway.listen, host, `${c.ip}:${c.port}`, plan.rtp))}><Copy size={14} /></Button>
-                  ) : null}
-                  <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.editGroup}: ${c.name}`} onPress={() => { setEditing(c); formState.open(); }}><Pencil size={14} /></Button>
-                </td>
+                <td className="p-2 tabular-nums text-xs text-[var(--muted)]">{c.serviceId || ""}</td>
+                {plan.lcn ? <td className="p-2 tabular-nums text-xs" data-testid={`mc-lcn-${c.id}`}>{c.lcn || "—"}</td> : null}
+                <td className="p-2">{outputSwitch(c)}</td>
+                <td className="p-2 text-right whitespace-nowrap">{rowActions(c)}</td>
               </tr>
             ))}
           </tbody>
