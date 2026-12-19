@@ -2,20 +2,22 @@ package nodosvc
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 )
 
-// The packaged Nodo TV apps of LG and Samsung can open an Xtream server without a Nodo: they ask here for the servers
-// of the catalog marked for the apps (name and logo only), and, once the viewer picks one, for its address. The
-// address is never shown on the TV; the app needs it to reach the server itself. Each connection counts as a session
-// of that server in the use, under the license "apps" and the app's kind.
+// The packaged Nodo TV apps of LG and Samsung can open an Xtream server without a Nodo. The viewer types the server's
+// address (an IP or a domain, with its port); the app asks here whether that server is enabled for the apps, and only
+// then signs in. Nothing lists the catalog: an address that is not enabled only learns that. Each server the apps
+// open counts as a session in the use, under the license "apps" and the app's kind.
 
 const (
 	// AppsLicense is the name the apps' use is kept under.
 	AppsLicense = "apps"
-	// appsPerMinute is what one address may ask: a TV asks for the list and connects once in a while.
+	// appsPerMinute is what one address may ask: a TV checks its server when it starts or the viewer types one.
 	appsPerMinute = 30
 	// saveDelay gathers the apps' connections into one write: many TVs turning on at once write the state once.
 	saveDelay = 30 * time.Second
@@ -23,15 +25,8 @@ const (
 
 var appKindRe = regexp.MustCompile(`^(webos|tizen)$`)
 
-type appServer struct {
-	ID   string `json:"id"`
-	Name string `json:"nombre"`
-	Logo string `json:"logo,omitempty"`
-}
-
 func (m *Module) appsRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/v1/apps/servers", m.appsGate(m.appsList))
-	mux.HandleFunc("GET /api/v1/apps/connect", m.appsGate(m.appsConnect))
+	mux.HandleFunc("GET /api/v1/apps/check", m.appsGate(m.appsCheck))
 }
 
 // appsGate lets any page ask (a packaged app's origin is "null") and holds back an address that asks too often.
@@ -50,45 +45,67 @@ func (m *Module) appsGate(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// appEntry is a catalog server the apps may open. The caller holds mu.
-func (m *Module) appEntry(id string) (Entry, bool) {
-	e, ok := m.entry(id)
-	return e, ok && e.Apps && !e.Blocked
+// hostPort splits a cleaned server address; port is the scheme's own when the address names none.
+func hostPort(server string) (host, port string, named bool) {
+	scheme, rest, _ := strings.Cut(server, "://")
+	if h, p, err := net.SplitHostPort(rest); err == nil {
+		return strings.Trim(h, "[]"), p, true
+	}
+	if scheme == "https" {
+		return strings.Trim(rest, "[]"), "443", false
+	}
+	return strings.Trim(rest, "[]"), "80", false
 }
 
-func (m *Module) appsList(w http.ResponseWriter, r *http.Request) {
-	m.mu.Lock()
-	base := m.base(r)
-	list := []appServer{}
+// appServer finds the enabled server an address names: the same host and port, or, when the viewer typed no port,
+// the only enabled server on that host. The caller holds mu.
+func (m *Module) appServer(raw string) (Entry, bool) {
+	server, err := cleanServer(raw)
+	if err != nil {
+		return Entry{}, false
+	}
+	host, port, named := hostPort(server)
+	var same []Entry
 	for _, e := range m.st.Catalog {
 		if !e.Apps || e.Blocked {
 			continue
 		}
-		s := appServer{ID: e.ID, Name: e.Name}
-		if e.Logo != "" {
-			s.Logo = base + "/api/v1/relay/logos/" + e.ID
+		h, p, _ := hostPort(e.Server)
+		if h != host {
+			continue
 		}
-		list = append(list, s)
+		if p == port {
+			return e, true
+		}
+		same = append(same, e)
 	}
-	m.mu.Unlock()
-	writeAppsJSON(w, http.StatusOK, map[string]any{"servidores": list})
+	if !named && len(same) == 1 {
+		return same[0], true
+	}
+	return Entry{}, false
 }
 
-func (m *Module) appsConnect(w http.ResponseWriter, r *http.Request) {
-	id, kind := r.URL.Query().Get("id"), r.URL.Query().Get("app")
+// appsCheck answers whether the server typed in an app is enabled; if it is, with its name and its address as the
+// catalog has it (scheme and port included), which the app then uses.
+func (m *Module) appsCheck(w http.ResponseWriter, r *http.Request) {
+	raw, kind := r.URL.Query().Get("server"), r.URL.Query().Get("app")
 	if !appKindRe.MatchString(kind) {
 		kind = "tv"
 	}
+	if len(raw) > 300 {
+		raw = ""
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	e, ok := m.appEntry(id)
-	if !idRe.MatchString(id) || !ok {
-		writeAppsJSON(w, http.StatusNotFound, map[string]string{"code": "servidor_no_disponible", "mensaje": "Ese servidor ya no está disponible."})
+	e, ok := m.appServer(raw)
+	if !ok {
+		writeAppsJSON(w, http.StatusOK, map[string]any{"disponible": false, "code": "sin_licencia",
+			"mensaje": "Ese servidor no tiene una licencia activa de Nodo. Consulte a su proveedor."})
 		return
 	}
-	m.addAppUse(id, kind)
+	m.addAppUse(e.ID, kind)
 	m.saveSoon()
-	writeAppsJSON(w, http.StatusOK, map[string]string{"id": e.ID, "nombre": e.Name, "url": e.Server})
+	writeAppsJSON(w, http.StatusOK, map[string]any{"disponible": true, "id": e.ID, "nombre": e.Name, "url": e.Server})
 }
 
 // addAppUse counts a connection of an app to a server today. The caller holds mu.

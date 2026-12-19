@@ -176,26 +176,30 @@ Ninguno lleva firma; Nodo los trata como «sin respuesta» (mantiene lo aprobado
 Para el abonado cuyo proveedor solo tiene Xtream: la app de la TV abre el servidor directo, sin Nodo de por medio.
 Solo LG y Samsung; Android queda como está.
 
-- En el Catálogo cada servidor tiene **Visible en las apps de LG y Samsung**. Vetado gana: un servidor vetado no sale.
-- `GET /api/v1/apps/servers` → `{servidores: [{id, nombre, logo}]}`, sin direcciones.
-- `GET /api/v1/apps/connect?id=<id>&app=webos|tizen` → `{id, nombre, url}`; `404` con `mensaje` si ya no está.
-  Cada conexión suma una sesión del servidor en el uso, bajo la licencia `apps` y el tipo de app (`webos`, `tizen`).
-- Los dos responden con `Access-Control-Allow-Origin: *` (el origen de una app empaquetada es `null`) y
-  tienen límite de 30 pedidos por minuto por dirección.
-- Sin firma: van por HTTPS y la app no tiene cómo verificar Ed25519 en los TV viejos (Chrome 68).
-- La app pide la dirección otra vez cada vez que arranca: un servidor que sale de la lista deja de abrirse en la
-  siguiente apertura. Sin respuesta del servicio usa la dirección guardada.
-- **Límite:** la app necesita la dirección para conectarse. No se muestra en ninguna pantalla, pero se puede ver
-  en el tráfico del equipo. Ocultarla del todo solo se logra con el relay de un Nodo.
+El abonado **escribe la dirección** de su servidor (IP o dominio, con puerto); la app pregunta al servicio si ese
+servidor está habilitado y solo entonces entra. Nada lista el catálogo (2026-12-19: la lista se descartó por poco
+práctica y porque mostraba los servidores a cualquiera).
+
+- En el Catálogo cada servidor tiene **Habilitado en las apps de LG y Samsung**. Vetado gana.
+- `GET /api/v1/apps/check?server=<lo escrito>&app=webos|tizen` → `{disponible: true, id, nombre, url}` o
+  `{disponible: false, code: "sin_licencia", mensaje}`. Coincide el mismo host y puerto (sin importar http/https ni
+  la ruta); si no escribió puerto, el único servidor habilitado de ese host. `url` es la dirección del catálogo, que
+  la app usa para conectarse. Cada comprobación que encuentra un servidor suma una sesión en el uso, bajo la licencia
+  `apps` y el tipo de app (`webos`, `tizen`); se guarda por tandas (30 s) y al detenerse.
+- Responde con `Access-Control-Allow-Origin: *` (el origen de una app empaquetada es `null`) y tiene límite de 30
+  pedidos por minuto por dirección, que también frena a quien pruebe direcciones a ciegas.
+- Sin firma: va por HTTPS y la app no tiene cómo verificar Ed25519 en los TV viejos (Chrome 68).
+- La app vuelve a comprobar el servidor cada vez que arranca: uno que pierde la habilitación deja de abrirse en la
+  siguiente apertura y la app lo dice. Sin respuesta del servicio usa la dirección guardada.
 
 En la app: el lanzador muestra **Otro servidor** (si el paquete trae `NODO_SERVICE_URL`) y abre la copia de Nodo TV
-que lleva dentro (`tv/index.html?direct=1`); la próxima vez entra sola. Ese modo cambia solo al reinstalar la app.
+que lleva dentro (`tv/index.html?direct=1`): dirección, usuario y contraseña. La próxima vez entra sola. Ese modo
+cambia solo al reinstalar la app.
 
-**Una sola lista.** En la pantalla de un Nodo, «Otro servidor» muestra los servidores autorizados por la licencia de
-ese Nodo (por su relay) y después los que el servicio ofrece a las apps (directo): `GET /nodo/v1/servidores` trae
-`apps` con la dirección del servicio y la TV le pide la lista. Un servidor que está en las dos va por el relay. La
-página de TV del Nodo permite conectarse a otros servidores (`connect-src`/`media-src` http y https); los scripts
-siguen siendo solo los del Nodo.
+**En la pantalla de un Nodo** el select de «Otro servidor» tiene «Este mismo servidor», los servidores autorizados
+por la licencia del Nodo (por su relay) y **Otra dirección (escribirla)**, que se comprueba igual contra el servicio:
+`GET /nodo/v1/servidores` trae `apps` con la dirección del servicio. La página de TV del Nodo permite conectarse a
+otros servidores (`connect-src`/`media-src` http y https); los scripts siguen siendo solo los del Nodo.
 
 ## Firmas en el servicio (referencia)
 

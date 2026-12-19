@@ -5,9 +5,9 @@ Nodo TV que el propio servidor sirve en `http://<servidor>:<puerto de abonados>/
 se vuelve a instalar cuando Nodo se actualiza: los cambios llegan con Nodo.
 
 **Otro servidor (sin Nodo).** Para el abonado cuyo proveedor solo tiene Xtream, el lanzador ofrece **Otro servidor**:
-abre la copia de Nodo TV que trae el paquete (`tv/`), que pide al servicio de Nodo la lista de servidores marcados
-«Visible en las apps» (nombre y logo), y se conecta directo al servidor elegido con el usuario y la contraseña de la
-línea. La próxima vez entra sola. Sale del paquete solo si se arma con `NODO_SERVICE_URL` (la misma variable del
+abre la copia de Nodo TV que trae el paquete (`tv/`): el abonado escribe la dirección de su servidor, el servicio de
+Nodo dice si está habilitado («Habilitado en las apps») y, si lo está, la TV se conecta directo con el usuario y la
+contraseña de la línea; si no, avisa que ese servidor no tiene licencia activa de Nodo. La próxima vez entra sola. Sale del paquete solo si se arma con `NODO_SERVICE_URL` (la misma variable del
 repositorio que usan las versiones): `NODO_SERVICE_URL=https://<servicio> bash tv-apps/build.sh`. Los cambios de
 ese modo llegan reinstalando la app.
 

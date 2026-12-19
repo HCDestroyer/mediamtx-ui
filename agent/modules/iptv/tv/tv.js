@@ -381,7 +381,7 @@
   if (DIRECT) {
     $("xt-notes").innerHTML = "";
     [["Canales en vivo", "Categorías, favoritos y lo que están dando ahora, con el usuario y la contraseña que le dio su proveedor."],
-      ["Elija su proveedor", "Búsquelo en la lista por su nombre. Si no aparece, su proveedor todavía no está disponible en esta app."],
+      ["La dirección de su proveedor", "La misma que usa en otras apps, por ejemplo proveedor.com:8080. Se comprueba que el servidor tenga licencia de Nodo."],
       ["Queda en esta TV", "La próxima vez la app entra sola. Para cambiar: Ajustes → Otro servidor."],
       ["¿Tiene un servidor Nodo?", "Ajustes → Cambiar de proveedor, y escriba la dirección que le dio su proveedor."]].forEach(function (n) {
       var d = el("div");
@@ -437,7 +437,8 @@
     var via = x.sid && !x.url ? "relay" : "direct";
     var url = x.url ? x.url + "/player_api.php?" + q : x.sid ? "/tv/xc/api?s=" + encodeURIComponent(x.sid) + "&" + q : "/player_api.php?" + q;
     return fetch(url, { cache: "no-store" }).then(function (r) { return { via: via, r: r }; }, function () {
-      throw new Error("No se pudo llegar a ese servidor. Pruebe de nuevo en un momento.");
+      // Some servers answer a wrong user or password without letting the page read it: it looks like no answer.
+      throw new Error("No se pudo entrar a ese servidor. Revise el usuario y la contraseña, o pruebe de nuevo en un momento.");
     });
   }
 
@@ -539,38 +540,50 @@
     start();
   }
 
-  // ---- the app without a Nodo: the servers of the Nodo service's list for the apps, asked directly ----
+  // ---- a server typed by its address: the Nodo service says whether it is enabled for the apps ----
 
-  function serviceGet(path, svc) {
-    svc = svc || SERVICE;
-    if (!svc) return Promise.reject(new Error("Esta app no trae la lista de servidores."));
-    return fetch(svc + path, { cache: "no-store" }).then(function (r) {
-      return r.json().then(function (d) { return { status: r.status, data: d }; }, function () { return { status: r.status, data: null }; });
-    }, function () { throw new Error("No se pudo consultar la lista de servidores. Revise la conexión de la TV."); });
+  var ADDR = "__addr"; // the picker's entry for typing an address
+  function addrMode() { return DIRECT || xtPick.sid === ADDR; }
+  function showAddr() {
+    $("xt-pick-row").hidden = DIRECT;
+    $("xt-addr-row").hidden = !addrMode();
   }
 
-  // directURL asks the service for the address of the server picked: a server taken off the list is gone at once.
-  function directURL(sid, svc) {
-    return serviceGet("/api/v1/apps/connect?id=" + encodeURIComponent(sid) + "&app=" + kind, svc).then(function (r) {
-      if (r.status === 200 && r.data && r.data.url) return String(r.data.url).replace(/\/+$/, "");
-      var e = new Error((r.data && r.data.mensaje) || (r.status === 429 ? "Demasiados intentos. Pruebe de nuevo en un minuto." : "Ese servidor no está disponible."));
-      e.gone = r.status === 404;
+  // directCheck asks the service about the address typed (or saved): {disponible, id, nombre, url, mensaje}.
+  function directCheck(server, svc) {
+    svc = svc || SERVICE;
+    if (!svc) return Promise.reject(new Error("Esta app no puede comprobar servidores."));
+    return fetch(svc + "/api/v1/apps/check?app=" + kind + "&server=" + encodeURIComponent(server), { cache: "no-store" }).then(function (r) {
+      if (r.status === 429) throw new Error("Demasiados intentos. Pruebe de nuevo en un minuto.");
+      return r.json();
+    }, function () {
+      var e = new Error("No se pudo comprobar el servidor. Revise la conexión de la TV.");
+      e.offline = true;
       throw e;
+    }).then(function (d) {
+      if (!d || !d.disponible || !d.url) {
+        var e = new Error((d && d.mensaje) || "Ese servidor no tiene una licencia activa de Nodo.");
+        e.gone = true;
+        throw e;
+      }
+      return d;
     });
   }
 
   function directStart() {
     var x = state.xc;
     if (!x) { openXtream(); return; }
-    // Each start asks for the address again; without an answer the saved one is used.
-    return directURL(x.sid, x.svc).then(function (url) {
-      if (state.xc === x) x.url = url;
+    // Each start checks the server again: one that loses its license stops opening. Without an answer the saved
+    // address is used.
+    return directCheck(x.addr || x.url, x.svc).then(function (d) {
+      if (state.xc === x) { x.url = String(d.url).replace(/\/+$/, ""); x.name = d.nombre; }
       return xcLoad(true);
     }, function (e) {
       if (!e.gone) return xcLoad(true);
       localStorage.removeItem(KEY_XC);
       state.xc = null;
       openXtream();
+      $("xt-addr").value = x.addr || "";
       $("xt-error").textContent = e.message;
     });
   }
@@ -619,43 +632,35 @@
   function openXtream() {
     clearTimeout(state.pollTimer);
     var x = state.xc || {};
-    xtPick.sid = x.sid || "";
+    xtPick.sid = x.url && !DIRECT ? ADDR : x.sid || "";
     xtPick.name = x.name || "";
     $("xt-find").value = "";
+    $("xt-addr").value = x.addr || "";
     $("xt-user").value = x.user || "";
     $("xt-pass").value = "";
     $("xt-error").textContent = "";
-    xtPick.list = DIRECT ? [] : [{ id: "", nombre: "Este mismo servidor" }];
-    xtPick.loaded = false;
+    xtPick.list = [{ id: "", nombre: "Este mismo servidor" }];
+    xtPick.loaded = DIRECT;
     closeServers(false);
-    renderCurrent();
+    showAddr();
     show("xtream");
+    if (DIRECT) { $("xt-addr").focus(); return; } // without a Nodo the viewer types the address, nothing is listed
+    renderCurrent();
     $("xt-server").focus();
-    // One list: on a Nodo, the servers its license authorized (through its relay) and then those the Nodo service
-    // offers to the apps (asked directly); without a Nodo, only the latter.
-    var list = DIRECT ? serviceGet("/api/v1/apps/servers").then(function (r) { return { apps: r } }) : call("GET", "/servidores").then(function (r) {
+    // On a Nodo: this Nodo, the servers its license authorized (through its relay) and, when the Nodo names the
+    // service, another address typed by the viewer.
+    call("GET", "/servidores").then(function (r) {
       var svc = r.data && r.data.apps;
-      if (!svc) return { nodo: r };
-      SERVICE = String(svc).replace(/\/+$/, "");
-      return serviceGet("/api/v1/apps/servers").then(function (a) { return { nodo: r, apps: a }; }, function () { return { nodo: r }; });
-    });
-    list.then(function (res) {
-      var found = DIRECT ? [] : ((res.nodo.data && res.nodo.data.servidores) || []);
-      var seen = {};
-      found.forEach(function (s) { seen[s.id] = true; });
-      ((res.apps && res.apps.data && res.apps.data.servidores) || []).forEach(function (s) {
-        if (seen[s.id]) return; // authorized on this Nodo too: through its relay
-        seen[s.id] = true;
-        found.push({ id: s.id, nombre: s.nombre, logo: s.logo, svc: SERVICE });
-      });
-      xtPick.list = DIRECT ? found : [{ id: "", nombre: "Este mismo servidor" }].concat(found);
+      if (svc) SERVICE = String(svc).replace(/\/+$/, "");
+      xtPick.list = [{ id: "", nombre: "Este mismo servidor" }].concat((r.data && r.data.servidores) || []);
+      if (SERVICE) xtPick.list.push({ id: ADDR, nombre: "Otra dirección (escribirla)" });
       xtPick.loaded = true;
       renderCurrent();
+      showAddr();
       if (!$("xt-drop").hidden) renderServers();
-    }).catch(function (e) {
+    }).catch(function () {
       xtPick.loaded = true;
       renderCurrent();
-      if (DIRECT) $("xt-error").textContent = e.message;
     });
   }
 
@@ -667,7 +672,7 @@
       img.src = s.logo;
       return img;
     }
-    return el("i", "", s.id ? s.nombre.slice(0, 1).toUpperCase() : "N");
+    return el("i", "", s.id === ADDR ? "+" : s.id ? s.nombre.slice(0, 1).toUpperCase() : "N");
   }
   function pickedServer() {
     for (var i = 0; i < xtPick.list.length; i++) if (xtPick.list[i].id === xtPick.sid) return xtPick.list[i];
@@ -684,7 +689,8 @@
       b.appendChild(el("i", "", "?"));
       b.appendChild(el("span", "", xtPick.list.length ? "Elija un servidor" : xtPick.loaded ? "No hay servidores disponibles" : "Buscando servidores…"));
     }
-    b.appendChild(el("b", "", xtPick.list.length > 1 ? xtPick.list.length + " servidores ▾" : "▾"));
+    var n = xtPick.list.filter(function (s) { return s.id !== ADDR; }).length;
+    b.appendChild(el("b", "", n > 1 ? n + " servidores ▾" : "▾"));
   }
   function openServers() {
     $("xt-find").value = "";
@@ -717,7 +723,8 @@
         xtPick.name = s.id ? s.nombre : "";
         closeServers(false);
         renderCurrent();
-        $("xt-user").focus();
+        showAddr();
+        (s.id === ADDR ? $("xt-addr") : $("xt-user")).focus();
       });
       box.appendChild(b);
     });
@@ -743,17 +750,23 @@
     var go = $("xt-go");
     if (go.disabled) return;
     $("xt-error").textContent = "";
-    var picked = pickedServer();
-    if (DIRECT && !picked) {
-      $("xt-error").textContent = "Elija un servidor de la lista.";
-      $("xt-server").focus();
+    var addr = $("xt-addr").value.trim();
+    if (addrMode() && !addr) {
+      $("xt-error").textContent = "Escriba la dirección del servidor que le dio su proveedor.";
+      $("xt-addr").focus();
       return;
     }
-    // A server of the apps' list is asked directly, with the address the service gives.
-    if (picked && picked.svc) x.svc = picked.svc;
     go.disabled = true;
-    go.textContent = "Entrando…";
-    (x.svc ? directURL(x.sid, x.svc).then(function (url) { x.url = url; }) : Promise.resolve()).then(function () {
+    go.textContent = addrMode() ? "Comprobando…" : "Entrando…";
+    // A typed address goes in only if the Nodo service says the server is enabled; then it is asked directly.
+    (addrMode() ? directCheck(addr).then(function (d) {
+      x.sid = d.id;
+      x.name = d.nombre;
+      x.url = String(d.url).replace(/\/+$/, "");
+      x.svc = SERVICE;
+      x.addr = addr;
+      go.textContent = "Entrando…";
+    }) : Promise.resolve()).then(function () {
       return xcLogin(x);
     }).then(function () {
       stop();

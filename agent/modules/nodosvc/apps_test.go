@@ -3,7 +3,7 @@ package nodosvc
 import (
 	"encoding/json"
 	"net/http"
-	"strings"
+	"net/url"
 	"testing"
 )
 
@@ -19,36 +19,43 @@ func (s *svc) apps(path string) (int, map[string]any, http.Header) {
 	return resp.StatusCode, out, resp.Header
 }
 
-func TestAppsSeeOnlyTheServersMarkedForThem(t *testing.T) {
+func TestAppsCheckTheAddressTyped(t *testing.T) {
 	s := newSvc(t, t.TempDir())
 	s.admin("POST", "/catalog", map[string]any{"id": "mt", "name": "Montaña TV", "server": "http://tv.example:8080", "apps": true}, nil)
+	s.admin("POST", "/catalog", map[string]any{"id": "web", "name": "Web TV", "server": "https://web.example", "apps": true}, nil)
 	s.admin("POST", "/catalog", map[string]any{"id": "hidden", "name": "Solo Nodo", "server": "http://10.0.0.1:8080"}, nil)
 	s.admin("POST", "/catalog", map[string]any{"id": "vet", "name": "Vetado", "server": "http://10.0.0.2:8080", "apps": true, "blocked": true}, nil)
 
-	code, out, h := s.apps("/api/v1/apps/servers")
-	if code != 200 || h.Get("Access-Control-Allow-Origin") != "*" {
-		t.Fatalf("list: %d %v", code, h)
+	for typed, want := range map[string]string{
+		"tv.example:8080":                    "http://tv.example:8080",
+		"http://TV.example:8080/":            "http://tv.example:8080",
+		"tv.example":                         "http://tv.example:8080", // the only enabled server on that host
+		"https://web.example/player_api.php": "https://web.example",
+		"web.example:443":                    "https://web.example",
+	} {
+		code, out, h := s.apps("/api/v1/apps/check?app=webos&server=" + url.QueryEscape(typed))
+		if code != 200 || out["disponible"] != true || out["url"] != want || h.Get("Access-Control-Allow-Origin") != "*" {
+			t.Fatalf("%s: %d %v", typed, code, out)
+		}
 	}
-	raw, _ := json.Marshal(out)
-	if !strings.Contains(string(raw), "Montaña TV") || strings.Contains(string(raw), "Solo Nodo") || strings.Contains(string(raw), "Vetado") ||
-		strings.Contains(string(raw), "tv.example") {
-		t.Fatalf("the list shows what it should not: %s", raw)
-	}
-
-	code, out, _ = s.apps("/api/v1/apps/connect?id=mt&app=webos")
-	if code != 200 || out["url"] != "http://tv.example:8080" {
-		t.Fatalf("connect: %d %v", code, out)
-	}
-	for _, id := range []string{"hidden", "vet", "nope", "../x"} {
-		if code, out, _ := s.apps("/api/v1/apps/connect?id=" + id + "&app=tizen"); code != 404 || out["url"] != nil {
-			t.Fatalf("connect %s: %d %v", id, code, out)
+	for _, typed := range []string{"tv.example:9090", "10.0.0.1:8080", "10.0.0.2:8080", "otro.example", "", "a b"} {
+		code, out, _ := s.apps("/api/v1/apps/check?app=tizen&server=" + url.QueryEscape(typed))
+		if code != 200 || out["disponible"] != false || out["url"] != nil || out["nombre"] != nil || out["mensaje"] == nil {
+			t.Fatalf("%q: %d %v", typed, code, out)
 		}
 	}
 
 	var use []Usage
 	s.admin("GET", "/usage", nil, &use)
-	if len(use) != 1 || use[0].License != AppsLicense || use[0].Nodo != "webos" || use[0].Server != "mt" || use[0].Sessions != 1 {
-		t.Fatalf("use: %+v", use)
+	n := int64(0)
+	for _, u := range use {
+		if u.License != AppsLicense || u.Nodo != "webos" {
+			t.Fatalf("use: %+v", use)
+		}
+		n += u.Sessions
+	}
+	if n != 5 {
+		t.Fatalf("sessions: %d (%+v)", n, use)
 	}
 }
 
@@ -57,7 +64,7 @@ func TestAppsUseIsWrittenOnCloseAtTheLatest(t *testing.T) {
 	s := newSvc(t, dir)
 	s.admin("POST", "/catalog", map[string]any{"id": "mt", "name": "Montaña TV", "server": "http://tv.example:8080", "apps": true}, nil)
 	for i := 0; i < 3; i++ {
-		s.apps("/api/v1/apps/connect?id=mt&app=tizen")
+		s.apps("/api/v1/apps/check?app=tizen&server=tv.example:8080")
 	}
 	s.m.Close()
 	again := newSvc(t, dir)
@@ -71,11 +78,11 @@ func TestAppsUseIsWrittenOnCloseAtTheLatest(t *testing.T) {
 func TestAppsAreRateLimitedPerAddress(t *testing.T) {
 	s := newSvc(t, t.TempDir())
 	for i := 0; i < appsPerMinute; i++ {
-		if code, _, _ := s.apps("/api/v1/apps/servers"); code != 200 {
+		if code, _, _ := s.apps("/api/v1/apps/check?server=x"); code != 200 {
 			t.Fatalf("request %d: %d", i, code)
 		}
 	}
-	if code, _, h := s.apps("/api/v1/apps/servers"); code != 429 || h.Get("Retry-After") == "" {
+	if code, _, h := s.apps("/api/v1/apps/check?server=x"); code != 429 || h.Get("Retry-After") == "" {
 		t.Fatalf("over the limit: %d", code)
 	}
 }
