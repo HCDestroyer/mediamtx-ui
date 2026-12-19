@@ -119,8 +119,10 @@ Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT 
   lo pausa y le carga créditos (con historial). El revendedor vende (1 a 12 meses), renueva, pausa, cambia contraseña,
   ve los datos de conexión y elimina (sin devolución). Cada venta y renovación descuenta créditos en la misma
   transacción. Quitar un revendedor deja sus líneas al operador.
-- [ ] Revendedores, siguiente: conservar el revendedor al migrar lines de XC (`member_id` → dueño, con sus créditos),
-  líneas de prueba (24 h, sin créditos, con tope diario), que el operador pase una línea a un revendedor, y
+- [x] Migrar lines conserva los revendedores: los usuarios del panel anterior (`users` o `reg_users`, sin los del grupo
+  administrador) que tienen lines pasan a revendedores con su saldo, y sus lines los llevan como dueño (`member_id`); una
+  segunda migración no vuelve a sumar el saldo. Sus cuentas del panel no se migran
+- [ ] Revendedores, siguiente: líneas de prueba (24 h, sin créditos, con tope diario), que el operador pase una línea a un revendedor, y
   sub-revendedores si hace falta
 - [ ] Portal: abonados (alta, baja, suspender, paquete, límite de equipos), paquetes con sus canales, sitios y habitaciones
 - [ ] El central manda: abonados y paquetes en el central, copia de lo suyo en cada nodo de sitio

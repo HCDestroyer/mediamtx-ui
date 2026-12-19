@@ -3555,6 +3555,17 @@ function ImportSection({ api, catalog, isAdmin, onChange }: { api: IptvApi; cata
               {similar ? <Chip variant="soft" color="accent">{fmt(T.imp.similarCount, { n: similar })}</Chip> : null}
               {without ? <Chip variant="soft" color="warning">{fmt(T.imp.withoutCount, { n: without })}</Chip> : null}
             </div>
+            {report.resellers?.length ? (
+              <div className="flex flex-col gap-1" data-testid="iptv-import-resellers">
+                <p className="text-sm font-medium">{fmt(T.imp.resellers, { n: report.resellers.length })}</p>
+                <p className="text-xs text-[var(--muted)]">{T.imp.resellersHelp}</p>
+                <ul className="flex flex-col gap-0.5 text-sm">
+                  {report.resellers.map((r) => (
+                    <li key={r.username} className="break-words">{fmt(r.exists ? T.imp.resellerExists : T.imp.resellerRow, { user: r.username, lines: r.lines, credits: r.credits })}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {rows.length > 0 && report.dryRun ? (
               <div className="flex flex-col gap-2" data-testid="iptv-import-review">
                 <p className="text-sm font-medium">{fmt(T.imp.review, { n: rows.length })}</p>

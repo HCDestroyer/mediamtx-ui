@@ -617,6 +617,8 @@ export interface IptvImportReport {
   matches: Record<string, string>;
   /** Every old live stream not matched exactly: by a similar name, by hand, or with no service. Older agents omit it. */
   review?: IptvReviewStream[];
+  /** The panel users of the dump that own lines, with their credits; they become resellers. Older agents omit it. */
+  resellers?: Array<{ username: string; credits: number; lines: number; exists?: boolean }>;
   errors: string[];
 }
 

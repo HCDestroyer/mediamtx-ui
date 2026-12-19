@@ -170,3 +170,47 @@ func TestOperatorCannotGiveAResellerAnUnknownPackage(t *testing.T) {
 		t.Fatal("credits for nobody")
 	}
 }
+
+// A dump whose panel users are in "users" and lines in "lines": an administrator (group 1) and two resellers.
+const resellerDump = "CREATE TABLE `member_groups` (\n  `group_id` int,\n  `group_name` text,\n  `is_admin` int,\n  `is_reseller` int\n);\n" +
+	"INSERT INTO `member_groups` VALUES (1,'Administrators',1,0),(2,'Resellers',0,1);\n" +
+	"CREATE TABLE `users` (\n  `id` int,\n  `username` varchar(50),\n  `password` varchar(255),\n  `member_group_id` int,\n  `credits` float,\n  `owner_id` int\n);\n" +
+	"INSERT INTO `users` VALUES (1,'admin','x',1,0,0),(5,'Pedro','x',2,120.4,1),(6,'sinlineas','x',2,50,1);\n" +
+	"CREATE TABLE `lines` (\n  `id` int,\n  `member_id` int,\n  `username` varchar(255),\n  `password` varchar(255),\n  `exp_date` int,\n  `enabled` int,\n  `bouquet` text,\n  `max_connections` int\n);\n" +
+	"INSERT INTO `lines` VALUES (1,5,'de-pedro','clave1',1999999999,1,'[]',1),(2,5,'otra-de-pedro','clave2',1999999999,1,'[]',1),(3,1,'del-admin','clave3',1999999999,1,'[]',1);\n"
+
+func TestImportKeepsTheResellersAndTheirLines(t *testing.T) {
+	m, _ := newModule(t)
+	dry, err := m.Import(ImportRequest{Data: resellerDump, DryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dry.Resellers) != 1 || dry.Resellers[0] != (ImportReseller{Username: "pedro", Credits: 120, Lines: 2}) {
+		t.Fatalf("dry run resellers: %+v", dry.Resellers)
+	}
+	if rs, _ := m.store.Resellers(); len(rs) != 0 {
+		t.Fatal("dry run wrote resellers")
+	}
+	if _, err := m.Import(ImportRequest{Data: resellerDump}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := m.store.Reseller("pedro")
+	if err != nil || r.Credits != 120 || r.Lines != 2 {
+		t.Fatalf("reseller: %v %+v", err, r)
+	}
+	if s, _ := m.store.Login("de-pedro", "clave1"); s.Owner != "pedro" {
+		t.Fatalf("pedro's line owner: %q", s.Owner)
+	}
+	if s, _ := m.store.Login("del-admin", "clave3"); s.Owner != "" {
+		t.Fatalf("the administrator's line: owner %q", s.Owner)
+	}
+	// Run again (the lines exist, so they are skipped): the reseller keeps its credits, not twice.
+	again, _ := m.Import(ImportRequest{Data: resellerDump, DryRun: true})
+	if !again.Resellers[0].Exists {
+		t.Fatalf("second run: %+v", again.Resellers)
+	}
+	_, _ = m.Import(ImportRequest{Data: resellerDump})
+	if r, _ = m.store.Reseller("pedro"); r.Credits != 120 {
+		t.Fatalf("credits after a second import: %d", r.Credits)
+	}
+}

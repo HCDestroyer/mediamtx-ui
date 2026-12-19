@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -25,7 +27,9 @@ import (
 //   - a CSV of lines: username,password,exp_date,max_connections,bouquets,enabled,notes (bouquets separated by ;).
 //
 // Users, passwords, expiry, connections and bouquets are kept, and so are the stream ids and category ids of the
-// channels that match a service, so the players already set up keep their lists and favourites.
+// channels that match a service, so the players already set up keep their lists and favourites. The resellers that
+// own lines in the dump become Nodo resellers with their credits, and their lines keep them as owner; their panel
+// accounts are not migrated (the operator makes them, role «Revendedor», with the same user).
 
 // ImportRequest is the body of POST /api/v1/iptv/import.
 type ImportRequest struct {
@@ -49,7 +53,18 @@ type ImportReport struct {
 	// Review is every old live stream not matched exactly (by guide id or name): the ones matched by a similar
 	// name or by hand, for the operator to check, and the ones left without a service.
 	Review []ReviewStream `json:"review"`
-	Errors []string       `json:"errors"`
+	// Resellers are the panel users of the dump that own lines, with the credits they had.
+	Resellers []ImportReseller `json:"resellers"`
+	Errors    []string         `json:"errors"`
+}
+
+// ImportReseller is a reseller of the old panel.
+type ImportReseller struct {
+	Username string `json:"username"`
+	Credits  int64  `json:"credits"`
+	Lines    int    `json:"lines"`
+	// Exists: Nodo has a reseller with that user already; its credits are not added again.
+	Exists bool `json:"exists,omitempty"`
 }
 
 // ReviewStream is an old live stream to check before migrating.
@@ -75,6 +90,7 @@ type oldLine struct {
 	bouquets   []int64
 	enabled    bool
 	note       string
+	owner      string // the reseller's user, empty for the operator's
 }
 
 type oldStream struct {
@@ -88,6 +104,7 @@ type oldData struct {
 	bouquets   []Bouquet // Channels holds old stream ids until mapped
 	streams    []oldStream
 	lines      []oldLine
+	resellers  map[string]int64 // user → credits
 }
 
 func (m *Module) importLines(w http.ResponseWriter, r *http.Request) {
@@ -159,7 +176,7 @@ func normName(s string) string {
 }
 
 func (m *Module) apply(d oldData, manual map[string]string, dry bool) (ImportReport, error) {
-	rep := ImportReport{DryRun: dry, Matches: map[string]string{}, Unmatched: []UnmatchedStream{}, Review: []ReviewStream{}, Errors: []string{}}
+	rep := ImportReport{DryRun: dry, Matches: map[string]string{}, Unmatched: []UnmatchedStream{}, Review: []ReviewStream{}, Resellers: []ImportReseller{}, Errors: []string{}}
 	// Match old live streams to services: the manual map first, then the guide id, then the name.
 	byName, byID, names := map[string]string{}, map[string]bool{}, map[string]string{}
 	if m.streams != nil {
@@ -233,6 +250,24 @@ func (m *Module) apply(d oldData, manual map[string]string, dry bool) (ImportRep
 	rep.Categories = len(d.categories)
 	rep.Bouquets = len(d.bouquets)
 
+	owned := map[string]int{}
+	for _, l := range d.lines {
+		if l.owner != "" {
+			owned[l.owner]++
+		}
+	}
+	users := make([]string, 0, len(d.resellers))
+	for u := range d.resellers {
+		if owned[u] > 0 {
+			users = append(users, u)
+		}
+	}
+	sort.Strings(users)
+	for _, u := range users {
+		_, err := m.store.Reseller(u)
+		rep.Resellers = append(rep.Resellers, ImportReseller{Username: u, Credits: d.resellers[u], Lines: owned[u], Exists: err == nil})
+	}
+
 	if dry {
 		for _, l := range d.lines {
 			if !validImported(strings.ToLower(l.user)) || l.pass == "" {
@@ -283,6 +318,22 @@ func (m *Module) apply(d oldData, manual map[string]string, dry bool) (ImportRep
 			rep.Errors = append(rep.Errors, fmt.Sprintf("bouquet %d: %v", b.ID, err))
 		}
 	}
+	// The resellers first, so their lines can name them. One already in Nodo (an import run twice) keeps its credits.
+	owners := map[string]bool{}
+	for _, r := range rep.Resellers {
+		if !r.Exists {
+			if _, err := m.store.PutReseller(Reseller{Username: r.Username, Note: "Migrado del panel anterior"}); err != nil {
+				rep.Errors = append(rep.Errors, fmt.Sprintf("reseller %q: %v", r.Username, err))
+				continue
+			}
+			if r.Credits != 0 {
+				if _, err := m.store.TopUp(r.Username, r.Credits, "Saldo del panel anterior", "migración"); err != nil {
+					rep.Errors = append(rep.Errors, fmt.Sprintf("reseller %q credits: %v", r.Username, err))
+				}
+			}
+		}
+		owners[r.Username] = true
+	}
 	known := map[int64]bool{}
 	if all, err := m.store.Bouquets(); err == nil {
 		for _, b := range all {
@@ -301,6 +352,9 @@ func (m *Module) apply(d oldData, manual map[string]string, dry bool) (ImportRep
 			state = StateCut
 		}
 		v := Subscriber{Username: l.user, Password: l.pass, State: state, Screens: max(l.screens, 0), ExpiresAt: l.expires, Bouquets: bq, Note: l.note, Kind: KindHome}
+		if owners[l.owner] {
+			v.Owner = l.owner
+		}
 		if v.Screens == 0 {
 			v.Screens = 1
 		}
@@ -455,6 +509,37 @@ func parseDump(s string) (oldData, error) {
 			d.bouquets = append(d.bouquets, b)
 		}
 	}
+	// Panel users (resellers and administrators): "reg_users" in older panels, "users" in the ones whose lines are in
+	// "lines". A user of an administrators' group is not a reseller: its lines stay the operator's.
+	var panelUsers map[string]string // old id → user
+	d.resellers = map[string]int64{}
+	if t := tables["reg_users"]; t != nil || tables["lines"] != nil {
+		if t == nil {
+			t = tables["users"]
+		}
+		if t != nil && t.has("id") && t.has("username") && !t.has("exp_date") {
+			admins := map[string]bool{}
+			if g := tables["member_groups"]; g != nil {
+				for _, row := range g.rows {
+					if g.get(row, "is_admin") == "1" {
+						admins[g.get(row, "group_id")] = true
+					}
+				}
+			} else {
+				admins["1"] = true // the administrators' group in these panels when the groups table is missing
+			}
+			panelUsers = map[string]string{}
+			for _, row := range t.rows {
+				u := strings.ToLower(strings.TrimSpace(t.get(row, "username")))
+				if u == "" || admins[t.get(row, "member_group_id")] {
+					continue
+				}
+				panelUsers[t.get(row, "id")] = u
+				c, _ := strconv.ParseFloat(t.get(row, "credits"), 64)
+				d.resellers[u] = int64(math.Round(c))
+			}
+		}
+	}
 	if t := pick("lines", "users"); t != nil && t.has("username") && t.has("password") {
 		for _, row := range t.rows {
 			l := oldLine{user: t.get(row, "username"), pass: t.get(row, "password"), note: t.get(row, "admin_notes")}
@@ -462,6 +547,7 @@ func parseDump(s string) (oldData, error) {
 			l.screens, _ = strconv.Atoi(t.get(row, "max_connections"))
 			l.bouquets = jsonInts(t.get(row, "bouquet"))
 			l.enabled = t.get(row, "enabled") != "0" && t.get(row, "admin_enabled") != "0"
+			l.owner = panelUsers[t.get(row, "member_id")]
 			if t.get(row, "is_restreamer") == "1" {
 				l.note = strings.TrimSpace(l.note + " (restreamer en el panel anterior)")
 			}
@@ -506,7 +592,8 @@ func jsonInts(s string) []int64 {
 // readDump reads the CREATE TABLE column lists and the INSERT rows of a mysqldump. Only the tables the import
 // needs are kept, so a large dump of logs costs only the time to skip it.
 func readDump(s string) (map[string]*table, error) {
-	want := map[string]bool{"lines": true, "users": true, "bouquets": true, "streams": true, "streams_categories": true, "stream_categories": true}
+	want := map[string]bool{"lines": true, "users": true, "bouquets": true, "streams": true, "streams_categories": true, "stream_categories": true,
+		"reg_users": true, "member_groups": true}
 	tables := map[string]*table{}
 	p := &sqlScanner{s: s}
 	for {

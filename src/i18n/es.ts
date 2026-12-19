@@ -2673,7 +2673,11 @@ export const es = {
     },
     imp: {
       title: "Migrar lines de otro panel",
-      help: "Sube el volcado de MySQL de tu panel actual (mysqldump con las tablas lines, bouquets, streams_categories y streams) o un CSV de lines. Se conservan usuario, contraseña, vencimiento, conexiones, bouquets y los ID de stream y de categoría, así los reproductores ya configurados siguen funcionando.",
+      help: "Sube el volcado de MySQL de tu panel actual (mysqldump con las tablas lines, bouquets, streams_categories y streams; y users o reg_users para los revendedores) o un CSV de lines. Se conservan usuario, contraseña, vencimiento, conexiones, bouquets y los ID de stream y de categoría, así los reproductores ya configurados siguen funcionando.",
+      resellers: "Revendedores ({n})",
+      resellersHelp: "Se crean en IPTV → Revendedores con su saldo y sus líneas. Falta su cuenta: créala en Usuarios con el rol «Revendedor» y el mismo usuario, y elige qué paquetes puede vender.",
+      resellerRow: "{user}: {lines} línea(s), {credits} créditos",
+      resellerExists: "{user}: ya existe, conserva su saldo ({lines} línea(s))",
       csvHelp: "CSV: username,password,exp_date,max_connections,bouquets,enabled,notes (bouquets separados por ;).",
       pick: "Elegir archivo",
       paste: "O pega aquí el contenido",
