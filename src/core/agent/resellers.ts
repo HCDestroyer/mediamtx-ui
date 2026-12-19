@@ -95,6 +95,6 @@ export function myResellerApi(client: AgentClient) {
     extend: (id: number, months: number) => r<ResellerLine>("POST", `${base}/reseller/lines/${id}/extend`, { months }),
     password: (id: number, password: string) => r<void>("POST", `${base}/reseller/lines/${id}/password`, { password }),
     remove: (id: number) => r<void>("DELETE", `${base}/reseller/lines/${id}`),
-    links: (id: number) => r<ListLinks>("GET", `${base}/reseller/lines/${id}/lists`),
+    links: (id: number, origin = 0) => r<ListLinks>("GET", `${base}/reseller/lines/${id}/lists?origin=${origin}`),
   };
 }

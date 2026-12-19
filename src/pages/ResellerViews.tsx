@@ -6,6 +6,7 @@ import type { IptvPackage, ListLinks } from "../core/agent/iptv";
 import {
   myResellerApi, resellersApi, type Reseller, type ResellerLine, type ResellerMe, type ResellerMove, type ResellerPackage,
 } from "../core/agent/resellers";
+import { OriginPicker } from "../components/OriginPicker";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../components/StateViews";
 import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
 import { RowMenu } from "../components/RowMenu";
@@ -484,13 +485,17 @@ function CopyRow({ label, value }: { label: string; value: string }) {
 
 function LinksOverlay({ api, line, state }: { api: MyApi; line: ResellerLine; state: ReturnType<typeof useOverlayState> }) {
   const [links, setLinks] = useState<ListLinks | null>(null);
-  useEffect(() => { api.links(line.id).then(setLinks, () => setLinks(null)); }, [api, line.id]);
+  const [origin, setOrigin] = useState(0);
+  useEffect(() => { api.links(line.id, origin).then(setLinks, () => setLinks(null)); }, [api, line.id, origin]);
   return (
     <ResponsiveOverlay state={state} title={`${R.connect} · ${line.username}`} footer={null} cancel={R.close}>
       <div className="flex flex-col gap-3">
         <p className="text-xs text-[var(--muted)]">{R.connectHelp}</p>
         {!links ? <LoadingView rows={2} /> : (
           <>
+            {links.origins.length > 1 ? (
+              <OriginPicker className="flex min-w-0 flex-col gap-2" origins={links.origins} value={origin} onChange={setOrigin} label={R.origin} help={R.originHelp} />
+            ) : null}
             <CopyRow label={R.server} value={links.server} />
             <CopyRow label={R.username} value={links.username} />
             <CopyRow label={R.m3u} value={links.m3uPlus} />
