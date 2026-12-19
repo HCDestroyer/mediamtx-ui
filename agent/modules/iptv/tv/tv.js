@@ -198,7 +198,7 @@
     prefs: readPrefs(), // audio: default language ("" = as the channel comes); audioBy: per channel key; subs; subSize; start
     code: "",
     settingsSel: 0,
-    catFocus: -1, // in the categories row: the button with the focus
+    gearFocus: false, // in the categories row: Ajustes has the focus
     catScroll: 0, // how far the categories row is scrolled
     view: "", // the full screen shown: boot, login, notice, pay, guide, kids; "" is the picture
   };
@@ -1881,25 +1881,27 @@
 
   function renderList() {
     if ($("list").hidden) return;
-    var cbox = $("list-cats");
-    cbox.innerHTML = "";
-    cbox.className = "cats" + (state.listRow === "cats" ? " active" : "");
+    // Favoritos and Ajustes stay together on the left; Todos and the operator's categories scroll beside them.
+    var pins = $("list-pins"), cbox = $("list-cats"), active = state.listRow === "cats" ? " active" : "";
+    pins.innerHTML = cbox.innerHTML = "";
+    pins.className = "cats pins" + active;
+    cbox.className = "cats" + active;
     var cats = categories();
-    var focus = state.catFocus >= 0 ? state.catFocus : catIndex(cats);
+    var focus = state.gearFocus ? -1 : catIndex(cats);
     cats.forEach(function (c, k) {
       var b = el("button", (c.id === state.category ? "on" : "") + (k === focus ? " focus" : ""), c.name);
       b.type = "button";
       b.addEventListener("click", function () { pickCategory(c.id); });
-      cbox.appendChild(b);
+      (k === 0 ? pins : cbox).appendChild(b);
     });
-    var gear = el("button", "act" + (focus === cats.length ? " focus" : ""), "Ajustes");
+    var gear = el("button", "act" + (focus === -1 ? " focus" : ""), "Ajustes");
     gear.type = "button";
     gear.addEventListener("click", function () { closeList(true); openSettings(); });
-    cbox.appendChild(gear);
+    pins.appendChild(gear);
     $("tiles-prev").hidden = $("tiles-next").hidden = true;
     // After the browser lays the row out (and old TVs get their gaps) and before it paints: keep the focused
     // category in sight and show a chevron on each side that has more.
-    requestAnimationFrame(function () { fitCats(focus); });
+    requestAnimationFrame(function () { fitCats(focus - 1); });
 
     var idx = visible();
     if (state.listSel >= idx.length) state.listSel = Math.max(0, idx.length - 1);
@@ -1933,14 +1935,17 @@
   }
 
   // fitCats scrolls the categories so the focused one shows whole, and tells with a chevron which sides hide more.
+  // focus is the index among the scrolling categories (-1 or less: the focus is on Favoritos or Ajustes).
   function fitCats(focus) {
-    var box = $("list-cats"), b = box.children[focus];
-    if ($("list").hidden || !b) return;
+    var box = $("list-cats"), b = focus >= 0 ? box.children[focus] : null;
+    if ($("list").hidden) return;
     // Room for the 3 rem fade, so the focused category never sits in it.
     var w = box.clientWidth, pad = 3.25 * parseFloat(getComputedStyle(document.documentElement).fontSize), at = state.catScroll || 0;
-    var left = b.offsetLeft - box.offsetLeft, right = left + b.offsetWidth;
-    if (left - pad < at) at = left - pad;
-    else if (right + pad > at + w) at = right + pad - w;
+    if (b) {
+      var left = b.offsetLeft - box.offsetLeft, right = left + b.offsetWidth;
+      if (left - pad < at) at = left - pad;
+      else if (right + pad > at + w) at = right + pad - w;
+    }
     at = Math.max(0, Math.min(at, box.scrollWidth - w));
     box.scrollLeft = at;
     state.catScroll = at;
@@ -1975,7 +1980,7 @@
     }
     state.listSel = Math.max(0, idx.indexOf(state.current));
     state.listRow = "tiles";
-    state.catFocus = -1;
+    state.gearFocus = false;
     $("banner").hidden = true;
     $("list").hidden = false;
     var ch = state.channels[state.current];
@@ -3111,17 +3116,20 @@
   function listKey(ev, k) {
     var idx = visible();
     if (state.listRow === "cats") {
-      // The row is the categories and, last, the door to Ajustes.
-      var cats = categories();
-      var at = state.catFocus >= 0 ? state.catFocus : catIndex(cats);
-      state.catFocus = -1;
-      if (k === 37) { if (at > 0) pickCategory(cats[Math.min(at, cats.length) - 1].id); }
-      else if (k === 39) {
-        if (at < cats.length - 1) pickCategory(cats[at + 1].id);
-        else { state.catFocus = cats.length; renderList(); }
-      } else if (k === 13 && at === cats.length) { closeList(true); openSettings(); }
+      // The row in the remote's order: Favoritos, the door to Ajustes, then Todos and the other categories.
+      var cats = categories(), row = [0, -1];
+      for (var c = 1; c < cats.length; c++) row.push(c);
+      var cur = state.gearFocus ? -1 : catIndex(cats), p = row.indexOf(cur);
+      if (k === 37 || k === 39) {
+        var np = p + (k === 39 ? 1 : -1);
+        if (np >= 0 && np < row.length) {
+          state.gearFocus = row[np] === -1;
+          if (state.gearFocus) renderList();
+          else pickCategory(cats[row[np]].id);
+        }
+      } else if (k === 13 && cur === -1) { state.gearFocus = false; closeList(true); openSettings(); }
       else if (GUIDE[k]) { closeList(true); openGuide(); }
-      else if (k === 40 || k === 13) { state.listRow = "tiles"; renderList(); }
+      else if (k === 40 || k === 13) { state.gearFocus = false; state.listRow = "tiles"; renderList(); }
       else if (BACK[k]) closeList();
       else if (k !== 38) return;
       ev.preventDefault();

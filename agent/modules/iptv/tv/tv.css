@@ -249,6 +249,14 @@ body.tuning video { opacity: 0.25; }
 .list { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 1.5rem 4rem 1.75rem; background: rgba(10, 12, 15, 0.94);
   display: flex; flex-direction: column; gap: 1.125rem; animation: rise 0.18s ease-out; }
 .cats { display: flex; gap: 0.75rem; overflow: hidden; padding: 0.4rem; margin: -0.4rem; }
+/* Favoritos and Ajustes, fixed; a thin line parts them from the categories that scroll. */
+.cats-row { display: flex; align-items: center; }
+.cats.pins { flex: none; overflow: visible; margin-right: 0.75rem; padding-right: 1.25rem; border-right: 0.125rem solid var(--btn); }
+.cats-strip { flex: 1; min-width: 0; }
+.cats-strip .more.prev { left: 0.25rem; }
+/* Room after the last category, so its focus ring shows whole at the end of the row (old TVs leave the padding
+   out of the scroll width). */
+.cats-strip .cats::after { content: ""; flex: none; width: 0.75rem; }
 .cats button { height: 2.625rem; padding: 0 1.25rem; border-radius: 1.3125rem; font-size: 1.1875rem; font-weight: 800; background: var(--chip); flex: none; }
 .cats button.on { background: var(--text); color: var(--ink); }
 .cats.active button.focus { box-shadow: 0 0 0 0.2rem var(--ink), 0 0 0 0.45rem var(--gold); }

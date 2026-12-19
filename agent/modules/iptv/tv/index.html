@@ -145,10 +145,14 @@
 <!-- Canales: the strip at the bottom, with its categories. -->
 <div id="list" class="list" hidden>
   <!-- A chevron in the margin tells there is more that way; clicked, it moves like ◀ ▶. -->
-  <div class="strip">
+  <!-- Favoritos and Ajustes stay put on the left; only the other categories scroll. -->
+  <div class="cats-row">
+    <div id="list-pins" class="cats pins"></div>
+    <div class="strip cats-strip">
     <div id="list-cats" class="cats"></div>
     <button id="cats-prev" class="more prev" type="button" tabindex="-1" aria-label="Categorías anteriores" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     <button id="cats-next" class="more next" type="button" tabindex="-1" aria-label="Más categorías" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
   </div>
   <div class="strip tiles-strip">
     <div id="list-tiles" class="tiles"></div>
