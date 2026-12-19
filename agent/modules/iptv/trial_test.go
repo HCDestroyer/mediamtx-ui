@@ -56,3 +56,50 @@ func TestAResellerOpensFreeTrialLinesUpToItsDailyLimit(t *testing.T) {
 		t.Fatalf("no trials: %v", err)
 	}
 }
+
+func TestAnEndedTrialIsRemovedDaysLaterUnlessRenewed(t *testing.T) {
+	m, _ := newModule(t)
+	pkg := seed(t, m, 1).PackageID
+	now := time.Now()
+	m.store.now = func() time.Time { return now }
+	if _, err := m.store.PutReseller(Reseller{Username: "pedro", MaxLines: 2, TrialsPerDay: 5, Packages: []ResellerPackage{{ID: pkg, Credits: 1}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.store.TopUp("pedro", 1, "", "sara"); err != nil {
+		t.Fatal(err)
+	}
+	dead, err := m.store.Trial("pedro", Sale{Username: "prueba-muerta", Password: "clave-prueba-1", PackageID: pkg})
+	if err != nil || !dead.Trial {
+		t.Fatalf("trial: %v %+v", err, dead)
+	}
+	kept, err := m.store.Trial("pedro", Sale{Username: "prueba-vendida", Password: "clave-prueba-2", PackageID: pkg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kept, err = m.store.Extend("pedro", kept.ID, 1); err != nil || kept.Trial {
+		t.Fatalf("renewing ends the trial: %v %+v", err, kept)
+	}
+
+	// Two days after it ended the reseller can still renew it.
+	now = now.Add(trialHours*time.Hour + 2*24*time.Hour)
+	if gone, _ := m.store.EndedTrials(); len(gone) != 0 {
+		t.Fatalf("removed too soon: %+v", gone)
+	}
+	// After trialKeep it goes, and frees the reseller's cap.
+	now = now.Add(2 * 24 * time.Hour)
+	m.removeEndedTrials()
+	if _, err := m.store.Subscriber(dead.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("the ended trial stays: %v", err)
+	}
+	if _, err := m.store.Subscriber(kept.ID); err != nil {
+		t.Fatalf("the renewed line went: %v", err)
+	}
+	r, _ := m.store.Reseller("pedro")
+	if r.Lines != 1 || r.TrialsUsed != 0 {
+		t.Fatalf("cap freed: %+v", r)
+	}
+	moves, _ := m.store.ResellerMoves("pedro", 1)
+	if len(moves) != 1 || moves[0].Reason != MoveTrialGone || moves[0].Line != "prueba-muerta" {
+		t.Fatalf("the reseller sees why: %+v", moves)
+	}
+}

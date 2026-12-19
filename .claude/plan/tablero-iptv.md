@@ -125,7 +125,8 @@ Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT 
 - [x] El operador pasa una línea a un revendedor o la devuelve (Abonados → ⋯ → «Pasar a un revendedor»): sin mover
   créditos, respeta el tope y la pausa del revendedor, queda en los movimientos de ambos; las de Argos no se pasan
 - [x] Líneas de prueba de revendedor: 24 h gratis, tope por revendedor en 24 h móviles, de un paquete que vende, cuentan
-  en su máximo; renovarla la cobra como venta; queda en sus movimientos
+  en su máximo; renovarla la cobra como venta; queda en sus movimientos; la que vence sin renovarse se quita sola a los
+  3 días y libera el cupo
 - [ ] Sub-revendedores, si hace falta
 - [ ] Portal: abonados (alta, baja, suspender, paquete, límite de equipos), paquetes con sus canales, sitios y habitaciones
 - [ ] El central manda: abonados y paquetes en el central, copia de lo suyo en cada nodo de sitio

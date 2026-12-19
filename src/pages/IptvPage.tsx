@@ -780,6 +780,7 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
                           <Chip size="sm" variant="soft" color={STATUS_COLOR[status]}>{T.status[status]}</Chip>
                           {s.argosServiceId ? <Chip size="sm" variant="soft">{T.argos}</Chip> : null}
                           {s.owner ? <Chip size="sm" variant="soft" color="accent">{fmt(T.sub.ownerChip, { name: s.owner })}</Chip> : null}
+                          {s.trial ? <Chip size="sm" variant="soft">{T.sub.trialChip}</Chip> : null}
                           {s.access === "inalambrico" ? <Chip size="sm" variant="soft" color="warning">{T.sub.accessWireless}</Chip> : null}
                         </div>
                       </td>

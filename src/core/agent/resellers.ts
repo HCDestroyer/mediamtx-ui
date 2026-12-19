@@ -61,6 +61,8 @@ export interface ResellerLine {
   expiresAt?: number;
   created: number;
   lastSeen?: number;
+  /** A free 24-hour line not renewed yet; Nodo removes it 3 days after it ends. */
+  trial?: boolean;
 }
 
 export interface ResellerSale {

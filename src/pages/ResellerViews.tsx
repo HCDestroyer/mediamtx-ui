@@ -362,9 +362,9 @@ export default function ResellerHome() {
 
 type MyApi = ReturnType<typeof myResellerApi>;
 
-/** A trial line lives about a day from its creation; renewing it adds months, so it stops looking like one. */
+/** A trial line until it is renewed; older agents do not say, so a line that lives about a day counts as one. */
 function isTrial(l: ResellerLine): boolean {
-  return Boolean(l.expiresAt && l.expiresAt - l.created <= 25 * 3600);
+  return l.trial ?? Boolean(l.expiresAt && l.expiresAt - l.created <= 25 * 3600);
 }
 
 function MonthsField({ months, setMonths }: { months: string; setMonths: (v: string) => void }) {

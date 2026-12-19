@@ -144,6 +144,8 @@ type Subscriber struct {
 	Defaults DeviceDefaults `json:"deviceDefaults"`
 	// Owner is the reseller (a panel account) that sold the line; empty for the operator's own.
 	Owner string `json:"owner,omitempty"`
+	// Trial is a reseller's free 24-hour line not renewed yet; Nodo removes it a few days after it ends.
+	Trial bool `json:"trial,omitempty"`
 }
 
 // DeviceDefaults are the mode and deliveries a device of the subscriber starts with; empty means automatic (by the
@@ -270,6 +272,7 @@ var migrations = []string{
 	messageOnceTables,
 	resellerTables,
 	resellerTrialsColumn,
+	subscriberTrialColumn,
 }
 
 // passwordIterations is lower than the panel accounts': players send the password with every request. The cache of
@@ -832,15 +835,15 @@ func dedup(in []int64) []int64 {
 
 const subscriberCols = `id, username, name, contact, zone, note, kind, state, overdue, COALESCE(package_id, 0), screens, expires_at,
 	COALESCE(argos_service, ''), argos_client, argos_company, version, created, updated, first_login, last_seen, last_ip, access,
-	device_mode, device_delivery, device_fallback, owner`
+	device_mode, device_delivery, device_fallback, owner, trial`
 
 func scanSubscriber(sc interface{ Scan(...any) error }) (Subscriber, error) {
 	var v Subscriber
-	var overdue int
+	var overdue, trial int
 	err := sc.Scan(&v.ID, &v.Username, &v.Name, &v.Contact, &v.Zone, &v.Note, &v.Kind, &v.State, &overdue, &v.PackageID, &v.Screens,
 		&v.ExpiresAt, &v.ArgosService, &v.ArgosClient, &v.ArgosCompany, &v.Version, &v.Created, &v.Updated, &v.FirstLogin, &v.LastSeen, &v.LastIP, &v.Access,
-		&v.Defaults.Mode, &v.Defaults.Delivery, &v.Defaults.Fallback, &v.Owner)
-	v.Overdue = overdue == 1
+		&v.Defaults.Mode, &v.Defaults.Delivery, &v.Defaults.Fallback, &v.Owner, &trial)
+	v.Overdue, v.Trial = overdue == 1, trial == 1
 	return v, err
 }
 

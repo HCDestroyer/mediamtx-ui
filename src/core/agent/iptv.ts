@@ -244,6 +244,8 @@ export interface IptvSubscriber {
   argosClientId?: string;
   /** The reseller that holds the line; absent for the operator's own. */
   owner?: string;
+  /** A reseller's trial line not renewed yet. */
+  trial?: boolean;
   version?: number;
   created: number;
   updated: number;

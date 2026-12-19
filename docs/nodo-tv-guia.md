@@ -70,7 +70,9 @@ abonados, equipos ni nada técnico. Si lo quitas, sus líneas siguen funcionando
 líneas gratis de 24 horas puede abrir en cualquier periodo de 24 horas (0 = ninguna). El revendedor ve el botón
 **Línea de prueba · quedan/total** junto a **Vender línea**: pide usuario, contraseña y paquete (uno de los que vende), no
 descuenta créditos y la línea sale con la etiqueta «Prueba». Cuenta en su máximo de líneas. Si el cliente se queda, el
-revendedor la **Renueva** y ahí se cobra como una venta; si no, vence sola. Cada prueba queda en sus Movimientos.
+revendedor la **Renueva** y ahí se cobra como una venta. Si nadie la renueva, Nodo la quita sola 3 días después de
+vencer, para que las pruebas muertas no llenen su cupo de líneas. Cada prueba, y cada prueba quitada, queda en sus
+Movimientos; en **Abonados** el operador las ve con la etiqueta «Prueba».
 
 **Pasar una línea a un revendedor** (desde la versión siguiente a v0.9.1): en **Abonados**, el botón **⋯** de la línea →
 **Pasar a un revendedor**, y elige quién la tiene, o **El operador** para devolverla. La línea pasa tal cual, con su

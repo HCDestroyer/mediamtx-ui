@@ -46,16 +46,24 @@ const resellerTables = `ALTER TABLE subscribers ADD COLUMN owner TEXT NOT NULL D
 // resellerTrialsColumn is how many free 24-hour trial lines a reseller may open in any 24 hours (0: none).
 const resellerTrialsColumn = `ALTER TABLE resellers ADD COLUMN trials_per_day INTEGER NOT NULL DEFAULT 0;`
 
+// subscriberTrialColumn marks a reseller's trial line until it is renewed (or handed over by the operator).
+const subscriberTrialColumn = `ALTER TABLE subscribers ADD COLUMN trial INTEGER NOT NULL DEFAULT 0;`
+
 // trialHours is how long a trial line works; renewing it turns it into a paid line.
 const trialHours = 24
 
+// trialKeep is how long an ended trial line waits for its reseller to renew it before Nodo removes it, so dead trials
+// do not fill the reseller's cap of lines.
+const trialKeep = 3 * 24 * time.Hour
+
 // Reasons of a credit movement.
 const (
-	MoveTopUp    = "recarga" // the operator adds (or takes away) credits
-	MoveSale     = "venta"   // a new line
-	MoveExtend   = "renovacion"
-	MoveHandOver = "traspaso" // the operator gives a line to a reseller or takes it back: no credits move
-	MoveTrial    = "prueba"   // a free trial line: no credits move, counts against the reseller's daily trials
+	MoveTopUp     = "recarga" // the operator adds (or takes away) credits
+	MoveSale      = "venta"   // a new line
+	MoveExtend    = "renovacion"
+	MoveHandOver  = "traspaso"       // the operator gives a line to a reseller or takes it back: no credits move
+	MoveTrial     = "prueba"         // a free trial line: no credits move, counts against the reseller's daily trials
+	MoveTrialGone = "prueba_vencida" // Nodo removed a trial line that ended without being renewed
 )
 
 const maxSaleMonths = 12
@@ -379,6 +387,9 @@ func (s *Store) Trial(reseller string, in Sale) (Subscriber, error) {
 	if v, err = s.createSubscriberTx(tx, v, true); err != nil {
 		return v, err
 	}
+	if _, err := tx.Exec(`UPDATE subscribers SET trial = 1 WHERE id = ?`, v.ID); err != nil {
+		return v, err
+	}
 	if _, err := move(tx, now.Unix(), reseller, 0, MoveTrial, fmt.Sprintf("%s · %d h", v.Username, trialHours), reseller); err != nil {
 		return v, err
 	}
@@ -386,6 +397,50 @@ func (s *Store) Trial(reseller string, in Sale) (Subscriber, error) {
 		return v, err
 	}
 	return s.Subscriber(v.ID)
+}
+
+// EndedTrials removes the trial lines that ended more than trialKeep ago without being renewed, and writes the
+// removal to their reseller's history. It returns the users removed.
+func (s *Store) EndedTrials() ([]Subscriber, error) {
+	rows, err := s.db.Query(`SELECT `+subscriberCols+` FROM subscribers WHERE trial = 1 AND expires_at > 0 AND expires_at < ?`,
+		s.now().Add(-trialKeep).Unix())
+	if err != nil {
+		return nil, err
+	}
+	var ended []Subscriber
+	for rows.Next() {
+		v, err := scanSubscriber(rows)
+		if err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ended = append(ended, v)
+	}
+	rows.Close()
+	var gone []Subscriber
+	for _, v := range ended {
+		tx, err := s.db.Begin()
+		if err != nil {
+			return gone, err
+		}
+		res, err := tx.Exec(`DELETE FROM subscribers WHERE id = ? AND trial = 1`, v.ID)
+		if err == nil {
+			if n, _ := res.RowsAffected(); n == 1 && v.Owner != "" {
+				if _, err = move(tx, s.now().Unix(), v.Owner, 0, MoveTrialGone, v.Username, "nodo"); errors.Is(err, ErrNotFound) {
+					err = nil // its reseller was removed
+				}
+			}
+		}
+		if err == nil {
+			err = s.commit(tx)
+		}
+		tx.Rollback()
+		if err != nil {
+			return gone, err
+		}
+		gone = append(gone, v)
+	}
+	return gone, nil
 }
 
 // Extend adds months to a reseller's line and pays for them; the package stays the line's.
@@ -416,7 +471,7 @@ func (s *Store) Extend(reseller string, id int64, months int) (Subscriber, error
 		return Subscriber{}, err
 	}
 	now := s.now()
-	if _, err := tx.Exec(`UPDATE subscribers SET expires_at = ?, state = CASE WHEN state = 'baja' THEN state ELSE 'activo' END, updated = ? WHERE id = ?`,
+	if _, err := tx.Exec(`UPDATE subscribers SET expires_at = ?, state = CASE WHEN state = 'baja' THEN state ELSE 'activo' END, trial = 0, updated = ? WHERE id = ?`,
 		addMonths(now, expires, months), now.Unix(), id); err != nil {
 		return Subscriber{}, err
 	}
@@ -534,11 +589,12 @@ type myLine struct {
 	ExpiresAt int64  `json:"expiresAt,omitempty"`
 	Created   int64  `json:"created"`
 	LastSeen  int64  `json:"lastSeen,omitempty"`
+	Trial     bool   `json:"trial,omitempty"`
 }
 
 func toMyLine(v Subscriber) myLine {
 	return myLine{ID: v.ID, Username: v.Username, Name: v.Name, Contact: v.Contact, Note: v.Note, State: v.State,
-		PackageID: v.PackageID, ExpiresAt: v.ExpiresAt, Created: v.Created, LastSeen: v.LastSeen}
+		PackageID: v.PackageID, ExpiresAt: v.ExpiresAt, Created: v.Created, LastSeen: v.LastSeen, Trial: v.Trial}
 }
 
 // mine returns the caller's line {id}, or answers 404 when it is not the caller's.
@@ -775,7 +831,7 @@ func (s *Store) HandOver(id int64, owner, actor string) (Subscriber, error) {
 		}
 	}
 	now := s.now().Unix()
-	if _, err := tx.Exec(`UPDATE subscribers SET owner = ?, updated = ? WHERE id = ?`, owner, now, id); err != nil {
+	if _, err := tx.Exec(`UPDATE subscribers SET owner = ?, trial = 0, updated = ? WHERE id = ?`, owner, now, id); err != nil {
 		return Subscriber{}, err
 	}
 	if was != "" {

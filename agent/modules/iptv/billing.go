@@ -354,6 +354,23 @@ func (m *Module) runBilling(ctx context.Context) {
 }
 
 func (m *Module) billAll() {
+	m.removeEndedTrials()
+	m.billAllSubscribers()
+}
+
+// removeEndedTrials drops the resellers' trial lines that ended days ago without being renewed.
+func (m *Module) removeEndedTrials() {
+	gone, err := m.store.EndedTrials()
+	if err != nil {
+		m.log.Warn("trial lines", "err", err)
+	}
+	for _, v := range gone {
+		m.screens.kick(v.ID)
+		m.record("iptv.reseller.trial_removed", "trial line ended without being renewed: "+v.Username, "reseller "+v.Owner)
+	}
+}
+
+func (m *Module) billAllSubscribers() {
 	rows, err := m.store.billingRows()
 	if err != nil {
 		m.log.Warn("billing", "err", err)
