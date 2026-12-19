@@ -11,6 +11,7 @@ import { ServicePreview } from "../components/ServicePreview";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
 import { LoadingView } from "../components/StateViews";
+import { RowMenu } from "../components/RowMenu";
 import { hrefFor } from "../router";
 import { usePrefs } from "../store/prefs";
 
@@ -466,7 +467,7 @@ function ServiceRow({ view, open, selected, onOpen, onSelect, onToggle, onSwitch
         <button type="button" onClick={onOpen} aria-expanded={open} aria-label={fmt(t.services.details, { name: service.name })} className="shrink-0 text-[var(--muted)]">
           {open ? <ChevronDown size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden />}
         </button>
-        <span className="w-12 shrink-0 text-right font-mono text-xs text-[var(--muted)]" data-testid="channel-number">{service.number ?? ""}</span>
+        <span className="w-8 shrink-0 text-right font-mono text-xs text-[var(--muted)] sm:w-12" data-testid="channel-number">{service.number ?? ""}</span>
         <span className={`size-2.5 shrink-0 rounded-full ${dot}`} role="img" aria-label={running ? (problem ? t.services.withProblem : t.services.running) : t.services.stopped} />
         <button type="button" onClick={onOpen} className="min-w-24 flex-1 truncate text-left font-medium">
           {service.name}
@@ -481,7 +482,19 @@ function ServiceRow({ view, open, selected, onOpen, onSelect, onToggle, onSwitch
         <span className="hidden w-14 shrink-0 text-right text-xs tabular-nums lg:block" title={t.services.srtLoss}>
           {worstLoss >= 0.05 ? <span className={worstLoss >= 1 ? "text-[var(--warning)]" : ""}>{worstLoss.toFixed(1)}%</span> : ""}
         </span>
-        <div className="flex w-40 shrink-0 items-center justify-end">
+        {/* On a phone the row keeps start/stop in sight and the rest behind "⋯", so the name has room and no icon is cut. */}
+        <div className="flex shrink-0 items-center justify-end sm:hidden">
+          <Button size="sm" variant="ghost" isIconOnly aria-label={running ? t.services.stop : t.services.start} onPress={onToggle}>
+            {running ? <Square size={14} aria-hidden /> : <Play size={14} aria-hidden />}
+          </Button>
+          <RowMenu label={fmt(t.services.moreFor, { name: service.name })} actions={[
+            running && { id: "preview", label: t.services.previewShort, icon: Eye, onAction: onPreview },
+            { id: "edit", label: t.services.edit, icon: Pencil, onAction: onEdit },
+            { id: "history", label: t.services.historyShort, icon: History, onAction: () => { window.location.hash = `#/audit?service=${encodeURIComponent(service.id)}`; } },
+            { id: "delete", label: t.services.delete, icon: Trash2, danger: true, onAction: onDelete },
+          ]} />
+        </div>
+        <div className="hidden w-40 shrink-0 items-center justify-end sm:flex">
           <Button size="sm" variant="ghost" isIconOnly aria-label={running ? t.services.stop : t.services.start} onPress={onToggle}>
             {running ? <Square size={14} aria-hidden /> : <Play size={14} aria-hidden />}
           </Button>
