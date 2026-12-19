@@ -780,6 +780,8 @@
     if (!img.hidden) img.src = m.image;
     else img.removeAttribute("src");
     el.hidden = false;
+    // The remote starts on OK; left and right move between OK and Atrás, and OK presses the one in focus.
+    if (m.kind !== "banner") (ok ? $("msg-ok") : $("msg-close")).focus();
     clearTimeout(msgs.timer);
     if (m.kind === "banner") msgs.timer = setTimeout(function () { closeMessage(false); }, (m.seconds || 10) * 1000);
   }
@@ -799,6 +801,7 @@
     if (byKey) msgCount(msgs.on.m, "cerrado");
     clearTimeout(msgs.timer);
     $("msg").hidden = true;
+    if ($("msg").contains(document.activeElement)) document.activeElement.blur();
     msgs.on = null;
   }
 
@@ -3020,11 +3023,19 @@
       return; // the short press acts on key up
     }
 
-    // An operator's message: OK acts, Back closes; any other key closes a banner and goes on (zapping is never held).
+    // An operator's message: OK presses the button in focus (OK first), left and right move between OK and Atrás,
+    // Back closes; any other key closes a banner and goes on (zapping is never held).
     if (msgs.on && !typing) {
-      if (k === 13) { messageOK(); ev.preventDefault(); return; }
+      var card = msgs.on.m.kind !== "banner";
+      if (k === 13) {
+        if (card && document.activeElement === $("msg-close")) closeMessage(true);
+        else messageOK();
+        ev.preventDefault();
+        return;
+      }
       if (BACK[k]) { closeMessage(true); ev.preventDefault(); return; }
-      if (msgs.on.m.kind !== "banner") { ev.preventDefault(); return; }
+      if (card && (k === 37 || k === 39 || k === 38 || k === 40)) { moveFocus($("msg"), k === 37 || k === 38 ? -1 : 1); ev.preventDefault(); return; }
+      if (card) { ev.preventDefault(); return; }
       closeMessage(true);
     }
 
