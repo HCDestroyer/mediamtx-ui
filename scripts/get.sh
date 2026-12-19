@@ -3,9 +3,11 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/HCDestroyer/mediamtx-ui/main/scripts/get.sh | sudo bash
 #   curl -fsSL .../get.sh | sudo NODO_VERSION=v0.1.1 bash -s -- 9980 nodo
+#   curl -fsSL .../get.sh | sudo NODO_EDITION=tv bash
 #
-# Environment: NODO_VERSION (default latest), NODO_REPO (owner/name), NODO_BASE_URL (release mirror), plus everything
-# install.sh understands. Arguments are passed on to install.sh: [port] [name].
+# Environment: NODO_EDITION (full, site or tv; asked on the terminal when unset, full when there is none), NODO_VERSION
+# (default latest), NODO_REPO (owner/name), NODO_BASE_URL (release mirror), plus everything install.sh understands.
+# Arguments are passed on to install.sh: [port] [name].
 set -euo pipefail
 
 die() { echo "error: $*" >&2; exit 1; }
@@ -27,11 +29,28 @@ if [ "$version" = latest ]; then
   version="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$base/latest" | sed 's#.*/tag/##')"
   case "$version" in v[0-9]*) ;; *) die "could not find the latest release at $base/latest";; esac
 fi
-file="nodo-agent_${version}_linux_${arch}.tar.gz"
+# The edition: the variable, else a question on the terminal (stdin is this script when piped from curl), else full.
+edition="${NODO_EDITION:-}"
+if [ -z "$edition" ] && [ -r /dev/tty ] && [ -w /dev/tty ] && { : </dev/tty; } 2>/dev/null; then
+  {
+    echo "Which Nodo edition?"
+    echo "  1) Full  - everything: satellite receivers, softcam, IPTV, multicast (default)"
+    echo "  2) TV    - IPTV for hotels and FTTH: subscribers, Xtream/M3U, multicast plan, udpxy gateway"
+    echo "  3) Site  - the core only: services, failover, UDP/RTP/SRT, HTTP play"
+    printf "Choose [1-3, Enter = 1]: "
+  } >/dev/tty
+  read -r pick </dev/tty || pick=""
+  case "$pick" in 2|tv|TV) edition=tv;; 3|site|Site) edition=site;; *) edition=full;; esac
+fi
+case "${edition:-full}" in
+  full|"") file="nodo-agent_${version}_linux_${arch}.tar.gz"; edition=full;;
+  site|tv) file="nodo-agent-${edition}_${version}_linux_${arch}.tar.gz";;
+  *) die "unknown edition: $edition (full, site or tv)";;
+esac
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-echo "Downloading Nodo $version for linux/$arch…"
+echo "Downloading Nodo $version ($edition edition) for linux/$arch…"
 curl -fsSL -o "$tmp/$file" "$base/download/$version/$file" || die "could not download $file (does release $version exist?)"
 curl -fsSL -o "$tmp/SHA256SUMS" "$base/download/$version/SHA256SUMS" || die "could not download the checksum list"
 

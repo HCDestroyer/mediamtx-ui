@@ -17,6 +17,10 @@ One line installs the agent (the panel is inside it), downloads MediaMTX, create
 curl -fsSL https://raw.githubusercontent.com/HCDestroyer/mediamtx-ui/main/scripts/get.sh | sudo bash
 ```
 
+On a terminal it asks which edition to install: **Full** (everything, the default), **TV** (IPTV for hotels and FTTH:
+subscribers, Xtream/M3U, multicast plan, udpxy gateway) or **Site** (the core alone). Without a terminal, or to skip the
+question, set it: `curl -fsSL …/get.sh | sudo NODO_EDITION=tv bash`.
+
 It downloads the latest release for your machine (amd64 or arm64), **checks its SHA-256 and installs nothing if it does not match**,
 and prints the address, the username and a random password (shown once). Then:
 
