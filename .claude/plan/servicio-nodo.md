@@ -54,6 +54,11 @@ La dirección del servicio **no va en el repo** (es público). Se pone al compil
 | `NODO_SERVICE_URL` | Base del servicio, sin barra final (`https://<dominio>`) | `iptv.serviceURL` |
 | `NODO_SERVICE_KEY` | Clave **pública** Ed25519 del servicio, en base64 (32 bytes) | `iptv.serviceKey` |
 
+Las dos variables ya existen en el repositorio (2026-12-19). La clave se generó antes de instalar el servicio: el
+archivo `service-key` (semilla privada) se copia a la carpeta de datos del servicio **antes de su primer arranque**;
+si arranca sin él, crea otro par y las versiones de Nodo no le creen. Comprobar: Ajustes → Servicio debe mostrar la
+misma clave pública que la variable.
+
 La clave **privada** se queda solo en el servicio. Una compilación sin las dos variables no puede autorizar
 servidores (el relay queda apagado para servidores nuevos).
 
