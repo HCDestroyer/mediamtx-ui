@@ -3,6 +3,7 @@ import { ChevronDown, Plus } from "lucide-react";
 import { t } from "../i18n/es";
 import { selectActiveServer, useServers } from "../store/servers";
 import { useConnection, connectionOf } from "../store/connection";
+import { useServerLabel } from "../store/agentInfo";
 
 const ADD_KEY = "__add__";
 
@@ -16,6 +17,8 @@ export function ServerSelector({ className = "" }: ServerSelectorProps) {
   const active = useServers(selectActiveServer);
   const setActive = useServers((s) => s.setActiveServer);
   const connection = useConnection((s) => connectionOf(s.byServer, active?.id));
+  // The node's own name, when it has one, over the name this panel gave the server.
+  const label = useServerLabel();
   const subtitle =
     connection.status === "online" && connection.active
       ? t.network[connection.active.endpoint.type]
@@ -33,7 +36,7 @@ export function ServerSelector({ className = "" }: ServerSelectorProps) {
         />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold leading-tight">
-            {active?.name ?? t.serverSelector.empty}
+            {active ? label(active) : t.serverSelector.empty}
           </span>
           <span className="block truncate text-xs text-[var(--muted)]">{subtitle}</span>
         </span>
@@ -48,9 +51,9 @@ export function ServerSelector({ className = "" }: ServerSelectorProps) {
           }}
         >
           {servers.map((server) => (
-            <Dropdown.Item key={server.id} id={server.id} textValue={server.name}>
+            <Dropdown.Item key={server.id} id={server.id} textValue={label(server)}>
               <span className="size-2.5 rounded-full" style={{ background: server.color }} aria-hidden />
-              {server.name}
+              {label(server)}
             </Dropdown.Item>
           ))}
           <Dropdown.Item id={ADD_KEY} textValue={t.serverSelector.add}>

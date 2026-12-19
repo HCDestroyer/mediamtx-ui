@@ -13,10 +13,12 @@ import { AppearanceCard } from "../components/AppearanceCard";
 import { useServers } from "../store/servers";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { NodeConfigCard } from "../components/NodeConfigCard";
+import { NodeNameCard } from "../components/NodeNameCard";
 import { SlateCard } from "../components/SlateCard";
 import { TunnelsCard } from "../components/TunnelsCard";
 import { NodeMetricsCard } from "../components/NodeMetricsCard";
 import { useAccount } from "../store/account";
+import { useServerLabel } from "../store/agentInfo";
 import { PageSections, useSection, type PageSection } from "../components/PageSections";
 
 
@@ -31,6 +33,7 @@ export default function SettingsPage() {
   const [includePasswords, setIncludePasswords] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const { server, agent, client } = useActiveAgent();
+  const serverLabel = useServerLabel();
   const updateServer = useServers((s) => s.updateServer);
   const passwordDialog = useOverlayState();
   const account = useAccount();
@@ -69,13 +72,14 @@ export default function SettingsPage() {
 
   const sections: PageSection[] = [
     { id: "general", label: t.settings.sections.general, content: (<>
+          {client ? <NodeNameCard client={client} canEdit={canNodeConfig} /> : null}
           {server && agentUser && agent && client ? (
             <Card>
               <Card.Content className="flex flex-row items-center gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">{t.agentAccount.title}</p>
                   <p className="truncate text-xs text-[var(--muted)]">
-                    {fmt(t.agentAccount.help, { server: server.name })} {fmt(t.agentAccount.user, { user: agentUser })}
+                    {fmt(t.agentAccount.help, { server: serverLabel(server) })} {fmt(t.agentAccount.user, { user: agentUser })}
                   </p>
                 </div>
                 <Button size="sm" variant="secondary" onPress={passwordDialog.open}>

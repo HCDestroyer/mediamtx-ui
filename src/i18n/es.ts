@@ -1379,6 +1379,17 @@ export const es = {
     inTab: "En la pestaña {tab}",
     open: "Ayuda de direcciones y opciones",
   },
+  nodeName: {
+    title: "Nombre de este Nodo",
+    help: "Así se llama este Nodo en el selector de servidores y en la pestaña del navegador, para todos los que lo abren. Sirve para no confundir un Nodo con otro.",
+    label: "Nombre",
+    placeholder: "Por ejemplo, Hotel Centro o Headend norte",
+    save: "Guardar nombre",
+    saved: "Nombre guardado",
+    cleared: "Nombre quitado: se muestra el del panel",
+    failed: "No se pudo guardar el nombre",
+    readOnly: "Solo un administrador puede cambiarlo.",
+  },
   settings: {
     title: "Ajustes",
     sections: {

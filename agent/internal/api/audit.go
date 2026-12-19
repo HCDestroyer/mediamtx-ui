@@ -125,6 +125,8 @@ func describe(method, path string) (action, service, msg string) {
 		case "process":
 			return "mediamtx.process", "", "MediaMTX " + parts[len(parts)-1]
 		}
+	case p == "node":
+		return "node.rename", "", "Node name changed"
 	case parts[0] == "binaries":
 		return "binaries." + strings.ToLower(method), "", "MediaMTX versions: " + strings.Join(parts[1:], "/")
 	case parts[0] == "play" && len(parts) >= 2 && parts[1] == "config":

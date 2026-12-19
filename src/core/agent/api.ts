@@ -136,6 +136,8 @@ export interface AgentClient {
   importAstraConfig(document: unknown, dryRun: boolean): Promise<AstraConfigReport>;
   changePassword(current: string, next: string): Promise<void>;
   info(): Promise<AgentInfo>;
+  /** Names the node (admins); an empty name clears it. */
+  setNodeName(name: string): Promise<{ name: string }>;
   mtxState(): Promise<MtxConfigState>;
   /** Checks a candidate without saving it. */
   mtxValidate(overlay: string): Promise<MtxValidation>;
@@ -398,6 +400,7 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
       remember(reply.token);
     },
     info: () => call<AgentInfo>("GET", "/api/v1/info"),
+    setNodeName: (name) => call<{ name: string }>("PUT", "/api/v1/node", { name }),
     mtxState: () => call<MtxConfigState>("GET", "/api/v1/mediamtx/config"),
     mtxValidate: (overlay) => call<MtxValidation>("POST", "/api/v1/mediamtx/validate", { overlay }),
     mtxApply: (overlay) => call<MtxConfigState>("PUT", "/api/v1/mediamtx/config", { overlay }),

@@ -40,6 +40,8 @@ type Info struct {
 	// pages of the modules present.
 	Edition string   `json:"edition,omitempty"`
 	Modules []string `json:"modules"`
+	// Name is the node's own name, set by an administrator (PUT /api/v1/node); empty when none was set.
+	Name string `json:"name,omitempty"`
 }
 
 // Config wires the server.
@@ -158,6 +160,7 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 	s.mux.HandleFunc("GET /api/v1/audit", s.operator(s.auditList))
 	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
 	s.mux.HandleFunc("GET /api/v1/info", s.auth(s.info))
+	s.mux.HandleFunc("PUT /api/v1/node", s.admin(s.setNodeName))
 	s.mux.HandleFunc("GET /api/v1/services", s.auth(s.list))
 	s.mux.HandleFunc("POST /api/v1/services", s.auth(s.create))
 	s.mux.HandleFunc("POST /api/v1/services/import/astra", s.auth(s.importAstra))
@@ -367,6 +370,7 @@ func slug(name string) string {
 func (s *Server) info(w http.ResponseWriter, _ *http.Request) {
 	info := s.cfg.Info
 	info.Modules = module.Names(s.cfg.Modules)
+	info.Name = s.nodeName()
 	writeJSON(w, http.StatusOK, info)
 }
 

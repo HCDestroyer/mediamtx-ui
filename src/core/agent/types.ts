@@ -303,6 +303,8 @@ export interface AgentInfo {
   edition?: string;
   /** Optional modules of the agent ("dvb", "descramble"...). Absent on agents older than editions, which have them all. */
   modules?: string[];
+  /** The node's own name, set by an administrator; absent when none was set (and on older agents). */
+  name?: string;
 }
 
 /** State of the additional MediaMTX configuration file (GET /api/v1/mediamtx/config). */

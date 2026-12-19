@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { ToastProvider } from "@heroui/react";
+import { t } from "./i18n/es";
 import { ErrorBoundary, Loading } from "./components/ErrorBoundary";
 import { AppShell } from "./components/AppShell";
 import { useAutoLock } from "./hooks/useAutoLock";
@@ -9,7 +10,7 @@ import { normalizeApiUrl } from "./core/http";
 import { EmbeddedEntry } from "./components/EmbeddedEntry";
 import { useEmbeddedAgent } from "./hooks/useEmbeddedAgent";
 import { useAuth } from "./store/auth";
-import { useServers } from "./store/servers";
+import { selectActiveServer, useServers } from "./store/servers";
 
 // Every screen is split out to keep the initial bundle small.
 const HomePage = lazy(() => import("./pages/HomePage"));
@@ -25,7 +26,7 @@ const SystemPage = lazy(() => import("./pages/SystemPage"));
 const PlayPage = lazy(() => import("./pages/PlayPage"));
 import { TwoFactorPrompt } from "./components/TwoFactorPrompt";
 import { useAccount, useAccountLoader } from "./store/account";
-import { useAgentInfoLoader, useHasModule } from "./store/agentInfo";
+import { useAgentInfoLoader, useHasModule, useNodeTitle } from "./store/agentInfo";
 const AuditPage = lazy(() => import("./pages/AuditPage"));
 const SatellitePage = lazy(() => import("./pages/SatellitePage"));
 const IptvPage = lazy(() => import("./pages/IptvPage"));
@@ -147,6 +148,8 @@ function Panel() {
   useConnectionManager();
   useAccountLoader();
   useAgentInfoLoader();
+  // The tab reads the node's name; the default "Este equipo" says nothing, so then it stays "Nodo".
+  useNodeTitle(useServers(selectActiveServer), t.entry.serverName);
   useAutoLock();
   const route = useHash();
   return (

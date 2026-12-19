@@ -12,10 +12,12 @@ interface AgentInfoState {
   modules: string[] | null;
   /** Whether the agent reaches a MediaMTX; null while unknown. */
   mediamtx: boolean | null;
+  /** The node's own name, set on the agent; null while unknown or when none was set. */
+  name: string | null;
   set: (s: Partial<AgentInfoState>) => void;
 }
 
-export const useAgentInfo = create<AgentInfoState>()((set) => ({ serverId: null, edition: null, modules: null, mediamtx: null, set }));
+export const useAgentInfo = create<AgentInfoState>()((set) => ({ serverId: null, edition: null, modules: null, mediamtx: null, name: null, set }));
 
 /** Loads the edition and modules of the active server. Mounted once; the rest reads `useAgentInfo`. */
 export function useAgentInfoLoader(): void {
@@ -23,8 +25,8 @@ export function useAgentInfoLoader(): void {
   useEffect(() => {
     const load = (c: AgentClient | undefined, serverId: string | undefined) => {
       const { set } = useAgentInfo.getState();
-      if (!c || !serverId) return set({ serverId: null, edition: null, modules: null, mediamtx: null });
-      set({ serverId, edition: null, modules: null, mediamtx: null });
+      if (!c || !serverId) return set({ serverId: null, edition: null, modules: null, mediamtx: null, name: null });
+      set({ serverId, edition: null, modules: null, mediamtx: null, name: null });
       c.info()
         .then((info) => {
           if (useAgentInfo.getState().serverId !== serverId) return;
@@ -32,12 +34,29 @@ export function useAgentInfoLoader(): void {
             edition: info.edition ?? null,
             modules: Array.isArray(info.modules) ? info.modules : null,
             mediamtx: typeof info.mediamtx === "boolean" ? info.mediamtx : null,
+            name: typeof info.name === "string" && info.name.trim() ? info.name.trim() : null,
           });
         })
         .catch(() => undefined); // unknown: every page stays visible, as with an older agent
     };
     load(client, server?.id);
   }, [client, server?.id]);
+}
+
+/** The name to show for a server: the node's own name when it is the active one and has one, else the panel's. */
+export function useServerLabel(): (server: { id: string; name: string }) => string {
+  const serverId = useAgentInfo((s) => s.serverId);
+  const name = useAgentInfo((s) => s.name);
+  return (server) => (name && server.id === serverId ? name : server.name);
+}
+
+/** Keeps the browser tab titled after the node in use ("Hotel Centro · Nodo"), so tabs on two Nodos tell apart. */
+export function useNodeTitle(server: { id: string; name: string } | null | undefined, fallback: string): void {
+  const label = useServerLabel();
+  const title = server ? label(server) : "";
+  useEffect(() => {
+    document.title = title && title !== fallback ? `${title} · Nodo` : "Nodo";
+  }, [title, fallback]);
 }
 
 /**
