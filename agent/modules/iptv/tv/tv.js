@@ -557,16 +557,52 @@
     $("xt-pass").value = "";
     $("xt-error").textContent = "";
     xtPick.list = [{ id: "", nombre: "Este mismo servidor" }];
-    renderServers();
+    closeServers(false);
+    renderCurrent();
     show("xtream");
+    $("xt-server").focus();
     call("GET", "/servidores").then(function (r) {
       xtPick.list = [{ id: "", nombre: "Este mismo servidor" }].concat((r.data && r.data.servidores) || []);
-      renderServers();
+      renderCurrent();
+      if (!$("xt-drop").hidden) renderServers();
     }).catch(function () {});
-    var first = $("xt-servers").querySelector("button.on") || $("xt-servers").querySelector("button");
-    if (first) first.focus();
   }
 
+  // A server's picture: its logo, or its first letter ("N" for this Nodo).
+  function serverMark(s) {
+    if (s.logo) {
+      var img = el("img");
+      img.alt = "";
+      img.src = s.logo;
+      return img;
+    }
+    return el("i", "", s.id ? s.nombre.slice(0, 1).toUpperCase() : "N");
+  }
+  function pickedServer() {
+    for (var i = 0; i < xtPick.list.length; i++) if (xtPick.list[i].id === xtPick.sid) return xtPick.list[i];
+    return xtPick.list[0];
+  }
+  // The select's face: the chosen server and how many there are to choose from.
+  function renderCurrent() {
+    var b = $("xt-server"), s = pickedServer();
+    b.innerHTML = "";
+    b.appendChild(serverMark(s));
+    b.appendChild(el("span", "", s.nombre));
+    b.appendChild(el("b", "", xtPick.list.length > 1 ? xtPick.list.length + " servidores ▾" : "▾"));
+  }
+  function openServers() {
+    $("xt-find").value = "";
+    $("xt-drop").hidden = false;
+    $("xt-server").setAttribute("aria-expanded", "true");
+    renderServers();
+    var on = $("xt-servers").querySelector("button.on") || $("xt-servers").querySelector("button");
+    if (on) on.focus();
+  }
+  function closeServers(focusSelect) {
+    $("xt-drop").hidden = true;
+    $("xt-server").setAttribute("aria-expanded", "false");
+    if (focusSelect) $("xt-server").focus();
+  }
   function renderServers() {
     var box = $("xt-servers"), q = $("xt-find").value.trim().toLowerCase();
     $("xt-find").hidden = xtPick.list.length < 6; // a short list needs no search
@@ -578,25 +614,26 @@
       b.type = "button";
       b.setAttribute("role", "option");
       b.setAttribute("aria-selected", s.id === xtPick.sid ? "true" : "false");
-      if (s.logo) {
-        var img = el("img");
-        img.alt = "";
-        img.src = s.logo;
-        b.appendChild(img);
-      } else {
-        b.appendChild(el("i", "", s.id ? s.nombre.slice(0, 1).toUpperCase() : "N"));
-      }
+      b.appendChild(serverMark(s));
       b.appendChild(el("span", "", s.nombre));
       b.addEventListener("click", function () {
         xtPick.sid = s.id;
         xtPick.name = s.id ? s.nombre : "";
-        renderServers();
+        closeServers(false);
+        renderCurrent();
         $("xt-user").focus();
       });
       box.appendChild(b);
     });
   }
+  $("xt-server").addEventListener("click", function () {
+    if ($("xt-drop").hidden) openServers(); else closeServers(true);
+  });
   $("xt-find").addEventListener("input", renderServers);
+  // A tap or click outside the open list closes it.
+  document.addEventListener("click", function (ev) {
+    if (!$("xt-drop").hidden && !ev.target.closest(".xt-select")) closeServers(false);
+  });
 
   $("xt-back").addEventListener("click", function () {
     if (state.channels.length) { show(""); return; }
@@ -3405,7 +3442,12 @@
         ev.preventDefault();
         return;
       case "xtream":
-        if (k === 38) moveFocus($("xtream"), -1);
+        // With the server list open, ▲ ▼ stay in it and Atrás closes it.
+        var drop = $("xt-drop").hidden ? null : $("xt-drop");
+        if (drop && k === 38) moveFocus(drop, -1);
+        else if (drop && k === 40) moveFocus(drop, 1);
+        else if (drop && BACK[k]) closeServers(true);
+        else if (k === 38) moveFocus($("xtream"), -1);
         else if (k === 40) moveFocus($("xtream"), 1);
         else if (BACK[k]) $("xt-back").click();
         else return;

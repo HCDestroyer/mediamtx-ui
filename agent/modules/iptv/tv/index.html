@@ -71,9 +71,14 @@
     <form id="xt-form" class="login-main" autocomplete="off">
       <button id="xt-back" class="back-link" type="button">← Volver</button>
       <h1>Otro servidor</h1>
-      <label for="xt-find">Servidor</label>
-      <input id="xt-find" name="find" autocapitalize="off" spellcheck="false" placeholder="Buscar por nombre">
-      <div id="xt-servers" class="xt-servers" role="listbox" aria-label="Servidores"></div>
+      <label for="xt-server">Servidor</label>
+      <div class="xt-select">
+        <button id="xt-server" class="xt-current" type="button" aria-haspopup="listbox" aria-expanded="false"></button>
+        <div id="xt-drop" class="xt-drop" hidden>
+          <input id="xt-find" name="find" autocapitalize="off" spellcheck="false" placeholder="Buscar por nombre">
+          <div id="xt-servers" class="xt-servers" role="listbox" aria-label="Servidores"></div>
+        </div>
+      </div>
       <label for="xt-user">Usuario</label>
       <input id="xt-user" name="username" autocapitalize="off" spellcheck="false" required>
       <label for="xt-pass">Contraseña</label>
