@@ -3057,6 +3057,7 @@ export const es = {
     trialsPerDay: "Líneas de prueba por día",
     trialsPerDayHelp: "Líneas gratis de 24 horas que puede abrir cada día para que el cliente pruebe; 0 no le deja abrir ninguna. Cuentan en su máximo de líneas y, si las renueva, se cobran como una venta.",
     trialsOf: "{n} de {max} pruebas hoy",
+    seeLines: "Ver sus líneas",
     note: "Nota",
     disabled: "Pausado",
     disabledHelp: "No puede vender ni renovar; sus líneas siguen funcionando.",

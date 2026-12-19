@@ -627,7 +627,8 @@ function SubscribersSection({ api, catalog, config, host, onChange }: { api: Ipt
   const [list, setList] = useState<IptvSubscriber[] | null>(null);
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState("all");
-  const [ownerFilter, setOwnerFilter] = useState("");
+  // #/iptv/subscribers?owner=<reseller> opens the list already filtered (from Revendedores → «Ver sus líneas»).
+  const [ownerFilter, setOwnerFilter] = useState(() => new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("owner") ?? "");
   // The resellers, for the owner filter; support and tech cannot list them, and then the filter stays hidden.
   const [resellers, setResellers] = useState<Array<{ username: string; name?: string }>>([]);
   useEffect(() => {

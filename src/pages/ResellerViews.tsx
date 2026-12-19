@@ -85,6 +85,11 @@ function Moves({ moves }: { moves: ResellerMove[] | null }) {
 
 // ---- the operator's page ----
 
+/** Abonados filtered to one reseller's lines. */
+function linesHref(username: string): string {
+  return `#/iptv/subscribers?owner=${encodeURIComponent(username)}`;
+}
+
 /** IPTV → Revendedores: who sells lines, their credits and what they may sell. */
 export function ResellersSection({ client, packages }: { client: AgentClient; packages: IptvPackage[] }) {
   const api = useMemo(() => resellersApi(client), [client]);
@@ -121,11 +126,12 @@ export function ResellersSection({ client, packages }: { client: AgentClient; pa
               </div>
               <div className="flex shrink-0 items-center gap-4 text-sm tabular-nums">
                 <span title={R.credits} className="flex items-center gap-1"><Coins size={14} aria-hidden /> {v.credits}</span>
-                <span title={R.lines} className="flex items-center gap-1"><Users size={14} aria-hidden /> {v.maxLines ? fmt(R.linesOf, { n: v.lines, max: v.maxLines }) : v.lines}</span>
+                <a href={linesHref(v.username)} title={R.seeLines} className="flex items-center gap-1 rounded hover:underline"><Users size={14} aria-hidden /> {v.maxLines ? fmt(R.linesOf, { n: v.lines, max: v.maxLines }) : v.lines}</a>
                 {v.trialsPerDay ? <span className="flex items-center gap-1"><Gift size={14} aria-hidden /> {fmt(R.trialsOf, { n: v.trialsUsed ?? 0, max: v.trialsPerDay })}</span> : null}
               </div>
               <Button size="sm" variant="secondary" onPress={() => { setTarget(v); credits.open(); }}>{R.topUp}</Button>
               <RowMenu label={fmt(R.menu, { name: v.name || v.username })} actions={[
+                { id: "lines", label: R.seeLines, icon: Users, onAction: () => { window.location.hash = linesHref(v.username); } },
                 { id: "moves", label: R.moves, icon: RefreshCw, onAction: () => { setTarget(v); history.open(); } },
                 { id: "edit", label: R.edit, icon: Pencil, onAction: () => { setEditing(v); form.open(); } },
                 { id: "remove", label: R.remove, icon: Trash2, danger: true, onAction: () => { setTarget(v); del.open(); } },
