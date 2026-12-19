@@ -32,7 +32,9 @@ func TestListKeyPlaysInPlaceOfThePassword(t *testing.T) {
 		t.Fatalf("the old key must stop working at once: %v", err)
 	}
 
+	m.mu.Lock()
 	m.cfg.Listen = ":8080"
+	m.mu.Unlock()
 	req := httptest.NewRequest("GET", "http://panel.example:9990/api/v1/iptv/subscribers/"+strconv.FormatInt(sub.ID, 10)+"/lists/file", nil)
 	req.SetPathValue("id", strconv.FormatInt(sub.ID, 10))
 	rec := httptest.NewRecorder()
@@ -80,7 +82,9 @@ func TestListsUseThePublicAddresses(t *testing.T) {
 		t.Fatal("no path")
 	}
 	urls, _ := cleanPublicURLs([]string{"https://tv.example/", "http://203.0.113.5:25461"})
+	m.mu.Lock() // the module is running: its outbox reads the configuration
 	m.cfg.Listen, m.cfg.PublicURLs = ":8080", urls
+	m.mu.Unlock()
 	key, _ := m.store.ListKey(sub.ID, false)
 	r := httptest.NewRequest("GET", "http://10.0.0.1:9990/x", nil)
 	l := m.listLinks(r, sub, key)
