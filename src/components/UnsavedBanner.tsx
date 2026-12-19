@@ -4,12 +4,14 @@ import { FileText } from "lucide-react";
 import { useActiveServer } from "../hooks/useActiveConnection";
 import { t } from "../i18n/es";
 import { useUnsaved } from "../store/unsaved";
+import { useServerLabel } from "../store/agentInfo";
 
 const ExportDialog = lazy(() => import("./ExportDialog"));
 
 /** Reminder shown after changes made through the API, which MediaMTX does not write to its file. */
 export function UnsavedBanner() {
   const { server } = useActiveServer();
+  const label = useServerLabel();
   const unsaved = useUnsaved((s) => (server ? s.since[server.id] : undefined));
   const clear = useUnsaved((s) => s.clear);
   const dialog = useOverlayState();
@@ -31,7 +33,7 @@ export function UnsavedBanner() {
       </Alert>
       {dialog.isOpen ? (
         <Suspense fallback={null}>
-          <ExportDialog state={dialog} serverName={server.name} />
+          <ExportDialog state={dialog} serverName={label(server)} />
         </Suspense>
       ) : null}
     </>

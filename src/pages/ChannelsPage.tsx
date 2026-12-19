@@ -20,6 +20,7 @@ import { usePrefs } from "../store/prefs";
 
 import { ConnectAgentOverlay } from "../components/ConnectAgentOverlay";
 import { useLocalAgent } from "../hooks/useLocalAgent";
+import { useServerLabel } from "../store/agentInfo";
 
 const ExportDialog = lazy(() => import("../components/ExportDialog"));
 
@@ -72,6 +73,7 @@ function NoServer() {
 
 export default function ChannelsPage() {
   const { server, connection, data } = useChannelsFeed();
+  const label = useServerLabel();
   const pollMs = usePrefs((s) => s.pollIntervalMs);
   const now = useNow();
   const [query, setQuery] = useState("");
@@ -158,7 +160,7 @@ export default function ChannelsPage() {
       <TranscodeWizard state={wizard} />
       {exporter.isOpen && server ? (
         <Suspense fallback={null}>
-          <ExportDialog state={exporter} serverName={server.name} />
+          <ExportDialog state={exporter} serverName={label(server)} />
         </Suspense>
       ) : null}
 

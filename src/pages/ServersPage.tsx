@@ -9,6 +9,7 @@ import type { Server, ServerDraft } from "../core/types";
 import { fmt, t } from "../i18n/es";
 import { connectionOf, useConnection } from "../store/connection";
 import { useServers } from "../store/servers";
+import { useServerLabel } from "../store/agentInfo";
 
 export default function ServersPage() {
   const servers = useServers((s) => s.servers);
@@ -156,6 +157,7 @@ function ServerCard({ server, isActive, onUse, onEdit, onDelete }: ServerCardPro
   const test = useConnection((s) => s.test);
   const tested = useConnection((s) => s.tests[server.id]);
   const testing = useConnection((s) => s.testing[server.id] ?? false);
+  const label = useServerLabel();
 
   // The active server shows its live resolution until a manual test replaces it.
   const results = tested ?? (isActive ? connection.probes : undefined);
@@ -165,7 +167,7 @@ function ServerCard({ server, isActive, onUse, onEdit, onDelete }: ServerCardPro
     <Card>
       <Card.Header className="flex flex-row items-center gap-2">
         <span className="size-3.5 shrink-0 rounded-full" style={{ background: server.color }} aria-hidden />
-        <Card.Title className="min-w-0 flex-1 truncate">{server.name}</Card.Title>
+        <Card.Title className="min-w-0 flex-1 truncate">{label(server)}</Card.Title>
         {server.demo ? (
           <Chip size="sm" color="accent" variant="soft">
             {t.servers.demo}
