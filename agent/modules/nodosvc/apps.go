@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"time"
 )
 
 // The packaged Nodo TV apps of LG and Samsung can open an Xtream server without a Nodo: they ask here for the servers
@@ -16,6 +17,8 @@ const (
 	AppsLicense = "apps"
 	// appsPerMinute is what one address may ask: a TV asks for the list and connects once in a while.
 	appsPerMinute = 30
+	// saveDelay gathers the apps' connections into one write: many TVs turning on at once write the state once.
+	saveDelay = 30 * time.Second
 )
 
 var appKindRe = regexp.MustCompile(`^(webos|tizen)$`)
@@ -84,9 +87,7 @@ func (m *Module) appsConnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.addAppUse(id, kind)
-	if err := m.save(); err != nil {
-		m.log.Warn("could not save the apps' use", "error", err)
-	}
+	m.saveSoon()
 	writeAppsJSON(w, http.StatusOK, map[string]string{"id": e.ID, "nombre": e.Name, "url": e.Server})
 }
 
@@ -101,6 +102,41 @@ func (m *Module) addAppUse(server, kind string) {
 		}
 	}
 	m.st.Usage = append(m.st.Usage, Usage{Day: day, License: AppsLicense, Nodo: kind, Server: server, Sessions: 1})
+}
+
+// saveSoon writes the state within saveDelay, once for everything counted meanwhile. The caller holds mu.
+func (m *Module) saveSoon() {
+	m.dirty = true
+	if m.saveTimer != nil {
+		return
+	}
+	m.saveTimer = time.AfterFunc(saveDelay, func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.saveTimer = nil
+		m.flush()
+	})
+}
+
+// flush writes what is still pending. The caller holds mu.
+func (m *Module) flush() {
+	if !m.dirty {
+		return
+	}
+	if err := m.save(); err != nil {
+		m.log.Warn("could not save the apps' use", "error", err)
+	}
+}
+
+// Close writes the use still pending when the agent stops.
+func (m *Module) Close() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.saveTimer != nil {
+		m.saveTimer.Stop()
+		m.saveTimer = nil
+	}
+	m.flush()
 }
 
 func writeAppsJSON(w http.ResponseWriter, status int, v any) {

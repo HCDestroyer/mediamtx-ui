@@ -52,6 +52,22 @@ func TestAppsSeeOnlyTheServersMarkedForThem(t *testing.T) {
 	}
 }
 
+func TestAppsUseIsWrittenOnCloseAtTheLatest(t *testing.T) {
+	dir := t.TempDir()
+	s := newSvc(t, dir)
+	s.admin("POST", "/catalog", map[string]any{"id": "mt", "name": "Montaña TV", "server": "http://tv.example:8080", "apps": true}, nil)
+	for i := 0; i < 3; i++ {
+		s.apps("/api/v1/apps/connect?id=mt&app=tizen")
+	}
+	s.m.Close()
+	again := newSvc(t, dir)
+	var use []Usage
+	again.admin("GET", "/usage", nil, &use)
+	if len(use) != 1 || use[0].Sessions != 3 || use[0].Nodo != "tizen" {
+		t.Fatalf("use after a restart: %+v", use)
+	}
+}
+
 func TestAppsAreRateLimitedPerAddress(t *testing.T) {
 	s := newSvc(t, t.TempDir())
 	for i := 0; i < appsPerMinute; i++ {

@@ -137,6 +137,9 @@ type Module struct {
 	// rate counts requests per license and failed licenses per address, a minute at a time.
 	rate map[string]*window
 	now  func() time.Time
+	// dirty is use counted but not written yet (the apps' connections); saveTimer writes it within saveDelay.
+	dirty     bool
+	saveTimer *time.Timer
 }
 
 func (m *Module) Name() string { return "service" }
@@ -194,6 +197,7 @@ func (m *Module) PublicKey() string {
 
 // save writes the state; the caller holds mu.
 func (m *Module) save() error {
+	m.dirty = false
 	data, err := json.MarshalIndent(m.st, "", "  ")
 	if err != nil {
 		return err
