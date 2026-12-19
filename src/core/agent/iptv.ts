@@ -650,6 +650,48 @@ export function takenServices(rows: IptvReviewStream[], matches: Record<string, 
   return taken;
 }
 
+/** Counts of one kind of item in a catalog import. */
+export interface CatalogCounts {
+  created: number;
+  updated: number;
+  unchanged: number;
+  skipped: number;
+  removed: number;
+}
+
+/** What importing a catalog file did, or would do (dryRun). */
+export interface CatalogReport {
+  dryRun: boolean;
+  mode: "merge" | "replace";
+  categories: CatalogCounts;
+  channels: CatalogCounts;
+  bouquets: CatalogCounts;
+  packages: CatalogCounts;
+  logos: CatalogCounts;
+  /** Channels whose service id is not here, given to the service of the most similar name. */
+  matched: Array<{ serviceId: string; name: string; service: string; serviceName: string; score: number }>;
+  /** Channels whose service is not here: left out. */
+  missing: Array<{ serviceId: string; name: string }>;
+  warnings: string[];
+}
+
+/** The parts of a catalog file the panel reads before sending it. */
+export interface CatalogFile {
+  format?: string;
+  categories?: unknown[];
+  channels?: unknown[];
+  bouquets?: unknown[];
+  packages?: unknown[];
+  logos?: unknown[];
+}
+
+export const CATALOG_KINDS = ["categories", "channels", "bouquets", "packages", "logos"] as const;
+
+/** How many items a report would add, change or remove. */
+export function catalogChanges(rep: CatalogReport): number {
+  return CATALOG_KINDS.reduce((n, k) => n + rep[k].created + rep[k].updated + rep[k].removed, 0);
+}
+
 const enc = encodeURIComponent;
 const base = "/api/v1/iptv";
 
@@ -742,6 +784,10 @@ export function iptvApi(client: AgentClient) {
     saveSite: (s: Pick<IptvSite, "subscriberId" | "networks" | "autoEnable" | "welcome">) => r<IptvSite>("PUT", `${base}/sites/${s.subscriberId}`, s),
     siteKey: () => r<{ publicKey: string; keyId: string }>("GET", `${base}/site-key`),
     saveSiteKey: (privateKey: string) => r<{ publicKey: string; keyId: string }>("PUT", `${base}/site-key`, { privateKey }),
+    /** The catalog file: categories, channels, bouquets, packages and logos with their pictures. Admins only. */
+    exportCatalog: () => r<CatalogFile>("GET", `${base}/catalog/export`, undefined, 120_000),
+    importCatalog: (file: unknown, o: { replace: boolean; dryRun: boolean; byName: boolean; packages: boolean }) =>
+      r<CatalogReport>("POST", `${base}/catalog/import?mode=${o.replace ? "replace" : "merge"}&dryRun=${o.dryRun ? 1 : 0}&byName=${o.byName ? 1 : 0}&packages=${o.packages ? 1 : 0}${o.replace && !o.dryRun ? "&confirm=1" : ""}`, file, 300_000),
     importLines: (data: string, dryRun: boolean, map?: Record<string, string>, format?: "sql" | "csv") =>
       r<IptvImportReport>("POST", `${base}/import`, { data, dryRun, ...(map ? { map } : {}), ...(format ? { format } : {}) }, 120_000),
   };

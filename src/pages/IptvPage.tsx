@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { SubscriberLists } from "../components/SubscriberLists";
 import { LogoPicker, LogosSection } from "../components/LogoGallery";
+import { CatalogTransfer } from "../components/CatalogTransfer";
 import { RowMenu } from "../components/RowMenu";
 import { StickyBar } from "../components/StickyBar";
 import { AlertDialog, Alert, Button, Card, Chip, ComboBox, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
@@ -4552,6 +4553,7 @@ export default function IptvPage() {
       <PageHead icon={AREA_ICON[area]} trail={part ? [{ label: head.title, href: hrefFor({ name: "iptv", tab: "channels" }) }] : []}
         title={part?.title ?? head.title} subtitle={part?.subtitle ?? head.subtitle} />
       {area === "lineup" && catalog ? <LineupSwitch catalog={catalog} tab={shownTab?.id ?? "channels"} onSelect={setTab} /> : null}
+      {area === "lineup" && catalog && isAdmin ? <CatalogTransfer api={api} onDone={() => void load()} /> : null}
       {failed && catalog === null ? <ErrorView title={T.loadFailed} problem={failed} onRetry={load} autoRetry={15} /> : null}
       {failed && catalog !== null ? <Danger>{T.stale}</Danger> : null}
       {summary && catalog && (area === "subscribers" || area === "devices") ? (
