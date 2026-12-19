@@ -303,6 +303,9 @@ En teléfonos eso causaba imagen congelada con el audio siguiendo, rayas al camb
 
 Opciones → **Ajustes** junta dos cosas:
 
+En una TV, Opciones se abre con la tecla Menú, la azul o la de configuración del control, y también desde la lista de
+canales: OK, luego → hasta **⚙ Opciones** (fija junto a Favoritos) y OK. Sirve con controles que no tienen tecla Menú.
+
 - **Cuentas:** las cuentas guardadas (ver abajo).
 - **Este equipo:** dice si se usa como televisor o como teléfono o tableta. «Cambiar a…» pregunta antes de hacer
   nada, porque la pantalla se reorganiza entera. «Sí, cambiar» lo aplica; «No» lo deja como estaba.

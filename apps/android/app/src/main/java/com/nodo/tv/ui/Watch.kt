@@ -177,7 +177,10 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
 
     val all = lineup?.channels.orEmpty()
     val categories = lineup?.categories.orEmpty().filter { c -> all.any { it.category == c.id } }
-    val chips = listOf("Todos", "★ Favoritos") + categories.map { it.name }
+    // On a TV, Opciones sits next to Favoritos in the list: many remotes have no Menu key to open it.
+    val optionsChip = if (vm.isTv) 2 else -1
+    val firstCategory = if (vm.isTv) 3 else 2
+    val chips = listOf("Todos", "★ Favoritos") + (if (vm.isTv) listOf("⚙ Opciones") else emptyList()) + categories.map { it.name }
     val kidsList = lineup?.let { com.nodo.tv.data.Kids.channels(it, kidsPick.first, kidsPick.second) }.orEmpty()
     val kidsKeys = kidsList.map { it.key }.toSet()
     // Kids mode has its own channels and no menus. Whatever the way (a swipe, a reminder, the guide opened a moment
@@ -214,7 +217,8 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     val shown = when (category) {
         0 -> all
         1 -> all.filter { it.key in favourites }
-        else -> all.filter { it.category == categories.getOrNull(category - 2)?.id }
+        optionsChip -> emptyList()
+        else -> all.filter { it.category == categories.getOrNull(category - firstCategory)?.id }
     }
 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -688,6 +692,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                     code == AKey.KEYCODE_CHANNEL_DOWN || code == AKey.KEYCODE_PAGE_DOWN -> listIndex = minOf(shown.size - 1, listIndex + 8)
                     code == AKey.KEYCODE_DPAD_LEFT -> { category = (category - 1 + chips.size) % chips.size; listIndex = 0 }
                     code == AKey.KEYCODE_DPAD_RIGHT -> { category = (category + 1) % chips.size; listIndex = 0 }
+                    ok && category == optionsChip -> { optIndex = 0; layer = Layer.Options }
                     // OK acts when released, so holding it can mark a favourite instead.
                     ok -> { okPending = true; okHeld = false }
                     back -> layer = Layer.None
@@ -1378,11 +1383,13 @@ private fun ChannelList(
                     if (c.key == currentKey) Box(Modifier.size(px(12)).background(C.gold, CircleShape))
                 }
             }
-            if (channels.isEmpty()) item {
+            if (channels.isEmpty() && tv && category == 2) item {
+                T("OK: abrir Opciones · audio, subtítulos, prueba de red, Mi cuenta, Ajustes y cuentas, bloquear controles.", 18, C.soft)
+            } else if (channels.isEmpty()) item {
                 T(if (category == 1) "Todavía no hay favoritos: " + (if (tv) "mantenga OK" else "mantenga el dedo") + " sobre un canal para guardarlo aquí." else "No hay canales en esta categoría.", 18, C.muted)
             }
         }
-        T(if (tv) "OK: ver · mantener OK: favorito · ‹ ›: categoría" else "Toque: ver · mantener: favorito", 15, C.muted)
+        T(if (tv) "OK: ver · mantener OK: favorito · ‹ ›: categorías y Opciones" else "Toque: ver · mantener: favorito", 15, C.muted)
     }
 }
 
