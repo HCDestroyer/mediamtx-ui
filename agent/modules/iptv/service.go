@@ -56,10 +56,10 @@ var (
 // CatalogServer is a server of the service's catalog for this license. The operator and the viewers see its name and
 // logo, and Nodo keeps its address to itself: nobody types, or is shown, an address.
 type CatalogServer struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Server  string `json:"server"`
-	Logo    string `json:"logo,omitempty"` // where the service has the logo; Nodo keeps a copy (relay-logos/<id>)
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Server   string `json:"server"`
+	Logo     string `json:"logo,omitempty"` // where the service has the logo; Nodo keeps a copy (relay-logos/<id>)
 	LogoMIME string `json:"logoMime,omitempty"`
 }
 
@@ -82,12 +82,14 @@ type relayUse struct{ bytes, sessions int64 }
 // serviceState holds the catalog, the authorizations (relay-catalog.json, relay-auth.json) and the use not yet
 // reported, all by catalog id.
 type serviceState struct {
-	mu      sync.Mutex
-	loaded  bool
-	auth    map[string]RelayAuth
-	use     map[string]relayUse
-	catalog []CatalogServer
-	kick    chan struct{}
+	// checking keeps reports one at a time: two at once would send the same use twice.
+	checking sync.Mutex
+	mu       sync.Mutex
+	loaded   bool
+	auth     map[string]RelayAuth
+	use      map[string]relayUse
+	catalog  []CatalogServer
+	kick     chan struct{}
 }
 
 func (m *Module) serviceLoad() {
@@ -375,6 +377,7 @@ type serviceAnswer struct {
 	Servers []RelayAuth     `json:"servers"`
 	Catalog []CatalogServer `json:"catalog"`
 }
+
 // serviceCall sends a request and returns the answer once its signature, nonce, Nodo and time check out.
 func (m *Module) serviceCall(ctx context.Context, license, path string, req serviceRequest) (serviceAnswer, error) {
 	var a serviceAnswer
@@ -461,6 +464,8 @@ func (m *Module) checkRelay(ctx context.Context) error {
 		return nil
 	}
 	s := &m.service
+	s.checking.Lock()
+	defer s.checking.Unlock()
 	s.mu.Lock()
 	m.serviceLoad()
 	sent := map[string]relayUse{}

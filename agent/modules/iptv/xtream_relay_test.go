@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -175,14 +176,27 @@ func TestNodoOwnXtreamAllowsAnotherOrigin(t *testing.T) {
 // fakeService is the Nodo service: it signs its answers with its own key, refuses "pirata" servers and remembers
 // what it was told.
 type fakeService struct {
-	srv      *httptest.Server
-	key      ed25519.PrivateKey
-	asked    []serviceRequest
-	license  string
-	allow    func(id string) bool
-	logo     *httptest.Server
-	tamper   func(body []byte) []byte
-	until    time.Duration
+	mu      sync.Mutex // the fake answers on its own goroutines; tests change it through set and read it through requests
+	srv     *httptest.Server
+	key     ed25519.PrivateKey
+	asked   []serviceRequest
+	license string
+	allow   func(id string) bool
+	logo    *httptest.Server
+	tamper  func(body []byte) []byte
+	until   time.Duration
+}
+
+func (f *fakeService) set(change func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	change()
+}
+
+func (f *fakeService) requests() []serviceRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]serviceRequest(nil), f.asked...)
 }
 
 func newFakeService(t *testing.T) *fakeService {
@@ -199,6 +213,8 @@ func newFakeService(t *testing.T) *fakeService {
 		}
 		var q serviceRequest
 		_ = json.NewDecoder(r.Body).Decode(&q)
+		f.mu.Lock()
+		defer f.mu.Unlock()
 		f.asked = append(f.asked, q)
 		a := map[string]any{"nodo": q.Nodo, "nonce": q.Nonce, "time": time.Now().Unix()}
 		answer := func(id string) map[string]any {
@@ -306,13 +322,13 @@ func TestRelayServersNeedTheNodoService(t *testing.T) {
 		t.Fatalf("authorized server: %q %v", o, ok)
 	}
 	var q serviceRequest
-	for _, a := range f.asked {
+	for _, a := range f.requests() {
 		if a.ID == "1" {
 			q = a
 		}
 	}
 	if q.Nodo != m.nodoID() || len(q.Nonce) != 32 || q.Time == 0 {
-		t.Fatalf("what the service was told: %+v", f.asked)
+		t.Fatalf("what the service was told: %+v", f.requests())
 	}
 	// The TVs see it by name and logo, never by address.
 	nodo := httptest.NewServer(m.Handler())
@@ -337,18 +353,21 @@ func TestRelayServersNeedTheNodoService(t *testing.T) {
 		t.Fatalf("a refused server was saved: %v", got)
 	}
 	// An answer someone changed on the way approves nothing.
-	f.tamper = func(b []byte) []byte { return bytes.Replace(b, []byte(`"allowed":false`), []byte(`"allowed":true`), 1) }
+	f.set(func() {
+		f.tamper = func(b []byte) []byte { return bytes.Replace(b, []byte(`"allowed":false`), []byte(`"allowed":true`), 1) }
+	})
 	if code, body := putRelay(t, m, "set", "1", "2"); code != http.StatusForbidden || !strings.Contains(body, "not signed") {
 		t.Fatalf("tampered: %d %s", code, body)
 	}
-	f.tamper = nil
+	f.set(func() { f.tamper = nil })
 
 	// The daily check reports the use and takes the service's word: a server it stops allowing goes off.
 	m.relayCount("1", 5000, 3)
 	if err := m.checkRelay(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	last := f.asked[len(f.asked)-1]
+	asked := f.requests()
+	last := asked[len(asked)-1]
 	if len(last.Servers) != 1 || last.Servers[0].ID != "1" || last.Servers[0].Bytes != 5000 || last.Servers[0].Sessions != 3 {
 		t.Fatalf("use reported: %+v", last.Servers)
 	}
@@ -358,7 +377,7 @@ func TestRelayServersNeedTheNodoService(t *testing.T) {
 	if left.bytes != 0 || left.sessions != 0 {
 		t.Fatalf("reported use not cleared: %+v", left)
 	}
-	f.allow = func(string) bool { return false }
+	f.set(func() { f.allow = func(string) bool { return false } })
 	if err := m.checkRelay(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -366,7 +385,7 @@ func TestRelayServersNeedTheNodoService(t *testing.T) {
 		t.Fatal("a server the service stopped allowing is still active")
 	}
 	// Without an answer, what was authorized stays until it expires, and the use waits for the next report.
-	f.allow = func(string) bool { return true }
+	f.set(func() { f.allow = func(string) bool { return true } })
 	_ = m.checkRelay(context.Background())
 	m.relayCount("1", 700, 1)
 	f.srv.Close()
@@ -396,7 +415,7 @@ func TestServiceAnswerMustMatchTheRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A signed answer copied from another request (another nonce) is refused.
-	f.tamper = nil
+	f.set(func() { f.tamper = nil })
 	old := f.srv.Config.Handler
 	f.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rec := httptest.NewRecorder()
