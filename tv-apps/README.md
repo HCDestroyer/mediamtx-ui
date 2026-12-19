@@ -65,7 +65,17 @@ El equipo se registra con su tipo (`webos` o `tizen`), así el panel muestra qu�
 
 ## Qué hay que probar en un TV real
 
-- Que el video arranque: los TV reproducen HLS nativo; en los que no, Nodo TV usa hls.js.
-- Teclas del control: flechas, OK, Atrás, números y Canal +/−. En Samsung, los números y Canal +/−
-  se registran en el lanzador; hay que confirmar que siguen llegando dentro de la página del servidor.
+Probado en una LG webOS 5 (2020, Chrome 68, por Wi-Fi), con un partido en vivo de unas tres horas:
+
+- El lanzador instala, recuerda el servidor y abre su Nodo TV; también reconoce la tecla para cambiar de servidor.
+- El video arranca con el reproductor de la TV y con hls.js. Con hls.js se vio rayado de a ratos; con el de la TV,
+  limpio, por eso LG usa el suyo.
+- El abonado cambió de canal con el control durante el partido.
+- La memoria: con el reproductor de la TV la página usa unos 55 MB; con hls.js, unos 100 MB.
+
+Falta:
+
+- Samsung: todo. Los números y Canal +/− se registran en el lanzador; hay que confirmar que siguen llegando dentro
+  de la página del servidor.
+- LG: Atrás y Canal +/− uno por uno, y «Otro servidor» con una línea real.
 - Que el aviso de pantallas en uso y la pantalla de pago se lean bien a 3 metros.
