@@ -121,16 +121,32 @@ func TestAuditTargetNamesTheIPTVItem(t *testing.T) {
 	}
 }
 
-// Every change made through the IPTV pages reads in Spanish in the panel's history: each action code the agent can
-// write for an IPTV route has a label in src/i18n/es.ts.
-func TestEveryIPTVActionHasASpanishLabel(t *testing.T) {
+// Every change made through the panel is in the history and reads in Spanish: each mutating route of the agent and
+// its modules either has an action code with a label in src/i18n/es.ts (audit.actions), or is listed here as one that
+// changes nothing or writes its own entry.
+func TestEveryChangeIsRecordedWithASpanishLabel(t *testing.T) {
 	es, err := os.ReadFile("../../../src/i18n/es.ts")
 	if err != nil {
 		t.Skip("the panel's texts are not next to the agent")
 	}
-	files, _ := filepath.Glob("../../modules/iptv/*.go")
-	route := regexp.MustCompile(`HandleFunc\("(POST|PUT|PATCH|DELETE) (/api/v1/iptv/[^"]+)"`)
-	param := regexp.MustCompile(`\{[a-z]+\}`)
+	notChanges := map[string]bool{
+		"POST /api/v1/auth/login": true, "POST /api/v1/auth/login/2fa": true, "POST /api/v1/auth/setup": true, // auth entries
+		"POST /api/v1/auth/logout": true, "POST /api/v1/auth/logout-all": true,
+		"POST /api/v1/auth/2fa/setup": true, "POST /api/v1/auth/2fa/enable": true, "POST /api/v1/auth/2fa/disable": true,
+		"POST /api/v1/auth/2fa/recovery": true,
+		"POST /api/v1/probe": true, "POST /api/v1/mediamtx/validate": true, "POST /api/v1/host/benchmark": true, // checks
+		"POST /api/v1/multicast/check": true, "POST /api/v1/multicast/test": true, "DELETE /api/v1/multicast/test": true,
+		"POST /api/v1/services/{id}/preview": true, "DELETE /api/v1/services/{id}/preview": true, "POST /api/v1/slate/preview": true,
+		"POST /api/v1/iptv/catalog/import": true, // the module writes its own entry
+		"POST /api/v1/relay/catalog": true, "POST /api/v1/relay/authorize": true, "POST /api/v1/relay/check": true, // machine calls
+	}
+	var files []string
+	for _, g := range []string{"*.go", "../../modules/*/*.go", "../../modules/*/*/*.go"} {
+		f, _ := filepath.Glob(g)
+		files = append(files, f...)
+	}
+	route := regexp.MustCompile(`HandleFunc\("(POST|PUT|PATCH|DELETE) (/api/v1/[^"]+)"`)
+	param := regexp.MustCompile(`\{[a-zA-Z.]+\}`)
 	checked := 0
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
@@ -138,20 +154,24 @@ func TestEveryIPTVActionHasASpanishLabel(t *testing.T) {
 		}
 		src, _ := os.ReadFile(f)
 		for _, m := range route.FindAllStringSubmatch(string(src), -1) {
+			key := m[1] + " " + m[2]
 			action, _, _ := describe(m[1], param.ReplaceAllString(m[2], "7"))
 			if action == "" {
-				continue // the module writes its own entry
+				if !notChanges[key] {
+					t.Errorf("%s (%s) changes something but leaves no trace in the history", key, filepath.Base(f))
+				}
+				continue
 			}
 			checked++
 			if strings.Contains(action, "7") {
-				t.Errorf("%s %s: an id in the action code %q", m[1], m[2], action)
+				t.Errorf("%s: an id in the action code %q", key, action)
 			}
 			if !strings.Contains(string(es), `"`+action+`":`) {
-				t.Errorf("%s %s: %q has no label in es.ts (audit.actions)", m[1], m[2], action)
+				t.Errorf("%s: %q has no label in es.ts (audit.actions)", key, action)
 			}
 		}
 	}
-	if checked < 40 {
+	if checked < 100 {
 		t.Fatalf("checked only %d routes", checked)
 	}
 }

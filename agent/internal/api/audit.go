@@ -134,6 +134,44 @@ func describe(method, path string) (action, service, msg string) {
 			return "service.disable", id, "service disabled"
 		case len(parts) == 3 && parts[2] == "switch":
 			return "service.switch", id, "input switched by hand"
+		case len(parts) == 3 && parts[2] == "release":
+			return "service.release", id, "manual input choice released"
+		}
+	case parts[0] == "multicast":
+		switch {
+		case len(parts) == 1 && method == http.MethodPut:
+			return "multicast.config", "", "multicast plan saved"
+		case len(parts) == 3 && parts[1] == "channels":
+			return "multicast.channel", parts[2], "multicast output of a channel changed"
+		case len(parts) == 2 && parts[1] == "all":
+			return "multicast.all", "", "multicast output turned on or off for every channel"
+		}
+	case parts[0] == "gateway":
+		switch {
+		case len(parts) == 1 && method == http.MethodPut:
+			return "gateway.config", "", "udpxy gateway settings saved"
+		case len(parts) == 2 && parts[1] == "token":
+			return "gateway.token", "", "new udpxy gateway token"
+		}
+	case parts[0] == "slate":
+		switch {
+		case len(parts) == 1 && method == http.MethodPut:
+			return "slate.config", "", "replacement picture settings saved"
+		case len(parts) == 2 && parts[1] == "images" && method == http.MethodPost:
+			return "slate.image.add", "", "replacement picture uploaded"
+		case len(parts) == 3 && parts[1] == "images" && method == http.MethodDelete:
+			return "slate.image.delete", "", "replacement picture " + parts[2] + " deleted"
+		}
+	case parts[0] == "host" && len(parts) == 3 && parts[1] == "tune":
+		return "host.tune", "", "system tuning applied: " + parts[2]
+	case parts[0] == "auth" && len(parts) >= 2 && parts[1] == "roles":
+		switch {
+		case len(parts) == 2 && method == http.MethodPost:
+			return "roles.create", "", "custom role created"
+		case len(parts) == 3 && method == http.MethodPut:
+			return "roles.update", "", "custom role " + parts[2] + " changed"
+		case len(parts) == 3 && method == http.MethodDelete:
+			return "roles.delete", "", "custom role " + parts[2] + " deleted"
 		}
 	case parts[0] == "mediamtx" && len(parts) >= 2:
 		switch parts[1] {
