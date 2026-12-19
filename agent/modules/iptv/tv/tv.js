@@ -1746,8 +1746,13 @@
     return FITS[f] ? f : state.prefs.fit;
   }
   function applyFit() {
-    video.className = FIT_CLASS[fitOf(state.channels[state.current])] || "";
+    // An SD picture (576 lines or fewer) often carries the old caption data in its first lines, which flickers as a
+    // dotted line at the top. A TV hides it with overscan; the sd class trims the same ~1 % off each edge.
+    var sd = video.videoHeight > 0 && video.videoHeight <= 576;
+    video.className = (FIT_CLASS[fitOf(state.channels[state.current])] || "") + (sd ? " sd" : "");
   }
+  video.addEventListener("loadedmetadata", applyFit);
+  video.addEventListener("resize", applyFit); // the size changes when another channel comes in
 
   // The app's own volume: on a TV the remote's volume still rules; this one is for a browser, a phone or a PC,
   // or to even out a channel that comes too loud.
