@@ -191,6 +191,12 @@ Solo LG y Samsung; Android queda como está.
 En la app: el lanzador muestra **Otro servidor** (si el paquete trae `NODO_SERVICE_URL`) y abre la copia de Nodo TV
 que lleva dentro (`tv/index.html?direct=1`); la próxima vez entra sola. Ese modo cambia solo al reinstalar la app.
 
+**Una sola lista.** En la pantalla de un Nodo, «Otro servidor» muestra los servidores autorizados por la licencia de
+ese Nodo (por su relay) y después los que el servicio ofrece a las apps (directo): `GET /nodo/v1/servidores` trae
+`apps` con la dirección del servicio y la TV le pide la lista. Un servidor que está en las dos va por el relay. La
+página de TV del Nodo permite conectarse a otros servidores (`connect-src`/`media-src` http y https); los scripts
+siguen siendo solo los del Nodo.
+
 ## Firmas en el servicio (referencia)
 
 ```

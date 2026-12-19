@@ -72,9 +72,10 @@ func (m *Module) webTVRoutes(mux *http.ServeMux) {
 		h.Set("Content-Type", ct)
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
-		// Logos may live anywhere; video comes from this listener (hls.js feeds it through a blob), also for another
-		// server's channels, which go through the relay.
-		h.Set("Content-Security-Policy", "default-src 'self'; img-src * data:; media-src 'self' blob:; connect-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'")
+		// Logos may live anywhere. Video and data come from this listener (the relay too) and, for «Otro servidor», from
+		// the Nodo service's list for the apps and the servers it offers, asked directly: those may be anywhere. Scripts
+		// and styles stay this listener's.
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src * data:; media-src 'self' blob: http: https:; connect-src 'self' http: https:; style-src 'self'; script-src 'self'; frame-ancestors 'none'")
 		switch {
 		case name == "index.html":
 			h.Set("Cache-Control", "no-cache")

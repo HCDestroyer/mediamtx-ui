@@ -789,9 +789,15 @@ func (m *Module) otherServers(w http.ResponseWriter, _ *http.Request) {
 		}
 		list = append(list, e)
 	}
+	out := map[string]any{"servidores": list}
+	// The TV also lists the servers the Nodo service offers to the apps, asking the service itself: one «Otro
+	// servidor» with every server the viewer may open.
+	if serviceURL != "" {
+		out["apps"] = strings.TrimRight(serviceURL, "/")
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"servidores": list})
+	_ = json.NewEncoder(w).Encode(out)
 }
 
 // tvProblem is an RFC 9457 answer with "mensaje": the text the TV shows as it is, for a viewer.

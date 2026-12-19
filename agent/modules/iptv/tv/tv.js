@@ -158,7 +158,8 @@
   // with the servers of the Nodo service's list for the apps, each asked directly. The app's launcher leaves the
   // service's address in nodo.service.
   var DIRECT = !!fromApp && /[?&]direct=1\b/.test(location.search);
-  var SERVICE = (localStorage.getItem("nodo.service") || "").replace(/\/+$/, "");
+  // On a Nodo's page the Nodo names the service in GET /servidores (apps).
+  var SERVICE = DIRECT ? (localStorage.getItem("nodo.service") || "").replace(/\/+$/, "") : "";
   var XC_LEAVE = DIRECT ? "Elegir otro servidor" : "Volver a Nodo";
   Array.prototype.forEach.call(document.querySelectorAll(".change-server"), function (b) {
     b.hidden = !fromApp;
@@ -277,7 +278,7 @@
 
   function start() {
     clearTimeout(state.pollTimer);
-    if (DIRECT) return directStart();
+    if (DIRECT || (state.xc && state.xc.url)) return directStart();
     if (state.xc) return xcLoad(true);
     if (!state.support) {
       call("GET", "/sitio").then(function (r) { if (r.data && r.data.support) state.support = r.data.support; }).catch(function () {});
@@ -422,7 +423,7 @@
     try {
       var x = JSON.parse(localStorage.getItem(KEY_XC) || "null");
       if (!x || !x.user || typeof x.sid !== "string") return null;
-      return DIRECT === !!x.url ? x : null; // a line of the app without a Nodo carries its server's address
+      return DIRECT && !x.url ? null : x; // a server of the apps' list carries its address (url) and service (svc)
 
     } catch (e) { return null; }
   }
@@ -540,16 +541,17 @@
 
   // ---- the app without a Nodo: the servers of the Nodo service's list for the apps, asked directly ----
 
-  function serviceGet(path) {
-    if (!SERVICE) return Promise.reject(new Error("Esta app no trae la lista de servidores."));
-    return fetch(SERVICE + path, { cache: "no-store" }).then(function (r) {
+  function serviceGet(path, svc) {
+    svc = svc || SERVICE;
+    if (!svc) return Promise.reject(new Error("Esta app no trae la lista de servidores."));
+    return fetch(svc + path, { cache: "no-store" }).then(function (r) {
       return r.json().then(function (d) { return { status: r.status, data: d }; }, function () { return { status: r.status, data: null }; });
     }, function () { throw new Error("No se pudo consultar la lista de servidores. Revise la conexión de la TV."); });
   }
 
   // directURL asks the service for the address of the server picked: a server taken off the list is gone at once.
-  function directURL(sid) {
-    return serviceGet("/api/v1/apps/connect?id=" + encodeURIComponent(sid) + "&app=" + kind).then(function (r) {
+  function directURL(sid, svc) {
+    return serviceGet("/api/v1/apps/connect?id=" + encodeURIComponent(sid) + "&app=" + kind, svc).then(function (r) {
       if (r.status === 200 && r.data && r.data.url) return String(r.data.url).replace(/\/+$/, "");
       var e = new Error((r.data && r.data.mensaje) || (r.status === 429 ? "Demasiados intentos. Pruebe de nuevo en un minuto." : "Ese servidor no está disponible."));
       e.gone = r.status === 404;
@@ -561,7 +563,7 @@
     var x = state.xc;
     if (!x) { openXtream(); return; }
     // Each start asks for the address again; without an answer the saved one is used.
-    return directURL(x.sid).then(function (url) {
+    return directURL(x.sid, x.svc).then(function (url) {
       if (state.xc === x) x.url = url;
       return xcLoad(true);
     }, function (e) {
@@ -629,9 +631,23 @@
     renderCurrent();
     show("xtream");
     $("xt-server").focus();
-    var list = DIRECT ? serviceGet("/api/v1/apps/servers") : call("GET", "/servidores");
-    list.then(function (r) {
-      var found = (r.data && r.data.servidores) || [];
+    // One list: on a Nodo, the servers its license authorized (through its relay) and then those the Nodo service
+    // offers to the apps (asked directly); without a Nodo, only the latter.
+    var list = DIRECT ? serviceGet("/api/v1/apps/servers").then(function (r) { return { apps: r } }) : call("GET", "/servidores").then(function (r) {
+      var svc = r.data && r.data.apps;
+      if (!svc) return { nodo: r };
+      SERVICE = String(svc).replace(/\/+$/, "");
+      return serviceGet("/api/v1/apps/servers").then(function (a) { return { nodo: r, apps: a }; }, function () { return { nodo: r }; });
+    });
+    list.then(function (res) {
+      var found = DIRECT ? [] : ((res.nodo.data && res.nodo.data.servidores) || []);
+      var seen = {};
+      found.forEach(function (s) { seen[s.id] = true; });
+      ((res.apps && res.apps.data && res.apps.data.servidores) || []).forEach(function (s) {
+        if (seen[s.id]) return; // authorized on this Nodo too: through its relay
+        seen[s.id] = true;
+        found.push({ id: s.id, nombre: s.nombre, logo: s.logo, svc: SERVICE });
+      });
       xtPick.list = DIRECT ? found : [{ id: "", nombre: "Este mismo servidor" }].concat(found);
       xtPick.loaded = true;
       renderCurrent();
@@ -727,14 +743,17 @@
     var go = $("xt-go");
     if (go.disabled) return;
     $("xt-error").textContent = "";
-    if (DIRECT && !pickedServer()) {
+    var picked = pickedServer();
+    if (DIRECT && !picked) {
       $("xt-error").textContent = "Elija un servidor de la lista.";
       $("xt-server").focus();
       return;
     }
+    // A server of the apps' list is asked directly, with the address the service gives.
+    if (picked && picked.svc) x.svc = picked.svc;
     go.disabled = true;
     go.textContent = "Entrando…";
-    (DIRECT ? directURL(x.sid).then(function (url) { x.url = url; }) : Promise.resolve()).then(function () {
+    (x.svc ? directURL(x.sid, x.svc).then(function (url) { x.url = url; }) : Promise.resolve()).then(function () {
       return xcLogin(x);
     }).then(function () {
       stop();
