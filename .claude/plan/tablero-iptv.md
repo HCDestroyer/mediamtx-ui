@@ -124,7 +124,9 @@ Hecho cuando: **TiviMate y Smarters entran con abonado y respetan límites; OLT 
   segunda migración no vuelve a sumar el saldo. Sus cuentas del panel no se migran
 - [x] El operador pasa una línea a un revendedor o la devuelve (Abonados → ⋯ → «Pasar a un revendedor»): sin mover
   créditos, respeta el tope y la pausa del revendedor, queda en los movimientos de ambos; las de Argos no se pasan
-- [ ] Revendedores, siguiente: líneas de prueba (24 h, sin créditos, con tope diario) y sub-revendedores si hace falta
+- [x] Líneas de prueba de revendedor: 24 h gratis, tope por revendedor en 24 h móviles, de un paquete que vende, cuentan
+  en su máximo; renovarla la cobra como venta; queda en sus movimientos
+- [ ] Sub-revendedores, si hace falta
 - [ ] Portal: abonados (alta, baja, suspender, paquete, límite de equipos), paquetes con sus canales, sitios y habitaciones
 - [ ] El central manda: abonados y paquetes en el central, copia de lo suyo en cada nodo de sitio
 - [x] Panel "Equipos por habilitar": asignar a abonado, sitio o habitación, modo, entrega principal y respaldo, canal de arranque, modo niños; "Habilitar y enviar" (pestaña Equipos de IPTV, con vista por sitio y cuadrícula de habitaciones)

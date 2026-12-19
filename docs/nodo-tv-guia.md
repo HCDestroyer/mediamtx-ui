@@ -66,6 +66,12 @@ paquete y 1, 3, 6 o 12 meses), **Renovar**, **Pausar**, **Cambiar contraseña**,
 usuario y lista M3U para la app del cliente) y **Eliminar** (los créditos no se devuelven). No ve canales, otros
 abonados, equipos ni nada técnico. Si lo quitas, sus líneas siguen funcionando y pasan a ser tuyas.
 
+**Líneas de prueba** (desde la versión siguiente a v0.9.1): en el revendedor, **Líneas de prueba por día** dice cuántas
+líneas gratis de 24 horas puede abrir en cualquier periodo de 24 horas (0 = ninguna). El revendedor ve el botón
+**Línea de prueba · quedan/total** junto a **Vender línea**: pide usuario, contraseña y paquete (uno de los que vende), no
+descuenta créditos y la línea sale con la etiqueta «Prueba». Cuenta en su máximo de líneas. Si el cliente se queda, el
+revendedor la **Renueva** y ahí se cobra como una venta; si no, vence sola. Cada prueba queda en sus Movimientos.
+
 **Pasar una línea a un revendedor** (desde la versión siguiente a v0.9.1): en **Abonados**, el botón **⋯** de la línea →
 **Pasar a un revendedor**, y elige quién la tiene, o **El operador** para devolverla. La línea pasa tal cual, con su
 paquete y su vencimiento; no se cobran ni devuelven créditos, y el traspaso queda en los **Movimientos** del revendedor

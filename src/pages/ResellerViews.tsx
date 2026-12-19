@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertDialog, Button, Chip, Input, Label, TextField, toast, useOverlayState } from "@heroui/react";
-import { Coins, Copy, KeyRound, Link2, Pause, Pencil, Play, Plus, RefreshCw, Search, Store, Trash2, Users } from "lucide-react";
+import { Coins, Copy, Gift, KeyRound, Link2, Pause, Pencil, Play, Plus, RefreshCw, Search, Store, Trash2, Users } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
 import type { IptvPackage, ListLinks } from "../core/agent/iptv";
 import {
@@ -122,6 +122,7 @@ export function ResellersSection({ client, packages }: { client: AgentClient; pa
               <div className="flex shrink-0 items-center gap-4 text-sm tabular-nums">
                 <span title={R.credits} className="flex items-center gap-1"><Coins size={14} aria-hidden /> {v.credits}</span>
                 <span title={R.lines} className="flex items-center gap-1"><Users size={14} aria-hidden /> {v.maxLines ? fmt(R.linesOf, { n: v.lines, max: v.maxLines }) : v.lines}</span>
+                {v.trialsPerDay ? <span className="flex items-center gap-1"><Gift size={14} aria-hidden /> {fmt(R.trialsOf, { n: v.trialsUsed ?? 0, max: v.trialsPerDay })}</span> : null}
               </div>
               <Button size="sm" variant="secondary" onPress={() => { setTarget(v); credits.open(); }}>{R.topUp}</Button>
               <RowMenu label={fmt(R.menu, { name: v.name || v.username })} actions={[
@@ -148,6 +149,7 @@ function ResellerForm({ api, state, reseller, packages, onSaved }: {
   const [user, setUser] = useState(reseller?.username ?? "");
   const [name, setName] = useState(reseller?.name ?? "");
   const [maxLines, setMaxLines] = useState(String(reseller?.maxLines ?? 0));
+  const [trials, setTrials] = useState(String(reseller?.trialsPerDay ?? 0));
   const [note, setNote] = useState(reseller?.note ?? "");
   const [disabled, setDisabled] = useState(reseller?.disabled ?? false);
   const [prices, setPrices] = useState<Record<number, string>>(() => Object.fromEntries((reseller?.packages ?? []).map((p) => [p.id, String(p.credits)])));
@@ -156,7 +158,7 @@ function ResellerForm({ api, state, reseller, packages, onSaved }: {
     setBusy(true);
     try {
       const pk: ResellerPackage[] = Object.entries(prices).map(([id, c]) => ({ id: Number(id), credits: Math.max(0, Math.round(Number(c) || 0)) }));
-      await api.save(user.trim(), { name, maxLines: Math.max(0, Math.round(Number(maxLines) || 0)), note, disabled, packages: pk });
+      await api.save(user.trim(), { name, maxLines: Math.max(0, Math.round(Number(maxLines) || 0)), trialsPerDay: Math.min(100, Math.max(0, Math.round(Number(trials) || 0))), note, disabled, packages: pk });
       toast.success(R.saved);
       onSaved();
       state.close();
@@ -173,6 +175,7 @@ function ResellerForm({ api, state, reseller, packages, onSaved }: {
         {!reseller ? <Field label={R.user} value={user} onChange={setUser} help={R.userHelp} autoFocus testId="reseller-user" /> : null}
         <Field label={R.name} value={name} onChange={setName} />
         <Field label={R.maxLines} value={maxLines} onChange={setMaxLines} help={R.maxLinesHelp} mode="numeric" />
+        <Field label={R.trialsPerDay} value={trials} onChange={setTrials} help={R.trialsPerDayHelp} mode="numeric" testId="reseller-trials" />
         <div className="flex flex-col gap-2">
           <span className="text-sm font-medium">{R.packages}</span>
           <span className="text-xs text-[var(--muted)]">{R.packagesHelp}</span>
@@ -252,6 +255,8 @@ export default function ResellerHome() {
   const [query, setQuery] = useState("");
   const [target, setTarget] = useState<ResellerLine | null>(null);
   const sell = useOverlayState();
+  const trial = useOverlayState();
+  const trialsLeft = me?.trialsPerDay ? Math.max(0, me.trialsPerDay - (me.trialsUsed ?? 0)) : 0;
   const extend = useOverlayState();
   const pass = useOverlayState();
   const links = useOverlayState();
@@ -306,6 +311,11 @@ export default function ResellerHome() {
           </div>
         </TextField>
         <Button variant="primary" isDisabled={!me || me.disabled || me.packages.length === 0} onPress={sell.open} data-testid="reseller-sell"><Plus size={16} aria-hidden /> {R.sell}</Button>
+        {me?.trialsPerDay ? (
+          <Button variant="secondary" isDisabled={me.disabled || me.packages.length === 0 || trialsLeft === 0} onPress={trial.open} data-testid="reseller-trial">
+            <Gift size={16} aria-hidden /> {R.trial} · {trialsLeft}/{me.trialsPerDay}
+          </Button>
+        ) : null}
       </div>
       {!lines ? <LoadingView rows={4} /> : null}
       {lines && lines.length === 0 ? <EmptyView icon={Users} title={R.noLines} text={R.noLinesHint} /> : null}
@@ -322,6 +332,7 @@ export default function ResellerHome() {
                     {pkgName(l.packageId)}{l.expiresAt ? ` · ${fmt(late ? R.expired : R.expires, { date: day(l.expiresAt) })}` : ""}{l.contact ? ` · ${l.contact}` : ""}
                   </p>
                 </div>
+                {isTrial(l) ? <Chip size="sm" variant="soft" color="accent">{R.trialChip}</Chip> : null}
                 <Chip size="sm" variant="soft" color={late ? "danger" : l.state === "activo" ? "success" : "warning"}>{late ? fmt(R.expired, { date: "" }).trim() : R.states[l.state] ?? l.state}</Chip>
                 <Button size="sm" variant="secondary" isDisabled={!me || me.disabled} onPress={() => { setTarget(l); extend.open(); }}>{R.extend}</Button>
                 <RowMenu label={l.username} actions={[
@@ -338,6 +349,7 @@ export default function ResellerHome() {
         </ul>
       ) : null}
       {sell.isOpen && me ? <SellForm api={api} me={me} state={sell} onDone={reload} /> : null}
+      {trial.isOpen && me ? <SellForm api={api} me={me} state={trial} onDone={reload} trial left={trialsLeft} /> : null}
       {extend.isOpen && me && target ? <ExtendForm api={api} me={me} line={target} state={extend} onDone={reload} /> : null}
       {pass.isOpen && target ? <PasswordForm api={api} line={target} state={pass} /> : null}
       {links.isOpen && target ? <LinksOverlay api={api} line={target} state={links} /> : null}
@@ -349,6 +361,11 @@ export default function ResellerHome() {
 }
 
 type MyApi = ReturnType<typeof myResellerApi>;
+
+/** A trial line lives about a day from its creation; renewing it adds months, so it stops looking like one. */
+function isTrial(l: ResellerLine): boolean {
+  return Boolean(l.expiresAt && l.expiresAt - l.created <= 25 * 3600);
+}
 
 function MonthsField({ months, setMonths }: { months: string; setMonths: (v: string) => void }) {
   return (
@@ -363,7 +380,8 @@ function MonthsField({ months, setMonths }: { months: string; setMonths: (v: str
   );
 }
 
-function SellForm({ api, me, state, onDone }: { api: MyApi; me: ResellerMe; state: ReturnType<typeof useOverlayState>; onDone: () => void }) {
+// SellForm sells a line, or with trial opens a free 24-hour one (no months, no cost).
+function SellForm({ api, me, state, onDone, trial, left = 0 }: { api: MyApi; me: ResellerMe; state: ReturnType<typeof useOverlayState>; onDone: () => void; trial?: boolean; left?: number }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -371,13 +389,14 @@ function SellForm({ api, me, state, onDone }: { api: MyApi; me: ResellerMe; stat
   const [pkg, setPkg] = useState(me.packages[0]?.id ?? 0);
   const [months, setMonths] = useState("1");
   const [busy, setBusy] = useState(false);
-  const cost = (me.packages.find((p) => p.id === pkg)?.credits ?? 0) * Number(months);
+  const cost = trial ? 0 : (me.packages.find((p) => p.id === pkg)?.credits ?? 0) * Number(months);
   const short = cost > me.credits;
   const save = async () => {
     setBusy(true);
     try {
-      await api.sell({ username: username.trim(), password, name, contact, note: "", packageId: pkg, months: Number(months) });
-      toast.success(R.sold);
+      const sale = { username: username.trim(), password, name, contact, note: "", packageId: pkg, months: Number(months) };
+      await (trial ? api.trial(sale) : api.sell(sale));
+      toast.success(trial ? R.trialOpened : R.sold);
       onDone();
       state.close();
     } catch (e) {
@@ -387,9 +406,10 @@ function SellForm({ api, me, state, onDone }: { api: MyApi; me: ResellerMe; stat
     }
   };
   return (
-    <ResponsiveOverlay state={state} title={R.sellTitle}
-      footer={<Button variant="primary" isPending={busy} isDisabled={!username.trim() || password.length < 8 || short || !pkg} onPress={() => void save()} data-testid="reseller-sell-save">{R.sell}</Button>}>
+    <ResponsiveOverlay state={state} title={trial ? R.trialTitle : R.sellTitle}
+      footer={<Button variant="primary" isPending={busy} isDisabled={!username.trim() || password.length < 8 || short || !pkg} onPress={() => void save()} data-testid="reseller-sell-save">{trial ? R.trialOpen : R.sell}</Button>}>
       <div className="flex flex-col gap-4">
+        {trial ? <p className="text-sm text-[var(--muted)]">{R.trialHelp}</p> : null}
         <Field label={R.username} value={username} onChange={setUsername} help={R.usernameHelp} autoFocus testId="sell-user" />
         <Field label={R.password} value={password} onChange={setPassword} help={R.passwordHelp} testId="sell-pass" />
         <Field label={R.name} value={name} onChange={setName} />
@@ -399,15 +419,21 @@ function SellForm({ api, me, state, onDone }: { api: MyApi; me: ResellerMe; stat
           <div className="flex flex-wrap gap-2">
             {me.packages.map((p) => (
               <Button key={p.id} size="sm" variant={pkg === p.id ? "primary" : "secondary"} onPress={() => setPkg(p.id)}>
-                {p.name} · {fmt(R.costShort, { n: p.credits })}
+                {trial ? p.name : `${p.name} · ${fmt(R.costShort, { n: p.credits })}`}
               </Button>
             ))}
           </div>
         </div>
-        <MonthsField months={months} setMonths={setMonths} />
-        <p className={`text-sm ${short ? "text-[var(--danger)]" : ""}`} role="status">
-          {short ? fmt(R.notEnough, { n: cost, have: me.credits }) : fmt(R.cost, { n: cost, left: me.credits - cost })}
-        </p>
+        {trial ? (
+          <p className="text-sm" role="status">{fmt(R.trialLeft, { n: left, max: me.trialsPerDay ?? 0 })}</p>
+        ) : (
+          <>
+            <MonthsField months={months} setMonths={setMonths} />
+            <p className={`text-sm ${short ? "text-[var(--danger)]" : ""}`} role="status">
+              {short ? fmt(R.notEnough, { n: cost, have: me.credits }) : fmt(R.cost, { n: cost, left: me.credits - cost })}
+            </p>
+          </>
+        )}
       </div>
     </ResponsiveOverlay>
   );

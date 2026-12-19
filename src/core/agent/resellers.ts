@@ -14,6 +14,10 @@ export interface Reseller {
   credits: number;
   /** 0: no limit. */
   maxLines: number;
+  /** Free 24-hour lines it may open in any 24 hours; 0: none. Older agents omit it. */
+  trialsPerDay?: number;
+  /** Trial lines opened in the last 24 hours. */
+  trialsUsed?: number;
   packages: ResellerPackage[];
   disabled: boolean;
   note?: string;
@@ -26,7 +30,7 @@ export interface ResellerMove {
   at: number;
   delta: number;
   balance: number;
-  /** recarga, venta or renovacion. */
+  /** recarga, venta, renovacion, traspaso or prueba. */
   reason: string;
   line?: string;
   actor?: string;
@@ -39,6 +43,8 @@ export interface ResellerMe {
   maxLines: number;
   lines: number;
   disabled: boolean;
+  trialsPerDay?: number;
+  trialsUsed?: number;
   packages: Array<{ id: number; name: string; credits: number; screens?: number }>;
 }
 
@@ -75,7 +81,7 @@ export function resellersApi(client: AgentClient) {
   const r = client.request.bind(client);
   return {
     list: async () => (await r<Reseller[] | null>("GET", `${base}/resellers`)) ?? [],
-    save: (username: string, v: Pick<Reseller, "name" | "maxLines" | "packages" | "disabled" | "note">) => r<Reseller>("PUT", `${base}/resellers/${enc(username)}`, v),
+    save: (username: string, v: Pick<Reseller, "name" | "maxLines" | "trialsPerDay" | "packages" | "disabled" | "note">) => r<Reseller>("PUT", `${base}/resellers/${enc(username)}`, v),
     remove: (username: string) => r<void>("DELETE", `${base}/resellers/${enc(username)}`),
     /** Negative takes credits away. */
     topUp: (username: string, credits: number, note: string) => r<Reseller>("POST", `${base}/resellers/${enc(username)}/credits`, { credits, note }),
@@ -91,6 +97,8 @@ export function myResellerApi(client: AgentClient) {
     moves: async () => (await r<ResellerMove[] | null>("GET", `${base}/reseller/moves`)) ?? [],
     lines: async (q = "") => (await r<ResellerLine[] | null>("GET", `${base}/reseller/lines${q ? `?q=${enc(q)}` : ""}`)) ?? [],
     sell: (s: ResellerSale) => r<ResellerLine>("POST", `${base}/reseller/lines`, s),
+    /** A free 24-hour line; months is ignored. */
+    trial: (s: ResellerSale) => r<ResellerLine>("POST", `${base}/reseller/trials`, s),
     edit: (id: number, v: { name: string; contact: string; note: string; state: "activo" | "corte" }) => r<ResellerLine>("PUT", `${base}/reseller/lines/${id}`, v),
     extend: (id: number, months: number) => r<ResellerLine>("POST", `${base}/reseller/lines/${id}/extend`, { months }),
     password: (id: number, password: string) => r<void>("POST", `${base}/reseller/lines/${id}/password`, { password }),

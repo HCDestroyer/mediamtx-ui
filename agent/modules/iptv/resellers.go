@@ -43,12 +43,19 @@ const resellerTables = `ALTER TABLE subscribers ADD COLUMN owner TEXT NOT NULL D
 	);
 	CREATE INDEX reseller_moves_user ON reseller_moves(username, id);`
 
+// resellerTrialsColumn is how many free 24-hour trial lines a reseller may open in any 24 hours (0: none).
+const resellerTrialsColumn = `ALTER TABLE resellers ADD COLUMN trials_per_day INTEGER NOT NULL DEFAULT 0;`
+
+// trialHours is how long a trial line works; renewing it turns it into a paid line.
+const trialHours = 24
+
 // Reasons of a credit movement.
 const (
-	MoveTopUp  = "recarga" // the operator adds (or takes away) credits
-	MoveSale   = "venta"   // a new line
-	MoveExtend = "renovacion"
+	MoveTopUp    = "recarga" // the operator adds (or takes away) credits
+	MoveSale     = "venta"   // a new line
+	MoveExtend   = "renovacion"
 	MoveHandOver = "traspaso" // the operator gives a line to a reseller or takes it back: no credits move
+	MoveTrial    = "prueba"   // a free trial line: no credits move, counts against the reseller's daily trials
 )
 
 const maxSaleMonths = 12
@@ -59,6 +66,7 @@ var (
 	ErrNotForSale  = errors.New("that package is not for sale to this reseller")
 	ErrResellerOff = errors.New("the reseller is disabled")
 	ErrLinkedLine  = errors.New("a line linked to Argos stays the operator's")
+	ErrTrialCap    = errors.New("the reseller used up its trial lines for today")
 )
 
 // ResellerPackage is a package a reseller may sell and what one month of it costs in credits.
@@ -69,15 +77,18 @@ type ResellerPackage struct {
 
 // Reseller is the operator's view of a reseller.
 type Reseller struct {
-	Username string            `json:"username"`
-	Name     string            `json:"name,omitempty"`
-	Credits  int64             `json:"credits"`
-	MaxLines int               `json:"maxLines"` // 0: no limit
-	Packages []ResellerPackage `json:"packages"`
-	Disabled bool              `json:"disabled"`
-	Note     string            `json:"note,omitempty"`
-	Created  int64             `json:"created"`
-	Lines    int               `json:"lines"` // lines it has now (not counting removed ones)
+	Username string `json:"username"`
+	Name     string `json:"name,omitempty"`
+	Credits  int64  `json:"credits"`
+	MaxLines int    `json:"maxLines"` // 0: no limit
+	// TrialsPerDay is how many free 24-hour lines it may open in any 24 hours; 0: none.
+	TrialsPerDay int               `json:"trialsPerDay"`
+	TrialsUsed   int               `json:"trialsUsed"` // trial lines opened in the last 24 hours
+	Packages     []ResellerPackage `json:"packages"`
+	Disabled     bool              `json:"disabled"`
+	Note         string            `json:"note,omitempty"`
+	Created      int64             `json:"created"`
+	Lines        int               `json:"lines"` // lines it has now (not counting removed ones)
 }
 
 // ResellerMove is one line of a reseller's credit history.
@@ -92,13 +103,14 @@ type ResellerMove struct {
 }
 
 const resellerCols = `username, name, credits, max_lines, packages, disabled, note, created,
-	(SELECT COUNT(*) FROM subscribers WHERE owner = resellers.username AND state != 'baja')`
+	(SELECT COUNT(*) FROM subscribers WHERE owner = resellers.username AND state != 'baja'), trials_per_day,
+	(SELECT COUNT(*) FROM reseller_moves m WHERE m.username = resellers.username AND m.reason = 'prueba' AND m.at > ?)`
 
 func scanReseller(sc interface{ Scan(...any) error }) (Reseller, error) {
 	var r Reseller
 	var pk string
 	var off int
-	err := sc.Scan(&r.Username, &r.Name, &r.Credits, &r.MaxLines, &pk, &off, &r.Note, &r.Created, &r.Lines)
+	err := sc.Scan(&r.Username, &r.Name, &r.Credits, &r.MaxLines, &pk, &off, &r.Note, &r.Created, &r.Lines, &r.TrialsPerDay, &r.TrialsUsed)
 	r.Disabled = off == 1
 	r.Packages = []ResellerPackage{}
 	_ = json.Unmarshal([]byte(pk), &r.Packages)
@@ -107,7 +119,7 @@ func scanReseller(sc interface{ Scan(...any) error }) (Reseller, error) {
 
 // Resellers lists the resellers by user.
 func (s *Store) Resellers() ([]Reseller, error) {
-	rows, err := s.db.Query(`SELECT ` + resellerCols + ` FROM resellers ORDER BY username`)
+	rows, err := s.db.Query(`SELECT `+resellerCols+` FROM resellers ORDER BY username`, s.trialsSince())
 	if err != nil {
 		return nil, err
 	}
@@ -128,12 +140,17 @@ func (s *Store) Reseller(username string) (Reseller, error) {
 	return s.resellerIn(s.db, username)
 }
 
+// trialsSince is the start of the rolling window the daily trials are counted in.
+func (s *Store) trialsSince() int64 {
+	return s.now().Add(-trialHours * time.Hour).Unix()
+}
+
 type queryRower interface {
 	QueryRow(string, ...any) *sql.Row
 }
 
 func (s *Store) resellerIn(q queryRower, username string) (Reseller, error) {
-	r, err := scanReseller(q.QueryRow(`SELECT `+resellerCols+` FROM resellers WHERE username = ?`, username))
+	r, err := scanReseller(q.QueryRow(`SELECT `+resellerCols+` FROM resellers WHERE username = ?`, s.trialsSince(), username))
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -149,6 +166,9 @@ func (s *Store) PutReseller(r Reseller) (Reseller, error) {
 	r.Name, r.Note = clean(r.Name, 120), clean(r.Note, 500)
 	if r.MaxLines < 0 || r.MaxLines > 100000 {
 		return r, fmt.Errorf("%w: the limit of lines must be 0 to 100000", ErrInvalid)
+	}
+	if r.TrialsPerDay < 0 || r.TrialsPerDay > 100 {
+		return r, fmt.Errorf("%w: the trial lines per day must be 0 to 100", ErrInvalid)
 	}
 	seen := map[int64]bool{}
 	pkgs := []ResellerPackage{}
@@ -166,10 +186,10 @@ func (s *Store) PutReseller(r Reseller) (Reseller, error) {
 		pkgs = append(pkgs, p)
 	}
 	pk, _ := json.Marshal(pkgs)
-	_, err := s.exec(`INSERT INTO resellers(username, name, max_lines, packages, disabled, note, created) VALUES(?, ?, ?, ?, ?, ?, ?)
+	_, err := s.exec(`INSERT INTO resellers(username, name, max_lines, packages, disabled, note, created, trials_per_day) VALUES(?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(username) DO UPDATE SET name = excluded.name, max_lines = excluded.max_lines, packages = excluded.packages,
-		disabled = excluded.disabled, note = excluded.note`,
-		r.Username, r.Name, r.MaxLines, string(pk), b2i(r.Disabled), r.Note, s.now().Unix())
+		disabled = excluded.disabled, note = excluded.note, trials_per_day = excluded.trials_per_day`,
+		r.Username, r.Name, r.MaxLines, string(pk), b2i(r.Disabled), r.Note, s.now().Unix(), r.TrialsPerDay)
 	if err != nil {
 		return r, err
 	}
@@ -329,6 +349,45 @@ func (s *Store) Sell(reseller string, in Sale) (Subscriber, error) {
 	return s.Subscriber(v.ID)
 }
 
+// Trial opens a free line for trialHours, for a reseller with trials left today. It must be a package the reseller
+// sells and it counts against its cap of lines; renewing it later (Extend) turns it into a paid line.
+func (s *Store) Trial(reseller string, in Sale) (Subscriber, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Subscriber{}, err
+	}
+	defer tx.Rollback()
+	r, err := s.resellerIn(tx, reseller)
+	if err != nil {
+		return Subscriber{}, err
+	}
+	if r.Disabled {
+		return Subscriber{}, ErrResellerOff
+	}
+	if r.TrialsUsed >= r.TrialsPerDay {
+		return Subscriber{}, ErrTrialCap
+	}
+	if r.MaxLines > 0 && r.Lines >= r.MaxLines {
+		return Subscriber{}, ErrLineCap
+	}
+	if _, err := r.price(in.PackageID, 1); err != nil {
+		return Subscriber{}, err
+	}
+	now := s.now()
+	v := Subscriber{Username: in.Username, Password: in.Password, Name: in.Name, Contact: in.Contact, Note: in.Note,
+		Kind: KindHome, State: StateActive, PackageID: in.PackageID, ExpiresAt: now.Add(trialHours * time.Hour).Unix(), Owner: reseller}
+	if v, err = s.createSubscriberTx(tx, v, true); err != nil {
+		return v, err
+	}
+	if _, err := move(tx, now.Unix(), reseller, 0, MoveTrial, fmt.Sprintf("%s · %d h", v.Username, trialHours), reseller); err != nil {
+		return v, err
+	}
+	if err := s.commit(tx); err != nil {
+		return v, err
+	}
+	return s.Subscriber(v.ID)
+}
+
 // Extend adds months to a reseller's line and pays for them; the package stays the line's.
 func (s *Store) Extend(reseller string, id int64, months int) (Subscriber, error) {
 	tx, err := s.db.Begin()
@@ -387,6 +446,7 @@ func (m *Module) resellerRoutes(mux *http.ServeMux, op, res func(http.HandlerFun
 	mux.HandleFunc("GET /api/v1/iptv/reseller/moves", res(m.myMoves))
 	mux.HandleFunc("GET /api/v1/iptv/reseller/lines", res(m.myLines))
 	mux.HandleFunc("POST /api/v1/iptv/reseller/lines", res(m.sellLine))
+	mux.HandleFunc("POST /api/v1/iptv/reseller/trials", res(m.trialLine))
 	mux.HandleFunc("PUT /api/v1/iptv/reseller/lines/{id}", res(m.editMyLine))
 	mux.HandleFunc("POST /api/v1/iptv/reseller/lines/{id}/extend", res(m.extendLine))
 	mux.HandleFunc("POST /api/v1/iptv/reseller/lines/{id}/password", res(m.myLinePassword))
@@ -396,7 +456,7 @@ func (m *Module) resellerRoutes(mux *http.ServeMux, op, res func(http.HandlerFun
 
 func resellerFail(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, ErrNoCredits), errors.Is(err, ErrLineCap), errors.Is(err, ErrResellerOff):
+	case errors.Is(err, ErrNoCredits), errors.Is(err, ErrLineCap), errors.Is(err, ErrResellerOff), errors.Is(err, ErrTrialCap):
 		httpx.WriteError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, ErrNotForSale):
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
@@ -517,7 +577,10 @@ func (m *Module) resellerMe(w http.ResponseWriter, r *http.Request) {
 		Lines    int    `json:"lines"`
 		Disabled bool   `json:"disabled"`
 		Packages []pkg  `json:"packages"`
-	}{Name: me.Name, Credits: me.Credits, MaxLines: me.MaxLines, Lines: me.Lines, Disabled: me.Disabled, Packages: []pkg{}}
+		Trials   int    `json:"trialsPerDay"`
+		Used     int    `json:"trialsUsed"`
+	}{Name: me.Name, Credits: me.Credits, MaxLines: me.MaxLines, Lines: me.Lines, Disabled: me.Disabled, Packages: []pkg{},
+		Trials: me.TrialsPerDay, Used: me.TrialsUsed}
 	for _, p := range me.Packages {
 		if full, err := m.store.Package(p.ID); err == nil {
 			out.Packages = append(out.Packages, pkg{ID: p.ID, Name: full.Name, Credits: p.Credits, Screens: full.Screens})
@@ -555,6 +618,19 @@ func (m *Module) sellLine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := m.store.Sell(module.Actor(r.Context()), in)
+	if err != nil {
+		resellerFail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusCreated, toMyLine(v))
+}
+
+func (m *Module) trialLine(w http.ResponseWriter, r *http.Request) {
+	var in Sale
+	if !httpx.DecodeBodyMax(w, r, &in, 1<<14) {
+		return
+	}
+	v, err := m.store.Trial(module.Actor(r.Context()), in)
 	if err != nil {
 		resellerFail(w, err)
 		return
