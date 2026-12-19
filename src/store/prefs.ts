@@ -3,8 +3,9 @@ import { persist } from "zustand/middleware";
 
 export type ThemePref = "system" | "light" | "dark";
 
-/** The six colour themes: the accent that marks the active section, the main button and focus. */
-export const ACCENTS = ["azul", "ambar", "verde", "coral", "violeta", "grafito"] as const;
+/** The colour themes: the accent that marks the active section, the main button and focus. Lima is the Nodo Play
+ * brand's and the default. */
+export const ACCENTS = ["lima", "azul", "ambar", "verde", "coral", "violeta", "grafito"] as const;
 export type AccentPref = (typeof ACCENTS)[number];
 
 /** Text size: "big" scales the whole panel (everything is sized in rem). */
@@ -42,7 +43,7 @@ export const usePrefs = create<PrefsState>()(
   persist(
     (set) => ({
       theme: "system",
-      accent: "azul",
+      accent: "lima",
       textSize: "normal",
       navOpen: {},
       setNavOpen: (group, open) => set((s) => ({ navOpen: { ...s.navOpen, [group]: open } })),
@@ -72,7 +73,7 @@ export function applyTheme(theme: ThemePref, accent: AccentPref = usePrefs.getSt
   const root = document.documentElement;
   root.classList.toggle("dark", resolved === "dark");
   root.setAttribute("data-theme", resolved);
-  root.setAttribute("data-accent", ACCENTS.includes(accent) ? accent : "azul");
+  root.setAttribute("data-accent", ACCENTS.includes(accent) ? accent : "lima");
   root.setAttribute("data-text", textSize === "big" ? "big" : "normal");
 }
 

@@ -765,9 +765,9 @@ internal fun MessageCard(
     val box = if (full) Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0xFF1D3A6B), Color(0xFF0A1020))))
     // A banner spans the width at the top or the bottom; in a corner, a side or the middle it keeps narrow.
     else if (m.kind == "banner" && (m.place == "abajo" || m.place == "arriba"))
-        modifier.padding(horizontal = px(64), vertical = px(40)).fillMaxWidth().background(Color(0xF0101216), shape)
-    else if (m.kind == "banner") modifier.padding(horizontal = px(64), vertical = px(40)).widthIn(max = px(760)).background(Color(0xF0101216), shape)
-    else modifier.widthIn(max = px(840)).padding(px(40)).background(Color(0xF0101216), shape)
+        modifier.padding(horizontal = px(64), vertical = px(40)).fillMaxWidth().background(Color(0xF00B0C0F), shape)
+    else if (m.kind == "banner") modifier.padding(horizontal = px(64), vertical = px(40)).widthIn(max = px(760)).background(Color(0xF00B0C0F), shape)
+    else modifier.widthIn(max = px(840)).padding(px(40)).background(Color(0xF00B0C0F), shape)
     Column(
         box.clickable(onClick = onOk).padding(horizontal = px(32), vertical = px(if (m.kind == "banner") 18 else 30)),
         horizontalAlignment = if (full) Alignment.CenterHorizontally else Alignment.Start,
@@ -820,14 +820,14 @@ internal fun UpdateCard(s: AppModel.UpdateState, tv: Boolean, modifier: Modifier
     val mb = "%.1f".format(s.app.size / 1048576.0)
     Column(
         modifier.padding(horizontal = px(64), vertical = px(40)).widthIn(max = px(900)).fillMaxWidth()
-            .background(Color(0xF0101216), RoundedCornerShape(px(26))).padding(horizontal = px(32), vertical = px(22)),
+            .background(Color(0xF00B0C0F), RoundedCornerShape(px(26))).padding(horizontal = px(32), vertical = px(22)),
         verticalArrangement = Arrangement.spacedBy(px(10)),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(px(20))) {
             Box(Modifier.size(px(56)).background(C.gold, CircleShape), contentAlignment = Alignment.Center) { T("↑", 28, C.ink, FontWeight.Black) }
             Column(Modifier.weight(1f)) {
                 T(if (loading) (if (s.progress >= 100) "INSTALANDO" else "DESCARGANDO · ${s.progress} %") else "ACTUALIZACIÓN", 17, C.gold, FontWeight.Black)
-                T("Nodo TV ${s.app.versionName.ifEmpty { s.app.versionCode.toString() }} lista para instalar", 26, weight = FontWeight.Black, maxLines = 2)
+                T("Nodo Play ${s.app.versionName.ifEmpty { s.app.versionCode.toString() }} lista para instalar", 26, weight = FontWeight.Black, maxLines = 2)
                 T(s.error.ifEmpty { if (loading) "Puede seguir viendo mientras se descarga." else "Mejoras de su operador · $mb MB. Tarda un minuto." }, 19,
                     if (s.error.isNotEmpty()) Color(0xFFFF8A8A) else C.muted, maxLines = 3)
             }

@@ -12,6 +12,7 @@ import { hasModule, useAgentInfo } from "../store/agentInfo";
 import { usePrefs } from "../store/prefs";
 import { hrefFor, useRoute, type Route } from "../router";
 import { NavLink } from "./NavLink";
+import { NodoMark } from "./NodoMark";
 import { ServerSelector } from "./ServerSelector";
 
 /**
@@ -278,9 +279,7 @@ export function Sidebar() {
     >
       <div className={`flex shrink-0 flex-col gap-5 pb-4 ${rail ? "items-center px-2" : "px-4"}`}>
         <a href={hrefFor({ name: "home" })} className={`flex items-center gap-2.5 ${rail ? "" : "px-2"}`} aria-label={t.app.name} title={rail ? t.app.name : undefined}>
-          <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-[var(--accent)] text-[var(--accent-foreground)]">
-            <Tv size={17} aria-hidden />
-          </span>
+          <NodoMark size={32} />
           {rail ? null : <span className="font-heading text-xl font-black">{t.app.name}</span>}
         </a>
         {rail ? null : <ServerSelector />}

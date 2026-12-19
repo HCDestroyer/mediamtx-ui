@@ -19,7 +19,7 @@ func TestWebTVIsServed(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Header().Get("Location"))
 	}
 	w := get("/tv/")
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Nodo TV") || !strings.Contains(w.Header().Get("Content-Security-Policy"), "script-src 'self'") {
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Nodo Play") || !strings.Contains(w.Header().Get("Content-Security-Policy"), "script-src 'self'") {
 		t.Fatalf("%d", w.Code)
 	}
 	// The page asks for its own files with the version of the app, and those are kept for long.

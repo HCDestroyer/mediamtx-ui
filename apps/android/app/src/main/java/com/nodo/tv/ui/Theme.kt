@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,10 +37,11 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// The palette of Nodo TV (agent/modules/iptv/tv/tv.css), so the app and the web TV look the same.
+// The palette of Nodo TV (agent/modules/iptv/tv/tv.css), so the app and the web TV look the same. The accent is the
+// Nodo Play lime (still named gold, as in the CSS) and the base the brand's screen black.
 object C {
-    val ink = Color(0xFF101216)
-    val panel = Color(0xE6101216)
+    val ink = Color(0xFF0B0C0F)
+    val panel = Color(0xE60B0C0F)
     val card = Color(0xFF1A1D23)
     val tile = Color(0xFF1C2027)
     val chip = Color(0xFF262B34)
@@ -48,7 +50,7 @@ object C {
     val text = Color(0xFFF4F1EA)
     val muted = Color(0xFFC3C8D2)
     val soft = Color(0xFFDDE1E8)
-    val gold = Color(0xFFFFC83D)
+    val gold = Color(0xFFB8FF3D)
     val green = Color(0xFF3DDC97)
     val red = Color(0xFFFF8A8A)
 }
@@ -135,6 +137,17 @@ fun Mono(text: String, sizePx: Int, modifier: Modifier = Modifier, bg: Color = C
         // [exact]: the text as given (a word such as "Nodo"), a little smaller when it is longer than initials.
         val shown = if (exact) text else initials(text)
         T(shown, if (shown.length > 3) sizePx / 4 else sizePx / 3, fg, FontWeight.Black, maxLines = 1)
+    }
+}
+
+/** The Nodo Play mark: Pantallín on the lime square, as on the launcher. */
+@Composable
+fun NodoMark(sizePx: Int, modifier: Modifier = Modifier) {
+    Box(modifier.size(px(sizePx)).background(C.gold, RoundedCornerShape(px(sizePx * 22 / 100))), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Image(
+            androidx.compose.ui.res.painterResource(com.nodo.tv.R.drawable.ic_launcher_foreground), contentDescription = "Nodo Play",
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 

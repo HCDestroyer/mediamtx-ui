@@ -193,7 +193,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         if (!Updater.canInstall(ctx)) {
             val opened = Updater.askPermission(ctx)
-            _update.value = s.copy(error = if (opened) "Active «Permitir de esta fuente» para Nodo TV y vuelva a pulsar Actualizar"
+            _update.value = s.copy(error = if (opened) "Active «Permitir de esta fuente» para Nodo Play y vuelva a pulsar Actualizar"
             else "Este equipo no deja instalar apps: pida al técnico que la actualice")
             return
         }

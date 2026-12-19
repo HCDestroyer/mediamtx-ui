@@ -2,7 +2,7 @@
 <resources>
     <style name="Theme.Nodo" parent="android:Theme.Material.NoActionBar.Fullscreen">
         <item name="android:windowBackground">@android:color/black</item>
-        <item name="android:colorAccent">#FFC83D</item>
+        <item name="android:colorAccent">#B8FF3D</item>
         <item name="android:windowNoTitle">true</item>
     </style>
 </resources>

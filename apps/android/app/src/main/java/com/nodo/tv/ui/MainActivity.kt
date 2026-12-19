@@ -141,7 +141,7 @@ fun NodoRoot(vm: AppModel, onExit: () -> Unit) {
             }
             is Screen.Rejected -> MessageScreen(
                 "Este servidor no es de su proveedor",
-                "Nodo TV solo se conecta a los servidores de su proveedor (${s.reason}).",
+                "Nodo Play solo se conecta a los servidores de su proveedor (${s.reason}).",
                 listOf("Cambiar servidor" to { vm.changeServer() }, "Reintentar" to { vm.start() }),
             )
             is Screen.Offline -> MessageScreen(

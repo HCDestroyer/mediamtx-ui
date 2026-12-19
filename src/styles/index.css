@@ -60,10 +60,14 @@
 }
 
 /*
- * Six colour themes (Mi perfil / Ajustes → Apariencia). Only the accent changes: the active section, the main
+ * Seven colour themes (Mi perfil / Ajustes → Apariencia). Only the accent changes: the active section, the main
  * button and the focus ring. Status colours (success, warning, danger) never change with the theme.
  * --accent-soft-foreground is the readable text on the soft accent background, set by hand so it passes 4.5:1.
  */
+/* Lima: the Nodo Play brand (lime #b8ff3d with screen black). Lime is never text on white: on the soft background the
+   readable text is a dark olive, and in dark mode the lime itself. */
+[data-accent="lima"] { --accent: #b8ff3d; --accent-foreground: #0b0c0f; --accent-soft-foreground: #3d6200; }
+.dark[data-accent="lima"] { --accent-soft-foreground: #b8ff3d; }
 [data-accent="azul"] { --accent: #2f6fed; --accent-foreground: #ffffff; --accent-soft-foreground: #1f4fb8; }
 [data-accent="ambar"] { --accent: #ffc83d; --accent-foreground: #16181d; --accent-soft-foreground: #7a5600; }
 [data-accent="verde"] { --accent: #20a464; --accent-foreground: #ffffff; --accent-soft-foreground: #146b41; }

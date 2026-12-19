@@ -90,7 +90,7 @@ fun LoaderRing(sizePx: Int = 96, label: String = "") {
             drawArc(track, 0f, 360f, false, style = Stroke(w))
             drawArc(gold, -90f, 100f, false, style = Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
         }
-        if (label.isNotEmpty()) Mono(label, (sizePx * 0.55f).toInt(), exact = label == "Nodo")
+        if (label == "Nodo") NodoMark((sizePx * 0.55f).toInt()) else if (label.isNotEmpty()) Mono(label, (sizePx * 0.55f).toInt())
     }
 }
 
@@ -170,7 +170,7 @@ fun ServerScreen(initial: String, error: String, onConnect: (String) -> Unit, on
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Solid {
         Column(Modifier.width(px(720)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(px(22))) {
-            Mono("Nodo", 72, exact = true)
+            NodoMark(72)
             T("Escriba la dirección de su proveedor", 36, weight = FontWeight.Black)
             T("Se la da su proveedor de cable o internet. Solo se pide una vez.", 20, C.muted)
             Field(value, { value = it }, "Dirección del servidor", keyboard = KeyboardType.Uri, done = { onConnect(value) }, focus = focus)
@@ -198,8 +198,8 @@ fun ModeScreen(looksLikeTv: Boolean, onPick: (Boolean) -> Unit) {
     ).sortedBy { if (it.first == looksLikeTv) 0 else 1 }
     Solid {
         Column(Modifier.widthIn(max = px(720)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(px(22))) {
-            Mono("Nodo", 72, exact = true)
-            T("¿Dónde va a ver Nodo TV?", 36, weight = FontWeight.Black)
+            NodoMark(72)
+            T("¿Dónde va a ver Nodo Play?", 36, weight = FontWeight.Black)
             T("Así se acomoda la pantalla. Puede cambiarlo después en Opciones.", 20, C.muted)
             choices.forEachIndexed { i, (tv, texts) ->
                 Column(verticalArrangement = Arrangement.spacedBy(px(6))) {
@@ -511,5 +511,5 @@ fun PayScreen(
 }
 
 /** Version line of the account panel; seven taps open the technician menu on a phone. */
-fun versionText(verified: Boolean) = "Nodo TV ${BuildConfig.VERSION_NAME}" + if (verified) "" else " · servidor sin verificar (versión de prueba)"
+fun versionText(verified: Boolean) = "Nodo Play ${BuildConfig.VERSION_NAME}" + if (verified) "" else " · servidor sin verificar (versión de prueba)"
 

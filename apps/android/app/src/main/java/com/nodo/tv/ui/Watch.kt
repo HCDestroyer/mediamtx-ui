@@ -1194,7 +1194,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
         lockHint?.let { hint ->
             Row(
                 Modifier.align(Alignment.BottomCenter).padding(start = px(24), end = px(24), bottom = px(48))
-                    .background(Color(0xF2101216), RoundedCornerShape(px(36)))
+                    .background(Color(0xF20B0C0F), RoundedCornerShape(px(36)))
                     .padding(start = px(12), end = px(28), top = px(12), bottom = px(12)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(px(16)),

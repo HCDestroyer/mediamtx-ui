@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="nodo_gold">#FFC83D</color>
-    <color name="nodo_ink">#101216</color>
+    <!-- Nodo Play: lime accent and screen black (brand manual, marketing branch). -->
+    <color name="nodo_lime">#B8FF3D</color>
+    <color name="nodo_ink">#0B0C0F</color>
 </resources>

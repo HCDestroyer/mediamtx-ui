@@ -7,7 +7,7 @@ const T = t.appearance;
 
 /** The swatch of each theme, as it looks in light mode. */
 const SWATCH: Record<AccentPref, string> = {
-  azul: "#2f6fed", ambar: "#ffc83d", verde: "#20a464", coral: "#f0623f", violeta: "#7c5cff", grafito: "#3a3f48",
+  lima: "#b8ff3d", azul: "#2f6fed", ambar: "#ffc83d", verde: "#20a464", coral: "#f0623f", violeta: "#7c5cff", grafito: "#3a3f48",
 };
 
 /** Segmented choice: a row of buttons, one pressed. */
@@ -28,7 +28,7 @@ function Segmented<V extends string>({ label, value, options, onChange }: { labe
 }
 
 /**
- * AppearanceCard picks how the panel looks on this device: one of six colour themes, light or dark, and the text size.
+ * AppearanceCard picks how the panel looks on this device: one of seven colour themes, light or dark, and the text size.
  * It is kept in this browser, so each person chooses their own.
  */
 export function AppearanceCard() {
@@ -47,7 +47,7 @@ export function AppearanceCard() {
               <button key={id} type="button" aria-pressed={accent === id} onClick={() => setAccent(id)} data-testid={`accent-${id}`}
                 className={`flex min-h-12 items-center gap-3 rounded-xl border-2 bg-[var(--surface)] px-3 text-left text-sm font-semibold transition-colors ${accent === id ? "border-[var(--accent)]" : "border-[var(--border)] hover:border-[var(--muted)]"}`}>
                 <span className="grid size-6 shrink-0 place-items-center rounded-md" style={{ background: SWATCH[id] }}>
-                  {accent === id ? <Check size={14} color={id === "ambar" ? "#16181d" : "#ffffff"} aria-hidden /> : null}
+                  {accent === id ? <Check size={14} color={id === "ambar" || id === "lima" ? "#16181d" : "#ffffff"} aria-hidden /> : null}
                 </span>
                 {T.accents[id]}
               </button>

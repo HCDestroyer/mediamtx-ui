@@ -1882,7 +1882,7 @@
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = url; // Safari and the TVs play HLS themselves
     } else {
-      failed(ch, { title: "Este navegador no reproduce el canal", text: "Abra Nodo TV en otro navegador, o en la app de su TV." });
+      failed(ch, { title: "Este navegador no reproduce el canal", text: "Abra Nodo Play en otro navegador, o en la app de su TV." });
       return;
     }
     // A channel nobody was watching starts about one segment behind live: quick, with a small cushion. On a link
