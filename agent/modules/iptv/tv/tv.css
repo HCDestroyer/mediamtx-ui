@@ -277,6 +277,9 @@ body.tuning video { opacity: 0.25; }
 .guide-body { flex: 1; min-height: 0; display: flex; gap: 1.5rem; }
 .guide-day { width: 28rem; flex: none; box-sizing: border-box; border-radius: 1.375rem; background: var(--card); padding: 1.25rem 1.375rem;
   display: flex; flex-direction: column; gap: 0.625rem; overflow: hidden; }
+/* Nothing in the card shrinks (old TVs would squash the channel's name under the programmes): rows that do not
+   fit are left out by renderDay instead. */
+.guide-day > * { flex-shrink: 0; }
 .guide-day.focus { box-shadow: 0 0 0 0.1875rem var(--ink), 0 0 0 0.5rem var(--gold); }
 .guide-day h2 { font-size: 1.375rem; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .guide-day h2 small { display: block; font-size: 1rem; font-weight: 800; color: var(--gold); letter-spacing: 0.04em; }

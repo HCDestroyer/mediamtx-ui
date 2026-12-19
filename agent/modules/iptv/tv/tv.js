@@ -2360,6 +2360,11 @@
       if (sel && p.description) row.appendChild(el("p", "", p.description));
       box.appendChild(row);
     });
+    // A long description can make the day taller than the card: the last programmes go rather than show cut.
+    requestAnimationFrame(function () {
+      var bottom = box.getBoundingClientRect().bottom - parseFloat(getComputedStyle(box).paddingBottom), rows = box.querySelectorAll(".prog");
+      for (var k = rows.length - 1; k > 0 && rows[k].getBoundingClientRect().bottom > bottom; k--) box.removeChild(rows[k]);
+    });
   }
 
   // dayHint says what the keys do in the day panel, for the programme picked.
