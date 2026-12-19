@@ -84,6 +84,9 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("GET /api/v1/iptv/billing/report", sup(m.getReport))
 
 	r.Mux.HandleFunc("POST /api/v1/iptv/import", r.Admin(m.importLines))
+	// The catalog file (catalog.go): categories, channels, bouquets, packages and logos, never subscribers or secrets.
+	r.Mux.HandleFunc("GET /api/v1/iptv/catalog/export", r.Admin(m.exportCatalog))
+	r.Mux.HandleFunc("POST /api/v1/iptv/catalog/import", r.Admin(m.importCatalog))
 
 	r.Mux.HandleFunc("GET /api/v1/iptv/devices", tech(m.listDevices))
 	r.Mux.HandleFunc("POST /api/v1/iptv/devices", tech(m.presetDevice))

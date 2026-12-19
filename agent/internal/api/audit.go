@@ -227,6 +227,8 @@ func describeIPTV(method string, parts []string) (action, service, msg string) {
 		return "iptv.subscriber.link", "", "subscriber" + id + " linked to Argos"
 	case parts[0] == "argos" && len(parts) >= 2:
 		return "iptv.argos." + parts[1], "", "Argos: " + strings.Join(parts[1:], " ")
+	case parts[0] == "catalog":
+		return "", "", "" // the module writes its own entry, with what changed (a dry run changes nothing)
 	case parts[0] == "import" || (len(parts) == 2 && parts[1] == "import"):
 		return "iptv." + parts[0] + ".import", "", "IPTV import: " + strings.Join(parts, " ")
 	case len(parts) >= 3:

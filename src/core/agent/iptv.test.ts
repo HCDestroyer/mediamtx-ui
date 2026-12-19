@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { USERNAME_RE, byRoom, groupsCsv, canDeliver, defaultDelivery, isOnline, fromDateInput, normalizeCode, generatePassword, move, playerUrls, statusOf, suggestUsername, toDateInput, validPassword, messageFor, messageLive, netAdvice, netIssues, qualityRows, appVersions, reviewChoice, takenServices } from "./iptv";
-import type { IptvDevice, IptvReviewStream } from "./iptv";
+import type { CatalogReport, IptvDevice, IptvReviewStream } from "./iptv";
+import { catalogChanges, iptvApi } from "./iptv";
+import type { AgentClient } from "./api";
 
 describe("iptv helpers", () => {
   it("suggests a free username from a name", () => {
@@ -160,5 +162,34 @@ describe("migration review", () => {
     expect([...takenServices(rows, matches, {})].sort()).toEqual(["noticias", "once"]);
     expect([...takenServices(rows, matches, { "10": "-", "11": "once" })].sort()).toEqual(["noticias", "once"]);
     expect([...takenServices(rows, matches, { "10": "tele" })].sort()).toEqual(["noticias", "tele"]);
+  });
+});
+
+describe("iptv catalog file", () => {
+  const counts = (n = 0) => ({ created: n, updated: 0, unchanged: 3, skipped: 1, removed: 0 });
+  const report = (o: Partial<CatalogReport> = {}): CatalogReport => ({
+    dryRun: true, mode: "merge", categories: counts(), channels: counts(), bouquets: counts(), packages: counts(), logos: counts(),
+    matched: [], missing: [], warnings: [], ...o,
+  });
+
+  it("counts only what would change", () => {
+    expect(catalogChanges(report())).toBe(0);
+    expect(catalogChanges(report({ logos: { created: 2, updated: 1, unchanged: 0, skipped: 4, removed: 3 } }))).toBe(6);
+  });
+
+  it("asks the node with the chosen mode, and confirms a replace only when applying", async () => {
+    const calls: string[] = [];
+    const client = { request: async (method: string, path: string) => { calls.push(`${method} ${path}`); return report(); } } as unknown as AgentClient;
+    const api = iptvApi(client);
+    await api.exportCatalog();
+    await api.importCatalog({}, { replace: true, dryRun: true, byName: true, packages: true });
+    await api.importCatalog({}, { replace: true, dryRun: false, byName: false, packages: false });
+    await api.importCatalog({}, { replace: false, dryRun: false, byName: true, packages: true });
+    expect(calls).toEqual([
+      "GET /api/v1/iptv/catalog/export",
+      "POST /api/v1/iptv/catalog/import?mode=replace&dryRun=1&byName=1&packages=1",
+      "POST /api/v1/iptv/catalog/import?mode=replace&dryRun=0&byName=0&packages=0&confirm=1",
+      "POST /api/v1/iptv/catalog/import?mode=merge&dryRun=0&byName=1&packages=1",
+    ]);
   });
 });
