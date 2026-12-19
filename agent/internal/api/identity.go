@@ -10,6 +10,9 @@ import (
 	"sync"
 	"unicode"
 	"unicode/utf8"
+
+	"nodo/agent/internal/configbundle"
+	"nodo/agent/internal/media"
 )
 
 // The node's own name ("Hotel Centro", "Headend norte"). An administrator sets it in the panel; every panel that
@@ -114,3 +117,47 @@ func writeNodeFile(path string, data []byte) error {
 	}
 	return os.Rename(tmp.Name(), path)
 }
+
+// nodeSection carries the node's name in the configuration file ("node": {"name": "..."}), so a restored or copied
+// node keeps it. It is no secret: it travels with or without them.
+type nodeSection struct{ s *Server }
+
+func (n nodeSection) Key() string { return "node" }
+
+func (n nodeSection) Export(bool) any { return nodeIdentity{Name: n.s.nodeName()} }
+
+func (n nodeSection) Plan(raw json.RawMessage, opt configbundle.Options, sec *configbundle.Section, early, _ *[]configbundle.Step) {
+	var v nodeIdentity
+	if err := json.Unmarshal(raw, &v); err != nil {
+		sec.Errors = append(sec.Errors, "node: "+err.Error())
+		return
+	}
+	name, err := cleanNodeName(v.Name)
+	if err != nil {
+		sec.Errors = append(sec.Errors, "node: "+err.Error())
+		return
+	}
+	// Merging never blanks a name the node already has; replacing makes it equal to the file.
+	if name == "" && !opt.Replace {
+		sec.Skipped++
+		return
+	}
+	if name == n.s.nodeName() {
+		sec.Skipped++
+		return
+	}
+	p := n.s.nodePath()
+	if p == "" {
+		sec.Warnings = append(sec.Warnings, "this node keeps no files: the name was ignored")
+		return
+	}
+	sec.Updated++
+	b, _ := json.Marshal(nodeIdentity{Name: name})
+	*early = append(*early, func() error {
+		nodeMu.Lock()
+		defer nodeMu.Unlock()
+		return writeNodeFile(p, b)
+	})
+}
+
+func (nodeSection) PrepareServices(json.RawMessage, configbundle.Options, *media.Config) {}

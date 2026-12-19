@@ -1610,6 +1610,7 @@ export const es = {
     sectionDvb: "Receptores satelitales",
     sectionSoftcam: "Servidores de tarjeta",
     sectionAccounts: "Cuentas",
+    sectionNode: "Nombre del Nodo",
     counts: "{created} nuevos · {updated} cambiados · {skipped} sin cambios · {removed} eliminados",
     nothing: "No hay nada que cambiar.",
     run: "Importar",

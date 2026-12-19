@@ -14,6 +14,7 @@ const maxConfigImport = 32 << 20
 
 func (s *Server) node() configbundle.Node {
 	n := configbundle.Node{Services: s.mgr, Play: s.cfg.PlayStore, Accounts: s.cfg.Accounts, Version: s.cfg.Info.Version}
+	n.Extensions = append(n.Extensions, nodeSection{s})
 	for _, m := range s.cfg.Modules {
 		if e, ok := m.(configbundle.Extension); ok {
 			n.Extensions = append(n.Extensions, e)

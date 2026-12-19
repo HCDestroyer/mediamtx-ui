@@ -15,6 +15,7 @@ const SECTIONS = [
   ["dvb", t.nodeConfig.sectionDvb],
   ["softcam", t.nodeConfig.sectionSoftcam],
   ["accounts", t.nodeConfig.sectionAccounts],
+  ["node", t.nodeConfig.sectionNode],
 ] as const;
 
 const changes = (s: NodeConfigSection) => s.created + s.updated + s.removed;

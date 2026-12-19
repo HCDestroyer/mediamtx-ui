@@ -61,3 +61,39 @@ func TestDescribeNodeRename(t *testing.T) {
 		t.Fatalf("audit action %q", a)
 	}
 }
+
+func TestTheConfigurationFileCarriesTheNodeName(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	newNode := func() *httptest.Server {
+		mgr := service.NewManager(ctx, media.Config{}, slog.New(slog.NewTextHandler(io.Discard, nil)), nopStore{})
+		srv := httptest.NewServer(New(Config{Token: token, DataDir: t.TempDir()}, mgr))
+		t.Cleanup(func() { srv.Close(); mgr.StopAll() })
+		return srv
+	}
+	bearer := "Bearer " + token
+	a, b := newNode(), newNode()
+	do(t, a, "PUT", "/api/v1/node", bearer, `{"name":"Hotel Centro"}`)
+	_, file := do(t, a, "GET", "/api/v1/config/export?secrets=0", bearer, "")
+	if !strings.Contains(file, `"node":{"name":"Hotel Centro"}`) {
+		t.Fatalf("the file carries the name: %s", file)
+	}
+	resp, rep := do(t, b, "POST", "/api/v1/config/import?dryRun=1", bearer, file)
+	if resp.StatusCode != 200 || !strings.Contains(rep, `"node":{"created":0,"updated":1`) {
+		t.Fatalf("dry run: %d %s", resp.StatusCode, rep)
+	}
+	if _, body := do(t, b, "GET", "/api/v1/info", bearer, ""); strings.Contains(body, `"name"`) {
+		t.Fatalf("a dry run changes nothing: %s", body)
+	}
+	if resp, rep := do(t, b, "POST", "/api/v1/config/import", bearer, file); resp.StatusCode != 200 {
+		t.Fatalf("import: %d %s", resp.StatusCode, rep)
+	}
+	if _, body := do(t, b, "GET", "/api/v1/info", bearer, ""); !strings.Contains(body, `"name":"Hotel Centro"`) {
+		t.Fatalf("the copy has the name: %s", body)
+	}
+	// Merging a file without a name keeps the node's own.
+	do(t, b, "POST", "/api/v1/config/import", bearer, strings.Replace(file, `"node":{"name":"Hotel Centro"}`, `"node":{"name":""}`, 1))
+	if _, body := do(t, b, "GET", "/api/v1/info", bearer, ""); !strings.Contains(body, `"name":"Hotel Centro"`) {
+		t.Fatalf("a merge never blanks the name: %s", body)
+	}
+}

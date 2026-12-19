@@ -533,7 +533,7 @@ export interface NodeConfigReport {
   dryRun: boolean;
   mode: "merge" | "replace";
   applied: boolean;
-  sections: Partial<Record<"services" | "play" | "dvb" | "softcam" | "accounts", NodeConfigSection>>;
+  sections: Partial<Record<"services" | "play" | "dvb" | "softcam" | "accounts" | "node", NodeConfigSection>>;
   errors: string[];
 }
 
