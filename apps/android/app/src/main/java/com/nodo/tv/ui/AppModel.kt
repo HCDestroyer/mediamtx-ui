@@ -122,9 +122,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var device: DeviceState? = null
         private set(v) {
             field = v
+            _dev.value = v
             // The operator turning kids mode off is how a family that forgot its PIN starts again.
             if (v != null && v.id != Xtream.DEVICE_ID && !v.config.kids && store.kidsPin.isNotEmpty()) store.kidsPin = ""
         }
+    private val _dev = MutableStateFlow<DeviceState?>(null)
+    /** The device as the node last answered it, for the screens that follow its config (kids mode) live. */
+    val dev: StateFlow<DeviceState?> = _dev
+    /** The TV is on with nothing over it (no menu, no kids mode, no message): a payment reminder may come up. */
+    @Volatile var plainWatch = false
     var api: Api? = null
         private set
     var player: NodoPlayer? = null
@@ -830,6 +836,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                         return@launch
                     }
                     if (player?.reconfigure(d.config) == true) _current.value?.let { player?.play(it) }
+                    // A payment that falls due while the family watches: the reminder comes up within the half
+                    // minute, once nothing else is on screen, as when the app opens.
+                    if (d.account?.screen != "recordatorio") reminderShown = false
+                    else if (!reminderShown && plainWatch && _screen.value is Screen.Watch) {
+                        reminderShown = true
+                        _screen.value = Screen.Pay(runCatching { a.statement() }.getOrNull(), reminder = true, cutChannel = null)
+                        continue
+                    }
                     val l = a.lineup(_lineup.value?.version)
                     if (l != null) _lineup.value = l
                     val cur = _lineup.value

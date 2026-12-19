@@ -103,7 +103,8 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     val favourites by vm.favourites.collectAsState()
     val net by vm.net.collectAsState()
     val kidsOff by vm.kidsOff.collectAsState()
-    val kids = vm.device?.config?.kids == true && !kidsOff
+    val dev by vm.dev.collectAsState()
+    val kids = dev?.config?.kids == true && !kidsOff
     val kidsPick by vm.kidsPick.collectAsState()
     val player = vm.player
     val idle = remember { kotlinx.coroutines.flow.MutableStateFlow<PlayState>(PlayState.Idle) }
@@ -183,6 +184,20 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     }
     // Going into kids mode, or out of it, starts the controls afresh: no number pad left open, the whole list again.
     LaunchedEffect(kids) { numPad = false; number = ""; category = 0 }
+    // The operator switches kids mode from the panel while the TV is on (it shows within the half minute of the
+    // device check): on, the kids' tiles come up; off, the TV leaves the tiles, the PIN or bedtime and plays again.
+    var wasKids by remember { mutableStateOf(kids) }
+    LaunchedEffect(kids) {
+        if (!wasKids && kids && layer == Layer.None) layer = Layer.Kids
+        if (wasKids && !kids && !kidsOff && (layer == Layer.Kids || layer == Layer.Bed || layer == Layer.Pin)) {
+            val rested = layer == Layer.Bed
+            layer = Layer.None
+            if (rested) current?.let { vm.tune(it) }
+        }
+        wasKids = kids
+    }
+    LaunchedEffect(layer, kids, msg) { vm.plainWatch = layer == Layer.None && !kids && msg == null }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.plainWatch = false } }
     /** One step through the kids' channels (never the whole list). */
     fun kidsStep(d: Int) {
         if (kidsList.isEmpty()) return
