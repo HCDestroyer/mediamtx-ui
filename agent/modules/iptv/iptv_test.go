@@ -441,3 +441,33 @@ func TestXtreamAcceptsAForm(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 }
+
+func TestCreateColumnsOnOneLine(t *testing.T) {
+	name, cols := createColumns("CREATE TABLE IF NOT EXISTS `streams` (`id` int NOT NULL AUTO_INCREMENT,`price` decimal(10,2) DEFAULT '0,5'," +
+		"`stream_display_name` text COMMENT 'name, as shown',PRIMARY KEY (`id`),KEY `k` (`id`,`price`)) ENGINE=InnoDB")
+	if name != "streams" || strings.Join(cols, ",") != "id,price,stream_display_name" {
+		t.Fatalf("one line: %q %v", name, cols)
+	}
+	_, cols = createColumns("CREATE TABLE `streams_categories` (\n  `id` int NOT NULL,\n  `category_type` varchar(255),\n  `category_name` varchar(255),\n" +
+		"  `parent_id` int,\n  `cat_order` int,\n  PRIMARY KEY (`id`)\n) ENGINE=InnoDB;")
+	if strings.Join(cols, ",") != "id,category_type,category_name,parent_id,cat_order" {
+		t.Fatalf("mysqldump layout: %v", cols)
+	}
+}
+
+func TestImportWarnsAboutRowsWithoutColumns(t *testing.T) {
+	m, _ := newModule(t)
+	data := "INSERT INTO `streams` VALUES (1,1,'[7]','Canal','',NULL);\n" +
+		"CREATE TABLE `lines` (\n  `id` int,\n  `username` varchar(255),\n  `password` varchar(255)\n);\nINSERT INTO `lines` VALUES (1,'ana','clave');\n"
+	rep, err := m.Import(ImportRequest{Data: data, DryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Lines != 1 || len(rep.Errors) != 1 || !strings.Contains(rep.Errors[0], "table streams") {
+		t.Fatalf("warning: %+v", rep)
+	}
+	// Nothing readable at all: the error says why.
+	if _, err := m.Import(ImportRequest{Data: "INSERT INTO `lines` VALUES (1,'ana','clave');\n", DryRun: true}); err == nil || !strings.Contains(err.Error(), "column list") {
+		t.Fatalf("no columns: %v", err)
+	}
+}

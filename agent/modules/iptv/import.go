@@ -83,6 +83,7 @@ type oldStream struct {
 }
 
 type oldData struct {
+	warnings   []string // what the import could not read, for the report
 	categories []Category
 	bouquets   []Bouquet // Channels holds old stream ids until mapped
 	streams    []oldStream
@@ -228,6 +229,7 @@ func (m *Module) apply(d oldData, manual map[string]string, dry bool) (ImportRep
 		}
 	}
 	rep.ChannelsMatched = len(rep.Matches)
+	rep.Errors = append(rep.Errors, d.warnings...)
 	rep.Categories = len(d.categories)
 	rep.Bouquets = len(d.bouquets)
 
@@ -393,6 +395,11 @@ func parseDump(s string) (oldData, error) {
 		return oldData{}, err
 	}
 	var d oldData
+	for _, name := range []string{"lines", "users", "bouquets", "streams", "streams_categories", "stream_categories"} {
+		if t := tables[name]; t != nil && len(t.rows) > 0 && len(t.cols) == 0 {
+			d.warnings = append(d.warnings, fmt.Sprintf("table %s: %d rows without a column list (its CREATE TABLE is missing or was not understood); they were skipped", name, len(t.rows)))
+		}
+	}
 	pick := func(names ...string) *table {
 		for _, n := range names {
 			if t := tables[n]; t != nil {
@@ -464,6 +471,9 @@ func parseDump(s string) (oldData, error) {
 		}
 	}
 	if len(d.lines) == 0 && len(d.bouquets) == 0 && len(d.streams) == 0 {
+		if len(d.warnings) > 0 {
+			return d, errors.New(strings.Join(d.warnings, "; "))
+		}
 		return d, errors.New("the dump has no lines, bouquets or streams tables")
 	}
 	return d, nil
@@ -614,25 +624,66 @@ func unquoteIdent(s string) string {
 	return s
 }
 
-// createColumns reads the table name and the column names, in order, of a CREATE TABLE.
+// createColumns reads the table name and the column names, in order, of a CREATE TABLE, whether each column is on
+// its own line (mysqldump) or all on one.
 func createColumns(stmt string) (string, []string) {
 	open := strings.IndexByte(stmt, '(')
 	if open < 0 {
 		return "", nil
 	}
 	head := strings.Fields(stmt[:open])
+	if len(head) == 0 {
+		return "", nil
+	}
 	name := unquoteIdent(head[len(head)-1])
 	var cols []string
-	for _, line := range strings.Split(stmt[open+1:], "\n") {
-		line = strings.TrimSpace(line)
-		if !strings.HasPrefix(line, "`") {
+	for _, def := range splitDefinitions(stmt[open+1:]) {
+		def = strings.TrimSpace(def)
+		word := def
+		if i := strings.IndexAny(def, " \t\r\n("); i >= 0 {
+			word = def[:i]
+		}
+		switch strings.ToUpper(word) {
+		case "", "PRIMARY", "KEY", "UNIQUE", "INDEX", "CONSTRAINT", "FULLTEXT", "SPATIAL", "FOREIGN", "CHECK":
 			continue
 		}
-		if end := strings.IndexByte(line[1:], '`'); end >= 0 {
-			cols = append(cols, line[1:1+end])
+		if c := unquoteIdent(word); c != "" {
+			cols = append(cols, c)
 		}
 	}
 	return name, cols
+}
+
+// splitDefinitions splits the body of a CREATE TABLE at its top-level commas, up to the parenthesis that closes it:
+// the commas inside decimal(10,2), KEY (a,b) or a quoted COMMENT stay where they are.
+func splitDefinitions(body string) []string {
+	var out []string
+	depth, start := 0, 0
+	var quote byte
+	for i := 0; i < len(body); i++ {
+		c := body[i]
+		switch {
+		case quote != 0:
+			if c == '\\' {
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '\'' || c == '"' || c == '`':
+			quote = c
+		case c == '(':
+			depth++
+		case c == ')':
+			if depth == 0 {
+				return append(out, body[start:i])
+			}
+			depth--
+		case c == ',' && depth == 0:
+			out = append(out, body[start:i])
+			start = i + 1
+		}
+	}
+	return append(out, body[start:])
 }
 
 // insertRows reads INSERT INTO `t` [(cols)] VALUES (...),(...).
