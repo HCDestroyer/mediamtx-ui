@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -212,5 +213,35 @@ func TestImportKeepsTheResellersAndTheirLines(t *testing.T) {
 	_, _ = m.Import(ImportRequest{Data: resellerDump})
 	if r, _ = m.store.Reseller("pedro"); r.Credits != 120 {
 		t.Fatalf("credits after a second import: %d", r.Credits)
+	}
+}
+
+// The reseller's line view offers the same addresses as the operator's and builds the links with the one asked for
+// (?origin=N): a domain and an IP migrated from another panel, both in use by its clients.
+func TestResellerListsTakeTheChosenAddress(t *testing.T) {
+	m, _ := newModule(t)
+	basic, err := m.store.PutPackage(Package{Name: "Básico", Screens: 1, Active: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	urls, _ := cleanPublicURLs([]string{"http://tv.example", "http://203.0.113.5"})
+	m.mu.Lock()
+	m.cfg.Listen, m.cfg.PublicURLs = ":80", urls
+	m.mu.Unlock()
+	api := resellerAPI(t, m)
+	api("sara", "PUT", "/api/v1/iptv/resellers/pedro", map[string]any{"packages": []map[string]any{{"id": basic.ID, "credits": 1}}}, nil)
+	api("sara", "POST", "/api/v1/iptv/resellers/pedro/credits", map[string]any{"credits": 1}, nil)
+	var line myLine
+	if code := api("pedro", "POST", "/api/v1/iptv/reseller/lines", map[string]any{"username": "cliente-01", "password": "clave-segura", "packageId": basic.ID, "months": 1}, &line); code != 201 {
+		t.Fatalf("sell: %d", code)
+	}
+	path := "/api/v1/iptv/reseller/lines/" + itoa(int(line.ID)) + "/lists"
+	var l ListLinks
+	if code := api("pedro", "GET", path, nil, &l); code != 200 || l.Server != "http://tv.example" || len(l.Origins) < 2 || l.Origins[1] != "http://203.0.113.5" {
+		t.Fatalf("default: %d %+v", code, l)
+	}
+	if code := api("pedro", "GET", path+"?origin=1", nil, &l); code != 200 || l.Server != "http://203.0.113.5" ||
+		!strings.HasPrefix(l.M3UPlus, "http://203.0.113.5/get.php?username=cliente-01&") {
+		t.Fatalf("origin=1: %d %+v", code, l)
 	}
 }

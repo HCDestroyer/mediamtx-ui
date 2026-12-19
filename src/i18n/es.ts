@@ -3093,6 +3093,8 @@ export const es = {
     connect: "Datos de conexión",
     connectHelp: "Para la app del cliente: servidor, usuario y la contraseña que le diste. O la lista M3U.",
     server: "Servidor",
+    origin: "Dirección del servidor",
+    originHelp: "Los datos y la lista se arman con la dirección que elijas: usa la que alcance la red de tu cliente.",
     m3u: "Lista M3U",
     copy: "Copiar",
     copied: "Copiado.",
