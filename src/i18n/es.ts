@@ -3104,6 +3104,7 @@ export const es = {
     trialOpened: "Línea de prueba abierta por 24 horas.",
     trialChip: "Prueba",
     viewsLabel: "Mostrar líneas",
+    noCredits: "Sin créditos",
     export: "Exportar",
     exportYes: "Sí",
     exportHeader: ["Usuario", "Nombre", "Contacto", "Paquete", "Vence", "Estado", "Prueba", "Nota", "Última conexión"],

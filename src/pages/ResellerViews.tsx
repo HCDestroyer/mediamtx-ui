@@ -73,10 +73,15 @@ function Moves({ moves }: { moves: ResellerMove[] | null }) {
             {m.line ? <span className="text-[var(--muted)]"> · {m.line}</span> : null}
             <span className="block text-xs text-[var(--muted)]">{new Date(m.at * 1000).toLocaleString("es")}{m.actor ? ` · ${m.actor}` : ""}</span>
           </span>
-          <span className="shrink-0 tabular-nums">
-            <span className={m.delta < 0 ? "text-[var(--danger)]" : "text-[var(--success)]"}>{m.delta > 0 ? `+${m.delta}` : m.delta}</span>
-            <span className="text-[var(--muted)]"> → {m.balance}</span>
-          </span>
+          {m.delta === 0 ? (
+            // A hand-over, a trial or its removal moves no credits: no amount to show.
+            <span className="shrink-0 text-xs text-[var(--muted)]">{R.noCredits}</span>
+          ) : (
+            <span className="shrink-0 tabular-nums">
+              <span className={m.delta < 0 ? "text-[var(--danger)]" : "text-[var(--success)]"}>{m.delta > 0 ? `+${m.delta}` : m.delta}</span>
+              <span className="text-[var(--muted)]"> → {m.balance}</span>
+            </span>
+          )}
         </li>
       ))}
     </ul>
@@ -364,7 +369,7 @@ export default function ResellerHome() {
                 <div className="min-w-0 flex-1 basis-48">
                   <p className="break-words font-semibold">{l.username}{l.name ? <span className="font-normal text-[var(--muted)]"> · {l.name}</span> : null}</p>
                   <p className="break-words text-xs text-[var(--muted)]">
-                    {pkgName(l.packageId)}{l.expiresAt ? ` · ${fmt(late ? R.expired : R.expires, { date: day(l.expiresAt) })}` : ""}{l.contact ? ` · ${l.contact}` : ""}
+                    {[pkgName(l.packageId), l.expiresAt ? fmt(late ? R.expired : R.expires, { date: day(l.expiresAt) }) : "", l.contact ?? ""].filter(Boolean).join(" · ")}
                   </p>
                 </div>
                 {isTrial(l) ? <Chip size="sm" variant="soft" color="accent">{R.trialChip}</Chip> : null}
