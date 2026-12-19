@@ -71,6 +71,9 @@ type Message struct {
 	Seconds int `json:"seconds,omitempty"`
 	// Position is where a banner or a reminder shows (msgPositions); empty: the kind's own place.
 	Position string `json:"position,omitempty"`
+	// Once shows the message a single time on each device: at once on the TVs that are on, and on the others the next
+	// time they start, until it ends (Ends) or is turned off. The server keeps which devices saw it.
+	Once bool `json:"once,omitempty"`
 	// Image is the hash of its picture, if it has one (uploaded apart: PUT /messages/{id}/image).
 	Image   string `json:"image,omitempty"`
 	Active  bool   `json:"active"`
@@ -80,6 +83,8 @@ type Message struct {
 	Shown   int64 `json:"shown"`
 	Closed  int64 `json:"closed"`
 	Watched int64 `json:"watched"`
+	// Reach is how many devices saw a single-time message.
+	Reach int64 `json:"reach,omitempty"`
 }
 
 const messagesTable = `CREATE TABLE messages (
@@ -113,16 +118,29 @@ const messageSeqTable = `CREATE TABLE message_seq (n INTEGER NOT NULL);
 const messagesPlaceColumns = `ALTER TABLE messages ADD COLUMN seconds INTEGER NOT NULL DEFAULT 0;
 	ALTER TABLE messages ADD COLUMN position TEXT NOT NULL DEFAULT '';`
 
+// messageOnceTables keeps the single-time messages and which device saw each, so a box that is reset or reinstalled
+// does not show it again.
+const messageOnceTables = `ALTER TABLE messages ADD COLUMN once INTEGER NOT NULL DEFAULT 0;
+	CREATE TABLE message_seen (
+		message_id INTEGER NOT NULL,
+		device_id INTEGER NOT NULL,
+		at INTEGER NOT NULL,
+		PRIMARY KEY (message_id, device_id)
+	) WITHOUT ROWID;
+	CREATE INDEX message_seen_device ON message_seen(device_id);`
+
 const messageCols = `id, kind, title, text, channel, event_at, starts, ends, hour_from, hour_to, max_per_day, target, target_value,
 	kids, active, created, updated, shown, closed, watched, seconds, position,
-	COALESCE((SELECT hash FROM message_images i WHERE i.message_id = messages.id), '')`
+	COALESCE((SELECT hash FROM message_images i WHERE i.message_id = messages.id), ''), once,
+	(SELECT COUNT(*) FROM message_seen s WHERE s.message_id = messages.id)`
 
 func scanMessage(row interface{ Scan(...any) error }) (Message, error) {
 	var m Message
-	var kids, active int
+	var kids, active, once int
 	err := row.Scan(&m.ID, &m.Kind, &m.Title, &m.Text, &m.Channel, &m.EventAt, &m.Starts, &m.Ends, &m.From, &m.To, &m.MaxPerDay,
-		&m.Target, &m.TargetValue, &kids, &active, &m.Created, &m.Updated, &m.Shown, &m.Closed, &m.Watched, &m.Seconds, &m.Position, &m.Image)
-	m.Kids, m.Active = kids == 1, active == 1
+		&m.Target, &m.TargetValue, &kids, &active, &m.Created, &m.Updated, &m.Shown, &m.Closed, &m.Watched, &m.Seconds, &m.Position, &m.Image,
+		&once, &m.Reach)
+	m.Kids, m.Active, m.Once = kids == 1, active == 1, once == 1
 	return m, err
 }
 
@@ -201,6 +219,9 @@ func (s *Store) PutMessage(m Message) (Message, error) {
 	if m.Kind != MsgEvent {
 		m.Channel, m.EventAt = "", 0
 	}
+	if m.Once {
+		m.MaxPerDay = 1
+	}
 	now := s.now().Unix()
 	m.Updated = now
 	if m.ID == 0 {
@@ -214,17 +235,18 @@ func (s *Store) PutMessage(m Message) (Message, error) {
 			return m, err
 		}
 		if _, err := tx.Exec(`INSERT INTO messages (id, kind, title, text, channel, event_at, starts, ends, hour_from, hour_to, max_per_day,
-			target, target_value, kids, active, created, updated, seconds, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			target, target_value, kids, active, created, updated, seconds, position, once) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			m.ID, m.Kind, m.Title, m.Text, m.Channel, m.EventAt, m.Starts, m.Ends, m.From, m.To, m.MaxPerDay, m.Target, m.TargetValue,
-			b2i(m.Kids), b2i(m.Active), m.Created, m.Updated, m.Seconds, m.Position); err != nil {
+			b2i(m.Kids), b2i(m.Active), m.Created, m.Updated, m.Seconds, m.Position, b2i(m.Once)); err != nil {
 			return m, err
 		}
 		return m, s.commit(tx)
 	}
 	res, err := s.exec(`UPDATE messages SET kind = ?, title = ?, text = ?, channel = ?, event_at = ?, starts = ?, ends = ?,
-		hour_from = ?, hour_to = ?, max_per_day = ?, target = ?, target_value = ?, kids = ?, active = ?, updated = ?, seconds = ?, position = ? WHERE id = ?`,
+		hour_from = ?, hour_to = ?, max_per_day = ?, target = ?, target_value = ?, kids = ?, active = ?, updated = ?, seconds = ?, position = ?,
+		once = ? WHERE id = ?`,
 		m.Kind, m.Title, m.Text, m.Channel, m.EventAt, m.Starts, m.Ends, m.From, m.To, m.MaxPerDay, m.Target, m.TargetValue,
-		b2i(m.Kids), b2i(m.Active), m.Updated, m.Seconds, m.Position, m.ID)
+		b2i(m.Kids), b2i(m.Active), m.Updated, m.Seconds, m.Position, b2i(m.Once), m.ID)
 	if err != nil {
 		return m, err
 	}
@@ -249,10 +271,42 @@ func (s *Store) DeleteMessage(id int64) error {
 	if err != nil {
 		return err
 	}
+	_, _ = s.db.Exec(`DELETE FROM message_seen WHERE message_id = ?`, id)
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// MarkSeen records that a device showed a single-time message; it is not offered to that device again.
+func (s *Store) MarkSeen(msgID, deviceID int64) error {
+	res, err := s.db.Exec(`INSERT OR IGNORE INTO message_seen(message_id, device_id, at)
+		SELECT id, ?, ? FROM messages WHERE id = ? AND once = 1`, deviceID, s.now().Unix(), msgID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		s.gen.Add(1)
+	}
+	return nil
+}
+
+// SeenBy lists the single-time messages a device has already shown.
+func (s *Store) SeenBy(deviceID int64) (map[int64]bool, error) {
+	rows, err := s.db.Query(`SELECT message_id FROM message_seen WHERE device_id = ?`, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
 }
 
 // CountMessage adds one to a message's counts: shown, closed or watched.
@@ -387,6 +441,7 @@ type TVMessage struct {
 	Seconds   int    `json:"seconds,omitempty"`  // a banner: how long it stays up (0: the TV's own)
 	Position  string `json:"position,omitempty"` // a banner or a reminder: where it shows (empty: its own place)
 	Image     string `json:"image,omitempty"`    // path of its picture on this server: /nodo/v1/imagenes/{hash}
+	Once      bool   `json:"once,omitempty"`     // shown a single time on the device: it reports "visto" and the server stops offering it
 }
 
 // deviceMessages answers GET /nodo/v1/mensajes: the messages on now for the device's subscriber.
@@ -405,14 +460,19 @@ func (m *Module) deviceMessages(w http.ResponseWriter, r *http.Request) {
 				problem(w, http.StatusInternalServerError, "error", "server error")
 				return
 			}
+			seen, err := m.store.SeenBy(d.ID)
+			if err != nil {
+				problem(w, http.StatusInternalServerError, "error", "server error")
+				return
+			}
 			now := m.store.now()
 			for _, msg := range msgs {
-				if !msg.LiveAt(now) || !msg.For(sub) {
+				if !msg.LiveAt(now) || !msg.For(sub) || seen[msg.ID] {
 					continue
 				}
 				out.Messages = append(out.Messages, TVMessage{ID: msg.ID, Kind: msg.Kind, Title: msg.Title, Text: msg.Text,
 					Channel: msg.Channel, EventAt: msg.EventAt, MaxPerDay: max(1, msg.MaxPerDay), Kids: msg.Kids, Seconds: msg.Seconds, Position: msg.Position,
-					Image: imagePath(msg.Image)})
+					Image: imagePath(msg.Image), Once: msg.Once})
 			}
 		}
 	}
@@ -422,7 +482,8 @@ func (m *Module) deviceMessages(w http.ResponseWriter, r *http.Request) {
 
 // deviceMessageSeen answers POST /nodo/v1/mensajes/{id}/{accion}: visto, cerrado or ver, for the panel's counts.
 func (m *Module) deviceMessageSeen(w http.ResponseWriter, r *http.Request) {
-	if _, ok := m.device(w, r, bearer(r)); !ok {
+	d, ok := m.device(w, r, bearer(r))
+	if !ok {
 		return
 	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -430,7 +491,11 @@ func (m *Module) deviceMessageSeen(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusNotFound, "no_encontrado", "no such message")
 		return
 	}
-	switch err := m.store.CountMessage(id, r.PathValue("accion")); {
+	err = m.store.CountMessage(id, r.PathValue("accion"))
+	if err == nil && r.PathValue("accion") == "visto" {
+		err = m.store.MarkSeen(id, d.ID)
+	}
+	switch {
 	case errors.Is(err, ErrNotFound):
 		problem(w, http.StatusNotFound, "no_encontrado", "no such message")
 	case errors.Is(err, ErrInvalid):

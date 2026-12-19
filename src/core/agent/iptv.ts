@@ -47,6 +47,10 @@ export interface IptvMessage {
   position?: MessagePosition;
   /** Hash of its picture, when it has one. */
   image?: string;
+  /** Shown a single time on each TV: at once on those that are on, and on the others when they start. */
+  once?: boolean;
+  /** How many TVs saw a single-time message. */
+  reach?: number;
   active: boolean;
   created: number;
   updated: number;

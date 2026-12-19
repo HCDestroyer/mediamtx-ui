@@ -93,6 +93,10 @@ class Store(context: Context) {
         get() = p.getString("guideRemind", "") ?: ""
         set(v) = p.edit().putString("guideRemind", v).apply()
 
+    /** Ids of the single-time messages this device already showed (the server keeps them too). */
+    var msgOnce: String
+        get() = p.getString("msgOnce", "") ?: ""
+        set(v) = p.edit().putString("msgOnce", v).apply()
     var msgRemind: String
         get() = p.getString("msgRemind", "") ?: ""
         set(v) = p.edit().putString("msgRemind", v).apply()

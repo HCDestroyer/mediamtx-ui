@@ -265,6 +265,7 @@ var migrations = []string{
 	`ALTER TABLE subscribers ADD COLUMN list_key TEXT NOT NULL DEFAULT '';`,
 	messagesPlaceColumns,
 	messageSeqTable,
+	messageOnceTables,
 }
 
 // passwordIterations is lower than the panel accounts': players send the password with every request. The cache of

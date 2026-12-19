@@ -4,7 +4,7 @@ import { LogoPicker, LogosSection } from "../components/LogoGallery";
 import { RowMenu } from "../components/RowMenu";
 import { StickyBar } from "../components/StickyBar";
 import { AlertDialog, Alert, Button, Card, Chip, Form, Input, Label, ListBox, SearchField, Select, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
-import { TriangleAlert, ArrowDown, Bell, Info, Tv, Undo2, Package, Users, CircleCheck, Clock, Ban, Radio, Layers, MonitorSmartphone, ListVideo, Gauge, type LucideIcon, ChartColumn, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, RefreshCw, Send, Smartphone, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
+import { TriangleAlert, Repeat, ArrowDown, Bell, Info, Tv, Undo2, Package, Users, CircleCheck, Clock, Ban, Radio, Layers, MonitorSmartphone, ListVideo, Gauge, type LucideIcon, ChartColumn, ArrowUp, Baby, ChevronLeft, ChevronRight, Copy, Download, FileSpreadsheet, KeyRound, Link2, Megaphone, Network, Pause, Pencil, Play, RefreshCw, Send, Smartphone, Plus, Power, Trash2, Upload, Wallet } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
 import { cardChannel, SLATE_TEXT_MAX, SLATE_TITLE_MAX } from "../core/agent/form";
 import type { SlateBackground } from "../core/agent/types";
@@ -1813,6 +1813,7 @@ function MessageForm({ state, api, catalog, editing, onDone }: {
   const [from, setFrom] = useState(editing?.from ?? "");
   const [to, setTo] = useState(editing?.to ?? "");
   const [perDay, setPerDay] = useState(String(editing?.maxPerDay || 1));
+  const [once, setOnce] = useState(Boolean(editing?.once));
   const [kids, setKids] = useState(Boolean(editing?.kids));
   const [active, setActive] = useState(editing?.active ?? true);
   const [error, setError] = useState("");
@@ -1856,7 +1857,7 @@ function MessageForm({ state, api, catalog, editing, onDone }: {
         ...(editing ? { id: editing.id } : {}), kind, title: title.trim(), text: text.trim(), target, targetValue: target === "todos" ? "" : value.trim(),
         channel: kind === "evento" ? channel : "", eventAt: kind === "evento" ? fromLocalInput(eventAt) : 0,
         starts: startAt ? fromLocalInput(starts) : 0, ends: fromLocalInput(ends), from, to,
-        seconds: kind === "banner" ? secs : 0, position: kind === "banner" || kind === "recordatorio" ? place || undefined : undefined, maxPerDay: Number.parseInt(perDay, 10) || 1, kids, active,
+        seconds: kind === "banner" ? secs : 0, position: kind === "banner" || kind === "recordatorio" ? place || undefined : undefined, maxPerDay: once ? 1 : Number.parseInt(perDay, 10) || 1, once, kids, active,
       });
       if (imageChanged) {
         try {
@@ -1930,15 +1931,18 @@ function MessageForm({ state, api, catalog, editing, onDone }: {
             </FormGroup>
           ) },
           { id: "when", title: M.when, icon: Clock, invalid: startAt && !starts, content: (<>
-            <FormGroup title={M.partDates} help={M.datesHelp} icon={Clock}>
+            <FormGroup title={M.repeat} help={once ? M.onceHelp : M.repeatHelp} icon={Repeat} cols={1}>
+              <Pick label={M.repeat} value={once ? "once" : "daily"} onChange={(v) => setOnce(v === "once")} options={[["once", M.repeatOnce], ["daily", M.repeatDaily]]} />
+            </FormGroup>
+            <FormGroup title={M.partDates} help={once ? M.datesHelpOnce : M.datesHelp} icon={Clock}>
               <Pick label={M.startMode} value={startAt ? "at" : "now"} onChange={(v) => setStartAt(v === "at")} options={[["now", M.startNow], ["at", M.startAt]]} />
               {startAt ? <Field label={M.starts} type="datetime-local" value={starts} onChange={setStarts} testId="iptv-msg-starts" /> : <span className="hidden sm:block" />}
               <Field label={M.ends} type="datetime-local" value={ends} onChange={setEnds} />
             </FormGroup>
-            <FormGroup title={M.partHours} help={M.hoursHelp} icon={Bell} cols={3}>
+            <FormGroup title={once ? M.partOnce : M.partHours} help={M.hoursHelp} icon={Bell} cols={once ? 2 : 3}>
               <Field label={M.from} type="time" value={from} onChange={setFrom} />
               <Field label={M.to} type="time" value={to} onChange={setTo} />
-              <Field label={M.perDay} mode="numeric" value={perDay} onChange={setPerDay} />
+              {once ? null : <Field label={M.perDay} mode="numeric" value={perDay} onChange={setPerDay} />}
             </FormGroup>
             <SwitchField label={M.active} isSelected={active} onChange={setActive} />
           </>) },
@@ -2002,7 +2006,7 @@ function MessagesSection({ api, catalog }: { api: IptvApi; catalog: Catalog }) {
                 <Card.Content className="flex flex-col gap-1 text-left">
                   <div className="flex items-center gap-2">
                     <Chip size="sm" variant="soft" color={MESSAGE_COLOR[st]}>{M[st]}</Chip>
-                    <span className="min-w-0 flex-1 truncate text-xs text-[var(--muted)]">{M.kinds[m.kind]}{m.image ? ` · ${M.image.toLowerCase()}` : ""}</span>
+                    <span className="min-w-0 flex-1 truncate text-xs text-[var(--muted)]">{M.kinds[m.kind]}{m.once ? ` · ${M.onceTag}` : ""}{m.image ? ` · ${M.image.toLowerCase()}` : ""}</span>
                     <Button isIconOnly size="sm" variant="ghost" aria-label={`${m.active ? M.pause : M.resume}: ${m.title}`} onPress={() => void toggle(m)}>{m.active ? <Pause size={14} /> : <Play size={14} />}</Button>
                     <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.edit}: ${m.title}`} onPress={() => { setEditing(m); formState.open(); }}><Pencil size={14} /></Button>
                     <Button isIconOnly size="sm" variant="ghost" aria-label={`${T.remove}: ${m.title}`} onPress={() => { setTarget(m); removeState.open(); }}><Trash2 size={14} /></Button>
@@ -2018,7 +2022,7 @@ function MessagesSection({ api, catalog }: { api: IptvApi; catalog: Catalog }) {
                       {m.position ? ` · ${M.positions[m.position]}` : ""}
                       {m.seconds ? ` · ${fmt(M.secondsShort, { n: m.seconds })}` : ""}
                     </p>
-                    <p className="text-xs text-[var(--muted)]">{fmt(m.kind === "evento" ? M.stats : M.statsPlain, { shown: m.shown, closed: m.closed, watched: m.watched })}</p>
+                    <p className="text-xs text-[var(--muted)]">{m.once ? fmt(m.reach === 1 ? M.statsOnceOne : M.statsOnce, { n: m.reach ?? 0, closed: m.closed }) : fmt(m.kind === "evento" ? M.stats : M.statsPlain, { shown: m.shown, closed: m.closed, watched: m.watched })}</p>
                   </div>
                 </Card.Content>
               </Card>

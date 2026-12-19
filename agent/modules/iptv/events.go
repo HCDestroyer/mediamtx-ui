@@ -145,9 +145,10 @@ func (m *Module) eventKeys(id int64) (state, msgs string, ok bool) {
 	}
 	var mb strings.Builder
 	if all, err := m.store.Messages(); err == nil {
+		seen, _ := m.store.SeenBy(id)
 		now := m.store.now()
 		for _, msg := range all {
-			if msg.LiveAt(now) && msg.For(sub) {
+			if msg.LiveAt(now) && msg.For(sub) && !seen[msg.ID] {
 				fmt.Fprintf(&mb, "%d.%d ", msg.ID, msg.Updated)
 			}
 		}

@@ -771,6 +771,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun messagesLastShown(): Map<Long, Long> = messagesToday().mapValues { it.value.second }
 
+    fun messagesOnce(): Set<Long> = store.msgOnce.split(",").mapNotNull { it.toLongOrNull() }.toSet()
+
     fun messagesReminded(): Set<Long> = store.msgRemind.split(",").mapNotNull { it.toLongOrNull() }.toSet()
 
     /** Marks a message shown (a reminded event counts as done for the day) and tells the panel. */
@@ -799,6 +801,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         val times = if (p.reminded) Messages.REMINDED else (seen[p.message.id]?.first ?: 0) + 1
         seen[p.message.id] = times to System.currentTimeMillis() / 1000
         store.msgSeen = msgToday() + "|" + seen.entries.joinToString(",") { "${it.key}:${it.value.first}:${it.value.second}" }
+        if (p.message.once) store.msgOnce = (messagesOnce() + p.message.id).toList().takeLast(200).joinToString(",")
         countMessage(p.message, "visto")
     }
 

@@ -74,6 +74,8 @@ import com.nodo.tv.data.Statement
 import com.nodo.tv.player.PlayState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
@@ -167,7 +169,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
         android.content.res.Configuration.ORIENTATION_PORTRAIT
     // Upright, the options open as a sheet and the account and the guide fill the screen; the rest needs the width.
     val upright = layer == Layer.Options || layer == Layer.Account || layer == Layer.Guide || layer == Layer.Net
-    val wide = !vm.isTv && (full || (layer != Layer.None && !upright) || msg != null || cut || (update != null && !kids))
+    val wide = !vm.isTv && (full || (layer != Layer.None && !upright) || cut || (update != null && !kids))
     LaunchedEffect(wide) { vm.wide.value = wide }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.wide.value = false } }
 
@@ -268,9 +270,15 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             vm.refreshMessages()
         }
     }
+    // A new list (the live events said it changed) is looked at right away, and a message waiting for this device
+    // comes up a few seconds after it starts.
     LaunchedEffect(Unit) {
+        var wait = 7_000L
         while (true) {
-            delay(20_000)
+            kotlinx.coroutines.withTimeoutOrNull(wait) {
+                vm.messages.drop(1).first()
+            }?.let { delay(1500) }
+            wait = 20_000L
             val quiet = layer == Layer.None && !banner && number.isEmpty() && !cut && msg == null &&
                 playState is PlayState.Playing && System.currentTimeMillis() - touched > 4000
             if (!quiet) continue
@@ -284,7 +292,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 continue
             }
             val p = Messages.next(vm.messages.value, vm.messagesSeen(), vm.messagesReminded(), kids, msgBooted,
-                System.currentTimeMillis() / 1000, vm.messagesLastShown()) { it in keys }
+                System.currentTimeMillis() / 1000, vm.messagesLastShown(), vm.messagesOnce()) { it in keys }
             msgBooted = true
             if (p != null) {
                 vm.messageShown(p)
@@ -1111,11 +1119,6 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                     UpdateCard(u, vm.isTv, Modifier.align(Alignment.BottomCenter), onOk = { vm.installUpdate() }, onLater = { vm.laterUpdate() })
                 }
 
-                msg?.let { p ->
-                    MessageCard(p, msgDone, vm.isTv, all.firstOrNull { it.key == p.message.channel }?.name.orEmpty(),
-                        Modifier.align(alignmentOf(p.message.place)),
-                        onOk = { messageOk() }, onClose = { closeMessage(true) })
-                }
 
                 if (toast.isNotEmpty()) {
                     Box(Modifier.align(Alignment.TopCenter).padding(top = px(cutPad(cut))).background(C.panel, RoundedCornerShape(px(26))).padding(horizontal = px(26), vertical = px(12))) {
@@ -1124,6 +1127,15 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 }
 
             }
+        }
+        // The operator's message, over either layout: a phone held upright keeps its list and does not turn for it.
+        msg?.let { p ->
+            val card: @Composable (Modifier) -> Unit = { mod ->
+                MessageCard(p, msgDone, vm.isTv, all.firstOrNull { it.key == p.message.channel }?.name.orEmpty(), mod,
+                    onOk = { messageOk() }, onClose = { closeMessage(true) })
+            }
+            if (portrait) Scaled { Box(Modifier.fillMaxSize()) { card(Modifier.align(alignmentOf(p.message.place))) } }
+            else card(Modifier.align(alignmentOf(p.message.place)))
         }
         // Controls locked: a layer over everything takes every touch; only the padlock, held 3 s, unlocks.
         if (locked) {

@@ -75,6 +75,11 @@ bajan apenas reciben los mensajes, así que aparece al instante; si no carga, el
 **Cuándo:** fechas de inicio y fin (vacías: desde ya y sin fin), horario del día (también pasando la medianoche, por
 ejemplo de 22:00 a 6:00) y cuántas veces al día lo ve cada TV.
 
+**Una sola vez por TV:** en «Cuántas veces sale», para un aviso que cada TV debe ver una vez y no más (un corte
+programado, un pago recibido, un canal nuevo). Sale a los pocos segundos en las TV encendidas y, en las apagadas,
+cuando se encienden; Nodo guarda qué TV ya lo vio, así que no se repite aunque la reinicien o reinstalen la app. Con
+«Hasta» deja de esperar a las que no se encendieron. La tarjeta del mensaje dice cuántas TV lo vieron.
+
 **Reglas que protegen al que está viendo**
 - Uno a la vez, y solo sobre un canal que ya se ve: nunca mientras carga, ni con el banner del cambio de canal, la
   lista, el teclado de números u otra pantalla abierta.

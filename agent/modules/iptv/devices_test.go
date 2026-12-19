@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -281,6 +282,40 @@ func TestDeviceWaitsThenWatches(t *testing.T) {
 	}
 	if w := a.do(http.MethodGet, "/nodo/v1/eventos?t=tnotaticket", nil); w.Code != http.StatusUnauthorized {
 		t.Fatalf("a bad ticket: %d", w.Code)
+	}
+
+	// A single-time message is offered until the device says it showed it, then never again to that device.
+	once, err := m.store.PutMessage(Message{Kind: MsgReminder, Title: "Corte programado", Once: true, MaxPerDay: 5, Active: true})
+	if err != nil || once.MaxPerDay != 1 {
+		t.Fatalf("once: %v %+v", err, once)
+	}
+	offered := func() bool {
+		t.Helper()
+		var out struct{ Messages []TVMessage }
+		if w := a.do(http.MethodGet, "/nodo/v1/mensajes", nil); w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &out) != nil {
+			t.Fatalf("messages: %d", w.Code)
+		}
+		for _, x := range out.Messages {
+			if x.ID == once.ID {
+				if !x.Once {
+					t.Fatal("the TV is not told the message is single-time")
+				}
+				return true
+			}
+		}
+		return false
+	}
+	if !offered() {
+		t.Fatal("single-time message not offered")
+	}
+	if w := a.do(http.MethodPost, fmt.Sprintf("/nodo/v1/mensajes/%d/visto", once.ID), nil); w.Code != http.StatusNoContent {
+		t.Fatalf("visto: %d", w.Code)
+	}
+	if offered() {
+		t.Fatal("single-time message offered again after it was shown")
+	}
+	if got, _ := m.store.Message(once.ID); got.Reach != 1 || got.Shown != 1 {
+		t.Fatalf("reach %+v", got)
 	}
 
 	// The same MAC without the token is refused and noted; deleting the device frees it.

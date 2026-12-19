@@ -73,6 +73,17 @@ class MessagesTest {
         assertNull(Messages.next(many, mapOf(7L to 1, 8L to 1), emptySet(), false, true, now, mapOf(7L to now - 60, 8L to now - 30), hasChannel = all))
         assertEquals(7L, Messages.next(many, mapOf(7L to 1, 8L to 1), emptySet(), false, true, now + 3600, mapOf(7L to now - 60, 8L to now - 30), hasChannel = all)?.message?.id)
     }
+
+    @Test
+    fun aSingleTimeMessageGoesFirstAndNeverComesBack() {
+        val once = Json.messages(JSONObject("""{"messages":[
+              {"id":7,"kind":"recordatorio","title":"Factura","maxPerDay":3},
+              {"id":9,"kind":"recordatorio","title":"Corte programado","maxPerDay":1,"once":true}]}"""), "http://tv.example")
+        assertTrue(once[1].once)
+        assertEquals(9L, Messages.next(once, emptyMap(), emptySet(), false, true, now, hasChannel = all)?.message?.id)
+        // Shown once, even another day (nothing counted today), it does not come again.
+        assertEquals(7L, Messages.next(once, emptyMap(), emptySet(), false, true, now, done = setOf(9L), hasChannel = all)?.message?.id)
+    }
 }
 
 class SseTest {

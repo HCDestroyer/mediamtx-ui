@@ -268,6 +268,7 @@ paths:
                           description: "Banner o recordatorio: dónde se muestra. Ausente: el banner abajo, el recordatorio al centro"
                           enum: [arriba-izquierda, arriba, arriba-derecha, izquierda, centro, derecha, abajo-izquierda, abajo, abajo-derecha]
                         image: { type: string, description: "Ruta de su imagen en este servidor (/nodo/v1/imagenes/{hash}); solo en recordatorio, anuncio y evento" }
+                        once: { type: boolean, description: "Una sola vez por equipo: al mostrarlo el equipo envía «visto» y el servidor ya no se lo ofrece, aunque se reinstale" }
         "401": { $ref: "#/components/responses/Problema" }
   /imagenes/{hash}:
     get:

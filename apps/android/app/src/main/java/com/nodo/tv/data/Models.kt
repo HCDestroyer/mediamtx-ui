@@ -129,6 +129,8 @@ data class TvMessage(
     val seconds: Int = 0,
     /** A banner or a reminder: where it shows ("arriba-izquierda" … "abajo-derecha"); empty, the kind's own place. */
     val position: String = "",
+    /** Shown a single time on this device: the server stops offering it once told "visto". */
+    val once: Boolean = false,
 ) {
     /** Where on the screen it goes: the operator's place, else a banner at the bottom and the rest in the middle. */
     val place: String get() = position.takeIf { kind == "banner" || kind == "recordatorio" }?.ifEmpty { null }
@@ -151,15 +153,19 @@ object Messages {
 
     fun next(
         list: List<TvMessage>, seen: Map<Long, Int>, reminded: Set<Long>, kids: Boolean, booted: Boolean,
-        nowSec: Long, lastShown: Map<Long, Long> = emptyMap(), hasChannel: (String) -> Boolean,
+        nowSec: Long, lastShown: Map<Long, Long> = emptyMap(), done: Set<Long> = emptySet(), hasChannel: (String) -> Boolean,
     ): MessagePick? {
         list.firstOrNull { m ->
             (!kids || m.kids) && m.kind == "evento" && m.id in reminded && nowSec >= m.eventAt && nowSec < m.eventAt + 3600 &&
                 (seen[m.id] ?: 0) < REMINDED
         }?.let { return MessagePick(it, begun = true, reminded = true) }
+        // A single-time message comes first: sent now for the devices that are on, or waiting for this one to start.
+        list.firstOrNull { m ->
+            m.once && m.id !in done && (!kids || m.kids) && !(m.kind == "evento" && m.channel.isNotEmpty() && !hasChannel(m.channel))
+        }?.let { return MessagePick(it, begun = it.kind == "evento" && nowSec >= it.eventAt) }
         val m = list.filter { m ->
             val times = seen[m.id] ?: 0
-            (!kids || m.kids) && times < m.maxPerDay.coerceAtLeast(1) &&
+            !m.once && (!kids || m.kids) && times < m.maxPerDay.coerceAtLeast(1) &&
                 (times == 0 || nowSec - (lastShown[m.id] ?: 0L) >= AGAIN) &&
                 !(m.kind == "anuncio" && booted) && !(m.kind == "evento" && m.channel.isNotEmpty() && !hasChannel(m.channel))
         }.minByOrNull { seen[it.id] ?: 0 } ?: return null
@@ -313,7 +319,7 @@ object Json {
     fun messages(o: JSONObject, origin: String = ""): List<TvMessage> = o.optJSONArray("messages").objects {
         TvMessage(it.optLong("id"), it.str("kind"), it.str("title"), it.str("text"), it.str("channel"), it.optLong("eventAt"),
             it.optInt("maxPerDay", 1), it.optBoolean("kids"), resolve(origin, it.str("image")),
-            seconds = it.optInt("seconds"), position = it.str("position"))
+            seconds = it.optInt("seconds"), position = it.str("position"), once = it.optBoolean("once"))
     }
 
     fun statement(o: JSONObject) = Statement(

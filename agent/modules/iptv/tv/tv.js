@@ -122,6 +122,7 @@
   var KEY_KIDS_BED = "nodo.tv.kidsBed"; // bedtime "HH:MM", or empty
   var KEY_BED_OK = "nodo.tv.bedOk";
   var KEY_MSG_SEEN = "nodo.tv.msgSeen"; // {day, n: {id: times}, t: {id: unix}}: the operator's messages shown today, and when last
+  var KEY_MSG_ONCE = "nodo.tv.msgOnce"; // ids of single-time messages this TV already showed (the server keeps them too)
   var KEY_MSG_REMIND = "nodo.tv.msgRemind"; // ids of live events the family asked to be reminded of
   var KEY_GUIDE_REMIND = "nodo.tv.guideRemind"; // [{key, start, title}]: programmes of the guide to tell when they begin
   var KEY_LOCK = "nodo.tv.lock"; // "1": the remote and the screen do nothing until OK is held 3 s (kept on power-off)
@@ -414,7 +415,8 @@
         tune(0);
       }
       remindLater();
-      if (play) loadMessages();
+      // At start, a message that waited for this TV (a single-time one, the switch-on notice) comes up once the channel plays.
+      if (play) loadMessages().then(function () { setTimeout(messageNow, 7000); });
     }).catch(function (e) {
       offline(e.message, function () { loadLineup(true); });
     });
@@ -676,6 +678,10 @@
     return { day: today(), n: {}, t: {} };
   }
 
+  function msgOnce() {
+    try { return JSON.parse(localStorage.getItem(KEY_MSG_ONCE) || "[]"); } catch (e) { return []; }
+  }
+
   function msgReminders() {
     try { return JSON.parse(localStorage.getItem(KEY_MSG_REMIND) || "[]"); } catch (e) { return []; }
   }
@@ -720,12 +726,20 @@
       if (begun && reminded.indexOf(m.id) >= 0 && times < 99) pick = { m: m, begun: true, reminded: true };
     });
     if (pick) return pick;
+    // A single-time message comes first: sent now for the TVs that are on, or waiting for this one to start.
+    var done = msgOnce();
+    msgs.list.forEach(function (m) {
+      if (pick || !m.once || (kids && !m.kids) || done.indexOf(m.id) >= 0) return;
+      if (m.kind === "evento" && m.channel && msgChannel(m) < 0) return;
+      pick = { m: m, begun: m.kind === "evento" && now >= m.eventAt };
+    });
+    if (pick) return pick;
     // The rest: the one shown fewest times today first (the operator's order breaks ties), and a message that already
     // came up waits an hour before it comes again, so three a day are spread over the day, not one after the other.
     var fewest = -1;
     msgs.list.forEach(function (m) {
       var times = seen.n[m.id] || 0;
-      if ((kids && !m.kids) || times >= m.maxPerDay) return;
+      if (m.once || (kids && !m.kids) || times >= m.maxPerDay) return;
       if (times > 0 && now - (seen.t[m.id] || 0) < MSG_AGAIN) return;
       if (m.kind === "anuncio" && msgs.booted) return;
       if (m.kind === "evento" && m.channel && msgChannel(m) < 0) return;
@@ -747,6 +761,7 @@
     seen.n[m.id] = p.reminded ? 99 : (seen.n[m.id] || 0) + 1;
     seen.t[m.id] = Math.floor(Date.now() / 1000);
     localStorage.setItem(KEY_MSG_SEEN, JSON.stringify(seen));
+    if (m.once) localStorage.setItem(KEY_MSG_ONCE, JSON.stringify(msgOnce().concat([m.id]).slice(-200)));
     msgCount(m, "visto");
     var size = m.kind === "banner" ? "line" : m.kind === "anuncio" ? "full" : "card";
     el.className = "msg " + size + (m.kind === "evento" ? " live" : "") + placeOf(m);
