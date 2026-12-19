@@ -101,6 +101,12 @@ func newModule(t *testing.T) (*Module, *fakeStreams) {
 	if err := m.Start(f); err != nil {
 		t.Fatal(err)
 	}
+	// Tests run the alert checks on their own clock: let the one at start, on the real clock, finish first.
+	select {
+	case <-m.alerts.startedCh():
+	case <-time.After(10 * time.Second):
+		t.Fatal("the alert check at start did not finish")
+	}
 	return m, f
 }
 

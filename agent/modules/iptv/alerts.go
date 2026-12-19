@@ -68,6 +68,18 @@ type alerter struct {
 	ready bool
 	// What the last checks saw of each channel, in memory: since when it is without signal, or with it.
 	downSince, upSince map[string]time.Time
+	// started is closed once the check at start is done: tests wait for it before running checks on a clock of their
+	// own, or the start check, on the real clock, could land between theirs.
+	started chan struct{}
+}
+
+func (a *alerter) startedCh() chan struct{} {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.started == nil {
+		a.started = make(chan struct{})
+	}
+	return a.started
 }
 
 func (m *Module) alertsPath() string { return filepath.Join(m.dir, alertsStateFile) }
@@ -410,6 +422,7 @@ func (m *Module) markDevicesSeen() {
 // runAlerts checks every few minutes, and once at start.
 func (m *Module) runAlerts(ctx context.Context) {
 	m.checkAlerts(ctx, time.Now())
+	close(m.alerts.startedCh())
 	t := time.NewTicker(alertsEvery)
 	defer t.Stop()
 	for {
