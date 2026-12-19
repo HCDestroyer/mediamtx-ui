@@ -49,6 +49,8 @@ install -d "$(dirname "$bin")"
 install -m 0755 "$here/nodo-agent" "$bin.new"
 mv -f "$bin.new" "$bin"
 say "Installed $("$bin" -version) to ${bin#"$PREFIX"}"
+# The «Servicio» edition runs without MediaMTX (and without FFmpeg).
+if [ "$("$bin" edition 2>/dev/null || true)" = service ]; then NODO_SKIP_MEDIAMTX=1; NODO_SKIP_FFMPEG=1; fi
 
 if [ "$upgrade" = 0 ]; then
   "$bin" init -root "${PREFIX:-/}" "$port" "$name" >/dev/null

@@ -17,6 +17,14 @@ type command struct {
 
 func commands() []command {
 	return []command{
+		{"edition", "", "print this build's edition (full, site, tv, service)", func([]string) error {
+			name := edition.Name
+			if name == "" {
+				name = "full"
+			}
+			fmt.Println(name)
+			return nil
+		}},
 		{"init", "[port] [name]", "register the agent as a systemd service (see init -h)", func(a []string) error { return runInit(a, os.Stdout) }},
 		{"restart", "[name]", "restart the systemd service and check that it stays up", func(a []string) error { return runRestart(a, os.Stdout) }},
 		{"passwd", "<user>", "create a panel account or reset its password (-no2fa: turn two-factor off)", func(a []string) error { return runPasswd(a, os.Stdin, os.Stdout) }},

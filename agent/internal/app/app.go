@@ -56,6 +56,9 @@ type Edition struct {
 	Name string
 	// Version is set at build time in the edition's main package (-ldflags "-X main.version=1.2.3").
 	Version string
+	// NoMediaMTX is an edition that runs without MediaMTX (the «Servicio» one): no RTSP base and no gateway by
+	// default, and the installer does not download it.
+	NoMediaMTX bool
 }
 
 var (
@@ -83,12 +86,16 @@ func Main(ed Edition) {
 	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
 		os.Exit(runCommand(os.Args[1], os.Args[2:]))
 	}
+	mtxRTSPDefault, mtxAPIDefault := "rtsp://127.0.0.1:8554", "http://127.0.0.1:9997"
+	if edition.NoMediaMTX {
+		mtxRTSPDefault, mtxAPIDefault = "", ""
+	}
 	var (
 		listen    = flag.String("listen", "127.0.0.1:9980", "address of the web panel and API; bind to a LAN or VPN address only behind a firewall")
 		dataDir   = flag.String("data", "./data", "directory for services.json and the token")
 		ffmpeg    = flag.String("ffmpeg", "ffmpeg", "FFmpeg binary used as protocol adapter")
 		userAgent = flag.String("user-agent", os.Getenv("NODO_USER_AGENT"), "User-Agent sent to HTTP(S)/HLS sources (a #ua= address option wins; empty = browser-like default)")
-		rtsp      = flag.String("mediamtx-rtsp", "rtsp://127.0.0.1:8554", "RTSP base URL of the local MediaMTX; mediamtx:// addresses of services read and publish through it (empty disables them)")
+		rtsp      = flag.String("mediamtx-rtsp", mtxRTSPDefault, "RTSP base URL of the local MediaMTX; mediamtx:// addresses of services read and publish through it (empty disables them)")
 		mtxSRT    = flag.Int("mediamtx-srt-port", 8890, "MediaMTX's SRT port: services publish into MediaMTX over SRT")
 		mtxUser   = flag.String("mediamtx-user", "", "MediaMTX user with publish and read permissions")
 		origins   = flag.String("allow-origin", "*", "comma-separated origins allowed by CORS")
@@ -96,7 +103,7 @@ func Main(ed Edition) {
 		keyFile   = flag.String("tls-key", "", "TLS key for the API")
 		mtxConf   = flag.String("mediamtx-conf", "", "path of your own mediamtx.yml (optional, read only); the agent merges its additional file on top of it")
 		mtxBin    = flag.String("mediamtx-bin", "", "mediamtx binary used to validate configurations before applying them (--validate-conf)")
-		mtxAPI    = flag.String("mediamtx-api", "http://127.0.0.1:9997", "where MediaMTX's Control API listens; the agent forwards /mediamtx/v3/... to it for the panel (empty disables the gateway)")
+		mtxAPI    = flag.String("mediamtx-api", mtxAPIDefault, "where MediaMTX's Control API listens; the agent forwards /mediamtx/v3/... to it for the panel (empty disables the gateway)")
 		mtxMirror = flag.String("mediamtx-release-url", "", "base URL that serves MediaMTX releases (default: the official GitHub project); for a mirror or an offline network")
 		showVer   = flag.Bool("version", false, "print the version and exit")
 	)
