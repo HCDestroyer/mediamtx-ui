@@ -1,7 +1,13 @@
 package iptv
 
 import (
+	"bytes"
 	"errors"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
+	"math/rand"
 	"testing"
 	"time"
 )
@@ -102,8 +108,8 @@ func TestMessageImage(t *testing.T) {
 	if _, err := m.store.SetMessageImage(msg.ID, []byte("not a picture at all")); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("text is not a picture, got %v", err)
 	}
-	png := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 64)...)
-	hash, err := m.store.SetMessageImage(msg.ID, png)
+	small := testPNG(t, 8, 6, false)
+	hash, err := m.store.SetMessageImage(msg.ID, small)
 	if err != nil || len(hash) != 32 {
 		t.Fatalf("hash %q, err %v", hash, err)
 	}
@@ -111,7 +117,7 @@ func TestMessageImage(t *testing.T) {
 	if got.Image != hash {
 		t.Fatalf("the message should carry its picture's hash: %+v", got)
 	}
-	if mime, data, err := m.store.messageImage(0, hash); err != nil || mime != "image/png" || len(data) != len(png) {
+	if mime, data, err := m.store.messageImage(0, hash); err != nil || mime != "image/png" || !bytes.Equal(data, small) {
 		t.Fatalf("by hash: %s %d %v", mime, len(data), err)
 	}
 	if _, err := m.store.SetMessageImage(msg.ID, make([]byte, maxMessageImage+1)); !errors.Is(err, ErrInvalid) {
@@ -122,6 +128,56 @@ func TestMessageImage(t *testing.T) {
 	}
 	if _, _, err := m.store.messageImage(0, hash); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("the picture goes with its message, got %v", err)
+	}
+}
+
+// testPNG draws a w x h PNG: flat, or noise that does not compress (a heavy file).
+func testPNG(t *testing.T, w, h int, noise bool) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	r := rand.New(rand.NewSource(1))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			c := color.NRGBA{0x30, 0x60, 0x90, 0xff}
+			if noise {
+				c = color.NRGBA{uint8(r.Intn(256)), uint8(r.Intn(256)), uint8(r.Intn(256)), uint8(128 + r.Intn(128))}
+			}
+			img.SetNRGBA(x, y, c)
+		}
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func TestMessageImageShrinks(t *testing.T) {
+	m, _ := newModule(t)
+	msg, err := m.store.PutMessage(Message{Kind: MsgNotice, Title: "Foto pesada", Active: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	heavy := testPNG(t, 2000, 1000, true)
+	if len(heavy) <= messageImageBytes || len(heavy) > maxMessageImage {
+		t.Fatalf("the test picture should be heavy but accepted: %d bytes", len(heavy))
+	}
+	hash, err := m.store.SetMessageImage(msg.ID, heavy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mime, data, err := m.store.messageImage(0, hash)
+	if err != nil || mime != "image/jpeg" || len(data) > messageImageBytes {
+		t.Fatalf("stored %s of %d bytes, %v", mime, len(data), err)
+	}
+	cfg, err := jpeg.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width != messageImageWidth || cfg.Height != 640 {
+		t.Fatalf("stored %dx%d, %v", cfg.Width, cfg.Height, err)
+	}
+	// A picture that cannot be decoded is refused rather than sent to the TVs.
+	broken := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 64)...)
+	if _, err := m.store.SetMessageImage(msg.ID, broken); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("a broken PNG should be refused, got %v", err)
 	}
 }
 

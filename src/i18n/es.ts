@@ -2453,10 +2453,10 @@ export const es = {
     },
     msg: {
       image: "Imagen",
-      imageHelp: "Opcional: JPEG, PNG o WebP de hasta 1 MB, mejor horizontal (16:9). Sale en el recordatorio, el anuncio y el evento; el banner es solo texto.",
+      imageHelp: "Opcional: JPEG, PNG o WebP de hasta 8 MB, mejor horizontal (16:9); Nodo la achica para que llegue rápido a las TV. Sale en el recordatorio, el anuncio y el evento; el banner es solo texto.",
       imagePick: "Elegir imagen",
       imageRemove: "Quitar imagen",
-      imageTooBig: "La imagen pesa más de 1 MB: achícala o guárdala como JPEG.",
+      imageTooBig: "La imagen pesa más de 8 MB: achícala o guárdala como JPEG.",
       imageSaveFailed: "El mensaje se guardó, pero la imagen no: {error}",
       add: "Nuevo mensaje",
       intro: "Avisos que salen en las TV con la app de Nodo: uno a la vez, nunca al cambiar de canal ni en modo niños (salvo los marcados para niños), y siempre se cierran con OK o Atrás.",

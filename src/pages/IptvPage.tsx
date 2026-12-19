@@ -1852,7 +1852,7 @@ function MessageForm({ state, api, catalog, editing, onDone }: {
   }, [api, editing]);
   const pickImage = (f?: File) => {
     if (!f) return;
-    if (f.size > 1 << 20) {
+    if (f.size > 8 << 20) {
       setError(M.imageTooBig);
       return;
     }

@@ -285,8 +285,9 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     LaunchedEffect(Unit) {
         var wait = 7_000L
         while (true) {
+            // A new list, or a picture that just arrived for a message waiting for it.
             kotlinx.coroutines.withTimeoutOrNull(wait) {
-                vm.messages.drop(1).first()
+                kotlinx.coroutines.flow.merge(vm.messages.drop(1), vm.pictures.drop(1)).first()
             }?.let { delay(1500) }
             wait = 20_000L
             val quiet = layer == Layer.None && !banner && number.isEmpty() && !cut && msg == null &&
@@ -302,7 +303,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 continue
             }
             val p = Messages.next(vm.messages.value, vm.messagesSeen(), vm.messagesReminded(), kids, msgBooted,
-                System.currentTimeMillis() / 1000, vm.messagesLastShown(), vm.messagesOnce()) { it in keys }
+                System.currentTimeMillis() / 1000, vm.messagesLastShown(), vm.messagesOnce(), { vm.pictureReady(it) }) { it in keys }
             msgBooted = true
             if (p != null) {
                 vm.messageShown(p)

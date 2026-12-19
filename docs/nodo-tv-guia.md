@@ -67,10 +67,15 @@ Equipos de TV → **Mensajes** → Nuevo mensaje.
 
 **A quién:** todos, un paquete, una zona, por estado (al día, morosos, cortados) o un abonado (por su usuario).
 
-**Imagen (opcional):** un JPEG, PNG o WebP de hasta 1 MB, mejor horizontal (16:9): el afiche del partido, una
+**Imagen (opcional):** un JPEG, PNG o WebP de hasta 8 MB, mejor horizontal (16:9): el afiche del partido, una
 promoción, una foto para el anuncio al encender. Sale arriba en el recordatorio y el evento, y centrada en el anuncio;
-el banner es solo texto. Se elige en el mismo formulario del mensaje y se puede cambiar o quitar al editarlo. Las TV la
-bajan apenas reciben los mensajes, así que aparece al instante; si no carga, el mensaje sale igual, sin imagen.
+el banner es solo texto. Se elige en el mismo formulario del mensaje y se puede cambiar o quitar al editarlo.
+
+- **Nodo la achica al subirla:** a lo más 1280 px de ancho y unos 300 KB (JPEG). Una imagen ya liviana queda como vino.
+- **Las TV la bajan antes de mostrar el mensaje y la guardan.** Al encender, en seguida; un mensaje que llega con la TV
+  encendida espera una pausa al azar de hasta 30 s antes de bajar la imagen, así cientos de TV no la piden a la vez
+  por la misma red que los canales. El mensaje sale cuando la imagen ya está en la TV; si no carga, sale sin imagen.
+  El anuncio al encender no espera.
 
 **Cuándo:** fechas de inicio y fin (vacías: desde ya y sin fin), horario del día (también pasando la medianoche, por
 ejemplo de 22:00 a 6:00) y cuántas veces al día lo ve cada TV.

@@ -153,7 +153,10 @@ object Messages {
 
     fun next(
         list: List<TvMessage>, seen: Map<Long, Int>, reminded: Set<Long>, kids: Boolean, booted: Boolean,
-        nowSec: Long, lastShown: Map<Long, Long> = emptyMap(), done: Set<Long> = emptySet(), hasChannel: (String) -> Boolean,
+        nowSec: Long, lastShown: Map<Long, Long> = emptyMap(), done: Set<Long> = emptySet(),
+        /** Whether the message's picture is already on the device: one still being fetched waits (the switch-on notice does not). */
+        pictureReady: (TvMessage) -> Boolean = { true },
+        hasChannel: (String) -> Boolean,
     ): MessagePick? {
         list.firstOrNull { m ->
             (!kids || m.kids) && m.kind == "evento" && m.id in reminded && nowSec >= m.eventAt && nowSec < m.eventAt + 3600 &&
@@ -161,16 +164,31 @@ object Messages {
         }?.let { return MessagePick(it, begun = true, reminded = true) }
         // A single-time message comes first: sent now for the devices that are on, or waiting for this one to start.
         list.firstOrNull { m ->
-            m.once && m.id !in done && (!kids || m.kids) && !(m.kind == "evento" && m.channel.isNotEmpty() && !hasChannel(m.channel))
+            m.once && m.id !in done && (!kids || m.kids) && pictureReady(m) &&
+                !(m.kind == "evento" && m.channel.isNotEmpty() && !hasChannel(m.channel))
         }?.let { return MessagePick(it, begun = it.kind == "evento" && nowSec >= it.eventAt) }
         val m = list.filter { m ->
             val times = seen[m.id] ?: 0
             !m.once && (!kids || m.kids) && times < m.maxPerDay.coerceAtLeast(1) &&
                 (times == 0 || nowSec - (lastShown[m.id] ?: 0L) >= AGAIN) &&
-                !(m.kind == "anuncio" && booted) && !(m.kind == "evento" && m.channel.isNotEmpty() && !hasChannel(m.channel))
+                !(m.kind == "anuncio" && booted) && (m.kind == "anuncio" || pictureReady(m)) &&
+                !(m.kind == "evento" && m.channel.isNotEmpty() && !hasChannel(m.channel))
         }.minByOrNull { seen[it.id] ?: 0 } ?: return null
         return MessagePick(m, begun = m.kind == "evento" && nowSec >= m.eventAt)
     }
+}
+
+/**
+ * Message pictures kept on the device, one file per picture: its address ends in the hash of its bytes, so a file never
+ * goes stale and a new picture is a new file.
+ */
+object MessagePictures {
+    /** A message sent now reaches every device switched on within seconds: each one fetches its picture after a random
+     *  pause of up to this long, so hundreds of pictures do not cross the network at once with the channels. */
+    const val SPREAD_MS = 30_000L
+
+    fun file(dir: java.io.File, url: String): java.io.File =
+        java.io.File(dir, "msg-" + url.substringAfterLast('/').filter { it.isLetterOrDigit() }.take(64).ifEmpty { "x" })
 }
 
 /** A programme of the guide the family asked to be told of when it begins. */

@@ -84,6 +84,19 @@ class MessagesTest {
         // Shown once, even another day (nothing counted today), it does not come again.
         assertEquals(7L, Messages.next(once, emptyMap(), emptySet(), false, true, now, done = setOf(9L), hasChannel = all)?.message?.id)
     }
+
+    @Test
+    fun aMessageWaitsForItsPictureButTheSwitchOnNoticeDoesNot() {
+        val list = Json.messages(JSONObject("""{"messages":[
+              {"id":4,"kind":"recordatorio","title":"Promo","maxPerDay":1,"once":true,"image":"/nodo/v1/imagenes/abc"},
+              {"id":5,"kind":"anuncio","title":"Bienvenidos","maxPerDay":1,"image":"/nodo/v1/imagenes/def"}]}"""), "http://tv.example")
+        val none: (TvMessage) -> Boolean = { false }
+        // At start the notice opens even with its picture still on the way; the single-time card waits for its own.
+        assertEquals(5L, Messages.next(list, emptyMap(), emptySet(), false, false, now, pictureReady = none, hasChannel = all)?.message?.id)
+        assertNull(Messages.next(list, emptyMap(), emptySet(), false, true, now, pictureReady = none, hasChannel = all))
+        assertEquals(4L, Messages.next(list, emptyMap(), emptySet(), false, true, now, hasChannel = all)?.message?.id)
+        assertEquals("msg-abc", MessagePictures.file(java.io.File("/c"), list[0].image).name)
+    }
 }
 
 class SseTest {

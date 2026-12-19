@@ -747,7 +747,43 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshMessages() {
         if (xtream != null) return
-        viewModelScope.launch { runCatching { api?.messages() }.getOrNull()?.let { _messages.value = it } }
+        viewModelScope.launch {
+            runCatching { api?.messages() }.getOrNull()?.let {
+                prefetchPictures(it)
+                _messages.value = it
+            }
+        }
+    }
+
+    /** Pictures of the messages already on the device (or that failed: the message then shows without one). */
+    private val _pictures = MutableStateFlow<Set<String>>(emptySet())
+    val pictures: StateFlow<Set<String>> = _pictures
+    private val picturesAsked = mutableSetOf<String>()
+    private var picturesFirst = true
+
+    fun pictureReady(m: TvMessage): Boolean = m.image.isEmpty() || m.kind == "banner" || m.image in _pictures.value
+
+    /**
+     * Fetches the pictures of the messages ahead into the cache, so a card never opens empty. The first list (at start)
+     * at once; a message that arrives later is fetched after a random pause, spread over [MessagePictures.SPREAD_MS].
+     */
+    private fun prefetchPictures(list: List<TvMessage>) {
+        val first = picturesFirst
+        picturesFirst = false
+        val dir = getApplication<Application>().cacheDir
+        for (m in list) {
+            val url = m.image
+            if (url.isEmpty() || m.kind == "banner" || !picturesAsked.add(url)) continue
+            val file = com.nodo.tv.data.MessagePictures.file(dir, url)
+            if (file.isFile) { _pictures.value = _pictures.value + url; continue }
+            viewModelScope.launch {
+                if (!first) delay(kotlin.random.Random.nextLong(com.nodo.tv.data.MessagePictures.SPREAD_MS))
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { fetch(url)?.let { b -> java.io.File(dir, file.name + ".part").apply { writeBytes(b) }.renameTo(file) } }
+                }
+                _pictures.value = _pictures.value + url
+            }
+        }
     }
 
     private fun msgToday(): String {

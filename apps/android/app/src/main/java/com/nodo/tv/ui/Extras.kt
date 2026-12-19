@@ -535,12 +535,15 @@ private fun NowBar(p: com.nodo.tv.data.Program?, color: Color, modifier: Modifie
 /** A message's picture, scaled down while decoding to about the screen's width; null until it loads or if it fails. */
 @Composable
 private fun rememberPicture(url: String): ImageBitmap? {
+    val dir = androidx.compose.ui.platform.LocalContext.current.cacheDir
     var bmp by remember(url) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(url) {
         if (url.isEmpty()) return@LaunchedEffect
         bmp = withContext(Dispatchers.IO) {
             runCatching {
-                val bytes = fetch(url) ?: return@runCatching null
+                // Fetched ahead by the app (see AppModel.prefetchPictures); straight from the server only if it is not.
+                val kept = com.nodo.tv.data.MessagePictures.file(dir, url)
+                val bytes = (if (kept.isFile) kept.readBytes() else null) ?: fetch(url) ?: return@runCatching null
                 val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                 var sample = 1
@@ -581,7 +584,7 @@ private fun rememberPhoto(c: Channel, bucket: Long): ImageBitmap? {
     return bmp
 }
 
-private fun fetch(url: String): ByteArray? {
+internal fun fetch(url: String): ByteArray? {
     val c = URL(url).openConnection() as HttpURLConnection
     return try {
         c.connectTimeout = 4000

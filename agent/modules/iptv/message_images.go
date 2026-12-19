@@ -1,14 +1,22 @@
 package iptv
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
 	"net/http"
 	"strings"
+
+	xdraw "golang.org/x/image/draw"
+	"golang.org/x/image/webp"
 
 	"nodo/agent/internal/httpx"
 )
@@ -25,8 +33,18 @@ const messageImagesTable = `CREATE TABLE message_images (
 );
 CREATE INDEX message_images_hash ON message_images(hash);`
 
-// maxMessageImage is the largest picture accepted: plenty for a 1920x1080 JPEG, small for a TV over a weak link.
-const maxMessageImage = 1 << 20
+// maxMessageImage is the largest picture accepted from the panel: a phone photo fits. What the TVs get is much smaller,
+// see shrinkMessageImage.
+const maxMessageImage = 8 << 20
+
+// Every TV switched on fetches a message's picture within a few seconds of it being sent, over the same links as the
+// channels: the picture is kept small so that burst never cuts a channel. Wider than messageImageWidth it is scaled
+// down; heavier than messageImageBytes it is saved again as a JPEG.
+const (
+	messageImageWidth  = 1280
+	messageImageBytes  = 300 << 10
+	messageImagePixels = 50_000_000 // a larger picture is refused before it is decoded
+)
 
 // messageImageTypes are the pictures every TV decodes.
 var messageImageTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/webp": true}
@@ -34,7 +52,7 @@ var messageImageTypes = map[string]bool{"image/jpeg": true, "image/png": true, "
 // SetMessageImage stores the picture of a message, replacing the one it had. The type is read from the bytes.
 func (s *Store) SetMessageImage(id int64, data []byte) (string, error) {
 	if len(data) == 0 || len(data) > maxMessageImage {
-		return "", fmt.Errorf("%w: the picture is up to %d KB", ErrInvalid, maxMessageImage>>10)
+		return "", fmt.Errorf("%w: the picture is up to %d MB", ErrInvalid, maxMessageImage>>20)
 	}
 	mime := http.DetectContentType(data)
 	if !messageImageTypes[mime] {
@@ -43,14 +61,78 @@ func (s *Store) SetMessageImage(id int64, data []byte) (string, error) {
 	if _, err := s.Message(id); err != nil {
 		return "", err
 	}
+	data, mime, err := shrinkMessageImage(data, mime)
+	if err != nil {
+		return "", err
+	}
 	sum := sha256.Sum256(data)
 	hash := hex.EncodeToString(sum[:16])
-	_, err := s.exec(`INSERT INTO message_images(message_id, mime, hash, data) VALUES (?, ?, ?, ?)
+	_, err = s.exec(`INSERT INTO message_images(message_id, mime, hash, data) VALUES (?, ?, ?, ?)
 		ON CONFLICT(message_id) DO UPDATE SET mime = excluded.mime, hash = excluded.hash, data = excluded.data`, id, mime, hash, data)
 	if err == nil {
 		_, err = s.exec(`UPDATE messages SET updated = ? WHERE id = ?`, s.now().Unix(), id)
 	}
 	return hash, err
+}
+
+// shrinkMessageImage returns the picture as the TVs will get it: as it came when it is already narrow and light,
+// otherwise at most messageImageWidth wide and saved as a JPEG of at most about messageImageBytes. Transparent parts
+// turn the dark of the message card.
+func shrinkMessageImage(data []byte, mime string) ([]byte, string, error) {
+	unreadable := fmt.Errorf("%w: the picture cannot be read; save it again as a JPEG", ErrInvalid)
+	decode := func(r *bytes.Reader) (image.Image, error) {
+		switch mime {
+		case "image/png":
+			return png.Decode(r)
+		case "image/webp":
+			return webp.Decode(r)
+		default:
+			return jpeg.Decode(r)
+		}
+	}
+	var cfg image.Config
+	var err error
+	switch mime {
+	case "image/png":
+		cfg, err = png.DecodeConfig(bytes.NewReader(data))
+	case "image/webp":
+		cfg, err = webp.DecodeConfig(bytes.NewReader(data))
+	default:
+		cfg, err = jpeg.DecodeConfig(bytes.NewReader(data))
+	}
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return nil, "", unreadable
+	}
+	if cfg.Width*cfg.Height > messageImagePixels {
+		return nil, "", fmt.Errorf("%w: the picture is too large (%dx%d); make it smaller", ErrInvalid, cfg.Width, cfg.Height)
+	}
+	if cfg.Width <= messageImageWidth && len(data) <= messageImageBytes {
+		return data, mime, nil
+	}
+	src, err := decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, "", unreadable
+	}
+	b := src.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w > messageImageWidth {
+		h = max(1, h*messageImageWidth/w)
+		w = messageImageWidth
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	xdraw.Draw(dst, dst.Bounds(), &image.Uniform{C: color.RGBA{0x14, 0x16, 0x1b, 0xff}}, image.Point{}, xdraw.Src)
+	xdraw.CatmullRom.Scale(dst, dst.Bounds(), src, b, xdraw.Over, nil)
+	var out bytes.Buffer
+	for _, q := range []int{85, 75, 65, 55} {
+		out.Reset()
+		if err := jpeg.Encode(&out, dst, &jpeg.Options{Quality: q}); err != nil {
+			return nil, "", err
+		}
+		if out.Len() <= messageImageBytes {
+			break
+		}
+	}
+	return out.Bytes(), "image/jpeg", nil
 }
 
 // DeleteMessageImage takes the picture off a message.

@@ -665,15 +665,33 @@
   // a list or a screen, never in kids mode unless the message is for kids, and always closed with OK or Back. Each
   // shows at most maxPerDay times a day on this TV; a live event the family asked for comes back when it begins.
 
-  var msgs = { list: [], on: null, timer: 0, booted: false };
+  var msgs = { list: [], on: null, timer: 0, booted: false, pics: {}, loaded: false };
+  // A message sent now reaches every TV switched on within seconds: each one waits up to this long, at random, before
+  // fetching its picture, so the pictures of hundreds of TVs do not all cross the network together with the channels.
+  var PIC_SPREAD = 30000;
   var MSG_AGAIN = 3600; // seconds between two showings of one message
 
   function loadMessages() {
     return call("GET", "/mensajes").then(function (r) {
       if (r.status === 200 && r.data && r.data.messages) {
         msgs.list = r.data.messages;
-        // Fetch the pictures ahead, so a message never opens with an empty frame (the address is cached for good).
-        msgs.list.forEach(function (m) { if (m.image && m.kind !== "banner") new Image().src = m.image; });
+        // Fetch the pictures ahead, so a message never opens with an empty frame (the address is cached for good). At
+        // switch-on at once; a message that arrives later waits for its picture, fetched after a random pause.
+        var first = !msgs.loaded;
+        msgs.loaded = true;
+        msgs.list.forEach(function (m) {
+          if (!m.image || m.kind === "banner" || msgs.pics[m.image]) return;
+          var url = m.image;
+          msgs.pics[url] = "wait";
+          setTimeout(function () {
+            var img = new Image();
+            img.onload = img.onerror = function () {
+              msgs.pics[url] = "ok";
+              if (!first) messageNow();
+            };
+            img.src = url;
+          }, first ? 0 : Math.random() * PIC_SPREAD);
+        });
       }
     }).catch(function () {});
   }
@@ -715,6 +733,11 @@
       $("remind").hidden && $("dial").hidden && !msgs.on && Date.now() - (state.lastKey || 0) > 4000;
   }
 
+  /** Whether a message can open: no picture, or its picture is already on this TV. */
+  function picReady(m) {
+    return !m.image || m.kind === "banner" || msgs.pics[m.image] === "ok";
+  }
+
   // nextMessage picks the message to show now, if any: a reminded event that began first, then the switch-on notice
   // (only once, after booting), then the rest in the operator's order.
   function nextMessage() {
@@ -737,7 +760,7 @@
     // A single-time message comes first: sent now for the TVs that are on, or waiting for this one to start.
     var done = msgOnce();
     msgs.list.forEach(function (m) {
-      if (pick || !m.once || (kids && !m.kids) || done.indexOf(m.id) >= 0) return;
+      if (pick || !m.once || (kids && !m.kids) || done.indexOf(m.id) >= 0 || !picReady(m)) return;
       if (m.kind === "evento" && m.channel && msgChannel(m) < 0) return;
       pick = { m: m, begun: m.kind === "evento" && now >= m.eventAt };
     });
@@ -750,6 +773,7 @@
       if (m.once || (kids && !m.kids) || times >= m.maxPerDay) return;
       if (times > 0 && now - (seen.t[m.id] || 0) < MSG_AGAIN) return;
       if (m.kind === "anuncio" && msgs.booted) return;
+      if (m.kind !== "anuncio" && !picReady(m)) return; // the announcement at switch-on does not wait
       if (m.kind === "evento" && m.channel && msgChannel(m) < 0) return;
       if (fewest >= 0 && times >= fewest) return;
       fewest = times;
