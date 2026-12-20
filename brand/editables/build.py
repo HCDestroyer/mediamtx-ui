@@ -152,11 +152,15 @@ def icon(tile='lime', variant='full', radius=26, circle=False, kind='play'):
 def android_layers(kind='studio'):
     """Ícono adaptativo de Android (lienzo 108): fondo, primer plano y monocromo (íconos temáticos, Android 13+).
     El dibujo ocupa ~56 dp, dentro de la zona segura de 66 dp."""
-    h = head_panel(True, False, kind)
+    h = head(rim=True) if kind == 'play' else head_panel(True, False, kind)
     fg = f'<g transform="translate(54 55) scale(.6) translate(-60 -51)">{h}</g>'
     back = f'<rect width="108" height="108" fill="{TILE}"/>'
     # monocromo: silueta de la cabeza con pantalla y ondas recortadas (solo importa la forma/alfa)
-    scr = screen_studio().replace(L, '#fff').replace(W, '#fff')
+    if kind == 'play':
+        scr = ('<rect x="41" y="50" width="9" height="15" rx="4.5" fill="#fff"/><rect x="70" y="50" width="9" height="15" rx="4.5" fill="#fff"/>'
+               '<path d="M51 74Q60 82 69 74" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>')
+    else:
+        scr = screen_studio().replace(L, '#fff').replace(W, '#fff')
     mono_defs = (f'<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="120">'
                  f'<rect x="14" y="30" width="92" height="66" rx="21" fill="#fff"/><rect x="23" y="39" width="74" height="48" rx="13" fill="#000"/>{scr}</mask>')
     ant = (f'<path d="M45 30L35 15M75 30L85 15" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/>'
@@ -167,7 +171,7 @@ def android_layers(kind='studio'):
 
 def icon_square(kind='studio'):
     """Cuadro completo sin esquinas redondeadas ni borde (Google Play lo redondea solo)."""
-    h = head_panel(True, False, kind)
+    h = head(rim=True) if kind == 'play' else head_panel(True, False, kind)
     return svg(120, 120, f'<rect width="120" height="120" fill="{TILE}"/><g transform="translate(60 64) scale(.82) translate(-60 -60)">{h}</g>')
 
 
@@ -294,9 +298,10 @@ def write_all():
     save('icono-studio', icon('dark', kind='studio'))
     save('icono-studio-claro', icon('white', kind='studio'))
     save('icono-studio-micro', icon('dark', 'micro', 28, kind='studio'))
-    fg, bgl, mn = android_layers('studio')
-    save('studio-android-primer-plano', fg); save('studio-android-fondo', bgl); save('studio-android-monocromo', mn)
-    save('studio-cuadrado', icon_square('studio'))
+    for kd in ('studio', 'play'):
+        fg, bgl, mn = android_layers(kd)
+        save(f'{kd}-android-primer-plano', fg); save(f'{kd}-android-fondo', bgl); save(f'{kd}-android-monocromo', mn)
+        save(f'{kd}-cuadrado', icon_square(kd))
     save('avatar-circulo', icon('dark', 'full', circle=True))
     save('mono-negro', mono(K))
     save('mono-blanco', mono(W))
