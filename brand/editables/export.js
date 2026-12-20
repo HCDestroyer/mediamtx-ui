@@ -19,6 +19,7 @@ const sizes = {
   'icono-studio': [1024, 512, 192, 180, 120],
   'icono-studio-claro': [512],
   'icono-studio-micro': [64, 48, 32, 16],
+  'studio-android-primer-plano': [432], 'studio-android-fondo': [432], 'studio-android-monocromo': [432], 'studio-cuadrado': [512, 1024],
   'avatar-circulo': [400, 128],
   'pantallin-plano': [1000, 400],
   'pantallin-plano-sobre-claro': [1000],
