@@ -47,18 +47,15 @@ def head(rim=False, antenna=True):
 
 
 def screen_panel(micro=False):
-    """Pantalla del panel: barras que suben (datos) y un nodo de señal blanco en la última."""
+    """Pantalla del panel: mapa de nodos (un nodo blanco central conectado a cuatro nodos lima)."""
     if micro:
-        hs, x0, w, gap, base = [12, 22, 32, 40], 29, 11, 6, 79
+        cx, cy, dx, dy, rl, rc, lw = 60, 60, 24, 15, 6.5, 9, 3.6
     else:
-        hs, x0, w, gap, base = [10, 18, 26, 33], 33, 9, 6, 79
-    out = ''
-    for i, hh in enumerate(hs):
-        out += f'<rect x="{x0 + i * (w + gap)}" y="{base - hh}" width="{w}" height="{hh}" rx="{w / 3:.1f}" fill="{L}"/>'
-    if not micro:
-        cx = x0 + 3 * (w + gap) + w / 2
-        out += f'<circle cx="{cx}" cy="{base - hs[-1] - 5.5}" r="3.4" fill="{W}"/>'
-    return out
+        cx, cy, dx, dy, rl, rc, lw = 60, 63, 24, 12, 5, 7.5, 2.5
+    pts = [(cx - dx, cy - dy), (cx + dx, cy - dy), (cx - dx, cy + dy), (cx + dx, cy + dy)]
+    out = ''.join(f'<line x1="{cx}" y1="{cy}" x2="{x}" y2="{y}" stroke="{L}" stroke-width="{lw}" stroke-linecap="round"/>' for x, y in pts)
+    out += ''.join(f'<circle cx="{x}" cy="{y}" r="{rl}" fill="{L}"/>' for x, y in pts)
+    return out + f'<circle cx="{cx}" cy="{cy}" r="{rc}" fill="{W}"/>'
 
 
 def head_panel(rim=False, micro=False):
