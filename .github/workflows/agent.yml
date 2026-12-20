@@ -14,6 +14,11 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: agent/go.mod
+      - name: Formatting (gofmt)
+        working-directory: agent
+        run: |
+          unformatted=$(gofmt -l . | grep -v '^third_party/' || true)
+          if [ -n "$unformatted" ]; then echo "Run gofmt -w on:"; echo "$unformatted"; exit 1; fi
       - name: Vet and test (race detector)
         working-directory: agent
         run: |

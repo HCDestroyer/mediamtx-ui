@@ -8,9 +8,6 @@
 package iptv
 
 import (
-	"net/url"
-	"sort"
-	"slices"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
@@ -19,8 +16,11 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -229,7 +229,7 @@ type Module struct {
 	cfg    Config
 	blocks blocker
 	server *http.Server
-	ports  []PortState // the listener's ports and whether each opened
+	ports  []PortState        // the listener's ports and whether each opened
 	key    ed25519.PrivateKey // signs the site descriptor (device_api.go)
 
 	service serviceState // the Nodo service's authorizations of the relay (service.go)
@@ -467,7 +467,7 @@ type Session struct {
 	// Agent is the player's User-Agent (IPTV Smarters, VLC, a TV), to tell players apart and block one.
 	Agent string `json:"agent,omitempty"`
 	Kind  string `json:"kind"` // ts, hls or multicast
-	Since      int64  `json:"since"`
+	Since int64  `json:"since"`
 }
 
 type session struct {

@@ -25,13 +25,13 @@ import (
 // opened). The playlist and the memory are measured in seconds, so a player can still keep a large cushion.
 
 const (
-	hlsTarget     = time.Second      // shortest segment; it ends at the first keyframe after this
-	hlsForce      = 12 * time.Second // a segment this long ends at the next picture even without a keyframe
-	hlsListedFor  = 24 * time.Second // the playlist covers at least this much
-	hlsKeptFor    = 32 * time.Second // kept: a player may still fetch the segments just left out of the playlist
-	hlsMaxSegs    = 96               // a cap on both, whatever the durations
-	hlsIdle       = 60 * time.Second // a channel nobody asked for this long stops; zapping back to it stays quick
-	hlsViewerIdle = 30 * time.Second // a viewer who asked nothing for this long has left
+	hlsTarget     = time.Second              // shortest segment; it ends at the first keyframe after this
+	hlsForce      = 12 * time.Second         // a segment this long ends at the next picture even without a keyframe
+	hlsListedFor  = 24 * time.Second         // the playlist covers at least this much
+	hlsKeptFor    = 32 * time.Second         // kept: a player may still fetch the segments just left out of the playlist
+	hlsMaxSegs    = 96                       // a cap on both, whatever the durations
+	hlsIdle       = 60 * time.Second         // a channel nobody asked for this long stops; zapping back to it stays quick
+	hlsViewerIdle = 30 * time.Second         // a viewer who asked nothing for this long has left
 	hlsWaitFor    = hlsForce + 3*time.Second // a first playlist request waits this long for the first segment
 )
 

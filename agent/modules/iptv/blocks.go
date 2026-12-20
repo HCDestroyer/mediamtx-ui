@@ -207,4 +207,3 @@ func (s *screens) acquireTagged(r *http.Request, sub Subscriber, limit int, chan
 	}
 	return release, ok
 }
-

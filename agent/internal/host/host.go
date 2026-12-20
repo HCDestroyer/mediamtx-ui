@@ -10,14 +10,14 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
-	"os/exec"
-	"time"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // CPU describes the processor.

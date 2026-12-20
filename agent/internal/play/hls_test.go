@@ -88,7 +88,6 @@ func TestParseHLSPath(t *testing.T) {
 	}
 }
 
-
 // publish feeds the stream to the channel's viewers at a pace the hub keeps up with.
 func publish(fs *fakeStreams, data []byte) {
 	const chunk = 64 * ts.PacketSize

@@ -46,13 +46,13 @@ type ListLinks struct {
 	// Origins are the addresses to choose from: the public ones of the settings first, then this server as the panel
 	// sees it. Server is the one these links use.
 	Origins  []string `json:"origins"`
-	Server   string `json:"server"`
-	Username string `json:"username"`
-	Key      string `json:"key"`
-	M3UPlus  string `json:"m3uPlus"`
-	M3U      string `json:"m3u"`
-	HLS      string `json:"hls"`
-	EPG      string `json:"epg"`
+	Server   string   `json:"server"`
+	Username string   `json:"username"`
+	Key      string   `json:"key"`
+	M3UPlus  string   `json:"m3uPlus"`
+	M3U      string   `json:"m3u"`
+	HLS      string   `json:"hls"`
+	EPG      string   `json:"epg"`
 }
 
 // listenerOrigin is the subscribers' server as the panel's own visitor reaches it: the listener's address when it

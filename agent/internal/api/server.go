@@ -281,7 +281,9 @@ func (s *Server) tech(next http.HandlerFunc) http.HandlerFunc {
 func (s *Server) admin(next http.HandlerFunc) http.HandlerFunc { return s.guard(auth.RoleAdmin, next) }
 
 // reseller is for a reseller's own lines and credits; no other role passes.
-func (s *Server) reseller(next http.HandlerFunc) http.HandlerFunc { return s.guard(auth.RoleReseller, next) }
+func (s *Server) reseller(next http.HandlerFunc) http.HandlerFunc {
+	return s.guard(auth.RoleReseller, next)
+}
 
 func (s *Server) guard(min string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

@@ -6,8 +6,8 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"slices"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -285,14 +285,14 @@ func (m *Module) rotateArgos(w http.ResponseWriter, _ *http.Request) {
 
 // Summary is the numbers the panel shows on top.
 type Summary struct {
-	Subscribers int  `json:"subscribers"`
-	Active      int  `json:"active"`
-	Overdue     int  `json:"overdue"`
-	Cut         int  `json:"cut"`
-	Pending     int  `json:"pending"`
-	Linked      int  `json:"linked"` // to Argos
-	Streams     int  `json:"streams"`
-	Listening   bool `json:"listening"`
+	Subscribers int         `json:"subscribers"`
+	Active      int         `json:"active"`
+	Overdue     int         `json:"overdue"`
+	Cut         int         `json:"cut"`
+	Pending     int         `json:"pending"`
+	Linked      int         `json:"linked"` // to Argos
+	Streams     int         `json:"streams"`
+	Listening   bool        `json:"listening"`
 	Ports       []PortState `json:"ports,omitempty"`
 	// Devices of the app: waiting to be enabled, and enabled or preset.
 	DevicesPending int `json:"devicesPending"`

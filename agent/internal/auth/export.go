@@ -1,11 +1,11 @@
 package auth
 
 import (
-	"strings"
 	"crypto/rand"
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 )
 
 // AccountExport is an account as it travels in a configuration file. Without secrets only the name, role and state

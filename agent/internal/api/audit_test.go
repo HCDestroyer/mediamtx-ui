@@ -134,11 +134,11 @@ func TestEveryChangeIsRecordedWithASpanishLabel(t *testing.T) {
 		"POST /api/v1/auth/logout": true, "POST /api/v1/auth/logout-all": true,
 		"POST /api/v1/auth/2fa/setup": true, "POST /api/v1/auth/2fa/enable": true, "POST /api/v1/auth/2fa/disable": true,
 		"POST /api/v1/auth/2fa/recovery": true,
-		"POST /api/v1/probe": true, "POST /api/v1/mediamtx/validate": true, "POST /api/v1/host/benchmark": true, // checks
+		"POST /api/v1/probe":             true, "POST /api/v1/mediamtx/validate": true, "POST /api/v1/host/benchmark": true, // checks
 		"POST /api/v1/multicast/check": true, "POST /api/v1/multicast/test": true, "DELETE /api/v1/multicast/test": true,
 		"POST /api/v1/services/{id}/preview": true, "DELETE /api/v1/services/{id}/preview": true, "POST /api/v1/slate/preview": true,
-		"POST /api/v1/iptv/catalog/import": true, // the module writes its own entry
-		"POST /api/v1/relay/catalog": true, "POST /api/v1/relay/authorize": true, "POST /api/v1/relay/check": true, // machine calls
+		"POST /api/v1/iptv/catalog/import": true,                                                                         // the module writes its own entry
+		"POST /api/v1/relay/catalog":       true, "POST /api/v1/relay/authorize": true, "POST /api/v1/relay/check": true, // machine calls
 	}
 	var files []string
 	for _, g := range []string{"*.go", "../../modules/*/*.go", "../../modules/*/*/*.go"} {

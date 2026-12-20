@@ -42,7 +42,7 @@ type pacer struct {
 	// clock) are already due and would all leave in the same tick: tens of Mbps for a fraction of a second, which
 	// overflows the buffer of a modulator whose carrier is near its capacity and corrupts every program on it. The
 	// release rate is held to a multiple of the stream's average rate instead, so the backlog drains smoothly.
-	avgWin   []mark  // bytes pushed over the last pacerWindow seconds
+	avgWin   []mark // bytes pushed over the last pacerWindow seconds
 	avgBytes int
 	credit   float64 // bytes that may still leave now
 	lastPop  float64 // seconds since epoch of the previous pop; -1 before the first
