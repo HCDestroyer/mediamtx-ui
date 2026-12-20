@@ -1,7 +1,12 @@
 import React from 'react';
 import {AbsoluteFill, Audio, Img, Sequence, interpolate, spring, staticFile, useCurrentFrame, Easing} from 'remotion';
 import {montserrat, oswald} from '../fonts';
-import {PantallinVivo} from './PantallinVivo';
+import {PantallinVivo, LipCtx} from './PantallinVivo';
+// @ts-ignore
+import lipApp from '../../public/nodo/nodo_lip.json';
+// @ts-ignore
+import lipPanel from '../../public/nodo/panel_lip.json';
+const LipRoot: React.FC<{lip: number[]; children: React.ReactNode}> = ({lip, children}) => <LipCtx.Provider value={{abs: useCurrentFrame(), lip}}>{children}</LipCtx.Provider>;
 
 // Paleta NODO PLAY (kit de marca en public/nodo/brand)
 const C = {bg: '#0b0c0f', lime: '#b8ff3d', white: '#ffffff', graphite: '#2b2d33', card: '#171920', dim: '#9aa0ad'};
@@ -138,7 +143,7 @@ const Intro: React.FC<{pill?: string; pillW?: number}> = ({pill = 'pastilla-play
       </svg>
       <AbsoluteFill style={{alignItems: 'center', justifyContent: 'center', transform: `scale(${scale})`}}>
         <div style={{transform: `scale(${pop}) translateY(${(1 - pop) * 80}px)`, opacity: Math.min(1, pop * 2)}}>
-          <PantallinVivo h={470} start={78} wave={f > 84 && f < 140} talking={f > 82 && f < 138} />
+          <PantallinVivo h={470} start={78} build exitAt={97} wave={f > 84 && f < 140} talking={f > 82 && f < 138} />
         </div>
         <Img src={brand('wordmark-blanco')} style={{width: 520, marginTop: -10, opacity: word, transform: `translateY(${(1 - word) * 30}px)`}} />
         <Img src={brand(pill)} style={{width: pillW, marginTop: 6, opacity: pillP, transform: `scale(${0.8 + pillP * 0.2})`}} />
@@ -300,7 +305,7 @@ const PanelOutro: React.FC = () => {
         <div style={{fontFamily: oswald, fontSize: 46, letterSpacing: 9, color: C.dim, marginTop: 34, opacity: lerp(f, 110, 140, 0, 1)}}>TU SEÑAL, BAJO CONTROL</div>
       </div>
       <div style={{position: 'absolute', right: 120, top: 150, transform: `scale(${mascot}) translateY(${(1 - mascot) * 120}px)`, opacity: Math.min(1, mascot * 2), transformOrigin: '50% 100%'}}>
-        <PantallinVivo h={700} start={40} wave={f > 60 && f < 140} talking={f > 18 && f < 129} look={[-0.5, 0]} />
+        <PantallinVivo h={700} start={30} build exitAt={165} wave={f > 60 && f < 140} talking={f > 18 && f < 129} look={[-0.5, 0]} />
       </div>
     </AbsoluteFill>
   );
@@ -581,7 +586,7 @@ const AppCta: React.FC = () => {
         <div style={{fontFamily: oswald, fontSize: 46, letterSpacing: 9, color: C.dim, marginTop: 34, opacity: lerp(f, 135, 160, 0, 1)}}>TU TELE, DONDE TÚ ESTÉS</div>
       </div>
       <div style={{position: 'absolute', right: 120, top: 150, transformOrigin: '50% 100%', opacity: lerp(f, 80, 96, 0, 1)}}>
-        <PantallinVivo h={700} start={88} wave={f > 100} talking={f > 18 && f < 86 ? false : f > 96 && f < 150} look={[-0.5, 0]} />
+        <PantallinVivo h={700} start={88} build exitAt={82} wave={f > 100} talking={f > 18 && f < 86 ? false : f > 96 && f < 150} look={[-0.5, 0]} />
       </div>
     </AbsoluteFill>
   );
@@ -589,7 +594,7 @@ const AppCta: React.FC = () => {
 
 // Video 1: app Nodo Play (motion graphics a partir de las capturas reales de Nodo TV)
 export const PromoNodo: React.FC = () => (
-  <AbsoluteFill style={{background: C.bg}}>
+  <AbsoluteFill style={{background: C.bg}}><LipRoot lip={lipApp as number[]}>
     <Audio src={staticFile('nodo/nodo_mix.wav')} />
     <Bg />
     <Sequence from={0} durationInFrames={200}><Intro /></Sequence>
@@ -599,12 +604,12 @@ export const PromoNodo: React.FC = () => (
     <Sequence from={840} durationInFrames={188}><SceneDispositivos /></Sequence>
     <Sequence from={1020} durationInFrames={210}><AppCta /></Sequence>
     <Flash cuts={[192, 408, 648, 840, 1020]} />
-  </AbsoluteFill>
+  </LipRoot></AbsoluteFill>
 );
 
 // Video 2: panel de operación Nodo Panel (captura real del panel IPTV + modo demo)
 export const PromoPanel: React.FC = () => (
-  <AbsoluteFill style={{background: C.bg}}>
+  <AbsoluteFill style={{background: C.bg}}><LipRoot lip={lipPanel as number[]}>
     <Audio src={staticFile('nodo/panel_mix.wav')} />
     <Bg />
     <Sequence from={0} durationInFrames={190}><Intro pill="pastilla-panel-lima" pillW={215} /></Sequence>
@@ -613,5 +618,5 @@ export const PromoPanel: React.FC = () => (
     <Sequence from={798} durationInFrames={232}><PanelShot seg={2} len={232} talk={[18, 200]} /></Sequence>
     <Sequence from={1020} durationInFrames={240}><PanelOutro /></Sequence>
     <Flash cuts={[180, 410, 594, 798, 1020]} />
-  </AbsoluteFill>
+  </LipRoot></AbsoluteFill>
 );

@@ -1,5 +1,8 @@
 import React from 'react';
-import {spring, useCurrentFrame} from 'remotion';
+import {Easing, interpolate, spring, useCurrentFrame} from 'remotion';
+
+// Contexto de sincronía: cuadro absoluto del video + nivel de voz por cuadro
+export const LipCtx = React.createContext<{abs: number; lip: number[]} | null>(null);
 
 // Pantallín 3D con vida: capas con profundidad real (translateZ), parpadeo, mirada, boca que habla,
 // antenas que ondean, ondas de señal, brazo que saluda y respiración. Misma geometría que el logo.
@@ -13,6 +16,8 @@ type Props = {
   look?: [number, number]; // mirada (-1..1, -1..1)
   tilt?: [number, number]; // inclinación extra (grados X, Y)
   mood?: 'feliz' | 'sorprendido';
+  build?: boolean; // se arma pieza por pieza al entrar
+  exitAt?: number; // cuadro local en que se desarma
   style?: React.CSSProperties;
 };
 
@@ -26,7 +31,8 @@ const Defs: React.FC<{id: string}> = ({id}) => (
   </defs>
 );
 
-export const PantallinVivo: React.FC<Props> = ({h, start = 0, talking = false, wave = false, look, tilt = [0, 0], mood = 'feliz', style}) => {
+export const PantallinVivo: React.FC<Props> = ({h, start = 0, talking = false, wave = false, look, tilt = [0, 0], mood = 'feliz', build = false, exitAt, style}) => {
+  const lc = React.useContext(LipCtx);
   const f = useCurrentFrame() - start;
   const id = React.useId().replace(/:/g, '');
   const k = h / 132;
@@ -40,8 +46,10 @@ export const PantallinVivo: React.FC<Props> = ({h, start = 0, talking = false, w
   const lx = look ? look[0] : Math.sin(f / 38) * 0.8 * (Math.sin(f / 91) > 0.2 ? 1 : 0.2);
   const ly = look ? look[1] : Math.sin(f / 53) * 0.35;
   // boca
-  const talk = talking ? (Math.sin(f * 0.9) * 0.5 + 0.5) * (Math.sin(f * 0.37) * 0.3 + 0.7) : 0;
+  const lipv = lc ? (lc.lip[Math.min(lc.abs, lc.lip.length - 1)] ?? 0) : null;
+  const talk = lipv !== null ? lipv : talking ? (Math.sin(f * 0.9) * 0.5 + 0.5) * (Math.sin(f * 0.37) * 0.3 + 0.7) : 0;
   const mouthOpen = mood === 'sorprendido' ? 0.85 : talk;
+  const mouthW = lipv !== null ? 1 + Math.sin(f * 1.3) * 0.08 : 1;
   // antenas
   const antL = Math.sin(f / 11) * 5 + (look ? 0 : Math.sin(f / 29) * 2);
   const antR = Math.sin(f / 11 + 1.6) * 5;
@@ -58,19 +66,41 @@ export const PantallinVivo: React.FC<Props> = ({h, start = 0, talking = false, w
   const rotY = Math.sin(f / 50) * 10 + tilt[1] + (look ? look[0] * 8 : 0);
   const rotX = Math.cos(f / 60) * 4 + tilt[0] - (look ? look[1] * 6 : 0);
   const scan = (((f * 1.6) % 110) + 110) % 110 - 30;
-  const layer = (z: number): React.CSSProperties => ({position: 'absolute', left: 0, top: 0, width: 120 * k, height: 132 * k, transform: `translateZ(${z * k}px)`, overflow: 'visible'});
+  // armado / desarmado: cada pieza llega desde afuera con rebote y se acopla al cuerpo
+  const part = (i: number) => {
+    let p = 1;
+    if (build) p = interpolate(f - i * 6, [0, 26], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.back(1.8))});
+    if (exitAt !== undefined) {
+      const q = interpolate(f - exitAt - (5 - i) * 4, [0, 20], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.in(Easing.back(1.5))});
+      p = Math.min(p, 1 - q);
+    }
+    return p;
+  };
+  const OFF = [
+    {x: 0, y: 0, z: 0, r: 0, s: 0.2}, // 0 sombra
+    {x: 0, y: 90, z: -140, r: -25, s: 0.5}, // 1 cuerpo
+    {x: 0, y: 20, z: 60, r: 70, s: 1.9}, // 2 brazos
+    {x: -30, y: -120, z: 40, r: 18, s: 0.7}, // 3 cabeza
+    {x: 0, y: 0, z: 190, r: 0, s: 0.2}, // 4 cara
+    {x: 20, y: -160, z: 90, r: -35, s: 0.4}, // 5 antenas
+  ];
+  const layer = (z: number, i = 0): React.CSSProperties => {
+    const p = part(i), o = OFF[i], d = 1 - p;
+    const tr = d === 0 ? '' : ` translate3d(${o.x * d * k}px, ${o.y * d * k}px, ${o.z * d * k}px) rotateZ(${o.r * d}deg) scale(${1 - (1 - o.s) * Math.min(1, d)})`;
+    return {position: 'absolute', left: 0, top: 0, width: 120 * k, height: 132 * k, transform: `translateZ(${z * k}px)${tr}`, overflow: 'visible', opacity: Math.min(1, Math.max(0, p * 3))};
+  };
   const vb = '0 0 120 132';
   const body = `url(#gb${id})`;
   const eyeS = mood === 'sorprendido' ? 1.15 : 1;
   return (
-    <div style={{width: 120 * k, height: 132 * k, perspective: 900 * k, transform: `translateY(${bob * k}px) scale(${pop * breathe})`, opacity: Math.min(1, pop * 2), ...style}}>
+    <div style={{width: 120 * k, height: 132 * k, perspective: 900 * k, transform: `translateY(${bob * k}px) scale(${(build ? 1 : pop) * breathe})`, opacity: build ? 1 : Math.min(1, pop * 2), ...style}}>
       <div style={{width: '100%', height: '100%', position: 'relative', transformStyle: 'preserve-3d', transform: `rotateX(${rotX}deg) rotateY(${rotY}deg)`}}>
         {/* sombra en el piso */}
-        <svg viewBox={vb} style={layer(-34)}>
+        <svg viewBox={vb} style={layer(-34, 0)}>
           <ellipse cx="60" cy="128" rx={30 - bob * 0.5} ry="3.6" fill="#000" opacity={0.35} />
         </svg>
         {/* patas y cuerpo */}
-        <svg viewBox={vb} style={layer(-12)}>
+        <svg viewBox={vb} style={layer(-12, 1)}>
           <Defs id={id} />
           <rect x="46" y="118" width="9" height="11" rx="4.5" fill={body} stroke={G_LO} strokeWidth="2" />
           <rect x="65" y="118" width="9" height="11" rx="4.5" fill={body} stroke={G_LO} strokeWidth="2" />
@@ -78,7 +108,7 @@ export const PantallinVivo: React.FC<Props> = ({h, start = 0, talking = false, w
           <path d="M57 104L57 114L66 109Z" fill={L} stroke={L} strokeWidth="2.2" strokeLinejoin="round" transform={`translate(60 109) scale(${1 + pulse * 0.14}) translate(-60 -109)`} />
         </svg>
         {/* brazos */}
-        <svg viewBox={vb} style={layer(14)}>
+        <svg viewBox={vb} style={layer(14, 2)}>
           <g transform={`rotate(${armL} 42 108)`}>
             <path d="M42 108Q26 110 21 122" fill="none" stroke={RIM} strokeWidth="10" strokeLinecap="round" />
             <path d="M42 108Q26 110 21 122" fill="none" stroke={body} strokeWidth="6.5" strokeLinecap="round" />
@@ -91,13 +121,13 @@ export const PantallinVivo: React.FC<Props> = ({h, start = 0, talking = false, w
           </g>
         </svg>
         {/* cabeza */}
-        <svg viewBox={vb} style={layer(0)}>
+        <svg viewBox={vb} style={layer(0, 3)}>
           <rect x="14" y="34" width="92" height="66" rx="21" fill={body} stroke={G_LO} strokeWidth="2" />
           <path d="M22 46Q22 38 33 38L78 38Q54 44 28 60Z" fill="#fff" opacity=".2" />
           <rect x="23" y="43" width="74" height="48" rx="13" fill={`url(#gs${id})`} />
         </svg>
         {/* cara (sobresale de la pantalla) */}
-        <svg viewBox={vb} style={layer(7)}>
+        <svg viewBox={vb} style={layer(7, 4)}>
           <g transform={`translate(${lx * 3.2} ${ly * 2.4})`}>
             <g opacity=".6" filter={`url(#glow${id})`}>
               <rect x="41" y={61.5 - 7.5 * blink * eyeS} width="9" height={15 * blink * eyeS} rx="4.5" fill={L} />
@@ -106,7 +136,7 @@ export const PantallinVivo: React.FC<Props> = ({h, start = 0, talking = false, w
             <rect x="41" y={61.5 - 7.5 * blink * eyeS} width="9" height={15 * blink * eyeS} rx="4.5" fill={L} />
             <rect x="70" y={61.5 - 7.5 * blink * eyeS} width="9" height={15 * blink * eyeS} rx="4.5" fill={L} />
             {mouthOpen > 0.08 ? (
-              <ellipse cx="60" cy="80" rx={7 + mouthOpen * 2} ry={1.5 + mouthOpen * 6} fill={L} />
+              <ellipse cx="60" cy="80" rx={(7 + mouthOpen * 2) * mouthW} ry={1.5 + mouthOpen * 6} fill={L} />
             ) : (
               <path d="M51 78Q60 86 69 78" fill="none" stroke={L} strokeWidth="4" strokeLinecap="round" />
             )}
@@ -116,7 +146,7 @@ export const PantallinVivo: React.FC<Props> = ({h, start = 0, talking = false, w
           <g clipPath={`url(#cp${id})`}><rect x={scan} y="43" width="14" height="48" fill="#fff" opacity=".07" transform="skewX(-18)" /></g>
         </svg>
         {/* antenas, nodos y ondas de señal */}
-        <svg viewBox={vb} style={layer(18)}>
+        <svg viewBox={vb} style={layer(18, 5)}>
           {waves.map((w, i) => (
             <g key={i}>
               <circle cx="34" cy="15" r={w.r} fill="none" stroke={L} strokeWidth="1.6" opacity={w.o} />

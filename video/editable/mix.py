@@ -96,18 +96,29 @@ def rd(f):
     g=gcd(SR,sr); return resample_poly(x,SR//g,sr//g)  # a 44100
 for k,s in starts.items():
     x=rd('vo/'+k+'.wav'); x=hp(x,90); x=x/np.max(np.abs(x))*.9
-    # slight exciter + reverb tail
-    ir=rng.standard_normal(int(.25*SR))*np.exp(-t(int(.25*SR))*18)*.05
-    wet=np.convolve(x,ir)[:len(x)]
-    add(voice,x+wet,s)
+    # compuerta suave: corta colas de reverberación del clon entre palabras (sin eco añadido)
+    e=lp(np.abs(x),25,1); e=e/np.percentile(e,95)
+    g=np.clip((e-0.10)/0.25,0,1)**1.5; g=lp(g,40,1)
+    x=x*np.clip(g,0,1)
+    add(voice,x,s)
 # ducking
 env=np.abs(voice); env=lp(env,8,1); env=np.clip(env*4,0,1)
-duck=1-.55*env
-mix=music*.55*duck + sfx*.55 + voice*1.0
+duck=1-.75*env
+mix=music*.42*duck + sfx*.45*(1-.5*env) + voice*1.15
 # fades
 fi=int(.5*SR); mix[:fi]*=np.linspace(0,1,fi); fo=int(1.5*SR); mix[-fo:]*=np.linspace(1,0,fo)
 mix=np.tanh(mix*1.1); mix=mix/np.max(np.abs(mix))*.92
-st=np.stack([mix,np.roll(mix,60)*.98],1)
+st=np.stack([mix,mix],1)
+# sincronía de boca: envolvente por cuadro (30 fps)
+import json
+nf=int(DUR*30); lip=[]
+for i in range(nf):
+    seg=voice[int(i/30*SR):int((i+1)/30*SR)]
+    lip.append(float(np.sqrt(np.mean(seg**2))) if len(seg) else 0.0)
+lip=np.array(lip); ref=np.percentile(lip[lip>0.01],90) if (lip>0.01).any() else 1
+lip=np.clip(lip/ref,0,1)**0.8; lip=np.where(lip<0.08,0,lip)
+lip=np.convolve(lip,[.25,.5,.25],'same')
+json.dump([round(float(v),3) for v in lip],open(CFG['out'].replace('_mix.wav','_lip.json'),'w'))
 pcm=(st*32767).astype(np.int16)
 w=wave.open(CFG['out'],'wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes(pcm.tobytes()); w.close()
 print('ok',len(mix)/SR)
