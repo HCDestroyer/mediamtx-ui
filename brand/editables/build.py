@@ -46,6 +46,31 @@ def head(rim=False, antenna=True):
     return s
 
 
+def screen_panel(micro=False):
+    """Pantalla del panel: barras que suben (datos) y un nodo de señal blanco en la última."""
+    if micro:
+        hs, x0, w, gap, base = [12, 22, 32, 40], 29, 11, 6, 79
+    else:
+        hs, x0, w, gap, base = [10, 18, 26, 33], 33, 9, 6, 79
+    out = ''
+    for i, hh in enumerate(hs):
+        out += f'<rect x="{x0 + i * (w + gap)}" y="{base - hh}" width="{w}" height="{hh}" rx="{w / 3:.1f}" fill="{L}"/>'
+    if not micro:
+        cx = x0 + 3 * (w + gap) + w / 2
+        out += f'<circle cx="{cx}" cy="{base - hs[-1] - 5.5}" r="3.4" fill="{W}"/>'
+    return out
+
+
+def head_panel(rim=False, micro=False):
+    a = RIM if rim else G
+    r = f' stroke="{RIM}" stroke-width="2"' if rim else ''
+    if micro:
+        return (f'<rect x="12" y="24" width="96" height="72" rx="22" fill="{G}"{r}/><rect x="21" y="33" width="78" height="54" rx="15" fill="{K}"/>' + screen_panel(True))
+    return (f'<path d="M45 30L35 15M75 30L85 15" stroke="{a}" stroke-width="5.5" stroke-linecap="round"/>'
+            f'<circle cx="34" cy="13" r="6.5" fill="{W}" stroke="{a}" stroke-width="2.5"/><circle cx="86" cy="13" r="6.5" fill="{W}" stroke="{a}" stroke-width="2.5"/>'
+            f'<rect x="14" y="30" width="92" height="66" rx="21" fill="{G}"{r}/><rect x="23" y="39" width="74" height="48" rx="13" fill="{K}"/>' + screen_panel())
+
+
 def head_micro(rim=False, stroke_color=None):
     r = f' stroke="{RIM}" stroke-width="2.5"' if rim else ''
     return (f'<rect x="12" y="24" width="96" height="72" rx="22" fill="{G}"{r}/><rect x="21" y="33" width="78" height="54" rx="15" fill="{K}"/>'
@@ -101,17 +126,15 @@ def mascot(mode='flat', rim=True):
 
 
 # ------------------------------------------------------------------ iconos (viewBox 120)
-def icon(tile='lime', variant='full', radius=26, circle=False):
+def icon(tile='lime', variant='full', radius=26, circle=False, kind='play'):
     bg = {'lime': L, 'dark': TILE, 'white': W}[tile]
     edge = f' stroke="#3a3d47" stroke-width="3"' if tile == 'dark' else ''
     shape = (f'<circle cx="60" cy="60" r="58.5" fill="{bg}"{edge}/>' if circle else f'<rect x="1.5" y="1.5" width="117" height="117" rx="{radius}" fill="{bg}"{edge}/>')
     if variant == 'micro':
-        if tile == 'dark':
-            g = f'<g transform="translate(60 60) scale(.9) translate(-60 -60)">{head_micro(rim=True)}</g>'
-        else:
-            g = f'<g transform="translate(60 60) scale(.9) translate(-60 -60)">{head_micro()}</g>'
+        hm = (lambda rim: head_panel(rim, micro=True)) if kind == 'panel' else (lambda rim: head_micro(rim=rim))
+        g = f'<g transform="translate(60 60) scale(.9) translate(-60 -60)">{hm(tile == "dark")}</g>'
     else:
-        h = head(rim=(tile == 'dark'))
+        h = head_panel(rim=(tile == 'dark')) if kind == 'panel' else head(rim=(tile == 'dark'))
         g = f'<g transform="translate(60 64) scale(.82) translate(-60 -60)">{h}</g>'
     return svg(120, 120, shape + g)
 
@@ -176,8 +199,8 @@ THEMES = {
 }
 
 
-def tile_group(tile, x, y, size):
-    s = icon(tile)
+def tile_group(tile, x, y, size, kind='play'):
+    s = icon(tile, kind=kind)
     body, _ = inner(s)
     return f'<g transform="translate({x} {y}) scale({size / 120})">{body}</g>'
 
@@ -185,7 +208,7 @@ def tile_group(tile, x, y, size):
 def lockup_h(theme='dark', apellido=True, transparent=False, word='PLAY'):
     t = THEMES[theme]
     bg = '' if transparent else f'<rect width="380" height="132" fill="{t["bg"]}"/>'
-    tl = tile_group(t['tile'], 0, 16, 100)
+    tl = tile_group(t['tile'], 0, 16, 100, 'panel' if word == 'PANEL' else 'play')
     # con apellido: wordmark arriba y pastilla abajo; sin apellido: wordmark centrado
     if apellido:
         wm = f'<g transform="translate(124 34) scale(1.1)">{wordmark(t["word"])}</g>{pill(t["pill_bg"], t["pill_fg"], 126, 92, word)}'
@@ -233,6 +256,9 @@ def write_all():
     save('icono-app', icon('dark'))
     save('icono-app-claro', icon('white'))
     save('icono-micro', icon('dark', 'micro', 28))
+    save('icono-panel', icon('dark', kind='panel'))
+    save('icono-panel-claro', icon('white', kind='panel'))
+    save('icono-panel-micro', icon('dark', 'micro', 28, kind='panel'))
     save('avatar-circulo', icon('dark', 'full', circle=True))
     save('mono-negro', mono(K))
     save('mono-blanco', mono(W))
