@@ -58,14 +58,27 @@ def screen_panel(micro=False):
     return out + f'<circle cx="{cx}" cy="{cy}" r="{rc}" fill="{W}"/>'
 
 
-def head_panel(rim=False, micro=False):
+def screen_studio(micro=False):
+    """Pantalla de Studio: emisión en vivo (nodo blanco en un núcleo lima y ondas que se desvanecen), sirve para TV y radio."""
+    cx, cy = 60, 63 if not micro else 60
+    core, nuc, radii, sw = (9, 4, (15, 22, 29), 3.2) if not micro else (11, 4.6, (20, 29), 4.4)
+    ops = (1, .7, .4) if not micro else (1, .65)
+    out = f'<circle cx="{cx}" cy="{cy}" r="{core}" fill="{L}"/><circle cx="{cx}" cy="{cy}" r="{nuc}" fill="{W}"/>'
+    for rad, op in zip(radii, ops):
+        dx, dy = rad * 0.7071, rad * 0.7071
+        out += (f'<path d="M{cx + dx:.2f} {cy - dy:.2f}A{rad} {rad} 0 0 1 {cx + dx:.2f} {cy + dy:.2f}" fill="none" stroke="{L}" stroke-width="{sw}" stroke-linecap="round" opacity="{op}"/>'
+                f'<path d="M{cx - dx:.2f} {cy - dy:.2f}A{rad} {rad} 0 0 0 {cx - dx:.2f} {cy + dy:.2f}" fill="none" stroke="{L}" stroke-width="{sw}" stroke-linecap="round" opacity="{op}"/>')
+    return out
+
+
+def head_panel(rim=False, micro=False, kind='panel'):
     a = RIM if rim else G
     r = f' stroke="{RIM}" stroke-width="2"' if rim else ''
     if micro:
-        return (f'<rect x="12" y="24" width="96" height="72" rx="22" fill="{G}"{r}/><rect x="21" y="33" width="78" height="54" rx="15" fill="{K}"/>' + screen_panel(True))
+        return (f'<rect x="12" y="24" width="96" height="72" rx="22" fill="{G}"{r}/><rect x="21" y="33" width="78" height="54" rx="15" fill="{K}"/>' + (screen_studio if kind == 'studio' else screen_panel)(True))
     return (f'<path d="M45 30L35 15M75 30L85 15" stroke="{a}" stroke-width="5.5" stroke-linecap="round"/>'
             f'<circle cx="34" cy="13" r="6.5" fill="{W}" stroke="{a}" stroke-width="2.5"/><circle cx="86" cy="13" r="6.5" fill="{W}" stroke="{a}" stroke-width="2.5"/>'
-            f'<rect x="14" y="30" width="92" height="66" rx="21" fill="{G}"{r}/><rect x="23" y="39" width="74" height="48" rx="13" fill="{K}"/>' + screen_panel())
+            f'<rect x="14" y="30" width="92" height="66" rx="21" fill="{G}"{r}/><rect x="23" y="39" width="74" height="48" rx="13" fill="{K}"/>' + (screen_studio if kind == 'studio' else screen_panel)())
 
 
 def head_micro(rim=False, stroke_color=None):
@@ -128,10 +141,10 @@ def icon(tile='lime', variant='full', radius=26, circle=False, kind='play'):
     edge = f' stroke="#3a3d47" stroke-width="3"' if tile == 'dark' else ''
     shape = (f'<circle cx="60" cy="60" r="58.5" fill="{bg}"{edge}/>' if circle else f'<rect x="1.5" y="1.5" width="117" height="117" rx="{radius}" fill="{bg}"{edge}/>')
     if variant == 'micro':
-        hm = (lambda rim: head_panel(rim, micro=True)) if kind == 'panel' else (lambda rim: head_micro(rim=rim))
+        hm = (lambda rim: head_panel(rim, True, kind)) if kind in ('panel', 'studio') else (lambda rim: head_micro(rim=rim))
         g = f'<g transform="translate(60 60) scale(.9) translate(-60 -60)">{hm(tile == "dark")}</g>'
     else:
-        h = head_panel(rim=(tile == 'dark')) if kind == 'panel' else head(rim=(tile == 'dark'))
+        h = head_panel((tile == 'dark'), False, kind) if kind in ('panel', 'studio') else head(rim=(tile == 'dark'))
         g = f'<g transform="translate(60 64) scale(.82) translate(-60 -60)">{h}</g>'
     return svg(120, 120, shape + g)
 
@@ -205,7 +218,7 @@ def tile_group(tile, x, y, size, kind='play'):
 def lockup_h(theme='dark', apellido=True, transparent=False, word='PLAY'):
     t = THEMES[theme]
     bg = '' if transparent else f'<rect width="380" height="132" fill="{t["bg"]}"/>'
-    tl = tile_group(t['tile'], 0, 16, 100, 'panel' if word == 'PANEL' else 'play')
+    tl = tile_group(t['tile'], 0, 16, 100, {'PANEL': 'panel', 'STUDIO': 'studio'}.get(word, 'play'))
     # con apellido: wordmark arriba y pastilla abajo; sin apellido: wordmark centrado
     if apellido:
         wm = f'<g transform="translate(124 34) scale(1.1)">{wordmark(t["word"])}</g>{pill(t["pill_bg"], t["pill_fg"], 126, 92, word)}'
@@ -256,6 +269,9 @@ def write_all():
     save('icono-panel', icon('dark', kind='panel'))
     save('icono-panel-claro', icon('white', kind='panel'))
     save('icono-panel-micro', icon('dark', 'micro', 28, kind='panel'))
+    save('icono-studio', icon('dark', kind='studio'))
+    save('icono-studio-claro', icon('white', kind='studio'))
+    save('icono-studio-micro', icon('dark', 'micro', 28, kind='studio'))
     save('avatar-circulo', icon('dark', 'full', circle=True))
     save('mono-negro', mono(K))
     save('mono-blanco', mono(W))
@@ -282,6 +298,11 @@ def write_all():
         save(f'vertical-{th}-panel', lockup_v(th, word='PANEL'))
     save('horizontal-transparente-blanco-panel', lockup_h('dark', transparent=True, word='PANEL'))
     save('horizontal-transparente-negro-panel', lockup_h('light', transparent=True, word='PANEL'))
+    for th in ('dark', 'light', 'lime'):
+        save(f'horizontal-{th}-studio', lockup_h(th, word='STUDIO'))
+        save(f'vertical-{th}-studio', lockup_v(th, word='STUDIO'))
+    save('horizontal-transparente-blanco-studio', lockup_h('dark', transparent=True, word='STUDIO'))
+    save('horizontal-transparente-negro-studio', lockup_h('light', transparent=True, word='STUDIO'))
     save('marca-de-agua-blanca', watermark(W))
     save('marca-de-agua-negra', watermark(K))
 

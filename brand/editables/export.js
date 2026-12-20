@@ -16,6 +16,9 @@ const sizes = {
   'icono-panel': [1024, 512, 192, 180, 120],
   'icono-panel-claro': [512],
   'icono-panel-micro': [64, 48, 32, 16],
+  'icono-studio': [1024, 512, 192, 180, 120],
+  'icono-studio-claro': [512],
+  'icono-studio-micro': [64, 48, 32, 16],
   'avatar-circulo': [400, 128],
   'pantallin-plano': [1000, 400],
   'pantallin-plano-sobre-claro': [1000],
@@ -32,6 +35,8 @@ for (const t of ['dark', 'light', 'lime']) {
 Object.assign(sizes, {'horizontal-transparente-blanco': [1520], 'horizontal-transparente-negro': [1520], 'vertical-transparente-blanco': [1040], 'vertical-transparente-negro': [1040]});
 for (const t of ['dark', 'light', 'lime']) { sizes[`horizontal-${t}-panel`] = [1520]; sizes[`vertical-${t}-panel`] = [1040]; }
 Object.assign(sizes, {'horizontal-transparente-blanco-panel': [1520], 'horizontal-transparente-negro-panel': [1520]});
+for (const t of ['dark', 'light', 'lime']) { sizes[`horizontal-${t}-studio`] = [1520]; sizes[`vertical-${t}-studio`] = [1040]; }
+Object.assign(sizes, {'horizontal-transparente-blanco-studio': [1520], 'horizontal-transparente-negro-studio': [1520]});
 for (const w of ['play', 'panel', 'vivo', 'go', 'studio']) { sizes[`pastilla-${w}-lima`] = [460]; sizes[`pastilla-${w}-oscura`] = [460]; }
 let n = 0;
 for (const [name, ws] of Object.entries(sizes)) for (const w of ws) { render(name, w, `${name}-${w}`); n++; }
