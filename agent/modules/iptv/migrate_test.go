@@ -3,6 +3,7 @@ package iptv
 import (
 	"database/sql"
 	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -219,4 +220,93 @@ func TestAFailedMigrationLeavesNoTraceAndCanBeRetried(t *testing.T) {
 		t.Fatalf("the corrected migration does not apply: %v", err)
 	}
 	_ = s.Close()
+}
+
+// Upgrading a database that holds data leaves a copy of it as it was, readable and complete.
+func TestUpgradeKeepsACopyOfTheDatabaseAsItWas(t *testing.T) {
+	dir := t.TempDir()
+	buildAt(t, dir, 10)
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Close()
+
+	bak := filepath.Join(dir, dbFile+".bak-v10")
+	if fi, err := os.Stat(bak); err != nil {
+		t.Fatalf("no backup: %v", err)
+	} else if fi.Mode().Perm() != 0o600 {
+		t.Errorf("backup mode %v, want 0600", fi.Mode().Perm())
+	}
+	cp, err := sql.Open("sqlite", "file:"+filepath.ToSlash(bak))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cp.Close()
+	if v := count(t, cp, `PRAGMA user_version`); v != 10 {
+		t.Errorf("backup is at version %d, want 10 (the one it was taken at)", v)
+	}
+	if n := count(t, cp, `SELECT COUNT(*) FROM subscribers WHERE username = 'maria.lopez'`); n != 1 {
+		t.Errorf("backup lacks the subscriber")
+	}
+	if n := count(t, cp, `SELECT COUNT(*) FROM pragma_table_info('categories') WHERE name = 'kids'`); n != 0 {
+		t.Errorf("backup already has the new schema")
+	}
+}
+
+// A new install and an up-to-date database need no copy.
+func TestNoBackupWhenThereIsNothingToMigrate(t *testing.T) {
+	dir := t.TempDir()
+	for i := 0; i < 2; i++ {
+		s, err := Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = s.Close()
+	}
+	if m, _ := filepath.Glob(filepath.Join(dir, dbFile+".bak-v*")); len(m) != 0 {
+		t.Fatalf("unexpected backups: %v", m)
+	}
+}
+
+// Only the newest copies stay, so a node that upgrades often does not fill its disk.
+func TestOldBackupsArePruned(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, dbFile)
+	for _, v := range []int{2, 5, 7, 9} {
+		if err := os.WriteFile(fmt.Sprintf("%s.bak-v%d", path, v), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	buildAt(t, dir, 20)
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Close()
+	m, _ := filepath.Glob(path + ".bak-v*")
+	if len(m) != backupsKept {
+		t.Fatalf("%d backups kept, want %d: %v", len(m), backupsKept, m)
+	}
+	for _, v := range []int{2, 5} {
+		if _, err := os.Stat(fmt.Sprintf("%s.bak-v%d", path, v)); err == nil {
+			t.Errorf("backup v%d should have been pruned", v)
+		}
+	}
+}
+
+// A failed migration still leaves the copy, and the database is the one it was.
+func TestFailedMigrationLeavesTheBackupToGoBackTo(t *testing.T) {
+	saved := migrations
+	t.Cleanup(func() { migrations = saved })
+	dir := t.TempDir()
+	buildAt(t, dir, len(saved))
+	migrations = append(append([]string{}, saved...), `SELECT * FROM table_that_does_not_exist;`)
+	if s, err := Open(dir); err == nil {
+		_ = s.Close()
+		t.Fatal("a failing migration was accepted")
+	}
+	if _, err := os.Stat(filepath.Join(dir, fmt.Sprintf("%s.bak-v%d", dbFile, len(saved)))); err != nil {
+		t.Fatalf("no backup to go back to: %v", err)
+	}
 }

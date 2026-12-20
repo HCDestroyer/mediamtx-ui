@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -369,6 +370,13 @@ func Open(dir string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	if version > 0 && version < len(migrations) {
+		// A database with data is about to change shape: keep a copy of what it is now, to go back to.
+		if err := backupBeforeMigrating(db, path, version); err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("%s: backup before migrating: %w", dbFile, err)
+		}
+	}
 	for i := version; i < len(migrations); i++ {
 		// One transaction per migration, version bump included: a failure half way rolls everything back, so the
 		// next start retries the same migration instead of tripping over what the first try left behind.
@@ -378,6 +386,40 @@ func Open(dir string) (*Store, error) {
 		}
 	}
 	return &Store{db: db, now: time.Now, logins: map[[32]byte]cachedLogin{}}, nil
+}
+
+// backupsKept is how many pre-migration copies stay on disk (the newest ones).
+const backupsKept = 3
+
+// backupBeforeMigrating writes <db>.bak-v<version> next to the database: a consistent snapshot (VACUUM INTO reads the
+// write-ahead log too, unlike copying the file) with mode 0600. Older copies beyond backupsKept are deleted.
+func backupBeforeMigrating(db *sql.DB, path string, version int) error {
+	dst := fmt.Sprintf("%s.bak-v%d", path, version)
+	if err := os.Remove(dst); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if _, err := db.Exec(`VACUUM INTO '` + strings.ReplaceAll(dst, "'", "''") + `'`); err != nil {
+		return err
+	}
+	if err := os.Chmod(dst, 0o600); err != nil {
+		return err
+	}
+	old, _ := filepath.Glob(path + ".bak-v*")
+	type copyOf struct {
+		v    int
+		name string
+	}
+	var all []copyOf
+	for _, name := range old {
+		if v, err := strconv.Atoi(strings.TrimPrefix(name, path+".bak-v")); err == nil {
+			all = append(all, copyOf{v, name})
+		}
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].v > all[j].v })
+	for i := backupsKept; i < len(all); i++ {
+		_ = os.Remove(all[i].name)
+	}
+	return nil
 }
 
 // migrate applies migrations[i] and records it as the schema version, or leaves the database untouched.
