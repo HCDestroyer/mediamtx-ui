@@ -26,7 +26,18 @@ jobs:
         working-directory: agent
         run: |
           go vet ./...
-          go test -race ./...
+          go test -race -coverprofile=cover.out ./...
+      - name: Coverage floor
+        working-directory: agent
+        # The total of this job, where the real-time tests skip for lack of ffmpeg (they run in the job below, but
+        # not under instrumentation: it slows them past their margins). The floor sits a little under what the code
+        # has today; raise it when the number goes up, never lower it to get a change through.
+        env:
+          COVERAGE_FLOOR: "65"
+        run: |
+          total=$(go tool cover -func=cover.out | awk '/^total:/ {sub("%","",$3); print $3}')
+          echo "total coverage: ${total}% (floor ${COVERAGE_FLOOR}%)"
+          awk -v t="$total" -v f="$COVERAGE_FLOOR" 'BEGIN { exit !(t+0 >= f+0) }' || { echo "coverage fell under the floor"; exit 1; }
       - name: Installer reaches the end and prints a password
         run: scripts/test-install.sh
 
