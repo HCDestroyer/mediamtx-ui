@@ -3,7 +3,7 @@
 Seguimiento del [plan maestro](plataforma-iptv-plan.md) (fases en §8) y del [subplan Xtream](xtream-api-plan.md) (fases en §9).
 El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los dos chocan, manda el plan y se corrige el tablero.
 
-Última actualización: 2026-12-20 (conteo de avance; antes, 2026-12-17: portal de operación, facturación con moroso y corte, mensajes en pantalla, integración con Argos) · Última versión publicada: **v0.6.2**
+Última actualización: 2026-12-20 (calidad técnica y conteo de avance; antes, 2026-12-17: portal de operación, facturación con moroso y corte, mensajes en pantalla, integración con Argos) · Última versión publicada: **v0.6.2**
 
 Guía para el operador de lo que ya funciona en las TV (modo niños, mensajes, calidad, Nodo TV web, app Android, menú escondido y modo Xtream): [docs/nodo-tv-guia.md](../../docs/nodo-tv-guia.md).
 
@@ -49,6 +49,26 @@ Sin contar las decisiones abiertas: **93 de 137 hechas (≈ 68 %)**, 11 a medias
 | R | 2 | 0 | 8 |
 | B | 0 | 0 | 7 |
 | 6 | 0 | 1 | 4 |
+
+## Calidad técnica — 🔨
+
+Robustez del agente y del CI. Va aparte de las fases del plan y **no cuenta** en el porcentaje de arriba: no cambia el alcance, protege lo que ya existe.
+
+- [x] Cada migración de `iptv.db` corre en una transacción con su versión: una migración que falla a medias ya no deja el esquema a medias — `e869a79`
+- [x] Pruebas de actualización desde cada una de las 25 versiones anteriores del esquema (datos intactos, integridad, mismo esquema que una instalación nueva) — `e869a79`
+- [x] Copia consistente de la base antes de migrar (`iptv.db.bak-v<N>`, 0600, las 3 últimas) — `b8389b3`
+- [x] `nodo-agent restore-db`: lista las copias y repone una con el servicio parado, guardando la base reemplazada como `.before-restore` — `9428699`
+- [x] CI: `gofmt` obligatorio y 12 archivos Go formateados — `8092066`
+- [x] CI: `govulncheck` bloqueante; `x/image` y `x/text` actualizados (5 vulnerabilidades), `go.mod` pasa a Go 1.25 — `39cc4c8`
+- [x] CI: job `realtime` con ffmpeg (las pruebas de tiempo real no corrían en el CI) y bloqueante — `83cbcb0`
+- [x] Prueba de tasa del buffer sin CBR medía el pacer de la salida UDP, no el buffer; ahora mide el buffer — `83cbcb0`
+- [ ] Linters: `staticcheck` o `golangci-lint` para Go y ESLint para el panel
+- [ ] Cobertura de pruebas con umbral mínimo en el CI
+- [ ] `backupData` (copia al actualizar) deja fuera archivos de más de 8 MiB, como una `iptv.db` grande: revisar que la copia de `iptv.db.bak-v<N>` la cubra
+- [ ] Partir `agent/modules/iptv/store.go` (1.319 líneas) por entidad, con las pruebas por delante
+- [ ] Partir `src/pages/IptvPage.tsx` (4.676 líneas) por área: abonados, equipos, facturación, mensajes
+- [ ] `/healthz` y `/metrics` para monitoreo externo
+- [ ] Pruebas de carga de la pasarela y del HLS de salida
 
 ## Decisiones abiertas (plan §10)
 
