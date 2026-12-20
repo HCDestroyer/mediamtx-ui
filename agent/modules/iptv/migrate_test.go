@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"reflect"
 	"testing"
 )
@@ -235,7 +236,7 @@ func TestUpgradeKeepsACopyOfTheDatabaseAsItWas(t *testing.T) {
 	bak := filepath.Join(dir, dbFile+".bak-v10")
 	if fi, err := os.Stat(bak); err != nil {
 		t.Fatalf("no backup: %v", err)
-	} else if fi.Mode().Perm() != 0o600 {
+	} else if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("backup mode %v, want 0600", fi.Mode().Perm())
 	}
 	cp, err := sql.Open("sqlite", "file:"+filepath.ToSlash(bak))

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -65,7 +66,7 @@ func TestRestoreDBPutsACopyBackAndKeepsTheCurrentDatabase(t *testing.T) {
 			t.Errorf("%s was left behind and would corrupt the restored copy", suffix)
 		}
 	}
-	if fi, _ := os.Stat(db); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(db); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("mode %v, want 0600", fi.Mode().Perm())
 	}
 	if _, err := os.Stat(db + ".bak-v20"); err != nil {
