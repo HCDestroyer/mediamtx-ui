@@ -38,6 +38,8 @@ export function SlateCard({ client, canEdit }: { client: AgentClient; canEdit: b
 
   if (!state) return null;
   const afterNum = Number(after);
+  // The control characters are what the check is for: a slate text may not hold them.
+  // oxlint-disable-next-line no-control-regex
   const textBad = [...text].length > SLATE_TEXT_MAX || /[\u0000-\u001f\u007f]/.test(text);
   const imageMissing = background === "image" && !image;
   const afterBad = after.trim() !== "" && !(/^\d+$/.test(after.trim()) && afterNum >= SLATE_AFTER_MIN && afterNum <= SLATE_AFTER_MAX);
