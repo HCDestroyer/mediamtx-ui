@@ -212,7 +212,7 @@ const Hi: React.FC<{x: number; y: number; w: number; h: number; f: number; at: n
   const pulse = 1 + Math.sin(f / 5) * 0.012;
   return <div style={{position: 'absolute', left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%`, border: `4px solid ${C.lime}`, borderRadius: 18, boxShadow: `0 0 30px rgba(184,255,61,0.6), inset 0 0 30px rgba(184,255,61,0.12)`, opacity: p, transform: `scale(${pulse})`}} />;
 };
-const PanelShot: React.FC<{seg: number; len: number}> = ({seg, len}) => {
+const PanelShot: React.FC<{seg: number; len: number; talk?: [number, number]}> = ({seg, len, talk = [18, 190]}) => {
   const f = useCurrentFrame();
   const W = 1440;
   const shots = ['panel-rutas', 'panel-canal', 'panel-servicios'];
@@ -237,6 +237,9 @@ const PanelShot: React.FC<{seg: number; len: number}> = ({seg, len}) => {
       </div>
       <div style={{position: 'absolute', left: 0, right: 0, top: 44, textAlign: 'center', opacity: lerp(f, 10, 28, 0, 1), transform: `translateY(${lerp(f, 10, 28, -24, 0)}px)`}}>
         <span style={{fontFamily: oswald, fontWeight: 600, fontSize: 52, letterSpacing: 5, color: C.bg, background: C.lime, padding: '10px 38px', borderRadius: 99, boxShadow: '0 14px 40px #000a'}}>{labels[seg]}</span>
+      </div>
+      <div style={{position: 'absolute', left: 6, bottom: 12, zIndex: 8, opacity: lerp(f, 6, 22, 0, 1)}}>
+        <PantallinVivo h={205} start={6} talking={f > talk[0] && f < talk[1]} look={[0.8, -0.2]} />
       </div>
       {seg === 2 && (
         <div style={{position: 'absolute', right: 110, bottom: 50, opacity: phone, transform: `translateY(${(1 - phone) * 200}px) rotate(${6 - phone * 6}deg)`}}>
@@ -273,6 +276,9 @@ const PanelInicio: React.FC<{len: number}> = ({len}) => {
           </Win>
         </div>
       </div>
+      <div style={{position: 'absolute', left: 6, bottom: 12, zIndex: 8, opacity: lerp(f, 6, 22, 0, 1)}}>
+        <PantallinVivo h={205} start={6} talking={(f > 24 && f < 231) || (f > 240 && f < 393)} look={f < 230 ? [0.8, -0.3] : [0.8, 0.1]} />
+      </div>
       {pill('TODO TU SERVICIO DE TV', label1)}
       {pill('QUIÉN PAGA Y QUIÉN VE AHORA', label2)}
     </AbsoluteFill>
@@ -294,7 +300,7 @@ const PanelOutro: React.FC = () => {
         <div style={{fontFamily: oswald, fontSize: 46, letterSpacing: 9, color: C.dim, marginTop: 34, opacity: lerp(f, 110, 140, 0, 1)}}>TU SEÑAL, BAJO CONTROL</div>
       </div>
       <div style={{position: 'absolute', right: 120, top: 150, transform: `scale(${mascot}) translateY(${(1 - mascot) * 120}px)`, opacity: Math.min(1, mascot * 2), transformOrigin: '50% 100%'}}>
-        <Pantallin h={700} />
+        <PantallinVivo h={700} start={40} wave={f > 60 && f < 140} talking={f > 18 && f < 129} look={[-0.5, 0]} />
       </div>
     </AbsoluteFill>
   );
@@ -603,8 +609,8 @@ export const PromoPanel: React.FC = () => (
     <Bg />
     <Sequence from={0} durationInFrames={190}><Intro pill="pastilla-panel-lima" pillW={215} /></Sequence>
     <Sequence from={180} durationInFrames={424}><PanelInicio len={424} /></Sequence>
-    <Sequence from={594} durationInFrames={214}><PanelShot seg={1} len={214} /></Sequence>
-    <Sequence from={798} durationInFrames={232}><PanelShot seg={2} len={232} /></Sequence>
+    <Sequence from={594} durationInFrames={214}><PanelShot seg={1} len={214} talk={[18, 182]} /></Sequence>
+    <Sequence from={798} durationInFrames={232}><PanelShot seg={2} len={232} talk={[18, 200]} /></Sequence>
     <Sequence from={1020} durationInFrames={240}><PanelOutro /></Sequence>
     <Flash cuts={[180, 410, 594, 798, 1020]} />
   </AbsoluteFill>
