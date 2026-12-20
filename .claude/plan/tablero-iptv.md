@@ -3,7 +3,7 @@
 Seguimiento del [plan maestro](plataforma-iptv-plan.md) (fases en §8) y del [subplan Xtream](xtream-api-plan.md) (fases en §9).
 El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los dos chocan, manda el plan y se corrige el tablero.
 
-Última actualización: 2026-12-17 (portal de operación, facturación con moroso y corte, mensajes en pantalla, integración con Argos) · Última versión publicada: **v0.6.2**
+Última actualización: 2026-12-20 (conteo de avance; antes, 2026-12-17: portal de operación, facturación con moroso y corte, mensajes en pantalla, integración con Argos) · Última versión publicada: **v0.6.2**
 
 Guía para el operador de lo que ya funciona en las TV (modo niños, mensajes, calidad, Nodo TV web, app Android, menú escondido y modo Xtream): [docs/nodo-tv-guia.md](../../docs/nodo-tv-guia.md).
 
@@ -31,6 +31,24 @@ Guía para el operador de lo que ya funciona en las TV (modo niños, mensajes, c
 | R | App Roku (HLS) | ⏸️ después de la fase 4 | L | fase 4 (HLS), decisión 6 (demanda y distribución) |
 | B | Balancer (bordes, URLs firmadas) | ⏸️ cuando la carga OTT lo pida | M | fase 2 |
 | 6 | QoE, FEC, PMS, facturación, MAG, catch-up | ⏸️ | M–L | según demanda |
+
+## Avance (conteo de casillas, 2026-12-20)
+
+Sin contar las decisiones abiertas: **93 de 137 hechas (≈ 68 %)**, 11 a medias, 33 pendientes. Con las a medias como medio punto: ≈ 71 %. Es un conteo de casillas, no de esfuerzo: las fases pesan distinto y una fase solo pasa a ✅ con su "Hecho cuando". Decisiones cerradas: 2 de 9.
+
+| Fase | Hechas | A medias | Pendientes |
+|---|---|---|---|
+| M0 | 8 | 0 | 0 |
+| 0 | 10 | 0 | 1 |
+| 1 | 11 | 0 | 3 |
+| 2 | 24 | 2 | 3 |
+| 3 | 10 | 4 | 1 |
+| 4 | 2 | 2 | 1 |
+| 5 | 0 | 0 | 3 |
+| C | 26 | 2 | 2 |
+| R | 2 | 0 | 8 |
+| B | 0 | 0 | 7 |
+| 6 | 0 | 1 | 4 |
 
 ## Decisiones abiertas (plan §10)
 
