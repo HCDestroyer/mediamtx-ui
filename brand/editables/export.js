@@ -10,11 +10,9 @@ const render = (name, width, out) => {
   fs.writeFileSync(path.join(pngDir, out + '.png'), r.render().asPng());
 };
 const sizes = {
-  'icono-app-lima': [1024, 512, 192, 180, 120],
-  'icono-app-oscuro': [1024, 512, 192],
-  'icono-app-blanco': [512],
-  'icono-micro-lima': [64, 48, 32, 16],
-  'icono-micro-oscuro': [64, 48, 32, 16],
+  'icono-app': [1024, 512, 192, 180, 120],
+  'icono-app-claro': [512],
+  'icono-micro': [64, 48, 32, 16],
   'avatar-circulo': [400, 128],
   'pantallin-plano': [1000, 400],
   'pantallin-plano-sobre-claro': [1000],

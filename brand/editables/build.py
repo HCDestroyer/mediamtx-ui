@@ -6,6 +6,7 @@ OUT = os.path.join(os.path.dirname(__file__), '..', 'public', 'nodo', 'brand', '
 os.makedirs(OUT, exist_ok=True)
 
 G, K, L, W = '#2b2d33', '#0b0c0f', '#b8ff3d', '#ffffff'    # cuerpo, pantalla, ojos/boca, nodo
+TILE = '#14161b'                                            # cuadro oscuro del ícono (sin verde de fondo)
 RIM = '#6a6f7d'                                             # contorno claro (fondos oscuros)
 G_HI, G_LO = '#4a4d57', '#17181c'
 
@@ -38,7 +39,7 @@ def head(rim=False, antenna=True):
     s = ''
     if antenna:
         s += (f'<path d="M45 30L35 15M75 30L85 15" stroke="{a}" stroke-width="5.5" stroke-linecap="round"/>'
-              f'<circle cx="34" cy="13" r="6.5" fill="{W}" stroke="{a}" stroke-width="2.5"/><circle cx="86" cy="13" r="6.5" fill="{L}"/>')
+              f'<circle cx="34" cy="13" r="6.5" fill="{W}" stroke="{a}" stroke-width="2.5"/><circle cx="86" cy="13" r="6.5" fill="{W}" stroke="{a}" stroke-width="2.5"/>')
     s += (f'<rect x="14" y="30" width="92" height="66" rx="21" fill="{G}"{r}/><rect x="23" y="39" width="74" height="48" rx="13" fill="{K}"/>'
           f'<rect x="41" y="50" width="9" height="15" rx="4.5" fill="{L}"/><rect x="70" y="50" width="9" height="15" rx="4.5" fill="{L}"/>'
           f'<path d="M51 74Q60 82 69 74" fill="none" stroke="{L}" stroke-width="4" stroke-linecap="round"/><circle cx="87" cy="48" r="3.2" fill="{W}"/>')
@@ -59,7 +60,7 @@ def mascot(mode='flat', rim=True):
     scr = 'url(#gs)' if d3 else K
     nodeL = 'url(#gw)' if d3 else W
     nst = '' if (rim or d3) else f' stroke="{G}" stroke-width="2.2"'
-    nodeR = 'url(#gl)' if d3 else L
+    nodeR = nodeL
     rs = f' stroke="{G_LO if d3 else RIM}" stroke-width="2"' if rim else ''
     defs = ''
     if d3:
@@ -101,8 +102,9 @@ def mascot(mode='flat', rim=True):
 
 # ------------------------------------------------------------------ iconos (viewBox 120)
 def icon(tile='lime', variant='full', radius=26, circle=False):
-    bg = {'lime': L, 'dark': K, 'white': W}[tile]
-    shape = (f'<circle cx="60" cy="60" r="60" fill="{bg}"/>' if circle else f'<rect width="120" height="120" rx="{radius}" fill="{bg}"/>')
+    bg = {'lime': L, 'dark': TILE, 'white': W}[tile]
+    edge = f' stroke="#3a3d47" stroke-width="3"' if tile == 'dark' else ''
+    shape = (f'<circle cx="60" cy="60" r="58.5" fill="{bg}"{edge}/>' if circle else f'<rect x="1.5" y="1.5" width="117" height="117" rx="{radius}" fill="{bg}"{edge}/>')
     if variant == 'micro':
         if tile == 'dark':
             g = f'<g transform="translate(60 60) scale(.9) translate(-60 -60)">{head_micro(rim=True)}</g>'
@@ -168,8 +170,8 @@ def pill(bg, fg, x=0, y=0, word='PLAY'):
 
 # ------------------------------------------------------------------ lockups
 THEMES = {
-    'dark':  dict(bg=K, word=W, pill_bg=L, pill_fg=K, tile='lime', rim=True),
-    'light': dict(bg=W, word=K, pill_bg=K, pill_fg=L, tile='lime', rim=False),
+    'dark':  dict(bg=K, word=W, pill_bg=L, pill_fg=K, tile='dark', rim=True),
+    'light': dict(bg=W, word=K, pill_bg=K, pill_fg=L, tile='dark', rim=True),
     'lime':  dict(bg=L, word=K, pill_bg=K, pill_fg=L, tile='dark', rim=True),
 }
 
@@ -228,12 +230,10 @@ def write_all():
     save('pantallin-plano', mascot('flat'))
     save('pantallin-plano-sobre-claro', mascot('flat', rim=False))
     save('pantallin-3d', mascot('3d'))
-    save('icono-app-lima', icon('lime'))
-    save('icono-app-oscuro', icon('dark'))
-    save('icono-app-blanco', icon('white'))
-    save('icono-micro-lima', icon('lime', 'micro', 28))
-    save('icono-micro-oscuro', icon('dark', 'micro', 28))
-    save('avatar-circulo', icon('lime', 'full', circle=True))
+    save('icono-app', icon('dark'))
+    save('icono-app-claro', icon('white'))
+    save('icono-micro', icon('dark', 'micro', 28))
+    save('avatar-circulo', icon('dark', 'full', circle=True))
     save('mono-negro', mono(K))
     save('mono-blanco', mono(W))
     save('mono-negro-micro', mono(K, 'micro'))

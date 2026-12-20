@@ -161,7 +161,7 @@ export const PantallinVivo: React.FC<Props> = ({h, start = 0, talking = false, w
           </g>
           <g transform={`rotate(${antR} 72 36)`}>
             <path d="M72 36L86 17" stroke={RIM} strokeWidth="4.5" strokeLinecap="round" />
-            <circle cx="86" cy="15" r={6.5 + (1 - pulse) * 0.8} fill={`url(#gl${id})`} />
+            <circle cx="86" cy="15" r={6.5 + (1 - pulse) * 0.8} fill={`url(#gw${id})`} />
             <circle cx="84" cy="13" r="2" fill="#fff" opacity=".7" />
           </g>
         </svg>

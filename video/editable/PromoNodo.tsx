@@ -62,7 +62,7 @@ const AppScreen: React.FC<{w: number; h: number; t: number; cols?: number; shots
     <div style={{width: w, height: h, background: C.bg, position: 'relative', overflow: 'hidden', fontFamily: oswald, color: C.white}}>
       <div style={{height: h * 0.09, display: 'flex', alignItems: 'center', padding: `0 ${pad}px`, justifyContent: 'space-between'}}>
         <div style={{display: 'flex', alignItems: 'center', gap: h * 0.012}}>
-          <Img src={brand('icono-micro-lima')} style={{height: h * 0.06}} />
+          <Img src={brand('icono-micro')} style={{height: h * 0.06}} />
           <Img src={brand('wordmark-blanco')} style={{height: h * 0.04}} />
         </div>
         <div style={{fontSize: fs, background: C.lime, color: C.bg, padding: '2px 9px', borderRadius: 99, fontWeight: 600}}>● EN VIVO</div>
