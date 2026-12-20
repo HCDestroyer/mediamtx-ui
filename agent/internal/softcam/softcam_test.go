@@ -50,11 +50,6 @@ func newFake(t *testing.T) *fakeServer {
 
 func (f *fakeServer) port() int { return f.ln.Addr().(*net.TCPAddr).Port }
 
-func (f *fakeServer) readMsg(c net.Conn, key [16]byte) (message, error) {
-	s := &session{conn: c, key: key}
-	return s.read()
-}
-
 func (f *fakeServer) serve(c net.Conn) {
 	defer c.Close()
 	var seed [14]byte

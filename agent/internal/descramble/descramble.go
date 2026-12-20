@@ -43,11 +43,10 @@ func (f Factory) NewDescrambler(pnr uint16, cam string) media.Descrambler {
 const ecmTimeout = 3500 * time.Millisecond
 
 type ecmState struct {
-	asm     ts.Assembler
-	last    []byte
-	busy    bool
-	queued  []byte
-	failing bool
+	asm    ts.Assembler
+	last   []byte
+	busy   bool
+	queued []byte
 }
 
 // Descrambler follows the PAT and PMT of one program by itself and is fed every packet of its input.

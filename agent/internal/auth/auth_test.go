@@ -92,7 +92,7 @@ func TestSessionsSurviveRestartAndExpire(t *testing.T) {
 	if user, ok := s.Check(token); !ok || user != "admin" {
 		t.Fatal("fresh token rejected")
 	}
-	if expires.Sub(time.Now()) < 11*time.Hour {
+	if time.Until(expires) < 11*time.Hour {
 		t.Fatalf("ttl too short: %v", expires)
 	}
 	restarted, _ := Open(dir)

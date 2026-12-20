@@ -90,7 +90,6 @@ func TestPlayoutKeepsBackupTrimmedAndCarriesProgram(t *testing.T) {
 func TestPlayoutPlaysWholePacketsInOrder(t *testing.T) {
 	t0 := time.Unix(1_700_000_000, 0)
 	p := newPlayout(500 * time.Millisecond)
-	b := make([]byte, 0)
 	for i := 0; i < 400; i++ {
 		c := pkts(7)
 		for j := 0; j < 7; j++ {
@@ -98,7 +97,6 @@ func TestPlayoutPlaysWholePacketsInOrder(t *testing.T) {
 			c[j*ts.PacketSize+1] = byte((i*7 + j) >> 8)
 			c[j*ts.PacketSize+2] = byte(i*7 + j)
 		}
-		b = append(b, c...)
 		p.push(c, t0.Add(time.Duration(i)*20*time.Millisecond), nil)
 		p.pull(t0.Add(time.Duration(i)*20*time.Millisecond), func(d []byte, _ *ts.Program) {
 			if len(d)%ts.PacketSize != 0 {

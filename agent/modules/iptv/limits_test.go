@@ -72,8 +72,9 @@ func TestMulticastCountsPerDevice(t *testing.T) {
 		t.Fatal("two screens")
 	}
 	// Zapping on the same device keeps its one screen; renewing too.
-	if lease(sala, news) != http.StatusOK || lease(sala, news) != http.StatusOK || m.screens.count(sub.ID) != 2 {
-		t.Fatalf("%d screens", m.screens.count(sub.ID))
+	first, renewed := lease(sala, news), lease(sala, news)
+	if first != http.StatusOK || renewed != http.StatusOK || m.screens.count(sub.ID) != 2 {
+		t.Fatalf("%d screens (first %d, renewed %d)", m.screens.count(sub.ID), first, renewed)
 	}
 	// A third device is refused, with the TV message, even from the same address.
 	w := cocina.do(http.MethodPost, "/nodo/v1/equipo/multicast", map[string]int{"streamId": local})

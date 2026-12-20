@@ -2,12 +2,10 @@ package ts
 
 // CaptionState carries the parse of an H.264 stream's SEI across the packets of a PID for HideCaptions.
 type CaptionState struct {
-	zeros   int  // zero bytes just seen (for start codes and emulation prevention)
-	state   byte // what the next byte is, below
-	value   int  // payload type or size being read
-	left    int  // payload bytes still to skip
-	started bool // inside a NAL unit
-	nalType byte
+	zeros int  // zero bytes just seen (for start codes and emulation prevention)
+	state byte // what the next byte is, below
+	value int  // payload type or size being read
+	left  int  // payload bytes still to skip
 }
 
 const (

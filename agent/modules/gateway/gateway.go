@@ -446,9 +446,7 @@ func (m *Module) join(ip netip.Addr, port int, rtp bool, from netip.Addr) (*view
 	release := func() {
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		if _, ok := g.viewers[v]; ok {
-			delete(g.viewers, v)
-		}
+		delete(g.viewers, v)
 		if len(g.viewers) == 0 && m.groups[k] == g && g.idle == nil {
 			g.idle = time.AfterFunc(linger, func() {
 				m.mu.Lock()

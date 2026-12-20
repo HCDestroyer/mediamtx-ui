@@ -133,13 +133,6 @@ func (k *Key) Encrypt(data []byte) {
 
 func swapNibbles(b byte) byte { return b>>4 | b<<4 }
 
-func streamRotate(pqzyx, x uint32) uint32 {
-	if pqzyx&0x1000 != 0 {
-		return (x<<1 | (x>>3)&1) & 0xf
-	}
-	return x
-}
-
 func streamSboxes(a uint64) uint32 {
 	var t uint64
 	t = a & 0x2018004200
@@ -168,36 +161,6 @@ func streamBSel(b uint64) uint32 {
 		((t>>24 ^ t>>6 ^ t>>11) & 0x2) ^
 		((t>>29 ^ t>>23) & 0x1) ^
 		(t >> 13 & 0xe)
-}
-
-func streamCfed(pqzyx, cfed uint32) uint32 {
-	return (cfed&0x0f00)>>4 | uint32(streamCdef[((cfed&0x10ff)|(pqzyx&0x2f00))>>4])
-}
-
-type streamState struct {
-	a, b        uint64
-	pqzyx, cfed uint32
-}
-
-func (s *streamState) initRound(iv uint32) {
-	s.a <<= 4
-	s.a |= (uint64(s.a>>40) ^ uint64(s.pqzyx) ^ uint64(s.cfed) ^ uint64(iv>>4)) & 0x0f
-	tmp := (uint32(s.b>>24) ^ uint32(s.b>>36) ^ s.pqzyx>>4 ^ iv) & 0x0f
-	tmp = streamRotate(s.pqzyx, tmp)
-	s.b <<= 4
-	s.b |= uint64(tmp)
-	s.cfed = streamCfed(s.pqzyx, s.cfed) ^ streamBSel(s.b)
-	s.pqzyx = streamSboxes(s.a)
-}
-
-func (s *streamState) round() {
-	s.a <<= 4
-	s.a |= (uint64(s.a>>40) ^ uint64(s.pqzyx)) & 0xf
-	tmp := (uint32(s.b>>24) ^ uint32(s.b>>36) ^ s.pqzyx>>4) & 0xf
-	s.b <<= 4
-	s.b |= uint64(streamRotate(s.pqzyx, tmp))
-	s.cfed = streamCfed(s.pqzyx, s.cfed) ^ streamBSel(s.b)
-	s.pqzyx = streamSboxes(s.a)
 }
 
 func (k *Key) streamXor(iv *[8]byte, data []byte) {

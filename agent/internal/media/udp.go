@@ -39,10 +39,9 @@ func findInterface(spec string) (*net.Interface, error) {
 // ---- input ----
 
 type udpInput struct {
-	udp  addr.UDP
-	rtp  bool
-	ifi  *net.Interface
-	pool int
+	udp addr.UDP
+	rtp bool
+	ifi *net.Interface
 }
 
 func newUDPInput(a addr.Address) (Input, error) {

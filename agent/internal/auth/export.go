@@ -50,7 +50,7 @@ func (s *Store) ExportAccounts(secrets bool) []AccountExport {
 			e.Salt, e.Iterations, e.Hash = a.Salt, a.Iterations, a.Hash
 			e.TOTPSecret, e.TOTPEnabled = a.TOTPSecret, a.TOTPEnabled
 			for _, c := range a.Recovery {
-				e.RecoveryCode = append(e.RecoveryCode, RecoveryExport{Hash: c.Hash, Used: c.Used})
+				e.RecoveryCode = append(e.RecoveryCode, RecoveryExport(c))
 			}
 		}
 		out = append(out, e)
@@ -189,6 +189,6 @@ func fillAccount(a *account, e AccountExport) {
 	a.TOTPSecret, a.TOTPEnabled, a.TOTPLastStep = e.TOTPSecret, e.TOTPEnabled, 0
 	a.Recovery = nil
 	for _, c := range e.RecoveryCode {
-		a.Recovery = append(a.Recovery, recoveryCode{Hash: c.Hash, Used: c.Used})
+		a.Recovery = append(a.Recovery, recoveryCode(c))
 	}
 }

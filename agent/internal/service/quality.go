@@ -42,7 +42,6 @@ type qualityMonitor struct {
 	ccErrs  [qualityWindow]uint64
 	jumps   [qualityWindow]uint64
 	lastCC  uint64
-	curSec  int64
 	packets [qualityWindow]uint64
 	mediaP  [qualityWindow]uint64
 
