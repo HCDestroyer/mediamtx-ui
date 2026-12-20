@@ -370,16 +370,30 @@ func Open(dir string) (*Store, error) {
 		return nil, err
 	}
 	for i := version; i < len(migrations); i++ {
-		if _, err := db.Exec(migrations[i]); err != nil {
+		// One transaction per migration, version bump included: a failure half way rolls everything back, so the
+		// next start retries the same migration instead of tripping over what the first try left behind.
+		if err := migrate(db, i); err != nil {
 			_ = db.Close()
 			return nil, fmt.Errorf("%s: migration %d: %w", dbFile, i+1, err)
 		}
-		if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, i+1)); err != nil {
-			_ = db.Close()
-			return nil, err
-		}
 	}
 	return &Store{db: db, now: time.Now, logins: map[[32]byte]cachedLogin{}}, nil
+}
+
+// migrate applies migrations[i] and records it as the schema version, or leaves the database untouched.
+func migrate(db *sql.DB, i int) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(migrations[i]); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, i+1)); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // Close closes the database.
