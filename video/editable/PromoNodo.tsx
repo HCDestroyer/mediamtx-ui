@@ -555,7 +555,7 @@ const SceneDispositivos: React.FC = () => {
         <Phone t={f} shots={[{src: shot('phone-08-guia'), at: 0}]} style={{position: 'absolute', left: 850, top: 560, transform: `translateZ(300px) translateY(${py(50)}px) scale(.8)`}} />
       </div>
       <div style={{position: 'absolute', left: 90, top: 70, zIndex: 6}}><PantallinVivo h={250} start={6} wave talking={f > 12 && f < 150} look={[0.6, 0.3]} /></div>
-      <Label text="ELE GE · SÁMSUNG" f={f} at={10} style={{left: 700, top: 60}} />
+      <Label text="LG · SAMSUNG" f={f} at={10} style={{left: 700, top: 60}} />
       <Label text="NAVEGADOR" f={f} at={50} style={{left: 100, top: 440}} />
       <Label text="ANDROID TV" f={f} at={90} style={{right: 110, top: 440}} />
       <Label text="CELULAR" f={f} at={130} style={{left: 835, bottom: 40}} />
