@@ -152,6 +152,13 @@ func rateWindows(t *testing.T, bufferMs, cbrKbps int, stallAt, stall, total time
 	svc.Inputs[0].TimeoutSec = 30
 	svc.BufferMs = bufferMs
 	svc.Profile.CBRKbps = cbrKbps
+	if cbrKbps == 0 {
+		// The test measures what the buffer and the stabilizer deliver. A UDP output paces by the stream's own
+		// clock by default, and this source is a 2 s file looped several times faster than its clock, so its PCR
+		// jumps back every 0.35 s: the pacer then swings the rate by a factor of four for ten seconds, which says
+		// nothing about the buffer. With a constant bitrate the stabilizer sets the pace itself, so only here.
+		svc.Outputs[0].URL += "#no_sync"
+	}
 	rt, err := Start(ctx, svc, media.Config{}, quiet)
 	if err != nil {
 		t.Fatal(err)
