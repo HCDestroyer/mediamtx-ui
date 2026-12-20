@@ -29,6 +29,7 @@ func commands() []command {
 		{"restart", "[name]", "restart the systemd service and check that it stays up", func(a []string) error { return runRestart(a, os.Stdout) }},
 		{"passwd", "<user>", "create a panel account or reset its password (-no2fa: turn two-factor off)", func(a []string) error { return runPasswd(a, os.Stdin, os.Stdout) }},
 		{"mediamtx", "...", "install and select MediaMTX versions (see mediamtx -h)", func(a []string) error { return runMediaMTX(a, os.Stdout) }},
+		{"restore-db", "[copy]", "list the database copies a migration left, or put one back (stop the service first)", func(a []string) error { return runRestoreDB(a, os.Stdout) }},
 		{"update", "[-check] [name]", "update to the latest release and restart the service", func(a []string) error { return runUpdate(a, os.Stdout) }},
 		{"rollback", "[name]", "go back to the version before the last update", func(a []string) error { return runRollback(a, os.Stdout) }},
 		{"uninstall", "[name]", "remove the systemd service (keeps your data unless -purge)", func(a []string) error { return runUninstall(a, os.Stdout) }},

@@ -110,6 +110,14 @@ missing or incomplete.
 Open `http://<server>:9980`, add this server and fill in "Agente (opcional)" with `<server>:9980` and the
 token. `nodo-agent init 9981 nodo2` adds a second, independent instance; `init -print` shows the unit
 without installing it. To update: `sudo nodo-agent update` (checks the SHA-256, replaces the binary, saves the old binary as `nodo-agent.prev` and the state files in `<data>/backups/` (last 3 kept), restarts the service and, if it does not stay running for ~30 s, goes back to the previous version by itself; `-check` only reports; `sudo nodo-agent rollback` undoes an update by hand) or re-run the installer. To back up:
+
+**Database copies.** When an update changes the schema of the IPTV database (`iptv.db`), the agent first writes a
+consistent copy next to it, `iptv.db.bak-v<N>` (mode 0600, `N` is the schema version it was taken at; the newest three
+are kept). Each migration runs in one transaction, so a failed one leaves the database as it was. To go back to a copy:
+`sudo nodo-agent restore-db` lists them, then `sudo systemctl stop nodo`, `sudo nodo-agent restore-db iptv.db.bak-v20` and
+`sudo systemctl start nodo`. The database it replaces is kept as `iptv.db.before-restore`, and on the next start the
+agent migrates the copy forward again (taking a new copy first). `restore-db` refuses while the service runs (`-force`
+overrides) and refuses anything that is not a SQLite file.
 `tar -Pzcf nodo-backup.tar.gz /usr/bin/nodo-agent /etc/nodo`.
 
 ## Run by hand

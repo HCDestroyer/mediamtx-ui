@@ -34,6 +34,7 @@ and prints the address, the username and a random password (shown once). Then:
 | Upgrade | run the same command again; it keeps your accounts, services and configuration |
 | Pick a version / port / name | `... \| sudo NODO_VERSION=v0.1.1 bash -s -- 9980 nodo` |
 | Forgot the password | `sudo nodo-agent passwd admin` |
+| Go back to the database copy an update took | `sudo nodo-agent restore-db` (lists them; stop the service first) |
 | Restart | `sudo nodo-agent restart` (or `sudo systemctl restart nodo`) |
 | Status and logs | `systemctl status nodo` and `journalctl -u nodo -f` |
 | Every command | `nodo-agent help` |
