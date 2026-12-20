@@ -21,3 +21,36 @@ jobs:
           go test -race ./...
       - name: Installer reaches the end and prints a password
         run: scripts/test-install.sh
+
+  # The real-time tests (stalls, failover, buffered rates) need ffmpeg to make their sources and skip without it, so
+  # the job above never runs them. This one does. It does not block the merge yet: one of them
+  # (TestBufferedRateWithoutCBRStaysCloseToTheSource) fails with ffmpeg 6.1 and must be looked at first; when it is
+  # green, remove continue-on-error.
+  realtime:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: agent/go.mod
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Real-time tests
+        working-directory: agent
+        run: go test -count=1 -timeout 20m ./internal/service ./internal/media/... ./internal/stabilizer
+
+  # Known vulnerabilities in the dependencies and in the standard library the binary uses. Informative at first; make
+  # it blocking (remove continue-on-error) once the first report is clean.
+  vulncheck:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: agent/go.mod
+      - name: govulncheck
+        working-directory: agent
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
