@@ -1,6 +1,7 @@
 package app
 
 import (
+	"database/sql"
 	"fmt"
 	"io"
 	"os"
@@ -10,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	_ "modernc.org/sqlite" // the databases are saved with VACUUM INTO
 )
 
 const keepBackups = 3
@@ -28,9 +31,27 @@ func dataDirOf(name string) string {
 	return ""
 }
 
-// backupData copies the small state files of the data directory (services, receivers, card servers, users, token,
-// settings: everything that is a regular file at the top level and under 8 MiB) to <data>/backups/<stamp>-<version>/
-// and keeps the newest few. It returns the backup directory.
+// maxPlainCopy is the largest ordinary state file backupData copies; SQLite databases have no limit (see below).
+const maxPlainCopy = 8 << 20
+
+// isDatabase tells the SQLite databases of the data directory (nodo.db, iptv.db).
+func isDatabase(name string) bool { return strings.HasSuffix(name, ".db") }
+
+// notBackedUp lists what a backup leaves out: the write-ahead log and shared memory of a database (the snapshot of
+// the database already holds what they hold), the copies a migration or a restore left next to it, and temporary files.
+func notBackedUp(name string) bool {
+	for _, suffix := range []string{".db-wal", ".db-shm", ".before-restore", ".tmp"} {
+		if strings.HasSuffix(name, suffix) {
+			return true
+		}
+	}
+	return strings.Contains(name, ".db.bak-v")
+}
+
+// backupData copies the state files of the data directory (services, receivers, card servers, users, token,
+// settings: every regular file at the top level) to <data>/backups/<stamp>-<version>/ and keeps the newest few. A
+// SQLite database is saved as a consistent snapshot whatever its size and while the service is using it; any other
+// file over 8 MiB is left out. It returns the backup directory.
 func backupData(dataDir, ver string) (string, error) {
 	dir := filepath.Join(dataDir, "backups", time.Now().Format("20060102-150405")+"-"+ver)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -42,10 +63,21 @@ func backupData(dataDir, ver string) (string, error) {
 	}
 	for _, e := range entries {
 		info, err := e.Info()
-		if err != nil || !info.Mode().IsRegular() || info.Size() > 8<<20 {
+		if err != nil || !info.Mode().IsRegular() || notBackedUp(e.Name()) {
 			continue
 		}
-		if err := copyFile(filepath.Join(dataDir, e.Name()), filepath.Join(dir, e.Name()), 0o600); err != nil {
+		src, dst := filepath.Join(dataDir, e.Name()), filepath.Join(dir, e.Name())
+		if isDatabase(e.Name()) {
+			if err := snapshotDB(src, dst); err == nil {
+				continue
+			}
+			// Not a database SQLite can read (damaged, or empty): keep the bytes as they are, so that at least they
+			// can be looked at.
+		}
+		if info.Size() > maxPlainCopy {
+			continue
+		}
+		if err := copyFile(src, dst, 0o600); err != nil {
 			return "", err
 		}
 	}
@@ -58,14 +90,44 @@ func backupData(dataDir, ver string) (string, error) {
 	return dir, nil
 }
 
-// restoreData puts the files of a backup back.
+// snapshotDB writes a consistent copy of the SQLite database src to dst (mode 0600). VACUUM INTO reads the
+// write-ahead log too, so it is right while the service writes; copying the files one by one is not.
+func snapshotDB(src, dst string) error {
+	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(src)+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	tmp := dst + ".tmp"
+	_ = os.Remove(tmp)
+	if _, err := db.Exec(`VACUUM INTO '` + strings.ReplaceAll(tmp, "'", "''") + `'`); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Chmod(tmp, 0o600); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, dst)
+}
+
+// restoreData puts the files of a backup back. The write-ahead log and shared memory of a restored database belong to
+// the database it replaces and are removed, or SQLite would apply them to the restored one.
 func restoreData(dir, dataDir string) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return err
 	}
 	for _, e := range entries {
-		if err := copyFile(filepath.Join(dir, e.Name()), filepath.Join(dataDir, e.Name()), 0o600); err != nil {
+		dst := filepath.Join(dataDir, e.Name())
+		if isDatabase(e.Name()) {
+			for _, suffix := range []string{"-wal", "-shm"} {
+				if err := os.Remove(dst + suffix); err != nil && !os.IsNotExist(err) {
+					return err
+				}
+			}
+		}
+		if err := copyFile(filepath.Join(dir, e.Name()), dst, 0o600); err != nil {
 			return err
 		}
 	}
