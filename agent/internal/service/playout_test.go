@@ -187,3 +187,41 @@ func TestPlayoutPlaysAVariableBitrateStreamOnItsClock(t *testing.T) {
 		t.Fatalf("underruns: %d", p.underruns)
 	}
 }
+
+// After an outage that starts and ends part way through a second, the measured rate must stay at the source's rate:
+// the partial seconds on either side of the gap are not whole seconds of data.
+func TestPlayoutRateIgnoresPartialSecondsAroundAnOutage(t *testing.T) {
+	t0 := time.Unix(1_700_000_000, 0).Add(300 * time.Millisecond) // not aligned to a second
+	p := newPlayout(3 * time.Second)
+	const kbps = 4000
+	want := float64(kbps * 1000 / 8)
+	slice := make([]byte, kbps*1000/8/50/ts.PacketSize*ts.PacketSize)
+	worst := 0.0
+	for at := time.Duration(0); at < 40*time.Second; at += 20 * time.Millisecond {
+		if at >= 12*time.Second+400*time.Millisecond && at < 14*time.Second+700*time.Millisecond {
+			continue // the outage
+		}
+		now := t0.Add(at)
+		p.push(slice, now, nil)
+		p.pull(now, func([]byte, *ts.Program) {})
+		if at > 15*time.Second {
+			if d := (want - p.rate) / want; d > worst {
+				worst = d
+			}
+		}
+	}
+	if worst > 0.03 {
+		t.Fatalf("the rate read %.1f%% low after the outage", worst*100)
+	}
+}
+
+func TestPlayoutRateOfASparseSourceIsStillMeasured(t *testing.T) {
+	t0 := time.Unix(1_700_000_000, 0)
+	p := newPlayout(3 * time.Second)
+	for at := time.Duration(0); at < 30*time.Second; at += 2 * time.Second { // one burst every other second
+		p.push(make([]byte, 100*ts.PacketSize), t0.Add(at), nil)
+	}
+	if p.rate <= 0 {
+		t.Fatal("no rate measured for a bursty source")
+	}
+}

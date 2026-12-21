@@ -175,13 +175,29 @@ func (p *playout) setClockOK(ok bool) {
 // exactly what a modulator downstream must not see.
 func (p *playout) measure(now time.Time) {
 	sec := now.Unix()
-	total, covered := 0, 0
-	for s := max(sec-rateSpan+1, p.first.Unix()+1); s < sec; s++ { // whole seconds only
+	first := p.first.Unix()
+	has := func(s int64) bool {
 		i := s % rateSpan
-		if p.bsec[i] == s && p.buckets[i] > 0 {
-			total += p.buckets[i]
-			covered++
+		return p.bsec[i] == s && p.buckets[i] > 0
+	}
+	total, covered, allTotal, allCovered := 0, 0, 0, 0
+	for s := max(sec-rateSpan+1, first+1); s < sec; s++ { // whole seconds only
+		if !has(s) {
+			continue
 		}
+		b := p.buckets[s%rateSpan]
+		allTotal += b
+		allCovered++
+		// The seconds on either side of an outage are partial (the data started or stopped part way through), so
+		// they would read low. They are left out while enough full seconds remain.
+		if (s-1 > first && !has(s-1)) || (s+1 < sec && !has(s+1)) {
+			continue
+		}
+		total += b
+		covered++
+	}
+	if covered == 0 { // a source that is always sparse has no full seconds: use what there is
+		total, covered = allTotal, allCovered
 	}
 	if covered >= 1 {
 		p.rate = float64(total) / float64(covered)
