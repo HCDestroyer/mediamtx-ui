@@ -46,7 +46,7 @@ export function EmbeddedEntry({ agent, onOther }: Props) {
   };
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-[var(--background)] px-4 py-8 pt-safe pb-safe">
+    <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center bg-[var(--background)] px-4 py-8 pt-safe pb-safe">
       <Card className="w-full max-w-md">
         <Card.Content className="flex flex-col gap-5 p-1 sm:p-3">
           <div className="flex flex-col gap-2">

@@ -436,7 +436,7 @@ export function Kpi({ icon: Icon, label, value, tone, onPress, testId }: { icon?
       ) : null}
       <span className="flex min-w-0 flex-col">
         <span className={`text-2xl font-bold leading-tight tabular-nums ${lit ? TONE_TEXT[tone] : ""}`}>{value}</span>
-        <span className="truncate text-xs text-[var(--muted)]">{label}</span>
+        <span className="line-clamp-2 text-xs leading-tight text-[var(--muted)]">{label}</span>
       </span>
     </>
   );
