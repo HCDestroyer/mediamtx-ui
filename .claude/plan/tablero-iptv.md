@@ -67,7 +67,7 @@ Robustez del agente y del CI. Va aparte de las fases del plan y **no cuenta** en
 - [ ] Subir la cobertura de `internal/app` (23 %) y `internal/configbundle` (30 %): son los comandos de instalar, actualizar y volver atrás
 - [ ] `playout.measure` cuenta como segundo completo los segundos parciales que rodean un corte: sin PCR, la tasa de salida baja 6 a 10 % durante unos 10 s tras un corte de 1,5 s (medido: 1500 → 1405 kbps). Con instrumentación de cobertura la prueba de tasa del buffer rozó su margen (−17 %)
 - [ ] `backupData` (copia al actualizar) deja fuera archivos de más de 8 MiB, como una `iptv.db` grande: revisar que la copia de `iptv.db.bak-v<N>` la cubra
-- [ ] Partir `agent/modules/iptv/store.go` (1.319 líneas) por entidad, con las pruebas por delante
+- [x] `agent/modules/iptv/store.go` (1.376 líneas) partido por entidad en `schema.go`, `store_catalog.go`, `store_packages.go` y `store_subscribers.go`, sin cambiar una sola declaración (mismo conjunto de funciones y tipos antes y después) y con las pruebas del paquete en verde
 - [ ] Partir `src/pages/IptvPage.tsx` (4.676 líneas) por área: abonados, equipos, facturación, mensajes
 - [ ] `/healthz` y `/metrics` para monitoreo externo
 - [ ] Pruebas de carga de la pasarela y del HLS de salida
