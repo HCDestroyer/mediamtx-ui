@@ -23,6 +23,7 @@ jobs:
         working-directory: apps/android
         run: |
           echo "sdk.dir=${ANDROID_HOME:-/usr/local/lib/android/sdk}" > local.properties
+          chmod +x gradlew
           ./gradlew --no-daemon --console=plain assembleDebug testDebugUnitTest
       - uses: actions/upload-artifact@v4
         with:
