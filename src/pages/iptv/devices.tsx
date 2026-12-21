@@ -4,7 +4,7 @@ import { Alert, Button, Card, Chip, ComboBox, Form, Input, Label, ListBox, Searc
 import { Info, Pencil, Smartphone, Plus, Trash2, Upload } from "lucide-react";
 import { AgentError } from "../../core/agent/api";
 import { DELIVERIES, byRoom, canDeliver, defaultDelivery, isOnline, normalizeCode, type Delivery, type IptvApi, type IptvDevice, type IptvSite, type IptvChannel, type IptvSubscriber, netQuality, appVersions, type AppRelease } from "../../core/agent/iptv";
-import { LoadingView } from "../../components/StateViews";
+import { ErrorView, LoadingView, problemOf } from "../../components/StateViews";
 import { ResponsiveOverlay } from "../../components/ResponsiveOverlay";
 import { SwitchField } from "../../components/SwitchField";
 import { fmt } from "../../i18n/es";
@@ -105,9 +105,16 @@ export function PresetForm({ state, api, onDone }: { state: ReturnType<typeof us
   const [report, setReport] = useState<{ added: number; errors: string[] } | null>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  useEffect(() => {
-    void api.subscribers("", "activo", 2000).then(setSubs).catch(() => setSubs([]));
+  const [subsError, setSubsError] = useState(false);
+  const [subsReady, setSubsReady] = useState(false);
+  const loadSubs = useCallback(() => {
+    setSubsError(false);
+    api.subscribers("", "", 5000)
+      .then((list) => setSubs(list.filter((x) => x.state !== "baja")))
+      .catch(() => setSubsError(true))
+      .finally(() => setSubsReady(true));
   }, [api]);
+  useEffect(() => { loadSubs(); }, [loadSubs]);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setPending(true);
@@ -136,6 +143,8 @@ export function PresetForm({ state, api, onDone }: { state: ReturnType<typeof us
       <Form id="iptv-preset" onSubmit={submit} className="flex flex-col gap-4" validationBehavior="aria">
         {error ? <Danger>{error}</Danger> : null}
         <p className="text-sm text-[var(--muted)]">{D.presetHelp}</p>
+        {subsError ? <Danger>{D.subsFailed} <Button size="sm" variant="ghost" onPress={loadSubs}>{D.retry}</Button></Danger> : null}
+        {subsReady && !subsError && subs.length === 0 ? <p className="text-sm text-[var(--muted)]">{D.subsNone}</p> : null}
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label={D.mac} value={mac} onChange={setMac} placeholder="AA:BB:CC:DD:EE:FF" testId="iptv-preset-mac" disabled={Boolean(csv.trim())} />
           <Pick label={D.subscriber} value={subscriberId} onChange={setSubscriberId} disabled={Boolean(csv.trim())}
@@ -461,13 +470,16 @@ export function DevicesSection({ api, catalog, onChange }: { api: IptvApi; catal
   const formState = useOverlayState();
   const presetState = useOverlayState();
   const removeState = useOverlayState();
+  const [failed, setFailed] = useState<ReturnType<typeof problemOf> | null>(null);
   const load = useCallback(async () => {
     try {
       const [devices, s] = await Promise.all([api.devices(), api.sites()]);
       setList(devices);
       setSites(s);
-    } catch {
-      setList([]);
+      setFailed(null);
+    } catch (e) {
+      // A failed refresh keeps what is on screen; only a first load that fails is shown as an error, not as an empty list.
+      setFailed(problemOf(e));
     }
   }, [api]);
   useEffect(() => {
@@ -477,6 +489,7 @@ export function DevicesSection({ api, catalog, onChange }: { api: IptvApi; catal
     return () => window.clearInterval(timer);
   }, [load]);
   const changed = () => { void load(); onChange(); };
+  if (list === null && failed) return <ErrorView title={D.listFailed} problem={failed} onRetry={load} autoRetry={15} />;
   if (list === null) return <LoadingView rows={3} />;
   const q = query.trim().toLowerCase();
   const match = (d: IptvDevice) => !q || [d.code, d.mac, d.username, d.subscriberName, d.label].some((v) => v?.toLowerCase().includes(q) || (v && normalizeCode(q) === v));
