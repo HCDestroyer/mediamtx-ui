@@ -461,3 +461,9 @@ that numbers or orders its streams differently is fine. What matters is whether 
   moment flow appears), so it is exempt from any future tepid/cold standby mode of other inputs.
 - **Manual choice.** "Usar esta" holds until that input fails; `Soltar` hands the service back to the
   backup policy. Both travel in the configuration export/import (`map`, `live`).
+
+## Monitoring
+
+`GET /healthz` answers `ok` without credentials (for load balancers and systemd checks). `GET /metrics` serves the
+services in the Prometheus text format (state, uptime, output kbit/s, viewers, per-input and per-output status, CC errors,
+dropped batches, buffer fill and underruns); it needs the same credentials as the rest of the API (bearer token or HTTP Basic).

@@ -64,12 +64,12 @@ Robustez del agente y del CI. Va aparte de las fases del plan y **no cuenta** en
 - [x] Prueba de tasa del buffer sin CBR medía el pacer de la salida UDP, no el buffer; ahora mide el buffer — `83cbcb0`
 - [ ] Linters: `staticcheck` o `golangci-lint` para Go y ESLint para el panel
 - [x] Cobertura de pruebas: el job `test` mide el total (≈ 71 % sin las pruebas de tiempo real) y falla bajo un piso de 65 %; por paquete, bajos: `app` 23 %, `configbundle` 30 %, `dvb` 45 %, y 0 % en `httpx`, `module`, `nodeinfo`, `modules/dvb` y `modules/descramble`
-- [ ] Subir la cobertura de `internal/app` (23 %) y `internal/configbundle` (30 %): son los comandos de instalar, actualizar y volver atrás
+- [ ] Subir la cobertura de `internal/app` (23 % → 30 %: token, listas y rollback ya cubiertos; falta `Main`/`run`, que arranca todo el agente) y `internal/configbundle` (30 %): son los comandos de instalar, actualizar y volver atrás
 - [ ] `playout.measure` cuenta como segundo completo los segundos parciales que rodean un corte: sin PCR, la tasa de salida baja 6 a 10 % durante unos 10 s tras un corte de 1,5 s (medido: 1500 → 1405 kbps). Con instrumentación de cobertura la prueba de tasa del buffer rozó su margen (−17 %)
 - [x] `backupData` (copia al actualizar y base de `rollback`): las bases SQLite (`nodo.db`, `iptv.db`) se guardan como copia consistente de cualquier tamaño y en uso (antes se saltaban si pasaban de 8 MiB y se copiaban archivo por archivo con el servicio escribiendo); sin `-wal`/`-shm` ni copias de migración; al restaurar se borran el `-wal` y `-shm` de la base reemplazada
 - [x] `agent/modules/iptv/store.go` (1.376 líneas) partido por entidad en `schema.go`, `store_catalog.go`, `store_packages.go` y `store_subscribers.go`, sin cambiar una sola declaración (mismo conjunto de funciones y tipos antes y después) y con las pruebas del paquete en verde
 - [ ] Partir `src/pages/IptvPage.tsx` (4.676 líneas) por área: abonados, equipos, facturación, mensajes
-- [ ] `/healthz` y `/metrics` para monitoreo externo
+- [x] `/healthz` (ya existía) y `/metrics` en formato Prometheus (autenticado) para monitoreo externo
 - [ ] Pruebas de carga de la pasarela y del HLS de salida
 
 ## Decisiones abiertas (plan §10)

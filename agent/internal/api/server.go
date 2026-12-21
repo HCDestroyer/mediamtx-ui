@@ -158,6 +158,7 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 	s.mux.HandleFunc("POST /api/v1/auth/password", s.authPassword)
 	s.accountRoutes()
 	s.mux.HandleFunc("GET /api/v1/audit", s.operator(s.auditList))
+	s.mux.HandleFunc("GET /metrics", s.auth(s.metrics))
 	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
 	s.mux.HandleFunc("GET /api/v1/info", s.auth(s.info))
 	s.mux.HandleFunc("PUT /api/v1/node", s.admin(s.setNodeName))
