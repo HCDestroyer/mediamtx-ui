@@ -1174,6 +1174,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             try {
                 val d = api!!.login(user.trim(), password)
                 loops?.cancel()
+                stopWatching() // a clean start: nothing of the previous session's channel or events is left
                 route(d)
             } catch (p: ApiProblem) {
                 _loginError.value = p.mensaje.ifEmpty {

@@ -331,6 +331,9 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             toast = ""
         }
     }
+    // The row above the categories (Favoritos, Opciones) only exists while the list is open: left selected, the next OK on
+    // a channel would open Opciones instead of tuning it.
+    LaunchedEffect(layer) { topSel = -1; okPending = false }
     LaunchedEffect(layer) {
         if (layer == Layer.List) {
             vm.refreshGuide()
@@ -779,7 +782,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
         when {
             code == AKey.KEYCODE_DPAD_UP || code == AKey.KEYCODE_CHANNEL_UP || code == AKey.KEYCODE_PAGE_UP -> vm.step(+1)
             code == AKey.KEYCODE_DPAD_DOWN || code == AKey.KEYCODE_CHANNEL_DOWN || code == AKey.KEYCODE_PAGE_DOWN -> vm.step(-1)
-            ok || code == AKey.KEYCODE_DPAD_RIGHT -> layer = Layer.List
+            ok || code == AKey.KEYCODE_DPAD_RIGHT -> { topSel = -1; okPending = false; layer = Layer.List }
             code == AKey.KEYCODE_DPAD_LEFT || code == AKey.KEYCODE_GUIDE || code == AKey.KEYCODE_PROG_YELLOW -> layer = Layer.Guide
             code == AKey.KEYCODE_MENU || code == AKey.KEYCODE_PROG_BLUE || code == AKey.KEYCODE_SETTINGS -> { optIndex = 0; layer = Layer.Options }
             code == AKey.KEYCODE_PROG_GREEN || code == AKey.KEYCODE_MEDIA_AUDIO_TRACK -> cycleAudio()
@@ -1089,7 +1092,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                             Chip("Salir del modo niños") { openPin("leave", Layer.None) }
                         } else {
                             Chip("123") { numPad = true }
-                            Chip("Canales") { layer = Layer.List }
+                            Chip("Canales") { topSel = -1; layer = Layer.List }
                             Chip("Guía") { layer = Layer.Guide }
                             Chip("Opciones") { optIndex = 0; layer = Layer.Options }
                         }
@@ -1432,10 +1435,17 @@ private fun ChannelList(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(px(8)), verticalAlignment = Alignment.CenterVertically) {
-            T("‹", 26, C.muted)
             // On a TV, Favoritos lives in the row above: the categories are Todos and the lineup's.
             val names = if (tv) categories.filterIndexed { i, _ -> i != 1 } else categories
             val at = if (tv) (if (category == 1) -9 else if (category > 1) category - 1 else 0) else category
+            // The arrows move to the previous or next category (also by touch), and light up when there are more.
+            val many = names.size > 1
+            val step = { d: Int ->
+                val from = at.coerceAtLeast(0)
+                val to = (from + d + names.size) % names.size
+                onCategory(if (tv && to > 0) to + 1 else to)
+            }
+            Box(Modifier.clickable(enabled = many) { step(-1) }.padding(horizontal = px(6))) { T("‹", 30, if (many) C.gold else C.muted, FontWeight.Black) }
             // As many categories as fit around the chosen one: the row fills its width and never scrolls sideways.
             ChipWindow(at.coerceAtLeast(0), px(8), Modifier.weight(1f)) {
                 names.forEachIndexed { i, n ->
@@ -1445,7 +1455,8 @@ private fun ChannelList(
                     ) { T(n, 17, if (i == at) C.ink else C.soft, FontWeight.Black, maxLines = 1) }
                 }
             }
-            T("›", 26, C.muted)
+            Box(Modifier.clickable(enabled = many) { step(1) }.padding(horizontal = px(6))) { T("›", 30, if (many) C.gold else C.muted, FontWeight.Black) }
+            if (many) T("${at.coerceAtLeast(0) + 1}/${names.size}", 15, C.muted)
         }
         LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(px(4)), modifier = Modifier.weight(1f)) {
             itemsIndexed(channels, key = { _, c -> c.key }) { i, c ->
