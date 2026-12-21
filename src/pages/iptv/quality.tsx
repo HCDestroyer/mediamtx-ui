@@ -154,6 +154,8 @@ export function AudienceSection({ api }: { api: IptvApi }) {
   const [rep, setRep] = useState<AudienceReport | null>(null);
   const [failed, setFailed] = useState<ReturnType<typeof problemOf> | null>(null);
   const [hour, setHour] = useState<number | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const [allUnwatched, setAllUnwatched] = useState(false);
   const load = useCallback(async () => {
     try {
       setRep(await api.audience(Number(days)));
@@ -167,7 +169,9 @@ export function AudienceSection({ api }: { api: IptvApi }) {
   if (rep === null) return failed ? <ErrorView title={T.loadFailed} problem={failed} onRetry={load} /> : <LoadingView rows={4} />;
   const top = Math.max(0.001, ...rep.channels.map((c) => c.hours));
   const hourTop = Math.max(0.001, ...rep.byHour);
-  const shown = rep.channels.slice(0, 15);
+  const shown = showAll ? rep.channels : rep.channels.slice(0, 10);
+  const peakHour = rep.byHour.indexOf(Math.max(...rep.byHour));
+  const unwatched = allUnwatched ? rep.unwatched : rep.unwatched.slice(0, 12);
   return (
     <div className="flex flex-col gap-4" data-testid="iptv-audience">
       <LiveAudienceCard api={api} />
@@ -177,11 +181,18 @@ export function AudienceSection({ api }: { api: IptvApi }) {
           <h3 className="font-semibold">{A.report}</h3>
           <p className="text-xs text-[var(--muted)]">{rep.since ? fmt(A.since, { day: dayLabel(rep.since, { day: "numeric", month: "long" }) }) : A.reportHelp}</p>
         </div>
-        <div className="w-44"><Pick label={A.period} value={days} onChange={setDays} options={["7", "30", "90"].map((n) => [n, fmt(A.days, { n })])} /></div>
+        <div role="group" aria-label={A.period} className="flex rounded-xl bg-[var(--surface-secondary)] p-1 max-sm:w-full">
+          {["7", "30", "90"].map((n) => (
+            <button key={n} type="button" aria-pressed={days === n} onClick={() => setDays(n)}
+              className={`min-h-9 flex-1 rounded-lg px-4 text-sm font-medium sm:flex-none ${days === n ? "bg-[var(--surface)] shadow-sm" : "text-[var(--muted)]"}`}>
+              {fmt(A.daysShort, { n })}
+            </button>
+          ))}
+        </div>
       </div>
       {rep.channels.length === 0 ? <EmptyView icon={ChartColumn} title={A.empty} text={A.emptyHelp} /> : (
         <>
-          <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(11rem,1fr))]">
+          <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(11rem,1fr))]">
             <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-3">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--surface-secondary)] text-[var(--muted)]"><Clock size={18} aria-hidden /></span>
               <span className="flex min-w-0 flex-col">
@@ -190,6 +201,13 @@ export function AudienceSection({ api }: { api: IptvApi }) {
               </span>
             </div>
             <Kpi icon={Users} label={A.peak} value={rep.peak} tone="accent" />
+            <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--surface-secondary)] text-[var(--muted)]"><Clock size={18} aria-hidden /></span>
+              <span className="flex min-w-0 flex-col">
+                <span className="text-2xl font-bold leading-tight tabular-nums">{peakHour}:00</span>
+                <span className="truncate text-xs text-[var(--muted)]">{A.peakHour}</span>
+              </span>
+            </div>
             <Kpi icon={Radio} label={A.watched} value={rep.channels.length} />
             <Kpi icon={TriangleAlert} label={A.unwatched} value={rep.unwatched.length} tone="warning" />
           </div>
@@ -202,18 +220,26 @@ export function AudienceSection({ api }: { api: IptvApi }) {
               <ol className="flex flex-col gap-2.5" data-testid="iptv-audience-top">
                 {shown.map((c, i) => (
                   <li key={c.channel} className="flex flex-col gap-1">
-                    <div className="flex items-baseline justify-between gap-2 text-sm">
-                      <span className="truncate"><span className="mr-2 tabular-nums text-[var(--muted)]">{i + 1}</span><span className="font-medium">{c.name}</span></span>
-                      <span className="shrink-0 text-xs tabular-nums text-[var(--muted)]">
+                    <div className="flex flex-col gap-0.5 text-sm sm:flex-row sm:items-baseline sm:justify-between sm:gap-2">
+                      <span className="flex min-w-0 items-baseline gap-2">
+                        <span className="w-5 shrink-0 text-right tabular-nums text-[var(--muted)]">{i + 1}</span>
+                        <span className={`truncate ${i === 0 ? "font-semibold" : "font-medium"}`}>{c.name}</span>
+                      </span>
+                      <span className="pl-7 text-xs tabular-nums text-[var(--muted)] sm:shrink-0 sm:pl-0">
                         {hoursText(c.hours)} · {Math.round(c.share * 100)} % · {fmt(A.peakLine, { n: c.peak })}
                       </span>
                     </div>
-                    <div className="h-2 rounded-full bg-[var(--surface-secondary)]" aria-hidden>
-                      <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${Math.max(2, (c.hours / top) * 100)}%` }} />
+                    <div className="ml-7 h-2 rounded-full bg-[var(--surface-secondary)] sm:ml-7" aria-hidden>
+                      <div className={`h-full rounded-full ${i === 0 ? "bg-[var(--accent)]" : "bg-[var(--accent)] opacity-60"}`} style={{ width: `${Math.max(2, (c.hours / top) * 100)}%` }} />
                     </div>
                   </li>
                 ))}
               </ol>
+              {rep.channels.length > 10 ? (
+                <button type="button" onClick={() => setShowAll((v) => !v)} className="self-start rounded-lg px-1 text-sm font-medium underline underline-offset-2">
+                  {showAll ? A.showLess : fmt(A.showAll, { n: rep.channels.length })}
+                </button>
+              ) : null}
               <details className="text-xs">
                 <summary className="cursor-pointer text-[var(--muted)]">{A.asTable}</summary>
                 <table className="mt-2 w-full tabular-nums">
@@ -228,6 +254,7 @@ export function AudienceSection({ api }: { api: IptvApi }) {
                   <h3 className="font-semibold">{A.byHour}</h3>
                   <p className="text-xs text-[var(--muted)]">{A.byHourHelp}</p>
                 </div>
+                <p className="-mb-1 text-[10px] tabular-nums text-[var(--muted)]">{fmt(A.axisMax, { n: hourTop.toLocaleString("es", { maximumFractionDigits: 1 }) })}</p>
                 <div className="relative h-28" onMouseLeave={() => setHour(null)} data-testid="iptv-audience-hours">
                   <div className="absolute inset-0 flex items-end gap-[2px] border-b border-[var(--border)]">
                     {rep.byHour.map((v, h) => (
@@ -240,7 +267,7 @@ export function AudienceSection({ api }: { api: IptvApi }) {
                         onBlur={() => setHour(null)}
                         aria-label={fmt(A.hourTip, { h, n: v.toLocaleString("es", { maximumFractionDigits: 1 }) })}
                       >
-                        {v > 0 ? <span className={`w-full rounded-t bg-[var(--accent)] ${hour === null || hour === h ? "" : "opacity-50"}`} style={{ height: `${Math.max(3, (v / hourTop) * 100)}%` }} /> : null}
+                        {v > 0 ? <span className={`w-full rounded-t bg-[var(--accent)] ${(hour === null ? h === peakHour : hour === h) ? "" : "opacity-50"}`} style={{ height: `${Math.max(3, (v / hourTop) * 100)}%` }} /> : null}
                       </button>
                     ))}
                   </div>
@@ -256,7 +283,10 @@ export function AudienceSection({ api }: { api: IptvApi }) {
                 <section className="flex flex-col gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5" data-testid="iptv-audience-unwatched">
                   <h3 className="font-semibold">{A.noneWatched}</h3>
                   <p className="text-xs text-[var(--muted)]">{A.noneWatchedHelp}</p>
-                  <ul className="flex flex-wrap gap-1.5">{rep.unwatched.map((n) => <li key={n} className="rounded-full border border-[var(--border)] px-2.5 py-0.5 text-xs">{n}</li>)}</ul>
+                  <ul className="flex flex-wrap gap-1.5">
+                    {unwatched.map((n) => <li key={n} className="max-w-full truncate rounded-full border border-[var(--border)] px-2.5 py-0.5 text-xs">{n}</li>)}
+                    {rep.unwatched.length > 12 ? <li><button type="button" onClick={() => setAllUnwatched((v) => !v)} className="rounded-full px-2.5 py-0.5 text-xs font-medium underline underline-offset-2">{allUnwatched ? A.showLess : fmt(A.moreUnwatched, { n: rep.unwatched.length - 12 })}</button></li> : null}
+                  </ul>
                 </section>
               ) : null}
             </div>
