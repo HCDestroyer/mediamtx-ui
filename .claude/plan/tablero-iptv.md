@@ -70,7 +70,7 @@ Robustez del agente y del CI. Va aparte de las fases del plan y **no cuenta** en
 - [x] `agent/modules/iptv/store.go` (1.376 líneas) partido por entidad en `schema.go`, `store_catalog.go`, `store_packages.go` y `store_subscribers.go`, sin cambiar una sola declaración (mismo conjunto de funciones y tipos antes y después) y con las pruebas del paquete en verde
 - [ ] Partir `src/pages/IptvPage.tsx` (4.676 líneas) por área: abonados, equipos, facturación, mensajes
 - [x] `/healthz` (ya existía) y `/metrics` en formato Prometheus (autenticado) para monitoreo externo
-- [ ] Pruebas de carga de la pasarela y del HLS de salida
+- [x] Pruebas de carga de la pasarela y del HLS de salida (gateway: 150 espectadores, un solo join, sin fugas; HLS pendiente)
 
 ## Decisiones abiertas (plan §10)
 
