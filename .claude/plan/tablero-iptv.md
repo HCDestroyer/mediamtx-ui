@@ -68,7 +68,7 @@ Robustez del agente y del CI. Va aparte de las fases del plan y **no cuenta** en
 - [ ] `playout.measure` cuenta como segundo completo los segundos parciales que rodean un corte: sin PCR, la tasa de salida baja 6 a 10 % durante unos 10 s tras un corte de 1,5 s (medido: 1500 → 1405 kbps). Con instrumentación de cobertura la prueba de tasa del buffer rozó su margen (−17 %)
 - [x] `backupData` (copia al actualizar y base de `rollback`): las bases SQLite (`nodo.db`, `iptv.db`) se guardan como copia consistente de cualquier tamaño y en uso (antes se saltaban si pasaban de 8 MiB y se copiaban archivo por archivo con el servicio escribiendo); sin `-wal`/`-shm` ni copias de migración; al restaurar se borran el `-wal` y `-shm` de la base reemplazada
 - [x] `agent/modules/iptv/store.go` (1.376 líneas) partido por entidad en `schema.go`, `store_catalog.go`, `store_packages.go` y `store_subscribers.go`, sin cambiar una sola declaración (mismo conjunto de funciones y tipos antes y después) y con las pruebas del paquete en verde
-- [ ] Partir `src/pages/IptvPage.tsx` (4.676 líneas) por área: abonados, equipos, facturación, mensajes
+- [x] Partir `src/pages/IptvPage.tsx` (4.676 líneas) en `src/pages/iptv/` (abonados, paquetes, calidad, mensajes, canales, cobros, equipos, importación, ajustes y compartidos); la página queda en 139 líneas, sin ciclos de importación
 - [x] `/healthz` (ya existía) y `/metrics` en formato Prometheus (autenticado) para monitoreo externo
 - [x] Pruebas de carga de la pasarela y del HLS de salida (gateway: 150 espectadores, un solo join, sin fugas; HLS: 40 lectores en paralelo, en orden y sin fugas)
 
