@@ -72,6 +72,38 @@ Robustez del agente y del CI. Va aparte de las fases del plan y **no cuenta** en
 - [x] `/healthz` (ya existía) y `/metrics` en formato Prometheus (autenticado) para monitoreo externo
 - [x] Pruebas de carga de la pasarela y del HLS de salida (gateway: 150 espectadores, un solo join, sin fugas; HLS: 40 lectores en paralelo, en orden y sin fugas)
 
+## Traspaso de sesión (2026-12-21)
+
+Rama de trabajo: `claude/busy-babbage-m9yzw4` (último commit al escribir esto: `91a2a3c`). No hay PR abierto. La CI del agente
+está en verde hasta `f859525`; la de `91a2a3c` quedó disparada y sin revisar. La CI de la app Android (`tv-android.yml`, nueva)
+pasó en `e5a7262`. Reglas del proyecto: respuestas en español; código, comentarios y commits en inglés; textos del panel en
+`src/i18n/es.ts`. Los commits de la nube llevan los trailers `Co-Authored-By` y `Claude-Session`.
+
+**Hecho en esta sesión (resumen)**
+- [x] Robustez del agente: migraciones por transacción con copia previa, `restore-db`, copia consistente de las bases, CI con gofmt, staticcheck, govulncheck, job `realtime` y piso de cobertura.
+- [x] `/metrics` (Prometheus), pruebas de carga del gateway y de HLS, `playout.measure` corregido.
+- [x] Cobertura nueva: `configbundle` 92 %, `httpx` y `module` 100 %, `nodeinfo` 91 %, `dvb` 57 %, `internal/app` 30 %.
+- [x] Panel: `IptvPage.tsx` partido en `src/pages/iptv/`; alta de TV ofrece todos los abonados y muestra errores con reintento; formularios a pantalla completa en celular con el campo en foco visible (`ResponsiveOverlay`); sin scroll horizontal a 320, 375 y 768 px; Audiencia rediseñada.
+- [x] App Android: OK sobre un canal ya lo sintoniza (la fila Favoritos/Opciones de la lista en TV quedaba seleccionada); las flechas de categorías son botones con contador; inicio limpio al iniciar sesión.
+- [x] CI nueva `tv-android.yml`: compila y prueba `apps/android` en cada cambio.
+
+**Pendiente, en este orden**
+- [ ] **Bug de la app: cerrar sesión y volver a entrar, el canal no carga.** Sin causa confirmada; solo se añadió un inicio limpio (`stopWatching()` en `login`). Falta saber, con el equipo real, si al cerrar sesión la app se cierra o vuelve a la pantalla de entrada, qué muestra tras volver a entrar (Sintonizando, error o negro) y si es TV o teléfono. Código: `AppModel.logout/login/route/watch`, `NodoPlayer.stop/play`.
+- [ ] Probar en una TV y un teléfono reales los cambios de la app Android y los formularios a pantalla completa del panel.
+- [ ] Revisar con datos reales y largos las pantallas del panel (la auditoría de desborde se hizo con datos de ejemplo).
+- [ ] Regenerar `agent/internal/web/dist` (panel embebido) con `scripts/build-agent.sh`; no se subió y queda atrás de `src`.
+- [ ] Revisar la CI de `91a2a3c`.
+- [ ] Cobertura: `Main`/`run` de `internal/app` (arrancan todo el agente), `modules/dvb`, `modules/descramble`, `testutil`. Lo de `dvb` que falta es acceso al hardware (ioctl): no se puede probar sin tarjeta.
+- [ ] Seis advertencias `exhaustive-deps` del panel (a propósito como advertencias; cambiarlas puede alterar cuándo corren los efectos).
+- [ ] Decisiones abiertas del plan (1 a 6 y 8): son del dueño del proyecto.
+
+**Cómo verificar sin romper nada**
+- Agente: `cd agent && gofmt -l . && go vet ./... && go test ./...` (la suite de `internal/service` tarda unos 285 s y necesita ffmpeg; `-race` solo corre en CI).
+- Panel: `npm run typecheck && npm run lint && npm test && npm run build`.
+- Responsivo: levantar el agente con el panel embebido y recorrer rutas a 320, 375 y 768 px midiendo `scrollWidth - clientWidth` (el script usado no se guardó en el repo).
+- Se dispara la CI del agente con `gh api -X POST repos/HCDestroyer/mediamtx-ui/actions/workflows/agent.yml/dispatches -f ref=claude/busy-babbage-m9yzw4`; lo mismo con `tv-android.yml`.
+- El servicio de recordatorios persistentes (`send_later`) fue rechazado en esta sesión; los temporizadores solo viven mientras la sesión esté abierta.
+
 ## Decisiones abiertas (plan §10)
 
 - [ ] 1. Marcas y modelos de TV de los hoteles, y modelo de OLT del FTTH
