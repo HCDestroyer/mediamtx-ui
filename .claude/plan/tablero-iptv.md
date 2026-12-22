@@ -91,7 +91,7 @@ pasó en `e5a7262`. Reglas del proyecto: respuestas en español; código, coment
 - [ ] **Bug de la app: cerrar sesión y volver a entrar, el canal no carga.** Sin causa confirmada; solo se añadió un inicio limpio (`stopWatching()` en `login`). Falta saber, con el equipo real, si al cerrar sesión la app se cierra o vuelve a la pantalla de entrada, qué muestra tras volver a entrar (Sintonizando, error o negro) y si es TV o teléfono. Código: `AppModel.logout/login/route/watch`, `NodoPlayer.stop/play`.
 - [ ] Probar en una TV y un teléfono reales los cambios de la app Android y los formularios a pantalla completa del panel.
 - [ ] Revisar con datos reales y largos las pantallas del panel (la auditoría de desborde se hizo con datos de ejemplo).
-- [ ] Regenerar `agent/internal/web/dist` (panel embebido) con `scripts/build-agent.sh`; no se subió y queda atrás de `src`.
+- [x] Regenerar `agent/internal/web/dist` (panel embebido) con `scripts/build-agent.sh` — hecho en `248cde1` (2026-12-21), tras typecheck, lint, las 463 pruebas del panel y `gofmt`/`vet`/pruebas del agente en Linux sin ffmpeg. La rama `claude/busy-babbage-m9yzw4` quedó integrada en main.
 - [ ] Revisar la CI de `91a2a3c`.
 - [ ] Cobertura: `Main`/`run` de `internal/app` (arrancan todo el agente), `modules/dvb`, `modules/descramble`, `testutil`. Lo de `dvb` que falta es acceso al hardware (ioctl): no se puede probar sin tarjeta.
 - [ ] Seis advertencias `exhaustive-deps` del panel (a propósito como advertencias; cambiarlas puede alterar cuándo corren los efectos).
