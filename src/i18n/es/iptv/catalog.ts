@@ -9,7 +9,7 @@ export const areas = {
   quality: { title: "Calidad de red", subtitle: "Cómo les llega la señal a los equipos, por zona y por equipo, con las pruebas de red de cada TV." },
   audience: { title: "Audiencia", subtitle: "Qué canales se ven, cuánto y a qué hora: para decidir qué mantener y qué paquetes armar." },
   iptvSettings: { title: "Servidor IPTV", subtitle: "Cómo atiende Nodo a los abonados: puerto, pagos, guía, avisos, la app y la integración con Argos." },
-  import: { title: "Migrar líneas", subtitle: "Trae los abonados de otro panel (Xtream u hoja de cálculo) sin que tengan que volver a configurar sus equipos." },
+  import: { title: "Migrar líneas", subtitle: "Trae los abonados de otro panel IPTV o de una hoja de cálculo sin que tengan que volver a configurar sus equipos." },
   resellers: { title: "Revendedores", subtitle: "Quién vende líneas por ti: sus créditos, qué paquetes puede vender y a qué precio." },
 } as const;
 
@@ -87,13 +87,13 @@ export const catalogFile = {
 export const lists = {
   open: "Listas y enlaces",
   title: "Listas de {name}",
-  intro: "Descarga la lista del abonado o copia sus enlaces para cualquier reproductor (IPTV Smarters, VLC, TiviMate…). Llevan su llave de lista en lugar de la contraseña: reproduce sus canales con sus mismas pantallas y estado, y no abre nada más.",
+  intro: "Descarga la lista del abonado o copia sus enlaces para cualquier reproductor IPTV. Llevan su llave de lista en lugar de la contraseña: reproduce sus canales con sus mismas pantallas y estado, y no abre nada más.",
   download: "Descargar la lista",
   plus: "M3U plus",
   simple: "M3U simple",
   hlsFile: "M3U con HLS",
   downloadHelp: "M3U plus trae logos, números, grupos y guía; la simple solo los nombres, para reproductores antiguos. Con HLS, para equipos que no reproducen TS.",
-  forPlayer: "Para un reproductor Xtream",
+  forPlayer: "Para un reproductor con usuario y contraseña",
   server: "Servidor",
   user: "Usuario",
   key: "Llave de lista (va como contraseña)",

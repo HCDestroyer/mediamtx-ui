@@ -122,7 +122,7 @@ export const multicast = {
     test: "Prueba de Nodo: {received} recibidos, {lost} perdidos ({pct} %)",
     delay: "retardo ~{ms} ms (con relojes sincronizados)",
     sendTitle: "Emitir un grupo de prueba",
-    sendHelp: "Emite un flujo de prueba numerado para comprobar desde otro nodo, un STB o VLC (udp://@grupo) que la red lo entrega sin pérdidas.",
+    sendHelp: "Emite un flujo de prueba numerado para comprobar desde otro nodo, un STB o un reproductor (udp://@grupo) que la red lo entrega sin pérdidas.",
     kbps: "Tasa (kbit/s)",
     minutes: "Minutos",
     start: "Emitir",

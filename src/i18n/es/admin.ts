@@ -94,7 +94,7 @@ export const resellers = {
     password: "Contraseña: {value}",
     passwordKept: "Contraseña: la que te di",
     expires: "Vence: {value}",
-    app: "App: Nodo Play, o cualquier app IPTV con «Xtream Codes» (por ejemplo IPTV Smarters).",
+    app: "App: Nodo Play, o cualquier app IPTV que entre con usuario y contraseña.",
   },
   messageLabel: "Mensaje para el cliente",
   messageHelp: "Cópialo o compártelo por WhatsApp. Es la única vez que se ve la contraseña.",

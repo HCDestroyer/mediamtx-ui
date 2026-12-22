@@ -137,9 +137,9 @@ export const imp = {
 } as const;
 
 export const set = {
-  serverHelp: "Dónde escucha el servidor de los abonados (apps, listas M3U y Xtream) y cómo se presenta.",
+  serverHelp: "Dónde escucha el servidor de los abonados (apps, listas M3U y reproductores con usuario y contraseña) y cómo se presenta.",
   monoLogos: "Logos en blanco y negro",
-  monoLogosHelp: "Nodo convierte solo los logos de la galería y los entrega en blanco y negro a todos los reproductores (Nodo Play, TiviMate, Smarters, listas M3U), para que la lista se vea pareja. La galería guarda los originales: al apagarlo vuelven los colores. Los logos con dirección externa se ven en blanco y negro en las apps de Nodo; tráigalos a la galería para que también salgan así en los demás.",
+  monoLogosHelp: "Nodo convierte solo los logos de la galería y los entrega en blanco y negro a todos los reproductores (Nodo Play, otras apps IPTV y listas M3U), para que la lista se vea pareja. La galería guarda los originales: al apagarlo vuelven los colores. Los logos con dirección externa se ven en blanco y negro en las apps de Nodo; tráigalos a la galería para que también salgan así en los demás.",
   partGuide: "Guía de programación",
   partAlerts: "Avisos",
   partCut: "Canal durante el corte",
@@ -202,7 +202,7 @@ export const set = {
   },
   guide: {
     title: "Guía de programación",
-    help: "La señal de cada canal trae lo que da ahora y lo que sigue, y muchas también los próximos días: Nodo los usa solos. Para los canales que no los traen, importa guías XMLTV (las de tu proveedor de EPG). Todo llega a los reproductores Xtream y a las apps.",
+    help: "La señal de cada canal trae lo que da ahora y lo que sigue, y muchas también los próximos días: Nodo los usa solos. Para los canales que no los traen, importa guías XMLTV (las de tu proveedor de EPG). Todo llega a Nodo Play y a las otras apps IPTV.",
     sources: "Fuentes de la guía (XMLTV)",
     sourcesHelp: "La primera es la base: da la guía de todos los canales que trae. Cada fuente que agregue completa solo los canales que las anteriores no tienen. Hasta 5, .xml o .xml.gz; se importan cada 6 horas. Los canales se enlazan por su «ID de guía» y, si no lo tienen, por el nombre.",
     base: "Base",
@@ -226,7 +226,7 @@ export const set = {
     running: "Importando…",
   },
   appTitle: "App de Nodo",
-  appHelp: "Los equipos con la app preguntan a este servidor cómo recibir los canales. La respuesta va firmada con la clave del sitio; la app solo acepta servidores firmados con la clave del operador.",
+  appHelp: "Los equipos con la app preguntan a este servidor cómo recibir los canales. Nodo Play entra a cualquier servidor Nodo: la clave del sitio firma esa respuesta, pero no hace falta copiarla a la app.",
   mcastNets: "Redes con multicast (fibra)",
   mcastNetsHelp: "Una por línea, por ejemplo 10.20.0.0/16. A los equipos de esas redes se les recomienda multicast (si hay plan multicast); al resto, HTTP.",
   wirelessNets: "Redes inalámbricas",
@@ -246,7 +246,7 @@ export const set = {
     ips: "Direcciones bloqueadas",
     ipsHelp: "Una por línea: una IP (203.0.113.7) o una red (198.51.100.0/24). Detrás de un proxy en tu red se mira también la IP real del cliente.",
     agents: "Reproductores bloqueados",
-    agentsHelp: "Una parte del nombre del reproductor (su User-Agent), sin importar mayúsculas: por ejemplo TiviMate. En Conexiones ves el de cada abonado.",
+    agentsHelp: "Una parte del nombre del reproductor (su User-Agent), sin importar mayúsculas. En Conexiones ves el de cada abonado.",
     hits: "Lo que se bloqueó",
     noHits: "Ninguna regla ha bloqueado a nadie desde que arrancó el servidor.",
     hitCount: "{n} veces",

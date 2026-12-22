@@ -6,7 +6,7 @@ import { msg, imp, set } from "./iptv/settings";
 /** UI text: the IPTV page. The bigger groups live in ./iptv/; composed into `es` by src/i18n/es.ts. */
 export const iptv = {
   title: "IPTV",
-  subtitle: "Abonados que ven los canales en TiviMate, Smarters, VLC o la app Nodo Play: paquetes, bouquets, categorías y su servidor Xtream.",
+  subtitle: "Abonados que ven los canales en Nodo Play o en otras apps IPTV: paquetes, bouquets, categorías y su servidor.",
   noServer: "Elige un servidor con agente para administrar su IPTV.",
   loadFailed: "No se pudo cargar el IPTV de este servidor",
   stale: "No se pudo actualizar: lo que ves puede no estar al día. Lo intentamos de nuevo en un momento.",

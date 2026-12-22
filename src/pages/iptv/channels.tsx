@@ -81,7 +81,7 @@ export function BlocksCard({ api, value, onChange, disabled }: { api: IptvApi; v
       <Card.Content className="flex min-w-0 flex-col gap-4">
         <div className="grid gap-4 md:grid-cols-2">
           {area(B.ips, B.ipsHelp, value.ips, (ips) => onChange({ ...value, ips }), "203.0.113.7\n198.51.100.0/24", "iptv-block-ips")}
-          {area(B.agents, B.agentsHelp, value.agents, (agents) => onChange({ ...value, agents }), "TiviMate\nokhttp", "iptv-block-agents")}
+          {area(B.agents, B.agentsHelp, value.agents, (agents) => onChange({ ...value, agents }), "okhttp\nDalvik", "iptv-block-agents")}
         </div>
         <section className="flex min-w-0 flex-col gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-secondary)] p-3">
           <h3 className="px-1 text-sm font-semibold">{B.hits}</h3>
