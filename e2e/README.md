@@ -1,0 +1,42 @@
+# Browser tests
+
+Playwright scripts that drive the panel in Chromium. Each one prints `PASS`/`FAIL` lines and exits non-zero on a
+failure. Playwright is not a dependency of the project: `npm i -D playwright && npx playwright install chromium`
+(or point Playwright at an installed Chrome).
+
+`node e2e/run.cjs [files…]` runs them one after the other with one line per test.
+
+## Demo mode (no server needed)
+
+Built panel served by `npm run build && npm run preview` (port 4173). The tests start the sample data from Rutas.
+
+```bash
+node e2e/run.cjs        # dashboard, auth, services, write, connections, play, preview, binaries, config, system,
+                        # astra, audit, nodeconfig, satellite, slate, softcam, switching, users
+```
+
+`NODO_URL` changes the address (default `http://127.0.0.1:4173/`).
+
+## Against a real agent
+
+Build the agent with the panel embedded (`scripts/build-agent.sh`). Each test expects a **fresh** agent: empty data
+directory, test token. The token and password below are test values; never use them on a real server.
+
+| Test | Agent | Run |
+| --- | --- | --- |
+| `embedded` | `NODO_TOKEN=tok123 nodo-agent -listen 127.0.0.1:9984 -data DIR -mediamtx-rtsp '' -mediamtx-api ''` | `NODO_URL=http://127.0.0.1:9984/ NODO_AGENT_TOKEN=tok123 node e2e/embedded.e2e.cjs` |
+| `iptv` | same, then `node e2e/seed-services.mjs` | `NODO_URL=http://127.0.0.1:9984/ NODO_AGENT_TOKEN=tok123 node e2e/iptv.e2e.cjs` |
+| `multicast` | same, then `node e2e/seed-services.mjs` | `NODO_URL=http://127.0.0.1:9984/ NODO_AGENT_TOKEN=tok123 node e2e/multicast.e2e.cjs` |
+| `connections-agent` | started by the test | `NODO_AGENT_BIN=/path/to/nodo-agent node e2e/connections-agent.e2e.cjs` |
+| `connect` | `node scripts/mock-mediamtx.mjs --user panel --pass secret`, `nodo-agent passwd -data DIR admin`, then `NODO_MEDIAMTX_API_USER=panel NODO_MEDIAMTX_API_PASS=secret NODO_TOKEN=tok nodo-agent -listen 127.0.0.1:9980 -data DIR` | `NODO_URL=http://127.0.0.1:9980/ NODO_ADMIN_PASSWORD=... node e2e/connect.e2e.cjs` |
+| `real` | real MediaMTX and an FFmpeg stream: `scripts/real-e2e.sh` does it all | (run by the script) |
+
+The listeners the iptv and multicast tests turn on (9985, 9986) bind to `127.0.0.1` on the agent's machine. With
+the agent in WSL and the browser on Windows they are reached through WSL's localhost forwarding, which the tests wait
+for. Multicast reception is checked only when the tests run on Linux.
+
+## Helpers
+
+`e2e/lib.cjs`: `section(page, name)` opens a part of a page the way the panel shows it at the current width (a tab
+on phones and tablets, the sidebar's submenu on a desktop) and waits for it to draw; `reachable(url)` waits for a
+listener the panel just started.

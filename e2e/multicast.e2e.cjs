@@ -2,7 +2,7 @@
 // NODO_URL=http://127.0.0.1:9984/ NODO_AGENT_TOKEN=tok123 NODO_GW_PORT=9986 node e2e/multicast.e2e.cjs
 // The agent needs a few services first (any input; they need not run).
 const { chromium } = require('playwright');
-const { section } = require('./lib.cjs');
+const { section, reachable } = require('./lib.cjs');
 const URL = process.env.NODO_URL || 'http://127.0.0.1:9984/';
 const TOKEN = process.env.NODO_AGENT_TOKEN || 'tok123';
 const GW = process.env.NODO_GW_PORT || '9986';
@@ -93,6 +93,7 @@ const api = async (path) => (await fetch(URL.replace(/\/$/, '') + path, { header
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   await page.waitForSelector(`text=Escuchando · 127.0.0.1:${GW}`);
   check('the gateway listens from the panel', true);
+  await reachable(`http://127.0.0.1:${GW}/playlist.m3u`);
   const foreign = await fetch(`http://127.0.0.1:${GW}/udp/239.99.0.1:1234`);
   check('the gateway refuses groups outside the plan', foreign.status === 404);
   const pl = await (await fetch(`http://127.0.0.1:${GW}/playlist.m3u`)).text();

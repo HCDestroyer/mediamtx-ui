@@ -64,7 +64,7 @@ npm run typecheck
 npm test
 npm run build        # outputs dist/
 npm run preview      # serve dist/ on :4173, needed by the browser tests
-npm run e2e          # browser tests (dashboard, login, writes); needs Playwright and `npm run preview` running
+npm run e2e          # browser tests in demo mode; needs Playwright and `npm run preview` running (see e2e/README.md)
 ```
 
 The browser tests in `e2e/` use [Playwright](https://playwright.dev), which is not a

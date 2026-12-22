@@ -23,3 +23,12 @@ exports.section = async (page, name) => {
   }
   throw new Error(`section "${name}": no tab or sidebar link with that name`);
 };
+
+// reachable waits until a listener the panel just started answers (up to 10 s). A port forwarded into a VM or WSL
+// shows up a moment after the agent opens it.
+exports.reachable = async (url) => {
+  for (let t = 0; t < 50; t++) {
+    try { await fetch(url); return; } catch { await new Promise((r) => setTimeout(r, 200)); }
+  }
+  throw new Error(`${url} does not answer`);
+};

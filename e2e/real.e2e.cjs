@@ -21,16 +21,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const mtx = (path, init) => api('/mediamtx' + path, init);
 
   // ---- connect ----
+  // A panel served by an agent opens on that agent's own sign-in.
   await page.goto(URL);
-  await page.getByRole('button', { name: 'Conectar este equipo' }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Contraseña').fill(PASSWORD);
-  await dialog.getByRole('button', { name: 'Conectar' }).click();
+  await page.waitForSelector('text=Entrar a Nodo');
+  await page.getByLabel('Usuario').fill('admin');
+  await page.getByLabel('Contraseña').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await page.waitForSelector('text=/Conectado a/');
   await page.waitForSelector('text=/MediaMTX v1\\.\\d+\\.\\d+/', { timeout: 5000 }).catch(() => {});
   check('connected; the toast shows the real MediaMTX version', true);
 
   // ---- channel list with a real stream ----
+  await page.goto(URL + '#/channels'); // Rutas: the home page is no longer the channel list
   await page.waitForSelector('table tbody tr', { timeout: 15000 });
   const row = page.locator('table tbody tr', { hasText: 'humo' }).first();
   await row.waitFor({ timeout: 10000 });
@@ -77,7 +79,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const waitFor = async (fn, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await sleep(500); } return false; };
 
   // ---- create a channel that pulls from another one (real source pull inside MediaMTX) ----
-  await page.goto(URL + '#/');
+  await page.goto(URL + '#/channels');
   await page.getByRole('button', { name: 'Nuevo canal', exact: true }).first().click();
   await dlg().waitFor();
   await dlg().getByLabel('Nombre').fill('espejo');

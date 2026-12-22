@@ -39,9 +39,15 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
     await page.waitForSelector('text=/Conectado a Este equipo/');
     await page.goto(URL + '#/connections');
-    await page.getByTestId('no-mediamtx').waitFor({ timeout: 10000 });
-    check('an agent without MediaMTX does not hang: it says MediaMTX is not connected', /MediaMTX no está conectado/.test(await page.getByTestId('no-mediamtx').innerText()));
+    // With the IPTV module the screen also lists the subscribers watching, so it only says MediaMTX is missing when
+    // there is neither source.
+    const info = await (await fetch(URL + 'api/v1/info', { headers: { Authorization: 'Bearer ' + token } })).json();
     await page.getByTestId('empty-none').waitFor({ timeout: 10000 });
+    if ((info.modules || []).includes('iptv')) {
+      check('an agent without MediaMTX but with IPTV does not hang and shows no MediaMTX notice', (await page.getByTestId('no-mediamtx').count()) === 0);
+    } else {
+      check('an agent without MediaMTX does not hang: it says MediaMTX is not connected', /MediaMTX no está conectado/.test(await page.getByTestId('no-mediamtx').innerText()));
+    }
     check('both sources empty: the empty message appears', /No hay conexiones/.test(await page.getByTestId('empty-none').innerText()));
     check('no spinner left', (await page.getByRole('status', { name: 'Conectando…' }).count()) === 0);
     await page.getByPlaceholder('Buscar por canal, dirección o usuario').fill('zzz');

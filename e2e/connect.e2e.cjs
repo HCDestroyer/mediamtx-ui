@@ -1,4 +1,4 @@
-// "Connect this machine": panel served by a real agent binary, reaching a (mock) MediaMTX through the agent's gateway.
+// Sign-in to "this machine": panel served by a real agent binary, reaching a (mock) MediaMTX through the agent's gateway.
 //   scripts/mock-mediamtx.mjs --user panel --pass secret      (the upstream; the panel never learns these)
 //   NODO_MEDIAMTX_API_USER=panel NODO_MEDIAMTX_API_PASS=secret NODO_TOKEN=tok nodo-agent -listen 127.0.0.1:9980 -data DIR
 //   nodo-agent passwd -data DIR admin     (NODO_PASSWORD=...)
@@ -16,21 +16,19 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
 
+  // A panel served by an agent opens on that agent's own sign-in: it connects to it by itself.
   await page.goto(URL);
-  const connect = page.getByRole('button', { name: 'Conectar este equipo' });
-  await connect.waitFor();
-  check('the panel notices the agent that served it', true);
-  await connect.click();
-  const dialog = page.getByRole('dialog');
-  check('its address is prefilled', (await dialog.getByLabel('Dirección del agente').inputValue()).startsWith('http://127.0.0.1:9980'));
+  await page.waitForSelector('text=Entrar a Nodo');
+  check('the panel notices the agent that served it', (await page.getByText('Este equipo ejecuta Nodo').count()) === 1);
 
-  await dialog.getByLabel('Contraseña').fill('wrong password');
-  await dialog.getByRole('button', { name: 'Conectar' }).click();
+  await page.getByLabel('Usuario').fill('admin');
+  await page.getByLabel('Contraseña').fill('wrong password');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await page.waitForSelector('text=Usuario o contraseña incorrectos.');
   check('a wrong password is explained', true);
 
-  await dialog.getByLabel('Contraseña').fill(PASSWORD);
-  await dialog.getByRole('button', { name: 'Conectar' }).click();
+  await page.getByLabel('Contraseña').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await page.waitForSelector('text=/Conectado a/');
   check('connected with the agent account only', true);
   await page.waitForSelector('text=/LAN · \\d+ ms/', { timeout: 15000 });

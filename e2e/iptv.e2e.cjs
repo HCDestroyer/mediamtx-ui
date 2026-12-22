@@ -2,6 +2,7 @@
 // NODO_URL=http://127.0.0.1:9984/ NODO_AGENT_TOKEN=tok123 NODO_IPTV_PORT=9985 node e2e/iptv.e2e.cjs
 // The agent needs a few services first (any input; they need not run).
 const { chromium } = require('playwright');
+const { section, reachable } = require('./lib.cjs');
 const URL = process.env.NODO_URL || 'http://127.0.0.1:9984/';
 const TOKEN = process.env.NODO_AGENT_TOKEN || 'tok123';
 const PORT = process.env.NODO_IPTV_PORT || '9985';
@@ -26,7 +27,7 @@ const iptvTab = async (page, name) => { await page.evaluate((id) => { location.h
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await page.waitForSelector('text=/Conectado a Este equipo/');
 
-  await page.locator('a[href="#/iptv"]').first().click();
+  await page.locator('a[href="#/iptv/subscribers"]').first().click(); // the menu opens each IPTV area by its own address
   await page.waitForSelector('h1:has-text("Abonados")');
   await page.getByTestId('iptv-summary').waitFor();
   check('the page says the listener is off', (await page.getByText('El servidor de abonados está apagado').count()) === 1);
@@ -37,8 +38,10 @@ const iptvTab = async (page, name) => { await page.evaluate((id) => { location.h
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   await page.waitForSelector(`text=Servidor de abonados en http://127.0.0.1:${PORT}`, { timeout: 5000 });
   check('the listener starts from the panel', true);
+  await reachable(IPTV + '/player_api.php');
 
   // Argos secrets are shown once.
+  await section(page, 'Argos'); // every block of the settings is a part of its own
   await page.getByRole('button', { name: 'Generar token y secreto' }).click();
   await page.waitForSelector('text=No se vuelven a mostrar');
   const token = await page.getByTestId('iptv-argos-Token').innerText();
@@ -80,17 +83,21 @@ const iptvTab = async (page, name) => { await page.evaluate((id) => { location.h
   await iptvTab(page, 'Paquetes');
   await page.getByRole('button', { name: 'Nuevo paquete' }).click();
   await page.getByTestId('iptv-pkg-name').fill('Hogar');
+  await page.getByRole('dialog').getByRole('button', { name: 'Bouquets', exact: true }).click(); // the form shows one part at a time
   await page.getByRole('dialog').getByText('Básico').click();
   await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click();
   await page.getByTestId('iptv-packages').locator('li').first().waitFor();
-  check('a package is created', /Hogar[\s\S]*2 canales/.test(await page.getByTestId('iptv-packages').innerText()));
+  check('a package is created', /Hogar[\s\S]*2\s+canales/.test(await page.getByTestId('iptv-packages').innerText()));
 
   // Subscriber: the username comes from the name and the access data is shown once.
   await iptvTab(page, 'Abonados');
-  await page.getByRole('button', { name: 'Nuevo abonado' }).click();
+  await page.getByRole('button', { name: 'Nuevo abonado' }).first().click(); // an empty list offers it twice
   await page.getByTestId('iptv-sub-name').fill('María López');
+  const step = (name) => page.getByRole('dialog').getByRole('button', { name, exact: true }).click(); // the form shows one part at a time
+  await step('Acceso a la TV');
   check('the username is suggested from the name', (await page.getByTestId('iptv-sub-user').inputValue()) === 'maria.lopez');
   const pass = await page.getByTestId('iptv-sub-pass').inputValue();
+  await step('Red y reproducción');
   const defaults = page.getByTestId('iptv-sub-defaults');
   await defaults.getByRole('button', { name: /Entrega principal/ }).click();
   await page.getByRole('option', { name: 'HTTP (MPEG-TS)' }).click();
@@ -107,7 +114,8 @@ const iptvTab = async (page, name) => { await page.evaluate((id) => { location.h
   await page.getByTestId('iptv-sub-maria.lopez').waitFor();
 
   // Linking to Argos needs the outgoing connection: without it the dialog says so and nothing changes.
-  await page.getByRole('button', { name: 'Vincular a Argos: maria.lopez' }).click();
+  await page.getByRole('button', { name: 'Más acciones: maria.lopez' }).click(); // the less used actions are in the row's menu
+  await page.getByRole('menuitem', { name: 'Vincular a Argos' }).click();
   const ldlg = page.getByRole('dialog', { name: /Vincular María López a Argos/ });
   await ldlg.getByRole('textbox', { name: 'Servicio en Argos' }).fill('srv-100');
   await ldlg.getByRole('button', { name: 'Vincular' }).click();
@@ -125,6 +133,7 @@ const iptvTab = async (page, name) => { await page.evaluate((id) => { location.h
 
   // Cut the subscriber from the panel: the player gets no channels.
   await page.getByRole('button', { name: 'Editar: maria.lopez' }).click();
+  await step('Servicio');
   await page.getByRole('dialog').getByRole('button', { name: /Activo/ }).first().click();
   await page.getByRole('option', { name: 'En corte' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click();
@@ -169,7 +178,8 @@ const iptvTab = async (page, name) => { await page.evaluate((id) => { location.h
   check('the device gets its configuration', st.body.state === 'habilitado' && st.body.config?.delivery === 'http-ts' && st.body.config?.label === 'Sala');
   const lineup = await app('GET', '/nodo/v1/canales', null, reg.body.token);
   const url = lineup.body.channels?.[0]?.deliveries?.find((d) => d.type === 'http-ts')?.url || '';
-  check('the device lineup has stream URLs with its token', lineup.body.channels?.length > 0 && url.includes('/nodo/v1/live/' + reg.body.token + '/'));
+  // Playback URLs carry an expiring ticket, never the device token (a leaked URL must not be a lasting credential).
+  check('the device lineup has stream URLs with a ticket, not its token', lineup.body.channels?.length > 0 && /\/nodo\/v1\/live\/[^/]+\/\d+\.ts$/.test(url) && !url.includes(reg.body.token), url);
   const copy = await app('POST', '/nodo/v1/equipos', { mac: 'AA-BB-CC-10-20-30' });
   check('a copied MAC is refused', copy.status === 409);
 
@@ -182,13 +192,14 @@ const iptvTab = async (page, name) => { await page.evaluate((id) => { location.h
   check('a preset box enables itself', preset.status === 201 && preset.body.state === 'habilitado' && preset.body.config?.label === 'Hab. 204');
 
   // Removing a device revokes its token.
-  await page.getByRole('button', { name: 'Quitar equipo: Sala' }).click();
+  await page.getByRole('button', { name: 'Más acciones: Sala' }).click();
+  await page.getByRole('menuitem', { name: 'Quitar equipo' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Quitar equipo' }).click();
   await page.waitForFunction(() => !/Sala/.test(document.querySelector('[data-testid="iptv-dev-enabled"]')?.textContent || ''), null, { timeout: 5000 });
   check('a removed device loses access', (await app('GET', '/nodo/v1/equipo', null, reg.body.token)).status === 401);
   // A hotel: its TVs register from its network, wait in the hotel and get a room.
   await iptvTab(page, 'Abonados');
-  await page.getByRole('button', { name: 'Nuevo abonado' }).click();
+  await page.getByRole('button', { name: 'Nuevo abonado' }).first().click(); // an empty list offers it twice
   await page.getByTestId('iptv-sub-name').fill('Hotel Sol');
   await page.getByRole('dialog').getByRole('button', { name: /Tipo/ }).click();
   await page.getByRole('option', { name: /Sitio/ }).click();
@@ -216,11 +227,14 @@ const iptvTab = async (page, name) => { await page.evaluate((id) => { location.h
   check('the TV knows its room and the welcome', rs.body.config?.room === '204' && rs.body.config?.welcome === 'Bienvenido al Hotel Sol' && rs.body.account?.kind === 'sitio');
 
   await iptvTab(page, 'Ajustes');
+  await section(page, 'App de Nodo');
   check('settings show the site public key', (await page.getByTestId('iptv-site-key').innerText()).length >= 40);
+  await section(page, 'Argos');
   check('the reconciliation card says it never ran', /Todavía no se ha conciliado/.test(await page.getByTestId('iptv-sync').innerText()));
   check('the Argos notice queue shows it is not connected yet', /faltan su URL, el token y el secreto de salida[\s\S]*En cola: 0/.test(await page.getByTestId('iptv-outbox').innerText()));
 
   // Wireless subscribers: devices from those networks are marked and get unicast.
+  await section(page, 'App de Nodo');
   await page.getByTestId('iptv-wireless-nets').fill('127.0.0.0/8');
   await page.getByRole('button', { name: 'Guardar', exact: true }).last().click();
   await page.waitForSelector('text=Guardado');
@@ -242,13 +256,15 @@ const iptvTab = async (page, name) => { await page.evaluate((id) => { location.h
   // The OLT: a package's groups as ranges for its IGMP profile.
   const admin = (method, path, body) => fetch(URL.replace(/\/$/, '') + path, { method, headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   await iptvTab(page, 'Paquetes');
-  await page.getByRole('button', { name: 'Grupos para la OLT: Hogar' }).click();
+  await page.getByRole('button', { name: 'Más acciones: Hogar' }).click();
+  await page.getByRole('menuitem', { name: 'Grupos para la OLT' }).click();
   await page.getByTestId('iptv-olt').waitFor();
   check('a package without multicast says so', /Ningún canal de este paquete tiene grupo multicast/.test(await page.getByTestId('iptv-olt').innerText()));
   await page.keyboard.press('Escape');
   await admin('PUT', '/api/v1/multicast', { range: '239.10.0.0/24', port: 1234, ttl: 4 });
   await admin('POST', '/api/v1/multicast/all', { on: true });
-  await page.getByRole('button', { name: 'Grupos para la OLT: Hogar' }).click();
+  await page.getByRole('button', { name: 'Más acciones: Hogar' }).click();
+  await page.getByRole('menuitem', { name: 'Grupos para la OLT' }).click();
   await page.getByTestId('iptv-olt-ranges').waitFor({ timeout: 5000 });
   const ranges = await page.getByTestId('iptv-olt-ranges').innerText();
   check('the package groups come as ranges for the OLT', /^239\.10\.0\.\d+(-239\.10\.0\.\d+)?/.test(ranges.trim()) && /Canal Local HD[\s\S]*udp:\/\/239\.10\.0\.\d+:1234/.test(await page.getByTestId('iptv-olt').innerText()), ranges);
