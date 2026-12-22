@@ -6,8 +6,10 @@ import {
   Input,
   Label,
   TextField,
+  ToggleButton,
   type UseOverlayStateReturn,
 } from "@heroui/react";
+import { Choice } from "./Choice";
 import { createAgentClient, AgentError, MIXED_CONTENT } from "../core/agent/api";
 import { isValidApiUrl, normalizeApiUrl } from "../core/http";
 import { agentTransportFor } from "../core/transport";
@@ -253,19 +255,17 @@ function ServerFormBody({ state, server, onSave, initialTab }: ServerFormOverlay
 
               <fieldset className="flex flex-col gap-2">
                 <legend className="mb-1 text-sm font-medium">{t.servers.form.color}</legend>
-                <div className="flex gap-2">
+                <Choice aria-label={t.servers.form.color} value={fields.color} onChange={(color) => set("color", color)} isDetached className="flex w-full flex-wrap justify-start gap-2">
                   {SERVER_COLORS.map((color) => (
-                    <button
+                    <ToggleButton
                       key={color}
-                      type="button"
+                      id={color}
                       aria-label={color}
-                      aria-pressed={fields.color === color}
-                      onClick={() => set("color", color)}
-                      className="size-7 rounded-full outline-offset-2 focus-visible:outline-2 focus-visible:outline-[var(--focus)] aria-pressed:outline aria-pressed:outline-2 aria-pressed:outline-[var(--foreground)]"
+                      className="plain size-7 rounded-full outline-offset-2 data-[selected=true]:outline-solid data-[selected=true]:outline-2 data-[selected=true]:outline-[var(--foreground)]"
                       style={{ background: color }}
                     />
                   ))}
-                </div>
+                </Choice>
               </fieldset>
 
               <fieldset className="flex flex-col gap-3">

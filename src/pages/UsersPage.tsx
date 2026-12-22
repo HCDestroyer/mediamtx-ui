@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { AlertDialog, Button, Chip, EmptyState, FieldError, Form, Input, Label, TextField, toast, useOverlayState } from "@heroui/react";
+import { AlertDialog, Button, Chip, EmptyState, FieldError, Form, Input, Label, Tabs, TextField, ToggleButton, toast, useOverlayState } from "@heroui/react";
 import { KeyRound, Lock, Pencil, ShieldCheck, ShieldOff, ShieldPlus, Trash2, UserCheck, UserPlus, Users, UserX } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import type { AgentRole, AgentRoleId, AgentUser, AreaAccess, CustomRole } from "../core/agent/types";
+import { Choice } from "../components/Choice";
 import { RowMenu } from "../components/RowMenu";
 import { NAV_ITEMS } from "../components/Sidebar";
 import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
@@ -49,12 +50,12 @@ function RolePicker({ value, onChange, label, custom }: {
     ...custom.map((r) => ({ id: r.id as AgentRoleId, name: r.name, help: roleSummary(r), custom: true })),
   ];
   return (
-    <div role="radiogroup" aria-label={label} className="flex flex-col gap-1.5" data-testid="role-picker">
+    <Choice<AgentRoleId> aria-label={label} value={value} onChange={onChange} isDetached orientation="vertical" className="flex w-full flex-col items-stretch gap-1.5" data-testid="role-picker">
       {options.map((o) => {
         const on = o.id === value;
         return (
-          <button key={o.id} type="button" role="radio" aria-checked={on} onClick={() => onChange(o.id)} data-testid={`role-option-${o.id}`}
-            className={`flex min-w-0 items-start gap-3 rounded-xl border px-3 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus)] ${on
+          <ToggleButton key={o.id} id={o.id} data-testid={`role-option-${o.id}`}
+            className={`plain flex min-w-0 items-start gap-3 rounded-xl border px-3 py-2 text-left transition-colors ${on
               ? "border-[var(--accent)] bg-[color-mix(in_oklab,var(--accent)_10%,transparent)]" : "border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-secondary)]"}`}>
             <span className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border-2 ${on ? "border-[var(--accent)]" : "border-[var(--muted)]"}`} aria-hidden>
               {on ? <span className="size-2 rounded-full bg-[var(--accent)]" /> : null}
@@ -63,10 +64,10 @@ function RolePicker({ value, onChange, label, custom }: {
               <span className="flex items-center gap-1.5 text-sm font-medium">{o.custom ? <ShieldCheck size={13} aria-hidden className="text-[var(--accent)]" /> : null}{o.name}</span>
               <span className="break-words text-xs text-[var(--muted)]">{o.help}</span>
             </span>
-          </button>
+          </ToggleButton>
         );
       })}
-    </div>
+    </Choice>
   );
 }
 
@@ -143,114 +144,118 @@ export default function UsersPage() {
         )}
       </div>
 
-      <div role="tablist" aria-label={t.users.title} className="flex flex-wrap gap-1 self-start rounded-2xl border border-[var(--border)] bg-[var(--surface-secondary)] p-1">
-        {(["users", "roles"] as const).map((id) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} data-testid={`users-tab-${id}`}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus)] ${tab === id
-              ? "bg-[var(--surface)] text-[var(--foreground)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--foreground)]"}`}>
-            {id === "users" ? <Users size={15} aria-hidden /> : <ShieldCheck size={15} aria-hidden />}
-            {t.users.tabs[id]}
-            <span className="rounded-full bg-[var(--surface-secondary)] px-1.5 text-xs tabular-nums">{id === "users" ? users?.length ?? "" : roles.length}</span>
-          </button>
-        ))}
-      </div>
-
-      {!client ? (
-        <EmptyState className="py-16 text-center text-sm text-[var(--muted)]">
-          {t.users.noServer} <a href={hrefFor({ name: "servers" })} className="underline">{t.play.noAgentAction}</a>
-        </EmptyState>
-      ) : problem ? (
-        <ErrorView title={problem === "forbidden" ? t.users.forbidden : t.users.loadFailed} kind={problem === "forbidden" ? "forbidden" : "offline"} onRetry={load} />
-      ) : !users ? (
-        <LoadingView rows={4} />
-      ) : tab === "users" ? (
-        <ul className="flex flex-col gap-2" data-testid="user-list">
-          {users.map((u) => {
-            const self = u.name === me?.name;
-            return (
-              <li key={u.name} className="flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3" data-testid={`user-${u.name}`}>
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--surface-secondary)] text-sm font-bold uppercase text-[var(--muted)]" aria-hidden>{u.name.slice(0, 2)}</span>
-                <div className="min-w-0 flex-1 basis-40">
-                  <p className="flex flex-wrap items-center gap-2 font-semibold">
-                    <span className="truncate">{u.name}</span>
-                    {self ? <span className="text-xs font-normal text-[var(--muted)]">({t.users.you})</span> : null}
-                    {u.twoFactor ? <Chip size="sm" variant="soft" color="success">{t.users.twoFactor}</Chip> : null}
-                    {u.disabled ? <Chip size="sm" variant="soft" color="danger">{t.users.disabled}</Chip> : null}
-                  </p>
-                  <p className="text-xs text-[var(--muted)]">
-                    {fmt(t.users.lastAccess, { when: u.lastLogin ? new Date(u.lastLogin * 1000).toLocaleString("es") : t.users.never })}
-                  </p>
-                </div>
-                <Chip size="sm" variant="soft" color={u.role === "admin" ? "accent" : "default"} className="shrink-0" data-testid={`user-role-${u.name}`}>
-                  {u.role.startsWith("custom:") ? <ShieldCheck size={12} aria-hidden /> : null}{roleLabel(u.role, roles)}
-                </Chip>
-                <RowMenu label={fmt(t.users.more, { name: u.name })} actions={[
-                  !self && { id: "role", label: t.users.changeRole, icon: ShieldCheck, onAction: () => { setTarget(u); roleChangeDialog.open(); } },
-                  { id: "pass", label: t.users.resetPassword, icon: KeyRound, onAction: () => { setTarget(u); passwordDialog.open(); } },
-                  u.twoFactor && { id: "2fa", label: t.users.resetTwoFactor, icon: ShieldOff, onAction: () => { setTarget(u); resetDialog.open(); } },
-                  !self && { id: "toggle", label: u.disabled ? t.users.enable : t.users.disable, icon: u.disabled ? UserCheck : UserX,
-                    onAction: () => void act(() => client!.updateUser(u.name, { disabled: !u.disabled }), t.users.changed) },
-                  !self && { id: "remove", label: t.users.remove, icon: Trash2, danger: true, onAction: () => { setTarget(u); removeDialog.open(); } },
-                ]} />
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <div className="flex flex-col gap-5" data-testid="roles-view">
-          <p className="max-w-2xl text-sm text-[var(--muted)]">{t.users.rolesTab.intro}</p>
-          <section className="flex flex-col gap-2">
-            <h2 className="text-sm font-semibold">{t.users.rolesTab.custom}</h2>
-            {roles.length === 0 ? (
-              <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface)] px-6 py-8 text-center">
-                <ShieldPlus size={22} aria-hidden className="text-[var(--muted)]" />
-                <p className="font-semibold">{t.users.rolesTab.none}</p>
-                <p className="text-sm text-[var(--muted)]">{t.users.rolesTab.noneHelp}</p>
-              </div>
-            ) : (
-              <ul className="grid gap-2 sm:grid-cols-2">
-                {roles.map((r) => {
-                  const n = users.filter((u) => u.role === r.id).length;
-                  return (
-                    <li key={r.id} className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4" data-testid={`role-${r.id}`}>
-                      <div className="flex items-start gap-3">
-                        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[color-mix(in_oklab,var(--accent)_15%,transparent)] text-[var(--accent)]"><ShieldCheck size={18} aria-hidden /></span>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-semibold">{r.name}</p>
-                          <p className="text-xs text-[var(--muted)]">{roleSummary(r)} · {fmt(t.users.rolesTab.users, { n })}</p>
-                        </div>
-                        <RowMenu label={fmt(t.users.more, { name: r.name })} actions={[
-                          { id: "edit", label: t.users.rolesTab.edit, icon: Pencil, onAction: () => { setEditingRole(r); roleDialog.open(); } },
-                          { id: "remove", label: t.users.rolesTab.remove, icon: Trash2, danger: true, onAction: () => { setRemovingRole(r); roleRemoveDialog.open(); } },
-                        ]} />
-                      </div>
-                      <ul className="flex flex-wrap gap-1.5">
-                        {Object.entries(r.areas).map(([a, v]) => (
-                          <li key={a}><Chip size="sm" variant="soft" color={v === "write" ? "accent" : "default"}>{areaLabel(a)}{v === "read" ? ` · ${t.users.rolesTab.read}` : ""}</Chip></li>
-                        ))}
-                      </ul>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-          <section className="flex flex-col gap-2">
-            <h2 className="text-sm font-semibold">{t.users.rolesTab.fixed}</h2>
-            <ul className="grid gap-2 sm:grid-cols-2">
-              {ROLES.map((r) => (
-                <li key={r} className="flex items-start gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--surface-secondary)] text-[var(--muted)]"><Lock size={16} aria-hidden /></span>
-                  <div className="min-w-0">
-                    <p className="font-semibold">{t.account.roles[r]} <span className="text-xs font-normal text-[var(--muted)]">· {fmt(t.users.rolesTab.users, { n: users.filter((u) => u.role === r).length })}</span></p>
-                    <p className="text-xs text-[var(--muted)]">{t.account.roleHelp[r]}</p>
-                  </div>
-                </li>
-              ))}
+      <Tabs selectedKey={tab} onSelectionChange={(key) => setTab(key as typeof tab)} className="gap-5">
+        <Tabs.ListContainer className="w-fit max-w-full">
+          <Tabs.List aria-label={t.users.title}>
+            {(["users", "roles"] as const).map((id) => (
+              <Tabs.Tab key={id} id={id} data-testid={`users-tab-${id}`} className="gap-2 px-4">
+                {id === "users" ? <Users size={15} aria-hidden /> : <ShieldCheck size={15} aria-hidden />}
+                {t.users.tabs[id]}
+                <span className="rounded-full bg-[var(--surface-secondary)] px-1.5 text-xs tabular-nums">{id === "users" ? users?.length ?? "" : roles.length}</span>
+                <Tabs.Indicator />
+              </Tabs.Tab>
+            ))}
+          </Tabs.List>
+        </Tabs.ListContainer>
+        <Tabs.Panel id={tab} className="p-0">
+          {!client ? (
+            <EmptyState className="py-16 text-center text-sm text-[var(--muted)]">
+              {t.users.noServer} <a href={hrefFor({ name: "servers" })} className="underline">{t.play.noAgentAction}</a>
+            </EmptyState>
+          ) : problem ? (
+            <ErrorView title={problem === "forbidden" ? t.users.forbidden : t.users.loadFailed} kind={problem === "forbidden" ? "forbidden" : "offline"} onRetry={load} />
+          ) : !users ? (
+            <LoadingView rows={4} />
+          ) : tab === "users" ? (
+            <ul className="flex flex-col gap-2" data-testid="user-list">
+              {users.map((u) => {
+                const self = u.name === me?.name;
+                return (
+                  <li key={u.name} className="flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3" data-testid={`user-${u.name}`}>
+                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--surface-secondary)] text-sm font-bold uppercase text-[var(--muted)]" aria-hidden>{u.name.slice(0, 2)}</span>
+                    <div className="min-w-0 flex-1 basis-40">
+                      <p className="flex flex-wrap items-center gap-2 font-semibold">
+                        <span className="truncate">{u.name}</span>
+                        {self ? <span className="text-xs font-normal text-[var(--muted)]">({t.users.you})</span> : null}
+                        {u.twoFactor ? <Chip size="sm" variant="soft" color="success">{t.users.twoFactor}</Chip> : null}
+                        {u.disabled ? <Chip size="sm" variant="soft" color="danger">{t.users.disabled}</Chip> : null}
+                      </p>
+                      <p className="text-xs text-[var(--muted)]">
+                        {fmt(t.users.lastAccess, { when: u.lastLogin ? new Date(u.lastLogin * 1000).toLocaleString("es") : t.users.never })}
+                      </p>
+                    </div>
+                    <Chip size="sm" variant="soft" color={u.role === "admin" ? "accent" : "default"} className="shrink-0" data-testid={`user-role-${u.name}`}>
+                      {u.role.startsWith("custom:") ? <ShieldCheck size={12} aria-hidden /> : null}{roleLabel(u.role, roles)}
+                    </Chip>
+                    <RowMenu label={fmt(t.users.more, { name: u.name })} actions={[
+                      !self && { id: "role", label: t.users.changeRole, icon: ShieldCheck, onAction: () => { setTarget(u); roleChangeDialog.open(); } },
+                      { id: "pass", label: t.users.resetPassword, icon: KeyRound, onAction: () => { setTarget(u); passwordDialog.open(); } },
+                      u.twoFactor && { id: "2fa", label: t.users.resetTwoFactor, icon: ShieldOff, onAction: () => { setTarget(u); resetDialog.open(); } },
+                      !self && { id: "toggle", label: u.disabled ? t.users.enable : t.users.disable, icon: u.disabled ? UserCheck : UserX,
+                        onAction: () => void act(() => client!.updateUser(u.name, { disabled: !u.disabled }), t.users.changed) },
+                      !self && { id: "remove", label: t.users.remove, icon: Trash2, danger: true, onAction: () => { setTarget(u); removeDialog.open(); } },
+                    ]} />
+                  </li>
+                );
+              })}
             </ul>
-          </section>
-        </div>
-      )}
+          ) : (
+            <div className="flex flex-col gap-5" data-testid="roles-view">
+              <p className="max-w-2xl text-sm text-[var(--muted)]">{t.users.rolesTab.intro}</p>
+              <section className="flex flex-col gap-2">
+                <h2 className="text-sm font-semibold">{t.users.rolesTab.custom}</h2>
+                {roles.length === 0 ? (
+                  <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface)] px-6 py-8 text-center">
+                    <ShieldPlus size={22} aria-hidden className="text-[var(--muted)]" />
+                    <p className="font-semibold">{t.users.rolesTab.none}</p>
+                    <p className="text-sm text-[var(--muted)]">{t.users.rolesTab.noneHelp}</p>
+                  </div>
+                ) : (
+                  <ul className="grid gap-2 sm:grid-cols-2">
+                    {roles.map((r) => {
+                      const n = users.filter((u) => u.role === r.id).length;
+                      return (
+                        <li key={r.id} className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4" data-testid={`role-${r.id}`}>
+                          <div className="flex items-start gap-3">
+                            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[color-mix(in_oklab,var(--accent)_15%,transparent)] text-[var(--accent)]"><ShieldCheck size={18} aria-hidden /></span>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate font-semibold">{r.name}</p>
+                              <p className="text-xs text-[var(--muted)]">{roleSummary(r)} · {fmt(t.users.rolesTab.users, { n })}</p>
+                            </div>
+                            <RowMenu label={fmt(t.users.more, { name: r.name })} actions={[
+                              { id: "edit", label: t.users.rolesTab.edit, icon: Pencil, onAction: () => { setEditingRole(r); roleDialog.open(); } },
+                              { id: "remove", label: t.users.rolesTab.remove, icon: Trash2, danger: true, onAction: () => { setRemovingRole(r); roleRemoveDialog.open(); } },
+                            ]} />
+                          </div>
+                          <ul className="flex flex-wrap gap-1.5">
+                            {Object.entries(r.areas).map(([a, v]) => (
+                              <li key={a}><Chip size="sm" variant="soft" color={v === "write" ? "accent" : "default"}>{areaLabel(a)}{v === "read" ? ` · ${t.users.rolesTab.read}` : ""}</Chip></li>
+                            ))}
+                          </ul>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+              <section className="flex flex-col gap-2">
+                <h2 className="text-sm font-semibold">{t.users.rolesTab.fixed}</h2>
+                <ul className="grid gap-2 sm:grid-cols-2">
+                  {ROLES.map((r) => (
+                    <li key={r} className="flex items-start gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+                      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--surface-secondary)] text-[var(--muted)]"><Lock size={16} aria-hidden /></span>
+                      <div className="min-w-0">
+                        <p className="font-semibold">{t.account.roles[r]} <span className="text-xs font-normal text-[var(--muted)]">· {fmt(t.users.rolesTab.users, { n: users.filter((u) => u.role === r).length })}</span></p>
+                        <p className="text-xs text-[var(--muted)]">{t.account.roleHelp[r]}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </div>
+          )}
+        </Tabs.Panel>
+      </Tabs>
 
       {client ? (
         <>
@@ -325,16 +330,17 @@ function RoleEditor({ state, role, onSave }: {
               return (
                 <div key={a} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--surface)] px-3 py-2" data-testid={`role-area-${a}`}>
                   <span className="text-sm font-medium">{areaLabel(a)}</span>
-                  <div role="radiogroup" aria-label={areaLabel(a)} className="flex gap-1 rounded-lg bg-[var(--surface-secondary)] p-0.5">
+                  <Choice<AreaAccess> aria-label={areaLabel(a)} value={v} onChange={(opt) => setAreas({ ...areas, [a]: opt })} isDetached
+                    className="flex gap-1 rounded-lg bg-[var(--surface-secondary)] p-0.5">
                     {(["none", "read", "write"] as const).map((opt) => (
-                      <button key={opt} type="button" role="radio" aria-checked={v === opt} onClick={() => setAreas({ ...areas, [a]: opt })}
-                        className={`rounded-md px-2.5 py-1 text-xs font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus)] ${v === opt
+                      <ToggleButton key={opt} id={opt}
+                        className={`plain rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${v === opt
                           ? opt === "write" ? "bg-[var(--accent)] text-[var(--accent-foreground)]" : opt === "read" ? "bg-[var(--surface)] text-[var(--foreground)] shadow-sm" : "bg-[var(--surface)] text-[var(--muted)] shadow-sm"
                           : "text-[var(--muted)] hover:text-[var(--foreground)]"}`}>
                         {opt === "none" ? R.none_ : opt === "read" ? R.read : R.write}
-                      </button>
+                      </ToggleButton>
                     ))}
-                  </div>
+                  </Choice>
                 </div>
               );
             })}

@@ -321,10 +321,10 @@ export default function ResellerHome() {
       </header>
       {me?.disabled ? <p className="rounded-xl border border-[var(--warning)] p-3 text-sm">{R.pausedMe}</p> : null}
       <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(11rem,1fr))]">
-        <button type="button" onClick={history.open} className="flex flex-col gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-left hover:bg-[var(--surface-secondary)]">
+        <Button onPress={history.open} className="plain flex flex-col gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-left hover:bg-[var(--surface-secondary)]">
           <span className="flex items-center gap-2 text-xs text-[var(--muted)]"><Coins size={14} aria-hidden /> {R.balance}</span>
           <span className="text-2xl font-bold tabular-nums" data-testid="reseller-credits">{me?.credits ?? "…"}</span>
-        </button>
+        </Button>
         <div className="flex flex-col gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
           <span className="flex items-center gap-2 text-xs text-[var(--muted)]"><Users size={14} aria-hidden /> {R.myLines}</span>
           <span className="text-2xl font-bold tabular-nums">{me ? (me.maxLines ? fmt(R.linesOf, { n: me.lines, max: me.maxLines }) : me.lines) : "…"}</span>

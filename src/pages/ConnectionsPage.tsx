@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { StickyBar } from "../components/StickyBar";
-import { AlertDialog, Alert, Button, Chip, EmptyState, ListBox, SearchField, Select, Spinner, Tabs, toast, useOverlayState } from "@heroui/react";
+import { AlertDialog, Alert, Button, Chip, EmptyState, ListBox, SearchField, Select, Spinner, Tabs, ToggleButton, toast, useOverlayState } from "@heroui/react";
 import { ArrowDown, ArrowUp, ChevronsDownUp, ChevronsUpDown, Link2, TriangleAlert } from "lucide-react";
+import { Choice } from "../components/Choice";
 import { ConnectionsTable, protoLabel } from "../components/ConnectionsTable";
 import { KpiCard } from "../components/KpiCard";
 import RejectedAttempts from "../components/RejectedAttempts";
@@ -242,7 +243,8 @@ export default function ConnectionsPage() {
               </SearchField.Group>
             </SearchField>
             {/* The quick views as one segmented row: it wraps on a phone, never stacks or scrolls sideways. */}
-            <div role="group" aria-label={t.connections.view.showLabel} className="flex flex-wrap gap-1 rounded-xl bg-[var(--surface-secondary)] p-1">
+            <Choice<ConnView> aria-label={t.connections.view.showLabel} value={filters.view} onChange={(v) => setFilter("view", v)} isDetached
+              className="flex flex-wrap gap-1 rounded-xl bg-[var(--surface-secondary)] p-1">
               {([
                 ["all", t.connections.view.showAll, summary.total],
                 ["publisher", t.connections.view.showPublishers, summary.publishers],
@@ -251,15 +253,15 @@ export default function ConnectionsPage() {
               ] as const).map(([id, label, n]) => {
                 const on = filters.view === id;
                 return (
-                  <button key={id} type="button" aria-pressed={on} onClick={() => setFilter("view", id as ConnView)}
-                    className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus)] ${on
+                  <ToggleButton key={id} id={id}
+                    className={`plain flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${on
                       ? "bg-[var(--surface)] text-[var(--foreground)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--foreground)]"}`}>
                     {label}
                     <span className={`rounded-full px-1.5 text-xs tabular-nums ${id === "issues" && n > 0 ? "bg-[color-mix(in_oklab,var(--warning)_20%,transparent)] text-[var(--warning)]" : ""}`}>{n}</span>
-                  </button>
+                  </ToggleButton>
                 );
               })}
-            </div>
+            </Choice>
           </div>
 
           {/* Protocol chips are both the breakdown and the filter; origin and grouping sit at the end of the same line. */}

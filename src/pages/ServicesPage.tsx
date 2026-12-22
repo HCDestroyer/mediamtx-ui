@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { InputPidsButton } from "../components/InputPidsOverlay";
-import { AlertDialog, Alert, Button, Chip, EmptyState, Input, TextField, toast, useOverlayState } from "@heroui/react";
+import { AlertDialog, Alert, Button, Checkbox, Chip, EmptyState, Input, TextField, toast, useOverlayState } from "@heroui/react";
 import { ArrowRight, ChevronDown, ChevronRight, Eye, FileUp, History, Pencil, Play, Plus, Search, Square, Trash2, Waypoints } from "lucide-react";
 import { AgentError, MIXED_CONTENT, type AgentClient } from "../core/agent/api";
 import { hasProblem, matches, type Filter } from "../core/agent/servicesView";
@@ -400,10 +400,12 @@ function Toolbar({ filter, onFilter, query, onQuery, counts, shown, total, selec
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
-        <label className="flex cursor-pointer items-center gap-1.5">
-          <input type="checkbox" className="size-4" checked={shown > 0 && selected === shown} onChange={onAll} aria-label={t.services.selectAll} />
-          {selected > 0 ? fmt(t.services.selected, { n: selected }) : fmt(t.services.showing, { shown, total })}
-        </label>
+        <Checkbox isSelected={shown > 0 && selected === shown} onChange={onAll} aria-label={t.services.selectAll}>
+          <Checkbox.Content className="flex items-center gap-1.5 text-xs font-normal text-[var(--muted)]">
+            <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
+            {selected > 0 ? fmt(t.services.selected, { n: selected }) : fmt(t.services.showing, { shown, total })}
+          </Checkbox.Content>
+        </Checkbox>
         {selected > 0 && (
           <>
             <Button size="sm" variant="secondary" onPress={() => onBulk(true)}>
@@ -463,15 +465,17 @@ function ServiceRow({ view, open, selected, onOpen, onSelect, onToggle, onSwitch
     // content-visibility keeps a list of hundreds of rows cheap: the browser skips layout of the ones off screen.
     <li data-testid={`service-${service.id}`} className="[content-visibility:auto] [contain-intrinsic-size:auto_44px]">
       <div className="flex items-center gap-2 px-2 py-1.5 text-sm hover:bg-[var(--surface-secondary)]">
-        <input type="checkbox" checked={selected} onChange={onSelect} aria-label={fmt(t.services.select, { name: service.name })} className="size-4 shrink-0" />
-        <button type="button" onClick={onOpen} aria-expanded={open} aria-label={fmt(t.services.details, { name: service.name })} className="shrink-0 text-[var(--muted)]">
+        <Checkbox isSelected={selected} onChange={onSelect} aria-label={fmt(t.services.select, { name: service.name })} className="shrink-0">
+          <Checkbox.Content><Checkbox.Control><Checkbox.Indicator /></Checkbox.Control></Checkbox.Content>
+        </Checkbox>
+        <Button onPress={onOpen} aria-expanded={open} aria-label={fmt(t.services.details, { name: service.name })} className="plain shrink-0 text-[var(--muted)]">
           {open ? <ChevronDown size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden />}
-        </button>
+        </Button>
         <span className="w-8 shrink-0 text-right font-mono text-xs text-[var(--muted)] sm:w-12" data-testid="channel-number">{service.number ?? ""}</span>
         <span className={`size-2.5 shrink-0 rounded-full ${dot}`} role="img" aria-label={running ? (problem ? t.services.withProblem : t.services.running) : t.services.stopped} />
-        <button type="button" onClick={onOpen} className="min-w-24 flex-1 truncate text-left font-medium">
+        <Button onPress={onOpen} className="plain min-w-24 flex-1 truncate text-left font-medium">
           {service.name}
-        </button>
+        </Button>
         <span className="hidden w-44 shrink-0 truncate font-mono text-xs text-[var(--muted)] xl:block" title={active?.url}>
           {running ? (status.slate?.active ? <Chip size="sm" variant="soft" color="warning" title={status.slate.reason}>{t.services.slateChip}</Chip> : active ? `${active.index + 1}. ${active.url}` : t.services.noActive) : ""}
         </span>

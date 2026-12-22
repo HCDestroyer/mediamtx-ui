@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Card, Chip, EmptyState, toast } from "@heroui/react";
+import { Alert, Button, Card, Chip, Description, EmptyState, Label, TextArea, TextField, toast } from "@heroui/react";
 import { FileCog, RotateCcw } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import type { MtxConfigState } from "../core/agent/types";
@@ -155,26 +155,26 @@ export default function ConfigPage() {
         </Card.Content>
       </Card>
 
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="overlay" className="text-sm font-medium">
-          {t.config.editorLabel}
-        </label>
-        <p className="text-xs text-[var(--muted)]">{t.config.editorHelp}</p>
-        <textarea
-          id="overlay"
-          value={text}
-          onChange={(event) => {
-            setText(event.target.value);
-            setChecked(null);
-          }}
+      <TextField
+        value={text}
+        onChange={(value) => {
+          setText(value);
+          setChecked(null);
+        }}
+        className="flex flex-col gap-1.5"
+      >
+        <Label>{t.config.editorLabel}</Label>
+        <Description className="text-xs text-[var(--muted)]">{t.config.editorHelp}</Description>
+        <TextArea
+          fullWidth
           spellCheck={false}
           autoCapitalize="none"
           autoCorrect="off"
           rows={16}
           placeholder={t.config.placeholder}
-          className="w-full rounded-xl border border-[var(--border)] bg-[var(--field-background)] p-3 font-mono text-xs leading-relaxed outline-none focus-visible:border-[var(--focus)]"
+          className="rounded-xl p-3 font-mono text-xs leading-relaxed"
         />
-      </div>
+      </TextField>
 
       {checked ? (
         checked.ok ? (

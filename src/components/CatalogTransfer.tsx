@@ -65,6 +65,7 @@ export function CatalogTransfer({ api, onDone }: { api: IptvApi; onDone: () => v
           <Upload size={16} aria-hidden />
           {T.import}
         </Button>
+        {/* native: hidden file picker opened from a HeroUI Button; HeroUI has no file trigger */}
         <input
           ref={file}
           type="file"

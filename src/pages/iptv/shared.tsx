@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { AlertDialog, Alert, Button, Card, ComboBox, Input, Label, ListBox, Select, TextField, toast, useOverlayState } from "@heroui/react";
+import { AlertDialog, Alert, Button, Card, Checkbox, ComboBox, Input, Label, ListBox, Select, TextField, toast, useOverlayState } from "@heroui/react";
 import { Store, Tv, Users, MonitorSmartphone, ListVideo, Gauge, type LucideIcon, ChartColumn, ChevronLeft, ChevronRight, Megaphone, Plus, Trash2, Upload, Wallet } from "lucide-react";
 import { AgentError } from "../../core/agent/api";
 import { generatePassword, toDateInput, type IptvPayAccount, type IptvPayment, type IptvBouquet, type IptvCategory, type IptvChannel, type IptvPackage, type IptvAccess, type IptvState, type IptvStatus, type IptvSubscriber, netQuality, type IptvNetReport, type NetQuality, logoSrc } from "../../core/agent/iptv";
@@ -116,13 +116,13 @@ export function FormSteps({ steps, label, compact }: { label: string; compact?: 
         {list.map((s) => {
           const sel = s.id === shown?.id;
           return (
-            <button key={s.id} type="button" onClick={() => setOn(s.id)} aria-current={sel ? "step" : undefined} data-testid={`form-step-${s.id}`}
-              className={`flex min-w-0 items-center justify-center rounded-xl py-2 font-semibold ${compact ? "flex-col gap-0.5 px-1 text-xs sm:flex-row sm:gap-2 sm:px-2 sm:text-sm" : "flex-1 basis-32 gap-2 px-3 text-sm"} outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus)] ${sel
+            <Button key={s.id} onPress={() => setOn(s.id)} aria-current={sel ? "step" : undefined} data-testid={`form-step-${s.id}`}
+              className={`plain flex min-w-0 items-center justify-center rounded-xl py-2 font-semibold ${compact ? "flex-col gap-0.5 px-1 text-xs sm:flex-row sm:gap-2 sm:px-2 sm:text-sm" : "flex-1 basis-32 gap-2 px-3 text-sm"} transition-colors ${sel
                 ? "bg-[var(--surface)] text-[var(--foreground)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--foreground)]"}`}>
               <s.icon size={15} aria-hidden className="shrink-0" />
               <span className="truncate">{s.title}</span>
               {s.invalid ? <span role="img" aria-label={t.common.needsAttention} className="size-2 shrink-0 rounded-full bg-[var(--danger)]" /> : null}
-            </button>
+            </Button>
           );
         })}
       </nav>
@@ -193,6 +193,7 @@ export function PaymentCard({ value, onChange, disabled }: { value: IptvPayment;
           <p className="text-xs text-[var(--muted)]">{T.set.payQrImageHelp}</p>
           <div className="flex flex-wrap items-center gap-3">
             {value.qrImage ? <img src={value.qrImage} alt={T.set.payQrImage} className="size-24 rounded bg-white object-contain p-1" /> : null}
+            {/* native: hidden file picker opened from a HeroUI Button; HeroUI has no file trigger */}
             <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
             <Button size="sm" variant="secondary" isDisabled={disabled} onPress={() => file.current?.click()}><Upload size={14} aria-hidden /> {T.set.payQrPick}</Button>
             {value.qrImage ? <Button size="sm" variant="ghost" isDisabled={disabled} onPress={() => onChange({ ...value, qrImage: "" })}><Trash2 size={14} aria-hidden /> {T.set.payQrRemove}</Button> : null}
@@ -240,7 +241,7 @@ export function Pick({ label, value, onChange, options, disabled }: { label: str
   );
 }
 
-/** A list of checkboxes; native inputs keep it light for long channel lists. */
+/** A list of checkboxes, two across from sm up, scrolling inside its own box when long. */
 export function Checks<K extends string | number>({ label, items, selected, onChange, disabled, empty }: {
   label: string; items: Array<{ id: K; text: string; hint?: string }>; selected: K[]; onChange: (v: K[]) => void; disabled?: boolean; empty?: string;
 }) {
@@ -251,16 +252,14 @@ export function Checks<K extends string | number>({ label, items, selected, onCh
       {items.length === 0 ? <p className="text-xs text-[var(--muted)]">{empty ?? T.none}</p> : null}
       <div className="grid max-h-56 gap-1 overflow-y-auto sm:grid-cols-2">
         {items.map((it) => (
-          <label key={String(it.id)} className="flex items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-[var(--surface-secondary)]">
-            <input
-              type="checkbox"
-              className="size-4 accent-[var(--accent)]"
-              checked={set.has(it.id)}
-              onChange={(e) => onChange(e.target.checked ? [...selected, it.id] : selected.filter((x) => x !== it.id))}
-            />
-            <span className="truncate">{it.text}</span>
-            {it.hint ? <span className="ml-auto text-xs text-[var(--muted)]">{it.hint}</span> : null}
-          </label>
+          <Checkbox key={String(it.id)} isSelected={set.has(it.id)} isDisabled={disabled} className="min-w-0 rounded px-1 py-0.5 text-sm hover:bg-[var(--surface-secondary)]"
+            onChange={(on) => onChange(on ? [...selected, it.id] : selected.filter((x) => x !== it.id))}>
+            <Checkbox.Content className="flex w-full min-w-0 items-center gap-2 font-normal">
+              <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
+              <span className="truncate">{it.text}</span>
+              {it.hint ? <span className="ml-auto text-xs text-[var(--muted)]">{it.hint}</span> : null}
+            </Checkbox.Content>
+          </Checkbox>
         ))}
       </div>
     </fieldset>
@@ -381,12 +380,12 @@ export function LineupSwitch({ catalog, tab, onSelect }: { catalog: Catalog; tab
         {parts.map((p) => {
           const on = p.id === tab;
           return (
-            <button key={p.id} type="button" onClick={() => onSelect(p.id)} aria-current={on ? "page" : undefined}
-              className={`flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus)] ${on
+            <Button key={p.id} onPress={() => onSelect(p.id)} aria-current={on ? "page" : undefined}
+              className={`plain flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors ${on
                 ? "bg-[var(--accent)] text-[var(--accent-foreground)]" : "text-[var(--muted)] hover:text-[var(--foreground)]"}`}>
               {T.lineupParts[p.id].title}
               <span className={`rounded-full px-1.5 text-xs tabular-nums ${on ? "bg-black/15" : "bg-[var(--surface-secondary)]"}`}>{p.n}</span>
-            </button>
+            </Button>
           );
         })}
       </div>
@@ -442,10 +441,9 @@ export function Kpi({ icon: Icon, label, value, tone, onPress, testId }: { icon?
   );
   const box = "flex min-w-0 items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-3 text-left";
   return onPress ? (
-    <button type="button" onClick={onPress} data-testid={testId}
-      className={`${box} outline-none transition-colors hover:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--focus)]`}>
+    <Button onPress={onPress} data-testid={testId} className={`plain ${box} transition-colors hover:border-[var(--accent)]`}>
       {body}
-    </button>
+    </Button>
   ) : <div className={box} data-testid={testId}>{body}</div>;
 }
 
@@ -460,13 +458,13 @@ export function Pager({ page, pages, total, size, onPage, onSize, label = T.sub.
   return (
     <nav aria-label={label} className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm" data-testid={testId}>
       <span className="text-[var(--muted)] tabular-nums">{fmt(T.sub.range, { from, to, total })}</span>
-      <label className="flex items-center gap-2 text-[var(--muted)]">
-        {T.sub.perPage}
-        <select value={size} onChange={(e) => onSize(Number(e.target.value))}
-          className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[var(--foreground)]">
-          {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
-        </select>
-      </label>
+      <Select selectedKey={String(size)} onSelectionChange={(k) => onSize(Number(k))} className="flex-row items-center gap-2">
+        <Label className="font-normal text-[var(--muted)]">{T.sub.perPage}</Label>
+        <Select.Trigger className="min-h-8 py-1"><Select.Value /><Select.Indicator /></Select.Trigger>
+        <Select.Popover>
+          <ListBox>{PAGE_SIZES.map((n) => <ListBox.Item key={n} id={String(n)} textValue={String(n)}>{n}</ListBox.Item>)}</ListBox>
+        </Select.Popover>
+      </Select>
       <div className="ml-auto flex items-center gap-1">
         <Button size="sm" variant="ghost" isDisabled={page <= 0} onPress={() => onPage(page - 1)} aria-label={T.sub.prev}><ChevronLeft size={16} aria-hidden /><span className="max-sm:sr-only">{T.sub.prev}</span></Button>
         <span className="px-1 tabular-nums">{fmt(T.sub.pageOf, { n: page + 1, pages })}</span>

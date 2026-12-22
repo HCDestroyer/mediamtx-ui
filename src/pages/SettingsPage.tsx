@@ -164,6 +164,7 @@ export default function SettingsPage() {
                   <Upload size={16} aria-hidden />
                   {t.settings.import}
                 </Button>
+                {/* native: hidden file picker opened from a HeroUI Button; HeroUI has no file trigger */}
                 <input
                   ref={fileInput}
                   type="file"

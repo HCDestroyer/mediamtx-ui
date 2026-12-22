@@ -295,12 +295,12 @@ export function BouquetForm({ state, api, catalog, editing, onDone }: {
             <ul className="flex max-h-64 flex-col gap-0.5 overflow-y-auto rounded border border-[var(--border)] p-1">
               {available.map((c) => (
                 <li key={c.serviceId}>
-                  <button type="button" className="flex w-full items-center gap-2 rounded px-1 py-0.5 text-left text-sm hover:bg-[var(--surface-secondary)]"
-                    onClick={() => setChans([...chans, c.serviceId])}>
+                  <Button className="plain flex w-full items-center gap-2 rounded px-1 py-0.5 text-left text-sm hover:bg-[var(--surface-secondary)]"
+                    onPress={() => setChans([...chans, c.serviceId])}>
                     <Plus size={12} aria-hidden />
                     <span className="truncate">{c.name}</span>
                     {c.hidden ? <span className="ml-auto text-xs text-[var(--muted)]">{T.ch.hidden}</span> : null}
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>

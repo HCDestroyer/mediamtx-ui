@@ -583,8 +583,8 @@ export function SettingsSection({ api, client, channels, config, isAdmin, host, 
         {parts.map((p) => {
           const on = p.id === part;
           return (
-            <button key={p.id} type="button" onClick={() => setPart(p.id)} aria-current={on ? "page" : undefined} data-testid={`iptv-set-${p.id}`}
-              className={`group flex min-w-0 items-center gap-3 rounded-xl border px-3 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus)] lg:py-2.5 ${on
+            <Button key={p.id} onPress={() => setPart(p.id)} aria-current={on ? "page" : undefined} data-testid={`iptv-set-${p.id}`}
+              className={`plain group flex min-w-0 items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors lg:py-2.5 ${on
                 ? "border-[var(--accent)] bg-[var(--accent-soft,color-mix(in_oklab,var(--accent)_12%,transparent))] text-[var(--foreground)]"
                 : "border-transparent text-[var(--muted)] hover:bg-[var(--surface-secondary)] hover:text-[var(--foreground)]"}`}>
               <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${on ? "bg-[var(--accent)] text-[var(--accent-foreground)]" : "bg-[var(--surface-secondary)]"}`}>{p.icon}</span>
@@ -595,7 +595,7 @@ export function SettingsSection({ api, client, channels, config, isAdmin, host, 
                 </span>
                 <span className="hidden truncate text-xs text-[var(--muted)] lg:block">{p.now}</span>
               </span>
-            </button>
+            </Button>
           );
         })}
       </nav>

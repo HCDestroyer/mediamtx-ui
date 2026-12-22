@@ -238,3 +238,68 @@ body {
    and each tab keeps its own width, so short tab sets stay one row instead of one tab per row. */
 .tabs__list[data-orientation="horizontal"] { flex-wrap: wrap; width: 100%; min-width: 0; row-gap: 0.25rem; }
 .tabs__list[data-orientation="horizontal"] > .tabs__tab { width: auto; flex: 1 1 auto; }
+
+/*
+ * "plain": a HeroUI Button or ToggleButton drawn as a row, a card, a chip or a word in a sentence. It drops the
+ * button's own height, padding, shape, centring, font and colours, so it lays out like a bare <button> and the
+ * element's own utility classes draw it. Keyboard, press handling, focus ring and disabled look stay HeroUI's.
+ * Kept in the components layer so any utility on the element still wins.
+ */
+@layer components {
+  .button.plain,
+  .toggle-button.plain,
+  .toggle-button-group .toggle-button.plain {
+    display: inline-block;
+    position: static;
+    isolation: auto;
+    height: auto;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    gap: normal;
+    border-radius: 0;
+    align-items: normal;
+    justify-content: normal;
+    text-align: center;
+    white-space: normal;
+    font-size: inherit;
+    font-weight: inherit;
+    line-height: inherit;
+    transform: none;
+    --button-bg: transparent;
+    --button-bg-hover: transparent;
+    --button-bg-pressed: transparent;
+    --button-fg: currentColor;
+    --toggle-button-bg: transparent;
+    --toggle-button-bg-hover: transparent;
+    --toggle-button-bg-pressed: transparent;
+    --toggle-button-fg: currentColor;
+    --toggle-button-bg-selected: transparent;
+    --toggle-button-bg-selected-hover: transparent;
+    --toggle-button-bg-selected-pressed: transparent;
+    --toggle-button-fg-selected: currentColor;
+  }
+  .button.plain:active,
+  .button.plain[data-pressed="true"],
+  .toggle-button.plain:active,
+  .toggle-button.plain[data-pressed="true"] {
+    transform: none;
+  }
+  /* Icons keep the size they were drawn at. */
+  .button.plain svg:not([data-slot="spinner"] svg),
+  .toggle-button.plain svg {
+    width: revert-layer;
+    height: revert-layer;
+    margin: revert-layer;
+    align-self: revert-layer;
+  }
+}
+
+/* Checkboxes stay square: with the panel's softer --radius, HeroUI's rounded-md is nearly a circle on a 16 px box and
+   reads as a radio button. */
+@layer components {
+  .checkbox__control,
+  .checkbox__control::before {
+    border-radius: 0.3rem;
+  }
+}

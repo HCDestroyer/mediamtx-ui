@@ -1,4 +1,4 @@
-import { Drawer, useOverlayState } from "@heroui/react";
+import { Button, Drawer, useOverlayState } from "@heroui/react";
 import { Ellipsis } from "lucide-react";
 import { t } from "../i18n/es";
 import { useRoute } from "../router";
@@ -41,10 +41,10 @@ export function BottomTabs() {
             <span className="max-w-full truncate">{item.short ?? item.label}</span>
           </NavLink>
         ))}
-        <button type="button" onClick={more.open} aria-haspopup="dialog" aria-current={moreActive ? "page" : undefined} className={tabClass(moreActive)} data-testid="nav-more">
+        <Button onPress={more.open} aria-haspopup="dialog" aria-current={moreActive ? "page" : undefined} className={`plain ${tabClass(moreActive)}`} data-testid="nav-more">
           <Ellipsis size={22} aria-hidden />
           {t.nav.more}
-        </button>
+        </Button>
       </nav>
       <Drawer state={more}>
         <Drawer.Backdrop>

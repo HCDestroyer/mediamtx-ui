@@ -93,6 +93,7 @@ export function SlatePicture({ client, value, onChange, isDisabled }: Props) {
             </Button>
           ) : null}
         </div>
+        {/* native: hidden file picker opened from a HeroUI Button; HeroUI has no file trigger */}
         <input
           ref={file}
           type="file"

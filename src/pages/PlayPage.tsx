@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Button, Card, Chip, EmptyState, Input, ListBox, Select, TextField, toast } from "@heroui/react";
+import { Alert, Button, Card, Chip, EmptyState, Input, ListBox, Select, TextArea, TextField, toast } from "@heroui/react";
 import { ArrowDown, ArrowUp, Ban, Copy, Download, PlayCircle, Plus, Trash2 } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import {
@@ -296,15 +296,13 @@ export default function PlayPage() {
                       <Trash2 size={14} aria-hidden />
                     </Button>
                   </div>
-                  <textarea
+                  <TextField
                     aria-label={`${t.play.poolEntries} ${p.name}`}
                     value={poolsToText(p)}
-                    onChange={(event) => edit({ pools: draft.pools.map((x, j) => (j === i ? { ...x, entries: parseEntries(event.target.value) } : x)) })}
-                    placeholder={t.play.poolPlaceholder}
-                    rows={3}
-                    spellCheck={false}
-                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--field-background)] p-2 font-mono text-xs outline-none focus-visible:border-[var(--focus)]"
-                  />
+                    onChange={(value) => edit({ pools: draft.pools.map((x, j) => (j === i ? { ...x, entries: parseEntries(value) } : x)) })}
+                  >
+                    <TextArea fullWidth placeholder={t.play.poolPlaceholder} rows={3} spellCheck={false} className="rounded-xl p-2 font-mono text-xs" />
+                  </TextField>
                 </div>
               ))}
               <div>

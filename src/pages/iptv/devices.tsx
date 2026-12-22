@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Choice } from "../../components/Choice";
 import { RowMenu } from "../../components/RowMenu";
-import { Alert, Button, Card, Chip, ComboBox, Form, Input, Label, ListBox, SearchField, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
+import { Alert, Button, Card, Chip, ComboBox, Form, Input, Label, ListBox, SearchField, Spinner, TextArea, TextField, ToggleButton, toast, useOverlayState } from "@heroui/react";
 import { Info, Pencil, Smartphone, Plus, Trash2, Upload } from "lucide-react";
 import { AgentError } from "../../core/agent/api";
 import { DELIVERIES, byRoom, canDeliver, defaultDelivery, isOnline, normalizeCode, type Delivery, type IptvApi, type IptvDevice, type IptvSite, type IptvChannel, type IptvSubscriber, netQuality, appVersions, type AppRelease } from "../../core/agent/iptv";
@@ -217,8 +218,8 @@ export function RoomGrid({ devices, onEdit }: { devices: IptvDevice[]; onEdit: (
         const on = isOnline(d);
         return (
           <li key={d.id}>
-            <button type="button" onClick={() => onEdit(d)} aria-label={`${T.edit}: ${d.room ? fmt(D.roomShort, { room: d.room }) : d.label || d.code}`}
-              className="flex w-full flex-col items-start gap-0.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-left hover:bg-[var(--surface-secondary)]">
+            <Button onPress={() => onEdit(d)} aria-label={`${T.edit}: ${d.room ? fmt(D.roomShort, { room: d.room }) : d.label || d.code}`}
+              className="plain flex w-full flex-col items-start gap-0.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-left hover:bg-[var(--surface-secondary)]">
               <span className="flex w-full items-center gap-1.5">
                 <span className={`size-2 shrink-0 rounded-full ${on ? "bg-[var(--success)]" : "bg-[var(--muted)] opacity-40"}`} title={on ? D.online : D.offline} />
                 <span className="truncate text-base font-bold tabular-nums">{d.room || D.noRoom}</span>
@@ -226,7 +227,7 @@ export function RoomGrid({ devices, onEdit }: { devices: IptvDevice[]; onEdit: (
               <span className="w-full truncate text-xs text-[var(--muted)]">
                 {d.state === "preasignado" ? D.preset : d.label || D.kinds[d.kind] || d.kind}
               </span>
-            </button>
+            </Button>
           </li>
         );
       })}
@@ -288,6 +289,7 @@ export function AppCard({ api, devices }: { api: IptvApi; devices: IptvDevice[] 
             </div>
             {canUpload ? (
               <div className="flex gap-2">
+                {/* native: hidden file picker opened from a HeroUI Button; HeroUI has no file trigger */}
                 <input ref={input} type="file" accept=".apk,application/vnd.android.package-archive" className="hidden" data-testid="iptv-app-file" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
                 <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => input.current?.click()}>
                   {busy ? <Spinner size="sm" /> : <Upload size={14} aria-hidden />} {busy ? A.uploading : has ? A.replace : A.upload}
@@ -378,15 +380,14 @@ export function EnabledDevices({ devices, channelName, onEdit, onRemove }: {
     <section ref={top} className="flex scroll-mt-40 flex-col gap-2" data-testid="iptv-dev-enabled">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="mr-2 text-sm font-semibold">{D.enabled} ({devices.length})</h2>
-        <div role="radiogroup" aria-label={D.filterBy} className="flex flex-wrap gap-1">
+        <Choice<DeviceFilter> aria-label={D.filterBy} value={filter} onChange={(k) => { setFilter(k); setPage(0); }} isDetached className="flex flex-wrap justify-start gap-1">
           {(Object.keys(tests) as DeviceFilter[]).filter((k) => k === "all" || counts[k] > 0).map((k) => (
-            <button key={k} type="button" role="radio" aria-checked={filter === k} data-testid={`iptv-dev-filter-${k}`}
-              onClick={() => { setFilter(k); setPage(0); }}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${filter === k ? "bg-[var(--accent)] text-[var(--accent-foreground)]" : "bg-[var(--surface-secondary)] text-[var(--muted)] hover:text-[var(--foreground)]"}`}>
+            <ToggleButton key={k} id={k} data-testid={`iptv-dev-filter-${k}`}
+              className={`plain rounded-full px-3 py-1 text-xs font-medium transition-colors ${filter === k ? "bg-[var(--accent)] text-[var(--accent-foreground)]" : "bg-[var(--surface-secondary)] text-[var(--muted)] hover:text-[var(--foreground)]"}`}>
               {D.filters[k]} <span className="tabular-nums opacity-75">{counts[k]}</span>
-            </button>
+            </ToggleButton>
           ))}
-        </div>
+        </Choice>
         <div className="ml-auto w-44">
           <Pick label={D.sortBy} value={sort} onChange={(v) => { setSort(v); setPage(0); }} options={(Object.keys(D.sorts) as Array<keyof typeof D.sorts>).map((k): [string, string] => [k, D.sorts[k]])} />
         </div>
@@ -405,13 +406,13 @@ export function EnabledDevices({ devices, channelName, onEdit, onRemove }: {
               return (
                 <li key={d.id} data-testid={`iptv-dev-row-${d.id}`}>
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_8rem_minmax(0,0.9fr)_4.5rem]">
-                    <button type="button" className="flex min-w-0 items-center gap-2 text-left" aria-expanded={expanded}
-                      aria-label={fmt(D.details, { name: title(d) })} onClick={() => setOpen(expanded ? null : d.id)}>
+                    <Button className="plain flex min-w-0 items-center gap-2 text-left" aria-expanded={expanded}
+                      aria-label={fmt(D.details, { name: title(d) })} onPress={() => setOpen(expanded ? null : d.id)}>
                       <span className={`size-2 shrink-0 rounded-full ${d.state === "preasignado" ? "bg-[var(--accent)]" : on ? "bg-[var(--success)]" : "bg-[var(--muted)] opacity-50"}`} aria-hidden />
                       <span className="truncate font-medium">{title(d)}</span>
                       {d.room && d.label ? <span className="hidden truncate text-xs text-[var(--muted)] lg:inline">{d.label}</span> : null}
                       <span className="hidden shrink-0 text-xs text-[var(--muted)] xl:inline">{D.kinds[d.kind] ?? d.kind}</span>
-                    </button>
+                    </Button>
                     <span className="col-start-1 row-start-2 truncate text-xs text-[var(--muted)] md:col-start-auto md:row-start-auto md:text-sm md:text-[var(--foreground)]">
                       {who(d)}<span className="md:hidden"> · {d.state === "preasignado" ? D.preset : on ? D.onlineNow : since(d.lastSeen)}</span>
                     </span>

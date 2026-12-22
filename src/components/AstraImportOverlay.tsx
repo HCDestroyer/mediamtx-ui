@@ -106,6 +106,7 @@ function Body({ state, client, onImported }: Props) {
       <div className="flex flex-col gap-4">
         <p className="text-sm text-[var(--muted)]">{t.astraImport.intro}</p>
         <div>
+          {/* native: hidden file picker opened from a HeroUI Button; HeroUI has no file trigger */}
           <input ref={input} type="file" accept=".json,application/json" className="hidden" data-testid="astra-file" onChange={(e) => void onFile(e.target.files?.[0])} />
           <Button variant="secondary" onPress={() => input.current?.click()}>
             <Upload size={16} aria-hidden />

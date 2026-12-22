@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Button } from "@heroui/react";
 import { hashWithSection, useSubnav, type SubnavItem } from "../store/subnav";
 import {
   ChevronDown, Cpu, PlayCircle, FileCog, Package, Radio, Link2, Server, Waypoints, ScrollText, Users, SlidersHorizontal, Satellite, KeyRound, Tv,
@@ -241,18 +242,19 @@ function Folding({ group, items, route }: { group: (typeof GROUPS)[number]; item
   const id = `nav-${group.id}`;
   return (
     <div className="flex flex-col gap-0.5 border-t border-[var(--border)] pt-3">
-      <button
-        type="button"
-        aria-expanded={shown}
-        aria-controls={id}
-        title={group.hint}
-        onClick={() => setNavOpen(group.id, !shown)}
-        className="flex min-h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold uppercase tracking-wider text-[var(--muted)] outline-none hover:text-[var(--foreground)] focus-visible:ring-2 focus-visible:ring-[var(--focus)]"
-      >
-        <span className="flex-1 text-left">{group.title}</span>
-        {shown ? null : <span className="rounded-full bg-[var(--surface-secondary)] px-2 py-0.5 text-[11px] tabular-nums normal-case tracking-normal">{items.length}</span>}
-        <ChevronDown size={16} aria-hidden className={`transition-transform ${shown ? "" : "-rotate-90"}`} />
-      </button>
+      {/* The hint is the wrapper's native tooltip: HeroUI's Button does not pass a title through. */}
+      <div title={group.hint} className="flex flex-col">
+        <Button
+          aria-expanded={shown}
+          aria-controls={id}
+          onPress={() => setNavOpen(group.id, !shown)}
+          className="plain flex min-h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold uppercase tracking-wider text-[var(--muted)] hover:text-[var(--foreground)]"
+        >
+          <span className="flex-1 text-left">{group.title}</span>
+          {shown ? null : <span className="rounded-full bg-[var(--surface-secondary)] px-2 py-0.5 text-[11px] tabular-nums normal-case tracking-normal">{items.length}</span>}
+          <ChevronDown size={16} aria-hidden className={`transition-transform ${shown ? "" : "-rotate-90"}`} />
+        </Button>
+      </div>
       {shown ? (
         <div id={id} className="flex flex-col gap-0.5">
           {items.map((item) => <Entry key={item.key} item={item} active={isActive(item, route)} small route={route} />)}
@@ -299,18 +301,16 @@ export function Sidebar() {
           ),
         )}
       </nav>
-      <div className={`flex shrink-0 border-t border-[var(--border)] py-2 ${rail ? "justify-center px-2" : "px-4"}`}>
-        <button
-          type="button"
-          onClick={() => setRail(!rail)}
+      <div className={`flex shrink-0 border-t border-[var(--border)] py-2 ${rail ? "justify-center px-2" : "px-4"}`} title={rail ? t.nav.expand : t.nav.collapse}>
+        <Button
+          onPress={() => setRail(!rail)}
           aria-label={rail ? t.nav.expand : t.nav.collapse}
-          title={rail ? t.nav.expand : t.nav.collapse}
-          className={`flex min-h-10 items-center gap-3 rounded-xl text-sm text-[var(--muted)] outline-none hover:bg-[var(--surface-secondary)] hover:text-[var(--foreground)] focus-visible:ring-2 focus-visible:ring-[var(--focus)] ${rail ? "size-11 justify-center" : "w-full px-3"}`}
+          className={`plain flex min-h-10 items-center gap-3 rounded-xl text-sm text-[var(--muted)] hover:bg-[var(--surface-secondary)] hover:text-[var(--foreground)] ${rail ? "size-11 justify-center" : "w-full px-3"}`}
           data-testid="nav-rail"
         >
           {rail ? <PanelLeftOpen size={19} aria-hidden /> : <PanelLeftClose size={19} aria-hidden />}
           {rail ? null : t.nav.collapse}
-        </button>
+        </Button>
       </div>
     </aside>
   );

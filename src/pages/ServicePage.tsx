@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AlertDialog, Button, Card, Chip, Input, Label, Spinner, TextField, toast, useOverlayState } from "@heroui/react";
+import { AlertDialog, Button, Card, Chip, Input, Label, Spinner, TextField, ToggleButton, ToggleButtonGroup, toast, useOverlayState } from "@heroui/react";
 import {
   BadgeCheck, ChartColumn, ChevronRight, Copy, Download, HardDrive, ImagePlus, KeyRound, Pencil, Plus, RefreshCw, Search, Server, Settings2,
   Trash2, TriangleAlert, Unlink, type LucideIcon,
@@ -9,6 +9,7 @@ import {
   APPS_LICENSE, humanBytes, serviceApi, usageBy, type ServiceApi, type ServiceEntry, type ServiceLicense, type ServiceLicenseInput, type ServiceSeen,
   type ServiceUsage,
 } from "../core/agent/service";
+import { Choice } from "../components/Choice";
 import { KpiCard } from "../components/KpiCard";
 import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
 import { RowMenu } from "../components/RowMenu";
@@ -199,7 +200,7 @@ function CatalogView({ api, base }: { api: ServiceApi; base: string }) {
             <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 sm:flex-nowrap" data-testid={`svc-entry-${e.id}`}>
               <EntryLogo api={api} base={base} entry={e} bust={bust} />
               <div className="min-w-0 flex-1 basis-40">
-                <button type="button" className="block max-w-full truncate text-left font-semibold hover:underline" onClick={() => { setEditing(e); form.open(); }}>{e.name}</button>
+                <Button className="plain block max-w-full truncate text-left font-semibold hover:underline" onPress={() => { setEditing(e); form.open(); }}>{e.name}</Button>
                 <span className="block break-all text-xs text-[var(--muted)]">{e.server}</span>
               </div>
               <span className="order-last w-full pl-12 text-xs text-[var(--muted)] sm:order-none sm:w-auto sm:pl-0">{fmt(C.useLine, { l: e.licenses, n: e.nodos })}</span>
@@ -326,6 +327,7 @@ function EntryForm({ api, base, state, entry, bust, onSaved }: {
             <span className="text-sm font-medium">{C.logo}</span>
             <div className="flex flex-wrap items-center gap-3">
               <EntryLogo api={api} base={base} entry={{ ...current, blocked: false }} bust={logoBust} size="size-16" />
+              {/* native: hidden file picker opened from a HeroUI Button; HeroUI has no file trigger */}
               <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" className="hidden"
                 onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }} data-testid="svc-entry-logo" />
               <Button variant="secondary" size="sm" onPress={() => file.current?.click()}><ImagePlus size={16} aria-hidden /> {current.logo ? C.logoChange : C.logoUpload}</Button>
@@ -387,7 +389,7 @@ function LicensesView({ api, base }: { api: ServiceApi; base: string }) {
             return (
               <li key={l.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5" data-testid={`svc-license-${l.id}`}>
                 <div className="min-w-0 flex-1 basis-48">
-                  <button type="button" className="block max-w-full truncate text-left font-semibold hover:underline" onClick={() => { setEditing(l); form.open(); }}>{l.client}</button>
+                  <Button className="plain block max-w-full truncate text-left font-semibold hover:underline" onPress={() => { setEditing(l); form.open(); }}>{l.client}</Button>
                   <span className="block text-xs text-[var(--muted)]">{fmt(L.keyHint, { hint: l.hint })} · {planLine(l)}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
@@ -483,20 +485,21 @@ function LicenseForm({ api, base, state, license, catalog, onSaved }: {
           {catalog.length > 8 ? (
             <TextField value={find} onChange={setFind} aria-label={C.search}><Input fullWidth placeholder={C.search} /></TextField>
           ) : null}
-          <div className="flex flex-wrap gap-2" role="group" aria-label={L.servers}>
+          <ToggleButtonGroup aria-label={L.servers} selectionMode="multiple" isDetached className="flex w-full flex-wrap justify-start gap-2"
+            selectedKeys={v.servers}
+            onSelectionChange={(keys) => set({ servers: [...v.servers.filter((id) => keys.has(id)), ...[...keys].map(String).filter((id) => !v.servers.includes(id))] })}>
             {shown.map((e) => {
               const on = v.servers.includes(e.id);
               return (
-                <button key={e.id} type="button" aria-pressed={on} data-testid={`svc-license-server-${e.id}`}
-                  onClick={() => set({ servers: on ? v.servers.filter((x) => x !== e.id) : [...v.servers, e.id] })}
-                  className={`flex max-w-full items-center gap-2 rounded-xl border px-2 py-1.5 text-sm transition-colors ${on
+                <ToggleButton key={e.id} id={e.id} data-testid={`svc-license-server-${e.id}`}
+                  className={`plain flex max-w-full items-center gap-2 rounded-xl border px-2 py-1.5 text-sm transition-colors ${on
                     ? "border-[var(--accent)] bg-[color-mix(in_oklab,var(--accent)_12%,transparent)] font-semibold" : "border-[var(--border)] hover:bg-[var(--surface-secondary)]"}`}>
                   <EntryLogo api={api} base={base} entry={e} size="size-6" />
                   <span className="break-words text-left">{e.name}</span>
-                </button>
+                </ToggleButton>
               );
             })}
-          </div>
+          </ToggleButtonGroup>
           <p className="text-xs text-[var(--muted)]">{L.serversHelp}</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -631,14 +634,14 @@ function UsageView({ api }: { api: ServiceApi }) {
   return (
     <section className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="radiogroup" aria-label={U.days} className="flex flex-wrap gap-1 rounded-xl border border-[var(--border)] p-1">
+        <Choice<(typeof RANGES)[number]> aria-label={U.days} value={days} onChange={setDays} isDetached className="flex flex-wrap justify-start gap-1 rounded-xl border border-[var(--border)] p-1">
           {RANGES.map((r) => (
-            <button key={r} type="button" role="radio" aria-checked={days === r} onClick={() => setDays(r)}
-              className={`rounded-lg px-3 py-1.5 text-sm ${days === r ? "bg-[var(--accent-soft)] font-semibold text-[var(--accent-soft-foreground)]" : "text-[var(--muted)] hover:text-[var(--foreground)]"}`}>
+            <ToggleButton key={r} id={r}
+              className={`plain rounded-lg px-3 py-1.5 text-sm ${days === r ? "bg-[var(--accent-soft)] font-semibold text-[var(--accent-soft-foreground)]" : "text-[var(--muted)] hover:text-[var(--foreground)]"}`}>
               {U.range[r]}
-            </button>
+            </ToggleButton>
           ))}
-        </div>
+        </Choice>
         <Button variant="secondary" isDisabled={!rows.length} onPress={download}><Download size={16} aria-hidden /> {U.export}</Button>
       </div>
       {!data ? <LoadingView label={T.loading} rows={3} variant="cards" /> : null}

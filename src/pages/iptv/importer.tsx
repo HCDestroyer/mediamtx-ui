@@ -88,6 +88,7 @@ export function ImportSection({ api, catalog, isAdmin, onChange }: { api: IptvAp
       </div>
       {error ? <Danger>{error}</Danger> : null}
       <div className="flex flex-wrap items-center gap-2">
+        {/* native: hidden file picker opened from a HeroUI Button; HeroUI has no file trigger */}
         <input ref={input} type="file" accept=".sql,.csv,.txt,text/plain,text/csv" className="hidden" data-testid="iptv-import-file" onChange={(e) => void onFile(e.target.files?.[0])} />
         <Button variant="secondary" onPress={() => input.current?.click()} isDisabled={!isAdmin || reading || busy !== ""} isPending={reading}><Upload size={14} aria-hidden /> {T.imp.pick}</Button>
         {fileName ? <span className="min-w-0 break-words text-sm text-[var(--muted)]">{reading ? T.imp.reading : fileName}</span> : null}

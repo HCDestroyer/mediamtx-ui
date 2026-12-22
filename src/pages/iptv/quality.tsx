@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { Chip } from "@heroui/react";
+import { Button, Chip, ToggleButton } from "@heroui/react";
 import { TriangleAlert, Users, Clock, Radio, ChartColumn, Network } from "lucide-react";
 import { type IptvApi, type IptvDevice, netAdvice, netIssues, qualityRows, type QualityRow, type QualityDay, type QualityHistory, type AudienceReport, type LiveAudience } from "../../core/agent/iptv";
+import { Choice } from "../../components/Choice";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../../components/StateViews";
 import { fmt } from "../../i18n/es";
 import { QUALITY_BG, QUALITY_ORDER } from "./packages";
@@ -47,10 +48,9 @@ export function QualityDays({ days }: { days: QualityDay[] }) {
           {days.map((d, i) => {
             const total = d.good + d.fair + d.bad;
             return (
-              <button
+              <Button
                 key={d.day}
-                type="button"
-                className="flex h-full min-w-0 flex-1 items-end rounded-sm outline-offset-2 focus-visible:outline-2"
+                className="plain flex h-full min-w-0 flex-1 items-end rounded-sm"
                 onMouseEnter={() => setHover(i)}
                 onFocus={() => setHover(i)}
                 onBlur={() => setHover(null)}
@@ -61,7 +61,7 @@ export function QualityDays({ days }: { days: QualityDay[] }) {
                     <QualitySegments c={d} vertical />
                   </span>
                 ) : null}
-              </button>
+              </Button>
             );
           })}
         </div>
@@ -181,14 +181,14 @@ export function AudienceSection({ api }: { api: IptvApi }) {
           <h3 className="font-semibold">{A.report}</h3>
           <p className="text-xs text-[var(--muted)]">{rep.since ? fmt(A.since, { day: dayLabel(rep.since, { day: "numeric", month: "long" }) }) : A.reportHelp}</p>
         </div>
-        <div role="group" aria-label={A.period} className="flex rounded-xl bg-[var(--surface-secondary)] p-1 max-sm:w-full">
+        <Choice aria-label={A.period} value={days} onChange={setDays} isDetached className="flex gap-0 rounded-xl bg-[var(--surface-secondary)] p-1 max-sm:w-full">
           {["7", "30", "90"].map((n) => (
-            <button key={n} type="button" aria-pressed={days === n} onClick={() => setDays(n)}
-              className={`min-h-9 flex-1 rounded-lg px-4 text-sm font-medium sm:flex-none ${days === n ? "bg-[var(--surface)] shadow-sm" : "text-[var(--muted)]"}`}>
+            <ToggleButton key={n} id={n}
+              className={`plain min-h-9 flex-1 rounded-lg px-4 text-sm font-medium sm:flex-none ${days === n ? "bg-[var(--surface)] shadow-sm" : "text-[var(--muted)]"}`}>
               {fmt(A.daysShort, { n })}
-            </button>
+            </ToggleButton>
           ))}
-        </div>
+        </Choice>
       </div>
       {rep.channels.length === 0 ? <EmptyView icon={ChartColumn} title={A.empty} text={A.emptyHelp} /> : (
         <>
@@ -236,9 +236,9 @@ export function AudienceSection({ api }: { api: IptvApi }) {
                 ))}
               </ol>
               {rep.channels.length > 10 ? (
-                <button type="button" onClick={() => setShowAll((v) => !v)} className="self-start rounded-lg px-1 text-sm font-medium underline underline-offset-2">
+                <Button onPress={() => setShowAll((v) => !v)} className="plain self-start rounded-lg px-1 text-sm font-medium underline underline-offset-2">
                   {showAll ? A.showLess : fmt(A.showAll, { n: rep.channels.length })}
-                </button>
+                </Button>
               ) : null}
               <details className="text-xs">
                 <summary className="cursor-pointer text-[var(--muted)]">{A.asTable}</summary>
@@ -258,17 +258,16 @@ export function AudienceSection({ api }: { api: IptvApi }) {
                 <div className="relative h-28" onMouseLeave={() => setHour(null)} data-testid="iptv-audience-hours">
                   <div className="absolute inset-0 flex items-end gap-[2px] border-b border-[var(--border)]">
                     {rep.byHour.map((v, h) => (
-                      <button
+                      <Button
                         key={h}
-                        type="button"
-                        className="flex h-full min-w-0 flex-1 items-end outline-offset-2 focus-visible:outline-2"
+                        className="plain flex h-full min-w-0 flex-1 items-end"
                         onMouseEnter={() => setHour(h)}
                         onFocus={() => setHour(h)}
                         onBlur={() => setHour(null)}
                         aria-label={fmt(A.hourTip, { h, n: v.toLocaleString("es", { maximumFractionDigits: 1 }) })}
                       >
                         {v > 0 ? <span className={`w-full rounded-t bg-[var(--accent)] ${(hour === null ? h === peakHour : hour === h) ? "" : "opacity-50"}`} style={{ height: `${Math.max(3, (v / hourTop) * 100)}%` }} /> : null}
-                      </button>
+                      </Button>
                     ))}
                   </div>
                   {hour !== null ? (
@@ -285,7 +284,7 @@ export function AudienceSection({ api }: { api: IptvApi }) {
                   <p className="text-xs text-[var(--muted)]">{A.noneWatchedHelp}</p>
                   <ul className="flex flex-wrap gap-1.5">
                     {unwatched.map((n) => <li key={n} className="max-w-full truncate rounded-full border border-[var(--border)] px-2.5 py-0.5 text-xs">{n}</li>)}
-                    {rep.unwatched.length > 12 ? <li><button type="button" onClick={() => setAllUnwatched((v) => !v)} className="rounded-full px-2.5 py-0.5 text-xs font-medium underline underline-offset-2">{allUnwatched ? A.showLess : fmt(A.moreUnwatched, { n: rep.unwatched.length - 12 })}</button></li> : null}
+                    {rep.unwatched.length > 12 ? <li><Button onPress={() => setAllUnwatched((v) => !v)} className="plain rounded-full px-2.5 py-0.5 text-xs font-medium underline underline-offset-2">{allUnwatched ? A.showLess : fmt(A.moreUnwatched, { n: rep.unwatched.length - 12 })}</Button></li> : null}
                   </ul>
                 </section>
               ) : null}

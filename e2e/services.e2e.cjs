@@ -216,7 +216,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   check('help closes', true);
   await page.getByRole('button', { name: 'Nuevo servicio' }).click();
   await dialog().waitFor();
-  await dialog().getByRole('button', { name: 'Ayuda de direcciones y opciones' }).first().click();
+  await dialog().getByRole('link', { name: 'Ayuda de direcciones y opciones' }).first().click(); // the inline help in the editor is a link
   await page.getByTestId('help-srt').waitFor();
   check('help from the editor opens already filtered to inputs', (await page.getByTestId('help-udp-out').count()) === 0 && await page.getByTestId('help-udp-in').isVisible());
   await page.keyboard.press('Escape');

@@ -75,6 +75,7 @@ export function NodeConfigCard({ client }: { client: AgentClient }) {
             <Upload size={16} aria-hidden />
             {t.nodeConfig.import}
           </Button>
+          {/* native: hidden file picker opened from a HeroUI Button; HeroUI has no file trigger */}
           <input
             ref={file}
             type="file"

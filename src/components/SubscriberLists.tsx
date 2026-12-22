@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Button, toast, type UseOverlayStateReturn } from "@heroui/react";
+import { Button, ToggleButton, toast, type UseOverlayStateReturn } from "@heroui/react";
 import { Copy, Download, KeyRound, RefreshCw } from "lucide-react";
 import type { IptvApi, ListLinks } from "../core/agent/iptv";
 import { copyText } from "../core/clipboard";
 import { fmt, t } from "../i18n/es";
+import { Choice } from "./Choice";
 import { ResponsiveOverlay } from "./ResponsiveOverlay";
 
 const S = t.iptv.lists;
@@ -76,15 +77,15 @@ export function SubscriberLists({ state, api, id, name }: { state: UseOverlaySta
           {links.origins.length > 1 ? (
             <section className={group}>
               <h3 className="px-1 text-sm font-semibold">{S.origin}</h3>
-              <div role="radiogroup" aria-label={S.origin} className="flex flex-wrap gap-1.5">
+              <Choice aria-label={S.origin} value={String(origin)} onChange={(v) => setOrigin(Number(v))} isDetached className="flex w-full flex-wrap justify-start gap-1.5">
                 {links.origins.map((o, i) => (
-                  <button key={o} type="button" role="radio" aria-checked={origin === i} onClick={() => setOrigin(i)}
-                    className={`min-w-0 truncate rounded-xl border px-3 py-1.5 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)] ${origin === i
+                  <ToggleButton key={o} id={String(i)}
+                    className={`plain min-w-0 max-w-full truncate rounded-xl border px-3 py-1.5 font-mono text-xs ${origin === i
                       ? "border-[var(--accent)] bg-[color-mix(in_oklab,var(--accent)_12%,var(--surface))] font-semibold" : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)]"}`}>
                     {o}
-                  </button>
+                  </ToggleButton>
                 ))}
-              </div>
+              </Choice>
               <p className="px-1 text-xs text-[var(--muted)]">{S.originHelp}</p>
             </section>
           ) : (

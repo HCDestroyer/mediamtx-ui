@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Chip, EmptyState, Input, TextField } from "@heroui/react";
+import { Button, Chip, EmptyState, Input, Link, TextField } from "@heroui/react";
 import { RefreshCw, ScrollText } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import type { AuditEntry, AuditKind, AuditQuery } from "../core/agent/types";
@@ -125,7 +125,7 @@ export default function AuditPage() {
                   <div className="min-w-0 flex-1">
                     <p className="break-words">
                       {e.service && (
-                        <button type="button" className="mr-1 font-mono text-xs text-[var(--accent)] underline" onClick={() => setService(e.service!)}>{e.service}</button>
+                        <Link className="mr-1 font-mono text-xs text-[var(--accent)] underline" onPress={() => setService(e.service!)}>{e.service}</Link>
                       )}
                       {entryTitle(e)}
                     </p>

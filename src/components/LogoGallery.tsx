@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { Button, Checkbox, Chip, Input, Label, SearchField, Spinner, TextField, toast, useOverlayState } from "@heroui/react";
+import { Button, Checkbox, Chip, Input, Label, SearchField, Spinner, TextField, ToggleButton, toast, useOverlayState } from "@heroui/react";
 import { Check, Copy, ImageOff, ImagePlus, Moon, Pencil, Sparkles, Sun, Trash2, Upload, Wand2 } from "lucide-react";
 import type { AutoLogoReport, IptvApi, IptvChannel, IptvLogo } from "../core/agent/iptv";
 import { logoSrc } from "../core/agent/iptv";
 import { copyText } from "../core/clipboard";
 import { mostAlike } from "../core/agent/similar";
 import { fmt, t } from "../i18n/es";
+import { Choice } from "./Choice";
 import { ResponsiveOverlay } from "./ResponsiveOverlay";
 import { RowMenu } from "./RowMenu";
 import { StickyBar } from "./StickyBar";
@@ -61,15 +62,16 @@ function LogoTile({ logo, dark, size = 64 }: { logo: string; dark: boolean; size
 
 function BgSwitch({ dark, onChange }: { dark: boolean; onChange: (v: boolean) => void }) {
   return (
-    <div role="radiogroup" aria-label={L.background} className="flex gap-1 rounded-xl bg-[var(--surface-secondary)] p-1">
+    <Choice aria-label={L.background} value={dark ? "dark" : "light"} onChange={(v) => onChange(v === "dark")} isDetached
+      className="flex gap-1 rounded-xl bg-[var(--surface-secondary)] p-1">
       {[false, true].map((d) => (
-        <button key={String(d)} type="button" role="radio" aria-checked={dark === d} onClick={() => onChange(d)}
-          className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)] ${dark === d
+        <ToggleButton key={String(d)} id={d ? "dark" : "light"}
+          className={`plain flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold ${dark === d
             ? "bg-[var(--surface)] text-[var(--foreground)] shadow-sm" : "text-[var(--muted)]"}`}>
           {d ? <Moon size={13} aria-hidden /> : <Sun size={13} aria-hidden />}{d ? L.dark : L.light}
-        </button>
+        </ToggleButton>
       ))}
-    </div>
+    </Choice>
   );
 }
 
@@ -87,6 +89,7 @@ function DropZone({ onFiles, compact, children }: { onFiles: (f: FileList) => vo
       className={`flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed text-center transition-colors ${over
         ? "border-[var(--accent)] bg-[color-mix(in_oklab,var(--accent)_8%,var(--surface))]" : "border-[var(--border)] bg-[var(--surface)]"} ${compact ? "px-4 py-4" : "px-6 py-10"}`}
       data-testid="logo-drop">
+      {/* native: hidden file picker opened from a HeroUI Button; HeroUI has no file trigger */}
       <input ref={input} type="file" accept={ACCEPT} multiple hidden onChange={(e) => { if (e.target.files?.length) onFiles(e.target.files); e.target.value = ""; }} />
       {children}
       <Button size="sm" variant="secondary" onPress={() => input.current?.click()}><Upload size={14} aria-hidden /> {L.pick}</Button>
@@ -332,7 +335,7 @@ function AutoLogos({ state, api, onDone }: { state: ReturnType<typeof useOverlay
                 <li key={m.serviceId} className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg px-2 py-1 odd:bg-[var(--surface-secondary)]">
                   <Checkbox isSelected={!declined.has(m.serviceId)} aria-label={fmt(L.keepMatch, { name: m.channel })} isDisabled={pending}
                     onChange={(on) => setDeclined((d) => { const n = new Set(d); if (on) n.delete(m.serviceId); else n.add(m.serviceId); return n; })}>
-                    <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
+                    <Checkbox.Content><Checkbox.Control><Checkbox.Indicator /></Checkbox.Control></Checkbox.Content>
                   </Checkbox>
                   {m.logo ? <LogoTile logo={m.logo} dark={false} size={32} /> : <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--surface-secondary)]"><ImagePlus size={14} aria-hidden /></span>}
                   <span className={`min-w-0 flex-1 basis-32 break-words font-medium ${declined.has(m.serviceId) ? "text-[var(--muted)] line-through" : ""}`}>{m.channel}</span>
@@ -410,6 +413,7 @@ function LogoChooser({ state, api, name, value, logos, reload, onPick }: {
             </SearchField.Group>
           </SearchField>
           <BgSwitch dark={dark} onChange={setDark} />
+          {/* native: hidden file picker opened from a HeroUI Button; HeroUI has no file trigger */}
           <input ref={input} type="file" accept={ACCEPT} multiple hidden onChange={async (e) => {
             const files = e.target.files;
             e.target.value = "";
@@ -447,12 +451,12 @@ function LogoChoices({ logos, dark, value, onPick }: { logos: IptvLogo[]; dark: 
         const on = l.path === value;
         return (
           <li key={l.id}>
-            <button type="button" onClick={() => onPick(l)} aria-pressed={on} title={l.name}
-              className={`flex w-full flex-col items-center gap-1.5 rounded-xl border p-2 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus)] ${on
+            <ToggleButton isSelected={on} onChange={() => onPick(l)} aria-label={l.name}
+              className={`plain flex w-full flex-col items-center gap-1.5 rounded-xl border p-2 text-xs transition-colors ${on
                 ? "border-[var(--accent)] bg-[color-mix(in_oklab,var(--accent)_10%,var(--surface))]" : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"}`}>
               <LogoTile logo={l.path} dark={dark} size={64} />
-              <span className="w-full truncate text-center font-medium">{l.name}</span>
-            </button>
+              <span className="w-full truncate text-center font-medium" title={l.name}>{l.name}</span>
+            </ToggleButton>
           </li>
         );
       })}

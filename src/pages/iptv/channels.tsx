@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import { Choice } from "../../components/Choice";
 import { LogoPicker } from "../../components/LogoGallery";
 import { StickyBar } from "../../components/StickyBar";
-import { Button, Card, Chip, ComboBox, Input, Label, ListBox, SearchField, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
+import { Button, Card, Chip, ComboBox, Input, Label, ListBox, SearchField, Spinner, TextArea, TextField, ToggleButton, toast, useOverlayState } from "@heroui/react";
 import { ArrowDown, Tv, ListVideo, ArrowUp, Baby, Pencil, Plus, Trash2, X } from "lucide-react";
 import { type IptvApi, type IptvCategory, type IptvChannel, type IptvSummary, type BlockHit, type AvailabilityReport } from "../../core/agent/iptv";
 import { ResponsiveOverlay } from "../../components/ResponsiveOverlay";
@@ -199,7 +200,7 @@ export function SignalCard({ api }: { api: IptvApi }) {
               </li>
             ))}
           </ul>
-          {lost.length > shown.length ? <button type="button" className="self-start text-xs underline" onClick={() => setAll(true)}>{fmt(S.more, { n: lost.length - shown.length })}</button> : null}
+          {lost.length > shown.length ? <Button className="plain self-start text-xs underline" onPress={() => setAll(true)}>{fmt(S.more, { n: lost.length - shown.length })}</Button> : null}
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[var(--muted)]">
             {([["bg-[var(--success)]", S.legendFine], ["bg-[var(--warning)]", S.legendSome], ["bg-[var(--danger)]", S.legendMuch], ["bg-[var(--surface-secondary)]", S.legendNone]] as const).map(([c, l]) => (
               <span key={l} className="flex items-center gap-1.5"><span className={`size-2.5 rounded-[3px] ${c}`} aria-hidden />{l}</span>
@@ -222,7 +223,7 @@ export function ChannelsSection({ api, catalog, onChange }: { api: IptvApi; cata
   const shown = catalog.channels.filter((c) => (cat === "all" || c.categoryId === cat)
     && (!q || c.name.toLowerCase().includes(q) || String(c.number ?? "").includes(q) || (c.epgId ?? "").toLowerCase().includes(q)));
   const used = catalog.categories.filter((c) => catalog.channels.some((ch) => ch.categoryId === c.id));
-  const chip = (on: boolean) => `whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus)] ${on
+  const chip = (on: boolean) => `plain whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${on
     ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]" : "border-[var(--border)] text-[var(--muted)] hover:text-[var(--foreground)]"}`;
   return (
     <>
@@ -236,14 +237,16 @@ export function ChannelsSection({ api, catalog, onChange }: { api: IptvApi; cata
               <SearchField.ClearButton />
             </SearchField.Group>
           </SearchField>
-          <div role="group" aria-label={T.ch.category} className="flex flex-wrap gap-1.5">
-            <button type="button" className={chip(cat === "all")} aria-pressed={cat === "all"} onClick={() => setCat("all")}>{T.ch.allCats} · {catalog.channels.length}</button>
+          {/* Pressing the chosen category again (or "all") goes back to all of them. */}
+          <Choice aria-label={T.ch.category} value={String(cat)} onChange={(v) => setCat(v === "all" ? "all" : Number(v))} onClear={() => setCat("all")}
+            isDetached className="flex w-full flex-wrap justify-start gap-1.5">
+            <ToggleButton id="all" className={chip(cat === "all")}>{T.ch.allCats} · {catalog.channels.length}</ToggleButton>
             {used.map((c) => (
-              <button key={c.id} type="button" className={chip(cat === c.id)} aria-pressed={cat === c.id} onClick={() => setCat(cat === c.id ? "all" : c.id)}>
+              <ToggleButton key={c.id} id={String(c.id)} className={chip(cat === c.id)}>
                 {c.name} · {catalog.channels.filter((ch) => ch.categoryId === c.id).length}
-              </button>
+              </ToggleButton>
             ))}
-          </div>
+          </Choice>
         </StickyBar>
         {shown.length === 0 ? <p className="py-8 text-center text-sm text-[var(--muted)]">{T.ch.noMatch}</p> : (
           <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]" data-testid="iptv-channels">

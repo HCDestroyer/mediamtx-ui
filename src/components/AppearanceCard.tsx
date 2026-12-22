@@ -1,6 +1,7 @@
-import { Card } from "@heroui/react";
+import { Card, ToggleButton } from "@heroui/react";
 import { Check } from "lucide-react";
 import { t } from "../i18n/es";
+import { Choice } from "./Choice";
 import { ACCENTS, usePrefs, type AccentPref, type TextSizePref, type ThemePref } from "../store/prefs";
 
 const T = t.appearance;
@@ -13,16 +14,16 @@ const SWATCH: Record<AccentPref, string> = {
 /** Segmented choice: a row of buttons, one pressed. */
 function Segmented<V extends string>({ label, value, options, onChange }: { label: string; value: V; options: Array<[V, string]>; onChange: (v: V) => void }) {
   return (
-    <div role="group" aria-label={label} className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2">
       <span className="text-sm font-medium">{label}</span>
-      <div className="flex w-fit flex-wrap gap-1 rounded-xl bg-[var(--surface-secondary)] p-1">
+      <Choice<V> aria-label={label} value={value} onChange={onChange} isDetached className="flex w-fit max-w-full flex-wrap justify-start gap-1 rounded-xl bg-[var(--surface-secondary)] p-1">
         {options.map(([id, text]) => (
-          <button key={id} type="button" aria-pressed={value === id} onClick={() => onChange(id)}
-            className={`min-h-10 rounded-lg px-4 text-sm font-semibold transition-colors ${value === id ? "bg-[var(--surface)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--foreground)]"}`}>
+          <ToggleButton key={id} id={id}
+            className={`plain min-h-10 rounded-lg px-4 text-sm font-semibold transition-colors ${value === id ? "bg-[var(--surface)] shadow-sm" : "text-[var(--muted)] hover:text-[var(--foreground)]"}`}>
             {text}
-          </button>
+          </ToggleButton>
         ))}
-      </div>
+      </Choice>
     </div>
   );
 }
@@ -40,19 +41,19 @@ export function AppearanceCard() {
         <Card.Description>{T.help}</Card.Description>
       </Card.Header>
       <Card.Content className="flex flex-col gap-6">
-        <div role="group" aria-label={T.theme} className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2">
           <span className="text-sm font-medium">{T.theme}</span>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <Choice<AccentPref> aria-label={T.theme} value={accent} onChange={setAccent} isDetached className="grid w-full grid-cols-2 gap-2 sm:grid-cols-3">
             {ACCENTS.map((id) => (
-              <button key={id} type="button" aria-pressed={accent === id} onClick={() => setAccent(id)} data-testid={`accent-${id}`}
-                className={`flex min-h-12 items-center gap-3 rounded-xl border-2 bg-[var(--surface)] px-3 text-left text-sm font-semibold transition-colors ${accent === id ? "border-[var(--accent)]" : "border-[var(--border)] hover:border-[var(--muted)]"}`}>
+              <ToggleButton key={id} id={id} data-testid={`accent-${id}`}
+                className={`plain flex min-h-12 items-center gap-3 rounded-xl border-2 bg-[var(--surface)] px-3 text-left text-sm font-semibold transition-colors ${accent === id ? "border-[var(--accent)]" : "border-[var(--border)] hover:border-[var(--muted)]"}`}>
                 <span className="grid size-6 shrink-0 place-items-center rounded-md" style={{ background: SWATCH[id] }}>
                   {accent === id ? <Check size={14} color={id === "ambar" || id === "lima" ? "#16181d" : "#ffffff"} aria-hidden /> : null}
                 </span>
                 {T.accents[id]}
-              </button>
+              </ToggleButton>
             ))}
-          </div>
+          </Choice>
         </div>
         <div className="flex flex-wrap gap-6">
           <Segmented<ThemePref> label={T.mode} value={theme} onChange={setTheme}

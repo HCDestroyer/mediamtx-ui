@@ -111,10 +111,10 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   check('grouping can be turned off (flat list shows the channel column)', (await page.locator('[data-testid^="group-"]').count()) === 0 && (await page.getByRole('columnheader', { name: 'Canal' }).count()) === 1);
   check('the grouping choice is remembered', (await page.evaluate(() => localStorage.getItem('nodo:connections-group'))) === '0');
   await page.getByText('Agrupar por canal', { exact: true }).click();
-  await page.getByRole('group', { name: 'Mostrar' }).getByRole('button', { name: /^Publican/ }).click(); // quick views are toggle buttons
+  await page.getByRole('radiogroup', { name: 'Mostrar' }).getByRole('radio', { name: /^Publican/ }).click(); // quick views are a single-choice toggle group
   await page.waitForFunction(() => [...document.querySelectorAll('[data-testid^="conn-"]')].every((e) => /Publica/.test(e.textContent || '')));
   check('role filter keeps only publishers', (await rows()) >= 1);
-  await page.getByRole('group', { name: 'Mostrar' }).getByRole('button', { name: /^Todas/ }).click(); // quick views are toggle buttons
+  await page.getByRole('radiogroup', { name: 'Mostrar' }).getByRole('radio', { name: /^Todas/ }).click(); // quick views are a single-choice toggle group
   await page.getByRole('button', { name: 'Origen' }).click();
   await page.getByRole('option', { name: 'Canales de Nodo' }).click();
   await page.waitForFunction(() => document.querySelectorAll('[data-testid^="conn-"]').length === 0 && document.querySelectorAll('[data-testid^="svc-conn-"]').length === 1);

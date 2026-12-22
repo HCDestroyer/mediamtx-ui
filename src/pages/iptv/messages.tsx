@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Button, Card, Chip, Form, Label, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
+import { Button, Card, Chip, Form, Label, TextArea, TextField, ToggleButton, toast, useOverlayState } from "@heroui/react";
 import { Repeat, Bell, Tv, Users, Clock, Radio, Megaphone, Pause, Pencil, Play, Plus, Trash2, Upload } from "lucide-react";
 import { type IptvApi, messageLive, type IptvMessage, type MessageKind, type MessageTarget, type MessagePosition, MESSAGE_POSITIONS } from "../../core/agent/iptv";
+import { Choice } from "../../components/Choice";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../../components/StateViews";
 import { ResponsiveOverlay } from "../../components/ResponsiveOverlay";
 import { SwitchField } from "../../components/SwitchField";
@@ -28,13 +29,16 @@ export function messageState(m: IptvMessage, now = new Date()): "on" | "schedule
 export const MESSAGE_COLOR = { on: "success", scheduled: "accent", paused: "default", ended: "default" } as const;
 
 /** The TV screen in small: nine places to pick (the sides, the corners, the middle), the one picked lit as the TV
- * will show it. Arrow keys move between them, as in a radio group. */
+ * will show it. Arrow keys move between them in two dimensions and pick as they go, as in a radio group. */
 export function PlacePicker({ value, onChange }: { value: MessagePosition; onChange: (v: MessagePosition) => void }) {
   const M = T.msg;
   const cells = useRef<Array<HTMLButtonElement | null>>([]);
-  const move = (event: React.KeyboardEvent, i: number) => {
+  // Runs in the capture phase, before the toggle group's own (one-dimensional) arrow keys.
+  const move = (event: React.KeyboardEvent) => {
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[event.key];
-    if (step === undefined) return;
+    const i = cells.current.findIndex((c) => c === event.target);
+    if (step === undefined || i < 0) return;
+    event.stopPropagation();
     const next = i + step;
     if (next < 0 || next > 8 || (Math.abs(step) === 1 && Math.floor(next / 3) !== Math.floor(i / 3))) return;
     const p = MESSAGE_POSITIONS[next];
@@ -44,19 +48,20 @@ export function PlacePicker({ value, onChange }: { value: MessagePosition; onCha
     cells.current[next]?.focus();
   };
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2" onKeyDownCapture={move}>
       <Label id="iptv-msg-place-label">{M.position}</Label>
-      <div role="radiogroup" aria-labelledby="iptv-msg-place-label" data-testid="iptv-msg-place"
+      <Choice<MessagePosition> aria-labelledby="iptv-msg-place-label" value={value} onChange={onChange} isDetached data-testid="iptv-msg-place"
         className="grid aspect-video w-full max-w-[15rem] grid-cols-3 grid-rows-3 gap-1.5 rounded-xl border-[6px] border-[var(--foreground)] bg-[var(--surface-secondary)] p-1.5">
         {MESSAGE_POSITIONS.map((p, i) => {
           const on = value === p;
           return (
-            <button key={p} ref={(el) => { cells.current[i] = el; }} type="button" role="radio" aria-checked={on} aria-label={M.positions[p]}
-              title={M.positions[p]} tabIndex={on ? 0 : -1} onClick={() => onChange(p)} onKeyDown={(e) => move(e, i)}
-              className={`rounded-md outline-offset-2 transition-colors focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${on ? "bg-[var(--accent)]" : "bg-[var(--surface)] hover:bg-[color-mix(in_oklab,var(--accent)_25%,var(--surface))]"}`} />
+            <ToggleButton key={p} id={p} ref={(el: HTMLButtonElement | null) => { cells.current[i] = el; }} aria-label={M.positions[p]} excludeFromTabOrder={!on}
+              className={`plain size-full rounded-md transition-colors ${on ? "bg-[var(--accent)]" : "bg-[var(--surface)] hover:bg-[color-mix(in_oklab,var(--accent)_25%,var(--surface))]"}`}>
+              <span aria-hidden title={M.positions[p]} className="block size-full" />
+            </ToggleButton>
           );
         })}
-      </div>
+      </Choice>
       <p className="text-xs text-[var(--muted)]"><span className="font-medium text-[var(--foreground)]">{M.positions[value]}</span> · {M.positionHelp}</p>
     </div>
   );
@@ -170,6 +175,7 @@ export function MessageForm({ state, api, catalog, editing, onDone }: {
               <FormGroup title={M.image} help={M.imageHelp} icon={Upload} cols={1} testId="iptv-msg-image">
                 <div className="flex flex-wrap items-center gap-3">
                   {image ? <img src={image} alt={M.image} className="h-24 max-w-[12rem] rounded-lg object-cover" /> : null}
+                  {/* native: hidden file picker opened from a HeroUI Button; HeroUI has no file trigger */}
                   <input ref={imageInput} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { pickImage(e.target.files?.[0]); e.target.value = ""; }} />
                   <Button size="sm" variant="secondary" onPress={() => imageInput.current?.click()}><Upload size={14} aria-hidden /> {M.imagePick}</Button>
                   {image ? <Button size="sm" variant="ghost" onPress={() => { setImage(""); setImageChanged(true); }}><Trash2 size={14} aria-hidden /> {M.imageRemove}</Button> : null}

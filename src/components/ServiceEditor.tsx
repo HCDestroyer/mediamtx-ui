@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Alert, Button, FieldError, Form, Input, Label, ListBox, Select, TextField, type UseOverlayStateReturn } from "@heroui/react";
+import { Alert, Button, FieldError, Form, Input, Label, Link, ListBox, Select, TextField, type UseOverlayStateReturn } from "@heroui/react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { AgentError } from "../core/agent/api";
 import {
@@ -215,7 +215,7 @@ function EditorBody({ state, service, program, status, takenNumbers, onSave }: S
     { id: "inputs", label: t.services.form.tabs.inputs, invalid: problems.inputs, content: (<>
         <fieldset className="flex min-w-0 flex-col gap-2">
           <legend className="text-sm font-medium">{t.services.form.inputsTitle}</legend>
-          <p className="text-xs text-[var(--muted)]">{t.services.form.inputsHelp} <button type="button" onClick={() => useHelp.getState().show("input")} className="ml-1 font-medium text-[var(--accent)] underline">{t.help.open}</button></p>
+          <p className="text-xs text-[var(--muted)]">{t.services.form.inputsHelp} <Link onPress={() => useHelp.getState().show("input")} className="ml-1 text-[var(--accent)] underline">{t.help.open}</Link></p>
           {/* One compact row per input (order, address, state); only the selected one is open below. */}
           <ol className="flex flex-col gap-1.5" aria-label={t.services.form.inputsTitle} data-testid="input-list">
             {form.inputs.map((input, i) => {
@@ -223,9 +223,9 @@ function EditorBody({ state, service, program, status, takenNumbers, onSave }: S
               const selected = i === current;
               return (
                 <li key={i} data-testid={`input-row-${i}`} className={`flex items-center gap-1 rounded-xl border px-1 py-1 ${selected ? "border-[var(--accent)] bg-[var(--surface-secondary)]" : "border-[var(--border)]"}`}>
-                  <button
-                    type="button" onClick={() => setCurrent(i)} aria-current={selected ? "true" : undefined}
-                    className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left"
+                  <Button
+                    onPress={() => setCurrent(i)} aria-current={selected ? "true" : undefined}
+                    className="plain flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left"
                   >
                     <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${i === 0 ? "bg-[var(--accent)] text-[var(--accent-foreground)]" : "bg-[var(--surface-tertiary,var(--surface-secondary))] text-[var(--muted)]"}`}>
                       {i === 0 ? t.services.form.primary : fmt(t.services.form.backupN, { n: i })}
@@ -235,7 +235,7 @@ function EditorBody({ state, service, program, status, takenNumbers, onSave }: S
                     </span>
                     {input.liveEnabled ? <span className="shrink-0 text-[11px] text-[var(--muted)]">{t.services.live.open}</span> : null}
                     {bad ? <span role="img" aria-label={t.common.needsAttention} className="size-2 shrink-0 rounded-full bg-[var(--danger)]" /> : null}
-                  </button>
+                  </Button>
                   <Button isIconOnly size="sm" variant="ghost" aria-label={t.services.form.moveUp} onPress={() => moveInput(i, -1)} isDisabled={i === 0}>
                     <ArrowUp size={14} aria-hidden />
                   </Button>
@@ -524,7 +524,7 @@ function EditorBody({ state, service, program, status, takenNumbers, onSave }: S
     { id: "outputs", label: t.services.form.tabs.outputs, invalid: problems.outputs, content: (<>
         <fieldset className="flex flex-col gap-2">
           <legend className="text-sm font-medium">{t.services.form.outputsTitle}</legend>
-          <p className="text-xs text-[var(--muted)]">{t.services.form.outputsHelp} <button type="button" onClick={() => useHelp.getState().show("output")} className="ml-1 font-medium text-[var(--accent)] underline">{t.help.open}</button></p>
+          <p className="text-xs text-[var(--muted)]">{t.services.form.outputsHelp} <Link onPress={() => useHelp.getState().show("output")} className="ml-1 text-[var(--accent)] underline">{t.help.open}</Link></p>
           {form.outputs.map((output, i) => (
             <div key={i} className="flex items-start gap-2">
               <AddressField

@@ -65,15 +65,14 @@ function SortHead({ label, k, sort, onSort, align }: { label: string; k: SortKey
   const active = sort?.key === k ? sort : null;
   return (
     <span role="columnheader" aria-sort={active ? (active.dir === "asc" ? "ascending" : "descending") : "none"} className={align === "right" ? "text-right" : ""}>
-      <button
-        type="button"
-        onClick={() => onSort(nextSort(sort, k))}
+      <Button
+        onPress={() => onSort(nextSort(sort, k))}
         aria-label={`${fmt(t.connections.view.sortBy, { col: label })}${active ? ` (${active.dir === "asc" ? t.connections.view.sortAsc : t.connections.view.sortDesc})` : ""}`}
-        className={`inline-flex items-center gap-1 rounded hover:text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-[var(--focus)] ${active ? "text-[var(--foreground)]" : ""}`}
+        className={`plain inline-flex items-center gap-1 rounded hover:text-[var(--foreground)] ${active ? "text-[var(--foreground)]" : ""}`}
       >
         {label}
         {active ? active.dir === "asc" ? <ArrowUp size={12} aria-hidden /> : <ArrowDown size={12} aria-hidden /> : null}
-      </button>
+      </Button>
     </span>
   );
 }
@@ -81,12 +80,11 @@ function SortHead({ label, k, sort, onSort, align }: { label: string; k: SortKey
 function GroupHeader({ group: g, open, onToggle }: { group: ConnGroup; open: boolean; onToggle: (id: string) => void }) {
   const name = g.name || t.connections.noPath;
   return (
-    <button
-      type="button"
-      onClick={() => onToggle(g.id)}
+    <Button
+      onPress={() => onToggle(g.id)}
       aria-expanded={open}
       aria-label={fmt(t.connections.view.toggleGroup, { name })}
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-[var(--surface-secondary)] px-3 py-2 text-left text-sm xl:mt-3 xl:rounded-lg"
+      className="plain flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-[var(--surface-secondary)] px-3 py-2 text-left text-sm xl:mt-3 xl:rounded-lg"
     >
       {open ? <ChevronDown size={16} aria-hidden className="text-[var(--muted)]" /> : <ChevronRight size={16} aria-hidden className="text-[var(--muted)]" />}
       {g.number ? <span className="font-mono text-xs text-[var(--muted)]">{g.number}</span> : null}
@@ -100,7 +98,7 @@ function GroupHeader({ group: g, open, onToggle }: { group: ConnGroup; open: boo
       {g.inMbps > 0 || g.outMbps > 0 ? (
         <span className="text-xs tabular-nums text-[var(--muted)]">{fmt(t.connections.view.groupRate, { inn: formatMbps(g.inMbps), out: formatMbps(g.outMbps) })}</span>
       ) : null}
-    </button>
+    </Button>
   );
 }
 

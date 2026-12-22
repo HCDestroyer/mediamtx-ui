@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Button, Card, Chip, Input, Label, TextField, toast } from "@heroui/react";
+import { Button, Card, Chip, Input, Label, Tabs, TextField, toast } from "@heroui/react";
 import { Copy, Route } from "lucide-react";
 import { exitsOf, isIPv4, sourceRouting } from "../core/agent/sourceRouting";
 import type { HostView } from "../core/agent/types";
@@ -72,25 +72,28 @@ export function ExitsCard({ view }: { view: HostView }) {
         {allCovered ? <p className="text-sm text-[var(--success)]">{E.allCovered}</p> : null}
         {missing.length ? <p className="text-sm text-[var(--warning)]">{fmt(E.missingGateway, { ifaces: missing.map((m) => m.iface).join(", ") })}</p> : null}
         {script ? (
-          <section className="flex min-w-0 flex-col gap-2">
-            <div role="tablist" aria-label={E.title} className="flex flex-wrap gap-1.5">
-              {(["now", "netplan"] as const).map((m) => (
-                <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)}
-                  className={`rounded-xl border px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus)] ${mode === m
-                    ? "border-[var(--accent)] bg-[color-mix(in_oklab,var(--accent)_12%,var(--surface))] font-semibold" : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)]"}`}>
-                  {m === "now" ? E.now : E.netplan}
-                </button>
-              ))}
-            </div>
-            <p className="text-xs text-[var(--muted)]">{mode === "now" ? E.nowHelp : E.netplanHelp}</p>
-            <div className="relative min-w-0">
-              <pre data-testid="exits-script" className="max-h-80 overflow-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 pr-12 font-mono text-xs leading-relaxed">{text}</pre>
-              <Button isIconOnly size="sm" variant="secondary" aria-label={E.copy} className="absolute right-2 top-2"
-                onPress={() => void copyText(text).then((ok) => (ok ? toast.success(E.copied) : toast.danger(t.iptv.lists.copyFailed)))}>
-                <Copy size={14} aria-hidden />
-              </Button>
-            </div>
-          </section>
+          <Tabs selectedKey={mode} onSelectionChange={(key) => setMode(key as typeof mode)} className="min-w-0">
+            <Tabs.ListContainer className="w-fit max-w-full">
+              <Tabs.List aria-label={E.title}>
+                {(["now", "netplan"] as const).map((m) => (
+                  <Tabs.Tab key={m} id={m} className="px-3">
+                    {m === "now" ? E.now : E.netplan}
+                    <Tabs.Indicator />
+                  </Tabs.Tab>
+                ))}
+              </Tabs.List>
+            </Tabs.ListContainer>
+            <Tabs.Panel id={mode} className="flex min-w-0 flex-col gap-2 p-0">
+              <p className="text-xs text-[var(--muted)]">{mode === "now" ? E.nowHelp : E.netplanHelp}</p>
+              <div className="relative min-w-0">
+                <pre data-testid="exits-script" className="max-h-80 overflow-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 pr-12 font-mono text-xs leading-relaxed">{text}</pre>
+                <Button isIconOnly size="sm" variant="secondary" aria-label={E.copy} className="absolute right-2 top-2"
+                  onPress={() => void copyText(text).then((ok) => (ok ? toast.success(E.copied) : toast.danger(t.iptv.lists.copyFailed)))}>
+                  <Copy size={14} aria-hidden />
+                </Button>
+              </div>
+            </Tabs.Panel>
+          </Tabs>
         ) : <p className="text-sm text-[var(--muted)]">{E.needTwo}</p>}
       </Card.Content>
     </Card>
