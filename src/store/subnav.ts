@@ -38,10 +38,17 @@ export function sectionOfHash(hash: string): string {
   return new URLSearchParams(q).get("s") ?? "";
 }
 
+/**
+ * The page an address opens, without its query (`#/play?s=users` → `#/play`). What the panel keys a page by: opening
+ * another part of the same page must not mount it again, or its unsaved changes are lost.
+ */
+export function pageOfHash(hash: string): string {
+  return hash.split("?")[0] || "#/";
+}
+
 /** The address of a part of the page at `hash`: the same path with `?s=part`. */
 export function hashWithSection(hash: string, id: string): string {
-  const path = hash.split("?")[0] || "#/";
-  return `${path}?s=${encodeURIComponent(id)}`;
+  return `${pageOfHash(hash)}?s=${encodeURIComponent(id)}`;
 }
 
 export function useHashSection(): string {

@@ -11,6 +11,7 @@ import { EmbeddedEntry } from "./components/EmbeddedEntry";
 import { useEmbeddedAgent } from "./hooks/useEmbeddedAgent";
 import { useAuth } from "./store/auth";
 import { selectActiveServer, useServers } from "./store/servers";
+import { pageOfHash } from "./store/subnav";
 
 // Every screen is split out to keep the initial bundle small.
 const HomePage = lazy(() => import("./pages/HomePage"));
@@ -154,8 +155,9 @@ function Panel() {
   const route = useHash();
   return (
     <AppShell>
-      {/* Keyed by the address: going to another page clears an error of the last one. */}
-      <ErrorBoundary inline key={route}>
+      {/* Keyed by the page: going to another page clears an error of the last one. Not by the whole address: a part of
+          the same page (?s=users) must not mount it again, or what was being edited there is lost. */}
+      <ErrorBoundary inline key={pageOfHash(route)}>
         <Suspense fallback={<Loading />}>
           <Page />
         </Suspense>
