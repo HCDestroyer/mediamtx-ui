@@ -122,12 +122,21 @@ func TestAuditTargetNamesTheIPTVItem(t *testing.T) {
 }
 
 // Every change made through the panel is in the history and reads in Spanish: each mutating route of the agent and
-// its modules either has an action code with a label in src/i18n/es.ts (audit.actions), or is listed here as one that
-// changes nothing or writes its own entry.
+// its modules either has an action code with a label in the panel's Spanish texts (audit.actions, in src/i18n/es.ts or
+// one of its pieces under src/i18n/es/), or is listed here as one that changes nothing or writes its own entry.
 func TestEveryChangeIsRecordedWithASpanishLabel(t *testing.T) {
 	es, err := os.ReadFile("../../../src/i18n/es.ts")
 	if err != nil {
 		t.Skip("the panel's texts are not next to the agent")
+	}
+	pieces, _ := filepath.Glob("../../../src/i18n/es/*.ts")
+	more, _ := filepath.Glob("../../../src/i18n/es/*/*.ts")
+	for _, f := range append(pieces, more...) {
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		es = append(es, src...)
 	}
 	notChanges := map[string]bool{
 		"POST /api/v1/auth/login": true, "POST /api/v1/auth/login/2fa": true, "POST /api/v1/auth/setup": true, // auth entries
