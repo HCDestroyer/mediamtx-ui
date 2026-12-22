@@ -120,6 +120,8 @@ ya cumple y lo que se puede mejorar, medido el 22 dic 2026:
 - [ ] `api.Server` depende de `*service.Manager` concreto: darle una interfaz mínima (listar, crear, parar…) para probar la API sin el gestor real
 - [ ] App Android: `AppModel.kt` (1.299 líneas) mezcla red, cuenta, estado y reproductor, y `Watch.kt` (1.827) mezcla teclas y dibujo; separar en piezas (cuentas, reproducción, teclado del control remoto) y probar cada una
 - [ ] Panel: `src/pages/iptv/subscribers.tsx` (991 líneas) en formulario, hoja del abonado y facturación
+- [ ] App Android, capas: hoy hay tres carpetas (`data`: red y modelos, `player`: Media3, `ui`: pantallas) y un solo `AppModel` (ViewModel con 45 `StateFlow`) que hace de repositorio, caso de uso y estado. Objetivo: una capa `domain`/repositorios entre `data` y `ui` (cuenta, lineup, reproducción), `AppModel` solo con estado de pantalla, e inyección de dependencias manual (constructor) para probarlo sin Android
+- [ ] Registros de decisiones (ADR): una carpeta `docs/adr/` con una página corta por decisión (contexto, decisión, consecuencias). Las decisiones de hoy están repartidas en el tablero y en los planes; las ya tomadas (Xtream como excepción del 18 dic 2026, firma Ed25519 del servidor, módulos que el núcleo nunca importa, entrega decidida por el operador) se escribirían primero
 - [ ] Convención escrita en el repo (una página): cómo se agrega un módulo, qué puede importar cada paquete y qué se prueba con dobles
 
 ## Decisiones abiertas (plan §10)
