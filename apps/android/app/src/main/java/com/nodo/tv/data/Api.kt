@@ -22,7 +22,7 @@ fun reachError(e: Throwable): String = when (e) {
     is java.net.NoRouteToHostException, is java.net.ConnectException ->
         "No se llega a esa dirección desde este equipo. Revise que esté en la red del servidor (Wi-Fi o cable, no datos móviles) y el puerto."
     is javax.net.ssl.SSLException -> "No se pudo abrir una conexión segura. Pruebe con http:// en lugar de https://."
-    is org.json.JSONException -> "El servidor respondió, pero no como un servidor Xtream. Revise la dirección y el puerto."
+    is org.json.JSONException -> "El servidor respondió, pero no con canales. Revise la dirección y el puerto."
     else -> "No se pudo conectar con ese servidor (${e.javaClass.simpleName}${e.message?.let { ": " + it.take(80) } ?: ""})."
 }
 
@@ -110,7 +110,7 @@ class Api(val origin: String, private val base: String = "/nodo/v1") : NetProbe 
     }
 
     /** The signed site descriptor: the raw body (what was signed) and its signature. */
-    suspend fun site(): Pair<ByteArray, String> = withContext(Dispatchers.IO) {
+    suspend fun site(): ByteArray = withContext(Dispatchers.IO) {
         val c = URL(url("/sitio")).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 6000
@@ -119,7 +119,7 @@ class Api(val origin: String, private val base: String = "/nodo/v1") : NetProbe 
             if (code in 400..499) throw NotNodo(code)
             if (code != 200) throw IOException("sitio $code")
             val body = c.inputStream.use { it.readBytes() }
-            body to (c.getHeaderField("X-Nodo-Signature") ?: "")
+            body
         } finally {
             c.disconnect()
         }

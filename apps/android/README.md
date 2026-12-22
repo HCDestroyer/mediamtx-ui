@@ -10,9 +10,9 @@ con su propio reproductor y por eso puede usar **multicast**: es la app de los S
 ## Cómo funciona
 
 1. **Servidor.** La primera vez pide la dirección (`10.0.0.1:8080`), salvo que venga grabada de fábrica (`NODO_SERVER`).
-2. **Firma.** Pide `GET /nodo/v1/sitio` y verifica la firma Ed25519 con las claves públicas del operador que lleva dentro
-   (`NODO_SITE_KEYS`). Si no valida, muestra "Este servidor no es de su proveedor" y no sigue. Una versión de prueba sin
-   claves se conecta a cualquier Nodo y lo dice en "Mi cuenta" y en el menú técnico.
+2. **Sitio.** Pide `GET /nodo/v1/sitio`. Si la respuesta es la descripción de un Nodo, sigue; si no, muestra "Esa
+   dirección no es un servidor Nodo". Se conecta a cualquier Nodo: no compara la firma de la descripción con llaves
+   del operador (el servidor la sigue firmando).
 3. **Registro.** Se registra con la MAC real cuando el sistema la deja leer (cajas con Android 9 o anterior); si no, con
    un id de instalación. Antes prueba el multicast (el grupo de prueba del sitio), si está en una red de multicast.
 4. **Habilitación.** Muestra el código del equipo y espera. Lo habilitan el panel (**IPTV → Equipos por habilitar**),
@@ -52,10 +52,10 @@ canal.
 - En la TV: con la lista abierta, **▼ ▼ ▼ ▼ ▼ OK**, o **▲ ▼ ▲ ▼ ▲ con las teclas de volumen o de canal** (ver
   «Menú escondido y modo Xtream»). En el teléfono: **7 toques** en la versión, en "Mi cuenta".
 - Pide el PIN de la compilación (`NODO_TECH_PIN`); sin PIN, abre directo.
-- Muestra servidor, firma, equipo, entrega en uso y configurada, red, contadores y versión.
+- Muestra servidor, equipo, entrega en uso y configurada, red, contadores y versión.
 - **Cambiar servidor** y **Pantalla de inicio: Nodo** (modo operador): Nodo pasa a ser el inicio de la caja y la caja
   abre directo en TV. Con el modo `stb` del operador la app también abre sola al encender.
-- **Modo Xtream** (o **Salir del modo Xtream** si ya está en él).
+- **Otro servidor** (o **Dejar el otro servidor** si ya está en él): el modo Xtream.
 
 La guía de todo lo que el operador maneja desde el panel para las TV está en [docs/nodo-tv-guia.md](../../docs/nodo-tv-guia.md).
 
@@ -67,13 +67,12 @@ los toma de `~/nodo-build` (se instalan sin root), y si no hay Gradle usa el *wr
 
 | Variable | Para qué |
 | --- | --- |
-| `NODO_SITE_KEYS` | Claves públicas del sitio (base64, separadas por coma): panel → IPTV → Ajustes → App de Nodo. **Obligatoria en release.** Varias permiten rotar la clave. |
 | `NODO_SERVER` | Servidor grabado de fábrica en las cajas del operador. Vacío: la app lo pregunta. |
 | `NODO_TECH_PIN` | PIN del menú técnico. |
 | `NODO_KEYSTORE`, `NODO_KEYSTORE_PASS`, `NODO_KEY_ALIAS`, `NODO_KEY_PASS` | Clave de firma del APK de release. Va **fuera del repo** y con copia de seguridad: un APK firmado con otra clave no actualiza al anterior. |
 
 ```bash
-NODO_SITE_KEYS=... NODO_KEYSTORE=~/claves/nodo.jks NODO_KEYSTORE_PASS=... NODO_KEY_ALIAS=nodo NODO_KEY_PASS=... \
+NODO_KEYSTORE=~/claves/nodo.jks NODO_KEYSTORE_PASS=... NODO_KEY_ALIAS=nodo NODO_KEY_PASS=... \
   bash apps/android/build.sh assembleRelease
 ```
 
@@ -119,8 +118,11 @@ El modo Xtream reproduce los canales en vivo de un servidor Xtream Codes (el pue
 panel) con el usuario y la contraseña de una línea: categorías, canales por HTTP-TS con HLS de respaldo, favoritos,
 lista y el «ahora y después» del canal en pantalla (`get_short_epg`). Las funciones de Nodo (multicast, modo niños del
 operador, pantalla de pago, mensajes, prueba de red) necesitan la API de Nodo y no están en este modo. La línea queda
-guardada en el equipo; «Salir del modo Xtream» (menú técnico o Mi cuenta → cerrar sesión) la olvida y vuelve al
+guardada en el equipo; «Dejar el otro servidor» (menú técnico o Mi cuenta → cerrar sesión) la olvida y vuelve al
 servidor Nodo.
+
+En pantalla el modo se llama **Otro servidor** («Usar otro servidor», «Agregar otro servidor»): ningún texto que vea el
+televidente nombra Xtream ni a terceros.
 
 ## Mensajes del operador
 

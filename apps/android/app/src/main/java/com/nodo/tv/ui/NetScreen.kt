@@ -44,7 +44,7 @@ internal fun NetScreen(p: NetProgress?, tv: Boolean, onAgain: () -> Unit, onClos
         if (upright) BackBar("Prueba de red", onClose, null, tv) else T("Prueba de red", 38, weight = FontWeight.Black)
         val channel = p?.via == "canal"
         T(
-            if (channel) "Mide la conexión de este equipo con el servidor Xtream. La velocidad se mide con el canal que estaba viendo, que se pausa unos segundos y vuelve solo."
+            if (channel) "Mide la conexión de este equipo con el servidor. La velocidad se mide con el canal que estaba viendo, que se pausa unos segundos y vuelve solo."
             else "Mide la conexión de este equipo con el servidor de Nodo. El resultado también llega al operador.",
             19, C.soft,
         )

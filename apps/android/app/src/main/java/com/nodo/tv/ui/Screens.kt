@@ -177,7 +177,7 @@ fun ServerScreen(initial: String, error: String, onConnect: (String) -> Unit, on
             if (error.isNotEmpty()) T(error, 18, C.red)
             Row(horizontalArrangement = Arrangement.spacedBy(px(16))) {
                 NodoButton("Conectar", { onConnect(value) }, primary = true)
-                NodoButton("Usar una cuenta Xtream", onXtream)
+                NodoButton("Usar otro servidor", onXtream)
             }
             onAccounts?.let { NodoButton("Ajustes y cuentas", it) }
         }
@@ -221,9 +221,9 @@ fun XtreamScreen(server: String, user: String, error: String, busy: Boolean, sav
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Solid {
         Column(Modifier.width(px(720)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(px(18))) {
-            Mono("XC", 72)
-            T("Cuenta Xtream", 36, weight = FontWeight.Black)
-            T("Canales en vivo de su servidor Xtream con el usuario y la contraseña de su línea. Las funciones de Nodo (multicast, modo niños, pagos, mensajes) no están con estas cuentas.", 18, C.muted)
+            Mono("OS", 72)
+            T("Otro servidor", 36, weight = FontWeight.Black)
+            T("Canales en vivo de otro servidor, con el usuario y la contraseña de su línea. Las funciones de Nodo (multicast, modo niños, pagos, mensajes) no están con estas cuentas.", 18, C.muted)
             Field(s, { s = it }, "Servidor (http://dirección:puerto)", keyboard = KeyboardType.Uri, focus = focus, next = true)
             Field(u, { u = it }, "Usuario", next = true)
             Field(p, { p = it }, "Contraseña", password = true, done = { onLogin(s, u, p) })
@@ -272,7 +272,7 @@ fun AccountsScreen(
                         onClick = { if (!inUse) onPick(a) },
                         chevron = false,
                         focus = if (i == 0) first else null,
-                        leading = { Mono(if (a.xtream) "XC" else "N", 52, bg = if (a.xtream) C.track else C.gold, fg = if (a.xtream) C.text else C.ink, exact = true) },
+                        leading = { Mono(if (a.xtream) "OS" else "N", 52, bg = if (a.xtream) C.track else C.gold, fg = if (a.xtream) C.text else C.ink, exact = true) },
                         trailing = {
                             Row(horizontalArrangement = Arrangement.spacedBy(px(10)), verticalAlignment = Alignment.CenterVertically) {
                                 if (inUse) Pill("En uso", C.green)
@@ -288,7 +288,7 @@ fun AccountsScreen(
                 SettingRow("Agregar servidor Nodo", onClick = { onAdd(false) }, focus = if (accounts.isEmpty()) first else null,
                     leading = { Mono("+", 52, bg = C.chip, fg = C.gold, exact = true) })
                 RowLine()
-                SettingRow("Agregar cuenta Xtream", onClick = { onAdd(true) },
+                SettingRow("Agregar otro servidor", onClick = { onAdd(true) },
                     leading = { Mono("+", 52, bg = C.chip, fg = C.gold, exact = true) })
             }
             if (formFactor.isNotEmpty()) {
@@ -390,7 +390,7 @@ fun PendingScreen(
                         NodoButton("Usar usuario y contraseña", { form = true }, primary = true, focus = first)
                         NodoButton("Cambiar servidor", onChangeServer)
                     }
-                    NodoButton("Usar una cuenta Xtream", onXtream)
+                    NodoButton("Usar otro servidor", onXtream)
                 } else {
                     Field(user, { user = it }, "Usuario del abonado", focus = userFocus)
                     Field(pass, { pass = it }, "Contraseña", password = true, done = { onLogin(user, pass) })
@@ -511,5 +511,5 @@ fun PayScreen(
 }
 
 /** Version line of the account panel; seven taps open the technician menu on a phone. */
-fun versionText(verified: Boolean) = "Nodo Play ${BuildConfig.VERSION_NAME}" + if (verified) "" else " · servidor sin verificar (versión de prueba)"
+fun versionText() = "Nodo Play ${BuildConfig.VERSION_NAME}"
 

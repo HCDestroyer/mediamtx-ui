@@ -95,8 +95,8 @@ class Xtream(val origin: String, val user: String, val password: String) {
         const val DEVICE_ID = -1L
 
         fun parseAuth(body: String): Account {
-            val o = runCatching { JSONObject(body) }.getOrNull() ?: throw Refused("Esa dirección no es un servidor Xtream.")
-            val info = o.optJSONObject("user_info") ?: throw Refused("Esa dirección no es un servidor Xtream.")
+            val o = runCatching { JSONObject(body) }.getOrNull() ?: throw Refused("Esa dirección no responde como un servidor de canales.")
+            val info = o.optJSONObject("user_info") ?: throw Refused("Esa dirección no responde como un servidor de canales.")
             if (info.optString("auth") != "1" && info.optInt("auth") != 1) throw Refused("Usuario o contraseña incorrectos.")
             val status = info.optString("status")
             if (status.isNotEmpty() && !status.equals("Active", ignoreCase = true)) {

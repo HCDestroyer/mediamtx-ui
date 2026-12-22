@@ -139,9 +139,9 @@ fun NodoRoot(vm: AppModel, onExit: () -> Unit) {
                 vm.chooseFormFactor(tv, startAfter = true)
                 activity?.requestedOrientation = if (tv) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_FULL_USER
             }
-            is Screen.Rejected -> MessageScreen(
-                "Este servidor no es de su proveedor",
-                "Nodo Play solo se conecta a los servidores de su proveedor (${s.reason}).",
+            Screen.Rejected -> MessageScreen(
+                "Esa dirección no es un servidor Nodo",
+                "Revise la dirección que le dio su proveedor.",
                 listOf("Cambiar servidor" to { vm.changeServer() }, "Reintentar" to { vm.start() }),
             )
             is Screen.Offline -> MessageScreen(

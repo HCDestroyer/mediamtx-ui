@@ -6,7 +6,6 @@ plugins {
 
 // Build settings come from -P properties or the environment, never from the repo:
 //   nodo.server   / NODO_SERVER     server written at the factory into the operator's boxes ("10.0.0.1:8080"); empty asks
-//   nodo.siteKeys / NODO_SITE_KEYS  the operator's public site keys (base64, comma separated), from the panel
 //   nodo.techPin  / NODO_TECH_PIN   PIN of the hidden technician menu
 //   NODO_KEYSTORE, NODO_KEYSTORE_PASS, NODO_KEY_ALIAS, NODO_KEY_PASS: release signing key, kept out of the repo
 fun setting(prop: String, env: String): String =
@@ -22,10 +21,9 @@ android {
         applicationId = "com.nodo.tv"
         minSdk = 23
         targetSdk = 35
-        versionCode = 26
-        versionName = "0.12.1"
+        versionCode = 27
+        versionName = "0.12.2"
         buildConfigField("String", "DEFAULT_SERVER", quoted(setting("nodo.server", "NODO_SERVER")))
-        buildConfigField("String", "SITE_KEYS", quoted(setting("nodo.siteKeys", "NODO_SITE_KEYS")))
         buildConfigField("String", "TECH_PIN", quoted(setting("nodo.techPin", "NODO_TECH_PIN")))
     }
 
@@ -85,7 +83,6 @@ dependencies {
     implementation("androidx.media3:media3-ui:$media3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     // Ed25519 for the signed site descriptor (Android has it only from API 33). MIT licence.
-    implementation("org.bouncycastle:bcprov-jdk18on:1.79")
     // QR of the payment screen. Apache 2.0.
     implementation("com.google.zxing:core:3.5.3")
     testImplementation("junit:junit:4.13.2")

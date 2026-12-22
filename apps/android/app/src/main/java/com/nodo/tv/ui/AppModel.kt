@@ -27,7 +27,7 @@ import com.nodo.tv.data.NetProgress
 import com.nodo.tv.data.NetResult
 import com.nodo.tv.data.NetTest
 import com.nodo.tv.data.Site
-import com.nodo.tv.data.SiteVerifier
+import com.nodo.tv.data.SiteDescriptor
 import com.nodo.tv.data.Statement
 import com.nodo.tv.data.Store
 import com.nodo.tv.data.serverOrigin
@@ -114,8 +114,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val kidsOff: StateFlow<Boolean> = _kidsOff
 
     var site: Site? = null
-        private set
-    var verified = false
         private set
     var device: DeviceState? = null
         private set(v) {
@@ -365,7 +363,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun xtreamLogin(server: String, user: String, password: String, quiet: Boolean = false) {
         val origin = serverOrigin(server)
         if (origin.isEmpty() || user.isBlank()) {
-            _screen.value = Screen.Xtream("Escriba la dirección del servidor Xtream, el usuario y la contraseña.")
+            _screen.value = Screen.Xtream("Escriba la dirección del servidor, el usuario y la contraseña.")
             return
         }
         loops?.cancel()
@@ -390,7 +388,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 _lineup.value = l
                 forgetGuide()
                 if (l.channels.isEmpty()) {
-                    _screen.value = Screen.NoAccess("Esta cuenta no tiene canales en vivo", "El servidor Xtream no devolvió canales para este usuario.")
+                    _screen.value = Screen.NoAccess("Esta cuenta no tiene canales en vivo", "El servidor no devolvió canales para este usuario.")
                 } else {
                     // The account works; a failure from here on is the player's, and says so.
                     try {
@@ -453,18 +451,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         loops = viewModelScope.launch {
             try {
                 val probe = Api(origin)
-                val (body, sig) = probe.site()
-                val r = SiteVerifier.check(body, sig, SiteVerifier.keys(BuildConfig.SITE_KEYS), System.currentTimeMillis() / 1000, BuildConfig.DEBUG)
-                when (r) {
-                    is SiteVerifier.Result.Rejected -> {
-                        _screen.value = Screen.Rejected(r.reason)
-                        return@launch
-                    }
-                    is SiteVerifier.Result.Ok -> {
-                        site = r.site
-                        verified = r.verified
-                    }
+                val found = SiteDescriptor.parse(probe.site())
+                if (found == null) {
+                    _screen.value = Screen.Rejected
+                    return@launch
                 }
+                site = found
                 if (store.server != input.trim()) {
                     // A new server: whatever token we had belongs to the old one.
                     store.server = input.trim()
@@ -478,10 +470,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NotNodo) {
-                // It answers but is not a Nodo: most likely the viewer's Xtream server. Offer its sign-in with the
+                // It answers but is not a Nodo: most likely a server with user and password. Offer that sign-in with the
                 // address already in (only when it was typed now, not a saved Nodo server that is having trouble).
                 if (store.server == input.trim()) offline()
-                else _screen.value = Screen.Xtream("Esa dirección no es un servidor Nodo. Si es su servidor Xtream, escriba el usuario y la contraseña.", server = input.trim())
+                else _screen.value = Screen.Xtream("Esa dirección no es un servidor Nodo. Si su servidor usa usuario y contraseña, escríbalos aquí.", server = input.trim())
             } catch (e: Exception) {
                 offline()
             }

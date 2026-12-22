@@ -7,7 +7,7 @@ sealed interface Screen {
     data object Starting : Screen
     /** The Nodo address; [fresh] when adding another account (starts blank). */
     data class Server(val error: String = "", val fresh: Boolean = false) : Screen
-    data class Rejected(val reason: String) : Screen
+    data object Rejected : Screen
     data class Offline(val retryIn: Int) : Screen
     data class Pending(val code: String, val id: String, val message: String) : Screen
     data object Watch : Screen

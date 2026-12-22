@@ -240,11 +240,11 @@ internal fun AccountScreen(
             }
             SettingsGroup("ESTE EQUIPO") {
                 if (deviceLabel.isNotEmpty()) { SettingRow("Nombre", value = deviceLabel, valueColor = C.text); RowLine() }
-                SettingRow("Servicio", value = if (xtream) "Cuenta Xtream" else "Nodo", valueColor = C.text)
+                SettingRow("Servicio", value = if (xtream) "Otro servidor" else "Nodo", valueColor = C.text)
                 RowLine()
                 SettingRow("Versión", subtitle = version, modifier = Modifier.clickable(onClick = onVersionTap), picked = picked == 1)
             }
-            SettingsGroup("", footer = if (xtream) "La cuenta queda guardada en Ajustes para volver a entrar." else "Para volver a ver, este equipo se habilita otra vez con su código.") {
+            SettingsGroup("", footer = if (xtream) "Para volver a entrar, escriba otra vez el usuario y la contraseña." else "Para volver a ver, este equipo se habilita otra vez con su código.") {
                 SettingRow(
                     if (tv) "Cerrar sesión en esta TV" else "Cerrar sesión en este equipo",
                     titleColor = C.red, onClick = onLogout, chevron = false, picked = picked == 2,

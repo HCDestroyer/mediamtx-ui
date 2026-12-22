@@ -494,7 +494,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     val techActions = listOf(
         "Cambiar servidor", "Pantalla de inicio: " + if (vm.homeMode()) "Nodo" else "la del equipo",
         "Abrir al encender: " + if (vm.homeMode() || vm.canAutostart()) "listo" else "dar permiso",
-        if (vm.isXtream) "Dejar la cuenta Xtream" else "Cuenta Xtream", "Cerrar",
+        if (vm.isXtream) "Dejar el otro servidor" else "Otro servidor", "Cerrar",
     )
 
     fun techPressed(i: Int) {
@@ -862,7 +862,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             account = vm.device?.account,
             statement = statement,
             deviceLabel = vm.device?.config?.label.orEmpty(),
-            version = versionText(vm.verified),
+            version = versionText(),
             xtream = vm.isXtream,
             tv = vm.isTv,
             onLogout = { vm.logout(); layer = Layer.None },
@@ -1128,7 +1128,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                             val s = vm.site
                             val d = vm.device
                             Diag("Servidor", vm.store.server)
-                            Diag("Sitio", (s?.name ?: "") + if (vm.verified) " · firma ${s?.key}" else " · sin verificar")
+                            Diag("Sitio", s?.name ?: "")
                             Diag("Equipo", "${d?.id ?: ""} · ${d?.code ?: ""} · ${com.nodo.tv.data.DeviceInfo.kind(androidx.compose.ui.platform.LocalContext.current)}")
                             Diag("Entrega", when (val p = playState) { is PlayState.Playing -> p.delivery; is PlayState.Tuning -> p.delivery + " (abriendo)"; else -> "—" } +
                                 " · configurada: ${d?.config?.delivery?.ifEmpty { "automática" }}" + (d?.config?.fallback?.let { if (it.isNotEmpty()) ", respaldo $it" else "" } ?: ""))
