@@ -4,22 +4,18 @@ import android.view.KeyEvent as AKey
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.border
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,14 +23,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,38 +41,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.nodo.tv.BuildConfig
-import com.nodo.tv.data.Logos
 import com.nodo.tv.data.Channel
-import com.nodo.tv.data.GuideEntry
 import com.nodo.tv.data.MessagePick
 import com.nodo.tv.data.Messages
 import com.nodo.tv.data.Statement
 import com.nodo.tv.player.PlayState
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 private enum class Layer { None, List, Guide, Options, Account, Tech, Net, Kids, KidsEdit, Pin, Bed }
 
@@ -1232,34 +1211,6 @@ internal fun minutesText(sec: Int): String {
 
 private val BEDTIMES = listOf("", "19:00", "19:30", "20:00", "20:30", "21:00", "21:30", "22:00")
 
-@Composable
-private fun Diag(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = px(3))) {
-        T(label, 16, C.muted, modifier = Modifier.width(px(110)))
-        T(value, 16, C.soft, modifier = Modifier.weight(1f), maxLines = 2)
-    }
-}
-
-@Composable
-private fun Chip(label: String, onClick: () -> Unit) {
-    Box(Modifier.background(C.panel, RoundedCornerShape(px(26))).clickable(onClick = onClick).padding(horizontal = px(22), vertical = px(12))) {
-        T(label, 18, weight = FontWeight.Black)
-    }
-}
-
-@Composable
-private fun Panel(title: String, modifier: Modifier, scroll: androidx.compose.foundation.ScrollState? = null, content: @Composable () -> Unit) {
-    Column(
-        modifier.padding(px(28)).width(px(480)).background(C.panel, RoundedCornerShape(px(28)))
-            .then(if (scroll != null) Modifier.verticalScroll(scroll) else Modifier).padding(px(26)),
-        verticalArrangement = Arrangement.spacedBy(px(6)),
-    ) {
-        T(title, 28, weight = FontWeight.Black)
-        Spacer(Modifier.height(px(6)))
-        content()
-    }
-}
-
 /** Options that open a screen of their own (shown with ›), not a value that changes in place. */
 private val OPTION_SCREENS = setOf("Prueba de red", "Mi cuenta", "Ajustes", "Bloquear controles", "Canales para niños", "Cambiar el PIN", "Volver al modo niños")
 
@@ -1271,224 +1222,6 @@ private fun optionSection(label: String) = when (label) {
     else -> "NIÑOS"
 }
 
-/** What the viewer sees when there is no picture yet: tuning, recovering, or why not. */
-@Composable
-private fun StatusLayer(st: PlayState) {
-    var late by remember { mutableStateOf(false) }
-    LaunchedEffect(st is PlayState.Tuning, (st as? PlayState.Tuning)?.channel?.key) {
-        late = false
-        if (st is PlayState.Tuning) {
-            delay(700) // a quick tune shows nothing at all
-            late = true
-        }
-    }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        when (st) {
-            is PlayState.Tuning -> if (late) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(px(14))) {
-                LoaderRing(110, st.channel.name)
-                Box(Modifier.background(C.panel, RoundedCornerShape(px(20))).padding(horizontal = px(22), vertical = px(10))) {
-                    T(st.channel.name, 22, weight = FontWeight.Black, maxLines = 1)
-                }
-            }
-            is PlayState.Waiting -> Column(
-                Modifier.widthIn(max = px(620)).fillMaxWidth(0.9f).background(C.panel, RoundedCornerShape(px(28))).padding(px(30)),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(px(12)),
-            ) {
-                val screens = st.code == "pantallas_ocupadas"
-                Mono(if (screens) "2+" else "!", 64, bg = C.chip, fg = C.gold)
-                T(if (screens) "Pantallas ocupadas" else if (st.mensaje.isNotEmpty()) st.channel.name else "Recuperando la señal…", 28, weight = FontWeight.Black)
-                T(st.mensaje.ifEmpty { "El canal no responde. Seguimos intentando solos." }, 20, C.muted)
-                if (st.retryIn > 0) T("Reintentando en ${st.retryIn} s", 18, C.gold)
-                // What the player saw, for whoever reports it: says whether it is the network, the stream or the device.
-                if (st.detail.isNotEmpty()) T(st.detail, 14, C.muted, maxLines = 4)
-            }
-            else -> Unit
-        }
-    }
-}
-
-@Composable
-private fun Banner(ch: Channel, g: com.nodo.tv.data.GuideEntry?, st: PlayState, tv: Boolean) {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { delay(15_000); now = System.currentTimeMillis() } }
-    Row(
-        Modifier.padding(px(28)).fillMaxWidth().background(C.panel, RoundedCornerShape(px(26))).padding(horizontal = px(28), vertical = px(20)),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(px(22)),
-    ) {
-        T(ch.num.toString(), 44, C.gold, FontWeight.Black)
-        Logo(ch, 72)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(px(4))) {
-            T(ch.name, 28, weight = FontWeight.Black, maxLines = 1)
-            g?.now?.let { p ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(px(10))) {
-                    T("Ahora", 16, C.gold, FontWeight.Black)
-                    T(p.title, 20, C.soft, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-                }
-                if (p.start > 0 && p.end > p.start) {
-                    val f = ((now / 1000f - p.start) / (p.end - p.start)).coerceIn(0f, 1f)
-                    Box(Modifier.width(px(360)).height(px(6)).background(C.track, CircleShape)) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(C.gold, CircleShape))
-                    }
-                }
-            }
-            g?.next?.let { p -> T("Después: ${p.title}", 16, C.muted, maxLines = 1) }
-        }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(px(6))) {
-            T(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now)), 26, weight = FontWeight.Black)
-            val status = when (st) {
-                is PlayState.Tuning -> "Cargando…"
-                is PlayState.Waiting -> "Sin señal"
-                else -> if (ch.audio.size > 1) "Audio: " + langName(ch.audio.first()) else ""
-            }
-            if (status.isNotEmpty()) T(status, 15, if (st is PlayState.Playing) C.muted else C.gold)
-            if (tv) T("OK: canales", 14, C.muted)
-        }
-    }
-}
-
-/** The operator's black-and-white logos (the lineup's monoLogos): the logos at outside addresses are greyed here. */
-var monoLogos by androidx.compose.runtime.mutableStateOf(false)
-
-private val greyLogo = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) })
-
-/** The channel's logo when it has one and it loads, else its initials (logos are kept on the device: data/Logos). */
-@Composable
-fun Logo(ch: Channel, sizePx: Int) {
-    var bmp by remember(ch.logo) { mutableStateOf(Logos.cached(ch.logo)?.asImageBitmap()) }
-    LaunchedEffect(ch.logo) {
-        if (bmp != null || !ch.logo.startsWith("http")) return@LaunchedEffect
-        bmp = Logos.get(ch.logo)?.asImageBitmap()
-    }
-    val b = bmp
-    if (b != null) {
-        Box(Modifier.size(px(sizePx)).background(C.tile, RoundedCornerShape(px(sizePx / 4))).padding(px(sizePx / 10))) {
-            Image(b, ch.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, colorFilter = if (monoLogos) greyLogo else null)
-        }
-    } else {
-        Mono(ch.name, sizePx)
-    }
-}
-
-/**
- * A row of chips showing the [at] one plus as many neighbours as fit in the width, growing right then left in turn;
- * the chips that don't fit are not drawn, so the row is always full and never scrolls sideways.
- */
-@Composable
-private fun ChipWindow(at: Int, gap: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    androidx.compose.ui.layout.Layout(content, modifier) { measurables, c ->
-        val max = c.maxWidth
-        val chips = measurables.map { it.measure(c.copy(minWidth = 0, maxWidth = max)) }
-        if (chips.isEmpty()) return@Layout layout(0, 0) {}
-        val g = gap.roundToPx()
-        var lo = at.coerceIn(0, chips.size - 1)
-        var hi = lo
-        var w = chips[lo].width
-        var grew = true
-        while (grew) {
-            grew = false
-            if (hi + 1 < chips.size && w + g + chips[hi + 1].width <= max) { hi++; w += g + chips[hi].width; grew = true }
-            if (lo > 0 && w + g + chips[lo - 1].width <= max) { lo--; w += g + chips[lo].width; grew = true }
-        }
-        layout(max, chips.maxOf { it.height }) {
-            var x = 0
-            for (i in lo..hi) { chips[i].placeRelative(x, 0); x += chips[i].width + g }
-        }
-    }
-}
-
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-private fun ChannelList(
-    channels: List<Channel>,
-    categories: List<String>,
-    category: Int,
-    selected: Int,
-    currentKey: String?,
-    guide: Map<String, com.nodo.tv.data.GuideEntry>,
-    state: androidx.compose.foundation.lazy.LazyListState,
-    favourites: Set<String>,
-    tv: Boolean,
-    topSel: Int = -1,
-    onTop: (Int) -> Unit = {},
-    onCategory: (Int) -> Unit,
-    onPick: (Channel) -> Unit,
-    onFavourite: (Channel) -> Unit,
-) {
-    Column(
-        Modifier.fillMaxHeight().width(px(560)).background(C.panel).padding(horizontal = px(26), vertical = px(24)),
-        verticalArrangement = Arrangement.spacedBy(px(12)),
-    ) {
-        if (tv) {
-            // Favoritos and Opciones, fixed above the categories; the gold ring marks the one OK opens.
-            Row(horizontalArrangement = Arrangement.spacedBy(px(10))) {
-                listOf("★ Favoritos", "⚙ Opciones").forEachIndexed { i, n ->
-                    val lit = i == 0 && category == 1
-                    Box(
-                        Modifier.border(px(3), if (topSel == i) C.gold else Color.Transparent, RoundedCornerShape(px(22)))
-                            .padding(px(3))
-                            .background(if (lit) C.gold else C.chip, RoundedCornerShape(px(20))).clickable { onTop(i) }
-                            .padding(horizontal = px(16), vertical = px(8)),
-                    ) { T(n, 17, if (lit) C.ink else C.soft, FontWeight.Black, maxLines = 1) }
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(px(8)), verticalAlignment = Alignment.CenterVertically) {
-            // On a TV, Favoritos lives in the row above: the categories are Todos and the lineup's.
-            val names = if (tv) categories.filterIndexed { i, _ -> i != 1 } else categories
-            val at = if (tv) (if (category == 1) -9 else if (category > 1) category - 1 else 0) else category
-            // The arrows move to the previous or next category (also by touch), and light up when there are more.
-            val many = names.size > 1
-            val step = { d: Int ->
-                val from = at.coerceAtLeast(0)
-                val to = (from + d + names.size) % names.size
-                onCategory(if (tv && to > 0) to + 1 else to)
-            }
-            Box(Modifier.clickable(enabled = many) { step(-1) }.padding(horizontal = px(6))) { T("‹", 30, if (many) C.gold else C.muted, FontWeight.Black) }
-            // As many categories as fit around the chosen one: the row fills its width and never scrolls sideways.
-            ChipWindow(at.coerceAtLeast(0), px(8), Modifier.weight(1f)) {
-                names.forEachIndexed { i, n ->
-                    Box(
-                        Modifier.background(if (i == at) C.gold else C.chip, RoundedCornerShape(px(20))).clickable { onCategory(if (tv && i > 0) i + 1 else i) }
-                            .padding(horizontal = px(16), vertical = px(8)),
-                    ) { T(n, 17, if (i == at) C.ink else C.soft, FontWeight.Black, maxLines = 1) }
-                }
-            }
-            Box(Modifier.clickable(enabled = many) { step(1) }.padding(horizontal = px(6))) { T("›", 30, if (many) C.gold else C.muted, FontWeight.Black) }
-            if (many) T("${at.coerceAtLeast(0) + 1}/${names.size}", 15, C.muted)
-        }
-        LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(px(4)), modifier = Modifier.weight(1f)) {
-            itemsIndexed(channels, key = { _, c -> c.key }) { i, c ->
-                val sel = i == selected
-                Row(
-                    Modifier.fillMaxWidth().background(if (sel) C.track else Color.Transparent, RoundedCornerShape(px(16)))
-                        .combinedClickable(onClick = { onPick(c) }, onLongClick = { onFavourite(c) }).padding(horizontal = px(14), vertical = px(10)),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(px(14)),
-                ) {
-                    T(c.num.toString(), 20, if (sel) C.gold else C.muted, FontWeight.Black, Modifier.width(px(46)))
-                    Logo(c, 44)
-                    Column(Modifier.weight(1f)) {
-                        T(c.name, 20, if (sel) C.text else C.soft, FontWeight.Black, maxLines = 1)
-                        guide[c.key]?.now?.let { T(it.title, 15, C.muted, maxLines = 1) }
-                    }
-                    if (c.key in favourites) T("★", 20, C.gold)
-                    if (c.key == currentKey) Box(Modifier.size(px(12)).background(C.gold, CircleShape))
-                }
-            }
-            if (channels.isEmpty()) item {
-                T(if (category == 1) "Todavía no hay favoritos: " + (if (tv) "mantenga OK" else "mantenga el dedo") + " sobre un canal para guardarlo aquí." else "No hay canales en esta categoría.", 18, C.muted)
-            }
-        }
-        T(if (tv) "OK: ver · mantener OK: favorito · ‹ ›: categoría · ▲ arriba: Favoritos y Opciones" else "Toque: ver · mantener: favorito", 15, C.muted)
-    }
-}
-
-/**
- * The phone held upright, under the picture: what is on now and next, the shortcuts, the categories and the channels
- * to touch (a long touch adds or takes a favourite).
- */
 /** Options → Video: the mode, and which kind of decoder is playing now. */
 private fun videoText(mode: String, decoder: String): String {
     val m = when (mode) { "device" -> "Del equipo"; "software" -> "Por software"; else -> "Automático" }
@@ -1497,217 +1230,6 @@ private fun videoText(mode: String, decoder: String): String {
     return m + if (soft) " · software" else " · equipo"
 }
 
-/** A button of the phone's toolbar. */
-private class Tool(val glyph: G, val label: String, val onClick: () -> Unit)
-
-/** The few icons the phone screens need, drawn here (no icon font to depend on). */
-private enum class G { Up, Down, Number, Guide, Options, Expand, Plus, Minus, Lock }
-
-@Composable
-private fun Glyph(g: G, sizePx: Int, color: Color = C.text) {
-    androidx.compose.foundation.Canvas(Modifier.size(px(sizePx))) {
-        val s = size.minDimension
-        val w = s * 0.09f
-        val st = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
-        fun p(vararg xy: Float) = androidx.compose.ui.graphics.Path().apply {
-            moveTo(xy[0] * s, xy[1] * s)
-            var i = 2
-            while (i < xy.size) { lineTo(xy[i] * s, xy[i + 1] * s); i += 2 }
-        }
-        fun dot(x: Float, y: Float, r: Float = w * 0.85f) = drawCircle(color, r, androidx.compose.ui.geometry.Offset(x * s, y * s))
-        when (g) {
-            G.Up -> drawPath(p(0.18f, 0.64f, 0.5f, 0.32f, 0.82f, 0.64f), color, style = st)
-            G.Down -> drawPath(p(0.18f, 0.36f, 0.5f, 0.68f, 0.82f, 0.36f), color, style = st)
-            G.Plus -> {
-                drawPath(p(0.22f, 0.5f, 0.78f, 0.5f), color, style = st)
-                drawPath(p(0.5f, 0.22f, 0.5f, 0.78f), color, style = st)
-            }
-            G.Minus -> drawPath(p(0.22f, 0.5f, 0.78f, 0.5f), color, style = st)
-            G.Lock -> {
-                drawPath(p(0.24f, 0.46f, 0.76f, 0.46f, 0.76f, 0.84f, 0.24f, 0.84f, 0.24f, 0.46f), color, style = st)
-                drawPath(p(0.35f, 0.46f, 0.35f, 0.3f, 0.43f, 0.19f, 0.57f, 0.19f, 0.65f, 0.3f, 0.65f, 0.46f), color, style = st)
-            }
-            G.Guide -> listOf(0.28f, 0.5f, 0.72f).forEach { y -> drawPath(p(0.18f, y, 0.82f, y), color, style = st) }
-            G.Options -> listOf(0.22f, 0.5f, 0.78f).forEach { x -> dot(x, 0.5f, w * 1.1f) }
-            G.Number -> for (y in listOf(0.22f, 0.5f, 0.78f)) for (x in listOf(0.22f, 0.5f, 0.78f)) dot(x, y)
-            G.Expand -> {
-                drawPath(p(0.18f, 0.4f, 0.18f, 0.18f, 0.4f, 0.18f), color, style = st)
-                drawPath(p(0.6f, 0.18f, 0.82f, 0.18f, 0.82f, 0.4f), color, style = st)
-                drawPath(p(0.82f, 0.6f, 0.82f, 0.82f, 0.6f, 0.82f), color, style = st)
-                drawPath(p(0.4f, 0.82f, 0.18f, 0.82f, 0.18f, 0.6f), color, style = st)
-            }
-        }
-    }
-}
-
-/**
- * The device's volume on the screen: + over a bar of the level over −. Phones have their own keys, but a phone lying
- * on a table or held sideways is easier with these; it moves the media volume, the same the keys move.
- */
-@Composable
-private fun VolumeColumn(btnPx: Int, onTouch: () -> Unit) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val am = remember { ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
-    val stream = android.media.AudioManager.STREAM_MUSIC
-    val max = remember { am.getStreamMaxVolume(stream).coerceAtLeast(1) }
-    var vol by remember { mutableIntStateOf(am.getStreamVolume(stream)) }
-    fun set(v: Int) {
-        am.setStreamVolume(stream, v.coerceIn(0, max), 0)
-        vol = am.getStreamVolume(stream)
-        onTouch()
-    }
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(px(8))) {
-        RoundGlyph(G.Plus, btnPx) { set(vol + 1) }
-        Box(Modifier.width(px(6)).height(px(btnPx)).background(Color(0x66FFFFFF), CircleShape)) {
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(vol.toFloat() / max).background(C.gold, CircleShape))
-        }
-        RoundGlyph(G.Minus, btnPx) { set(vol - 1) }
-    }
-}
-
-/** A round button with one icon, over the picture. */
-@Composable
-private fun RoundGlyph(g: G, sizePx: Int, onClick: () -> Unit) {
-    Box(
-        Modifier.size(px(sizePx)).background(Color(0x99000000), CircleShape).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Glyph(g, sizePx / 2) }
-}
-
-/** A keypad to go straight to a channel by its number (phones have no remote digits). */
-@Composable
-private fun NumberPad(onGo: (Int) -> Boolean, onClose: () -> Unit) {
-    var typed by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
-    Box(
-        Modifier.fillMaxSize().background(Color(0xB3000000)).clickable(onClick = onClose),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        Column(
-            // Never wider than a phone held upright: on a wide screen or in landscape it stays a compact pad.
-            Modifier.widthIn(max = px(420)).fillMaxWidth().background(C.panel, RoundedCornerShape(topStart = px(24), topEnd = px(24)))
-                .clickable(enabled = false) {}.padding(px(20)),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(px(10)),
-        ) {
-            T("Ir al canal", 15, C.muted, FontWeight.Black)
-            T(typed.ifEmpty { "—" }, 40, C.gold, FontWeight.Black)
-            if (error.isNotEmpty()) T(error, 14, C.red)
-            listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("⌫", "0", "Ir")).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(px(10))) {
-                    row.forEach { k ->
-                        val go = k == "Ir"
-                        Box(
-                            Modifier.weight(1f).height(px(54)).background(if (go) C.gold else C.btn, RoundedCornerShape(px(16))).clickable {
-                                when (k) {
-                                    "⌫" -> { typed = typed.dropLast(1); error = "" }
-                                    "Ir" -> typed.toIntOrNull()?.let { n -> if (onGo(n)) onClose() else error = "No hay un canal $n" }
-                                    else -> if (typed.length < 4) { typed += k; error = "" }
-                                }
-                            },
-                            contentAlignment = Alignment.Center,
-                        ) { T(k, 22, if (go) C.ink else C.text, FontWeight.Black) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-private fun PortraitPanel(
-    current: Channel?,
-    guide: Map<String, GuideEntry>,
-    chips: List<String>,
-    category: Int,
-    channels: List<Channel>,
-    favourites: Set<String>,
-    toast: String,
-    kids: Boolean,
-    tools: List<Tool>,
-    onCategory: (Int) -> Unit,
-    onPick: (Channel) -> Unit,
-    onFavourite: (Channel) -> Unit,
-    modifier: Modifier,
-) {
-    val nowSec = System.currentTimeMillis() / 1000
-    if (kids) {
-        KidsPortrait(current, guide, channels, toast, tools, onPick, modifier)
-        return
-    }
-    Column(modifier.fillMaxWidth().background(C.ink)) {
-        current?.let { ch ->
-            val g = guide[ch.key]
-            Row(Modifier.fillMaxWidth().padding(horizontal = px(16), vertical = px(12)), horizontalArrangement = Arrangement.spacedBy(px(12)), verticalAlignment = Alignment.CenterVertically) {
-                Logo(ch, 44)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(px(3))) {
-                    T("${ch.num}  ${ch.name}", 17, weight = FontWeight.Black, maxLines = 1)
-                    g?.now?.let { p ->
-                        T(p.title, 15, C.soft, maxLines = 1)
-                        if (p.end > p.start) {
-                            val f = ((nowSec - p.start).toFloat() / (p.end - p.start)).coerceIn(0f, 1f)
-                            Box(Modifier.fillMaxWidth().height(px(4)).background(C.chip, CircleShape)) {
-                                Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(C.gold, CircleShape))
-                            }
-                        }
-                    }
-                    g?.next?.let { n -> T("Después ${hourOf(n.start)} · ${n.title}", 13, C.muted, maxLines = 1) }
-                }
-            }
-        }
-        // One toolbar, an icon over each word: what each button does reads at a glance.
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = px(12)).background(C.panel, RoundedCornerShape(px(18))).padding(vertical = px(6)),
-        ) {
-            tools.forEach { t ->
-                Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(px(14))).clickable(onClick = t.onClick).padding(vertical = px(8)),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(px(4)),
-                ) {
-                    Glyph(t.glyph, 26)
-                    T(t.label, 11, C.soft, FontWeight.Black, maxLines = 1)
-                }
-            }
-        }
-        if (toast.isNotEmpty()) T(toast, 14, C.gold, FontWeight.Black, Modifier.padding(horizontal = px(16), vertical = px(6)))
-        if (chips.isNotEmpty()) {
-            LazyRow(Modifier.fillMaxWidth().padding(top = px(12)), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = px(16)), horizontalArrangement = Arrangement.spacedBy(px(8))) {
-                itemsIndexed(chips) { i, name ->
-                    Box(Modifier.background(if (i == category) C.gold else C.chip, RoundedCornerShape(px(18))).clickable { onCategory(i) }.padding(horizontal = px(14), vertical = px(8))) {
-                        T(name, 14, if (i == category) C.ink else C.text, FontWeight.Black, maxLines = 1)
-                    }
-                }
-            }
-        }
-        if (channels.isEmpty()) {
-            T(if (category == 1) "Mantenga presionado un canal para agregarlo a Favoritos." else "No hay canales aquí.", 15, C.muted, modifier = Modifier.padding(px(16)))
-        }
-        LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = px(8))) {
-            itemsIndexed(channels, key = { _, c -> c.key }) { _, c ->
-                val on = c.key == current?.key
-                Row(
-                    Modifier.fillMaxWidth().background(if (on) C.chip else Color.Transparent)
-                        .combinedClickable(onClick = { onPick(c) }, onLongClick = { onFavourite(c) })
-                        .padding(horizontal = px(16), vertical = px(8)),
-                    horizontalArrangement = Arrangement.spacedBy(px(12)),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    T("${c.num}", 14, C.muted, FontWeight.Black, Modifier.width(px(34)))
-                    Logo(c, 36)
-                    Column(Modifier.weight(1f)) {
-                        T(c.name, 16, if (on) C.gold else C.text, FontWeight.Black, maxLines = 1)
-                        guide[c.key]?.now?.let { T(it.title, 13, C.muted, maxLines = 1) }
-                    }
-                    if (c.key in favourites) T("★", 16, C.gold)
-                }
-            }
-        }
-    }
-}
-
-/** The layers kids mode may show: the tiles, the picture, the bedtime rest, the PIN (its editor opens only after it) and the technician's hidden menu. */
 /** The screen place of a message ("arriba-izquierda" … "abajo-derecha") as an alignment in the watch box. */
 private fun alignmentOf(place: String): Alignment = when (place) {
     "arriba-izquierda" -> Alignment.TopStart
@@ -1721,107 +1243,5 @@ private fun alignmentOf(place: String): Alignment = when (place) {
     else -> Alignment.Center
 }
 
+/** The layers kids mode may show: the tiles, the picture, the bedtime rest, the PIN (its editor opens only after it) and the technician's hidden menu. */
 private val KIDS_LAYERS = setOf(Layer.None, Layer.Kids, Layer.Bed, Layer.Pin, Layer.KidsEdit, Layer.Tech)
-
-private val KIDS_INK = Color(0xFF1B1530)
-private val KIDS_CARD = Color(0xFF2A2148)
-private val KIDS_SUN = Color(0xFFFFD25E)
-
-/**
- * The picture's banner in kids mode: the channel's own colour, big friendly words and what is on now. No clock,
- * audio or channel numbers: nothing of the grown-ups' controls.
- */
-@Composable
-private fun KidsBanner(ch: Channel, at: Int, g: com.nodo.tv.data.GuideEntry?, st: PlayState, tv: Boolean) {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { delay(15_000); now = System.currentTimeMillis() } }
-    val tint = KIDS_PALETTE[(if (at < 0) 0 else at) % KIDS_PALETTE.size]
-    Row(
-        Modifier.padding(px(28)).fillMaxWidth().background(KIDS_INK.copy(alpha = 0.94f), RoundedCornerShape(px(40)))
-            .border(px(4), tint, RoundedCornerShape(px(40))).padding(horizontal = px(26), vertical = px(18)),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(px(22)),
-    ) {
-        Box(Modifier.size(px(84)).background(tint, RoundedCornerShape(px(28))), contentAlignment = Alignment.Center) { Logo(ch, 64) }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(px(8))) {
-            T(ch.name, 32, weight = FontWeight.Black, maxLines = 1)
-            g?.now?.let { p ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(px(12))) {
-                    Box(Modifier.background(KIDS_SUN, RoundedCornerShape(px(16))).padding(horizontal = px(14), vertical = px(4))) {
-                        T("Ahora", 16, KIDS_INK, FontWeight.Black)
-                    }
-                    T(p.title, 22, Color.White, FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-                }
-                if (p.start > 0 && p.end > p.start) {
-                    val f = ((now / 1000f - p.start) / (p.end - p.start)).coerceIn(0f, 1f)
-                    Box(Modifier.width(px(420)).height(px(12)).background(Color(0x33FFFFFF), CircleShape)) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(tint, CircleShape))
-                    }
-                }
-            }
-        }
-        val status = when (st) {
-            is PlayState.Tuning -> "¡Ya viene!"
-            is PlayState.Waiting -> "Este canal descansa"
-            else -> ""
-        }
-        if (status.isNotEmpty()) T(status, 20, KIDS_SUN, FontWeight.Black)
-        if (tv) T("OK: mis canales", 16, Color(0xFFC9C2E8), FontWeight.Black)
-    }
-}
-
-/**
- * The phone held upright in kids mode: the kids' channels as big coloured cards with what is on now, the few
- * buttons kids mode allows (enlarge and, for the grown-ups, leaving it). No categories, favourites or numbers.
- */
-@Composable
-private fun KidsPortrait(
-    current: Channel?, guide: Map<String, GuideEntry>, channels: List<Channel>, toast: String, tools: List<Tool>,
-    onPick: (Channel) -> Unit, modifier: Modifier,
-) {
-    Column(modifier.fillMaxWidth().background(KIDS_INK)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = px(18), vertical = px(14)), verticalAlignment = Alignment.CenterVertically) {
-            T("¿Qué vemos?", 24, weight = FontWeight.Black, modifier = Modifier.weight(1f))
-            tools.forEach { t ->
-                Row(
-                    Modifier.padding(start = px(8)).clip(RoundedCornerShape(px(18))).background(KIDS_CARD).clickable(onClick = t.onClick)
-                        .padding(horizontal = px(12), vertical = px(8)),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(px(6)),
-                ) {
-                    Glyph(t.glyph, 18)
-                    T(t.label, 12, Color.White, FontWeight.Black, maxLines = 1)
-                }
-            }
-        }
-        if (toast.isNotEmpty()) T(toast, 14, KIDS_SUN, FontWeight.Black, Modifier.padding(horizontal = px(18), vertical = px(4)))
-        if (channels.isEmpty()) {
-            T("No hay canales para niños en este equipo. Una persona adulta puede elegirlos en Opciones → Canales para niños.", 15, Color(0xFFC9C2E8), modifier = Modifier.padding(px(18)))
-        }
-        LazyColumn(
-            Modifier.fillMaxWidth().weight(1f),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = px(14), vertical = px(6)),
-            verticalArrangement = Arrangement.spacedBy(px(10)),
-        ) {
-            itemsIndexed(channels, key = { _, c -> c.key }) { i, c ->
-                val on = c.key == current?.key
-                val tint = KIDS_PALETTE[i % KIDS_PALETTE.size]
-                val shape = RoundedCornerShape(px(26))
-                Row(
-                    Modifier.fillMaxWidth().clip(shape).background(if (on) tint else KIDS_CARD)
-                        .then(if (on) Modifier.border(px(4), Color.White, shape) else Modifier)
-                        .clickable { onPick(c) }.padding(px(12)),
-                    horizontalArrangement = Arrangement.spacedBy(px(14)),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(px(58)).background(if (on) Color.White.copy(alpha = 0.85f) else tint, RoundedCornerShape(px(20))), contentAlignment = Alignment.Center) { Logo(c, 44) }
-                    Column(Modifier.weight(1f)) {
-                        T(c.name, 18, if (on) KIDS_INK else Color.White, FontWeight.Black, maxLines = 1)
-                        guide[c.key]?.now?.let { T(it.title, 14, if (on) KIDS_INK.copy(alpha = 0.8f) else Color(0xFFC9C2E8), maxLines = 1) }
-                    }
-                    if (on) T("▶", 20, KIDS_INK, FontWeight.Black)
-                }
-            }
-        }
-    }
-}
