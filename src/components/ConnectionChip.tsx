@@ -3,6 +3,7 @@ import { Wifi, WifiOff } from "lucide-react";
 import { fmt, t } from "../i18n/es";
 import { useActiveServer } from "../hooks/useActiveConnection";
 import { useAgentInfo } from "../store/agentInfo";
+import { useIsReseller } from "../hooks/useIsReseller";
 
 /** The chip's words: read on screen from sm up; on a phone the icon and the chip's colour say it, the words stay for
  * screen readers and as the chip's tooltip. */
@@ -14,7 +15,9 @@ function Words({ children, title }: { children: string; title?: string }) {
 export function ConnectionChip() {
   const { server, connection } = useActiveServer();
   // The «Servicio» edition has no MediaMTX by design: its 503 behind /mediamtx is not a problem.
+  // Nor for a reseller, who only sells lines.
   const service = useAgentInfo((s) => Boolean(s.modules?.includes("service")));
+  const reseller = useIsReseller();
   if (!server) {
     return (
       <Chip size="sm" variant="soft">
@@ -36,7 +39,7 @@ export function ConnectionChip() {
       // Nodo answers, MediaMTX behind it does not (503), or the server returned another error.
       const network = connection.active ? t.network[connection.active.endpoint.type] : "";
       const code = connection.active?.status;
-      if (code === 503 && service) {
+      if (code === 503 && (service || reseller)) {
         return (
           <Chip size="sm" color="success" variant="soft">
             <Wifi size={14} aria-hidden />

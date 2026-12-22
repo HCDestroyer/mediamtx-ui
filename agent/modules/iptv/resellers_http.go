@@ -41,7 +41,7 @@ func resellerFail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrNoCredits), errors.Is(err, ErrLineCap), errors.Is(err, ErrResellerOff), errors.Is(err, ErrTrialCap):
 		httpx.WriteError(w, http.StatusConflict, err.Error())
-	case errors.Is(err, ErrNotForSale):
+	case errors.Is(err, ErrNotForSale), errors.Is(err, ErrNoForever), errors.Is(err, ErrForeverLine):
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 	default:
 		fail(w, err)
@@ -152,6 +152,7 @@ func (m *Module) resellerMe(w http.ResponseWriter, r *http.Request) {
 		ID      int64  `json:"id"`
 		Name    string `json:"name"`
 		Credits int64  `json:"credits"`
+		Forever int64  `json:"forever,omitempty"`
 		Screens int    `json:"screens,omitempty"`
 	}
 	out := struct {
@@ -167,7 +168,7 @@ func (m *Module) resellerMe(w http.ResponseWriter, r *http.Request) {
 		Trials: me.TrialsPerDay, Used: me.TrialsUsed}
 	for _, p := range me.Packages {
 		if full, err := m.store.Package(p.ID); err == nil {
-			out.Packages = append(out.Packages, pkg{ID: p.ID, Name: full.Name, Credits: p.Credits, Screens: full.Screens})
+			out.Packages = append(out.Packages, pkg{ID: p.ID, Name: full.Name, Credits: p.Credits, Forever: p.Forever, Screens: full.Screens})
 		}
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
@@ -228,12 +229,13 @@ func (m *Module) extendLine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Months int `json:"months"`
+		Term
+		PackageID int64 `json:"packageId"`
 	}
 	if !httpx.DecodeBodyMax(w, r, &in, 1<<10) {
 		return
 	}
-	v, err := m.store.Extend(module.Actor(r.Context()), cur.ID, in.Months)
+	v, err := m.store.Extend(module.Actor(r.Context()), cur.ID, in.Term, in.PackageID)
 	if err != nil {
 		resellerFail(w, err)
 		return

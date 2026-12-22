@@ -61,8 +61,6 @@ const (
 	MoveTrialGone = "prueba_vencida" // Nodo removed a trial line that ended without being renewed
 )
 
-const maxSaleMonths = 12
-
 var (
 	ErrNoCredits   = errors.New("not enough credits")
 	ErrLineCap     = errors.New("the reseller reached its limit of lines")
@@ -76,6 +74,8 @@ var (
 type ResellerPackage struct {
 	ID      int64 `json:"id"`
 	Credits int64 `json:"credits"`
+	// Forever is the one-time price of a line of this package that never ends; 0 does not offer it.
+	Forever int64 `json:"forever,omitempty"`
 }
 
 // Reseller is the operator's view of a reseller.
@@ -179,7 +179,7 @@ func (s *Store) PutReseller(r Reseller) (Reseller, error) {
 		if seen[p.ID] {
 			continue
 		}
-		if p.Credits < 0 || p.Credits > 1_000_000 {
+		if p.Credits < 0 || p.Credits > 1_000_000 || p.Forever < 0 || p.Forever > 1_000_000 {
 			return r, fmt.Errorf("%w: the price of a package must be 0 to 1000000 credits", ErrInvalid)
 		}
 		if _, err := s.Package(p.ID); err != nil {
@@ -284,27 +284,6 @@ func (s *Store) ResellerMoves(username string, limit int) ([]ResellerMove, error
 }
 
 // price is what months of a package cost the reseller; ErrNotForSale when it may not sell it.
-func (r Reseller) price(pkg int64, months int) (int64, error) {
-	if months < 1 || months > maxSaleMonths {
-		return 0, fmt.Errorf("%w: the months must be 1 to %d", ErrInvalid, maxSaleMonths)
-	}
-	for _, p := range r.Packages {
-		if p.ID == pkg {
-			return p.Credits * int64(months), nil
-		}
-	}
-	return 0, ErrNotForSale
-}
-
-// addMonths extends an expiry by whole months, from now when it already passed.
-func addMonths(now time.Time, expires int64, months int) int64 {
-	from := now
-	if expires > now.Unix() {
-		from = time.Unix(expires, 0)
-	}
-	return from.AddDate(0, months, 0).Unix()
-}
-
 // Sale is what a reseller sends to sell a line.
 type Sale struct {
 	Username  string `json:"username"`
@@ -313,7 +292,7 @@ type Sale struct {
 	Contact   string `json:"contact"`
 	Note      string `json:"note"`
 	PackageID int64  `json:"packageId"`
-	Months    int    `json:"months"`
+	Term
 }
 
 // Sell creates a line for a reseller and pays for it, in one transaction.
@@ -333,17 +312,17 @@ func (s *Store) Sell(reseller string, in Sale) (Subscriber, error) {
 	if r.MaxLines > 0 && r.Lines >= r.MaxLines {
 		return Subscriber{}, ErrLineCap
 	}
-	cost, err := r.price(in.PackageID, in.Months)
+	now := s.now()
+	cost, ends, label, err := r.charge(in.PackageID, now, 0, in.Term)
 	if err != nil {
 		return Subscriber{}, err
 	}
-	now := s.now()
 	v := Subscriber{Username: in.Username, Password: in.Password, Name: in.Name, Contact: in.Contact, Note: in.Note,
-		Kind: KindHome, State: StateActive, PackageID: in.PackageID, ExpiresAt: addMonths(now, 0, in.Months), Owner: reseller}
+		Kind: KindHome, State: StateActive, PackageID: in.PackageID, ExpiresAt: ends, Owner: reseller}
 	if v, err = s.createSubscriberTx(tx, v, true); err != nil {
 		return v, err
 	}
-	if _, err := move(tx, now.Unix(), reseller, -cost, MoveSale, fmt.Sprintf("%s · %d mes(es)", v.Username, in.Months), reseller); err != nil {
+	if _, err := move(tx, now.Unix(), reseller, -cost, MoveSale, v.Username+" · "+label, reseller); err != nil {
 		return v, err
 	}
 	if err := s.commit(tx); err != nil {
@@ -373,7 +352,7 @@ func (s *Store) Trial(reseller string, in Sale) (Subscriber, error) {
 	if r.MaxLines > 0 && r.Lines >= r.MaxLines {
 		return Subscriber{}, ErrLineCap
 	}
-	if _, err := r.price(in.PackageID, 1); err != nil {
+	if _, _, _, err := r.charge(in.PackageID, s.now(), 0, Term{Months: 1}); err != nil {
 		return Subscriber{}, err
 	}
 	now := s.now()
@@ -439,7 +418,9 @@ func (s *Store) EndedTrials() ([]Subscriber, error) {
 }
 
 // Extend adds months to a reseller's line and pays for them; the package stays the line's.
-func (s *Store) Extend(reseller string, id int64, months int) (Subscriber, error) {
+// Extend renews a line of the reseller for a term, optionally moving it to another of the packages it sells (the
+// term is charged at that package's price). A trial becomes a paid line.
+func (s *Store) Extend(reseller string, id int64, t Term, newPkg int64) (Subscriber, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return Subscriber{}, err
@@ -461,16 +442,24 @@ func (s *Store) Extend(reseller string, id int64, months int) (Subscriber, error
 	if err != nil {
 		return Subscriber{}, err
 	}
-	cost, err := r.price(pkg, months)
+	var trial int
+	_ = tx.QueryRow(`SELECT trial FROM subscribers WHERE id = ?`, id).Scan(&trial)
+	if expires == 0 && trial == 0 {
+		return Subscriber{}, ErrForeverLine
+	}
+	if newPkg > 0 {
+		pkg = newPkg
+	}
+	now := s.now()
+	cost, ends, label, err := r.charge(pkg, now, expires, t)
 	if err != nil {
 		return Subscriber{}, err
 	}
-	now := s.now()
-	if _, err := tx.Exec(`UPDATE subscribers SET expires_at = ?, state = CASE WHEN state = 'baja' THEN state ELSE 'activo' END, trial = 0, updated = ? WHERE id = ?`,
-		addMonths(now, expires, months), now.Unix(), id); err != nil {
+	if _, err := tx.Exec(`UPDATE subscribers SET expires_at = ?, package_id = ?, state = CASE WHEN state = 'baja' THEN state ELSE 'activo' END, trial = 0, updated = ? WHERE id = ?`,
+		ends, pkg, now.Unix(), id); err != nil {
 		return Subscriber{}, err
 	}
-	if _, err := move(tx, now.Unix(), reseller, -cost, MoveExtend, fmt.Sprintf("%s · %d mes(es)", user, months), reseller); err != nil {
+	if _, err := move(tx, now.Unix(), reseller, -cost, MoveExtend, user+" · "+label, reseller); err != nil {
 		return Subscriber{}, err
 	}
 	if err := s.commit(tx); err != nil {

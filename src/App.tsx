@@ -37,7 +37,7 @@ const SoftcamPage = lazy(() => import("./pages/SoftcamPage"));
 const UsersPage = lazy(() => import("./pages/UsersPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
-const ResellerHome = lazy(() => import("./pages/ResellerViews"));
+const ResellerHome = lazy(() => import("./pages/resellers/ResellerHome"));
 const SetupScreen = lazy(() => import("./components/auth/SetupScreen"));
 const LockScreen = lazy(() => import("./components/auth/LockScreen"));
 

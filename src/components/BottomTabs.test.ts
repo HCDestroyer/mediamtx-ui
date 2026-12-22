@@ -49,8 +49,14 @@ describe("bottom tabs on mobile", () => {
     const all = filterNav(NAV_ITEMS, null, true);
     const titles = moreGroups(all).map((g) => g.title);
     expect(titles).toEqual(["Día a día", "Señales", "Monitoreo", "Administración", "Avanzado"]);
-    expect(moreGroups(all)[0]?.items.map((i) => i.key)).toEqual(["collections", "messages"]);
+    expect(moreGroups(all)[0]?.items.map((i) => i.key)).toEqual(["resellers", "collections", "messages"]);
     expect(moreGroups(all).find((g) => g.title === "Avanzado")?.items.map((i) => i.key)).toEqual(["config", "binaries"]);
+  });
+
+  it("give a reseller nothing to move between: one page, no Más", () => {
+    const reseller = filterNav(NAV_ITEMS, null, false, navLimit("reseller"));
+    expect(tabItems(reseller).map((i) => i.key)).toEqual(["home"]);
+    expect(moreGroups(reseller)).toEqual([]);
   });
 
   it("show the front desk only its own work: subscribers, billing, their TVs and who is watching", () => {

@@ -76,8 +76,8 @@ func TestResellerSellsExtendsAndSeesOnlyItsLines(t *testing.T) {
 	if code := api("pedro", "POST", "/api/v1/iptv/reseller/lines", map[string]any{"username": "cliente-02", "password": "clave-segura", "packageId": full.ID, "months": 1}, nil); code != 400 {
 		t.Fatalf("package not for sale: %d", code)
 	}
-	if code := api("pedro", "POST", "/api/v1/iptv/reseller/lines", map[string]any{"username": "cliente-02", "password": "clave-segura", "packageId": basic.ID, "months": 13}, nil); code != 400 {
-		t.Fatalf("13 months: %d", code)
+	if code := api("pedro", "POST", "/api/v1/iptv/reseller/lines", map[string]any{"username": "cliente-02", "password": "clave-segura", "packageId": basic.ID, "months": 37}, nil); code != 400 {
+		t.Fatalf("37 months: %d", code)
 	}
 	if code := api("pedro", "POST", "/api/v1/iptv/reseller/lines", map[string]any{"username": "cliente-02", "password": "clave-segura", "packageId": basic.ID, "months": 2}, nil); code != 409 {
 		t.Fatalf("6 credits with 4 left: %d", code)

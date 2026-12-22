@@ -10,7 +10,7 @@ import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
 import { hrefFor, useRoute } from "../router";
 import { useAccount } from "../store/account";
-import { ResellersSection } from "./ResellerViews";
+import { ResellersSection } from "./resellers/OperatorResellers";
 import { CategoriesSection, ChannelsSection } from "./iptv/channels";
 import { CollectionsSection } from "./iptv/collections";
 import { DevicesSection } from "./iptv/devices";
@@ -73,7 +73,7 @@ export default function IptvPage() {
     { id: "subscribers", label: T.tabs.subscribers, content: <SubscribersSection api={api} catalog={catalog} config={config} host={host} onChange={() => void load()} /> },
     { id: "collections", label: T.tabs.collections, content: <CollectionsSection api={api} /> },
     { id: "import", label: T.tabs.import, content: <ImportSection api={api} catalog={catalog} isAdmin={isAdmin} onChange={() => void load()} /> },
-    { id: "resellers", label: t.nav.resellers, content: <ResellersSection client={client} packages={catalog.packages} /> },
+    { id: "resellers", label: t.nav.resellers, content: <ResellersSection client={client} packages={catalog.packages} publicUrls={config ? config.publicUrls ?? [] : undefined} /> },
     { id: "devices", label: T.tabs.devices, invalid: Boolean(summary?.devicesPending), content: <DevicesSection api={api} catalog={catalog} onChange={() => void load()} /> },
     { id: "quality", label: T.tabs.quality, content: <QualitySection api={api} /> },
     { id: "messages", label: T.tabs.messages, content: <MessagesSection api={api} catalog={catalog} /> },

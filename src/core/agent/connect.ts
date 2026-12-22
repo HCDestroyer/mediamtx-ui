@@ -84,7 +84,9 @@ export async function checkAgent(
     if (!status.accounts) return { ok: false, reason: "not-an-agent" };
     await agent.login();
     const info = await agent.info();
-    if (info.edition === "service" || (Array.isArray(info.modules) && info.modules.includes("service"))) {
+    // A reseller works only with its lines: whether MediaMTX runs is none of its business, so it is not warned.
+    const reseller = await agent.me().then((u) => u.role === "reseller", () => false);
+    if (reseller || info.edition === "service" || (Array.isArray(info.modules) && info.modules.includes("service"))) {
       return { ok: true, agentVersion: info.version, mediamtx: { state: "none" } };
     }
     let mediamtx: { state: "up"; version: string } | { state: "down" } = { state: "down" };

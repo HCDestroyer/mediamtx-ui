@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clientMessage, resellerLinesCsv, type ResellerLine } from "./resellers";
+import { clientMessage, monthsUntil, moveLine, newPassword, resellerLinesCsv, termPrice, type ResellerLine } from "./resellers";
 
 describe("resellerLinesCsv", () => {
   const labels = {
@@ -32,7 +32,7 @@ describe("resellerLinesCsv", () => {
 describe("clientMessage", () => {
   const t = {
     title: "¡Lista!", server: "Servidor: {value}", username: "Usuario: {value}", password: "Contraseña: {value}",
-    passwordKept: "Contraseña: la que te di", expires: "Vence: {value}", app: "App: Nodo Play",
+    passwordKept: "Contraseña: la que te di", expires: "Vence: {value}", never: "Vence: no vence", app: "App: Nodo Play",
   };
 
   it("has everything the client needs right after the sale", () => {
@@ -43,5 +43,39 @@ describe("clientMessage", () => {
   it("later, without the password or an expiry", () => {
     expect(clientMessage({ server: "http://tv.example", username: "ana" }, t))
       .toBe("¡Lista!\nServidor: http://tv.example\nUsuario: ana\nContraseña: la que te di\nApp: Nodo Play");
+  });
+});
+
+describe("sale terms", () => {
+  const now = Math.floor(new Date(2027, 0, 10, 12).getTime() / 1000);
+  const p = { credits: 2, forever: 30 };
+  const at = (y: number, m: number, d: number) => Math.floor(new Date(y, m, d, 23, 59, 59).getTime() / 1000);
+
+  it("charges whole months, every month begun up to a date, or once for good", () => {
+    expect(termPrice(p, { months: 24 }, now)).toMatchObject({ cost: 48, months: 24 });
+    expect(termPrice(p, { until: at(2027, 2, 15) }, now)).toEqual({ cost: 6, ends: at(2027, 2, 15), months: 3 });
+    expect(termPrice(p, { forever: true }, now)).toEqual({ cost: 30, ends: 0, months: 0 });
+    expect(monthsUntil(now, at(2027, 0, 20))).toBe(1);
+  });
+
+  it("refuses what the agent would refuse", () => {
+    expect(termPrice({ credits: 2 }, { forever: true }, now)).toBeNull();
+    expect(termPrice(p, { months: 37 }, now)).toBeNull();
+    expect(termPrice(p, { months: 0 }, now)).toBeNull();
+    expect(termPrice(p, { until: now - 60 }, now)).toBeNull();
+    expect(termPrice(p, { until: at(2030, 5, 1) }, now)).toBeNull();
+  });
+
+  it("a renewal counts from the current end while it lasts", () => {
+    const ends = at(2027, 1, 10);
+    expect(termPrice(p, { until: at(2027, 1, 20) }, now, ends)).toMatchObject({ months: 1, cost: 2 });
+  });
+
+  it("history lines and passwords", () => {
+    expect(moveLine("ana · 1 mes(es)")).toBe("ana · 1 mes");
+    expect(moveLine("ana · 3 mes(es)")).toBe("ana · 3 meses");
+    const pw = newPassword((n) => new Uint8Array(n).map((_, i) => i * 7));
+    expect(pw).toHaveLength(12);
+    expect(pw).not.toMatch(/[0O1lI]/);
   });
 });

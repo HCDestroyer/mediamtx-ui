@@ -194,12 +194,12 @@ export function SubscribersSection({ api, catalog, config, host, onChange }: { a
                         <Button size="sm" variant="ghost" className="block h-auto min-w-0 max-w-full truncate p-0 text-left font-semibold hover:bg-transparent hover:underline" data-testid={`iptv-sub-open-${s.username}`}
                           aria-label={fmt(T.sheet.open, { name: s.name || s.username })} onPress={() => { setTarget(s); sheetState.open(); }}>{s.username}</Button>
                         {s.name ? <span className="block truncate text-xs text-[var(--muted)]" title={s.name}>{s.name}</span> : null}
+                        {s.owner ? <span className="block truncate text-xs text-[var(--muted)]">{fmt(T.sub.ownerLine, { name: s.owner })}</span> : null}
                       </td>
                       <td className="px-3 py-2">
                         <div className="flex flex-wrap gap-1">
                           <Chip size="sm" variant="soft" color={STATUS_COLOR[status]}>{T.status[status]}</Chip>
                           {s.argosServiceId ? <Chip size="sm" variant="soft">{T.argos}</Chip> : null}
-                          {s.owner ? <Chip size="sm" variant="soft" color="accent">{fmt(T.sub.ownerChip, { name: s.owner })}</Chip> : null}
                           {s.trial ? <Chip size="sm" variant="soft">{T.sub.trialChip}</Chip> : null}
                           {s.access === "inalambrico" ? <Chip size="sm" variant="soft" color="warning">{T.sub.accessWireless}</Chip> : null}
                         </div>
@@ -230,10 +230,9 @@ export function SubscribersSection({ api, catalog, config, host, onChange }: { a
                       <Button size="sm" variant="ghost" className="block h-auto min-w-0 truncate p-0 text-left font-semibold hover:bg-transparent hover:underline"
                         aria-label={fmt(T.sheet.open, { name: s.name || s.username })} onPress={() => { setTarget(s); sheetState.open(); }}>{s.username}</Button>
                       <Chip size="sm" variant="soft" color={STATUS_COLOR[status]}>{T.status[status]}</Chip>
-                      {s.owner ? <Chip size="sm" variant="soft" color="accent">{fmt(T.sub.ownerChip, { name: s.owner })}</Chip> : null}
                     </div>
                     <p className="break-words text-xs text-[var(--muted)]">
-                      {[s.name, pkgName(s.packageId), s.expiresAt ? `${T.sub.expires} ${day(s.expiresAt)}` : "", s.zone].filter(Boolean).join(" · ")}
+                      {[s.name, pkgName(s.packageId), s.expiresAt ? `${T.sub.expires} ${day(s.expiresAt)}` : "", s.zone, s.owner ? fmt(T.sub.ownerLine, { name: s.owner }) : ""].filter(Boolean).join(" · ")}
                     </p>
                     <p className="text-xs text-[var(--muted)]">{s.lastSeen ? fmt(T.sub.lastSeen, { when: when(s.lastSeen) }) : T.sub.firstLogin}</p>
                   </div>

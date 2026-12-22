@@ -55,18 +55,26 @@ listas M3U y la guía XMLTV. Sirve para que una grilla con logos de mil colores 
 
 Un revendedor vende líneas por ti con créditos que le cargas, y en el panel solo ve las suyas.
 
-1. **Usuarios** → nueva cuenta con el rol **Revendedor**.
-2. **IPTV → Revendedores** → **Agregar revendedor** con el mismo usuario: qué paquetes puede vender y cuántos créditos
-   cuesta cada mes, un máximo de líneas (0 es sin límite) y si está pausado.
+1. **Revendedores** (en el menú, debajo de Abonados) → **Agregar revendedor**: usuario y contraseña con los que entra
+   al panel (la cuenta se crea ahí mismo; si ya tiene una con el rol **Revendedor**, deja la contraseña vacía), qué
+   paquetes puede vender y cuántos créditos cuesta cada mes, un máximo de líneas (0 es sin límite) y, al editarlo, si
+   está pausado.
+2. **Sin vencimiento**: en cada paquete puedes poner un precio único en créditos por una línea que no vence. Si lo dejas
+   vacío, el revendedor no ve esa opción para ese paquete.
 3. **Cargar créditos** cuando te pague (un número negativo corrige). Cada carga, venta y renovación queda en
-   **Movimientos**.
+   **Movimientos**. Arriba de la lista ves los créditos sin usar, las líneas de los revendedores y los créditos usados
+   en el mes. Si no configuraste **Direcciones públicas para abonados** (IPTV → Ajustes), un aviso lo recuerda: sin
+   ellas, el mensaje para el cliente lleva la dirección desde la que el revendedor abrió el panel.
 
-El revendedor entra al panel con su cuenta y ve **Mis líneas**: sus créditos, **Vender línea** (usuario, contraseña,
-paquete y 1, 3, 6 o 12 meses), **Renovar**, **Pausar**, **Cambiar contraseña**, **Datos de conexión** (servidor,
-usuario y lista M3U para la app del cliente) y **Eliminar** (los créditos no se devuelven). No ve canales, otros
+El revendedor entra al panel con su cuenta y ve **Mis líneas**: sus créditos (con **Ver movimientos**), **Vender línea**
+(usuario, contraseña con **Generar**, paquete y duración), **Renovar** (también puede pasar la línea a otro de sus
+paquetes, que se cobra a su precio), **Editar datos** (nombre, contacto, nota), **Pausar**, **Cambiar contraseña**,
+**Datos de conexión** (servidor, usuario y lista M3U para la app del cliente) y **Eliminar** (los créditos no se
+devuelven). La duración es 1, 3, 6 o 12 meses, **Otro** (de 1 a 36 meses), **Hasta una fecha** (se cobra cada mes
+empezado) o **Sin vencimiento** si le pusiste precio a ese paquete; una línea sin vencimiento no se renueva. No ve canales, otros
 abonados, equipos ni nada técnico. Si lo quitas, sus líneas siguen funcionando y pasan a ser tuyas.
 Al vender (o abrir una prueba) el panel le muestra el **mensaje para el cliente**, listo para mandar por WhatsApp:
-servidor, usuario, contraseña, vencimiento y qué app usar, con **Copiar mensaje** y, en el celular, **Compartir**. Es
+servidor, usuario, contraseña, vencimiento y qué app usar, con **Copiar mensaje** y **Enviar por WhatsApp**. Es
 la única vez que se ve la contraseña; después, **Datos de conexión** trae el mismo mensaje sin ella.
 Sobre su lista, los botones **Todas**, **Vencen en 7 días**, **Vencidas** y **Pruebas** (con cuántas hay en cada una)
 le muestran a quién cobrarle la renovación; las que vencen salen ordenadas de la más próxima a la más lejana. **Exportar**

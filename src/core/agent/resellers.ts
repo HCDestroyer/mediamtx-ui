@@ -5,6 +5,8 @@ import { csvText, type ListLinks } from "./iptv";
 export interface ResellerPackage {
   id: number;
   credits: number;
+  /** One-time price of a line of this package that never ends; absent or 0: not offered. */
+  forever?: number;
 }
 
 /** A reseller as the operator sees it. Its user is the user of its panel account (role «Revendedor»). */
@@ -45,7 +47,7 @@ export interface ResellerMe {
   disabled: boolean;
   trialsPerDay?: number;
   trialsUsed?: number;
-  packages: Array<{ id: number; name: string; credits: number; screens?: number }>;
+  packages: Array<{ id: number; name: string; credits: number; forever?: number; screens?: number }>;
 }
 
 /** A line as its reseller sees it. */
@@ -72,7 +74,50 @@ export interface ResellerSale {
   contact: string;
   note: string;
   packageId: number;
-  months: number;
+}
+
+/** How long a sale or a renewal lasts: whole months, up to a date (unix, end of that day), or for good. */
+export type Term = { months: number } | { until: number } | { forever: true };
+
+/** The longest a reseller sells or renews a line for in one go. */
+export const MAX_MONTHS = 36;
+
+/** Months begun from base (unix) to until, as the agent counts them: 1 for any part of the first month. */
+export function monthsUntil(base: number, until: number): number {
+  const from = new Date(base * 1000);
+  let n = 1;
+  const at = (m: number) => { const d = new Date(from); d.setMonth(d.getMonth() + m); return d.getTime() / 1000; };
+  while (at(n) < until && n <= MAX_MONTHS) n++;
+  return n;
+}
+
+/**
+ * What a term costs for a package of the reseller, for a line ending at expires (0: a new one), and when the line will
+ * end (0: never). null when it cannot be sold: no price for good, a date already past or past the longest term.
+ */
+export function termPrice(p: { credits: number; forever?: number }, term: Term, now: number, expires = 0): { cost: number; ends: number; months: number } | null {
+  const base = expires > now ? expires : now;
+  if ("forever" in term) return p.forever ? { cost: p.forever, ends: 0, months: 0 } : null;
+  if ("until" in term) {
+    if (term.until <= base) return null;
+    const months = monthsUntil(base, term.until);
+    return months > MAX_MONTHS ? null : { cost: p.credits * months, ends: term.until, months };
+  }
+  if (!Number.isInteger(term.months) || term.months < 1 || term.months > MAX_MONTHS) return null;
+  const d = new Date(base * 1000);
+  d.setMonth(d.getMonth() + term.months);
+  return { cost: p.credits * term.months, ends: Math.floor(d.getTime() / 1000), months: term.months };
+}
+
+/** A password easy to read out over the phone: no look-alike characters, 12 long, from the browser's random source. */
+export function newPassword(random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
+  const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  return [...random(12)].map((b) => chars[b % chars.length]).join("");
+}
+
+/** Older agents wrote "3 mes(es)" in the history: said properly. */
+export function moveLine(line: string): string {
+  return line.replace(/\b1 mes\(es\)/, "1 mes").replace(/(\d+) mes\(es\)/, "$1 meses");
 }
 
 const base = "/api/v1/iptv";
@@ -106,6 +151,8 @@ export interface ClientMessageText {
   password: string;
   passwordKept: string;
   expires: string;
+  /** The expiry line of a line that never ends. */
+  never: string;
   app: string;
 }
 
@@ -113,14 +160,14 @@ export interface ClientMessageText {
  * The message a reseller sends its client (WhatsApp, SMS): how to connect, ready to paste. Without the password
  * (only known right after the sale) it says to use the one already given; without an expiry that line is left out.
  */
-export function clientMessage(v: { server: string; username: string; password?: string; expires?: string }, t: ClientMessageText): string {
+export function clientMessage(v: { server: string; username: string; password?: string; expires?: string; never?: boolean }, t: ClientMessageText): string {
   const line = (tpl: string, value: string) => tpl.replace("{value}", value);
   return [
     t.title,
     line(t.server, v.server),
     line(t.username, v.username),
     v.password ? line(t.password, v.password) : t.passwordKept,
-    v.expires ? line(t.expires, v.expires) : "",
+    v.never ? t.never : v.expires ? line(t.expires, v.expires) : "",
     t.app,
   ].filter(Boolean).join("\n");
 }
@@ -145,11 +192,12 @@ export function myResellerApi(client: AgentClient) {
     me: () => r<ResellerMe>("GET", `${base}/reseller`),
     moves: async () => (await r<ResellerMove[] | null>("GET", `${base}/reseller/moves`)) ?? [],
     lines: async (q = "") => (await r<ResellerLine[] | null>("GET", `${base}/reseller/lines${q ? `?q=${enc(q)}` : ""}`)) ?? [],
-    sell: (s: ResellerSale) => r<ResellerLine>("POST", `${base}/reseller/lines`, s),
-    /** A free 24-hour line; months is ignored. */
+    sell: (s: ResellerSale, term: Term) => r<ResellerLine>("POST", `${base}/reseller/lines`, { months: 0, ...s, ...term }),
+    /** A free 24-hour line. */
     trial: (s: ResellerSale) => r<ResellerLine>("POST", `${base}/reseller/trials`, s),
     edit: (id: number, v: { name: string; contact: string; note: string; state: "activo" | "corte" }) => r<ResellerLine>("PUT", `${base}/reseller/lines/${id}`, v),
-    extend: (id: number, months: number) => r<ResellerLine>("POST", `${base}/reseller/lines/${id}/extend`, { months }),
+    /** Renews for a term; with packageId the line moves to that package, charged at its price. */
+    extend: (id: number, term: Term, packageId?: number) => r<ResellerLine>("POST", `${base}/reseller/lines/${id}/extend`, { months: 0, ...term, ...(packageId ? { packageId } : {}) }),
     password: (id: number, password: string) => r<void>("POST", `${base}/reseller/lines/${id}/password`, { password }),
     remove: (id: number) => r<void>("DELETE", `${base}/reseller/lines/${id}`),
     links: (id: number) => r<ListLinks>("GET", `${base}/reseller/lines/${id}/lists`),

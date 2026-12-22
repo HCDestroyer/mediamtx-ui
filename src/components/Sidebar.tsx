@@ -52,6 +52,8 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { key: "home", route: "home", label: t.nav.home, icon: House, group: "day" },
   { key: "subscribers", route: "iptv", tab: "subscribers", label: t.nav.subscribers, icon: Users, group: "day", module: "iptv" },
+  // Right after Abonados: the operator tops up and checks its resellers as part of the day's work.
+  { key: "resellers", route: "iptv", tab: "resellers", label: t.nav.resellers, icon: Store, group: "day", module: "iptv", secondary: true },
   { key: "collections", route: "iptv", tab: "collections", label: t.nav.collections, icon: Wallet, group: "day", module: "iptv", secondary: true },
   { key: "devices", route: "iptv", tab: "devices", label: t.nav.devices, short: t.nav.devicesShort, icon: MonitorSmartphone, group: "day", module: "iptv" },
   { key: "messages", route: "iptv", tab: "messages", label: t.nav.messages, icon: Megaphone, group: "day", module: "iptv", secondary: true },
@@ -79,7 +81,6 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "audit", route: "audit", label: t.nav.audit, icon: ScrollText, group: "watch" },
   { key: "iptvSettings", route: "iptv", tab: "settings", label: t.nav.iptvSettings, icon: Tv, group: "admin", module: "iptv", parts: true },
   { key: "import", route: "iptv", tab: "import", label: t.nav.import, icon: Upload, group: "admin", module: "iptv" },
-  { key: "resellers", route: "iptv", tab: "resellers", label: t.nav.resellers, icon: Store, group: "admin", module: "iptv" },
   { key: "svcSettings", route: "service", tab: "settings", label: t.nav.svcSettings, icon: Settings2, group: "admin", module: "service", adminOnly: true },
   { key: "users", route: "users", label: t.nav.users, icon: UserCog, group: "admin", adminOnly: true },
   { key: "servers", route: "servers", label: t.nav.servers, icon: Server, group: "admin" },
@@ -170,6 +171,10 @@ export function useNavItems(): NavItem[] {
   if (account.status === "rejected") return filterNav(NAV_ITEMS, modules, false, SIGNED_OUT_KEYS, mediamtx);
   // The API token has no account to ask: it counts as an administrator. While the account loads, nothing is hidden yet.
   const admin = account.status !== "ready" || account.user?.role === "admin";
+  // A reseller's start page is its lines: the entry says so.
+  if (account.status === "ready" && account.user?.role === "reseller") {
+    return filterNav(NAV_ITEMS, modules, false, RESELLER_KEYS, mediamtx).map((item) => (item.key === "home" ? { ...item, label: t.resellers.title, icon: Users } : item));
+  }
   return filterNav(NAV_ITEMS, modules, admin, account.status === "ready" ? navLimit(account.user?.role, account.user?.areas) : undefined, mediamtx);
 }
 
@@ -273,6 +278,7 @@ export function Sidebar() {
   const items = useNavItems();
   const rail = usePrefs((s) => s.navRail);
   const setRail = usePrefs((s) => s.setNavRail);
+  const reseller = useAccount((s) => s.status === "ready" && s.user?.role === "reseller");
   const groups = GROUPS.map((group) => ({ group, items: items.filter((item) => item.group === group.id) })).filter((g) => g.items.length > 0);
   return (
     <aside
@@ -284,7 +290,7 @@ export function Sidebar() {
           <NodoMark size={32} />
           {rail ? null : <span className="font-heading text-xl font-black">{t.app.name}</span>}
         </a>
-        {rail ? null : <ServerSelector />}
+        {rail || reseller ? null : <ServerSelector />}
       </div>
       <nav aria-label="Principal" className={`scroll-area fade-y flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-4 ${rail ? "gap-2 px-2" : "gap-3 px-4"}`}>
         {groups.map(({ group, items: groupItems }) =>

@@ -88,7 +88,7 @@ export const sub = {
   handOverOff: "{name} · pausado",
   handOverDone: "Línea {line} ahora de {who}",
   handOverNone: "Todavía no hay revendedores: se crean en Abonados → Revendedores.",
-  ownerChip: "de {name}",
+  ownerLine: "Revendedor: {name}",
   holder: "Dueño",
   holderAll: "Todos",
   holderOwn: "Líneas propias",

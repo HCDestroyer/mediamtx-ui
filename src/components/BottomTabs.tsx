@@ -27,13 +27,16 @@ export function BottomTabs() {
   const more = useOverlayState();
   const groups = moreGroups(items);
   const moreActive = groups.some((g) => g.items.some((item) => isActive(item, route)));
+  const tabs = tabItems(items);
+  // One page and nothing more (a reseller): no bar to move between pages.
+  if (tabs.length <= 1 && groups.length === 0) return null;
   return (
     <>
       <nav
         aria-label="Principal"
         className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-[var(--border)] bg-[var(--surface)] px-1 pt-2 pb-safe lg:hidden"
       >
-        {tabItems(items).map((item) => (
+        {tabs.map((item) => (
           <NavLink key={item.key} href={hrefOf(item)} active={isActive(item, route)} className={tabClass(isActive(item, route))}>
             <span className={`grid h-7 w-12 place-items-center rounded-full ${isActive(item, route) ? "bg-[var(--accent-soft)]" : ""}`}>
               <item.icon size={21} aria-hidden />
@@ -41,10 +44,10 @@ export function BottomTabs() {
             <span className="max-w-full truncate">{item.short ?? item.label}</span>
           </NavLink>
         ))}
-        <Button onPress={more.open} aria-haspopup="dialog" aria-current={moreActive ? "page" : undefined} className={`plain ${tabClass(moreActive)}`} data-testid="nav-more">
+        {groups.length > 0 ? <Button onPress={more.open} aria-haspopup="dialog" aria-current={moreActive ? "page" : undefined} className={`plain ${tabClass(moreActive)}`} data-testid="nav-more">
           <Ellipsis size={22} aria-hidden />
           {t.nav.more}
-        </Button>
+        </Button> : null}
       </nav>
       <Drawer state={more}>
         <Drawer.Backdrop>

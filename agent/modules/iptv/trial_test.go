@@ -40,7 +40,7 @@ func TestAResellerOpensFreeTrialLinesUpToItsDailyLimit(t *testing.T) {
 	}
 
 	// Renewing a trial pays for it and makes it a normal line.
-	paid, err := m.store.Extend("pedro", v.ID, 1)
+	paid, err := m.store.Extend("pedro", v.ID, Term{Months: 1}, 0)
 	if err != nil || paid.ExpiresAt <= v.ExpiresAt {
 		t.Fatalf("renewing a trial: %v %+v", err, paid)
 	}
@@ -76,7 +76,7 @@ func TestAnEndedTrialIsRemovedDaysLaterUnlessRenewed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if kept, err = m.store.Extend("pedro", kept.ID, 1); err != nil || kept.Trial {
+	if kept, err = m.store.Extend("pedro", kept.ID, Term{Months: 1}, 0); err != nil || kept.Trial {
 		t.Fatalf("renewing ends the trial: %v %+v", err, kept)
 	}
 
