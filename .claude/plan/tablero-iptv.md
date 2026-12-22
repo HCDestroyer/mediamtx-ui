@@ -34,6 +34,8 @@ Guía para el operador de lo que ya funciona en las TV (modo niños, mensajes, c
 
 ## Avance (conteo de casillas, 2026-12-20)
 
+> El conteo de abajo no se recalculó con el trabajo del 21 dic (ver «Traspaso de sesión» y «Calidad técnica»); las casillas nuevas están en esas dos secciones y en la Fase 3.
+
 Sin contar las decisiones abiertas: **93 de 137 hechas (≈ 68 %)**, 11 a medias, 33 pendientes. Con las a medias como medio punto: ≈ 71 %. Es un conteo de casillas, no de esfuerzo: las fases pesan distinto y una fase solo pasa a ✅ con su "Hecho cuando". Decisiones cerradas: 2 de 9.
 
 | Fase | Hechas | A medias | Pendientes |
@@ -69,6 +71,8 @@ Robustez del agente y del CI. Va aparte de las fases del plan y **no cuenta** en
 - [x] `backupData` (copia al actualizar y base de `rollback`): las bases SQLite (`nodo.db`, `iptv.db`) se guardan como copia consistente de cualquier tamaño y en uso (antes se saltaban si pasaban de 8 MiB y se copiaban archivo por archivo con el servicio escribiendo); sin `-wal`/`-shm` ni copias de migración; al restaurar se borran el `-wal` y `-shm` de la base reemplazada
 - [x] `agent/modules/iptv/store.go` (1.376 líneas) partido por entidad en `schema.go`, `store_catalog.go`, `store_packages.go` y `store_subscribers.go`, sin cambiar una sola declaración (mismo conjunto de funciones y tipos antes y después) y con las pruebas del paquete en verde
 - [x] Partir `src/pages/IptvPage.tsx` (4.676 líneas) en `src/pages/iptv/` (abonados, paquetes, calidad, mensajes, canales, cobros, equipos, importación, ajustes y compartidos); la página queda en 139 líneas, sin ciclos de importación
+- [x] Panel responsivo: formularios a pantalla completa en celular con el campo en foco visible, sin scroll horizontal a 320, 375 y 768 px, audiencia rediseñada — 21 dic 2026; falta revisar con datos reales y largos
+- [ ] Probar en equipos reales (TV y teléfono) lo de la app y los formularios del panel
 - [x] `/healthz` (ya existía) y `/metrics` en formato Prometheus (autenticado) para monitoreo externo
 - [x] Pruebas de carga de la pasarela y del HLS de salida (gateway: 150 espectadores, un solo join, sin fugas; HLS: 40 lectores en paralelo, en orden y sin fugas)
 
@@ -232,6 +236,10 @@ Hecho cuando: **FTTH piloto: zapping < 1 s por multicast en STB y cambio a HTTP 
 - [~] Modo operador en STB: "Pantalla de inicio: Nodo" desde el menú técnico y alta por MAC donde el sistema la deja leer; falta *device owner*
 - [x] Actualización propia desde el nodo, sin tienda (0.7.0): el operador sube el APK en Equipos de TV → «App de Android»; Nodo lee paquete y versión del propio APK (manifiesto binario), lo ofrece en el estado del equipo (`app`) y lo sirve en `/nodo/v1/app.apk` con el token del equipo (admite `Range`). La TV muestra «Actualización» sobre la imagen (OK actualizar, Atrás más tarde: no vuelve hasta mañana; nunca en modo niños), baja y comprueba el SHA-256 y la instala con el instalador de Android (pide el permiso una vez; Android exige la misma firma; desde Android 12 las siguientes no piden toque). Cada llamada lleva `X-Nodo-App` y el panel muestra cuántas TVs siguen en una versión anterior. Falta probarla en una caja real
 - [x] Latido de la app (estado cada 30 s, informe de red cada 10 min); en multicast, pedir y renovar el permiso (`multicastPermit`) y soltarlo al parar o pasar a HTTP
+- [x] Lista de canales en TV: OK sobre un canal lo sintoniza (la fila Favoritos/Opciones quedaba seleccionada al cerrar la lista y el siguiente OK abría Opciones) — 21 dic 2026, compilado en CI, sin probar en TV
+- [x] Categorías en TV: las flechas ‹ › son botones, doradas cuando hay más, con contador «2/7» (antes solo se veían las que caben y nada indicaba que había más) — 21 dic 2026, sin probar en TV
+- [ ] Cerrar sesión y volver a entrar: el canal no carga. Sin causa confirmada (solo se añadió un inicio limpio al iniciar sesión). Falta el síntoma exacto del equipo (¿se cierra la app?, ¿Sintonizando, error o negro?, ¿TV o teléfono?)
+- [x] CI `tv-android.yml`: compila y prueba `apps/android` en cada cambio
 - [ ] FTTH piloto
 
 ## Fase 4 · EIT, HLS y Web TV — ⏸️
