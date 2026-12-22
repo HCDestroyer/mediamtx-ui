@@ -108,6 +108,20 @@ pasó en `e5a7262`. Reglas del proyecto: respuestas en español; código, coment
 - Se dispara la CI del agente con `gh api -X POST repos/HCDestroyer/mediamtx-ui/actions/workflows/agent.yml/dispatches -f ref=claude/busy-babbage-m9yzw4`; lo mismo con `tv-android.yml`.
 - El servicio de recordatorios persistentes (`send_later`) fue rechazado en esta sesión; los temporizadores solo viven mientras la sesión esté abierta.
 
+## Arquitectura y diseño (POO) — 🔨
+
+Go no tiene clases ni herencia: el diseño orientado a objetos se hace con tipos pequeños, composición e interfaces. Lo que
+ya cumple y lo que se puede mejorar, medido el 22 dic 2026:
+
+- [x] Complementos por interfaz: `module.Module` (más `Starter`, `Closer`, `Streams`, `GuideSource`…); el núcleo nunca importa un módulo y cada edición elige los suyos con un `import` (28 interfaces en el agente)
+- [x] Almacenes tras interfaces pequeñas (`Persister`, `Opener`, `Extension` de configbundle) y pruebas con dobles, sin base real
+- [x] `store.go` de IPTV partido por entidad (hecho)
+- [ ] Partir por responsabilidad los archivos más grandes del agente: `internal/tunnel/tunnel.go` (1.283 líneas), `internal/api/server.go` (1.048), `internal/service/runtime.go` (999), `modules/iptv/catalog.go` (991) y `admin.go` (976); sin cambiar declaraciones, como se hizo con `store.go`
+- [ ] `api.Server` depende de `*service.Manager` concreto: darle una interfaz mínima (listar, crear, parar…) para probar la API sin el gestor real
+- [ ] App Android: `AppModel.kt` (1.299 líneas) mezcla red, cuenta, estado y reproductor, y `Watch.kt` (1.827) mezcla teclas y dibujo; separar en piezas (cuentas, reproducción, teclado del control remoto) y probar cada una
+- [ ] Panel: `src/pages/iptv/subscribers.tsx` (991 líneas) en formulario, hoja del abonado y facturación
+- [ ] Convención escrita en el repo (una página): cómo se agrega un módulo, qué puede importar cada paquete y qué se prueba con dobles
+
 ## Decisiones abiertas (plan §10)
 
 - [ ] 1. Marcas y modelos de TV de los hoteles, y modelo de OLT del FTTH
