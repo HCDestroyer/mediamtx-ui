@@ -1,6 +1,7 @@
 // Runs against a nodo-agent binary built with scripts/build-agent.sh: the panel and the API share one origin.
 // NODO_URL=http://127.0.0.1:9980/ NODO_AGENT_TOKEN=... node e2e/embedded.e2e.cjs
 const { chromium } = require('playwright');
+const { section } = require('./lib.cjs');
 const URL = process.env.NODO_URL || 'http://127.0.0.1:9980/';
 const TOKEN = process.env.NODO_AGENT_TOKEN || 'tok123';
 const log = [];
@@ -84,16 +85,16 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await toggle('Activar la reproducción HTTP');
   await toggle('Pedir usuario');
   // the page is split in sections: users, then pools and rules under "Acceso"
-  await page.getByRole('tab', { name: 'Usuarios' }).click();
+  await section(page, 'Usuarios');
   await page.getByLabel('Nombre del usuario').fill('ana');
   await page.getByRole('button', { name: 'Agregar usuario' }).click();
-  await page.getByRole('tab', { name: 'Acceso' }).click();
+  await section(page, 'Acceso');
   await page.getByRole('button', { name: 'Agregar pool' }).click();
   await page.getByLabel('Nombre del pool').fill('lan');
   await page.getByLabel('Direcciones (una por línea) lan').fill('10.0.0.0/8');
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await page.waitForSelector('text=Configuración aplicada');
-  await page.getByRole('tab', { name: 'Usuarios' }).click();
+  await section(page, 'Usuarios');
   const copy = page.getByTestId('user-ana').getByRole('button', { name: /Copiar token/ });
   await copy.waitFor();
   check('real agent accepted the play configuration and generated the token', true);
@@ -104,7 +105,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   const withToken = await probe('/play/playlist.m3u?token=' + token);
   check('playlist answers with the user token', withToken[0] === 200 && withToken[1].startsWith('#EXTM3U'), JSON.stringify(withToken));
   // block loopback (where this browser connects from) with a rule, from the UI
-  await page.getByRole('tab', { name: 'Acceso' }).click();
+  await section(page, 'Acceso');
   await page.getByRole('button', { name: 'Agregar regla' }).click();
   await page.getByLabel('IP o rango 1').fill('127.0.0.0/8');
   await page.getByRole('combobox', { name: 'Acción 1' }).click().catch(async () => { await page.getByRole('button', { name: 'Acción 1' }).click(); });

@@ -1,5 +1,6 @@
 // Exporting and importing the whole node configuration from Ajustes (demo server).
 const { chromium } = require('playwright');
+const { section } = require('./lib.cjs');
 const fs = require('fs');
 const URL = process.env.NODO_URL || 'http://127.0.0.1:4173/';
 const SHOTS = process.env.NODO_SHOTS || '/tmp';
@@ -19,11 +20,11 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   const dialog = () => page.getByRole('dialog');
 
-  await page.goto(URL);
+  await page.goto(URL + '#/channels'); // the sample data button lives in Rutas when there is no server
   await page.getByRole('button', { name: 'Probar con datos de ejemplo' }).click();
   await page.waitForSelector('text=/3 de 5 en vivo/', { timeout: 10000 });
-  await page.getByRole('link', { name: 'Ajustes' }).first().click();
-  await page.getByRole('tab', { name: 'Agente' }).click();
+  await page.evaluate(() => { location.hash = '#/settings'; }); // folded under Administración/Avanzado in the menu
+  await section(page, 'Agente');
   await page.getByText('Configuración del agente').waitFor();
 
   // Passwords are included by default and the warning is visible.

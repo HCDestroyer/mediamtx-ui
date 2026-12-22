@@ -12,10 +12,10 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
 
-  await page.goto(URL);
+  await page.goto(URL + '#/channels'); // the sample data button lives in Rutas when there is no server
   await page.getByRole('button', { name: 'Probar con datos de ejemplo' }).click();
   await page.waitForSelector('text=/3 de 5 en vivo/', { timeout: 10000 });
-  await page.getByRole('link', { name: 'Configuración' }).first().click();
+  await page.evaluate(() => { location.hash = '#/config'; }); // folded under Administración/Avanzado in the menu
   const editor = page.getByLabel('Configuración adicional (YAML)');
   await editor.waitFor();
   check('shows base and output files', (await page.innerText('main')).includes('/etc/mediamtx/mediamtx.yml'));

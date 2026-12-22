@@ -14,7 +14,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   const list = async () => (await page.locator('table tbody tr td:first-child').allInnerTexts()).map((t) => t.split('\n')[0]);
   const dialog = () => page.getByRole('dialog');
 
-  await page.goto(URL);
+  await page.goto(URL + '#/channels'); // the sample data button lives in Rutas when there is no server
   await page.getByRole('button', { name: 'Probar con datos de ejemplo' }).click();
   await page.waitForSelector('text=/3 de 5 en vivo/', { timeout: 10000 });
   await page.waitForSelector('text=canal63_720');
@@ -125,7 +125,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.screenshot({ path: SHOTS + '/p3-wizard-desktop.png' });
   await dialog().getByRole('button', { name: 'Crear salida 480p' }).click();
   await page.waitForSelector('text=Salida camara_nueva_480 creada');
-  await page.goto(URL + '#/');
+  await page.goto(URL + '#/channels'); // Rutas: the home page is no longer the channel list
   await page.waitForSelector('text=camara_nueva_480', { timeout: 10000 });
   check('wizard: destination channel created and live', (await list()).includes('camara_nueva_480'));
 
@@ -170,7 +170,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   const m = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })).newPage();
   await m.addInitScript(() => localStorage.setItem('nodo:auth-skipped', '1'));
   const merr = []; m.on('pageerror', (e) => merr.push(String(e)));
-  await m.goto(URL);
+  await m.goto(URL + '#/channels'); // the sample data button lives in Rutas when there is no server
   await m.getByRole('button', { name: 'Probar con datos de ejemplo' }).click();
   await m.waitForSelector('text=/3 de 5 en vivo/', { timeout: 10000 });
   await m.getByRole('button', { name: 'Nuevo canal', exact: true }).last().click();

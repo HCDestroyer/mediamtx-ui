@@ -1,4 +1,5 @@
 const { chromium } = require('playwright');
+const { section } = require('./lib.cjs');
 const URL = process.env.NODO_URL || 'http://127.0.0.1:4173/';
 (async () => {
   const browser = await chromium.launch();
@@ -7,7 +8,7 @@ const URL = process.env.NODO_URL || 'http://127.0.0.1:4173/';
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', e => errors.push(String(e)));
   await ctx.addInitScript(() => localStorage.setItem('nodo:auth-skipped','1'));
-  await page.goto(URL);
+  await page.goto(URL + '#/channels'); // the sample data button lives in Rutas when there is no server
   await page.getByRole('button', { name: 'Probar con datos de ejemplo' }).click();
   await page.waitForSelector('text=/3 de 5 en vivo/', { timeout: 10000 });
   check('demo server loads channels', true);
@@ -22,10 +23,10 @@ const URL = process.env.NODO_URL || 'http://127.0.0.1:4173/';
   await page.screenshot({ path: (process.env.NODO_SHOTS || '/tmp') + '/p2-dashboard-desktop.png' });
 
   // filter + search
-  await page.getByRole('tab', { name: /Sin señal/ }).click();
+  await section(page, /Sin señal/);
   let rows = await page.locator('table tbody tr').count();
   check('filter offline -> 2 rows', rows === 2, String(rows));
-  await page.getByRole('tab', { name: /Todos/ }).click();
+  await section(page, /Todos/);
   await page.fill('input[placeholder="Buscar canal"]', '63');
   await page.waitForTimeout(300);
   rows = await page.locator('table tbody tr').count();
@@ -77,7 +78,7 @@ const URL = process.env.NODO_URL || 'http://127.0.0.1:4173/';
   const m = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })).newPage();
   const merr = []; m.on('pageerror', e => merr.push(String(e)));
   await m.addInitScript(() => { localStorage.setItem('nodo:auth-skipped','1'); });
-  await m.goto(URL);
+  await m.goto(URL + '#/channels'); // the sample data button lives in Rutas when there is no server
   await m.getByRole('button', { name: 'Probar con datos de ejemplo' }).click();
   await m.waitForSelector('text=/3 de 5 en vivo/', { timeout: 10000 });
   await m.waitForTimeout(3500);

@@ -2,6 +2,7 @@
 // NODO_URL=http://127.0.0.1:9984/ NODO_AGENT_TOKEN=tok123 NODO_GW_PORT=9986 node e2e/multicast.e2e.cjs
 // The agent needs a few services first (any input; they need not run).
 const { chromium } = require('playwright');
+const { section } = require('./lib.cjs');
 const URL = process.env.NODO_URL || 'http://127.0.0.1:9984/';
 const TOKEN = process.env.NODO_AGENT_TOKEN || 'tok123';
 const GW = process.env.NODO_GW_PORT || '9986';
@@ -53,7 +54,7 @@ const api = async (path) => (await fetch(URL.replace(/\/$/, '') + path, { header
   await page.keyboard.press('Escape');
 
   // Plan settings: interface, TTL and DSCP rewrite the outputs that are on.
-  await page.getByRole('tab', { name: 'Plan' }).click();
+  await section(page, 'Plan');
   await page.getByTestId('mc-iface').fill('nodo-no-existe');
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   await page.waitForSelector('text=/nodo-no-existe does not exist on this host/');
@@ -75,7 +76,7 @@ const api = async (path) => (await fetch(URL.replace(/\/$/, '') + path, { header
   await page.waitForTimeout(500);
 
   // Everything on, then the exports.
-  await page.getByRole('tab', { name: 'Canales' }).click();
+  await section(page, 'Canales');
   await page.getByRole('button', { name: 'Encender todos' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Encender todos' }).click();
   await page.waitForFunction(() => /4 de 4/.test(document.querySelector('[data-testid="mc-summary"]')?.textContent || ''));
@@ -86,7 +87,7 @@ const api = async (path) => (await fetch(URL.replace(/\/$/, '') + path, { header
   check('the CSV lists number, service id and group', /^3,Noticias 24,noticias,\d+,239\.10\.0\.200,1234,udp,true,udp:\/\/@239\.10\.0\.200:1234$/m.test(csvText), csvText.split('\n')[1]);
 
   // Gateway.
-  await page.getByRole('tab', { name: 'Pasarela' }).click();
+  await section(page, 'Pasarela');
   await page.getByTestId('gw-listen').fill(`127.0.0.1:${GW}`);
   await page.getByTestId('gw-allow').fill('127.0.0.1');
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
@@ -100,17 +101,17 @@ const api = async (path) => (await fetch(URL.replace(/\/$/, '') + path, { header
   check('a gateway token is shown once', (await page.getByTestId('gw-token').innerText()).length >= 30);
 
   // LCN: the plan gives every channel that is on its number in a NIT.
-  await page.getByRole('tab', { name: 'Plan' }).click();
+  await section(page, 'Plan');
   await page.getByRole('switch', { name: /Número de canal en el TS/ }).click({ force: true });
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   await page.waitForTimeout(800);
   const lcnSvc = await api('/api/v1/services/noticias');
   check('the plan writes the LCN into the profile', lcnSvc.service.profile.lcn === 3, String(lcnSvc.service.profile.lcn));
-  await page.getByRole('tab', { name: 'Canales' }).click();
+  await section(page, 'Canales');
   check('the channels show their LCN', (await page.getByTestId('mc-lcn-noticias').innerText()).trim() === '3');
 
   // Network check: send the test group and listen to it on this same machine.
-  await page.getByRole('tab', { name: 'Chequeo de red' }).click();
+  await section(page, 'Chequeo de red');
   check('the test group is suggested at the end of the range', (await page.getByTestId('chk-test-group').inputValue()) === '239.10.0.254:1234');
   await page.getByRole('button', { name: 'Emitir', exact: true }).click();
   await page.getByTestId('chk-sending').waitFor();

@@ -1,5 +1,6 @@
 // Connections screen against the demo server: list, filter, kick.
 const { chromium } = require('playwright');
+const { section } = require('./lib.cjs');
 const URL = process.env.NODO_URL || 'http://127.0.0.1:4173/';
 const SHOTS = process.env.NODO_SHOTS || '/tmp';
 const log = [];
@@ -12,7 +13,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
 
-  await page.goto(URL);
+  await page.goto(URL + '#/channels'); // the sample data button lives in Rutas when there is no server
   await page.getByRole('button', { name: 'Probar con datos de ejemplo' }).click();
   await page.waitForSelector('text=/3 de 5 en vivo/', { timeout: 10000 });
   await page.getByRole('link', { name: 'Conexiones' }).first().click();
@@ -41,11 +42,11 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.getByRole('option').first().waitFor({ state: 'detached' });
   check('no stream id is shown', !/streamid/i.test(await page.locator('main').innerText()));
   // refused attempts: their own tab, with a count
-  await page.getByRole('tab', { name: /Intentos rechazados/ }).click();
+  await section(page, /Intentos rechazados/);
   const rej = await page.getByTestId('rejected').innerText();
   check('refused attempts show address and reason', /192\.0\.2\.55/.test(rej) && /contraseña incorrecta/.test(rej) && /4 intento/.test(rej));
   check('refused attempts never show a stream id', !/streamid/i.test(rej.replace(/streamid incorrecto/g, '')));
-  await page.getByRole('tab', { name: /^Conexiones/ }).click();
+  await section(page, /^Conexiones/);
   await page.getByTestId('conn-rtmp:f6').waitFor();
   // channel search finds Nodo rows too
   await page.getByPlaceholder('Buscar por canal, dirección o usuario').fill('203.0.113.77');
@@ -110,10 +111,10 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   check('grouping can be turned off (flat list shows the channel column)', (await page.locator('[data-testid^="group-"]').count()) === 0 && (await page.getByRole('columnheader', { name: 'Canal' }).count()) === 1);
   check('the grouping choice is remembered', (await page.evaluate(() => localStorage.getItem('nodo:connections-group'))) === '0');
   await page.getByText('Agrupar por canal', { exact: true }).click();
-  await page.getByRole('tab', { name: /^Publican/ }).click();
+  await page.getByRole('group', { name: 'Mostrar' }).getByRole('button', { name: /^Publican/ }).click(); // quick views are toggle buttons
   await page.waitForFunction(() => [...document.querySelectorAll('[data-testid^="conn-"]')].every((e) => /Publica/.test(e.textContent || '')));
   check('role filter keeps only publishers', (await rows()) >= 1);
-  await page.getByRole('tab', { name: /^Todas/ }).click();
+  await page.getByRole('group', { name: 'Mostrar' }).getByRole('button', { name: /^Todas/ }).click(); // quick views are toggle buttons
   await page.getByRole('button', { name: 'Origen' }).click();
   await page.getByRole('option', { name: 'Canales de Nodo' }).click();
   await page.waitForFunction(() => document.querySelectorAll('[data-testid^="conn-"]').length === 0 && document.querySelectorAll('[data-testid^="svc-conn-"]').length === 1);
@@ -140,11 +141,9 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   check('the channel connection is still listed', (await page.locator('[data-testid^="svc-conn-"]').count()) === 1);
   // (both sources empty is checked against a real agent without MediaMTX in connections-agent.e2e.cjs)
 
-  // mobile: stacked cards, no horizontal scroll (fresh demo data)
-  await page.goto(URL);
-  await page.getByRole('button', { name: 'Probar con datos de ejemplo' }).click({ timeout: 3000 }).catch(() => {});
-  await page.waitForSelector('text=/3 de 5 en vivo/', { timeout: 10000 });
-  await page.getByRole('link', { name: 'Conexiones' }).first().click();
+  // mobile: stacked cards, no horizontal scroll (fresh demo data: the simulator lives in the page, a reload starts it over)
+  await page.evaluate(() => { location.hash = '#/connections'; });
+  await page.reload();
   await page.getByTestId('conn-rtsp:b2').waitFor();
   await page.setViewportSize({ width: 390, height: 800 });
   await page.waitForTimeout(300);

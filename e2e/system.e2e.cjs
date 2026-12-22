@@ -1,5 +1,6 @@
 // System screen against the demo server and its simulated agent.
 const { chromium } = require('playwright');
+const { section } = require('./lib.cjs');
 const URL = process.env.NODO_URL || 'http://127.0.0.1:4173/';
 const SHOTS = process.env.NODO_SHOTS || '/tmp';
 const log = [];
@@ -12,7 +13,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
 
-  await page.goto(URL);
+  await page.goto(URL + '#/channels'); // the sample data button lives in Rutas when there is no server
   await page.getByRole('button', { name: 'Probar con datos de ejemplo' }).click();
   await page.waitForSelector('text=/3 de 5 en vivo/', { timeout: 10000 });
   await page.getByRole('link', { name: 'Sistema' }).first().click();
@@ -27,15 +28,16 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   check('warnings come before suggestions', order.indexOf('finding-gpu-none') > order.indexOf('finding-dvb-driver-missing') && order.indexOf('finding-cpu-governor') > order.indexOf('finding-net-rmem-low'), order.join(','));
   check('placeholders are filled', !(await recs.innerText()).includes('{'));
 
-  await page.getByRole('tab', { name: 'Red' }).click();
+  await section(page, 'Red');
   const eth0 = await page.getByTestId('iface-eth0').innerText();
   check('physical interface shows state, speed and live rates', /Activa/.test(eth0) && /1 Gbps/.test(eth0) && /\d+(\.\d)?/.test(eth0));
   check('virtual interfaces are tucked away', (await page.getByTestId('iface-docker0').count()) === 1 && !(await page.getByTestId('iface-docker0').isVisible()));
-  await page.getByRole('tab', { name: 'Resumen' }).click();
+  await section(page, 'Resumen');
+  await page.getByRole('meter').first().waitFor(); // the section draws after the click
   check('resources show CPU and memory meters', (await page.getByRole('meter').count()) === 2);
-  await page.getByRole('tab', { name: 'Hardware' }).click();
+  await section(page, 'Hardware');
   check('hardware lists the TBS card', /TBS/.test(await page.innerText('main')));
-  await page.getByRole('tab', { name: 'Red' }).click();
+  await section(page, 'Red');
   await page.screenshot({ path: `${SHOTS}/system.png`, fullPage: true });
 
   // rates change between polls
@@ -47,7 +49,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.goto(URL + '#/');
   await page.getByTestId('nav-more').click();
   await page.getByRole('dialog').getByRole('link', { name: 'Sistema' }).click();
-  await page.getByRole('tab', { name: 'Resumen' }).click();
+  await section(page, 'Resumen');
   await recs.waitFor();
   check('mobile: reachable from the Más menu, no horizontal page scroll', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: `${SHOTS}/system-mobile.png` });
