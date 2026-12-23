@@ -424,6 +424,8 @@ export const audit = {
     "iptv.reseller.line_delete": "Línea de revendedor eliminada",
     "iptv.reseller.extend": "Línea de revendedor renovada",
     "iptv.reseller.line_password": "Contraseña de una línea de revendedor cambiada",
+    "iptv.reseller.screen_add": "Pantalla activada por un revendedor",
+    "iptv.reseller.screen_remove": "Pantalla quitada por un revendedor",
   },
   failedSuffix: " (falló)",
 } as const;

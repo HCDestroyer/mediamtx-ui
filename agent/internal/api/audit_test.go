@@ -88,6 +88,8 @@ func TestDescribeIPTV(t *testing.T) {
 		{http.MethodDelete, "/api/v1/iptv/reseller/lines/42", "iptv.reseller.line_delete"},
 		{http.MethodPost, "/api/v1/iptv/reseller/lines/42/extend", "iptv.reseller.extend"},
 		{http.MethodPost, "/api/v1/iptv/reseller/lines/42/password", "iptv.reseller.line_password"},
+		{http.MethodPost, "/api/v1/iptv/reseller/lines/42/screens", "iptv.reseller.screen_add"},
+		{http.MethodDelete, "/api/v1/iptv/reseller/lines/42/screens/7", "iptv.reseller.screen_remove"},
 	} {
 		action, _, msg := describe(c.method, c.path)
 		if action != c.action || msg == "" {
