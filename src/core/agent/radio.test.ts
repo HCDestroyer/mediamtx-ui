@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byPriority, encoderSetup, listenUrl, mountOf, newPassword, radioEndpoint, since, type RadioInput } from "./radio";
+import { byPriority, encoderSetup, listenUrl, mountOf, newPassword, radioEndpoint, silentSources, since, type RadioInput } from "./radio";
 
 const input: RadioInput = { id: "main", name: "Estudio", password: "s3cretPass", priority: 0 };
 
@@ -45,5 +45,17 @@ describe("radio helpers", () => {
     expect(since("2026-12-23T11:59:30Z", now)).toBe("30 s");
     expect(since("2026-12-23T11:00:00Z", now)).toBe("1 h");
     expect(since(undefined, now)).toBe("");
+  });
+});
+
+describe("silentSources", () => {
+  it("lists the booths quiet for too long, never the waiting audio", () => {
+    const base = { name: "", since: "", bytes: 0, alive: true, onAir: false, priority: 0 };
+    const got = silentSources([
+      { ...base, input: "main", silent: true },
+      { ...base, input: "booth" },
+      { ...base, input: "", hold: true, silent: true },
+    ]);
+    expect(got.map((s) => s.input)).toEqual(["main"]);
   });
 });

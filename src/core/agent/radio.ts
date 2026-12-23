@@ -23,6 +23,8 @@ export interface RadioStation {
   /** Name of the uploaded waiting audio; empty when there is none. */
   hold?: string;
   holdTitle?: string;
+  /** Seconds an input may send silence before the next one takes the air; 0 or absent is off. */
+  silenceSec?: number;
 }
 
 export type RadioFormat = "" | "mp3" | "aac" | "ogg" | "raw";
@@ -43,6 +45,16 @@ export interface RadioSource {
   kbps?: number;
   title?: string;
   priority: number;
+  /** Quiet for longer than the station allows, since silentSince. */
+  silent?: boolean;
+  silentSince?: string;
+  /** Its format is read for silence (MP3 or AAC, with the detector on). */
+  checked?: boolean;
+}
+
+/** Connected booths quiet for longer than the station allows. */
+export function silentSources(sources: readonly RadioSource[]): RadioSource[] {
+  return sources.filter((s) => s.silent && !s.hold);
 }
 
 export interface RadioLive {

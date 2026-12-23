@@ -25,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"nodo/agent/internal/audit"
 	"nodo/agent/internal/module"
 )
 
@@ -102,7 +103,16 @@ type Station struct {
 	Hold string `json:"hold,omitempty"`
 	// HoldTitle is the title listeners see while the waiting audio plays; empty uses the station's name.
 	HoldTitle string `json:"holdTitle,omitempty"`
+	// SilenceSec is how long an input may send silence (MP3 under about −60 dBFS, AAC with nothing coded) before
+	// the next one in priority, or the waiting audio, takes the air; 0 is off.
+	SilenceSec int `json:"silenceSec,omitempty"`
 }
+
+// Limits of SilenceSec.
+const (
+	silenceMin = 5
+	silenceMax = 3600
+)
 
 type state struct {
 	Settings Settings  `json:"settings"`
@@ -129,6 +139,7 @@ type Module struct {
 
 	cancel     context.CancelFunc
 	tickerDone chan struct{}
+	audit      *audit.Log // the agent's history: inputs that go silent
 }
 
 // Name is the module's id.
@@ -137,7 +148,7 @@ func (*Module) Name() string { return "radio" }
 // Setup reads the stations and opens the radio port. A busy port is reported in the status, not fatal: the panel
 // can move it.
 func (m *Module) Setup(h *module.Host) error {
-	m.log, m.dir = h.Log.With("module", "radio"), h.DataDir
+	m.log, m.dir, m.audit = h.Log.With("module", "radio"), h.DataDir, h.Audit
 	ctx, cancel := context.WithCancel(h.Ctx)
 	m.ctx, m.cancel = ctx, cancel
 	m.st.Settings = defaultSettings()
@@ -218,9 +229,28 @@ func (m *Module) openLocked(s Station) {
 		return
 	}
 	mt := newMount(s.ID, m.log)
+	mt.notify = m.silenceNotice(s.ID)
 	mt.setDefaultTitle(holdTitle(s))
+	mt.setSilence(time.Duration(s.SilenceSec) * time.Second)
 	m.mounts[s.ID] = mt
 	m.startHoldLocked(s, mt)
+}
+
+// silenceNotice writes to the log and the history when an input of a station goes silent or gets its sound back.
+// It runs under the mount's lock.
+func (m *Module) silenceNotice(station string) func(f *feeder, silent bool, quiet time.Duration) {
+	return func(f *feeder, silent bool, quiet time.Duration) {
+		quiet = quiet.Round(time.Second)
+		if silent {
+			m.log.Warn("input silent", "station", station, "input", f.name, "for", quiet)
+			m.audit.Add(audit.Entry{Kind: audit.KindService, Level: "warn", Service: station, Action: "radio.silence",
+				Target: f.name, Message: fmt.Sprintf("input %s silent for %s", f.name, quiet)})
+			return
+		}
+		m.log.Info("input sound back", "station", station, "input", f.name)
+		m.audit.Add(audit.Entry{Kind: audit.KindService, Level: "info", Service: station, Action: "radio.sound",
+			Target: f.name, Message: fmt.Sprintf("input %s has sound again", f.name)})
+	}
 }
 
 func holdTitle(s Station) string {

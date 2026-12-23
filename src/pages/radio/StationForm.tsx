@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
-import { Button, Input, Label, TextField, toast, type UseOverlayStateReturn } from "@heroui/react";
+import { Button, Input, Label, TextField, ToggleButton, toast, type UseOverlayStateReturn } from "@heroui/react";
 import { Eye, EyeOff, Music, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
 import { mountOf, newPassword, type RadioApi, type RadioInput, type RadioStation, type RadioStationView } from "../../core/agent/radio";
+import { Choice } from "../../components/Choice";
 import { ResponsiveOverlay } from "../../components/ResponsiveOverlay";
 import { SwitchField } from "../../components/SwitchField";
 import { fmt } from "../../i18n/es";
@@ -9,6 +10,7 @@ import { Field, R, errorText } from "./common";
 
 const F = R.form;
 const HOLD_MAX = 20 << 20;
+const SILENCES = ["0", "10", "30", "60", "120"] as const;
 
 function readBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -21,7 +23,8 @@ function readBase64(file: File): Promise<string> {
 
 /** A new station starts with the base studio; a booth over it is one button away. */
 function blank(): RadioStation {
-  return { id: "", name: "", genre: "", description: "", url: "", inputs: [{ id: "main", name: F.defaultInput, password: newPassword(), priority: 0 }] };
+  return { id: "", name: "", genre: "", description: "", url: "", silenceSec: 30,
+    inputs: [{ id: "main", name: F.defaultInput, password: newPassword(), priority: 0 }] };
 }
 
 function nextInputId(inputs: readonly RadioInput[]): string {
@@ -144,6 +147,8 @@ export function StationForm({ api, state, station, others, onSaved }: {
           </div>
         </section>
 
+        <SilenceChoice value={s.silenceSec ?? 0} onChange={(n) => set({ silenceSec: n })} />
+
         <section className="flex flex-col gap-3">
           <div>
             <h3 className="font-semibold">{F.hold}</h3>
@@ -166,6 +171,25 @@ export function StationForm({ api, state, station, others, onSaved }: {
         {error ? <p role="alert" className="text-sm text-[var(--danger)]">{error}</p> : null}
       </div>
     </ResponsiveOverlay>
+  );
+}
+
+/** How long the booth on the air may send silence; a value set elsewhere shows as its own option. */
+function SilenceChoice({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  const known = (SILENCES as readonly string[]).includes(String(value));
+  return (
+    <section className="flex flex-col gap-2">
+      <div>
+        <h3 className="font-semibold">{F.silence}</h3>
+        <p className="text-xs text-[var(--muted)]">{F.silenceHelp}</p>
+      </div>
+      <Choice value={String(value)} onChange={(v) => onChange(Number(v))} aria-label={F.silence} className="flex flex-wrap gap-2">
+        {[
+          ...SILENCES.map((n) => <ToggleButton key={n} id={n} data-testid={`radio-silence-${n}`}>{F.silenceOptions[n]}</ToggleButton>),
+          ...(known ? [] : [<ToggleButton key="other" id={String(value)}>{fmt(F.silenceOther, { n: value })}</ToggleButton>]),
+        ]}
+      </Choice>
+    </section>
   );
 }
 

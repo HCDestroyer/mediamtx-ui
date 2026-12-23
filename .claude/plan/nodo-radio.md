@@ -269,6 +269,14 @@ guía «Cómo conectar», oyentes, ajustes).
 - Ajustes: puertos (SHOUTcast siguiente/otro/apagado), arranque del oyente (0, 1, 2, 5 s), títulos ICY, límite,
   dirección pública, y en qué direcciones escucha.
 
-Falta del hito 2: detector de silencio, ingesta SRT, relevo y reenvío, transcodificación, prueba de carga de
+Detector de silencio (2026-12-23): por emisora (apagado, 10 s, 30 s, 1 min, 2 min; la API acepta 5 a 3600 s). Lee
+cada trama sin decodificar: en MP3 la información lateral (ganancia global y tablas de Huffman acotan el nivel; umbral
+calibrado con LAME a 64, 128 y 320 kbps: −60 dBFS siempre es silencio, −40 dBFS nunca), en AAC que todas las bandas usen
+el libro cero (silencio digital). Opus/Vorbis no se leen. Una cabina en silencio cede el aire como una que dejó de
+mandar (a la siguiente o al audio de espera) y lo recupera al volver el sonido (3 tramas seguidas); si todas callan,
+sigue la de más prioridad. Queda en el registro (`radio.silence`, `radio.sound`), en la cabina («En silencio») y en el
+inicio. Código: `agent/modules/radio/silence.go`.
+
+Falta del hito 2: ingesta SRT, relevo y reenvío, transcodificación, prueba de carga de
 10 000 oyentes, licencia `radio`, modo demo de la edición radio y pruebas e2e del panel.
 - Puerto de radio por defecto 8000 (Icecast) y 8001 (SHOUTcast v1); se cambian en los ajustes.

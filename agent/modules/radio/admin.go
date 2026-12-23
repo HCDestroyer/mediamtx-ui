@@ -134,6 +134,10 @@ type sourceView struct {
 	Kbps     int       `json:"kbps,omitempty"`
 	Title    string    `json:"title,omitempty"`
 	Priority int       `json:"priority"`
+	// Silent: quiet for longer than the station allows, since SilentSince. Checked: its format is read for silence.
+	Silent      bool      `json:"silent,omitempty"`
+	SilentSince time.Time `json:"silentSince,omitzero"`
+	Checked     bool      `json:"checked,omitempty"`
 }
 
 // liveView is the live state of a station.
@@ -171,7 +175,10 @@ func (m *mount) view() liveView {
 	for _, f := range m.feeders {
 		v.Sources = append(v.Sources, sourceView{Input: f.input, Name: f.name, Addr: f.addr, Agent: f.agent, Since: f.since,
 			Bytes: f.bytes.Load(), Alive: f.alive(now), OnAir: f == m.active, Hold: f.hold, Format: f.format, Kbps: f.kbps,
-			Title: f.title, Priority: f.priority})
+			Title: f.title, Priority: f.priority, Silent: f.silent, Checked: f.checked})
+		if f.silent {
+			v.Sources[len(v.Sources)-1].SilentSince = f.soundAt
+		}
 	}
 	return v
 }
@@ -220,6 +227,9 @@ func (m *Module) cleanStationLocked(s *Station) error {
 	}
 	if s.MaxListeners < 0 {
 		return fmt.Errorf("%w: the listener limit is 0 (none) or more", ErrInvalid)
+	}
+	if s.SilenceSec != 0 && (s.SilenceSec < silenceMin || s.SilenceSec > silenceMax) {
+		return fmt.Errorf("%w: the silence wait is 0 (off) or %d to %d seconds", ErrInvalid, silenceMin, silenceMax)
 	}
 	if len(s.Inputs) == 0 {
 		s.Inputs = []Input{{ID: "main", Name: "Estudio", Priority: 0}}
@@ -332,6 +342,7 @@ func (m *Module) putStation(w http.ResponseWriter, r *http.Request) {
 	default:
 		mt.setDefaultTitle(holdTitle(s))
 		mt.updateInputs(s.Inputs)
+		mt.setSilence(time.Duration(s.SilenceSec) * time.Second)
 	}
 	httpx.WriteJSON(w, http.StatusOK, s)
 }

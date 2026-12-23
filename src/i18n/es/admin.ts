@@ -312,6 +312,8 @@ export const audit = {
     "service.disable": "Servicio desactivado",
     "service.switch": "Entrada cambiada a mano",
     "service.import": "Importación de Astra",
+    "radio.silence": "Cabina en silencio",
+    "radio.sound": "Volvió el sonido de la cabina",
     "mediamtx.apply": "Configuración de MediaMTX aplicada",
     "mediamtx.undo": "Configuración de MediaMTX revertida",
     "mediamtx.process": "Proceso de MediaMTX",

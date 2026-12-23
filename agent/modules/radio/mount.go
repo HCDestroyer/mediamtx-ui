@@ -70,6 +70,35 @@ type feeder struct {
 	rate   int
 	hdr    []byte // Ogg header pages of this feeder, sent when it takes the air
 	icy    map[string]string
+	// Silence detection (only while the station has it on): soundAt is when sound was last heard, loud counts the
+	// frames with sound in a row (a click is not sound back), checked says the format can be read for silence, and
+	// silent is the state last told.
+	soundAt time.Time
+	loud    int
+	checked bool
+	silent  bool
+}
+
+// loudFrames in a row are sound back after a silence (about 80 ms of MP3).
+const loudFrames = 3
+
+// isSilent says whether the feeder has been quiet for at least after (0: no detection).
+func (f *feeder) isSilent(now time.Time, after time.Duration) bool {
+	return after > 0 && !f.hold && f.checked && !f.soundAt.IsZero() && now.Sub(f.soundAt) >= after
+}
+
+// hear notes how quiet a frame was.
+func (f *feeder) hear(q int8, now time.Time) {
+	switch q {
+	case quietNo:
+		f.checked = true
+		if f.loud++; f.loud >= loudFrames {
+			f.soundAt = now
+		}
+	case quietYes:
+		f.checked = true
+		f.loud = 0
+	}
 }
 
 func (f *feeder) alive(now time.Time) bool {
@@ -113,6 +142,10 @@ type mount struct {
 	switches  uint64
 	listeners map[*listener]struct{}
 	peak      int
+	// silence is how long an input may stay silent before the next one takes the air; 0 is off. notify tells the
+	// module when an input goes silent or gets its sound back.
+	silence time.Duration
+	notify  func(f *feeder, silent bool, quiet time.Duration)
 	sessions  uint64
 	bytesOut  atomic.Uint64
 }
@@ -165,15 +198,34 @@ func (m *mount) pick() {
 	m.mu.Unlock()
 }
 
+// pickLocked puts on the air the alive input with the highest priority that has sound; when all of them are silent,
+// the best silent one stays (silence is better than nothing).
 func (m *mount) pickLocked(now time.Time) {
-	var best *feeder
+	var best, bestSilent *feeder
+	better := func(f, b *feeder) bool {
+		return b == nil || f.priority > b.priority || (f.priority == b.priority && f.since.Before(b.since))
+	}
 	for _, f := range m.feeders {
+		silent := f.isSilent(now, m.silence)
+		if silent != f.silent {
+			f.silent = silent
+			if m.notify != nil {
+				m.notify(f, silent, now.Sub(f.soundAt))
+			}
+		}
 		if !f.alive(now) {
 			continue
 		}
-		if best == nil || f.priority > best.priority || (f.priority == best.priority && f.since.Before(best.since)) {
+		if silent {
+			if better(f, bestSilent) {
+				bestSilent = f
+			}
+		} else if better(f, best) {
 			best = f
 		}
+	}
+	if best == nil {
+		best = bestSilent
 	}
 	if best == m.active {
 		return
@@ -272,13 +324,19 @@ func (m *mount) writeBatch(f *feeder, b *batch) {
 		if fr.rate > 0 {
 			f.rate = fr.rate
 		}
+		if m.silence > 0 && !fr.header {
+			f.hear(frameQuiet(data), now)
+		}
+	}
+	if f.soundAt.IsZero() {
+		f.soundAt = now // silence counts from the first audio
 	}
 	if b.format != FormatUnknown {
 		f.format = b.format
 	}
 	skipHeaders := false
 	if m.active != f {
-		if m.active == nil || !m.active.alive(now) || f.priority > m.active.priority {
+		if m.active == nil || !m.active.alive(now) || f.priority > m.active.priority || m.active.silent {
 			m.pickLocked(now) // the first bytes of a source with priority
 		}
 		if m.active != f {
@@ -404,4 +462,19 @@ func (m *mount) kick(input string) int {
 		k()
 	}
 	return len(ks)
+}
+
+// setSilence changes how long an input may stay silent; 0 turns detection off and clears it.
+func (m *mount) setSilence(d time.Duration) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if d == m.silence {
+		return
+	}
+	m.silence = d
+	for _, f := range m.feeders {
+		f.loud, f.checked, f.silent = 0, false, false
+		f.soundAt = time.Now()
+	}
+	m.pickLocked(time.Now())
 }

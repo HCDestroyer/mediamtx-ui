@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { Button, Card, Chip, toast, useOverlayState } from "@heroui/react";
-import { Headphones, Pencil, Plug, Plus, RadioTower, Square, Trash2, TriangleAlert, Unplug, Users } from "lucide-react";
+import { Headphones, Pencil, Plug, Plus, RadioTower, Square, Trash2, TriangleAlert, Unplug, Users, VolumeX } from "lucide-react";
 import {
   byPriority, listenUrl, radioEndpoint, since, type RadioApi, type RadioEndpoint, type RadioSource, type RadioStationView,
 } from "../../core/agent/radio";
@@ -19,6 +19,7 @@ export function stationState(s: RadioStationView): { label: string; color: "succ
   if (s.disabled) return { label: S.disabled, color: "default" };
   if (!s.live.onAir) return { label: S.offAir, color: "danger" };
   if (s.live.input === "hold") return { label: S.onHold, color: "warning" };
+  if (s.live.sources.some((x) => x.onAir && x.silent)) return { label: S.onAirSilent, color: "warning" };
   return { label: S.onAir, color: "success" };
 }
 
@@ -165,6 +166,7 @@ function Layers({ station: s, onKick }: { station: RadioStationView; onKick: (in
           const onAir = Boolean(src?.onAir);
           const status = onAir ? S.layerOnAir : src ? (src.alive ? S.layerReady : S.layerStalled) : S.layerOff;
           const color = onAir ? "success" : src ? (src.alive ? "accent" : "warning") : "default";
+          const quiet = src?.silent ? (src.silentSince ? fmt(S.silentFor, { t: since(src.silentSince) }) : S.layerSilent) : "";
           return (
             <li key={input.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border px-3 py-2 ${onAir ? "border-[var(--success)] bg-[color-mix(in_oklab,var(--success)_10%,transparent)]" : "border-[var(--border)]"}`}
               data-testid={`radio-layer-${s.id}-${input.id}`}>
@@ -175,7 +177,9 @@ function Layers({ station: s, onKick }: { station: RadioStationView; onKick: (in
                   {src ? ` · ${fmt(S.for, { t: since(src.since) })}${src.addr ? ` · ${fmt(S.from, { addr: src.addr })}` : ""}` : ""}
                   {src?.format ? ` · ${formatName(src.format)}${src.kbps ? ` ${src.kbps} kbps` : ""}` : ""}
                 </span>
+                {quiet ? <span className="flex items-center gap-1 text-xs text-[var(--warning)]"><VolumeX size={12} aria-hidden /> {quiet}</span> : null}
               </span>
+              {src?.silent ? <Chip size="sm" variant="soft" color="warning" data-testid={`radio-silent-${s.id}-${input.id}`}>{S.layerSilent}</Chip> : null}
               <Chip size="sm" variant="soft" color={color}>{status}</Chip>
               {src ? (
                 <Button size="sm" variant="ghost" onPress={() => onKick(input.id)} aria-label={`${S.kick} ${input.name || input.id}`}>

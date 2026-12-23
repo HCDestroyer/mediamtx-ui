@@ -1,7 +1,7 @@
 import { useCallback, useMemo, type ReactNode } from "react";
 import { Button, Card } from "@heroui/react";
 import { BadgeCheck, ChevronRight, Headphones, Mic, Plus, RadioTower, Settings2, TriangleAlert, type LucideIcon } from "lucide-react";
-import { radioApi } from "../core/agent/radio";
+import { radioApi, silentSources, since } from "../core/agent/radio";
 import { KpiCard } from "../components/KpiCard";
 import { LoadingView } from "../components/StateViews";
 import { useActiveAgent } from "../hooks/useAgentClient";
@@ -81,6 +81,11 @@ export function RadioHome() {
     ...(settings.data?.error ? [<Attention key="port" href={hrefFor({ name: "radio", tab: "settings" })}>{fmt(H.portError, { error: settings.data.error })}</Attention>] : []),
     ...list.filter((s) => !s.live.onAir).map((s) => <Attention key={`off-${s.id}`} href={stationsHref}>{fmt(H.offAir, { name: s.name })}</Attention>),
     ...list.filter((s) => s.live.input === "hold").map((s) => <Attention key={`hold-${s.id}`} href={stationsHref}>{fmt(H.onHold, { name: s.name })}</Attention>),
+    ...list.flatMap((s) => silentSources(s.live.sources).map((x) => (
+      <Attention key={`quiet-${s.id}-${x.input}`} href={stationsHref}>
+        {fmt(H.silent, { name: s.name, input: x.name || x.input, t: x.silentSince ? since(x.silentSince) : "—" })}
+      </Attention>
+    ))),
   ];
   return (
     <div className="flex flex-col gap-6" data-testid="radio-home">
