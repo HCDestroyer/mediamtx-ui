@@ -20,9 +20,26 @@ const (
 	offAirGrace = 10 * time.Second
 	listenChunk = 16 << 10
 	metaMax     = 255 * 16
+	// paceMax is the most a listener waits between writes on a busy server, and pacePer how many listeners on the
+	// server add a millisecond to that wait. A few listeners get every frame at once; thousands get the same audio
+	// in fewer, larger writes (10 000 listeners: one write every 200 ms), which is what lets one server carry them.
+	paceMax = 200 * time.Millisecond
+	pacePer = 50
+	// deadlineEvery is how often a listener's write deadline moves forward, instead of at every write.
+	deadlineEvery = 5 * time.Second
 )
 
-var bufPool = sync.Pool{New: func() any { b := make([]byte, listenChunk); return &b }}
+// pace is how long a listener waits after a write before the next one, with live listeners on the server.
+func pace(live int64) time.Duration {
+	return min(paceMax, time.Duration(live/pacePer)*time.Millisecond)
+}
+
+var (
+	// bufPool holds the read buffers, always listenChunk long.
+	bufPool = sync.Pool{New: func() any { b := make([]byte, listenChunk); return &b }}
+	// metaPool holds the buffers where titles are woven into the audio (their length varies).
+	metaPool = sync.Pool{New: func() any { b := make([]byte, 0, listenChunk+metaMax); return &b }}
+)
 
 // listener is someone playing a station.
 type listener struct {
@@ -235,17 +252,41 @@ func firstOf(a, b string) string {
 
 // stream copies the ring to the player as it fills, with ICY titles every metaint bytes when asked.
 func (s *server) stream(c net.Conn, mt *mount, l *listener, metaint int) {
-	bp := bufPool.Get().(*[]byte)
-	defer bufPool.Put(bp)
-	buf := *bp
 	var (
-		out      []byte
 		left     = metaint
 		sentVer  = ^uint64(0)
 		offSince time.Time
+		deadline time.Time
+		wrote    time.Time
+		behind   bool
 	)
+	// One timer for the whole stream (since Go 1.23 Reset needs no draining).
+	t := time.NewTimer(time.Hour)
+	defer t.Stop()
+	wait := func(d time.Duration, wake <-chan struct{}) bool {
+		t.Reset(d)
+		select {
+		case <-wake:
+		case <-l.done:
+			return false
+		case <-t.C:
+		}
+		return true
+	}
 	for {
+		// A listener behind the live edge (its last read filled the buffer) catches up without waiting.
+		if p := pace(s.live.Load()); p > 0 && !wrote.IsZero() && !behind {
+			if d := p - time.Since(wrote); d > 0 && !wait(d, nil) {
+				return
+			}
+		}
+		// The buffers are held only while reading and writing: thousands of waiting listeners hold none.
+		bp := bufPool.Get().(*[]byte)
+		buf := *bp
 		n, rs := mt.read(l, buf)
+		if rs.closed || n == 0 {
+			bufPool.Put(bp)
+		}
 		if rs.closed {
 			return
 		}
@@ -259,19 +300,17 @@ func (s *server) stream(c net.Conn, mt *mount, l *listener, metaint int) {
 			} else {
 				offSince = time.Time{}
 			}
-			select {
-			case <-rs.wake:
-			case <-l.done:
+			if !wait(time.Second, rs.wake) {
 				return
-			case <-time.After(time.Second):
 			}
 			continue
 		}
+		behind = n == len(buf)
 		data := buf[:n]
-		if metaint == 0 {
-			out = data
-		} else {
-			out = out[:0]
+		out, op := data, (*[]byte)(nil)
+		if metaint > 0 {
+			op = metaPool.Get().(*[]byte)
+			out = (*op)[:0]
 			for len(data) > 0 {
 				k := min(left, len(data))
 				out = append(out, data[:k]...)
@@ -287,10 +326,21 @@ func (s *server) stream(c net.Conn, mt *mount, l *listener, metaint int) {
 				}
 			}
 		}
-		_ = c.SetWriteDeadline(time.Now().Add(listenWriteTimeout))
-		if _, err := c.Write(out); err != nil {
+		now := time.Now()
+		if now.Sub(deadline) > deadlineEvery {
+			deadline = now
+			_ = c.SetWriteDeadline(now.Add(listenWriteTimeout))
+		}
+		_, err := c.Write(out)
+		bufPool.Put(bp)
+		if op != nil {
+			*op = out[:0] // keep what it grew to
+			metaPool.Put(op)
+		}
+		if err != nil {
 			return
 		}
+		wrote = now
 		l.bytes.Add(uint64(len(out)))
 		mt.bytesOut.Add(uint64(len(out)))
 	}

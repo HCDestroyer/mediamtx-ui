@@ -636,3 +636,42 @@ func TestManyListeners(t *testing.T) {
 		t.Fatalf("peak %d sessions %d", v.Peak, v.Sessions)
 	}
 }
+
+// TestListenersWithAndWithoutTitles mixes players that ask for ICY titles and players that do not: the buffers they
+// borrow from the pools must come back whole (a regression where a title buffer came back empty and starved the next
+// player for good).
+func TestListenersWithAndWithoutTitles(t *testing.T) {
+	s := newSuite(t)
+	st := s.station("live")
+	addr, _ := s.addrs()
+	src := startSource(t, addr, "live", st.Inputs[0].Password, 7)
+	defer src.close()
+	waitFor(t, "on the air", func() bool { return s.live("live").OnAir })
+	// Beyond the burst: every player needs many writes, so the pooled buffers go round between them.
+	var players []*player
+	for i := range 40 {
+		players = append(players, listen(t, addr, "live", i%2 == 0))
+	}
+	for round := range 3 {
+		for i, p := range players {
+			_ = p.c.SetReadDeadline(time.Now().Add(3 * time.Second))
+			if got := p.audio(t, 40000); len(got) != 40000 {
+				t.Fatalf("round %d, player %d got %d bytes", round, i, len(got))
+			}
+		}
+	}
+	for _, p := range players {
+		p.c.Close()
+	}
+}
+
+func TestPace(t *testing.T) {
+	for _, c := range []struct {
+		live int64
+		want time.Duration
+	}{{0, 0}, {49, 0}, {500, 10 * time.Millisecond}, {5000, 100 * time.Millisecond}, {10000, 200 * time.Millisecond}, {50000, 200 * time.Millisecond}} {
+		if got := pace(c.live); got != c.want {
+			t.Fatalf("pace(%d) = %v, want %v", c.live, got, c.want)
+		}
+	}
+}

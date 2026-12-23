@@ -318,5 +318,25 @@ Licencia y modo demo (2026-12-23):
 Pruebas e2e del panel (2026-12-23): `e2e/radio.e2e.cjs` arranca su propio agente radio (demo) y recorre emisora nueva,
 guía, cabina FFmpeg al aire, calidad AAC, relevo que no conecta, tarjeta de licencia, vista de celular y borrado.
 
-Falta del hito 2: prueba de carga de 10 000 oyentes.
+Prueba de carga (2026-12-23): `scripts/radio-load.sh` (Linux/WSL) levanta un servicio Nodo local, un agente radio con
+licencia sin límites, una cabina FFmpeg MP3 128 kbit/s y `agent/tools/radio-load` con N oyentes en 127.0.0.1.
+Resultado con 10 000 oyentes (WSL2, 12 hilos; la herramienta de carga corre en la misma máquina):
+
+| | antes | después |
+|---|---|---|
+| Conectados / fallos / cortes > 2 s | 10 000 / 0 / 0 | 10 000 / 0 / 0 |
+| Caudal del 1 % más lento | 92 % | 96 % |
+| Primer byte de audio p50 / p99 | 49 ms / 198 ms | 0,5 ms / 5,6 ms |
+| CPU del agente (media) | 375 % (≈ 4 núcleos) | 110 % (≈ 1 núcleo) |
+| Memoria del agente (pico) | 508 MiB | 185 MiB |
+| Con títulos ICY (`Icy-MetaData: 1`) | — | igual: 114 %, 183 MiB |
+
+Salen ≈ 1,28 Gbit/s. Lo que cambió en el camino de cada oyente: con muchos oyentes las escrituras se espacian
+(1 ms por cada 50 oyentes del servidor, hasta 200 ms con 10 000: el mismo audio en menos escrituras más grandes; con
+pocos oyentes cada trama sale al instante y un oyente atrasado se pone al día sin esperar), un temporizador por oyente
+en vez de uno nuevo en cada espera, el plazo de escritura se renueva cada 5 s y no en cada escritura, y los búferes se
+toman del pool solo mientras se lee y escribe. La prueba encontró un error propio (un búfer de títulos volvía vacío al
+pool y dejaba mudo al siguiente oyente) antes de subirlo: lo cubre `TestListenersWithAndWithoutTitles`.
+
+El hito 2 está completo.
 - Puerto de radio por defecto 8000 (Icecast) y 8001 (SHOUTcast v1); se cambian en los ajustes.
