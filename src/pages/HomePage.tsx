@@ -7,6 +7,7 @@ import { hrefFor } from "../router";
 import { useAccount } from "../store/account";
 import { useAgentInfo, useHasModule } from "../store/agentInfo";
 import { ServiceHome } from "./ServicePage";
+import { RadioHome } from "./RadioPage";
 import { useChannelsFeed } from "../store/channels";
 
 const T = t.home;
@@ -58,6 +59,8 @@ export default function HomePage() {
   const modules = useAgentInfo((s) => s.modules);
   // The «Servicio» edition has no subscribers or signals: its start page is the service's own.
   if (modules?.includes("service")) return <ServiceHome />;
+  // Nodo Radio: its start page is the stations at a glance.
+  if (modules?.includes("radio")) return <RadioHome />;
   return <NodoHome />;
 }
 

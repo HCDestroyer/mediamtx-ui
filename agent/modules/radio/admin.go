@@ -2,9 +2,9 @@ package radio
 
 import (
 	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -425,10 +425,21 @@ func (m *Module) listListeners(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
 
-// putHold takes the waiting audio as the raw body (?name= is the file's name, for the panel).
+// putHold takes the waiting audio as {"name": "espera.mp3", "data": "<base64>"}, like the panel's other uploads.
 func (m *Module) putHold(w http.ResponseWriter, r *http.Request) {
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, holdMax))
+	var body struct {
+		Name string `json:"name"`
+		Data string `json:"data"`
+	}
+	if !httpx.DecodeBodyMax(w, r, &body, holdMax/3*4+4096) {
+		return
+	}
+	data, err := base64.StdEncoding.DecodeString(body.Data)
 	if err != nil {
+		fail(w, fmt.Errorf("%w: the file is not base64", ErrInvalid))
+		return
+	}
+	if len(data) > holdMax {
 		fail(w, fmt.Errorf("%w: the waiting audio is up to %d MiB", ErrInvalid, holdMax>>20))
 		return
 	}
@@ -437,7 +448,7 @@ func (m *Module) putHold(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	name := strings.TrimSpace(r.URL.Query().Get("name"))
+	name := strings.TrimSpace(body.Name)
 	if name == "" || len(name) > 200 {
 		name = "audio"
 	}

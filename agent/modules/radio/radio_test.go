@@ -409,11 +409,14 @@ func TestBoothOverBase(t *testing.T) {
 func TestWaitingAudio(t *testing.T) {
 	s := newSuite(t)
 	st := s.station("live")
-	if code := s.call("PUT", "/api/v1/radio/stations/live/hold?name=espera.mp3", []byte("not audio at all"), nil); code != 400 {
+	hold := func(data []byte) map[string]string {
+		return map[string]string{"name": "espera.mp3", "data": base64.StdEncoding.EncodeToString(data)}
+	}
+	if code := s.call("PUT", "/api/v1/radio/stations/live/hold", hold([]byte("not audio at all")), nil); code != 400 {
 		t.Fatalf("bad waiting audio: %d", code)
 	}
 	var out map[string]any
-	if code := s.call("PUT", "/api/v1/radio/stations/live/hold?name=espera.mp3", mp3Frames(9, 80), &out); code != 200 {
+	if code := s.call("PUT", "/api/v1/radio/stations/live/hold", hold(mp3Frames(9, 80)), &out); code != 200 {
 		t.Fatalf("waiting audio: %d %v", code, out)
 	}
 	waitFor(t, "waiting audio on the air", func() bool { return s.live("live").Input == "hold" })

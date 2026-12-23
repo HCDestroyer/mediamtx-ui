@@ -5,11 +5,11 @@ import {
   ChevronDown, Cpu, PlayCircle, FileCog, Package, Radio, Link2, Server, Waypoints, ScrollText, Users, SlidersHorizontal, Satellite, KeyRound, Tv,
   Network, House, MonitorSmartphone, ListVideo, UserCog, PanelLeftClose, PanelLeftOpen, Wallet, Megaphone, ChartColumn, Gauge, Upload, HardDrive, Settings2,
   type LucideIcon,
-  Store,
+  Store, RadioTower,
 } from "lucide-react";
 import { t } from "../i18n/es";
 import { useAccount } from "../store/account";
-import { hasModule, useAgentInfo } from "../store/agentInfo";
+import { hasModule, useAgentInfo, withoutTv } from "../store/agentInfo";
 import { usePrefs } from "../store/prefs";
 import { hrefFor, useRoute, type Route } from "../router";
 import { NavLink } from "./NavLink";
@@ -26,7 +26,7 @@ export interface NavItem {
   /** Unique: IPTV has several entries on the same route, one per tab. */
   key: string;
   route: Exclude<Route["name"], "channel" | "not-found" | "profile">;
-  /** IPTV (or Servicio) tab the entry opens. */
+  /** IPTV (or Servicio, or Radio) tab the entry opens. */
   tab?: string;
   label: string;
   /** Shorter label for the phone's bottom tabs. */
@@ -39,7 +39,7 @@ export interface NavItem {
   adminOnly?: boolean;
   /** Reads MediaMTX through the agent: hidden when this Nodo has none. */
   mediamtx?: boolean;
-  /** About signals or viewers: hidden in the «Servicio» edition, which has neither. */
+  /** About TV signals or viewers: hidden in the «Servicio» and «Radio» editions, which have neither. */
   media?: boolean;
   /** Never one of the phone's four bottom tabs, even when it comes early in the menu: it waits behind "Más". */
   secondary?: boolean;
@@ -67,6 +67,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "svcLicenses", route: "service", tab: "licenses", label: t.nav.svcLicenses, icon: KeyRound, group: "day", module: "service", adminOnly: true },
   { key: "svcNodos", route: "service", tab: "nodos", label: t.nav.svcNodos, short: t.nav.svcNodos, icon: HardDrive, group: "day", module: "service", adminOnly: true },
   { key: "svcUsage", route: "service", tab: "usage", label: t.nav.svcUsage, icon: ChartColumn, group: "day", module: "service", adminOnly: true },
+  { key: "radioStations", route: "radio", tab: "stations", label: t.nav.radioStations, icon: RadioTower, group: "day", module: "radio" },
   { key: "services", route: "services", label: t.nav.services, icon: Waypoints, group: "signal", media: true },
   { key: "channels", route: "channels", label: t.nav.channels, icon: Radio, group: "signal", mediamtx: true, media: true },
   { key: "satellite", route: "satellite", label: t.nav.satellite, icon: Satellite, group: "signal", module: "dvb" },
@@ -82,6 +83,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "iptvSettings", route: "iptv", tab: "settings", label: t.nav.iptvSettings, icon: Tv, group: "admin", module: "iptv", parts: true },
   { key: "import", route: "iptv", tab: "import", label: t.nav.import, icon: Upload, group: "admin", module: "iptv" },
   { key: "svcSettings", route: "service", tab: "settings", label: t.nav.svcSettings, icon: Settings2, group: "admin", module: "service", adminOnly: true },
+  { key: "radioSettings", route: "radio", tab: "settings", label: t.nav.radioSettings, icon: Settings2, group: "admin", module: "radio", adminOnly: true },
   { key: "users", route: "users", label: t.nav.users, icon: UserCog, group: "admin", adminOnly: true },
   { key: "servers", route: "servers", label: t.nav.servers, icon: Server, group: "admin" },
   { key: "settings", route: "settings", label: t.nav.settings, icon: SlidersHorizontal, group: "admin", parts: true },
@@ -120,13 +122,15 @@ export function areaOf(tab: string): IptvArea {
 export function hrefOf(item: NavItem): string {
   if (item.route === "iptv") return hrefFor({ name: "iptv", tab: item.tab });
   if (item.route === "service") return hrefFor({ name: "service", tab: item.tab });
-  return hrefFor({ name: item.route } as Exclude<Route, { name: "not-found" | "channel" | "iptv" | "service" }>);
+  if (item.route === "radio") return hrefFor({ name: "radio", tab: item.tab });
+  return hrefFor({ name: item.route } as Exclude<Route, { name: "not-found" | "channel" | "iptv" | "service" | "radio" }>);
 }
 
 /** A channel detail page keeps "Rutas" highlighted; an IPTV tab, the entry that owns it. */
 export function isActive(item: NavItem, route: Route): boolean {
   if (item.route === "iptv") return route.name === "iptv" && IPTV_TAB_OWNER[route.tab ?? "subscribers"] === item.key;
   if (item.route === "service") return route.name === "service" && (route.tab ?? "catalog") === item.tab;
+  if (item.route === "radio") return route.name === "radio" && (route.tab ?? "stations") === item.tab;
   return route.name === item.route || (item.route === "channels" && route.name === "channel");
 }
 
@@ -157,8 +161,8 @@ export function filterNav(
   return items
     .filter((item) => hasModule(modules, item.module))
     // The service's pages need an agent that says it has it: an agent older than editions is a Nodo, never the service.
-    .filter((item) => item.module !== "service" || Boolean(modules?.includes("service")))
-    .filter((item) => !item.media || !modules?.includes("service"))
+    .filter((item) => (item.module !== "service" && item.module !== "radio") || Boolean(modules?.includes(item.module)))
+    .filter((item) => !item.media || !withoutTv(modules))
     .filter((item) => !item.mediamtx || mediamtx !== false)
     .filter((item) => !item.adminOnly || isAdmin)
     .filter((item) => !only || only.has(item.key));

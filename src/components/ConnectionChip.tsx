@@ -2,7 +2,7 @@ import { Chip, Spinner } from "@heroui/react";
 import { Wifi, WifiOff } from "lucide-react";
 import { fmt, t } from "../i18n/es";
 import { useActiveServer } from "../hooks/useActiveConnection";
-import { useAgentInfo } from "../store/agentInfo";
+import { useAgentInfo, withoutTv } from "../store/agentInfo";
 import { useIsReseller } from "../hooks/useIsReseller";
 
 /** The chip's words: read on screen from sm up; on a phone the icon and the chip's colour say it, the words stay for
@@ -14,9 +14,9 @@ function Words({ children, title }: { children: string; title?: string }) {
 /** Header chip with the active network and its latency. */
 export function ConnectionChip() {
   const { server, connection } = useActiveServer();
-  // The «Servicio» edition has no MediaMTX by design: its 503 behind /mediamtx is not a problem.
+  // The «Servicio» and «Radio» editions have no MediaMTX by design: their 503 behind /mediamtx is not a problem.
   // Nor for a reseller, who only sells lines.
-  const service = useAgentInfo((s) => Boolean(s.modules?.includes("service")));
+  const service = useAgentInfo((s) => withoutTv(s.modules));
   const reseller = useIsReseller();
   if (!server) {
     return (

@@ -99,6 +99,8 @@ export const nav = {
   svcNodos: "Equipos Nodo",
   svcUsage: "Uso",
   svcSettings: "Servicio",
+  radioStations: "Emisoras",
+  radioSettings: "Radio",
   import: "Migrar líneas",
   resellers: "Revendedores",
   myLines: "Mis líneas",

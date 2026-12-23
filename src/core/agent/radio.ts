@@ -1,0 +1,220 @@
+import type { AgentClient } from "./api";
+
+/** A studio, booth or encoder that may broadcast to a station. */
+export interface RadioInput {
+  id: string;
+  name: string;
+  password: string;
+  /** The live input with the highest priority is on the air: a booth over the base studio has a higher one. */
+  priority: number;
+}
+
+export interface RadioStation {
+  /** The mount point: the station's path on the radio port. */
+  id: string;
+  name: string;
+  description?: string;
+  genre?: string;
+  url?: string;
+  public?: boolean;
+  disabled?: boolean;
+  inputs: RadioInput[];
+  maxListeners?: number;
+  /** Name of the uploaded waiting audio; empty when there is none. */
+  hold?: string;
+  holdTitle?: string;
+}
+
+export type RadioFormat = "" | "mp3" | "aac" | "ogg" | "raw";
+
+/** A source connected to a station (or the waiting audio). */
+export interface RadioSource {
+  input: string;
+  name: string;
+  addr?: string;
+  agent?: string;
+  since: string;
+  bytes: number;
+  /** Sending audio now. */
+  alive: boolean;
+  onAir: boolean;
+  hold?: boolean;
+  format?: RadioFormat;
+  kbps?: number;
+  title?: string;
+  priority: number;
+}
+
+export interface RadioLive {
+  onAir: boolean;
+  /** Input on the air; "hold" for the waiting audio. */
+  input?: string;
+  since?: string;
+  title?: string;
+  format?: RadioFormat;
+  contentType?: string;
+  kbps?: number;
+  rate?: number;
+  listeners: number;
+  peak: number;
+  sessions: number;
+  bytesOut: number;
+  switches: number;
+  sources: RadioSource[];
+}
+
+export interface RadioStationView extends RadioStation {
+  live: RadioLive;
+}
+
+export interface RadioSettings {
+  port: number;
+  /** 0: the radio port + 1; -1: off. */
+  shoutcastPort: number;
+  burstMs: number;
+  metaInt: number;
+  maxListeners: number;
+  publicUrl?: string;
+}
+
+export interface RadioSettingsView extends RadioSettings {
+  listening: string[];
+  error?: string;
+}
+
+export interface RadioListener {
+  addr: string;
+  agent?: string;
+  since: string;
+  bytes: number;
+  skips?: number;
+}
+
+const base = "/api/v1/radio";
+const enc = encodeURIComponent;
+
+export function radioApi(client: AgentClient) {
+  const r = client.request.bind(client);
+  return {
+    settings: () => r<RadioSettingsView>("GET", `${base}/settings`),
+    saveSettings: (s: RadioSettings) => r<RadioSettingsView>("PUT", `${base}/settings`, s),
+    stations: async () => (await r<RadioStationView[] | null>("GET", `${base}/stations`)) ?? [],
+    addStation: (s: RadioStation) => r<RadioStation>("POST", `${base}/stations`, s),
+    saveStation: (s: RadioStation) => r<RadioStation>("PUT", `${base}/stations/${enc(s.id)}`, s),
+    removeStation: (id: string) => r<void>("DELETE", `${base}/stations/${enc(id)}`),
+    /** Disconnects the source of one input, or every source with input "". */
+    kick: (id: string, input = "") => r<{ kicked: number }>("POST", `${base}/stations/${enc(id)}/kick`, { input }),
+    listeners: async (id: string) => (await r<RadioListener[] | null>("GET", `${base}/stations/${enc(id)}/listeners`)) ?? [],
+    /** data: the file in base64 (MP3, AAC or Ogg, up to 20 MiB). */
+    setHold: (id: string, name: string, data: string) =>
+      r<{ hold: string; seconds: number; format: RadioFormat }>("PUT", `${base}/stations/${enc(id)}/hold`, { name, data }, 180000),
+    removeHold: (id: string) => r<void>("DELETE", `${base}/stations/${enc(id)}/hold`),
+  };
+}
+
+export type RadioApi = ReturnType<typeof radioApi>;
+
+/** Where encoders and listeners reach the radio port: host and port, from the public address or the panel's. */
+export interface RadioEndpoint {
+  /** http(s)://host:port, no trailing slash. */
+  url: string;
+  host: string;
+  port: number;
+  shoutcastPort: number;
+}
+
+export function radioEndpoint(settings: Pick<RadioSettings, "port" | "shoutcastPort" | "publicUrl">, panelUrl: string): RadioEndpoint {
+  const sc = settings.shoutcastPort < 0 ? 0 : settings.shoutcastPort || settings.port + 1;
+  if (settings.publicUrl) {
+    try {
+      const u = new URL(settings.publicUrl);
+      const port = u.port ? Number(u.port) : u.protocol === "https:" ? 443 : 80;
+      return { url: `${u.protocol}//${u.host}`, host: u.hostname, port, shoutcastPort: sc };
+    } catch {
+      // fall back to the panel's host
+    }
+  }
+  let host = "localhost";
+  try {
+    host = new URL(panelUrl).hostname || host;
+  } catch {
+    // keep localhost
+  }
+  const shown = host.includes(":") ? `[${host}]` : host;
+  return { url: `http://${shown}:${settings.port}`, host, port: settings.port, shoutcastPort: sc };
+}
+
+/** The station's stream address, the one TuneIn, directories and players take. */
+export function listenUrl(ep: RadioEndpoint, station: string): string {
+  return `${ep.url}/${enc(station)}`;
+}
+
+/** What each encoder program asks for, in its own words. */
+export type EncoderKind = "zara" | "butt" | "radioboss" | "mixxx" | "ffmpeg";
+
+export interface EncoderSetup {
+  kind: EncoderKind;
+  /** Server type as the program names it. */
+  type: string;
+  host: string;
+  port: number;
+  mount: string;
+  user: string;
+  password: string;
+  /** A ready command line (FFmpeg only). */
+  command?: string;
+}
+
+/**
+ * The settings for an encoder program. ZaraRadio speaks SHOUTcast v1 best (no mount point), so it gets the SHOUTcast
+ * port when it is on; the others speak Icecast 2.
+ */
+export function encoderSetup(kind: EncoderKind, ep: RadioEndpoint, station: string, input: RadioInput): EncoderSetup {
+  const icecast = { kind, type: "Icecast 2", host: ep.host, port: ep.port, mount: `/${station}`, user: "source", password: input.password };
+  switch (kind) {
+    case "zara":
+      return ep.shoutcastPort
+        // A SHOUTcast v1 encoder is given the base port and sends its audio to the next one.
+        ? { kind, type: "SHOUTcast", host: ep.host, port: ep.shoutcastPort - 1, mount: "", user: "", password: input.password }
+        : { ...icecast, type: "Icecast 2" };
+    case "ffmpeg":
+      return {
+        ...icecast,
+        command: `ffmpeg -re -i entrada.mp3 -c:a libmp3lame -b:a 128k -content_type audio/mpeg -f mp3 icecast://source:${input.password}@${ep.host}:${ep.port}/${station}`,
+      };
+    default:
+      return icecast;
+  }
+}
+
+/** How long ago an ISO time was, short: "3 min", "2 h", "5 d". */
+export function since(iso: string | undefined, now = Date.now()): string {
+  if (!iso) return "";
+  const s = Math.max(0, (now - Date.parse(iso)) / 1000);
+  if (s < 60) return `${Math.floor(s)} s`;
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h`;
+  return `${Math.floor(s / 86400)} d`;
+}
+
+/** The inputs from the highest priority down: the order they take the air in. */
+export function byPriority(inputs: readonly RadioInput[]): RadioInput[] {
+  return inputs.map((x, i) => ({ x, i })).sort((a, b) => b.x.priority - a.x.priority || a.i - b.i).map(({ x }) => x);
+}
+
+/** A source password that is easy to type into an encoder (the agent makes one when left empty). */
+export function newPassword(random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
+  const alphabet = "abcdefghijkmnpqrstuvwxyzACDEFGHJKLMNPQRTUVWXY34679";
+  return [...random(16)].map((b) => alphabet[b % alphabet.length]).join("");
+}
+
+/** A mount point from a name: "Radio Ejemplo FM" → "radio-ejemplo-fm". */
+export function mountOf(name: string): string {
+  return name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/^[-.]+|-+$/g, "")
+    .slice(0, 64);
+}

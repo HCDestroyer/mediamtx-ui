@@ -33,7 +33,7 @@ func init() { module.Register(&Module{}) }
 const (
 	stateFile = "radio.json"
 	holdDir   = "radio-hold"
-	holdMax   = 64 << 20
+	holdMax   = 20 << 20
 )
 
 var (

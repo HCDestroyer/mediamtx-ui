@@ -246,8 +246,29 @@ Ideas que no estaban en el pedido pero encajan, ordenadas por valor para una emi
 - API (operador o más; la contraseña de fuente solo a operadores):
   `GET/PUT /api/v1/radio/settings`, `GET/POST /api/v1/radio/stations`, `PUT/DELETE /api/v1/radio/stations/{id}`,
   `POST /api/v1/radio/stations/{id}/kick` (`{"input": "…"}` o todas), `GET /api/v1/radio/stations/{id}/listeners`,
-  `PUT/DELETE /api/v1/radio/stations/{id}/hold?name=…` (cuerpo: el archivo).
+  `PUT/DELETE /api/v1/radio/stations/{id}/hold` (`{"name": "espera.mp3", "data": "<base64>"}`, hasta 20 MiB).
 - Compilar: `EDITION=radio scripts/build-agent.sh`; release solo a pedido: `EDITIONS="radio" scripts/release.sh`
   (los releases necesitan el OK del usuario). El instalador no baja MediaMTX para esta edición.
-- Falta del hito 1 para usarlo cómodo: páginas del panel (hito 2). Mientras, la API y cualquier encoder ya sirven.
+
+## Hito 2: panel (2026-12-23, en curso)
+
+Hecho: la edición radio tiene su menú (Inicio, Emisoras; Ajustes → Radio para administradores) y esconde lo de TV
+(servicios, canales, reproducción, conexiones, MediaMTX). Archivos: `src/core/agent/radio.ts` (API y ayudas),
+`src/i18n/es/radio.ts`, `src/pages/RadioPage.tsx` (páginas e inicio) y `src/pages/radio/` (emisoras, formulario,
+guía «Cómo conectar», oyentes, ajustes).
+
+- Inicio: emisoras al aire, oyentes ahora y pico, cabinas conectadas, escuchas; avisos de emisoras fuera del aire,
+  con audio de espera o del puerto de radio que no abrió.
+- Emisoras: tarjeta por emisora con estado, «Ahora suena», formato y bitrate, las cabinas como capas por prioridad
+  (al aire / conectada en espera / sin audio / sin conexión) con «Desconectar», el audio de espera abajo, aviso de
+  formatos distintos entre cabinas, escuchar en el panel y oyentes.
+- Formulario: nombre y montaje (sale del nombre), género, web, descripción, límite, pública, desactivada, cabinas
+  con nombre, prioridad y contraseña (mostrar, generar), audio de espera (subir, cambiar, quitar) y su título.
+- Cómo conectar: por cabina y por programa (ZaraRadio por SHOUTcast, BUTT, RadioBOSS, Mixxx, FFmpeg) con cada dato
+  para copiar, y la dirección para TuneIn, M3U, PLS y `status-json.xsl`.
+- Ajustes: puertos (SHOUTcast siguiente/otro/apagado), arranque del oyente (0, 1, 2, 5 s), títulos ICY, límite,
+  dirección pública, y en qué direcciones escucha.
+
+Falta del hito 2: detector de silencio, ingesta SRT, relevo y reenvío, transcodificación, prueba de carga de
+10 000 oyentes, licencia `radio`, modo demo de la edición radio y pruebas e2e del panel.
 - Puerto de radio por defecto 8000 (Icecast) y 8001 (SHOUTcast v1); se cambian en los ajustes.

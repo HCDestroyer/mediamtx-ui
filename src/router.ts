@@ -14,6 +14,7 @@ export type Route =
   | { name: "satellite" }
   | { name: "iptv"; tab?: string }
   | { name: "service"; tab?: string }
+  | { name: "radio"; tab?: string }
   | { name: "multicast" }
   | { name: "softcam" }
   | { name: "profile" }
@@ -40,6 +41,8 @@ export function parseHash(hash: string): Route {
   if (parts.length === 2 && first === "iptv" && /^[a-z]+$/.test(second ?? "")) return { name: "iptv", tab: second };
   if (parts.length === 1 && first === "service") return { name: "service" };
   if (parts.length === 2 && first === "service" && /^[a-z]+$/.test(second ?? "")) return { name: "service", tab: second };
+  if (parts.length === 1 && first === "radio") return { name: "radio" };
+  if (parts.length === 2 && first === "radio" && /^[a-z]+$/.test(second ?? "")) return { name: "radio", tab: second };
   if (parts.length === 1 && first === "multicast") return { name: "multicast" };
   if (parts.length === 1 && first === "users") return { name: "users" };
   if (parts.length === 1 && first === "profile") return { name: "profile" };
@@ -73,6 +76,8 @@ export function hrefFor(route: Exclude<Route, { name: "not-found" }>): string {
       return route.tab ? `#/iptv/${route.tab}` : "#/iptv";
     case "service":
       return route.tab ? `#/service/${route.tab}` : "#/service";
+    case "radio":
+      return route.tab ? `#/radio/${route.tab}` : "#/radio";
     case "multicast":
       return "#/multicast";
     case "softcam":

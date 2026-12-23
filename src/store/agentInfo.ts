@@ -67,6 +67,11 @@ export function hasModule(modules: string[] | null, name: string | undefined): b
   return !name || modules === null || modules.includes(name);
 }
 
+/** The «Servicio» and «Radio» editions have no TV signals, MediaMTX or viewers. */
+export function withoutTv(modules: string[] | null): boolean {
+  return Boolean(modules?.includes("service") || modules?.includes("radio"));
+}
+
 /** Shortcut for components: does the active agent have this module? */
 export function useHasModule(name: string): boolean {
   return useAgentInfo((s) => hasModule(s.modules, name));

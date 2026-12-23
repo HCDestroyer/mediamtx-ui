@@ -8,6 +8,7 @@ import { softcam, multicast, satellite, inputPids } from "./es/sources";
 import { iptv } from "./es/iptv";
 import { resellers, users, audit } from "./es/admin";
 import { svc } from "./es/svc";
+import { radio } from "./es/radio";
 
 /**
  * All user-facing text lives here so the UI can be translated later.
@@ -67,6 +68,7 @@ export const es = {
   inputPids,
   addressOptions,
   svc,
+  radio,
 } as const;
 
 export const t = es;

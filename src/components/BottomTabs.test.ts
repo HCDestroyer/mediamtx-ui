@@ -32,6 +32,18 @@ describe("bottom tabs on mobile", () => {
     expect(filterNav(NAV_ITEMS, ["iptv"], true).map((i) => i.key)).not.toContain("svcCatalog");
   });
 
+  it("show the stations and the server's own pages on the «Radio» edition", () => {
+    const radio = filterNav(NAV_ITEMS, ["radio"], true);
+    const keys = radio.map((i) => i.key);
+    expect(tabItems(radio)[0]?.key).toBe("home");
+    expect(keys).toEqual(expect.arrayContaining(["radioStations", "radioSettings", "users", "system", "audit", "settings"]));
+    for (const k of ["services", "channels", "play", "connections", "config", "binaries", "subscribers", "svcCatalog"]) expect(keys).not.toContain(k);
+    // Operators run the stations; only administrators move the radio port. A Nodo without the module never shows them.
+    expect(filterNav(NAV_ITEMS, ["radio"], false).map((i) => i.key)).toContain("radioStations");
+    expect(filterNav(NAV_ITEMS, ["radio"], false).map((i) => i.key)).not.toContain("radioSettings");
+    expect(filterNav(NAV_ITEMS, null, true).map((i) => i.key)).not.toContain("radioStations");
+  });
+
   it("reach every page either from a tab or from Más", () => {
     const all = filterNav(NAV_ITEMS, null, true);
     const reach = [...tabItems(all), ...moreGroups(all).flatMap((g) => g.items)];

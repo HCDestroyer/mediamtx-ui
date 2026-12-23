@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { byPriority, encoderSetup, listenUrl, mountOf, newPassword, radioEndpoint, since, type RadioInput } from "./radio";
+
+const input: RadioInput = { id: "main", name: "Estudio", password: "s3cretPass", priority: 0 };
+
+describe("radio helpers", () => {
+  it("reach the radio port on the panel's host, or at the public address", () => {
+    const ep = radioEndpoint({ port: 8000, shoutcastPort: 0 }, "http://10.0.0.1:9980");
+    expect(ep).toEqual({ url: "http://10.0.0.1:8000", host: "10.0.0.1", port: 8000, shoutcastPort: 8001 });
+    expect(listenUrl(ep, "live")).toBe("http://10.0.0.1:8000/live");
+    const pub = radioEndpoint({ port: 8000, shoutcastPort: -1, publicUrl: "https://radio.example" }, "http://10.0.0.1:9980");
+    expect(pub).toEqual({ url: "https://radio.example", host: "radio.example", port: 443, shoutcastPort: 0 });
+    expect(radioEndpoint({ port: 9000, shoutcastPort: 9100 }, "http://tv.example").shoutcastPort).toBe(9100);
+  });
+
+  it("give each encoder program what it asks for", () => {
+    const ep = radioEndpoint({ port: 8000, shoutcastPort: 0 }, "http://tv.example");
+    // ZaraRadio speaks SHOUTcast v1: the base port, no mount point, only the password.
+    expect(encoderSetup("zara", ep, "live", input)).toMatchObject({ type: "SHOUTcast", port: 8000, mount: "", user: "", password: "s3cretPass" });
+    expect(encoderSetup("butt", ep, "live", input)).toMatchObject({ type: "Icecast 2", port: 8000, mount: "/live", user: "source" });
+    expect(encoderSetup("ffmpeg", ep, "live", input).command).toContain("icecast://source:s3cretPass@tv.example:8000/live");
+    // A SHOUTcast port of its own: the encoder is given the port before it.
+    const own = radioEndpoint({ port: 8000, shoutcastPort: 8010 }, "http://tv.example");
+    expect(encoderSetup("zara", own, "live", input).port).toBe(8009);
+    // SHOUTcast off: ZaraRadio uses Icecast 2.
+    const off = radioEndpoint({ port: 8000, shoutcastPort: -1 }, "http://tv.example");
+    expect(encoderSetup("zara", off, "live", input)).toMatchObject({ type: "Icecast 2", mount: "/live" });
+  });
+
+  it("order inputs by priority, earlier first on a tie", () => {
+    const list = [{ ...input, id: "a" }, { ...input, id: "b", priority: 10 }, { ...input, id: "c" }];
+    expect(byPriority(list).map((i) => i.id)).toEqual(["b", "a", "c"]);
+  });
+
+  it("make mount points and passwords encoders accept", () => {
+    expect(mountOf("Radio Ejemplo FM")).toBe("radio-ejemplo-fm");
+    expect(mountOf("  Canción ñandú! ")).toBe("cancion-nandu");
+    const p = newPassword();
+    expect(p).toMatch(/^[A-Za-z0-9]{16}$/);
+    expect(p).not.toMatch(/[0O1lI]/);
+  });
+
+  it("say how long ago", () => {
+    const now = Date.parse("2026-12-23T12:00:00Z");
+    expect(since("2026-12-23T11:59:30Z", now)).toBe("30 s");
+    expect(since("2026-12-23T11:00:00Z", now)).toBe("1 h");
+    expect(since(undefined, now)).toBe("");
+  });
+});

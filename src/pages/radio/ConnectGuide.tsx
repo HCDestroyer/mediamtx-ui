@@ -1,0 +1,71 @@
+import { useState } from "react";
+import { Button, Card, ToggleButton, type UseOverlayStateReturn } from "@heroui/react";
+import { encoderSetup, listenUrl, byPriority, type EncoderKind, type RadioEndpoint, type RadioStationView } from "../../core/agent/radio";
+import { Choice } from "../../components/Choice";
+import { ResponsiveOverlay } from "../../components/ResponsiveOverlay";
+import { fmt } from "../../i18n/es";
+import { CopyRow, R } from "./common";
+
+const G = R.guide;
+const KINDS: EncoderKind[] = ["zara", "butt", "radioboss", "mixxx", "ffmpeg"];
+
+/** What to type into each encoder program for one input of the station, and the address to give TuneIn. */
+export function ConnectGuide({ state, station, ep }: { state: UseOverlayStateReturn; station: RadioStationView; ep: RadioEndpoint }) {
+  const inputs = byPriority(station.inputs);
+  const [inputId, setInputId] = useState(inputs[0]?.id ?? "");
+  const [kind, setKind] = useState<EncoderKind>("zara");
+  const input = inputs.find((i) => i.id === inputId) ?? inputs[0];
+  const setup = input ? encoderSetup(kind, ep, station.id, input) : null;
+  const url = listenUrl(ep, station.id);
+  return (
+    <ResponsiveOverlay state={state} size="xl" title={fmt(G.title, { name: station.name })} cancel={G.close} footer={null}>
+      <div className="flex flex-col gap-5" data-testid="radio-guide">
+        {inputs.length > 1 ? (
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-semibold">{G.input}</span>
+            <Choice value={inputId} onChange={setInputId} aria-label={G.input} className="flex flex-wrap gap-2">
+              {inputs.map((i) => <ToggleButton key={i.id} id={i.id}>{i.name || i.id}</ToggleButton>)}
+            </Choice>
+          </div>
+        ) : null}
+        <div className="flex flex-col gap-2">
+          <span className="text-sm font-semibold">{G.program}</span>
+          <Choice value={kind} onChange={setKind} aria-label={G.program} className="flex flex-wrap gap-2">
+            {KINDS.map((k) => <ToggleButton key={k} id={k} data-testid={`radio-guide-${k}`}>{G.programs[k]}</ToggleButton>)}
+          </Choice>
+          <p className="text-sm text-[var(--muted)]">{G.hints[kind]}</p>
+          {kind === "zara" && !ep.shoutcastPort ? <p className="text-sm text-[var(--warning)]">{G.shoutcastOff}</p> : null}
+        </div>
+        {setup ? (
+          <Card>
+            <Card.Content className="grid gap-3 sm:grid-cols-2">
+              <CopyRow label={G.type} value={setup.type} mono={false} />
+              <CopyRow label={G.host} value={setup.host} testId="radio-guide-host" />
+              <CopyRow label={G.port} value={String(setup.port)} testId="radio-guide-port" />
+              {setup.mount ? <CopyRow label={G.mount} value={setup.mount} testId="radio-guide-mount" /> : null}
+              {setup.user ? <CopyRow label={G.user} value={setup.user} /> : null}
+              <CopyRow label={G.password} value={setup.password} testId="radio-guide-password" />
+              <div className="sm:col-span-2"><CopyRow label={G.format} value={G.formatValue} mono={false} /></div>
+              {setup.command ? <div className="sm:col-span-2"><CopyRow label={G.command} value={setup.command} /></div> : null}
+            </Card.Content>
+          </Card>
+        ) : null}
+        <section className="flex flex-col gap-3">
+          <div>
+            <h3 className="font-semibold">{G.listenTitle}</h3>
+            <p className="text-xs text-[var(--muted)]">{G.listenHelp}</p>
+          </div>
+          <CopyRow label={G.listenUrl} value={url} testId="radio-guide-url" />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <CopyRow label={`${G.playlists} (M3U)`} value={`${url}.m3u`} />
+            <CopyRow label={`${G.playlists} (PLS)`} value={`${url}.pls`} />
+          </div>
+          <CopyRow label={G.status} value={`${ep.url}/status-json.xsl`} />
+          <div>
+            <Button variant="ghost" onPress={() => window.open(url, "_blank", "noopener")}>{R.stations.listen}</Button>
+          </div>
+        </section>
+      </div>
+    </ResponsiveOverlay>
+  );
+}
