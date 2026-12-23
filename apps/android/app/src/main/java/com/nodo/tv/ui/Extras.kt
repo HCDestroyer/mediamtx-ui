@@ -196,19 +196,21 @@ internal fun AccountScreen(
     statement: com.nodo.tv.data.Statement?,
     deviceLabel: String,
     version: String,
+    update: String, // what «Buscar actualización» found; empty before asking
     xtream: Boolean,
     tv: Boolean,
     onLogout: () -> Unit,
     onBack: () -> Unit,
     onVersionTap: () -> Unit,
-    picked: Int = -1, // with a remote: 0 Atrás, 1 Versión, 2 Cerrar sesión, ringed; the TV's key handler moves it
+    onCheckUpdate: () -> Unit,
+    picked: Int = -1, // with a remote: 0 Atrás, 1 Versión, 2 Actualización, 3 Cerrar sesión, ringed; the TV's key handler moves it
 ) {
     // A TV never hands the focus to these rows: the OK that opened the screen would be released on «Atrás» and close
     // it at once. Touch screens keep the focus behaviour.
     val first = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { if (picked < 0) runCatching { first.requestFocus() } }
     val scroll = androidx.compose.foundation.rememberScrollState()
-    LaunchedEffect(picked) { if (picked == 2) scroll.animateScrollTo(scroll.maxValue) else if (picked == 0) scroll.animateScrollTo(0) }
+    LaunchedEffect(picked) { if (picked >= 2) scroll.animateScrollTo(scroll.maxValue) else if (picked == 0) scroll.animateScrollTo(0) }
     Box(Modifier.fillMaxSize().background(C.ink).padding(horizontal = px(36), vertical = px(28)), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = px(760)).fillMaxHeight().verticalScroll(scroll),
@@ -243,11 +245,15 @@ internal fun AccountScreen(
                 SettingRow("Servicio", value = if (xtream) "Otro servidor" else "Nodo", valueColor = C.text)
                 RowLine()
                 SettingRow("Versión", subtitle = version, modifier = Modifier.clickable(onClick = onVersionTap), picked = picked == 1)
+                RowLine()
+                // Asks the Nodo now whether it has a newer app; one on offer shows over the picture with its screen.
+                SettingRow("Buscar actualización", subtitle = update.ifEmpty { if (xtream) "Solo con un servidor Nodo" else "Pregunta al servidor si hay una versión nueva" },
+                    onClick = onCheckUpdate, picked = picked == 2)
             }
             SettingsGroup("", footer = if (xtream) "Para volver a entrar, escriba otra vez el usuario y la contraseña." else "Para volver a ver, este equipo se habilita otra vez con su código.") {
                 SettingRow(
                     if (tv) "Cerrar sesión en esta TV" else "Cerrar sesión en este equipo",
-                    titleColor = C.red, onClick = onLogout, chevron = false, picked = picked == 2,
+                    titleColor = C.red, onClick = onLogout, chevron = false, picked = picked == 3,
                 )
             }
             Spacer(Modifier.height(px(12)))

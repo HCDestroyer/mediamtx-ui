@@ -112,15 +112,18 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Kids mode left on this TV (Back held 3 s) until the app opens again. */
     private val _kidsOff = MutableStateFlow(false)
     val kidsOff: StateFlow<Boolean> = _kidsOff
+    val kidsHere = MutableStateFlow(store.kidsHere) // see [Store.kidsHere]; set with [keepKids]
 
     var site: Site? = null
         private set
     var device: DeviceState? = null
         private set(v) {
+            val was = field?.config?.kids == true
             field = v
             _dev.value = v
-            // The operator turning kids mode off is how a family that forgot its PIN starts again.
-            if (v != null && v.id != Xtream.DEVICE_ID && !v.config.kids && store.kidsPin.isNotEmpty()) store.kidsPin = ""
+            // The operator turning kids mode off is how a family that forgot its PIN starts again; when the family left
+            // the TV in kids mode itself, the operator turns it on and off again, and that takes the family's off too.
+            if (v != null && v.id != Xtream.DEVICE_ID && !v.config.kids && (!store.kidsHere || was)) { store.kidsPin = ""; if (was) keepKids(false) }
         }
     private val _dev = MutableStateFlow<DeviceState?>(null)
     /** The device as the node last answered it, for the screens that follow its config (kids mode) live. */
@@ -155,6 +158,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         _update.value = UpdateState(u)
     }
 
+    /** «Buscar actualización» (Mi cuenta): asks the node now, even after «Más tarde»; [updateNote] says what it found. */
+    val updateNote = MutableStateFlow("")
+    fun checkUpdate(found: () -> Unit) {
+        val a = api?.takeIf { !isXtream } ?: run { updateNote.value = "Solo con un servidor Nodo"; return }
+        updateNote.value = "Buscando…"; store.updateLater = ""
+        viewModelScope.launch { updateNote.value = try { a.device(); if (_update.value != null) "Hay una versión nueva".also { found() } else "Tiene la última versión" } catch (e: CancellationException) { throw e } catch (e: Exception) { "No se pudo consultar al servidor" } }
+    }
     /** "Más tarde": not offered again today. A download already under way goes on. */
     fun laterUpdate() {
         val s = _update.value ?: return
@@ -948,8 +958,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         return added
     }
 
-    val kids: Boolean get() = device?.config?.kids == true && !_kidsOff.value
-    val kidsEnabled: Boolean get() = device?.config?.kids == true
+    val kids: Boolean get() = kidsEnabled && !_kidsOff.value
+    val kidsEnabled: Boolean get() = device?.config?.kids == true || (kidsHere.value && !isXtream)
 
     private val _kidsPick = MutableStateFlow(store.kidsAdded to store.kidsRemoved)
     /** What the family changed in kids mode: added and taken-out channel keys. */
@@ -977,15 +987,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         _kidsPick.value = emptySet<String>() to emptySet()
     }
 
-    fun leaveKids() {
-        _kidsOff.value = true
-    }
-
-    fun enterKids() {
-        _kidsOff.value = false
-    }
-
-
+    fun leaveKids() { _kidsOff.value = true }
+    fun enterKids() { _kidsOff.value = false }
 
     /** The Prueba de red screen: measures the link to Nodo and sends the result to the panel. */
     fun runNetTest() {

@@ -59,6 +59,12 @@ class Store(context: Context) {
     var mode: String
         get() = p.getString("mode", "") ?: ""
         set(v) = p.edit().putString("mode", v).apply()
+    /** The technician's «Abrir al encender»: "si", "no", or "" to follow the operator's mode. */
+    var autostart: String
+        get() = p.getString("autostart", "") ?: ""
+        set(v) = p.edit().putString("autostart", v).apply()
+    /** Whether Nodo opens by itself on power-on: the technician's choice, else only on a TV in "stb" mode. */
+    val wantsAutostart get() = if (autostart.isEmpty()) mode == "stb" else autostart == "si"
 
     /** Kids mode: channels the family added to the operator's, and those it took out. */
     var kidsAdded: Set<String>
@@ -69,6 +75,10 @@ class Store(context: Context) {
         set(v) = p.edit().putStringSet("kidsRemoved", HashSet(v)).apply()
 
     /** Kids mode: the family's PIN (chosen on this device), bedtime "HH:MM" and until when an adult let it go on. */
+    /** The family left this TV in kids mode (Opciones → Dejar en modo niños), even without the operator's. */
+    var kidsHere: Boolean
+        get() = p.getBoolean("kidsHere", false)
+        set(v) = p.edit().putBoolean("kidsHere", v).apply()
     var kidsPin: String
         get() = p.getString("kidsPin", "") ?: ""
         set(v) = p.edit().putString("kidsPin", v).apply()

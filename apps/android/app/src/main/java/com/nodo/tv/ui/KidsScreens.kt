@@ -203,7 +203,7 @@ internal fun PinScreen(title: String, text: String, typed: Int, keys: List<Strin
             ) { T("Cancelar", 20, ink, FontWeight.Black) }
             T(if (tv) "También puede marcarlo con los números del control. Atrás: cancelar." else "También puede escribirlo con los números del teclado.", 14, soft,
                 modifier = Modifier.widthIn(max = px(560)))
-            T("¿Olvidó el PIN? Pida al operador que apague y vuelva a encender el modo niños de este equipo.", 14, soft, modifier = Modifier.widthIn(max = px(560)))
+            T("¿Olvidó el PIN? Pida al operador que apague el modo niños de este equipo, o que lo encienda y lo apague si no lo tenía: eso borra el PIN.", 14, soft, modifier = Modifier.widthIn(max = px(560)))
         }
         val pad: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(px(12)), horizontalAlignment = Alignment.CenterHorizontally) {

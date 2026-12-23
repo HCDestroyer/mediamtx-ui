@@ -5,4 +5,13 @@
         <item name="android:colorAccent">#B8FF3D</item>
         <item name="android:windowNoTitle">true</item>
     </style>
+
+    <!-- The splash while Nodo Play starts: Pantallín on its dark square over screen black, the same from Android 6 to 15
+         (androidx.core:core-splashscreen); then the app's own theme. -->
+    <style name="Theme.Nodo.Starting" parent="Theme.SplashScreen.IconBackground">
+        <item name="windowSplashScreenBackground">@color/nodo_ink</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/nodo_icon_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.Nodo</item>
+    </style>
 </resources>

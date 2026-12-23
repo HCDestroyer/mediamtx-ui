@@ -3,4 +3,6 @@
     <!-- Nodo Play: lime accent and screen black (brand manual, marketing branch). -->
     <color name="nodo_lime">#B8FF3D</color>
     <color name="nodo_ink">#0B0C0F</color>
+    <!-- The app icon's square: dark, grey antennas (brand/svg/play-android-fondo.svg, 20 Dec 2026). -->
+    <color name="nodo_icon_bg">#14161B</color>
 </resources>

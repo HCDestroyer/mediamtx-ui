@@ -120,6 +120,36 @@ fun AppModel.setSubtitles(on: Boolean) {
 fun AppModel.canAutostart(): Boolean =
     android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q || android.provider.Settings.canDrawOverlays(getApplication())
 
+/** The technician menu's «Abrir al encender» line: whether it is on, and whether the box lets it work. */
+@UnstableApi
+/** Leaves this TV in kids mode, from now on and at every power-on, or takes that off (the operator's stays). */
+fun AppModel.keepKids(on: Boolean) {
+    store.kidsHere = on
+    kidsHere.value = on
+    if (on) enterKids()
+}
+
+fun AppModel.autostartLabel(): String = "Abrir al encender: " + when {
+    homeMode() -> "sí (es la pantalla de inicio)"
+    !store.wantsAutostart -> "no"
+    canAutostart() -> "sí"
+    else -> "falta el permiso"
+}
+
+/** OK on that line turns it on or off; on, it asks for the permission the box still lacks. Returns what to tell. */
+@UnstableApi
+fun AppModel.toggleAutostart(): String {
+    if (homeMode()) return "Nodo es la pantalla de inicio: abre solo al encender"
+    store.autostart = if (store.wantsAutostart) "no" else "si"
+    return when {
+        !store.wantsAutostart -> "Nodo ya no abre solo al encender"
+        canAutostart() -> "Nodo abre solo al encender"
+        // The system's screen: "Mostrar sobre otras apps" → Nodo Play → permitir.
+        askAutostart() -> "Permita «Mostrar sobre otras apps» a Nodo Play"
+        else -> "Este equipo no tiene esa opción: use Pantalla de inicio: Nodo"
+    }
+}
+
 /** Opens the system screen where the viewer allows Nodo to open on power-on; false when the box has none. */
 @UnstableApi
 fun AppModel.askAutostart(): Boolean {

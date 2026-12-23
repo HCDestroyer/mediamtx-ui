@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed icon (Android 13+): brand/svg/play-android-monocromo.svg, one colour; the screen is cut out of the body and
+     the face stays. Same placement as ic_launcher_foreground. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.6" android:scaleY="0.6" android:translateX="18" android:translateY="24.4">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="5.5" android:strokeLineCap="round" android:pathData="M45,30 L35,15 M75,30 L85,15" />
+        <path android:fillColor="#FFFFFF" android:pathData="M27.5,13 A6.5,6.5 0 1 0 40.5,13 A6.5,6.5 0 1 0 27.5,13 Z M79.5,13 A6.5,6.5 0 1 0 92.5,13 A6.5,6.5 0 1 0 79.5,13 Z" />
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M35,30 H85 A21,21 0 0 1 106,51 V75 A21,21 0 0 1 85,96 H35 A21,21 0 0 1 14,75 V51 A21,21 0 0 1 35,30 Z M36,39 H84 A13,13 0 0 1 97,52 V74 A13,13 0 0 1 84,87 H36 A13,13 0 0 1 23,74 V52 A13,13 0 0 1 36,39 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M45.5,50 A4.5,4.5 0 0 1 50,54.5 V60.5 A4.5,4.5 0 0 1 41,60.5 V54.5 A4.5,4.5 0 0 1 45.5,50 Z M74.5,50 A4.5,4.5 0 0 1 79,54.5 V60.5 A4.5,4.5 0 0 1 70,60.5 V54.5 A4.5,4.5 0 0 1 74.5,50 Z" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M51,74 Q60,82 69,74" />
+    </group>
+</vector>

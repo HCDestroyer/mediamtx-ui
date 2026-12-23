@@ -86,7 +86,8 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     val net by vm.net.collectAsState()
     val kidsOff by vm.kidsOff.collectAsState()
     val dev by vm.dev.collectAsState()
-    val kids = dev?.config?.kids == true && !kidsOff
+    val kidsHere by vm.kidsHere.collectAsState()
+    val kids = (dev?.config?.kids == true || kidsHere && !vm.isXtream) && !kidsOff
     val kidsPick by vm.kidsPick.collectAsState()
     val player = vm.player
     val idle = remember { kotlinx.coroutines.flow.MutableStateFlow<PlayState>(PlayState.Idle) }
@@ -129,10 +130,10 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     var okPending by remember { mutableStateOf(false) }
     var topSel by remember { mutableIntStateOf(-1) } // TV list: -1 on the channels, 0 Favoritos, 1 Opciones
     var netBack by remember { mutableStateOf(false) } // the network test: the remote's ring on Volver, not Repetir
-    var accIndex by remember { mutableIntStateOf(0) } // Mi cuenta on a TV: 0 Atrás, 1 Versión, 2 Cerrar sesión
+    var accIndex by remember { mutableIntStateOf(0) } // Mi cuenta on a TV: 0 Atrás, 1 Versión, 2 Actualización, 3 Cerrar sesión
     var backDownAt by remember { mutableLongStateOf(0L) }
     var optIndex by remember { mutableIntStateOf(0) }
-    var downs by remember { mutableIntStateOf(0) }
+    var topOkAt by remember { mutableLongStateOf(0L) } // OK went down on ⚙ Opciones: held 3 s, the technician menu
     var exitHint by remember { mutableLongStateOf(0L) }
     var fit by remember { mutableStateOf(vm.store.fit) }
     var toast by remember { mutableStateOf("") }
@@ -312,7 +313,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     }
     // The row above the categories (Favoritos, Opciones) only exists while the list is open: left selected, the next OK on
     // a channel would open Opciones instead of tuning it.
-    LaunchedEffect(layer) { topSel = -1; okPending = false }
+    LaunchedEffect(layer) { topSel = -1; okPending = false; topOkAt = 0 }
     LaunchedEffect(layer) {
         if (layer == Layer.List) {
             vm.refreshGuide()
@@ -320,7 +321,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             listIndex = i
             runCatching { listState.scrollToItem(maxOf(0, i - 3)) }
         }
-        if (layer == Layer.Account) { accIndex = 0; statement = vm.statement() }
+        if (layer == Layer.Account) { accIndex = 0; vm.updateNote.value = ""; statement = vm.statement() }
         if (layer == Layer.Net) netBack = false
         if (layer == Layer.Guide) {
             dayFocus = false
@@ -367,18 +368,13 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             "Tiempo de pantalla" to if (vm.store.kidsLimit > 0) minutesText(vm.store.kidsLimit * 60) + " al día" else "Sin límite",
             "Hora de dormir" to vm.store.kidsBed.ifEmpty { "Sin horario" },
         ) + (if (vm.store.kidsPin.isNotEmpty()) listOf("Cambiar el PIN" to "") else emptyList()) +
-            listOf("Volver al modo niños" to "") else emptyList()) +
+            listOf("Volver al modo niños" to "") + (if (vm.kidsHere.value && dev?.config?.kids != true) listOf("Quitar el modo niños" to "")
+            else emptyList()) else if (!vm.isXtream) listOf("Dejar en modo niños" to "Siempre empieza en modo niños") else emptyList()) +
             listOf("Volver a la TV" to "")
     }
 
     fun openPin(why: String, back: Layer) {
-        pinWhy = why
-        pinTyped = ""
-        pinFirst = ""
-        pinSel = 0
-        pinError = ""
-        pinBack = back
-        layer = Layer.Pin
+        pinWhy = why; pinTyped = ""; pinFirst = ""; pinSel = 0; pinError = ""; pinBack = back; layer = Layer.Pin
     }
 
     fun pinDone() {
@@ -416,6 +412,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 vm.addKidsTime()
                 layer = Layer.Kids
             }
+            "kids" -> { vm.keepKids(true); layer = Layer.Kids }
             else -> { layer = Layer.Options; toast = "PIN cambiado" }
         }
     }
@@ -484,6 +481,9 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 }
                 "Cambiar el PIN" -> openPin("set", Layer.Options)
                 "Volver al modo niños" -> { vm.enterKids(); layer = Layer.Kids }
+                // The PIN first, to leave it later; with one already, straight in.
+                "Dejar en modo niños" -> if (vm.store.kidsPin.isEmpty()) openPin("kids", Layer.Options) else { vm.keepKids(true); layer = Layer.Kids }
+                "Quitar el modo niños" -> { vm.keepKids(false); optIndex = 0; toast = "Esta TV ya no empieza en modo niños" }
                 "Bloquear controles" -> { layer = Layer.None; vm.lockControls() }
                 else -> layer = Layer.None
         }
@@ -493,7 +493,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     val techUnlocked = techPin.isEmpty() || pin == techPin
     val techActions = listOf(
         "Cambiar servidor", "Pantalla de inicio: " + if (vm.homeMode()) "Nodo" else "la del equipo",
-        "Abrir al encender: " + if (vm.homeMode() || vm.canAutostart()) "listo" else "dar permiso",
+        vm.autostartLabel(),
         if (vm.isXtream) "Dejar el otro servidor" else "Otro servidor", "Cerrar",
     )
 
@@ -501,12 +501,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
         when (i) {
             0 -> vm.changeServer()
             1 -> vm.setHomeMode(!vm.homeMode()).also { techIndex = 1; toast = if (vm.homeMode()) "Nodo es la pantalla de inicio" else "Pantalla de inicio del equipo" }
-            2 -> when {
-                vm.homeMode() -> toast = "Nodo es la pantalla de inicio: abre solo al encender"
-                vm.canAutostart() -> toast = "Nodo abre solo al encender"
-                // The system's screen: "Mostrar sobre otras apps" → Nodo TV → permitir.
-                !vm.askAutostart() -> toast = "Este equipo no tiene esa opción: usa Pantalla de inicio: Nodo"
-            }
+            2 -> toast = vm.toggleAutostart()
             3 -> if (vm.isXtream) vm.leaveXtream() else vm.openXtream()
             else -> layer = Layer.None
         }
@@ -516,14 +511,8 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     fun isBack(code: Int) = code == AKey.KEYCODE_BACK || code == AKey.KEYCODE_ESCAPE || code == AKey.KEYCODE_DEL
 
     fun listOk() {
-        // ▼ ▼ ▼ ▼ ▼ OK with the list open: the technician menu.
-        if (downs >= 5) {
-            downs = 0
-            layer = Layer.Tech
-        } else {
-            shown.getOrNull(listIndex)?.let { vm.tune(it) }
-            layer = Layer.None
-        }
+        shown.getOrNull(listIndex)?.let { vm.tune(it) }
+        layer = Layer.None
     }
 
     fun closeMessage(byKey: Boolean) {
@@ -678,13 +667,13 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 return true
             }
             Layer.List -> {
-                if (code == AKey.KEYCODE_DPAD_DOWN) downs++ else if (!ok) downs = 0
                 if (topSel >= 0) {
                     // The row above the categories: ‹ › between Favoritos and Opciones, OK opens, ▼ or Atrás back down.
+                    // Opciones opens when OK comes up; held 3 s it is the technician menu (no channel browsing does that).
                     when {
                         code == AKey.KEYCODE_DPAD_LEFT || code == AKey.KEYCODE_DPAD_RIGHT -> topSel = 1 - topSel
                         ok && topSel == 0 -> { category = 1; listIndex = 0; topSel = -1 }
-                        ok -> { topSel = -1; optIndex = 0; layer = Layer.Options }
+                        ok -> topOkAt = System.currentTimeMillis()
                         code == AKey.KEYCODE_DPAD_DOWN || back -> topSel = -1
                     }
                     return true
@@ -720,11 +709,12 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 // The ring starts on Atrás, so OK never signs out by surprise; the rows never take the focus.
                 when {
                     back -> layer = Layer.Options
-                    code == AKey.KEYCODE_DPAD_UP -> accIndex = (accIndex + 2) % 3
-                    code == AKey.KEYCODE_DPAD_DOWN -> accIndex = (accIndex + 1) % 3
+                    code == AKey.KEYCODE_DPAD_UP -> accIndex = (accIndex + 3) % 4
+                    code == AKey.KEYCODE_DPAD_DOWN -> accIndex = (accIndex + 1) % 4
                     ok -> when (accIndex) {
                         0 -> layer = Layer.Options
                         1 -> { versionTaps++; if (versionTaps >= 7) { versionTaps = 0; layer = Layer.Tech } }
+                        2 -> vm.checkUpdate { layer = Layer.None } // an update on offer shows over the picture
                         else -> { vm.logout(); layer = Layer.None }
                     }
                 }
@@ -782,8 +772,12 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
         return true
     }
 
-    // Held keys: OK held on a channel of the list marks it as a favourite; Back held 3 s leaves kids mode.
+    // Held keys: OK on a channel marks a favourite, on ⚙ Opciones 3 s the technician menu; Back 3 s leaves kids mode.
     fun onRepeat(code: Int): Boolean {
+        if (isOk(code) && layer == Layer.List && topOkAt > 0) {
+            if (System.currentTimeMillis() - topOkAt >= 3000) { topOkAt = 0; layer = Layer.Tech }
+            return true
+        }
         if (isOk(code) && layer == Layer.List && okPending) {
             if (!okHeld) {
                 okHeld = true
@@ -803,6 +797,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     }
 
     fun onKeyUp(code: Int): Boolean {
+        if (isOk(code) && topOkAt > 0) { val held = System.currentTimeMillis() - topOkAt >= 3000; topOkAt = 0; topSel = -1; optIndex = 0; layer = if (held) Layer.Tech else Layer.Options; return true }
         if (isOk(code) && okPending) {
             okPending = false
             if (!okHeld) listOk()
@@ -863,6 +858,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             statement = statement,
             deviceLabel = vm.device?.config?.label.orEmpty(),
             version = versionText(),
+            update = vm.updateNote.collectAsState().value, onCheckUpdate = { vm.checkUpdate { layer = Layer.None } },
             xtream = vm.isXtream,
             tv = vm.isTv,
             onLogout = { vm.logout(); layer = Layer.None },
@@ -1212,7 +1208,7 @@ internal fun minutesText(sec: Int): String {
 private val BEDTIMES = listOf("", "19:00", "19:30", "20:00", "20:30", "21:00", "21:30", "22:00")
 
 /** Options that open a screen of their own (shown with ›), not a value that changes in place. */
-private val OPTION_SCREENS = setOf("Prueba de red", "Mi cuenta", "Ajustes", "Bloquear controles", "Canales para niños", "Cambiar el PIN", "Volver al modo niños")
+private val OPTION_SCREENS = setOf("Prueba de red", "Mi cuenta", "Ajustes", "Bloquear controles", "Canales para niños", "Cambiar el PIN", "Volver al modo niños", "Dejar en modo niños")
 
 /** The heading an option goes under. */
 private fun optionSection(label: String) = when (label) {

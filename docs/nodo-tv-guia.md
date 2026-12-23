@@ -104,9 +104,13 @@ filtro **Dueño**, junto a Estado, muestra solo las líneas propias, solo las de
   En Nodo TV para LG y Samsung el cambio llega solo en un minuto, sin reiniciar la TV; lo mismo un aviso de pago.
 - Marca en Canales y paquetes → Categorías cuáles son «Para niños». Esos canales salen de inicio; si no marca ninguna,
   salen todos.
-- Si una familia olvida su PIN: apagar y volver a encender el modo niños de ese equipo lo borra.
+- Si una familia olvida su PIN: apagar y volver a encender el modo niños de ese equipo lo borra. Si fue la familia la
+  que dejó la TV en modo niños, encenderlo y apagarlo en el panel borra el PIN y también quita el de la familia.
 
 **Qué decide la familia en su TV** (se guarda en ese equipo, el operador no lo ve ni lo cambia)
+- **Dejar en modo niños** (app Android, Opciones): la TV queda en modo niños aunque el operador no lo haya encendido,
+  y vuelve a él cada vez que se enciende. Pide elegir el PIN si todavía no hay. Salir con el PIN vale hasta el próximo
+  encendido; **Quitar el modo niños** (en Opciones, fuera del modo niños) lo saca para siempre.
 - **Canales para niños:** quita o agrega canales a los del operador, o vuelve a los del operador.
 - **PIN de la familia:** cuatro números, elegidos la primera vez que un adulto mantiene Atrás 3 segundos. Se pide
   para salir del modo niños, para seguir después de la hora de dormir y para dar más tiempo.
@@ -333,7 +337,8 @@ entregado por el otro y el error queda a la vista en la tarjeta.
    no hay que escribir nada.
 3. Cada TV con una versión anterior muestra «Actualización» sobre la imagen al consultar al servidor (en menos de un
    minuto). OK la baja, comprueba que el archivo es el mismo que subiste y abre el instalador de Android; Atrás la
-   deja para mañana. En modo niños no aparece.
+   deja para mañana. En modo niños no aparece. En **Opciones → Mi cuenta → Buscar actualización** se consulta al
+   servidor en el momento, aunque se haya dejado para mañana; con una cuenta Xtream no está.
 4. La primera vez Android pide permitir que Nodo TV instale apps («Permitir de esta fuente»). Desde Android 12, una
    vez que Nodo TV se instaló a sí misma, las siguientes actualizaciones ya no piden confirmar.
 5. En la misma tarjeta el panel muestra qué versión tiene cada TV y cuántas faltan. «Dejar de ofrecer» la quita: las
@@ -347,7 +352,8 @@ menos de 5 segundos. Las teclas no dejan de funcionar mientras se marca.
 - **Viendo TV** abre el menú técnico, con su PIN si la compilación lo trae (`NODO_TECH_PIN`): diagnóstico, cambiar
   servidor, Nodo como pantalla de inicio y **Cuenta Xtream**.
 - **En cualquier otra pantalla**, por ejemplo la de la dirección del servidor, abre directo la cuenta Xtream.
-- También se llega al menú técnico como antes (lista abierta y ▼ ▼ ▼ ▼ ▼ OK; en el teléfono, 7 toques en la versión) y al
+- También se llega al menú técnico desde la lista de canales (▲ hasta **⚙ Opciones** y mantener OK 3 segundos; en el
+  teléfono, 7 toques en la versión) y al
   cuenta Xtream escribiendo `xtream` como dirección del servidor.
 - En algunas cajas Android TV el sistema se queda con las teclas de volumen; ahí, usar las de canal.
 

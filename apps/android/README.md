@@ -44,7 +44,7 @@ la 0.13.0) y el canal no queda mudo. El video lo decodifica siempre el equipo.
 | Mantener OK en la lista | Marca o quita el canal de Favoritos |
 | Izquierda, Guía, Amarillo | Guía: todos los canales con lo que dan ahora, su avance y lo que sigue |
 | Atrás | Vuelve al canal anterior (en el teléfono, dos veces para salir) |
-| Menú, Azul, Ajustes | Opciones: audio, subtítulos, formato de pantalla, favorito, prueba de red, Mi cuenta y, si la TV está en modo niños, sus canales |
+| Menú, Azul, Ajustes | Opciones: audio, subtítulos, formato de pantalla, favorito, prueba de red, Mi cuenta, modo niños (o «Dejar en modo niños») |
 | Verde / Pista de audio | Siguiente idioma de audio |
 | Rojo / Subtítulos | Subtítulos sí o no |
 
@@ -53,12 +53,17 @@ canal.
 
 ## Menú técnico
 
-- En la TV: con la lista abierta, **▼ ▼ ▼ ▼ ▼ OK**, o **▲ ▼ ▲ ▼ ▲ con las teclas de volumen o de canal** (ver
-  «Menú escondido y modo Xtream»). En el teléfono: **7 toques** en la versión, en "Mi cuenta".
+- En la TV: con la lista abierta, **▲** hasta la fila de arriba, **⚙ Opciones** y **mantener OK 3 segundos** (un toque
+  corto abre Opciones), o **▲ ▼ ▲ ▼ ▲ con las teclas de volumen o de canal** (ver «Menú escondido y modo Xtream»). En
+  el teléfono: **7 toques** en la versión, en "Mi cuenta".
 - Pide el PIN de la compilación (`NODO_TECH_PIN`); sin PIN, abre directo.
 - Muestra servidor, equipo, entrega en uso y configurada, red, contadores y versión.
 - **Cambiar servidor** y **Pantalla de inicio: Nodo** (modo operador): Nodo pasa a ser el inicio de la caja y la caja
-  abre directo en TV. Con el modo `stb` del operador la app también abre sola al encender.
+  abre directo en TV.
+- **Abrir al encender:** la app se abre sola al encender la caja. Sigue el modo del operador (`stb` sí) hasta que el
+  técnico lo cambia aquí. Desde Android 10 necesita el permiso «Mostrar sobre otras apps»: si falta, la app lo pide
+  y la línea dice «falta el permiso». En Android 14 la app pone un instante una ventana invisible de un punto, porque
+  Android solo deja abrirse desde atrás a una app que tiene una ventana en pantalla.
 - **Otro servidor** (o **Dejar el otro servidor** si ya está en él): el modo Xtream.
 
 La guía de todo lo que el operador maneja desde el panel para las TV está en [docs/nodo-tv-guia.md](../../docs/nodo-tv-guia.md).

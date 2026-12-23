@@ -140,10 +140,14 @@ fun Mono(text: String, sizePx: Int, modifier: Modifier = Modifier, bg: Color = C
     }
 }
 
-/** The Nodo Play mark: Pantallín on the lime square, as on the launcher. */
+/** The Nodo Play mark: Pantallín on its dark square with a grey edge, as on the launcher and in the brand. */
 @Composable
 fun NodoMark(sizePx: Int, modifier: Modifier = Modifier) {
-    Box(modifier.size(px(sizePx)).background(C.gold, RoundedCornerShape(px(sizePx * 22 / 100))), contentAlignment = Alignment.Center) {
+    val shape = RoundedCornerShape(px(sizePx * 22 / 100))
+    Box(
+        modifier.size(px(sizePx)).background(Color(0xFF14161B), shape).border(px(maxOf(2, sizePx / 60)), Color(0xFF3A3D46), shape),
+        contentAlignment = Alignment.Center,
+    ) {
         androidx.compose.foundation.Image(
             androidx.compose.ui.res.painterResource(com.nodo.tv.R.drawable.ic_launcher_foreground), contentDescription = "Nodo Play",
             modifier = Modifier.fillMaxSize(),

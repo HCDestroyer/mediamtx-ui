@@ -21,8 +21,8 @@ android {
         applicationId = "com.nodo.tv"
         minSdk = 23
         targetSdk = 35
-        versionCode = 28
-        versionName = "0.13.0"
+        versionCode = 29
+        versionName = "0.13.1"
         buildConfigField("String", "DEFAULT_SERVER", quoted(setting("nodo.server", "NODO_SERVER")))
         buildConfigField("String", "TECH_PIN", quoted(setting("nodo.techPin", "NODO_TECH_PIN")))
     }
@@ -89,6 +89,8 @@ dependencies {
     // AC3, E-AC3 and MP2 audio when the device has no decoder for them: FFmpeg (LGPL 2.1), see ffmpeg/README.md.
     implementation(project(":ffmpeg"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // The splash screen on every Android version. Apache 2.0.
+    implementation("androidx.core:core-splashscreen:1.0.1")
     // Ed25519 for the signed site descriptor (Android has it only from API 33). MIT licence.
     // QR of the payment screen. Apache 2.0.
     implementation("com.google.zxing:core:3.5.3")
