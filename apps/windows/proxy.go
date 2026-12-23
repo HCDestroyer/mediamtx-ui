@@ -12,36 +12,34 @@ import (
 	"net/url"
 	"strings"
 	"sync"
-	"time"
 )
 
-// Servers opens each Nodo server through a proxy on this computer, one fixed port per server. The window then sees
-// the server at http://127.0.0.1:<port>: the app's own /play/ (FFmpeg's copy of the channel) is on the same address
-// as the server's pages, so the window plays it without cross-site or local-network rules, and each server keeps its
-// own saved data (its device token, favourites) because each has its own address.
+// Servers opens each Nodo server through the app's local address, under a name of its own:
+// http://s<hash>.localhost:<port>. The window then sees the server at that address: the app's own copy of Nodo TV
+// (/tv/) and its /play/ (FFmpeg's copy of the channel) are on the same address as the server's device API, so the
+// window plays without cross-site or local-network rules, and each server keeps its own saved data (its device token,
+// favourites) because each has its own name. Chromium sends every *.localhost name to this computer.
 type Servers struct {
 	log    *log.Logger
 	player *Player
+	port   int // the local port, shared by every name
 
 	mu    sync.Mutex
-	local map[string]*proxied // by server base URL
+	local map[string]*proxied // by local host name (s1a2b3c4d.localhost)
 }
 
 type proxied struct {
 	base   *url.URL // http://10.0.0.1:8080
-	origin string   // http://127.0.0.1:47512
+	host   string   // s1a2b3c4d.localhost
+	origin string   // http://s1a2b3c4d.localhost:47390
+	proxy  http.Handler
 }
 
-const (
-	firstPort = 47400
-	portSpan  = 500
-)
-
-// portFor gives a server the same port every time, so its saved data survives a restart of the app.
-func portFor(base string) int {
+// hostFor gives a server the same local name every time, so its saved data survives a restart of the app.
+func hostFor(base string) string {
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(strings.ToLower(base)))
-	return firstPort + int(h.Sum32()%portSpan)
+	return fmt.Sprintf("s%08x.localhost", h.Sum32())
 }
 
 // normalizeBase accepts "10.0.0.1:8080", "nodo.example" or a full URL, and gives scheme://host[:port].
@@ -60,72 +58,79 @@ func normalizeBase(s string) (*url.URL, error) {
 	return &url.URL{Scheme: u.Scheme, Host: u.Host}, nil
 }
 
-// Open starts (or finds) the proxy of a server and returns its local address.
+// Open finds (or makes) the local name of a server and returns its local address.
 func (s *Servers) Open(raw string) (string, error) {
 	base, err := normalizeBase(raw)
 	if err != nil {
+		s.log.Printf("server %q: %v", raw, err)
 		return "", err
 	}
-	key := base.String()
+	host := hostFor(base.String())
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if p, ok := s.local[key]; ok {
+	if p, ok := s.local[host]; ok {
 		return p.origin, nil
 	}
-	start := portFor(key)
-	var ln net.Listener
-	for i := 0; i < 20; i++ {
-		if ln, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", start+i)); err == nil {
-			break
-		}
-	}
-	if ln == nil {
-		return "", fmt.Errorf("no free local port for %s: %w", key, err)
-	}
-	p := &proxied{base: base, origin: "http://" + ln.Addr().String()}
-	s.local[key] = p
-	srv := &http.Server{Handler: s.handler(p), ReadHeaderTimeout: 10 * time.Second}
-	go func() { s.log.Printf("proxy %s -> %s ended: %v", p.origin, key, srv.Serve(ln)) }()
-	s.log.Printf("proxy %s -> %s", p.origin, key)
+	p := &proxied{base: base, host: host, origin: fmt.Sprintf("http://%s:%d", host, s.port)}
+	p.proxy = s.reverseProxy(p)
+	s.local[host] = p
+	s.log.Printf("server %s opens at %s", base, p.origin)
 	return p.origin, nil
 }
 
-func (s *Servers) handler(p *proxied) http.Handler {
-	host := strings.TrimPrefix(p.origin, "http://")
-	rp := &httputil.ReverseProxy{
+// find gives the server behind a request's Host ("s1a2b3c4d.localhost:47390"), nil when it is none of the app's.
+func (s *Servers) find(hostport string) *proxied {
+	host, port, err := net.SplitHostPort(hostport)
+	if err != nil || port != fmt.Sprint(s.port) {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.local[strings.ToLower(host)]
+}
+
+func (s *Servers) reverseProxy(p *proxied) http.Handler {
+	forwarded := strings.TrimPrefix(p.origin, "http://")
+	return &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(p.base)
 			pr.Out.Host = p.base.Host // the server may sit behind a name-based web server
 			// The server writes its absolute addresses (channels, events) with these, so they come back here.
-			pr.Out.Header.Set("X-Forwarded-Host", host)
+			pr.Out.Header.Set("X-Forwarded-Host", forwarded)
 			pr.Out.Header.Set("X-Forwarded-Proto", "http")
 		},
 		FlushInterval: -1, // events and live streams go through as they come
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			s.log.Printf("proxy %s %s: %v", r.Method, r.URL.Path, err)
+			s.log.Printf("server %s: %s %s: %v", p.base, r.Method, r.URL.Path, err)
 			if r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html") {
-				unreachablePage(w, p.base.Host)
+				unreachablePage(w, p.base.Host, s.launcher())
 				return
 			}
 			http.Error(w, "server unreachable", http.StatusBadGateway)
 		},
 	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/play/") {
-			s.player.ServeHTTP(w, r)
-			return
-		}
-		rp.ServeHTTP(w, r)
-	})
 }
+
+// serve answers a request to one of the servers' names: the app's Nodo TV, the app's player, or the server itself.
+func (s *Servers) serve(p *proxied, w http.ResponseWriter, r *http.Request) {
+	switch {
+	case strings.HasPrefix(r.URL.Path, "/play/"):
+		s.player.ServeHTTP(w, r)
+	case serveTV(w, r):
+	default:
+		p.proxy.ServeHTTP(w, r)
+	}
+}
+
+func (s *Servers) launcher() string { return fmt.Sprintf("http://%s:%d", launcherHost, s.port) }
 
 // unreachablePage is what the window shows when the server does not answer: it tries again by itself every few
 // seconds, and Back or «Cambiar servidor» goes to the launcher's list of servers.
-func unreachablePage(w http.ResponseWriter, host string) {
+func unreachablePage(w http.ResponseWriter, host, launcher string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusBadGateway)
-	fmt.Fprintf(w, unreachableHTML, html.EscapeString(host), "http://"+launcherPort+"/?cambiar=1")
+	fmt.Fprintf(w, unreachableHTML, html.EscapeString(host), html.EscapeString(launcher+"/?cambiar=1"))
 }
 
 const unreachableHTML = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Nodo Play</title><style>
@@ -151,31 +156,28 @@ document.addEventListener("keydown", function (e) {
 
 // BaseOf gives the server behind a local address ("" when it is not one of the app's).
 func (s *Servers) BaseOf(origin string) string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, p := range s.local {
-		if p.origin == strings.TrimRight(origin, "/") {
-			return p.base.String()
-		}
+	u, err := url.Parse(strings.TrimRight(origin, "/"))
+	if err != nil {
+		return ""
+	}
+	if p := s.find(u.Host); p != nil {
+		return p.base.String()
 	}
 	return ""
 }
 
-// Upstream turns an address on one of the proxies into the server's own, for FFmpeg. Addresses that are not the
-// app's (another site's, a file) are refused, so a page cannot make FFmpeg read anything else.
+// Upstream turns an address on one of the servers' local names into the server's own, for FFmpeg. Addresses that
+// are not the app's (another site's, a file) are refused, so a page cannot make FFmpeg read anything else.
 func (s *Servers) Upstream(raw string) (string, bool) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "http" {
 		return "", false
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, p := range s.local {
-		if "http://"+u.Host == p.origin {
-			out := *u
-			out.Scheme, out.Host = p.base.Scheme, p.base.Host
-			return out.String(), true
-		}
+	p := s.find(u.Host)
+	if p == nil {
+		return "", false
 	}
-	return "", false
+	out := *u
+	out.Scheme, out.Host = p.base.Scheme, p.base.Host
+	return out.String(), true
 }

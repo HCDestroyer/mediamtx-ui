@@ -55,10 +55,11 @@ type windowPlacement struct {
 
 // window is the app's main window: maximized at start, full screen with F11 or a double click on the picture.
 type window struct {
-	hwnd   uintptr
-	full   bool
-	style  uintptr
-	placed windowPlacement
+	hwnd    uintptr
+	full    bool
+	style   uintptr
+	placed  windowPlacement
+	onState func(string) // the page's title bar hears "max", "normal" or "full"
 }
 
 func (w *window) maximize() { procShowWindow.Call(w.hwnd, swMaximize) }
@@ -71,17 +72,26 @@ func (w *window) toggleFullscreen() {
 		mon, _, _ := procMonitorFromWin.Call(w.hwnd, monitorNearest)
 		mi := monitorInfo{Size: uint32(unsafe.Sizeof(monitorInfo{}))}
 		procGetMonitorInfoW.Call(mon, uintptr(unsafe.Pointer(&mi)))
+		// full is set first: the frame (frame_windows.go) works out the borders by it while the style changes.
+		w.full = true
 		procSetWindowLongW.Call(w.hwnd, gwlStyle, w.style&^wsOverlappedWindow)
 		r := mi.Monitor
 		procSetWindowPos.Call(w.hwnd, 0, uintptr(r.Left), uintptr(r.Top), uintptr(r.Right-r.Left), uintptr(r.Bottom-r.Top),
 			swpNoZOrder|swpNoOwnerZOrder|swpFrameChanged)
-		w.full = true
+		w.tellState()
 		return
 	}
+	w.full = false
 	procSetWindowLongW.Call(w.hwnd, gwlStyle, w.style)
 	procSetWindowPlace.Call(w.hwnd, uintptr(unsafe.Pointer(&w.placed)))
 	procSetWindowPos.Call(w.hwnd, 0, 0, 0, 0, 0, swpNoZOrder|swpNoOwnerZOrder|swpFrameChanged|0x0001|0x0002)
-	w.full = false
+	w.tellState()
+}
+
+func (w *window) tellState() {
+	if w.onState != nil {
+		w.onState(w.state())
+	}
 }
 
 // firstInstance keeps one Nodo Play: a second start brings the open window to the front and ends.

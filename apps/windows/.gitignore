@@ -1,4 +1,5 @@
 /launcher/
+/tv/
 /ffmpeg/bin/
 /dist/
 *.syso

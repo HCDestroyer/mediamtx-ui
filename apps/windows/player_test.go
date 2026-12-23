@@ -1,10 +1,12 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -76,7 +78,7 @@ func TestNormalizeBase(t *testing.T) {
 }
 
 func TestUpstreamOnlyTheAppsProxies(t *testing.T) {
-	s := &Servers{log: log.New(io.Discard, "", 0), local: map[string]*proxied{}}
+	s := &Servers{log: log.New(io.Discard, "", 0), port: 47390, local: map[string]*proxied{}}
 	origin, err := s.Open("https://tv.example")
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +86,10 @@ func TestUpstreamOnlyTheAppsProxies(t *testing.T) {
 	if again, _ := s.Open("tv.example"); again == origin {
 		t.Fatal("http and https of a server share a proxy")
 	}
-	if b := s.BaseOf(origin + "/"); b != "https://tv.example" || s.BaseOf("http://127.0.0.1:1") != "" {
+	if !strings.HasPrefix(origin, "http://s") || !strings.HasSuffix(origin, ".localhost:47390") {
+		t.Fatalf("origin %s", origin)
+	}
+	if b := s.BaseOf(origin + "/"); b != "https://tv.example" || s.BaseOf("http://127.0.0.1:1") != "" || s.BaseOf(strings.Replace(origin, ":47390", ":47391", 1)) != "" {
 		t.Fatalf("base of %s: %q", origin, b)
 	}
 	got, ok := s.Upstream(origin + "/nodo/v1/live/tk/7.ts?x=1")
@@ -108,15 +113,91 @@ func TestUpstreamOnlyTheAppsProxies(t *testing.T) {
 
 func TestUnreachablePage(t *testing.T) {
 	rec := httptest.NewRecorder()
-	unreachablePage(rec, "tv.example<x>")
+	unreachablePage(rec, "tv.example<x>", "http://nodo.localhost:47390")
 	body := rec.Body.String()
-	if rec.Code != http.StatusBadGateway || !strings.Contains(body, "tv.example&lt;x&gt;") || !strings.Contains(body, "/?cambiar=1") || strings.Contains(body, "%!") {
+	if rec.Code != http.StatusBadGateway || !strings.Contains(body, "tv.example&lt;x&gt;") || !strings.Contains(body, "http://nodo.localhost:47390/?cambiar=1") || strings.Contains(body, "%!") {
 		t.Fatalf("page %d: %s", rec.Code, body)
 	}
 }
 
-func TestPortForIsStable(t *testing.T) {
-	if portFor("http://tv.example") != portFor("http://tv.example") || portFor("http://tv.example") < firstPort || portFor("http://tv.example") >= firstPort+portSpan {
-		t.Fatal("port")
+func TestHostForIsStable(t *testing.T) {
+	a := hostFor("http://tv.example")
+	if a != hostFor("http://TV.example") || a == hostFor("https://tv.example") || !strings.HasSuffix(a, ".localhost") || len(a) != len("s00000000.localhost") {
+		t.Fatalf("host %q", a)
+	}
+}
+
+func TestTheAppServesItsOwnNodoTV(t *testing.T) {
+	get := func(path string) (*httptest.ResponseRecorder, bool) {
+		rec := httptest.NewRecorder()
+		return rec, serveTV(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	}
+	rec, ok := get("/tv/?app=windows")
+	if !ok || !strings.Contains(rec.Body.String(), "<video") || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") {
+		t.Fatalf("index: %v %d", ok, rec.Code)
+	}
+	// No ?v= on the scripts: Nodo TV then never reloads to the server's own copy.
+	if strings.Contains(rec.Body.String(), "tv.js?v=") {
+		t.Fatal("versioned page")
+	}
+	if rec, ok := get("/tv/tv.js"); !ok || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/javascript") {
+		t.Fatal("tv.js")
+	}
+	for _, other := range []string{"/tv/xc/seg?t=1", "/tv/missing.js", "/nodo/v1/canales", "/tv/../main.go"} {
+		if _, ok := get(other); ok {
+			t.Errorf("%s answered by the app", other)
+		}
+	}
+	post := httptest.NewRecorder()
+	if serveTV(post, httptest.NewRequest(http.MethodPost, "/tv/", nil)) {
+		t.Error("POST answered by the app")
+	}
+}
+
+func TestSavedServers(t *testing.T) {
+	s := &Saved{path: filepath.Join(t.TempDir(), "servidores.json")}
+	if got := s.Load(); len(got.List) != 0 || got.Current != "" {
+		t.Fatalf("empty: %+v", got)
+	}
+	if err := s.Store([]string{"http://10.0.0.1", "http://tv.example"}, "http://10.0.0.1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Load(); !slices.Equal(got.List, []string{"http://10.0.0.1", "http://tv.example"}) || got.Current != "http://10.0.0.1" {
+		t.Fatalf("loaded %+v", got)
+	}
+}
+
+func TestLocalRefusesOtherNames(t *testing.T) {
+	lg := log.New(io.Discard, "", 0)
+	lns, port, err := listenLocal(t.TempDir(), lg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		for _, ln := range lns {
+			ln.Close()
+		}
+	}()
+	s := &Servers{log: lg, port: port, local: map[string]*proxied{}}
+	serveLocal(lns, s, lg)
+	ask := func(host, path string) int {
+		req, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d%s", port, path), nil)
+		req.Host = fmt.Sprintf("%s:%d", host, port)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if c := ask("nodo.localhost", "/"); c != http.StatusOK {
+		t.Errorf("launcher: %d", c)
+	}
+	if c := ask("evil.example", "/"); c != http.StatusMisdirectedRequest {
+		t.Errorf("another name: %d", c)
+	}
+	origin, _ := s.Open("http://10.0.0.1:1")
+	if c := ask(strings.TrimSuffix(strings.TrimPrefix(origin, "http://"), fmt.Sprintf(":%d", port)), "/tv/"); c != http.StatusOK {
+		t.Errorf("server's Nodo TV: %d", c)
 	}
 }

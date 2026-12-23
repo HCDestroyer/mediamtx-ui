@@ -247,12 +247,14 @@ Hecho cuando: **FTTH piloto: zapping < 1 s por multicast en STB y cambio a HTTP 
 Hecho cuando: **una PC con Windows 10/11 se instala, se habilita con el código y ve todos los canales con sonido.**
 
 - [x] App Go + WebView2 (go-webview2, MIT): el lanzador de LG/Samsung embebido, Nodo TV web del servidor en una ventana propia, maximizada, F11 o doble clic para pantalla completa, una sola copia abierta, registro en `%LOCALAPPDATA%\NodoPlay`
-- [x] Proxy local por servidor (127.0.0.1, puerto fijo por dirección, `X-Forwarded-Host`): el HLS que prepara la app queda en el mismo origen que la página, sin CORS ni Local Network Access; cada servidor guarda sus datos aparte
+- [x] Dirección local (0.1.1): un puerto (47390 o el siguiente libre; Windows reserva rangos para Hyper-V/WSL, y en la 0.1.0 el puerto por servidor caía en uno: «No se pudo abrir ese servidor») y un nombre `s<hash>.localhost` por servidor, `X-Forwarded-Host`: el HLS que prepara la app queda en el mismo origen que la página, sin CORS ni Local Network Access; cada servidor guarda sus datos aparte
+- [x] Nodo TV propia de la app (0.1.1): `/tv/` sale de la copia de la app, así una PC tiene los arreglos aunque el servidor sea anterior. Probado el 23 dic 2026 contra un servidor v0.9.0 (pantalla del código) y el Nodo de prueba (AC3 con sonido)
+- [x] Barra de título propia (0.1.1): sin la de Windows, con arrastrar, doble clic, minimizar/maximizar/cerrar y el servidor en uso; se esconde sobre el canal
 - [x] Reproductor propio con FFmpeg 6.0 LGPL estático (5,9 MB, `apps/windows/ffmpeg/build.sh`): toma el MPEG-TS por HTTP, copia la imagen, pasa el audio a AAC estéreo; MPEG-2 (y HEVC donde no se decodifica) a H.264 con Media Foundation. FFmpeg atado a la app con un *job* de Windows. Probado el 23 dic 2026 con el Nodo de prueba: AC3, MP2 y MPEG-2 entrelazado con imagen y sonido
 - [x] Equipo «Windows (Nodo Play)» en el panel; el revendedor lo habilita desde **Pantallas** de la línea (también para LG, Samsung y Android)
 - [x] Instalador NSIS por usuario, sin administrador (4,7 MB; `apps/windows/build.sh`, NSIS en Docker), desinstalación limpia; LICENSES.txt y FFMPEG-BUILD.txt
 - [ ] Multicast (permiso del servidor y grupo), buscar actualización, abrir al iniciar Windows, firma del instalador
-- [ ] Probar en una PC del operador contra un servidor real (necesita el servidor en la versión siguiente a v0.11.1)
+- [ ] Probar la reproducción en una PC del operador contra un servidor real
 
 ## Fase 4 · EIT, HLS y Web TV — ⏸️
 

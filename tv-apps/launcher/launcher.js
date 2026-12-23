@@ -31,11 +31,17 @@
     for (var i = 0; i < old.length && l.length < 8; i++) if (old[i] !== base) l.push(old[i]);
     localStorage.setItem(LIST, JSON.stringify(l));
     localStorage.setItem(KEY, base);
+    keepInApp();
   }
   function forget(base) {
     var l = servers().filter(function (s) { return s !== base; });
     localStorage.setItem(LIST, JSON.stringify(l));
     if (localStorage.getItem(KEY) === base) localStorage.removeItem(KEY);
+    keepInApp();
+  }
+  // Nodo Play for Windows keeps a copy of the list in its own folder (see below).
+  function keepInApp() {
+    if (app && typeof app.remember === "function") app.remember(servers(), localStorage.getItem(KEY) || "").then(null, function () {});
   }
 
   // Nodo Play for Windows puts window.nodoPlay in its pages: there the server opens through the app, which plays
@@ -192,13 +198,28 @@
     }
   } catch (e) { /* an older model: arrows, OK and Back still work */ }
 
-  // A package made for one operator's server (NODO_SERVER) goes straight there the first time.
-  var saved = normalize(localStorage.getItem(KEY)) || normalize(window.NODO_DEFAULT_SERVER);
-  var line = lastDirect();
-  // Back from Nodo TV (this session already opened it): the viewer wants another server.
-  // ?cambiar=1: the Windows app's «Cambiar servidor» when the server does not answer.
-  if (sessionStorage.getItem("nodo.left") || /[?&]cambiar=1/.test(location.search)) ask("");
-  else if (line) starting(line.name, openDirect);
-  else if (saved) startNodo(saved);
-  else ask("");
+  function start() {
+    // A package made for one operator's server (NODO_SERVER) goes straight there the first time.
+    var saved = normalize(localStorage.getItem(KEY)) || normalize(window.NODO_DEFAULT_SERVER);
+    var line = lastDirect();
+    // Back from Nodo TV (this session already opened it): the viewer wants another server.
+    // ?cambiar=1: the Windows app's «Cambiar servidor» when the server does not answer.
+    if (sessionStorage.getItem("nodo.left") || /[?&]cambiar=1/.test(location.search)) ask("");
+    else if (line) starting(line.name, openDirect);
+    else if (saved) startNodo(saved);
+    else ask("");
+  }
+  // The Windows app's local address can change (Windows reserves some ports): this page's storage then starts empty,
+  // and the list comes back from the app's copy.
+  if (app && typeof app.saved === "function" && servers().length === 0) {
+    app.saved().then(function (s) {
+      if (s && s.list && s.list.length) {
+        localStorage.setItem(LIST, JSON.stringify(s.list.slice(0, 8)));
+        if (s.current) localStorage.setItem(KEY, s.current);
+      }
+      start();
+    }, start);
+  } else {
+    start();
+  }
 })();

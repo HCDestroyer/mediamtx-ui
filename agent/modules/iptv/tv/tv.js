@@ -154,6 +154,7 @@
   // Opened by a packaged app (?app=webos|tizen|windows): the kind of device, and a way back to its launcher.
   var fromApp = (/[?&]app=(webos|tizen|tv|windows)\b/.exec(location.search) || [])[1] || "";
   var kind = fromApp === "webos" || fromApp === "tizen" || fromApp === "windows" ? fromApp : /Web0S|webOS/i.test(navigator.userAgent) ? "webos" : /Tizen/i.test(navigator.userAgent) ? "tizen" : "navegador";
+  if (kind === "windows" && window.nodoPlay) document.documentElement.classList.add("app-windows");
   // Opened by the packaged LG or Samsung app without a Nodo (?direct=1, from the app's own files): only «Otro servidor»,
   // with the servers of the Nodo service's list for the apps, each asked directly. The app's launcher leaves the
   // service's address in nodo.service.

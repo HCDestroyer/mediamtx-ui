@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT=$(cd ../.. && pwd)
-VERSION=${1:-0.1.0}
+VERSION=${1:-0.1.1}
 [ -f ffmpeg/bin/ffmpeg.exe ] || bash ffmpeg/build.sh
 
 # Docker: the shell's own, or on Windows (Git Bash) the one in WSL, with this folder as WSL sees it.
@@ -22,6 +22,8 @@ fi
 
 # The launcher is the TV apps' one (tv-apps/launcher): it is embedded in the app as it is.
 rm -rf launcher && mkdir launcher && cp "$ROOT"/tv-apps/launcher/* launcher/
+# Nodo TV is the servers' one (agent/modules/iptv/tv): the window runs this copy whatever version the server has.
+rm -rf tv && mkdir tv && cp "$ROOT"/agent/modules/iptv/tv/* tv/
 
 # Icon, manifest (per-monitor DPI) and version of the exe.
 NUM=$(echo "$VERSION" | awk -F. '{printf "%d.%d.%d.0", $1, $2, $3}')

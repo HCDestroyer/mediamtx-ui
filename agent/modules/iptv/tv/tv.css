@@ -403,6 +403,8 @@ body.mono-logos .mono.logo img { -webkit-filter: grayscale(1); filter: grayscale
 
 /* With a mouse */
 .mousebar { position: fixed; top: 1.25rem; right: 1.25rem; z-index: 40; display: flex; gap: 0.5rem; }
+/* Nodo Play for Windows draws its title bar (38px) over the page's top: the mouse buttons go below it. */
+.app-windows .mousebar { top: calc(38px + 0.75rem); }
 .mousebar button { height: 2.75rem; padding: 0 1.125rem; border-radius: 1.375rem; background: var(--panel); color: var(--text); font-size: 1.0625rem; font-weight: 800; }
 .mousebar button:hover { background: var(--gold); color: var(--ink); }
 
