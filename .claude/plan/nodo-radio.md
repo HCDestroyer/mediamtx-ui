@@ -208,8 +208,21 @@ Nuevo en la captura: salida WASAPI (render) para el monitor y la pre-escucha, co
 
 **Interfaz**: WebView2 + HeroUI en español, pensada para pantalla táctil y teclado. Pantallas: Al aire (dos
 reproductores, lista, cartuchera, vúmetros, reloj y cuenta hacia el próximo evento), Biblioteca, Eventos,
-Cartuchera, Registro, Red, Ajustes. Antes de programarla, un diseño de las pantallas en un artifact, como el del
-codificador.
+Cartuchera, Registro, Red, Ajustes. Diseño (2026-12-23), página «Automatización» del mismo artifact del codificador
+(https://claude.ai/artifact/WyfS5BwmBoD35HZB4awtfz, privado del usuario): Al aire (dos reproductores, lista con hora
+prevista, modo automático/asistido, micrófono con *ducking*, cartuchera rápida, niveles), Biblioteca (categorías,
+forma de onda con marcas de entrada/intro/mezcla/final, ganancia), Eventos (a hora fija con cómo entran, la semana),
+Cartuchera (12 teclas por página, sobre/bajar/cortar la música), Registro (constancia por anunciante, filtros),
+Red (servidor, probar conexión, velocidad de subida, enlace en el aire) y las dos del celular.
+
+**App del celular** (pedido del usuario, 2026-12-23), una sola app con dos modos:
+- **Control remoto** de la cabina de la PC (misma red, túnel WireGuard o desde fuera por el servidor Nodo): al aire,
+  lista, cartuchera, eventos, red, y hablar al aire desde el celular (la voz entra por la cabina con *ducking*).
+- **Cabina móvil**: el celular transmite solo a Nodo Radio (Icecast/SRT) con su micrófono, su música y su
+  cartuchera, «encima de la base» (multienlace: al cortar vuelve la base) o como emisión propia; retorno del
+  programa por los audífonos con poco retardo. Para exteriores y locutores fuera del estudio.
+- Android primero (el repo ya tiene su base Android), con la interfaz web de la cabina; el motor de audio del
+  celular usa los códecs del sistema (AAC de Android) o el mismo FFmpeg LGPL.
 
 **Licencias**: decodificación con el FFmpeg LGPL aparte (MP3, AAC/M4A, FLAC, Ogg, WAV); mezclador, análisis y
 procesado en Go.
