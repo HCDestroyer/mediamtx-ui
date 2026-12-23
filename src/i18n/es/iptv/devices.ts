@@ -130,7 +130,7 @@ export const dev = {
     recoveries: "reabrió {n} canales",
     recovery: "reabrió un canal",
     steady: "usa el colchón mayor",
-    player: { nativo: "reproductor de la TV", hlsjs: "reproductor hls.js", sistema: "reproductor del navegador" },
+    player: { nativo: "reproductor de la TV", hlsjs: "reproductor hls.js", sistema: "reproductor del navegador", app: "reproductor de la app de Windows" },
   },
   quality: {
     intro: "Cómo se ven las TV según lo que mide cada una: cortes de imagen, velocidad y estabilidad de su enlace con Nodo. Primero las que tienen problemas, con qué hacer.",
@@ -240,7 +240,7 @@ export const dev = {
     empty: "Todavía no hay habitaciones. Enciende un TV del hotel con la app o preasigna sus MAC.",
     none: "No hay sitios. Crea un abonado de tipo Sitio en Abonados.",
   },
-  kinds: { android_tv: "Android TV", fire_tv: "Fire TV", webos: "LG webOS", tizen: "Samsung Tizen", roku: "Roku", ios: "iPhone o iPad", android_movil: "Android (móvil)", navegador: "Navegador (Web TV)", otro: "Otro" } as Record<string, string>,
+  kinds: { android_tv: "Android TV", fire_tv: "Fire TV", webos: "LG webOS", tizen: "Samsung Tizen", roku: "Roku", ios: "iPhone o iPad", android_movil: "Android (móvil)", navegador: "Navegador (Web TV)", windows: "Windows (Nodo Play)", otro: "Otro" } as Record<string, string>,
 } as const;
 
 export const ses = {

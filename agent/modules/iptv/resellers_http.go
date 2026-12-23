@@ -35,6 +35,9 @@ func (m *Module) resellerRoutes(mux *http.ServeMux, op, res func(http.HandlerFun
 	mux.HandleFunc("POST /api/v1/iptv/reseller/lines/{id}/password", res(m.myLinePassword))
 	mux.HandleFunc("DELETE /api/v1/iptv/reseller/lines/{id}", res(m.deleteMyLine))
 	mux.HandleFunc("GET /api/v1/iptv/reseller/lines/{id}/lists", res(m.myLineLists))
+	mux.HandleFunc("GET /api/v1/iptv/reseller/lines/{id}/screens", res(m.myLineScreens))
+	mux.HandleFunc("POST /api/v1/iptv/reseller/lines/{id}/screens", res(m.activateScreen))
+	mux.HandleFunc("DELETE /api/v1/iptv/reseller/lines/{id}/screens/{device}", res(m.removeScreen))
 }
 
 func resellerFail(w http.ResponseWriter, err error) {

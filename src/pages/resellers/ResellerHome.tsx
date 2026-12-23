@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Chip, Input, TextField, toast, ToggleButton, useOverlayState } from "@heroui/react";
-import { ChevronRight, Coins, FileSpreadsheet, Gift, KeyRound, Link2, Pause, Pencil, Play, Plus, Search, Store, Trash2, Users } from "lucide-react";
+import { ChevronRight, Coins, FileSpreadsheet, Gift, KeyRound, Link2, MonitorPlay, Pause, Pencil, Play, Plus, Search, Store, Trash2, Users } from "lucide-react";
 import { AgentError } from "../../core/agent/api";
 import { myResellerApi, resellerLinesCsv, type ResellerLine, type ResellerMe } from "../../core/agent/resellers";
 import { Choice } from "../../components/Choice";
@@ -11,6 +11,7 @@ import { useAccount } from "../../store/account";
 import { fmt } from "../../i18n/es";
 import { Confirm, errorText, expiryText, MovesOverlay, R } from "./shared";
 import { EditLineForm, ExtendForm, LinksOverlay, PasswordForm, SellForm } from "./lineForms";
+import { ScreensOverlay } from "./ScreensOverlay";
 
 /** Quick views of the reseller's lines: what to renew this week, what already ended, the trials. */
 const LINE_VIEWS = ["all", "soon", "late", "trial"] as const;
@@ -63,6 +64,7 @@ export default function ResellerHome() {
   const edit = useOverlayState();
   const pass = useOverlayState();
   const links = useOverlayState();
+  const screens = useOverlayState();
   const history = useOverlayState();
   const del = useOverlayState();
   const trialsLeft = me?.trialsPerDay ? Math.max(0, me.trialsPerDay - (me.trialsUsed ?? 0)) : 0;
@@ -165,6 +167,7 @@ export default function ResellerHome() {
                   <Chip size="sm" variant="soft" color={late ? "danger" : l.state === "activo" ? "success" : "warning"}>{late ? fmt(R.expired, { date: "" }).trim() : R.states[l.state] ?? l.state}</Chip>
                   {forever ? null : <Button size="sm" variant="secondary" isDisabled={!me || me.disabled} onPress={() => open(l, extend)}>{R.extend}</Button>}
                   <RowMenu label={l.username} actions={[
+                    { id: "screens", label: R.screensTitle, icon: MonitorPlay, onAction: () => open(l, screens) },
                     { id: "links", label: R.connect, icon: Link2, onAction: () => open(l, links) },
                     { id: "edit", label: R.editLine, icon: Pencil, onAction: () => open(l, edit) },
                     l.state === "corte"
@@ -185,6 +188,7 @@ export default function ResellerHome() {
       {edit.isOpen && target ? <EditLineForm api={api} line={target} state={edit} onDone={reload} /> : null}
       {pass.isOpen && target ? <PasswordForm api={api} line={target} state={pass} /> : null}
       {links.isOpen && target ? <LinksOverlay api={api} line={target} state={links} /> : null}
+      {screens.isOpen && target ? <ScreensOverlay api={api} line={target} state={screens} /> : null}
       {history.isOpen ? <MovesOverlay load={api.moves} state={history} title={R.moves} self={self ?? ""} /> : null}
       <Confirm state={del} title={fmt(R.removeLineTitle, { user: target?.username ?? "" })} body={R.removeLineText} action={R.removeLine}
         onConfirm={() => { if (target) api.remove(target.id).then(() => { toast.success(R.removed); reload(); }, (e) => toast.danger(R.failed, { description: errorText(e) })); }} />

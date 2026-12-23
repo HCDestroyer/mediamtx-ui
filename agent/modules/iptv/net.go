@@ -113,7 +113,7 @@ func cleanNet(in NetReport) NetReport {
 }
 
 // players are the player names a TV may report; anything else is dropped.
-var players = map[string]string{"nativo": "nativo", "hlsjs": "hlsjs", "sistema": "sistema"}
+var players = map[string]string{"nativo": "nativo", "hlsjs": "hlsjs", "sistema": "sistema", "app": "app"}
 
 // SetDeviceNet keeps a device's last network report.
 func (s *Store) SetDeviceNet(id int64, rep NetReport) error {

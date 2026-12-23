@@ -201,5 +201,27 @@ export function myResellerApi(client: AgentClient) {
     password: (id: number, password: string) => r<void>("POST", `${base}/reseller/lines/${id}/password`, { password }),
     remove: (id: number) => r<void>("DELETE", `${base}/reseller/lines/${id}`),
     links: (id: number) => r<ListLinks>("GET", `${base}/reseller/lines/${id}/lists`),
+    screens: async (id: number) => (await r<ResellerScreens>("GET", `${base}/reseller/lines/${id}/screens`)) ?? { screens: [], max: 0 },
+    /** Enables the waiting TV that shows code for the line: it starts with the line, no user or password typed. */
+    activateScreen: (id: number, code: string, label: string) => r<ResellerScreen>("POST", `${base}/reseller/lines/${id}/screens`, { code, label }),
+    removeScreen: (id: number, screen: number) => r<void>("DELETE", `${base}/reseller/lines/${id}/screens/${screen}`),
   };
+}
+
+/** A screen (TV or player) of a reseller's line. */
+export interface ResellerScreen {
+  id: number;
+  label?: string;
+  kind: string;
+  model?: string;
+  appVersion?: string;
+  state: string;
+  lastSeen?: number;
+  enabledAt?: number;
+}
+
+/** The screens of a line and how many it may have. */
+export interface ResellerScreens {
+  screens: ResellerScreen[];
+  max: number;
 }
