@@ -232,3 +232,39 @@ func TestPreviewKeepsDrainingWhileFFmpegDoesNotRead(t *testing.T) {
 	default:
 	}
 }
+
+func TestFFmpegComplaintNamesTheCause(t *testing.T) {
+	cases := []struct{ name, stderr, want string }{
+		{"single line", "pipe:0: could not find codec parameters\n", "pipe:0: could not find codec parameters"},
+		{"FFmpeg 4.2 empty wrapper takes the line before",
+			"[h264 @ 0x5db6cb64cbc0] non-existing PPS 0 referenced\n" +
+				"Error while decoding stream #0:0: Invalid data found when processing input\n" +
+				"Could not write header for output file #0 (incorrect codec parameters ?): No such file or directory\n" +
+				"Error initializing output stream 0:0 -- \n",
+			"Could not write header for output file #0 (incorrect codec parameters ?): No such file or directory · Error initializing output stream 0:0"},
+		{"decoder noise after the cause is skipped",
+			"Too many packets buffered for output stream 0:1.\n    Last message repeated 4 times\n" +
+				"[h264 @ 0x1] error while decoding MB 72 46, bytestream -5\n",
+			"Too many packets buffered for output stream 0:1."},
+		{"newer FFmpeg keeps its own reason",
+			"[out#0/hls @ 0x63] Could not write header (incorrect codec parameters ?): Permission denied\n" +
+				"Error opening output files: Permission denied\n",
+			"Error opening output files: Permission denied"},
+		{"addresses are dropped", "[libx264 @ 0x55aa] broken ffmpeg default settings detected\n",
+			"[libx264] broken ffmpeg default settings detected"},
+		{"only noise falls back to the last line", "[h264 @ 0x1] no frame!\n", "[h264 @ 0x1] no frame!"},
+	}
+	for _, c := range cases {
+		if got := ffmpegComplaint(c.stderr); got != c.want {
+			t.Errorf("%s:\n got %q\nwant %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestArgsQueueAudioWhileVideoStarts(t *testing.T) {
+	m := &Manager{opt: Options{Height: 360}}
+	args := strings.Join(m.args("/tmp/x"), " ")
+	if !strings.Contains(args, "-max_muxing_queue_size 1024 -f hls") {
+		t.Fatalf("the muxing queue must be raised for FFmpeg 4.x: %s", args)
+	}
+}

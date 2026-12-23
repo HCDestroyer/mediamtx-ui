@@ -245,8 +245,46 @@ func (s *session) failure() string {
 	if s.reason != "" {
 		return s.reason
 	}
-	lines := strings.Split(strings.TrimSpace(string(s.stderr)), "\n")
-	return strings.TrimSpace(lines[len(lines)-1])
+	return ffmpegComplaint(string(s.stderr))
+}
+
+var (
+	// decoderNoise matches the lines FFmpeg prints for damaged input it recovers from: they say nothing about why
+	// it stopped and can bury the line that does.
+	decoderNoise = regexp.MustCompile(`(?i)decod|non-existing pps|sps unavailable|no frame!|mmco|concealing|` +
+		`last message repeated|invalid nal|missing picture|reserved bit|number of bands|channel element|` +
+		`incomplete frame|corrupt input|bytestream`)
+	// wrapperLine matches FFmpeg's closing lines that carry no reason of their own; FFmpeg 4.x and 5.x end a
+	// failed output with "Error initializing output stream 0:0 -- " and put the cause on the line before.
+	wrapperLine = regexp.MustCompile(`(?i)--\s*$|^conversion failed|error initializing output stream|nothing was written|` +
+		`error while filtering|error while processing the decoded data`)
+	logAddress = regexp.MustCompile(`\s*@ 0x[0-9a-f]+`)
+)
+
+// ffmpegComplaint picks from FFmpeg's error output the lines that say why it stopped: the last one, and when
+// that one is only a wrapper, the lines before it that hold the cause.
+func ffmpegComplaint(stderr string) string {
+	var lines []string
+	for _, l := range strings.Split(stderr, "\n") {
+		l = strings.TrimSpace(logAddress.ReplaceAllString(l, ""))
+		if l == "" || decoderNoise.MatchString(l) || (len(lines) > 0 && lines[len(lines)-1] == l) {
+			continue
+		}
+		lines = append(lines, l)
+	}
+	if len(lines) == 0 {
+		all := strings.Split(strings.TrimSpace(stderr), "\n")
+		return strings.TrimSpace(all[len(all)-1])
+	}
+	first := len(lines) - 1
+	for first > 0 && len(lines)-first < 3 && wrapperLine.MatchString(lines[first]) {
+		first--
+	}
+	picked := lines[first:]
+	for i, l := range picked {
+		picked[i] = strings.TrimSpace(strings.TrimSuffix(l, "--"))
+	}
+	return strings.Join(picked, " · ")
 }
 
 func (s *session) setReason(r string) {
@@ -293,6 +331,9 @@ func (m *Manager) args(dir string) []string {
 		"-vf", fmt.Sprintf("fps=15,scale=-2:%d", m.opt.Height),
 		"-b:v", "700k", "-maxrate", "900k", "-bufsize", "1400k", "-g", "30", "-sc_threshold", "0",
 		"-c:a", "aac", "-b:a", "96k", "-ac", "2",
+		// Audio waits here until the video encoder has its first picture; FFmpeg 4.x gives up at 128 packets
+		// ("Too many packets buffered"), which an HD channel joined between keyframes can exceed.
+		"-max_muxing_queue_size", "1024",
 		"-f", "hls", "-hls_time", "2", "-hls_list_size", "6",
 		"-hls_flags", "delete_segments+independent_segments+omit_endlist",
 		"-hls_segment_filename", filepath.Join(dir, "seg%d.ts"),
@@ -449,7 +490,7 @@ func (w *lockedWriter) Write(p []byte) (int, error) {
 	w.s.mu.Lock()
 	defer w.s.mu.Unlock()
 	w.s.stderr = append(w.s.stderr, p...)
-	if extra := len(w.s.stderr) - 2048; extra > 0 {
+	if extra := len(w.s.stderr) - 8192; extra > 0 { // room for the cause behind a burst of decoder complaints
 		w.s.stderr = w.s.stderr[extra:]
 	}
 	return len(p), nil
