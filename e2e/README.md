@@ -29,6 +29,7 @@ directory, test token. The token and password below are test values; never use t
 | `multicast` | same, then `node e2e/seed-services.mjs` | `NODO_URL=http://127.0.0.1:9984/ NODO_AGENT_TOKEN=tok123 node e2e/multicast.e2e.cjs` |
 | `connections-agent` | started by the test | `NODO_AGENT_BIN=/path/to/nodo-agent node e2e/connections-agent.e2e.cjs` |
 | `connect` | `node scripts/mock-mediamtx.mjs --user panel --pass secret`, `nodo-agent passwd -data DIR admin`, then `NODO_MEDIAMTX_API_USER=panel NODO_MEDIAMTX_API_PASS=secret NODO_TOKEN=tok nodo-agent -listen 127.0.0.1:9980 -data DIR` | `NODO_URL=http://127.0.0.1:9980/ NODO_ADMIN_PASSWORD=... node e2e/connect.e2e.cjs` |
+| `radio` | started by the test (empty data, demo mode; radio port 18000): `go build -o nodo-radio ./cmd/nodo-radio`. Uses FFmpeg as the booth when installed | `NODO_RADIO_BIN=/path/to/nodo-radio node e2e/radio.e2e.cjs` |
 | `real` | real MediaMTX and an FFmpeg stream: `scripts/real-e2e.sh` does it all | (run by the script) |
 
 The listeners the iptv and multicast tests turn on (9985, 9986) bind to `127.0.0.1` on the agent's machine. With

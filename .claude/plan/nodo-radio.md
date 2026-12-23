@@ -315,6 +315,8 @@ Licencia y modo demo (2026-12-23):
 - Panel: tarjeta «Licencia» en Ajustes de radio (estado, uso contra límites, clave, revisar, quitar), aviso en
   Emisoras y en Inicio; en el servicio, «Incluye Nodo Radio» en el formulario de licencias.
 
-Falta del hito 2: prueba de carga de
-10 000 oyentes, licencia `radio`, modo demo de la edición radio y pruebas e2e del panel.
+Pruebas e2e del panel (2026-12-23): `e2e/radio.e2e.cjs` arranca su propio agente radio (demo) y recorre emisora nueva,
+guía, cabina FFmpeg al aire, calidad AAC, relevo que no conecta, tarjeta de licencia, vista de celular y borrado.
+
+Falta del hito 2: prueba de carga de 10 000 oyentes.
 - Puerto de radio por defecto 8000 (Icecast) y 8001 (SHOUTcast v1); se cambian en los ajustes.
