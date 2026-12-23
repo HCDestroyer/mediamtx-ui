@@ -302,6 +302,19 @@ Transcodificación (2026-12-23):
 - Estado en `links["out/<id>"]` y `outputsLive`; `settings.transcode` dice si hay FFmpeg en el servidor.
 - Código: `agent/modules/radio/transcode.go`; panel: `OutputsEditor.tsx` y `StationOutputs.tsx`.
 
+Licencia y modo demo (2026-12-23):
+- La licencia `radio` sale del servicio Nodo, el mismo que da las licencias de Nodo TV. La licencia del servicio
+  tiene un plan de radio opcional (`radio: {stations, listeners, outputs}`, 0 sin límite). Nodo Radio pregunta
+  `POST /api/v1/radio/check` al arrancar y una vez al día, con respuesta firmada (Ed25519, nonce, hora) e informa
+  emisoras y pico de oyentes (se ve en «Equipos Nodo»). `until` = días de autorización del servicio.
+- Sin licencia: modo demo con 1 emisora, 10 oyentes a la vez y 1 calidad. Licencia que no vale (vencida,
+  suspendida, sin radio, o sin respuesta pasado `until`): nada sale del aire; siguen los límites del último plan
+  (o los de la demo si nunca hubo uno) y no se pueden crear emisoras ni calidades nuevas.
+- La dirección y la clave del servicio entran al compilar (`-X nodo/agent/modules/radio.serviceURL/serviceKey`,
+  las mismas variables `NODO_SERVICE_URL`/`NODO_SERVICE_KEY` de `scripts/release.sh`). Sin ellas, demo.
+- Panel: tarjeta «Licencia» en Ajustes de radio (estado, uso contra límites, clave, revisar, quitar), aviso en
+  Emisoras y en Inicio; en el servicio, «Incluye Nodo Radio» en el formulario de licencias.
+
 Falta del hito 2: prueba de carga de
 10 000 oyentes, licencia `radio`, modo demo de la edición radio y pruebas e2e del panel.
 - Puerto de radio por defecto 8000 (Icecast) y 8001 (SHOUTcast v1); se cambian en los ajustes.

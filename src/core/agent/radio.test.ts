@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byPriority, encoderSetup, listenUrl, mountOf, newPassword, radioEndpoint, silentSources, since, linkError, outputName, type RadioInput } from "./radio";
+import { byPriority, encoderSetup, listenUrl, mountOf, newPassword, radioEndpoint, silentSources, since, linkError, outputName, canAddStation, type RadioLicense, type RadioInput } from "./radio";
 
 const input: RadioInput = { id: "main", name: "Estudio", password: "s3cretPass", priority: 0 };
 
@@ -77,5 +77,19 @@ describe("outputName", () => {
   it("names a quality the way people say it", () => {
     expect(outputName({ codec: "aac", kbps: 48, mono: true }, "mono")).toBe("AAC 48 kbps · mono");
     expect(outputName({ codec: "opus", kbps: 32 }, "mono")).toBe("Opus 32 kbps");
+  });
+});
+
+describe("canAddStation", () => {
+  const lic = (mode: RadioLicense["mode"], stations: number, used: number): RadioLicense => ({
+    mode, limits: { stations, listeners: 10, outputs: 1 }, demo: { stations: 1, listeners: 10, outputs: 1 }, canCheck: true,
+    used: { stations: used, listeners: 0, outputs: 0 },
+  });
+  it("follows the license's station limit, and refuses while it lapsed", () => {
+    expect(canAddStation(null)).toBe(true);
+    expect(canAddStation(lic("demo", 1, 0))).toBe(true);
+    expect(canAddStation(lic("demo", 1, 1))).toBe(false);
+    expect(canAddStation(lic("active", 0, 40))).toBe(true);
+    expect(canAddStation(lic("lapsed", 5, 1))).toBe(false);
   });
 });

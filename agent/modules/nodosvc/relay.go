@@ -31,6 +31,7 @@ type relayRequest struct {
 	Time    int64         `json:"time"`
 	ID      string        `json:"id,omitempty"`
 	Servers []relayServer `json:"servers,omitempty"`
+	Radio   *RadioSeen    `json:"radio,omitempty"`
 }
 
 type verdict struct {
@@ -54,6 +55,7 @@ var refusals = map[string]string{
 	"limite_nodos":       "La licencia ya está en uso en el máximo de equipos Nodo.",
 	"limite_servidores":  "El plan de la licencia no admite más servidores.",
 	"servidor_bloqueado": "Ese servidor no está disponible.",
+	"sin_radio":          "Esta licencia no incluye Nodo Radio.",
 	"servidor_no_existe": "Ese servidor no está en la lista de esta licencia.",
 }
 
@@ -64,6 +66,7 @@ func (m *Module) publicRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/relay/authorize", m.relay(m.answerAuthorize))
 	mux.HandleFunc("POST /api/v1/relay/check", m.relay(m.answerCheck))
 	mux.HandleFunc("GET /api/v1/relay/logos/{id}", m.publicLogo)
+	mux.HandleFunc("POST /api/v1/radio/check", m.relay(m.answerRadio))
 }
 
 // call is one checked request: the license (an index into st.Licenses), the Nodo and where it already stands.
@@ -313,4 +316,31 @@ func (m *Module) publicLogo(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
 	w.Header().Set("Cache-Control", "max-age=3600")
 	_, _ = w.Write(data)
+}
+
+// answerRadio is a Nodo Radio's daily check: its plan and how long it holds without another answer. A Nodo Radio
+// never takes a station off the air because of it; it only stops making new ones.
+func (m *Module) answerRadio(c *call) map[string]any {
+	l := m.st.Licenses[c.lic]
+	code := c.refused
+	if code == "" && l.Radio == nil {
+		code = "sin_radio"
+	}
+	use := RadioSeen{}
+	if c.req.Radio != nil {
+		use.Stations, use.Listeners = max(c.req.Radio.Stations, 0), max(c.req.Radio.Listeners, 0)
+	}
+	out := map[string]any{"allowed": code == "", "code": code, "message": refusals[code]}
+	if code == "" {
+		until := c.now.Add(time.Duration(m.authDays()) * 24 * time.Hour).Unix()
+		if l.Until > 0 && l.Until < until {
+			until = l.Until
+		}
+		out["until"], out["plan"], use.Until = until, *l.Radio, until
+	}
+	if c.refused != "limite_nodos" && c.seen >= 0 && c.seen < len(m.st.Seen) && m.st.Seen[c.seen].License == l.ID &&
+		m.st.Seen[c.seen].Nodo == c.req.Nodo {
+		m.st.Seen[c.seen].Radio = &use
+	}
+	return out
 }

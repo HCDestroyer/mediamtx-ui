@@ -69,6 +69,7 @@ export function RadioHome() {
   const api = useMemo(() => (client ? radioApi(client) : null), [client]);
   const stations = useLoad(useMemo(() => (api ? () => api.stations() : null), [api]), 3000);
   const settings = useLoad(useCallback(() => (api ? api.settings() : Promise.resolve(null)), [api]));
+  const license = useLoad(useCallback(() => (api ? api.license() : Promise.resolve(null)), [api]));
   const list = (stations.data ?? []).filter((s) => !s.disabled);
   const onAir = list.filter((s) => s.live.onAir);
   const listeners = list.reduce((n, s) => n + s.live.listeners, 0);
@@ -78,6 +79,7 @@ export function RadioHome() {
   const sessions = list.reduce((n, s) => n + s.live.sessions, 0);
   const stationsHref = hrefFor({ name: "radio", tab: "stations" });
   const attention: ReactNode[] = [
+    ...(license.data?.mode === "lapsed" ? [<Attention key="license" href={hrefFor({ name: "radio", tab: "settings" })}>{H.licenseLapsed}</Attention>] : []),
     ...(settings.data?.error ? [<Attention key="port" href={hrefFor({ name: "radio", tab: "settings" })}>{fmt(H.portError, { error: settings.data.error })}</Attention>] : []),
     ...list.filter((s) => !s.live.onAir).map((s) => <Attention key={`off-${s.id}`} href={stationsHref}>{fmt(H.offAir, { name: s.name })}</Attention>),
     ...list.filter((s) => s.live.input === "hold").map((s) => <Attention key={`hold-${s.id}`} href={stationsHref}>{fmt(H.onHold, { name: s.name })}</Attention>),

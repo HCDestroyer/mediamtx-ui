@@ -32,6 +32,7 @@ func (m *Module) routes(r module.Router) {
 	r.Mux.HandleFunc("GET "+base+"/stations/{id}/listeners", r.Operator(m.listListeners))
 	r.Mux.HandleFunc("PUT "+base+"/stations/{id}/hold", r.Operator(m.putHold))
 	r.Mux.HandleFunc("DELETE "+base+"/stations/{id}/hold", r.Operator(m.deleteHold))
+	m.licenseRoutes(r, base)
 }
 
 func fail(w http.ResponseWriter, err error) {
@@ -40,6 +41,8 @@ func fail(w http.ResponseWriter, err error) {
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, ErrNotFound):
 		httpx.WriteError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, ErrLicense):
+		httpx.WriteError(w, http.StatusForbidden, err.Error())
 	default:
 		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
 	}
@@ -341,6 +344,10 @@ func (m *Module) postStation(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if err := errors.Join(m.allowStationLocked(), m.allowOutputsLocked(s)); err != nil {
+		fail(w, err)
+		return
+	}
 	m.st.Stations = append(m.st.Stations, s)
 	if err := m.save(); err != nil {
 		fail(w, err)
@@ -364,6 +371,10 @@ func (m *Module) putStation(w http.ResponseWriter, r *http.Request) {
 	}
 	s.ID, s.Hold = old.ID, old.Hold
 	if err := m.cleanStationLocked(&s); err != nil {
+		fail(w, err)
+		return
+	}
+	if err := m.allowOutputsLocked(s); err != nil {
 		fail(w, err)
 		return
 	}

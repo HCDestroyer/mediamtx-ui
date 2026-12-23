@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { Button, Card, Chip, toast, useOverlayState } from "@heroui/react";
 import { Headphones, Pencil, Plug, Plus, RadioTower, Send, Square, Trash2, TriangleAlert, Unplug, Users, VolumeX } from "lucide-react";
 import {
-  byPriority, linkError, listenUrl, radioEndpoint, since, type RadioApi, type RadioEndpoint, type RadioSource, type RadioStationView,
+  byPriority, canAddStation, linkError, listenUrl, radioEndpoint, since, type RadioApi, type RadioEndpoint, type RadioSource, type RadioStationView,
 } from "../../core/agent/radio";
 import { RowMenu } from "../../components/RowMenu";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../../components/StateViews";
@@ -12,6 +12,7 @@ import { ConnectGuide } from "./ConnectGuide";
 import { ListenersOverlay } from "./ListenersOverlay";
 import { StationForm } from "./StationForm";
 import { Outputs } from "./StationOutputs";
+import { LicenseBanner } from "./LicenseCard";
 
 const S = R.stations;
 
@@ -34,6 +35,8 @@ export function mixedFormats(sources: readonly RadioSource[]): string[] {
 export function StationsView({ api, panelUrl }: { api: RadioApi; panelUrl: string }) {
   const { data, error, reload } = useLoad(useCallback(() => api.stations(), [api]), 2000);
   const settings = useLoad(useCallback(() => api.settings(), [api]));
+  const license = useLoad(useCallback(() => api.license(), [api]), 15000);
+  const canAdd = canAddStation(license.data);
   const [editing, setEditing] = useState<RadioStationView | null>(null);
   const [guide, setGuide] = useState<RadioStationView | null>(null);
   const [people, setPeople] = useState<RadioStationView | null>(null);
@@ -51,6 +54,7 @@ export function StationsView({ api, panelUrl }: { api: RadioApi; panelUrl: strin
       await api.removeStation(target.id);
       toast.success(S.removed);
       reload();
+      license.reload();
     } catch (e) {
       toast.danger(R.failed, { description: errorText(e) });
     }
@@ -68,8 +72,10 @@ export function StationsView({ api, panelUrl }: { api: RadioApi; panelUrl: strin
   if (error && !data) return <ErrorView title={R.failed} problem={problemOf(error)} onRetry={reload} />;
   return (
     <section className="flex flex-col gap-4">
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="primary" onPress={() => { setEditing(null); form.open(); }} data-testid="radio-add"><Plus size={16} aria-hidden /> {S.add}</Button>
+      <LicenseBanner license={license.data} />
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {!canAdd ? <span className="text-sm text-[var(--muted)]">{R.license.full}</span> : null}
+        <Button variant="primary" isDisabled={!canAdd} onPress={() => { setEditing(null); form.open(); }} data-testid="radio-add"><Plus size={16} aria-hidden /> {S.add}</Button>
       </div>
       {!data ? <LoadingView label={R.loading} variant="cards" /> : null}
       {data && data.length === 0 ? (
@@ -92,7 +98,7 @@ export function StationsView({ api, panelUrl }: { api: RadioApi; panelUrl: strin
         </ul>
       ) : null}
       {form.isOpen ? <StationForm api={api} state={form} station={editing} others={data ?? []}
-        transcode={settings.data?.transcode ?? true} onSaved={reload} /> : null}
+        transcode={settings.data?.transcode ?? true} onSaved={() => { reload(); license.reload(); }} /> : null}
       {guideState.isOpen && guide && ep ? <ConnectGuide state={guideState} station={guide} ep={ep} /> : null}
       {peopleState.isOpen && people ? <ListenersOverlay api={api} state={peopleState} station={people} /> : null}
       <Confirm state={del} title={fmt(S.removeTitle, { name: target?.name ?? "" })} body={S.removeText} action={S.remove} onConfirm={() => void remove()} />

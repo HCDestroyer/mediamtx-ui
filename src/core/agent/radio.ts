@@ -207,7 +207,46 @@ export function radioApi(client: AgentClient) {
     setHold: (id: string, name: string, data: string) =>
       r<{ hold: string; seconds: number; format: RadioFormat }>("PUT", `${base}/stations/${enc(id)}/hold`, { name, data }, 180000),
     removeHold: (id: string) => r<void>("DELETE", `${base}/stations/${enc(id)}/hold`),
+    license: () => r<RadioLicense>("GET", `${base}/license`),
+    setLicense: (key: string) => r<RadioLicense>("PUT", `${base}/license`, { key }),
+    removeLicense: () => r<RadioLicense>("DELETE", `${base}/license`),
+    checkLicense: () => r<RadioLicense>("POST", `${base}/license/check`),
   };
+}
+
+/** What a radio license allows; 0 is no limit. */
+export interface RadioPlan {
+  stations: number;
+  listeners: number;
+  outputs: number;
+}
+
+/** The radio license: demo without one, active while its plan holds, lapsed when it does not (nothing new until then). */
+export interface RadioLicense {
+  mode: "demo" | "active" | "lapsed";
+  /** The key's last 4 characters. */
+  hint?: string;
+  plan?: RadioPlan;
+  /** What applies now. */
+  limits: RadioPlan;
+  demo: RadioPlan;
+  until?: number;
+  checked?: number;
+  /** The service's refusal: sin_radio, licencia_vencida, limite_nodos… */
+  code?: string;
+  message?: string;
+  /** Why the last check got no answer. */
+  error?: string;
+  /** This build knows the Nodo service. */
+  canCheck: boolean;
+  used: RadioPlan;
+}
+
+/** Whether one more station fits the license now. */
+export function canAddStation(l: RadioLicense | null): boolean {
+  if (!l) return true;
+  if (l.mode === "lapsed") return false;
+  return !l.limits.stations || l.used.stations < l.limits.stations;
 }
 
 export type RadioApi = ReturnType<typeof radioApi>;

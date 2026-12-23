@@ -142,7 +142,8 @@ func (s *server) listen(c net.Conn, req *http.Request, st Station, mt *mount) {
 		respond(c, http.StatusNotFound, "text/plain", nil, "the station is off the air\n")
 		return
 	}
-	if cfg.MaxListeners > 0 && s.live.Load() >= int64(cfg.MaxListeners) {
+	limits, _ := s.m.lic.limits()
+	if (cfg.MaxListeners > 0 && s.live.Load() >= int64(cfg.MaxListeners)) || (limits.Listeners > 0 && s.live.Load() >= int64(limits.Listeners)) {
 		respond(c, http.StatusServiceUnavailable, "text/plain", nil, "the server is full\n")
 		return
 	}
@@ -209,7 +210,7 @@ func (s *server) listen(c net.Conn, req *http.Request, st Station, mt *mount) {
 	if !mt.join(l, time.Duration(cfg.BurstMs)*time.Millisecond, st.MaxListeners) {
 		return // the header is out: closing is the only answer left
 	}
-	s.live.Add(1)
+	s.m.lic.listened(s.live.Add(1))
 	defer s.live.Add(-1)
 	defer mt.leave(l)
 	go func() { // a player that hangs up is seen at once, not at the next write

@@ -80,6 +80,15 @@ type License struct {
 	Suspended bool   `json:"suspended,omitempty"`
 	Note      string `json:"note,omitempty"`
 	Created   int64  `json:"created"`
+	// Radio is the Nodo Radio plan; nil when the license does not include the radio.
+	Radio *RadioPlan `json:"radio,omitempty"`
+}
+
+// RadioPlan is what a license allows a Nodo Radio; 0 is no limit.
+type RadioPlan struct {
+	Stations  int `json:"stations"`
+	Listeners int `json:"listeners"`
+	Outputs   int `json:"outputs"`
 }
 
 func (l License) active(now time.Time) bool {
@@ -94,6 +103,15 @@ type Seen struct {
 	First   int64            `json:"first"`
 	Last    int64            `json:"last"`
 	Servers map[string]int64 `json:"servers,omitempty"` // authorized server id → until
+	// Radio is what a Nodo Radio reported in its last check.
+	Radio *RadioSeen `json:"radio,omitempty"`
+}
+
+// RadioSeen is a Nodo Radio's use: its stations and the listeners' peak since the check before.
+type RadioSeen struct {
+	Stations  int   `json:"stations"`
+	Listeners int64 `json:"listeners"`
+	Until     int64 `json:"until,omitempty"` // how long its plan holds; 0 when refused
 }
 
 // Usage is what one Nodo reported for one server on one day, in the service's time zone.

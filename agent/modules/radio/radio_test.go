@@ -35,6 +35,10 @@ func newSuite(t *testing.T) *suite {
 	if err := s.m.Setup(&module.Host{Ctx: s.ctx, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DataDir: t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}
+	// Most tests make several stations: they run with a license without limits (license_test covers the demo).
+	s.m.lic.mu.Lock()
+	s.m.lic.lic = license{Key: "test-license-key", Plan: &Plan{}, Until: time.Now().Add(24 * time.Hour).Unix()}
+	s.m.lic.mu.Unlock()
 	mux := http.NewServeMux()
 	open := func(h http.HandlerFunc) http.HandlerFunc { return h }
 	s.m.Routes(module.Router{Mux: mux, Auth: open, Operator: open, Admin: open})

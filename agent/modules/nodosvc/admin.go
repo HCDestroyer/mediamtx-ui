@@ -330,13 +330,14 @@ func (m *Module) listLicenses(w http.ResponseWriter, _ *http.Request) {
 }
 
 type licenseInput struct {
-	Client     string   `json:"client"`
-	Servers    []string `json:"servers"`
-	MaxServers int      `json:"maxServers"`
-	MaxNodos   int      `json:"maxNodos"`
-	Until      int64    `json:"until"`
-	Suspended  bool     `json:"suspended"`
-	Note       string   `json:"note"`
+	Client     string     `json:"client"`
+	Servers    []string   `json:"servers"`
+	MaxServers int        `json:"maxServers"`
+	MaxNodos   int        `json:"maxNodos"`
+	Until      int64      `json:"until"`
+	Suspended  bool       `json:"suspended"`
+	Note       string     `json:"note"`
+	Radio      *RadioPlan `json:"radio"`
 }
 
 func (m *Module) applyLicense(l *License, in licenseInput) error {
@@ -357,6 +358,14 @@ func (m *Module) applyLicense(l *License, in licenseInput) error {
 		}
 	}
 	l.Servers, l.MaxServers, l.MaxNodos, l.Until, l.Suspended = servers, in.MaxServers, in.MaxNodos, in.Until, in.Suspended
+	l.Radio = nil
+	if r := in.Radio; r != nil {
+		if r.Stations < 0 || r.Stations > 10000 || r.Listeners < 0 || r.Listeners > 10000000 || r.Outputs < 0 || r.Outputs > 10000 {
+			return fmt.Errorf("%w: radio limits out of range", ErrInvalid)
+		}
+		p := *r
+		l.Radio = &p
+	}
 	return nil
 }
 

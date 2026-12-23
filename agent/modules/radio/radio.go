@@ -153,6 +153,7 @@ type Module struct {
 	// outputs is the station of each running output, by the output's mount point; guarded by mu.
 	outputs map[string]string
 	ffmpeg  string // FFmpeg's binary, for the outputs
+	lic     licenseState
 }
 
 // Name is the module's id.
@@ -177,6 +178,7 @@ func (m *Module) Setup(h *module.Host) error {
 	if m.addr == nil {
 		m.addr = func(port int) string { return fmt.Sprintf(":%d", port) }
 	}
+	m.loadLicense()
 	m.mounts, m.holds, m.fails = map[string]*mount{}, map[string]context.CancelFunc{}, map[string]*authFail{}
 	m.links, m.outputs, m.ffmpeg = map[string]*link{}, map[string]string{}, "ffmpeg"
 	if h.Media != nil && h.Media.FFmpeg != "" {
@@ -190,6 +192,7 @@ func (m *Module) Setup(h *module.Host) error {
 	m.mu.Unlock()
 	m.tickerDone = make(chan struct{})
 	go m.tick(ctx)
+	go m.runLicense(ctx)
 	m.log.Info("radio ready", "stations", len(m.st.Stations), "port", m.st.Settings.Port)
 	return nil
 }

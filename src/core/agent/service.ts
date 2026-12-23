@@ -34,6 +34,15 @@ export interface ServiceLicense {
   nodos: number;
   /** The key, only right after it is made or rotated. */
   key?: string;
+  /** The Nodo Radio plan; absent when the license does not include the radio. */
+  radio?: ServiceRadioPlan;
+}
+
+/** What a license allows a Nodo Radio; 0 is no limit. */
+export interface ServiceRadioPlan {
+  stations: number;
+  listeners: number;
+  outputs: number;
 }
 
 export interface ServiceLicenseInput {
@@ -44,6 +53,7 @@ export interface ServiceLicenseInput {
   until: number;
   suspended: boolean;
   note: string;
+  radio: ServiceRadioPlan | null;
 }
 
 export interface ServiceSeen {
@@ -54,6 +64,8 @@ export interface ServiceSeen {
   last: number;
   /** Authorized server id → until (Unix seconds). */
   servers?: Record<string, number>;
+  /** What a Nodo Radio reported in its last check: its stations and the listeners' peak. */
+  radio?: { stations: number; listeners: number; until?: number };
 }
 
 export interface ServiceUsage {
