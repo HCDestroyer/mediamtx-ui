@@ -144,10 +144,10 @@ type mount struct {
 	peak      int
 	// silence is how long an input may stay silent before the next one takes the air; 0 is off. notify tells the
 	// module when an input goes silent or gets its sound back.
-	silence time.Duration
-	notify  func(f *feeder, silent bool, quiet time.Duration)
-	sessions  uint64
-	bytesOut  atomic.Uint64
+	silence  time.Duration
+	notify   func(f *feeder, silent bool, quiet time.Duration)
+	sessions uint64
+	bytesOut atomic.Uint64
 }
 
 func newMount(id string, log *slog.Logger) *mount {

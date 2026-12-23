@@ -87,6 +87,9 @@ type Input struct {
 	Password string `json:"password"`
 	// Priority: the live input with the highest one is on the air; a booth over the base studio has a higher one.
 	Priority int `json:"priority"`
+	// URL makes the input a relay: the station pulls this stream (http(s)) instead of waiting for a source. It has
+	// no password.
+	URL string `json:"url,omitempty"`
 }
 
 // Station is a radio station: one mount point.
@@ -108,6 +111,8 @@ type Station struct {
 	// SilenceSec is how long an input may send silence (MP3 under about −60 dBFS, AAC with nothing coded) before
 	// the next one in priority, or the waiting audio, takes the air; 0 is off.
 	SilenceSec int `json:"silenceSec,omitempty"`
+	// Forwards push what is on the air to other Icecast servers.
+	Forwards []Forward `json:"forwards,omitempty"`
 }
 
 // Limits of SilenceSec.
@@ -141,7 +146,8 @@ type Module struct {
 
 	cancel     context.CancelFunc
 	tickerDone chan struct{}
-	audit      *audit.Log // the agent's history: inputs that go silent
+	audit      *audit.Log       // the agent's history: inputs that go silent
+	links      map[string]*link // relays and forwards, by relayKey and forwardKey; guarded by mu
 }
 
 // Name is the module's id.
@@ -167,6 +173,7 @@ func (m *Module) Setup(h *module.Host) error {
 		m.addr = func(port int) string { return fmt.Sprintf(":%d", port) }
 	}
 	m.mounts, m.holds, m.fails = map[string]*mount{}, map[string]context.CancelFunc{}, map[string]*authFail{}
+	m.links = map[string]*link{}
 	m.mu.Lock()
 	for _, s := range m.st.Stations {
 		m.openLocked(s)
@@ -187,6 +194,14 @@ func (m *Module) Close() {
 	if m.cancel != nil {
 		m.cancel()
 		<-m.tickerDone
+	}
+	m.mu.Lock()
+	links := m.links
+	m.links = map[string]*link{}
+	m.mu.Unlock()
+	for _, l := range links {
+		l.cancel()
+		<-l.done
 	}
 	m.mu.Lock()
 	srv := m.srv
@@ -235,6 +250,7 @@ func (m *Module) openLocked(s Station) {
 	mt.setDefaultTitle(holdTitle(s))
 	mt.setSilence(time.Duration(s.SilenceSec) * time.Second)
 	m.mounts[s.ID] = mt
+	m.syncLinksLocked(s, mt)
 	m.startHoldLocked(s, mt)
 }
 
@@ -263,6 +279,7 @@ func holdTitle(s Station) string {
 }
 
 func (m *Module) closeLocked(id string) {
+	m.stopLinksLocked(id)
 	if cancel := m.holds[id]; cancel != nil {
 		cancel()
 		delete(m.holds, id)
@@ -347,7 +364,7 @@ func (m *Module) byPassword(station, pass string) (Station, Input, *mount, bool)
 			continue
 		}
 		for _, in := range s.Inputs {
-			if equal(in.Password, pass) {
+			if in.URL == "" && equal(in.Password, pass) {
 				fs, fi = s, in
 				found++
 			}

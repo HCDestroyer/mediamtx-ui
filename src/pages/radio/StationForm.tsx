@@ -3,6 +3,7 @@ import { Button, Input, Label, TextField, ToggleButton, toast, type UseOverlaySt
 import { Eye, EyeOff, Music, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
 import { mountOf, newPassword, type RadioApi, type RadioInput, type RadioStation, type RadioStationView } from "../../core/agent/radio";
 import { Choice } from "../../components/Choice";
+import { ForwardsEditor } from "./ForwardsEditor";
 import { ResponsiveOverlay } from "../../components/ResponsiveOverlay";
 import { SwitchField } from "../../components/SwitchField";
 import { fmt } from "../../i18n/es";
@@ -59,6 +60,10 @@ export function StationForm({ api, state, station, others, onSaved }: {
   const save = async () => {
     setError("");
     const id = (s.id || mountOf(s.name)).trim();
+    if (s.inputs.some((i) => i.url !== undefined && !i.url)) {
+      setError(F.relayUrlMissing);
+      return;
+    }
     if (!editing && others.some((o) => o.id.toLowerCase() === id.toLowerCase())) {
       setError(F.mountTaken);
       return;
@@ -149,6 +154,8 @@ export function StationForm({ api, state, station, others, onSaved }: {
 
         <SilenceChoice value={s.silenceSec ?? 0} onChange={(n) => set({ silenceSec: n })} />
 
+        <ForwardsEditor value={s.forwards ?? []} onChange={(v) => set({ forwards: v })} />
+
         <section className="flex flex-col gap-3">
           <div>
             <h3 className="font-semibold">{F.hold}</h3>
@@ -197,14 +204,35 @@ function InputRow({ input, canRemove, onChange, onRemove }: {
   input: RadioInput; canRemove: boolean; onChange: (p: Partial<RadioInput>) => void; onRemove: () => void;
 }) {
   const [show, setShow] = useState(false);
+  const relay = input.url !== undefined;
   return (
     <div className="grid gap-3 rounded-2xl border border-[var(--border)] p-3 sm:grid-cols-[1fr_7rem]">
+      <div className="sm:col-span-2">
+        <Choice value={relay ? "relay" : "booth"} aria-label={F.inputKind} className="flex flex-wrap gap-2"
+          onChange={(k) => onChange(k === "relay" ? { url: input.url ?? "", password: "" } : { url: undefined, password: input.password || newPassword() })}>
+          <ToggleButton id="booth">{F.kindBooth}</ToggleButton>
+          <ToggleButton id="relay" data-testid={`radio-input-relay-${input.id}`}>{F.kindRelay}</ToggleButton>
+        </Choice>
+      </div>
       <Field label={F.inputName} value={input.name} onChange={(v) => onChange({ name: v })} placeholder={F.inputNamePlaceholder} />
       <TextField value={String(input.priority)} onChange={(v) => onChange({ priority: Number.parseInt(v.replace(/[^\d-]/g, "") || "0", 10) || 0 })}>
         <Label>{F.priority}</Label>
         <Input fullWidth inputMode="numeric" />
         <p className="text-xs text-[var(--muted)]">{F.priorityHelp}</p>
       </TextField>
+      {relay ? (
+        <div className="flex flex-wrap items-end gap-2 sm:col-span-2">
+          <div className="min-w-0 flex-1 basis-52">
+            <Field label={F.relayUrl} value={input.url ?? ""} onChange={(v) => onChange({ url: v.trim() })} help={F.relayUrlHelp} mode="url"
+              placeholder="http://radio.example:8000/live" testId={`radio-relay-url-${input.id}`} />
+          </div>
+          {canRemove ? (
+            <Button isIconOnly variant="ghost" aria-label={fmt(F.removeInput, { name: input.name || input.id })} onPress={onRemove}>
+              <Trash2 size={16} aria-hidden />
+            </Button>
+          ) : null}
+        </div>
+      ) : (
       <div className="flex flex-wrap items-end gap-2 sm:col-span-2">
         <TextField value={input.password} onChange={(v) => onChange({ password: v.replace(/[:\s]/g, "") })} className="min-w-0 flex-1 basis-52">
           <Label>{F.password}</Label>
@@ -220,6 +248,7 @@ function InputRow({ input, canRemove, onChange, onRemove }: {
           </Button>
         ) : null}
       </div>
+      )}
     </div>
   );
 }

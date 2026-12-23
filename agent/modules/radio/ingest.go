@@ -372,7 +372,7 @@ func (s *server) handleShoutcast(c net.Conn) {
 func (s *server) feed(c net.Conn, r io.Reader, st Station, in Input, mt *mount, ip, agent, ctype string, icy map[string]string) {
 	var once sync.Once
 	buf := make([]byte, readSize)
-	s.feedFrom(st, in, mt, ip, agent, ctype, icy, func() { once.Do(func() { c.Close() }) }, func() ([]byte, error) {
+	s.m.feedFrom(st, in, mt, ip, agent, ctype, icy, func() { once.Do(func() { c.Close() }) }, func() ([]byte, error) {
 		_ = c.SetReadDeadline(time.Now().Add(sourceTimeout))
 		n, err := r.Read(buf)
 		return buf[:n], err
@@ -381,7 +381,7 @@ func (s *server) feed(c net.Conn, r io.Reader, st Station, in Input, mt *mount, 
 
 // feedFrom puts a source on the station and writes what next returns (audio bytes, maybe none yet) until it fails.
 // kick disconnects the source.
-func (s *server) feedFrom(st Station, in Input, mt *mount, ip, agent, ctype string, icy map[string]string, kick func(),
+func (m *Module) feedFrom(st Station, in Input, mt *mount, ip, agent, ctype string, icy map[string]string, kick func(),
 	next func() ([]byte, error)) {
 	f := &feeder{input: in.ID, password: in.Password, name: in.Name, priority: in.Priority, addr: ip, agent: agent, ctype: ctype, since: time.Now(),
 		icy: icy, kick: kick}
@@ -392,9 +392,9 @@ func (s *server) feedFrom(st Station, in Input, mt *mount, ip, agent, ctype stri
 		return
 	}
 	defer mt.removeFeeder(f)
-	s.m.log.Info("source connected", "station", st.ID, "input", f.name, "ip", ip, "agent", agent, "type", ctype)
+	m.log.Info("source connected", "station", st.ID, "input", f.name, "ip", ip, "agent", agent, "type", ctype)
 	defer func() {
-		s.m.log.Info("source left", "station", st.ID, "input", f.name, "bytes", f.bytes.Load())
+		m.log.Info("source left", "station", st.ID, "input", f.name, "bytes", f.bytes.Load())
 	}()
 	fr := newFramer(ctype)
 	var b batch

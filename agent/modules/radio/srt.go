@@ -120,7 +120,7 @@ func (s *server) handleSRT(req srt.ConnRequest) {
 	var d tsAudio
 	buf := make([]byte, 1500)
 	start := time.Now()
-	s.feedFrom(st, in, mt, ip, "SRT", "", nil, kick, func() ([]byte, error) {
+	s.m.feedFrom(st, in, mt, ip, "SRT", "", nil, kick, func() ([]byte, error) {
 		n, err := conn.Read(buf)
 		if err != nil {
 			return nil, err

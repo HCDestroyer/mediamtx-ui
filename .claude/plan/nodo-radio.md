@@ -284,6 +284,16 @@ cifrado, con la contraseña de la cabina como passphrase (10 a 79 caracteres). M
 contraseñas fallidas y detector de silencio que Icecast. Sin pista legible en 10 s, se corta. Código:
 `agent/modules/radio/srt.go`, `tsaudio.go`; guía «SRT (OBS, vMix…)» en «Cómo conectar».
 
-Falta del hito 2: relevo y reenvío, transcodificación, prueba de carga de
+Relevo y reenvío (2026-12-23):
+- Relevo: una entrada con dirección (`url`) en vez de contraseña. La emisora jala ese stream (Icecast, SHOUTcast v1
+  con «ICY 200 OK», otro Nodo Radio, HTTP simple; http o https, hasta 3 redirecciones) y lo trata como una cabina con
+  su prioridad, títulos ICY incluidos. Se reconecta solo (2 s, duplicando hasta 30 s).
+- Reenvío: `forwards` de la emisora (hasta 10): empuja lo que sale al aire a otro Icecast como fuente (SOURCE, usuario
+  `source` por defecto) con los datos de la emisora y los títulos por `/admin/metadata`. Solo conecta con la emisora al
+  aire; se reconecta solo. No cuenta como oyente.
+- Estado de cada enlace en `links` de la vista de la emisora; el panel lo muestra con el error traducido.
+- Código: `agent/modules/radio/relay.go`; panel: tipo de entrada «Cabina / Relevo» y `ForwardsEditor.tsx`.
+
+Falta del hito 2: transcodificación, prueba de carga de
 10 000 oyentes, licencia `radio`, modo demo de la edición radio y pruebas e2e del panel.
 - Puerto de radio por defecto 8000 (Icecast) y 8001 (SHOUTcast v1); se cambian en los ajustes.

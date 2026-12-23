@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byPriority, encoderSetup, listenUrl, mountOf, newPassword, radioEndpoint, silentSources, since, type RadioInput } from "./radio";
+import { byPriority, encoderSetup, listenUrl, mountOf, newPassword, radioEndpoint, silentSources, since, linkError, type RadioInput } from "./radio";
 
 const input: RadioInput = { id: "main", name: "Estudio", password: "s3cretPass", priority: 0 };
 
@@ -60,5 +60,15 @@ describe("silentSources", () => {
       { ...base, input: "", hold: true, silent: true },
     ]);
     expect(got.map((s) => s.input)).toEqual(["main"]);
+  });
+});
+
+describe("linkError", () => {
+  it("says the agent's link errors in Spanish, and keeps unknown ones", () => {
+    expect(linkError("wrong user or password")).toBe("usuario o contraseña incorrectos");
+    expect(linkError('the server answered "HTTP/1.0 404 Not Found"')).toBe("el servidor respondió «HTTP/1.0 404 Not Found»");
+    expect(linkError("dial tcp 10.0.0.1:8000: connect: connection refused")).toBe("el servidor rechazó la conexión");
+    expect(linkError("something new")).toBe("something new");
+    expect(linkError(undefined)).toBe("");
   });
 });

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -192,6 +193,8 @@ func (m *mount) view() liveView {
 type stationView struct {
 	Station
 	Live liveView `json:"live"`
+	// Links is how the relays ("in/<input>") and forwards ("fw/<forward>") are doing.
+	Links map[string]linkState `json:"links,omitempty"`
 }
 
 func (m *Module) listStations(w http.ResponseWriter, _ *http.Request) {
@@ -201,6 +204,7 @@ func (m *Module) listStations(w http.ResponseWriter, _ *http.Request) {
 		if _, mt, ok := m.lookup(s.ID); ok {
 			v.Live = mt.view()
 		}
+		v.Links = m.linkStates(s.ID)
 		out = append(out, v)
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
@@ -260,6 +264,14 @@ func (m *Module) cleanStationLocked(s *Station) error {
 		if in.Priority < -1000 || in.Priority > 1000 {
 			return fmt.Errorf("%w: a priority is -1000 to 1000", ErrInvalid)
 		}
+		in.URL = strings.TrimSpace(in.URL)
+		if in.URL != "" {
+			if !validLinkURL(in.URL, false) {
+				return fmt.Errorf("%w: a relay is an http(s):// stream address", ErrInvalid)
+			}
+			in.Password = ""
+			continue
+		}
 		if in.Password == "" {
 			in.Password = newPassword()
 		}
@@ -267,9 +279,15 @@ func (m *Module) cleanStationLocked(s *Station) error {
 			return fmt.Errorf("%w: a source password is 8 to 100 characters, without ':'", ErrInvalid)
 		}
 	}
+	if err := cleanForwards(s.Forwards); err != nil {
+		return err
+	}
 	// SHOUTcast v1 sources send only a password, so every password is unique on the server.
 	seen := map[string]bool{}
 	for _, in := range s.Inputs {
+		if in.URL != "" {
+			continue
+		}
 		if seen[in.Password] {
 			return fmt.Errorf("%w: two inputs have the same password", ErrInvalid)
 		}
@@ -280,7 +298,7 @@ func (m *Module) cleanStationLocked(s *Station) error {
 			continue
 		}
 		for _, in := range o.Inputs {
-			if seen[in.Password] {
+			if in.URL == "" && seen[in.Password] {
 				return fmt.Errorf("%w: another station uses that password", ErrInvalid)
 			}
 		}
@@ -349,6 +367,7 @@ func (m *Module) putStation(w http.ResponseWriter, r *http.Request) {
 		mt.setDefaultTitle(holdTitle(s))
 		mt.updateInputs(s.Inputs)
 		mt.setSilence(time.Duration(s.SilenceSec) * time.Second)
+		m.syncLinksLocked(s, mt)
 	}
 	httpx.WriteJSON(w, http.StatusOK, s)
 }
@@ -519,4 +538,39 @@ func (m *Module) deleteHold(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = os.Remove(m.holdPath(s.ID))
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// validLinkURL checks a relay's or a forward's address: http(s)://host[:port]/path; a forward needs the mount's path.
+func validLinkURL(raw string, needPath bool) bool {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || len(raw) > 500 {
+		return false
+	}
+	return !needPath || (u.Path != "" && u.Path != "/")
+}
+
+func cleanForwards(fws []Forward) error {
+	if len(fws) > maxForwards {
+		return fmt.Errorf("%w: up to %d forwards", ErrInvalid, maxForwards)
+	}
+	ids := map[string]bool{}
+	for i := range fws {
+		fw := &fws[i]
+		fw.ID, fw.Name, fw.URL, fw.User = strings.TrimSpace(fw.ID), strings.TrimSpace(fw.Name), strings.TrimSpace(fw.URL), strings.TrimSpace(fw.User)
+		if fw.ID == "" {
+			fw.ID = fmt.Sprintf("fw%d", i+1)
+		}
+		if !inputRe.MatchString(fw.ID) || ids[fw.ID] {
+			return fmt.Errorf("%w: forward ids are unique letters, digits, '_' or '-'", ErrInvalid)
+		}
+		ids[fw.ID] = true
+		if !validLinkURL(fw.URL, true) {
+			return fmt.Errorf("%w: a forward goes to http(s)://host:port/mount", ErrInvalid)
+		}
+		if fw.Password == "" || len(fw.Password) > 200 || strings.ContainsAny(fw.Password, "\r\n") || len(fw.Name) > 100 ||
+			len(fw.User) > 100 || strings.ContainsAny(fw.User, ":\r\n") {
+			return fmt.Errorf("%w: a forward needs the destination's password (and a user without ':')", ErrInvalid)
+		}
+	}
+	return nil
 }

@@ -7,6 +7,54 @@ export interface RadioInput {
   password: string;
   /** The live input with the highest priority is on the air: a booth over the base studio has a higher one. */
   priority: number;
+  /** A relay: the station pulls this http(s) stream instead of waiting for a booth. It has no password. */
+  url?: string;
+}
+
+/** A destination the station's audio is pushed to: another Icecast server. */
+export interface RadioForward {
+  id: string;
+  name?: string;
+  /** http(s)://host:port/mount */
+  url: string;
+  /** "source" when empty. */
+  user?: string;
+  password: string;
+  disabled?: boolean;
+}
+
+/** How a relay or a forward is doing. */
+export interface RadioLinkState {
+  connected: boolean;
+  /** Connected since, or failing since. */
+  since?: string;
+  error?: string;
+  bytes: number;
+  /** Failed attempts in a row. */
+  tries?: number;
+}
+
+const linkErrors: [RegExp, string][] = [
+  [/^the stream ended/, "el stream terminó"],
+  [/^no audio for/, "no llega audio"],
+  [/^wrong user or password/, "usuario o contraseña incorrectos"],
+  [/^the mount point is in use/, "el punto de montaje está ocupado o no se permite"],
+  [/^the station is off the air/, "la emisora quedó fuera del aire"],
+  [/^the server answered "?(.*?)"?$/, "el servidor respondió «$1»"],
+  [/^not an http/, "la dirección no es http(s)"],
+  [/connection refused|actively refused/i, "el servidor rechazó la conexión"],
+  [/no such host/i, "no se encuentra el servidor"],
+  [/i\/o timeout|timed out/i, "el servidor no responde"],
+];
+
+/** A relay's or forward's error, in the panel's language when it is a known one. */
+export function linkError(err: string | undefined): string {
+  if (!err) return "";
+  for (const [re, es] of linkErrors) {
+    const m = err.match(re);
+    if (m) return es.replace("$1", m[1] ?? "");
+  }
+  return err;
 }
 
 export interface RadioStation {
@@ -25,6 +73,7 @@ export interface RadioStation {
   holdTitle?: string;
   /** Seconds an input may send silence before the next one takes the air; 0 or absent is off. */
   silenceSec?: number;
+  forwards?: RadioForward[];
 }
 
 export type RadioFormat = "" | "mp3" | "aac" | "ogg" | "raw";
@@ -77,6 +126,8 @@ export interface RadioLive {
 
 export interface RadioStationView extends RadioStation {
   live: RadioLive;
+  /** Relays by "in/<input>" and forwards by "fw/<forward>". */
+  links?: Record<string, RadioLinkState>;
 }
 
 export interface RadioSettings {

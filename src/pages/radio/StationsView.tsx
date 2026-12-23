@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
 import { Button, Card, Chip, toast, useOverlayState } from "@heroui/react";
-import { Headphones, Pencil, Plug, Plus, RadioTower, Square, Trash2, TriangleAlert, Unplug, Users, VolumeX } from "lucide-react";
+import { Headphones, Pencil, Plug, Plus, RadioTower, Send, Square, Trash2, TriangleAlert, Unplug, Users, VolumeX } from "lucide-react";
 import {
-  byPriority, listenUrl, radioEndpoint, since, type RadioApi, type RadioEndpoint, type RadioSource, type RadioStationView,
+  byPriority, linkError, listenUrl, radioEndpoint, since, type RadioApi, type RadioEndpoint, type RadioSource, type RadioStationView,
 } from "../../core/agent/radio";
 import { RowMenu } from "../../components/RowMenu";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../../components/StateViews";
@@ -131,6 +131,7 @@ function StationCard({ station: s, ep, playing, onPlay, onEdit, onGuide, onPeopl
           </span>
         </div>
         <Layers station={s} onKick={onKick} />
+        <Forwards station={s} />
         {mixed.length ? (
           <p className="flex items-start gap-2 text-sm text-[var(--warning)]"><TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0" /> {fmt(S.mixedFormats, { list: mixed.join(", ") })}</p>
         ) : null}
@@ -166,6 +167,8 @@ function Layers({ station: s, onKick }: { station: RadioStationView; onKick: (in
           const onAir = Boolean(src?.onAir);
           const status = onAir ? S.layerOnAir : src ? (src.alive ? S.layerReady : S.layerStalled) : S.layerOff;
           const color = onAir ? "success" : src ? (src.alive ? "accent" : "warning") : "default";
+          const link = input.url ? s.links?.[`in/${input.id}`] : undefined;
+          const failing = link && !link.connected && link.error ? fmt(S.relayFailing, { error: linkError(link.error) }) : "";
           const quiet = src?.silent ? (src.silentSince ? fmt(S.silentFor, { t: since(src.silentSince) }) : S.layerSilent) : "";
           return (
             <li key={input.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border px-3 py-2 ${onAir ? "border-[var(--success)] bg-[color-mix(in_oklab,var(--success)_10%,transparent)]" : "border-[var(--border)]"}`}
@@ -174,11 +177,13 @@ function Layers({ station: s, onKick }: { station: RadioStationView; onKick: (in
                 <span className="block break-words font-medium">{input.name || input.id}</span>
                 <span className="block text-xs text-[var(--muted)]">
                   {fmt(S.priority, { n: input.priority })}
+                  {input.url ? ` · ${fmt(S.relay, { host: hostOf(input.url) })}` : ""}
                   {src ? ` · ${fmt(S.for, { t: since(src.since) })}${src.addr ? ` · ${fmt(S.from, { addr: src.addr })}` : ""}` : ""}
                   {src?.format ? ` · ${formatName(src.format)}${src.kbps ? ` ${src.kbps} kbps` : ""}` : ""}
                   {src?.agent === "SRT" ? " · SRT" : ""}
                 </span>
                 {quiet ? <span className="flex items-center gap-1 text-xs text-[var(--warning)]"><VolumeX size={12} aria-hidden /> {quiet}</span> : null}
+                {failing ? <span className="block break-words text-xs text-[var(--warning)]" data-testid={`radio-relay-error-${s.id}-${input.id}`}>{failing}</span> : null}
               </span>
               {src?.silent ? <Chip size="sm" variant="soft" color="warning" data-testid={`radio-silent-${s.id}-${input.id}`}>{S.layerSilent}</Chip> : null}
               <Chip size="sm" variant="soft" color={color}>{status}</Chip>
@@ -199,6 +204,46 @@ function Layers({ station: s, onKick }: { station: RadioStationView; onKick: (in
           {s.hold ? <Chip size="sm" variant="soft" color={holdOn ? "warning" : "default"}>{holdOn ? S.layerOnAir : S.layerReady}</Chip> : null}
         </li>
       </ol>
+    </div>
+  );
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+/** Where the station's audio is pushed, and how each destination is doing. */
+function Forwards({ station: s }: { station: RadioStationView }) {
+  if (!s.forwards?.length) return null;
+  return (
+    <div className="flex flex-col gap-1.5" data-testid={`radio-forwards-${s.id}`}>
+      <span className="text-sm font-semibold">{S.forwards}</span>
+      <ul className="flex flex-col gap-1.5">
+        {s.forwards.map((fw) => {
+          const st = s.links?.[`fw/${fw.id}`];
+          const [label, color] = fw.disabled ? [S.forwardOff, "default" as const]
+            : st?.connected ? [S.forwardOn, "success" as const]
+            : st?.error ? [S.forwardFailing, "warning" as const]
+            : [S.forwardWaiting, "default" as const];
+          return (
+            <li key={fw.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-[var(--border)] px-3 py-2">
+              <Send size={14} aria-hidden className="shrink-0 text-[var(--muted)]" />
+              <span className="min-w-0 flex-1 basis-40">
+                <span className="block break-words font-medium">{fw.name || hostOf(fw.url)}</span>
+                <span className="block break-all text-xs text-[var(--muted)]">
+                  {fw.url}{st?.connected && st.since ? ` · ${fmt(S.for, { t: since(st.since) })}` : ""}
+                </span>
+                {!fw.disabled && !st?.connected && st?.error ? <span className="block break-words text-xs text-[var(--warning)]">{linkError(st.error)}</span> : null}
+              </span>
+              <Chip size="sm" variant="soft" color={color} data-testid={`radio-forward-state-${s.id}-${fw.id}`}>{label}</Chip>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
