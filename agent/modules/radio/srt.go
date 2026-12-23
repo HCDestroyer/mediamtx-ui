@@ -32,6 +32,7 @@ func srtConfig() srt.Config {
 // parseStreamID splits an SRT stream id into the mount point and the password (empty when it has none).
 func parseStreamID(id string) (mount, pass string) {
 	id = strings.TrimSpace(id)
+	id = strings.TrimPrefix(id, checkPrefix)
 	id = strings.TrimPrefix(id, "publish:")
 	id = strings.TrimPrefix(id, "/")
 	mount, pass, _ = strings.Cut(id, ":")
@@ -91,6 +92,7 @@ func (s *server) handleSRT(req srt.ConnRequest) {
 		req.Reject(srt.REJ_BADSECRET)
 		return
 	}
+	check := strings.HasPrefix(strings.TrimSpace(req.StreamId()), checkPrefix)
 	st, in, mt, reason := s.srtLogin(req)
 	if reason != 0 {
 		if reason == srt.REJ_BADSECRET {
@@ -98,6 +100,12 @@ func (s *server) handleSRT(req srt.ConnRequest) {
 		}
 		s.m.log.Info("SRT source refused", "ip", ip, "reason", reason)
 		req.Reject(reason)
+		return
+	}
+	if check {
+		if conn, err := req.Accept(); err == nil {
+			s.checkSRT(conn)
+		}
 		return
 	}
 	if mt.inputBusy(in.ID) {

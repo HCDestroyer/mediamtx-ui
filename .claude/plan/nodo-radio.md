@@ -215,6 +215,13 @@ forma de onda con marcas de entrada/intro/mezcla/final, ganancia), Eventos (a ho
 Cartuchera (12 teclas por página, sobre/bajar/cortar la música), Registro (constancia por anunciante, filtros),
 Red (servidor, probar conexión, velocidad de subida, enlace en el aire) y las dos del celular.
 
+**Radios con consola** (pregunta del usuario, 2026-12-23): la consola es la mezcla y la cabina transmite lo que sale
+de ella: su salida de programa (o de grabación) a la entrada de línea de la PC, o su USB si la trae (aparece como
+una entrada más). Con la automatización propia, la PC sale a un canal de la consola y la mezcla vuelve a la cabina:
+dos tarjetas o una con entrada y salida aparte, o *loopback* si la consola mezcla por USB. Después: *fader start*
+(subir el canal de la PC arranca el siguiente tema) y la cartuchera desde una superficie MIDI, y la luz «al aire»
+por un relé USB o GPIO.
+
 **App del celular** (pedido del usuario, 2026-12-23), una sola app con dos modos:
 - **Control remoto** de la cabina de la PC (misma red, túnel WireGuard o desde fuera por el servidor Nodo): al aire,
   lista, cartuchera, eventos, red, y hablar al aire desde el celular (la voz entra por la cabina con *ducking*).
@@ -427,5 +434,28 @@ desde el directo; títulos a mano o leídos del archivo de ZaraRadio/RadioBOSS e
 por Icecast MP3 128 k con el título del archivo, tono por SRT AAC 96 k, clave equivocada, y el agente apagado y
 vuelto a levantar con la cabina al aire (se reconecta sola). Pruebas en Windows y Linux.
 
-Siguen: la ventana (WebView2 + HeroUI, con la pantalla Red), el FFmpeg LGPL propio (libopus, libmp3lame, aac;
-muxers ogg, adts, mp3, mpegts) e instalador, WireGuard dentro del proceso, y la cabina en la nube (`serve`).
+## Hito 3: la ventana, Red y la cabina en la nube (2026-12-23)
+
+- **Interfaz** en `src/booth` (HeroUI, textos en `src/i18n/es/booth.ts`), compilada con `npm run build:booth` a
+  `apps/radio-encoder/web/dist` y metida en el programa. Pantallas: Al aire (botón grande, niveles, «suena ahora» a
+  mano o desde archivo, estado de cada salida), Audio (entrada, con la ayuda para radios con consola), Salidas
+  (servidor en campos simples o dirección pegada, formato, calidad, mono, activa; datos de la emisora) y Red.
+- **Red**: «Probar conexión» (nombre, conexión, clave) y «Medir subida» sin salir al aire, contra lo que usa la
+  salida, con la latencia SRT recomendada (4 × ida y vuelta); en el aire, ida y vuelta, pérdida, reenviados, búfer
+  y reconexiones de cada salida SRT. El servidor responde con `POST /nodo/check` en el puerto de radio y el modo SRT
+  `check:<emisora>:<clave>` (cuenta lo recibido cada 250 ms): la prueba va por el mismo camino que el audio (túnel
+  incluido); las claves equivocadas cuentan como las de una fuente. Icecast ajeno: solo nombre y conexión.
+- **Ventana** (`nodo-radio-encoder` sin argumentos): API local en 127.0.0.1 con una llave de un solo uso en la
+  primera dirección y luego una cookie; rechaza otros nombres (rebinding) y cambios sin JSON o de otro origen. Una
+  sola instancia. Ajustes en `%APPDATA%\NodoRadio\cabina.json` (solo del usuario, guardan las claves).
+- **Cabina en la nube**: `nodo-radio-encoder serve -listen … -settings …` con la misma interfaz detrás de una clave
+  (`nodo-radio-encoder password`, PBKDF2; 5 intentos por minuto y dirección). Poner HTTPS delante si no es local.
+- **Siempre en línea**: la cabina recuerda si estaba al aire y vuelve sola tras un reinicio o un corte de luz.
+- Probado: cabina en la nube contra un agente Nodo Radio real, al aire por SRT y por Icecast, título, prueba de
+  conexión y de subida por los dos caminos sin cortar lo que estaba al aire, reinicio con vuelta sola al aire; la
+  ventana abre en Windows 11. Arreglado de paso: la clave SRT con «:» se veía en parte en la dirección mostrada, y
+  un rechazo SRT por entrada ocupada se mostraba como clave equivocada.
+
+Siguen: cambiar una salida sin reiniciar las demás (hoy guardar ajustes reconecta todas un instante), el título por
+SRT (va solo por Icecast), el FFmpeg LGPL propio (libopus, libmp3lame, aac; muxers ogg, adts, mp3, mpegts) e
+instalador, WireGuard dentro del proceso, el código de unión de Nodo, y la automatización v1.

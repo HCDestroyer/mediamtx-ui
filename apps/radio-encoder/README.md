@@ -17,6 +17,21 @@ la nube se montan encima del mismo motor.
   RadioBOSS, SAM…), en UTF-8 o en la página de códigos de Windows.
 - **Medidores**: pico y RMS por canal en dBFS, y aviso de saturación.
 
+## Ventana y cabina en la nube
+
+Sin argumentos, en Windows, abre su ventana (necesita WebView2, que Windows 11 ya trae): Al aire, Audio, Salidas y
+Red. Los ajustes quedan en `%APPDATA%\NodoRadio\cabina.json`.
+
+La misma interfaz en un servidor, para manejarla desde el navegador:
+
+```
+nodo-radio-encoder password -settings cabina.json      # pide la clave por la entrada estándar
+nodo-radio-encoder serve -listen 127.0.0.1:8095 -settings cabina.json
+```
+
+Si escucha fuera de 127.0.0.1, ponle HTTPS delante (un proxy). La interfaz se compila desde la raíz del repositorio
+con `npm run build:booth` y queda en `web/dist`.
+
 ## Uso
 
 ```bash

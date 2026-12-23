@@ -1,6 +1,10 @@
 // Command nodo-radio-encoder is the Nodo Radio booth encoder: it takes the booth's sound (a sound card input, or
 // what an output plays) and sends it to Nodo Radio or any Icecast or SRT server, through FFmpeg (a separate LGPL
-// program). This is its engine with a command line; the Windows window and the cloud booth come on top of it.
+// program). Without arguments on Windows it opens its window; serve gives the same interface in a browser (the
+// cloud booth); run sends from the command line.
+//
+//	nodo-radio-encoder
+//	nodo-radio-encoder serve -listen 127.0.0.1:8095 -settings cabina.json
 //
 //	nodo-radio-encoder devices
 //	nodo-radio-encoder run -in loopback -out "icecast://source:<password>@radio.example:8000/live" -codec mp3 -kbps 128
@@ -27,9 +31,16 @@ var version = "dev"
 
 func main() {
 	if len(os.Args) < 2 {
-		usage()
+		window(nil)
+		return
 	}
 	switch os.Args[1] {
+	case "window":
+		window(os.Args[2:])
+	case "serve":
+		serve(os.Args[2:])
+	case "password":
+		password(os.Args[2:])
 	case "devices":
 		devices()
 	case "run":
@@ -43,6 +54,9 @@ func main() {
 
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
+  nodo-radio-encoder [window]                open the booth's window (Windows)
+  nodo-radio-encoder serve [options]         the cloud booth: the same interface in a browser, with a password
+  nodo-radio-encoder password [-settings f]  set the cloud booth's password (read from the standard input)
   nodo-radio-encoder devices                 list the inputs (recording devices, and outputs to take with loopback)
   nodo-radio-encoder run [options]           send the booth's sound
   nodo-radio-encoder version`)

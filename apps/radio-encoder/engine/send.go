@@ -199,12 +199,30 @@ func dialSRT(t target) (link, error) {
 	cfg.ConnectionTimeout = dialTimeout
 	c, err := srt.Dial("srt", t.host, cfg)
 	if err != nil {
-		if strings.Contains(err.Error(), "REJ_") || strings.Contains(err.Error(), "rejected") {
-			return nil, errRefused{"the SRT server refused the stream id or the password"}
+		if strings.Contains(err.Error(), "rejected") {
+			return nil, srtRefusal(err.Error())
 		}
 		return nil, err
 	}
 	return &srtLink{c: c}, nil
+}
+
+// srtRefusal says why an SRT server refused the connection, from the reason in gosrt's error
+// ("connection rejected: REJECT (<code in base 32>)").
+func srtRefusal(msg string) error {
+	code := uint64(0)
+	if _, after, ok := strings.Cut(msg, "REJECT ("); ok {
+		code, _ = strconv.ParseUint(strings.TrimSuffix(after, ")"), 32, 32)
+	}
+	switch srt.RejectionReason(code) {
+	case srt.REJ_BADSECRET, srt.REJ_UNSECURE:
+		return errRefused{"the SRT server refused the password"}
+	case srt.REJ_RESOURCE:
+		return errRefused{"that input of the station already has a source on the air"}
+	case srt.REJ_PEER:
+		return errRefused{"the SRT server refused the stream id: no such station?"}
+	}
+	return errRefused{"the SRT server refused the stream id or the password"}
 }
 
 func (l *srtLink) Write(p []byte) (int, error) {

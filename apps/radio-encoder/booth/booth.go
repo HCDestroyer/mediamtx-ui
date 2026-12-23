@@ -1,0 +1,199 @@
+// Package booth is the booth app behind its window: the saved settings, the engine they run, and the local API the
+// window (or, in the cloud booth, the browser) drives.
+package booth
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+
+	"nodo/radioenc/engine"
+)
+
+// Settings is what the booth keeps between runs.
+type Settings struct {
+	engine.Config
+	Title     string `json:"title,omitempty"`     // «now playing» typed in the window
+	TitleFile string `json:"titleFile,omitempty"` // or the file a playout program writes
+	// OnAir is kept so the booth goes back on the air by itself after a restart (a power cut, an update): the
+	// station stays on line.
+	OnAir bool `json:"onAir,omitempty"`
+	// Login is the cloud booth's password (PBKDF2), unused by the window.
+	Login *Login `json:"login,omitempty"`
+}
+
+// Booth runs the engine for the saved settings and changes them.
+type Booth struct {
+	path, ffmpeg, version string
+
+	mu     sync.Mutex
+	set    Settings
+	eng    *engine.Engine
+	onAir  bool
+	ctx    context.Context
+	stop   context.CancelFunc
+	engErr string // why the engine could not start (no FFmpeg, bad settings)
+}
+
+// Open loads the settings at path (or starts empty) for an engine that encodes with ffmpeg.
+func Open(path, ffmpeg, version string) (*Booth, error) {
+	b := &Booth{path: path, ffmpeg: ffmpeg, version: version}
+	raw, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
+		return nil, err
+	default:
+		if err := json.Unmarshal(raw, &b.set); err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		b.onAir = b.set.OnAir
+	}
+	return b, nil
+}
+
+// Start runs the engine until ctx ends.
+func (b *Booth) Start(ctx context.Context) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.ctx = ctx
+	b.restart()
+}
+
+// Close stops the engine.
+func (b *Booth) Close() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.stop != nil {
+		b.stop()
+	}
+	if b.eng != nil {
+		b.eng.Stop()
+		b.eng = nil
+	}
+}
+
+// restart starts an engine for the current settings, keeping on air and the title. b.mu is held.
+func (b *Booth) restart() {
+	if b.stop != nil {
+		b.stop()
+	}
+	if b.eng != nil {
+		b.eng.Stop()
+		b.eng = nil
+	}
+	e, err := engine.New(b.set.Config, b.ffmpeg, b.version)
+	if err != nil {
+		b.engErr = err.Error()
+		return
+	}
+	b.engErr = ""
+	ctx, cancel := context.WithCancel(b.ctx)
+	b.eng, b.stop = e, cancel
+	e.Start(ctx)
+	if b.set.Title != "" {
+		e.SetTitle(ctx, b.set.Title)
+	}
+	if b.set.TitleFile != "" {
+		go e.WatchTitleFile(ctx, b.set.TitleFile)
+	}
+	e.SetOnAir(b.onAir)
+}
+
+// Settings is a copy of the settings.
+func (b *Booth) Settings() Settings {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	s := b.set
+	s.Outputs = append([]engine.Output(nil), s.Outputs...)
+	return s
+}
+
+// Apply checks new settings, saves them and restarts the engine with them. The login stays as it was.
+func (b *Booth) Apply(s Settings) error {
+	if err := s.Check(); err != nil {
+		return err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	s.Login, s.OnAir = b.set.Login, b.set.OnAir
+	if err := b.save(s); err != nil {
+		return err
+	}
+	b.set = s
+	b.restart()
+	return nil
+}
+
+// save writes the settings, readable only by this user: they hold the stations' passwords.
+func (b *Booth) save(s Settings) error {
+	raw, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(b.path), 0o700); err != nil {
+		return err
+	}
+	tmp := b.path + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, b.path)
+}
+
+// SetOnAir puts the booth on the air or takes it off, and keeps that for the next start.
+func (b *Booth) SetOnAir(on bool) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	s := b.set
+	s.OnAir = on
+	if err := b.save(s); err != nil {
+		return err
+	}
+	b.set = s
+	b.onAir = on
+	if b.eng != nil {
+		b.eng.SetOnAir(on)
+	}
+	return nil
+}
+
+// SetTitle changes «now playing» and keeps it.
+func (b *Booth) SetTitle(title string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	s := b.set
+	s.Title = title
+	if err := b.save(s); err != nil {
+		return err
+	}
+	b.set = s
+	if b.eng != nil {
+		b.eng.SetTitle(b.ctx, title)
+	}
+	return nil
+}
+
+// State is what the window shows: the engine's status, or why there is none.
+type State struct {
+	Version string        `json:"version"`
+	OnAir   bool          `json:"onAir"`
+	Error   string        `json:"error,omitempty"`
+	Status  engine.Status `json:"status"`
+}
+
+// State says how the booth is doing.
+func (b *Booth) State() State {
+	b.mu.Lock()
+	e := b.eng
+	st := State{Version: b.version, OnAir: b.onAir, Error: b.engErr}
+	b.mu.Unlock()
+	if e != nil {
+		st.Status = e.Status()
+	}
+	return st
+}

@@ -83,6 +83,9 @@ type OutputStatus struct {
 	Retry  time.Time `json:"retry,omitzero"`
 	Bytes  int64     `json:"bytes"`
 	Drops  int       `json:"drops"` // PCM blocks lost because the encoder fell behind
+	// Reconnects counts the times it fell off the air and had to connect again.
+	Reconnects int        `json:"reconnects"`
+	Link       *LinkStats `json:"link,omitempty"` // SRT only, while on the air
 }
 
 // InputStatus is how the input is doing, with its levels since the last Status.
@@ -130,6 +133,7 @@ type output struct {
 	target target
 	st     OutputStatus
 	enc    *encoder // the running encoder, which gets the PCM
+	link   link     // the connection while on the air
 }
 
 // New makes an engine; ffmpeg is the FFmpeg program to encode with.
@@ -214,6 +218,10 @@ func (e *Engine) Status() Status {
 		st := o.st
 		if o.enc != nil {
 			st.Drops = o.enc.drops
+		}
+		if sl, ok := o.link.(statser); ok && st.State == StateOnAir {
+			ls := sl.stats()
+			st.Link = &ls
 		}
 		s.Outputs = append(s.Outputs, st)
 	}
@@ -322,7 +330,7 @@ func (e *Engine) runOutput(ctx context.Context, o *output) {
 		if !on {
 			e.set(o, func(s *OutputStatus) {
 				*s = OutputStatus{ID: s.ID, Name: s.Name, Target: s.Target, Codec: s.Codec,
-					Kbps: s.Kbps, State: StateOff, Bytes: s.Bytes}
+					Kbps: s.Kbps, State: StateOff, Bytes: s.Bytes, Reconnects: s.Reconnects}
 			})
 			continue
 		}
@@ -330,7 +338,12 @@ func (e *Engine) runOutput(ctx context.Context, o *output) {
 		if err != nil {
 			msg = err.Error()
 		}
-		e.set(o, func(s *OutputStatus) { s.State, s.Error, s.Retry = StateRetrying, msg, time.Now().Add(retry) })
+		e.set(o, func(s *OutputStatus) {
+			if s.State == StateOnAir {
+				s.Reconnects++
+			}
+			s.State, s.Error, s.Retry = StateRetrying, msg, time.Now().Add(retry)
+		})
 		sleep(ctx, retry)
 		retry = min(retry*2, retryMax)
 	}
@@ -362,7 +375,7 @@ func (e *Engine) session(ctx context.Context, o *output) error {
 		return err
 	}
 	e.mu.Lock()
-	o.enc = enc
+	o.enc, o.link = enc, l
 	o.st.State, o.st.Error, o.st.Since = StateOnAir, "", time.Now()
 	title := e.title
 	e.mu.Unlock()
@@ -381,7 +394,7 @@ func (e *Engine) session(ctx context.Context, o *output) error {
 	}()
 	err = e.pump(ctx, o, enc.out, l)
 	e.mu.Lock()
-	o.enc = nil
+	o.enc, o.link = nil, nil
 	e.mu.Unlock()
 	last := enc.stop()
 	if ctx.Err() != nil {

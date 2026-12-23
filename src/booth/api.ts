@@ -1,0 +1,158 @@
+// The booth's local API (apps/radio-encoder/booth): what the window and the cloud booth ask the program.
+
+export type Codec = "mp3" | "aac" | "opus";
+
+export interface Output {
+  id: string;
+  name?: string;
+  url: string;
+  codec: Codec;
+  kbps: number;
+  mono?: boolean;
+  disabled?: boolean;
+}
+
+export interface Station {
+  name?: string;
+  genre?: string;
+  description?: string;
+  url?: string;
+  public?: boolean;
+}
+
+export interface Settings {
+  input: string;
+  station: Station;
+  outputs: Output[];
+  title?: string;
+  titleFile?: string;
+}
+
+export interface Level { peak: number; rms: number }
+
+export interface LinkStats { rttMs: number; lossPct: number; retransPct: number; bufferMs: number; mbps: number }
+
+export interface OutputStatus {
+  id: string;
+  name?: string;
+  target: string;
+  codec: Codec;
+  kbps: number;
+  state: "off" | "connecting" | "on air" | "retrying";
+  error?: string;
+  since?: string;
+  retry?: string;
+  bytes: number;
+  drops: number;
+  reconnects: number;
+  link?: LinkStats;
+}
+
+export interface BoothState {
+  version: string;
+  onAir: boolean;
+  error?: string;
+  status: {
+    onAir: boolean;
+    title: string;
+    input: { id: string; name: string; format: { rate: number; channels: number }; levels: Level[] | null; clip: boolean; error?: string; running: boolean };
+    outputs: OutputStatus[] | null;
+  };
+}
+
+export interface Device { id: string; name: string; loopback: boolean; default: boolean }
+
+export interface ProbeStep { id: "dns" | "connect" | "password" | "speed"; ok: boolean; skipped?: boolean; ms: number; error?: string }
+
+export interface ProbeResult { output: string; steps: ProbeStep[]; rttMs: number; upKbps?: number; needKbps: number }
+
+export interface Session { cloud: boolean; in: boolean; password: boolean }
+
+export class BoothError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    credentials: "same-origin",
+  });
+  if (!res.ok) throw new BoothError(res.status, (await res.text()).trim());
+  return (await res.json()) as T;
+}
+
+export const api = {
+  session: () => call<Session>("GET", "/api/session"),
+  login: (password: string) => call<{ ok: boolean }>("POST", "/api/login", { password }),
+  logout: () => call<{ ok: boolean }>("POST", "/api/logout"),
+  state: () => call<BoothState>("GET", "/api/state"),
+  settings: () => call<Settings>("GET", "/api/settings"),
+  save: (s: Settings) => call<{ ok: boolean }>("PUT", "/api/settings", s),
+  onAir: (on: boolean) => call<{ ok: boolean }>("POST", "/api/onair", { on }),
+  title: (title: string) => call<{ ok: boolean }>("POST", "/api/title", { title }),
+  devices: () => call<{ devices: Device[] | null; supported: boolean }>("GET", "/api/devices"),
+  probe: (output: Output, speed: boolean) => call<ProbeResult>("POST", "/api/probe", { output, speed }),
+};
+
+/** An output's server as the form edits it. */
+export interface Target {
+  protocol: "srt" | "icecast" | "icecasts";
+  host: string;
+  port: string;
+  mount: string;
+  password: string;
+}
+
+export const defaultPort: Record<Target["protocol"], string> = { srt: "9000", icecast: "8000", icecasts: "443" };
+
+/** The address the program takes for a target. */
+export function targetUrl(t: Target): string {
+  const host = t.host.trim();
+  const port = t.port.trim() || defaultPort[t.protocol];
+  const mount = t.mount.trim().replace(/^\/+/, "");
+  if (t.protocol === "srt") return `srt://${host}:${port}?streamid=${encodeURIComponent(`${mount}:${t.password}`)}`;
+  return `${t.protocol}://source:${encodeURIComponent(t.password)}@${host}:${port}/${mount}`;
+}
+
+/** The form's fields for an address; null when it is not one the booth sends to. */
+export function parseTarget(raw: string): Target | null {
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  const scheme = u.protocol.replace(/:$/, "").toLowerCase();
+  const protocol = scheme === "srt" ? "srt" : scheme === "icecast" || scheme === "http" ? "icecast" : scheme === "icecasts" || scheme === "https" ? "icecasts" : null;
+  if (!protocol || !u.hostname) return null;
+  const t: Target = { protocol, host: u.hostname, port: u.port || defaultPort[protocol], mount: "", password: "" };
+  if (protocol === "srt") {
+    // Nodo Radio splits the stream id at its first colon: the mount has none, the password may.
+    const id = (u.searchParams.get("streamid") ?? "").replace(/^publish:/, "");
+    const at = id.indexOf(":");
+    t.mount = at >= 0 ? id.slice(0, at) : id;
+    t.password = at >= 0 ? id.slice(at + 1) : "";
+    if (!id && u.password) {
+      t.mount = u.pathname.replace(/^\/+/, "");
+      t.password = decodeURIComponent(u.password);
+    }
+  } else {
+    t.mount = decodeURIComponent(u.pathname.replace(/^\/+/, ""));
+    t.password = decodeURIComponent(u.password);
+  }
+  return t;
+}
+
+/** Kilobits per second of every output that is on. */
+export function totalKbps(outputs: Output[]): number {
+  return outputs.filter((o) => !o.disabled).reduce((n, o) => n + o.kbps, 0);
+}
+
+/** A level in dBFS as a share of a meter that shows the last 60 dB. */
+export function meterShare(db: number): number {
+  return Math.max(0, Math.min(1, (db + 60) / 60));
+}

@@ -7,10 +7,13 @@ import (
 	"net"
 	"net/http"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	srt "github.com/datarhei/gosrt"
 
 	"nodo/radioenc/capture"
 )
@@ -158,6 +161,11 @@ func TestOutputCheckAndRedacted(t *testing.T) {
 		t.Fatalf("redacted %s", r)
 	}
 	ic := Output{URL: "icecast://source:secret@tv.example:8000/live"}
+	for _, id := range []string{"live:se:cr:et", "publish:live:se:cr:et"} {
+		if r := (Output{URL: "srt://10.0.0.1:9000?streamid=" + id}).Redacted(); strings.Contains(r, "cr") || !strings.Contains(r, "live") {
+			t.Fatalf("a password with colons shows: %s", r)
+		}
+	}
 	if r := ic.Redacted(); strings.Contains(r, "secret") || !strings.Contains(r, "/live") {
 		t.Fatalf("redacted %s", r)
 	}
@@ -308,5 +316,17 @@ func TestNoFFmpeg(t *testing.T) {
 	_, err := New(Config{Input: "tone"}, "no-such-ffmpeg-here", "test")
 	if err == nil || !strings.Contains(err.Error(), "FFmpeg") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestSRTRefusal(t *testing.T) {
+	for code, want := range map[srt.RejectionReason]string{
+		srt.REJ_BADSECRET: "password", srt.REJ_RESOURCE: "already has a source", srt.REJ_PEER: "no such station",
+		srt.REJ_SYSTEM: "stream id or the password",
+	} {
+		msg := "connection rejected: REJECT (" + strconv.FormatUint(uint64(code), 32) + ")"
+		if got := srtRefusal(msg).Error(); !strings.Contains(got, want) {
+			t.Errorf("%d: %s", code, got)
+		}
 	}
 }

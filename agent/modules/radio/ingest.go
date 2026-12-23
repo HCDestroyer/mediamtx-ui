@@ -191,6 +191,12 @@ func (s *server) handle(c net.Conn) {
 		s.source(c, br, req)
 	case http.MethodGet, http.MethodHead:
 		s.get(c, req)
+	case http.MethodPost:
+		if req.URL.Path == "/nodo/check" {
+			s.check(c, req)
+			return
+		}
+		respond(c, http.StatusNotFound, "text/plain", nil, "not found\n")
 	case http.MethodOptions:
 		respond(c, http.StatusNoContent, "", nil, "")
 	default:

@@ -134,9 +134,11 @@ func (o Output) Redacted() string {
 	}
 	q := u.Query()
 	if id := q.Get("streamid"); id != "" {
-		if i := strings.LastIndexByte(id, ':'); i >= 0 {
+		// Nodo Radio splits at the first colon: everything after it is the password, colons included.
+		if i := strings.IndexByte(strings.TrimPrefix(id, "publish:"), ':'); i >= 0 {
+			i += len(id) - len(strings.TrimPrefix(id, "publish:"))
 			q.Set("streamid", id[:i]+":***")
-			u.RawQuery = q.Encode()
+			u.RawQuery, _ = url.QueryUnescape(q.Encode()) // to read, not to dial: streamid=live:***
 		}
 	}
 	return u.String()
