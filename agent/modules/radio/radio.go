@@ -113,6 +113,8 @@ type Station struct {
 	SilenceSec int `json:"silenceSec,omitempty"`
 	// Forwards push what is on the air to other Icecast servers.
 	Forwards []Forward `json:"forwards,omitempty"`
+	// Outputs are transcoded versions of the station, each on its own mount point.
+	Outputs []Output `json:"outputs,omitempty"`
 }
 
 // Limits of SilenceSec.
@@ -147,7 +149,10 @@ type Module struct {
 	cancel     context.CancelFunc
 	tickerDone chan struct{}
 	audit      *audit.Log       // the agent's history: inputs that go silent
-	links      map[string]*link // relays and forwards, by relayKey and forwardKey; guarded by mu
+	links      map[string]*link // relays, forwards and outputs, by relayKey, forwardKey and outputKey; guarded by mu
+	// outputs is the station of each running output, by the output's mount point; guarded by mu.
+	outputs map[string]string
+	ffmpeg  string // FFmpeg's binary, for the outputs
 }
 
 // Name is the module's id.
@@ -173,7 +178,10 @@ func (m *Module) Setup(h *module.Host) error {
 		m.addr = func(port int) string { return fmt.Sprintf(":%d", port) }
 	}
 	m.mounts, m.holds, m.fails = map[string]*mount{}, map[string]context.CancelFunc{}, map[string]*authFail{}
-	m.links = map[string]*link{}
+	m.links, m.outputs, m.ffmpeg = map[string]*link{}, map[string]string{}, "ffmpeg"
+	if h.Media != nil && h.Media.FFmpeg != "" {
+		m.ffmpeg = h.Media.FFmpeg
+	}
 	m.mu.Lock()
 	for _, s := range m.st.Stations {
 		m.openLocked(s)
@@ -251,6 +259,7 @@ func (m *Module) openLocked(s Station) {
 	mt.setSilence(time.Duration(s.SilenceSec) * time.Second)
 	m.mounts[s.ID] = mt
 	m.syncLinksLocked(s, mt)
+	m.syncOutputsLocked(s, mt)
 	m.startHoldLocked(s, mt)
 }
 
@@ -280,6 +289,7 @@ func holdTitle(s Station) string {
 
 func (m *Module) closeLocked(id string) {
 	m.stopLinksLocked(id)
+	m.syncOutputsLocked(Station{ID: id, Disabled: true}, nil)
 	if cancel := m.holds[id]; cancel != nil {
 		cancel()
 		delete(m.holds, id)
@@ -343,7 +353,13 @@ func (m *Module) lookup(id string) (Station, *mount, bool) {
 	defer m.mu.Unlock()
 	_, s := m.stationLocked(id)
 	if s == nil {
-		return Station{}, nil, false
+		// An output is served as its station under its own mount point.
+		if _, s = m.stationLocked(m.outputs[id]); s == nil {
+			return Station{}, nil, false
+		}
+		out := *s
+		out.ID = id
+		s = &out
 	}
 	mt := m.mounts[id]
 	return *s, mt, mt != nil

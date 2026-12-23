@@ -11,6 +11,7 @@ import { Confirm, R, errorText, formatName, useLoad } from "./common";
 import { ConnectGuide } from "./ConnectGuide";
 import { ListenersOverlay } from "./ListenersOverlay";
 import { StationForm } from "./StationForm";
+import { Outputs } from "./StationOutputs";
 
 const S = R.stations;
 
@@ -90,7 +91,8 @@ export function StationsView({ api, panelUrl }: { api: RadioApi; panelUrl: strin
           ))}
         </ul>
       ) : null}
-      {form.isOpen ? <StationForm api={api} state={form} station={editing} others={data ?? []} onSaved={reload} /> : null}
+      {form.isOpen ? <StationForm api={api} state={form} station={editing} others={data ?? []}
+        transcode={settings.data?.transcode ?? true} onSaved={reload} /> : null}
       {guideState.isOpen && guide && ep ? <ConnectGuide state={guideState} station={guide} ep={ep} /> : null}
       {peopleState.isOpen && people ? <ListenersOverlay api={api} state={peopleState} station={people} /> : null}
       <Confirm state={del} title={fmt(S.removeTitle, { name: target?.name ?? "" })} body={S.removeText} action={S.remove} onConfirm={() => void remove()} />
@@ -131,6 +133,7 @@ function StationCard({ station: s, ep, playing, onPlay, onEdit, onGuide, onPeopl
           </span>
         </div>
         <Layers station={s} onKick={onKick} />
+        <Outputs station={s} ep={ep} />
         <Forwards station={s} />
         {mixed.length ? (
           <p className="flex items-start gap-2 text-sm text-[var(--warning)]"><TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0" /> {fmt(S.mixedFormats, { list: mixed.join(", ") })}</p>

@@ -23,6 +23,30 @@ export interface RadioForward {
   disabled?: boolean;
 }
 
+export type OutputCodec = "mp3" | "aac" | "opus";
+
+/** A transcoded version of a station on its own mount point, encoded by FFmpeg from what is on the air. */
+export interface RadioOutput {
+  /** Its mount point; the agent makes one up (station-codecKbps) when empty. */
+  id: string;
+  codec: OutputCodec;
+  kbps: number;
+  mono?: boolean;
+  disabled?: boolean;
+}
+
+/** The bitrates the panel offers for each codec: low ones for phones on mobile data. */
+export const OUTPUT_KBPS: Record<OutputCodec, readonly number[]> = {
+  aac: [32, 48, 64, 96, 128],
+  opus: [24, 32, 48, 64, 96],
+  mp3: [64, 96, 128, 192],
+};
+
+/** "AAC 48 kbps · mono" */
+export function outputName(o: Pick<RadioOutput, "codec" | "kbps" | "mono">, mono: string): string {
+  return `${o.codec === "opus" ? "Opus" : o.codec.toUpperCase()} ${o.kbps} kbps${o.mono ? ` · ${mono}` : ""}`;
+}
+
 /** How a relay or a forward is doing. */
 export interface RadioLinkState {
   connected: boolean;
@@ -40,6 +64,8 @@ const linkErrors: [RegExp, string][] = [
   [/^wrong user or password/, "usuario o contraseña incorrectos"],
   [/^the mount point is in use/, "el punto de montaje está ocupado o no se permite"],
   [/^the station is off the air/, "la emisora quedó fuera del aire"],
+  [/^the booths changed format/, "las cabinas cambiaron de formato"],
+  [/executable file not found|no such file/i, "FFmpeg no está instalado en el servidor"],
   [/^the server answered "?(.*?)"?$/, "el servidor respondió «$1»"],
   [/^not an http/, "la dirección no es http(s)"],
   [/connection refused|actively refused/i, "el servidor rechazó la conexión"],
@@ -74,6 +100,7 @@ export interface RadioStation {
   /** Seconds an input may send silence before the next one takes the air; 0 or absent is off. */
   silenceSec?: number;
   forwards?: RadioForward[];
+  outputs?: RadioOutput[];
 }
 
 export type RadioFormat = "" | "mp3" | "aac" | "ogg" | "raw";
@@ -126,8 +153,10 @@ export interface RadioLive {
 
 export interface RadioStationView extends RadioStation {
   live: RadioLive;
-  /** Relays by "in/<input>" and forwards by "fw/<forward>". */
+  /** Relays by "in/<input>", forwards by "fw/<forward>" and outputs by "out/<output>". */
   links?: Record<string, RadioLinkState>;
+  /** What each running output serves, by its mount point. */
+  outputsLive?: Record<string, RadioLive>;
 }
 
 export interface RadioSettings {
@@ -147,6 +176,8 @@ export interface RadioSettingsView extends RadioSettings {
   /** The SRT port's address; absent when it is off or could not open. */
   srt?: string;
   error?: string;
+  /** FFmpeg is there for the outputs. */
+  transcode?: boolean;
 }
 
 export interface RadioListener {

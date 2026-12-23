@@ -300,7 +300,16 @@ func (s *server) stream(c net.Conn, mt *mount, l *listener, metaint int) {
 func (s *server) status(c net.Conn, req *http.Request) {
 	base := s.baseURL(req)
 	var sources []map[string]any
+	var mounts []Station
 	for _, st := range s.m.stationsSorted() {
+		mounts = append(mounts, st)
+		for _, o := range st.Outputs {
+			out := st
+			out.ID = o.ID
+			mounts = append(mounts, out)
+		}
+	}
+	for _, st := range mounts {
 		_, mt, ok := s.m.lookup(st.ID)
 		if !ok {
 			continue

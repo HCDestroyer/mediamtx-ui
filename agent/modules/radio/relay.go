@@ -115,7 +115,7 @@ func (m *Module) syncLinksLocked(s Station, mt *mount) {
 	}
 	prefix := s.ID + "/"
 	for k, l := range m.links {
-		if strings.HasPrefix(k, prefix) && want[k] != l.conf {
+		if strings.HasPrefix(k, prefix) && !strings.HasPrefix(k, prefix+"out/") && want[k] != l.conf {
 			l.cancel()
 			<-l.done // runners never take m.mu
 			delete(m.links, k)
@@ -152,7 +152,7 @@ func (m *Module) stopLinksLocked(station string) {
 	m.syncLinksLocked(Station{ID: station, Disabled: true}, nil)
 }
 
-// linkStates is the state of a station's links by "in/<input>" and "fw/<forward>".
+// linkStates is the state of a station's links by "in/<input>", "fw/<forward>" and "out/<output>".
 func (m *Module) linkStates(station string) map[string]linkState {
 	m.mu.Lock()
 	defer m.mu.Unlock()

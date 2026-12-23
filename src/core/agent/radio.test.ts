@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byPriority, encoderSetup, listenUrl, mountOf, newPassword, radioEndpoint, silentSources, since, linkError, type RadioInput } from "./radio";
+import { byPriority, encoderSetup, listenUrl, mountOf, newPassword, radioEndpoint, silentSources, since, linkError, outputName, type RadioInput } from "./radio";
 
 const input: RadioInput = { id: "main", name: "Estudio", password: "s3cretPass", priority: 0 };
 
@@ -70,5 +70,12 @@ describe("linkError", () => {
     expect(linkError("dial tcp 10.0.0.1:8000: connect: connection refused")).toBe("el servidor rechazó la conexión");
     expect(linkError("something new")).toBe("something new");
     expect(linkError(undefined)).toBe("");
+  });
+});
+
+describe("outputName", () => {
+  it("names a quality the way people say it", () => {
+    expect(outputName({ codec: "aac", kbps: 48, mono: true }, "mono")).toBe("AAC 48 kbps · mono");
+    expect(outputName({ codec: "opus", kbps: 32 }, "mono")).toBe("Opus 32 kbps");
   });
 });

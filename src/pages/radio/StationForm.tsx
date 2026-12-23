@@ -4,6 +4,7 @@ import { Eye, EyeOff, Music, Plus, RefreshCw, Trash2, Upload } from "lucide-reac
 import { mountOf, newPassword, type RadioApi, type RadioInput, type RadioStation, type RadioStationView } from "../../core/agent/radio";
 import { Choice } from "../../components/Choice";
 import { ForwardsEditor } from "./ForwardsEditor";
+import { OutputsEditor } from "./OutputsEditor";
 import { ResponsiveOverlay } from "../../components/ResponsiveOverlay";
 import { SwitchField } from "../../components/SwitchField";
 import { fmt } from "../../i18n/es";
@@ -32,8 +33,9 @@ function nextInputId(inputs: readonly RadioInput[]): string {
   for (let n = 2; ; n++) if (!inputs.some((i) => i.id === `cabina${n}`)) return `cabina${n}`;
 }
 
-export function StationForm({ api, state, station, others, onSaved }: {
-  api: RadioApi; state: UseOverlayStateReturn; station: RadioStationView | null; others: readonly RadioStationView[]; onSaved: () => void;
+export function StationForm({ api, state, station, others, transcode, onSaved }: {
+  api: RadioApi; state: UseOverlayStateReturn; station: RadioStationView | null; others: readonly RadioStationView[]; transcode: boolean;
+  onSaved: () => void;
 }) {
   const editing = Boolean(station);
   const [s, setS] = useState<RadioStation>(() => {
@@ -153,6 +155,8 @@ export function StationForm({ api, state, station, others, onSaved }: {
         </section>
 
         <SilenceChoice value={s.silenceSec ?? 0} onChange={(n) => set({ silenceSec: n })} />
+
+        <OutputsEditor station={s.id || mountOf(s.name)} value={s.outputs ?? []} transcode={transcode} onChange={(v) => set({ outputs: v })} />
 
         <ForwardsEditor value={s.forwards ?? []} onChange={(v) => set({ forwards: v })} />
 

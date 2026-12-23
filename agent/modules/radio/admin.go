@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -53,10 +54,13 @@ type settingsView struct {
 	// SRT is the SRT port's address (UDP); empty when it is off or could not open.
 	SRT   string `json:"srt,omitempty"`
 	Error string `json:"error,omitempty"`
+	// Transcode says whether FFmpeg is there for the outputs.
+	Transcode bool `json:"transcode"`
 }
 
 func (m *Module) settingsViewLocked() settingsView {
-	v := settingsView{Settings: m.st.Settings, Listening: []string{}, Error: m.srvErr}
+	_, ffErr := exec.LookPath(m.ffmpeg)
+	v := settingsView{Settings: m.st.Settings, Listening: []string{}, Error: m.srvErr, Transcode: ffErr == nil}
 	if m.srv != nil {
 		a, sc := m.srv.addrs()
 		v.Listening = append(v.Listening, a)
@@ -193,8 +197,10 @@ func (m *mount) view() liveView {
 type stationView struct {
 	Station
 	Live liveView `json:"live"`
-	// Links is how the relays ("in/<input>") and forwards ("fw/<forward>") are doing.
+	// Links is how the relays ("in/<input>"), forwards ("fw/<forward>") and outputs ("out/<output>") are doing.
 	Links map[string]linkState `json:"links,omitempty"`
+	// OutputsLive is what each running output serves, by its mount point.
+	OutputsLive map[string]liveView `json:"outputsLive,omitempty"`
 }
 
 func (m *Module) listStations(w http.ResponseWriter, _ *http.Request) {
@@ -205,6 +211,14 @@ func (m *Module) listStations(w http.ResponseWriter, _ *http.Request) {
 			v.Live = mt.view()
 		}
 		v.Links = m.linkStates(s.ID)
+		for _, o := range s.Outputs {
+			if _, mt, ok := m.lookup(o.ID); ok {
+				if v.OutputsLive == nil {
+					v.OutputsLive = map[string]liveView{}
+				}
+				v.OutputsLive[o.ID] = mt.view()
+			}
+		}
 		out = append(out, v)
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
@@ -280,6 +294,9 @@ func (m *Module) cleanStationLocked(s *Station) error {
 		}
 	}
 	if err := cleanForwards(s.Forwards); err != nil {
+		return err
+	}
+	if err := m.cleanOutputsLocked(s); err != nil {
 		return err
 	}
 	// SHOUTcast v1 sources send only a password, so every password is unique on the server.
@@ -368,6 +385,7 @@ func (m *Module) putStation(w http.ResponseWriter, r *http.Request) {
 		mt.updateInputs(s.Inputs)
 		mt.setSilence(time.Duration(s.SilenceSec) * time.Second)
 		m.syncLinksLocked(s, mt)
+		m.syncOutputsLocked(s, mt)
 	}
 	httpx.WriteJSON(w, http.StatusOK, s)
 }

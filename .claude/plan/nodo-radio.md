@@ -294,6 +294,14 @@ Relevo y reenvío (2026-12-23):
 - Estado de cada enlace en `links` de la vista de la emisora; el panel lo muestra con el error traducido.
 - Código: `agent/modules/radio/relay.go`; panel: tipo de entrada «Cabina / Relevo» y `ForwardsEditor.tsx`.
 
-Falta del hito 2: transcodificación, prueba de carga de
+Transcodificación (2026-12-23):
+- `outputs` de la emisora (hasta 5): otras calidades en su propio punto de montaje (MP3, AAC o Opus, kbps, mono).
+  FFmpeg, como programa aparte (LGPL: aac nativo, libmp3lame, libopus), lee lo que está al aire por stdin y escribe la
+  salida por stdout con el mínimo búfer; la salida se sirve como una emisora (oyentes, listas, status-json, títulos).
+- Corre solo con la emisora al aire; si las cabinas cambian de formato, FFmpeg arranca de nuevo y los oyentes siguen.
+- Estado en `links["out/<id>"]` y `outputsLive`; `settings.transcode` dice si hay FFmpeg en el servidor.
+- Código: `agent/modules/radio/transcode.go`; panel: `OutputsEditor.tsx` y `StationOutputs.tsx`.
+
+Falta del hito 2: prueba de carga de
 10 000 oyentes, licencia `radio`, modo demo de la edición radio y pruebas e2e del panel.
 - Puerto de radio por defecto 8000 (Icecast) y 8001 (SHOUTcast v1); se cambian en los ajustes.
