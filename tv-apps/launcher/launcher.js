@@ -196,7 +196,8 @@
   var saved = normalize(localStorage.getItem(KEY)) || normalize(window.NODO_DEFAULT_SERVER);
   var line = lastDirect();
   // Back from Nodo TV (this session already opened it): the viewer wants another server.
-  if (sessionStorage.getItem("nodo.left")) ask("");
+  // ?cambiar=1: the Windows app's «Cambiar servidor» when the server does not answer.
+  if (sessionStorage.getItem("nodo.left") || /[?&]cambiar=1/.test(location.search)) ask("");
   else if (line) starting(line.name, openDirect);
   else if (saved) startNodo(saved);
   else ask("");

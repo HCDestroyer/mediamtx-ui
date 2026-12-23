@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"html"
 	"log"
 	"net"
 	"net/http"
@@ -102,6 +103,10 @@ func (s *Servers) handler(p *proxied) http.Handler {
 		FlushInterval: -1, // events and live streams go through as they come
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			s.log.Printf("proxy %s %s: %v", r.Method, r.URL.Path, err)
+			if r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html") {
+				unreachablePage(w, p.base.Host)
+				return
+			}
 			http.Error(w, "server unreachable", http.StatusBadGateway)
 		},
 	}
@@ -113,6 +118,36 @@ func (s *Servers) handler(p *proxied) http.Handler {
 		rp.ServeHTTP(w, r)
 	})
 }
+
+// unreachablePage is what the window shows when the server does not answer: it tries again by itself every few
+// seconds, and Back or «Cambiar servidor» goes to the launcher's list of servers.
+func unreachablePage(w http.ResponseWriter, host string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusBadGateway)
+	fmt.Fprintf(w, unreachableHTML, html.EscapeString(host), "http://"+launcherPort+"/?cambiar=1")
+}
+
+const unreachableHTML = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Nodo Play</title><style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0f1115;color:#f2f4f7;
+font:18px/1.5 "Segoe UI",system-ui,sans-serif;text-align:center}
+main{max-width:34em;padding:2em}h1{font-size:1.6em;margin:0 0 .4em}p{color:#aab1bd;margin:.3em 0}
+b{color:#f2f4f7}.row{display:flex;flex-wrap:wrap;gap:.8em;justify-content:center;margin-top:1.6em}
+a{display:inline-block;padding:.7em 1.6em;border-radius:999px;background:#262b33;color:#f2f4f7;text-decoration:none;
+font-weight:600}a:first-child{background:#b5f23d;color:#0f1115}a:focus{outline:3px solid #fff;outline-offset:3px}
+</style></head><body><main><h1>No hay conexión con el servidor</h1>
+<p><b>%[1]s</b> no responde. Revise que la PC tenga red y que la dirección sea la correcta.</p>
+<p id="t">Se vuelve a intentar en 10 s.</p>
+<div class="row"><a href="" id="again">Reintentar</a><a href="%[2]s" id="change">Cambiar servidor</a></div></main>
+<script>
+var n = 10, t = document.getElementById("t");
+setInterval(function () { n--; if (n <= 0) location.reload(); else t.textContent = "Se vuelve a intentar en " + n + " s."; }, 1000);
+document.getElementById("again").focus();
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape" || e.key === "Backspace" || e.key === "BrowserBack") { e.preventDefault(); location.href = document.getElementById("change").href; }
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); (document.activeElement.id === "again" ? document.getElementById("change") : document.getElementById("again")).focus(); }
+});
+</script></body></html>`
 
 // BaseOf gives the server behind a local address ("" when it is not one of the app's).
 func (s *Servers) BaseOf(origin string) string {

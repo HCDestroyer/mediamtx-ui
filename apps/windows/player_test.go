@@ -3,6 +3,8 @@ package main
 import (
 	"io"
 	"log"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -101,6 +103,15 @@ func TestUpstreamOnlyTheAppsProxies(t *testing.T) {
 	}
 	if _, err := p.pickInput([]Delivery{{Type: "hls", URL: "http://elsewhere.example/a.m3u8"}}); err == nil {
 		t.Fatal("picked another site's address")
+	}
+}
+
+func TestUnreachablePage(t *testing.T) {
+	rec := httptest.NewRecorder()
+	unreachablePage(rec, "tv.example<x>")
+	body := rec.Body.String()
+	if rec.Code != http.StatusBadGateway || !strings.Contains(body, "tv.example&lt;x&gt;") || !strings.Contains(body, "/?cambiar=1") || strings.Contains(body, "%!") {
+		t.Fatalf("page %d: %s", rec.Code, body)
 	}
 }
 
