@@ -204,8 +204,8 @@ func TestPlaylistStream(t *testing.T) {
 	base, _ := url.Parse("http://radio.example/dir/listen.m3u")
 	for in, want := range map[string]string{
 		"#EXTM3U\n#EXTINF:-1,Radio\nhttp://s.example:8000/live\n": "http://s.example:8000/live",
-		"[playlist]\nFile1=stream.mp3\n":                           "http://radio.example/dir/stream.mp3",
-		"\n\nhttps://s.example/a.aac\nhttp://s.example/b\n":        "https://s.example/a.aac",
+		"[playlist]\nFile1=stream.mp3\n":                          "http://radio.example/dir/stream.mp3",
+		"\n\nhttps://s.example/a.aac\nhttp://s.example/b\n":       "https://s.example/a.aac",
 	} {
 		if got, err := playlistStream(base, strings.NewReader(in)); err != nil || got != want {
 			t.Errorf("%q: %q %v", in, got, err)
