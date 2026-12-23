@@ -308,7 +308,7 @@ func describeReseller(method string, parts []string) (action, service, msg strin
 // describeIPTV names a change made in the IPTV pages. Passwords never reach the history: only that one changed.
 func describeIPTV(method string, parts []string) (action, service, msg string) {
 	what := map[string]string{"subscribers": "subscriber", "packages": "package", "bouquets": "channel group", "categories": "category",
-		"channels": "channel", "devices": "device", "sites": "site", "config": "IPTV settings", "site-key": "site key"}
+		"channels": "channel", "devices": "device", "sites": "site", "config": "IPTV settings", "site-key": "site key", "radios": "radio station"}
 	verb := map[string]string{http.MethodPost: "created", http.MethodPut: "changed", http.MethodPatch: "changed", http.MethodDelete: "deleted"}[method]
 	noun := what[parts[0]]
 	if noun == "" {

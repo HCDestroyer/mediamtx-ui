@@ -16,6 +16,7 @@ import { CollectionsSection } from "./iptv/collections";
 import { DevicesSection } from "./iptv/devices";
 import { ImportSection } from "./iptv/importer";
 import { MessagesSection } from "./iptv/messages";
+import { RadiosSection } from "./iptv/radios";
 import { BouquetsSection, PackagesSection } from "./iptv/packages";
 import { AudienceSection, QualitySection } from "./iptv/quality";
 import { SettingsSection } from "./iptv/settings";
@@ -83,6 +84,7 @@ export default function IptvPage() {
     { id: "categories", label: T.tabs.categories, count: catalog.categories.length, content: <CategoriesSection api={api} catalog={catalog} onChange={() => void load()} /> },
     { id: "bouquets", label: T.tabs.bouquets, count: catalog.bouquets.length, content: <BouquetsSection api={api} catalog={catalog} onChange={() => void load()} /> },
     { id: "packages", label: T.tabs.packages, count: catalog.packages.length, content: <PackagesSection api={api} catalog={catalog} onChange={() => void load()} /> },
+    { id: "radios", label: T.tabs.radios, content: <RadiosSection api={api} catalog={catalog} /> },
     { id: "logos", label: T.tabs.logos, content: <LogosSection api={api} channels={catalog.channels} onChange={() => void load()} /> },
     { id: "audience", label: T.tabs.audience, content: <AudienceSection api={api} /> },
     ...(config ? [{ id: "settings", label: T.tabs.settings, invalid: !summary?.listening, content: <SettingsSection api={api} client={client} channels={catalog.channels} config={config} isAdmin={isAdmin} host={host} onSaved={(c) => { setConfig(c); void load(); }} onCatalog={() => void load()} /> }] : []),
@@ -102,7 +104,7 @@ export default function IptvPage() {
       <PageHead icon={AREA_ICON[area]} trail={part ? [{ label: head.title, href: hrefFor({ name: "iptv", tab: "channels" }) }] : []}
         title={part?.title ?? head.title} subtitle={part?.subtitle ?? head.subtitle} />
       {area === "lineup" && catalog ? <LineupSwitch catalog={catalog} tab={shownTab?.id ?? "channels"} onSelect={setTab} /> : null}
-      {area === "lineup" && catalog && isAdmin ? <CatalogTransfer api={api} onDone={() => void load()} /> : null}
+      {area === "lineup" && tab !== "radios" && catalog && isAdmin ? <CatalogTransfer api={api} onDone={() => void load()} /> : null}
       {failed && catalog === null ? <ErrorView title={T.loadFailed} problem={failed} onRetry={load} autoRetry={15} /> : null}
       {failed && catalog !== null ? <Danger>{T.stale}</Danger> : null}
       {summary && catalog && (area === "subscribers" || area === "devices") ? (

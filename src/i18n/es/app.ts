@@ -110,6 +110,7 @@ export const nav = {
   unsaved: "Cambios sin guardar",
   subPackages: "Paquetes",
   subLogos: "Logos",
+  subRadios: "Radios",
   groupDay: "Día a día",
   groupSignal: "Señales",
   groupSignalHint: "De dónde llegan los canales (satélite, rutas) y por dónde salen (servicios, multicast).",

@@ -63,6 +63,8 @@ func (m *Module) deviceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+deviceAPI+"/live/{token}/{id}/{seg}", m.deviceSegment)
 	mux.HandleFunc("GET "+deviceAPI+"/foto/{token}/{file}", m.deviceThumb)
 	mux.HandleFunc("GET "+deviceAPI+"/mensajes", m.deviceMessages)
+	mux.HandleFunc("GET "+deviceAPI+"/radios", m.deviceRadios)
+	mux.HandleFunc("GET "+deviceAPI+"/radio/{token}/{id}", m.deviceRadioStream)
 	mux.HandleFunc("GET "+deviceAPI+"/eventos", m.deviceEvents)
 	mux.HandleFunc("GET "+deviceAPI+"/imagenes/{hash}", m.deviceMessageImage)
 	mux.HandleFunc("GET "+logoPrefix+"{hash}", m.serveLogo)

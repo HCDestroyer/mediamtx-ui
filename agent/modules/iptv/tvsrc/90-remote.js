@@ -159,6 +159,9 @@
     }
 
     switch (state.view) {
+      case "radio":
+        radioKey(ev, k);
+        return;
       case "net":
         if (k === 37 || k === 38) moveFocus($("net"), -1);
         else if (k === 39 || k === 40) moveFocus($("net"), 1);
@@ -287,11 +290,14 @@
         return;
       case "kids":
         var kl = kidsList(), kn = kl.length;
-        // -1 is «Salir del modo niños», above the first row of tiles.
+        // -1 is «Salir del modo niños», above the first row of tiles; -2 the Radio beside it, when there is one.
         if (state.kidsSel < 0) {
+          if (k === 13 && state.kidsSel === -2) { openRadio(); ev.preventDefault(); return; }
           if (k === 13) { askLeaveKids(); ev.preventDefault(); return; }
           if (k === 40 && kn) state.kidsSel = 0;
-          else if (k !== 38 && k !== 37 && k !== 39) return;
+          else if (k === 37 && !$("kids-radio").hidden) state.kidsSel = -2;
+          else if (k === 39) state.kidsSel = -1;
+          else if (k !== 38 && k !== 37) return;
         } else if (k === 37) state.kidsSel = Math.max(0, state.kidsSel - 1);
         else if (k === 39) state.kidsSel = Math.min(kn - 1, state.kidsSel + 1);
         else if (k === 38) state.kidsSel = state.kidsSel % 6 < 3 ? -1 : state.kidsSel - 3;

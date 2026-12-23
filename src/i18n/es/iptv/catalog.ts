@@ -41,6 +41,7 @@ export const lineupParts = {
   categories: { title: "Categorías", subtitle: "Ordenan la lista en la TV (Nacionales, Deportes…). No cambian lo que ve cada abonado." },
   bouquets: { title: "Bouquets", subtitle: "Grupos de canales. Con ellos se arman los paquetes." },
   packages: { title: "Paquetes", subtitle: "Lo que contrata el abonado: uno o más bouquets y cuántas pantallas puede usar a la vez." },
+  radios: { title: "Radios", subtitle: "Las emisoras de la sección Radio de Nodo Play: su transmisión, su logo y qué paquetes las escuchan." },
   logos: { title: "Logos", subtitle: "La galería de logos de los canales: súbelos, elígelos en cada canal o asígnalos solos por nombre. Se guardan en este Nodo." },
 } as const;
 

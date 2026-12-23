@@ -372,7 +372,7 @@ export function LineupSwitch({ catalog, tab, onSelect }: { catalog: Catalog; tab
   const parts = [
     { id: "channels", n: catalog.channels.length }, { id: "categories", n: catalog.categories.length },
     { id: "bouquets", n: catalog.bouquets.length }, { id: "packages", n: catalog.packages.length },
-    { id: "logos", n: catalog.channels.filter((c) => c.logo).length },
+    { id: "radios", n: null }, { id: "logos", n: catalog.channels.filter((c) => c.logo).length },
   ] as const;
   return (
     <nav aria-label={T.areas.lineup.title} className={rail ? "" : "lg:hidden"}>
@@ -384,7 +384,7 @@ export function LineupSwitch({ catalog, tab, onSelect }: { catalog: Catalog; tab
               className={`plain flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors ${on
                 ? "bg-[var(--accent)] text-[var(--accent-foreground)]" : "text-[var(--muted)] hover:text-[var(--foreground)]"}`}>
               {T.lineupParts[p.id].title}
-              <span className={`rounded-full px-1.5 text-xs tabular-nums ${on ? "bg-black/15" : "bg-[var(--surface-secondary)]"}`}>{p.n}</span>
+              {p.n === null ? null : <span className={`rounded-full px-1.5 text-xs tabular-nums ${on ? "bg-black/15" : "bg-[var(--surface-secondary)]"}`}>{p.n}</span>}
             </Button>
           );
         })}

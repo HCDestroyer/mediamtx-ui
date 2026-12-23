@@ -189,6 +189,7 @@
     video.volume = state.prefs.volume / 100;
     if (state.prefs.mute) video.muted = true;
     else if (state.soundOK) video.muted = false;
+    applyRadioVolume();
   }
   function changeVolume(step) {
     if (step === 0) state.prefs.mute = !state.prefs.mute;
@@ -395,10 +396,11 @@
   // With a mouse, moving it shows a bar with the three doors the remote has.
   var mouseTimer = 0;
   document.addEventListener("mousemove", function () {
-    if (state.view && state.view !== "guide") return;
+    if (state.view && state.view !== "guide" && state.view !== "radio") return;
     // In kids mode the bar has only the kids' tiles and, for the grown-ups, the way out (with the PIN).
     var kids = kidsMode();
     ["mb-list", "mb-guide", "mb-opts", "mb-settings"].forEach(function (id) { $(id).hidden = kids; });
+    $("mb-radio").hidden = kids || !hasRadio();
     $("mb-kids").hidden = !kids;
     $("mb-kidsexit").hidden = !kids;
     $("mousebar").hidden = false;

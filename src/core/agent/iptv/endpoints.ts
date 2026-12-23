@@ -4,6 +4,7 @@ import type { AppRelease, DeviceConfig, IptvDevice } from "./devices";
 import type { CatalogFile, CatalogReport, IptvImportReport } from "./importing";
 import type { AutoLogoReport, IptvBouquet, IptvCategory, IptvChannel, IptvLogo, IptvPackage } from "./lineup";
 import type { IptvMessage } from "./messages";
+import type { IptvRadio, RadioProbe } from "./radios";
 import type { ArgosOutbox, ArgosSync, AudienceReport, AvailabilityReport, IptvSite, LiveAudience, PackageGroups, QualityHistory } from "./reports";
 import type { BlockHit, GuideState, IptvConfig, IptvSession, IptvSubscriber, IptvSummary, ListLinks } from "./subscribers";
 
@@ -87,6 +88,11 @@ export function iptvApi(client: AgentClient) {
     audience: (days = 7) => r<AudienceReport>("GET", `${base}/audience?dias=${days}`),
     saveMessage: (m: Partial<IptvMessage> & Pick<IptvMessage, "kind" | "title" | "target" | "active">) => (m.id ? r<IptvMessage>("PUT", `${base}/messages/${m.id}`, m) : r<IptvMessage>("POST", `${base}/messages`, m)),
     deleteMessage: (id: number) => r<void>("DELETE", `${base}/messages/${id}`),
+    radios: () => r<IptvRadio[]>("GET", `${base}/radios`),
+    saveRadio: (x: Omit<IptvRadio, "id"> & { id?: number }) => (x.id ? r<IptvRadio>("PUT", `${base}/radios/${x.id}`, x) : r<IptvRadio>("POST", `${base}/radios`, x)),
+    deleteRadio: (id: number) => r<void>("DELETE", `${base}/radios/${id}`),
+    /** Opens the station from this Nodo for a moment, as a TV would hear it. */
+    probeRadio: (id: number) => r<RadioProbe>("POST", `${base}/radios/${id}/probe`),
     /** A message's picture as a data: URL, for the preview. */
     messageImage: (id: number) => r<{ image: string }>("GET", `${base}/messages/${id}/image`).then((v) => v.image),
     /** Uploads a JPEG, PNG or WebP (up to 1 MB) as a data: URL or base64. */

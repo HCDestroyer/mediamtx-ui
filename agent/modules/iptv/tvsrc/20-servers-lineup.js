@@ -451,6 +451,7 @@
         tune(0);
       }
       remindLater();
+      if (play) loadRadios();
       // Black-and-white logos (the operator's option): gallery logos already come grey, CSS greys the outside ones.
       document.body.classList.toggle("mono-logos", !!r.data.monoLogos);
       // Nodo was updated while this page stayed open: reload with the new app at the next quiet moment.

@@ -2,6 +2,7 @@ import { areas, form, lineupParts, catalogFile, lists, logos, bq, ch, cat } from
 import { audience, cutChannel, dev, ses } from "./iptv/devices";
 import { cobros, sheet, agentErrors, sub, bill, pkg } from "./iptv/subscribers";
 import { msg, imp, set } from "./iptv/settings";
+import { radio } from "./iptv/radios";
 
 /** UI text: the IPTV page. The bigger groups live in ./iptv/; composed into `es` by src/i18n/es.ts. */
 export const iptv = {
@@ -21,7 +22,7 @@ export const iptv = {
   catalogFile,
   lists,
   logos,
-  tabs: { logos: "Logos", subscribers: "Abonados", devices: "Equipos", packages: "Paquetes", bouquets: "Bouquets", channels: "Canales", categories: "Categorías", sessions: "En línea", collections: "Cobros", import: "Migrar", settings: "Ajustes", messages: "Mensajes", quality: "Calidad", audience: "Audiencia" },
+  tabs: { logos: "Logos", subscribers: "Abonados", devices: "Equipos", packages: "Paquetes", bouquets: "Bouquets", channels: "Canales", categories: "Categorías", sessions: "En línea", collections: "Cobros", import: "Migrar", settings: "Ajustes", messages: "Mensajes", quality: "Calidad", audience: "Audiencia", radios: "Radios" },
   audience,
   cutChannel,
   cobros,
@@ -46,6 +47,7 @@ export const iptv = {
   bill,
   pkg,
   msg,
+  radio,
   bq,
   ch,
   cat,

@@ -289,9 +289,10 @@
     return e;
   }
 
-  var SCREENS = ["boot", "login", "xtream", "notice", "pay", "guide", "kids", "kidsedit", "pin", "bed", "settings", "quick", "net"];
+  var SCREENS = ["boot", "login", "xtream", "notice", "pay", "guide", "kids", "kidsedit", "pin", "bed", "settings", "quick", "net", "radio"];
   function show(view) {
     if (state.view === "notice" && view !== "notice") clearRetry();
+    if (state.view === "radio" && view !== "radio") stopRadio();
     state.view = view;
     SCREENS.forEach(function (s) { $(s).hidden = s !== view; });
     if (view) {

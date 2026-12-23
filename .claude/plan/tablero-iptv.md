@@ -256,6 +256,9 @@ Hecho cuando: **una PC con Windows 10/11 se instala, se habilita con el código 
 - [x] Equipo «Windows (Nodo Play)» en el panel; el revendedor lo habilita desde **Pantallas** de la línea (también para LG, Samsung y Android)
 - [x] Instalador NSIS por usuario, sin administrador (4,7 MB; `apps/windows/build.sh`, NSIS en Docker), desinstalación limpia; LICENSES.txt y FFMPEG-BUILD.txt
 - [ ] Multicast (permiso del servidor y grupo), buscar actualización, abrir al iniciar Windows, firma del instalador
+- [x] Radio, etapa 1 (23 dic 2026): Canales y paquetes → **Radios** (emisoras por paquete, para niños, orden, logo, «Probar»); Nodo TV web con la sección Radio (Opciones, Ajustes, barra del ratón, botón en modo niños), el audio pasa por el Nodo con el permiso del equipo (la TV nunca ve la dirección), .pls/.m3u e ICY resueltos, HLS rechazado por ahora. Probado en navegador contra un Nodo local: MP3, .pls, emisora caída con reintento, modo niños y vertical
+- [ ] Radio, etapa 2: la sección en la app Android (y Windows ya la tiene por Nodo TV)
+- [ ] Radio, etapa 3: emisoras de Nodo Radio con lo que suena ahora; emisoras HLS; las emisoras en el archivo del catálogo
 - [ ] Probar la reproducción en una PC del operador contra un servidor real
 
 ## Fase 4 · EIT, HLS y Web TV — ⏸️

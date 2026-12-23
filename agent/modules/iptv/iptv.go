@@ -236,6 +236,8 @@ type Module struct {
 
 	ffmpeg string // the host's FFmpeg, for the photos of the kids channels (thumbs.go)
 	thumbs thumbs
+
+	radio radioState // where each radio station's stream really is (radio_relay.go)
 }
 
 // Name is the module's id.

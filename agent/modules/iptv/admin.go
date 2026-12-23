@@ -102,6 +102,7 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("PUT /api/v1/iptv/sites/{id}", op(m.putSite))
 	r.Mux.HandleFunc("GET /api/v1/iptv/site-key", op(m.getSiteKey))
 	m.messageRoutes(r.Mux, op, sup)
+	m.radioRoutes(r.Mux, op, tech)
 	m.resellerRoutes(r.Mux, op, r.Reseller)
 	r.Mux.HandleFunc("GET /api/v1/iptv/quality", tech(m.qualityHistory))
 	r.Mux.HandleFunc("GET /api/v1/iptv/audience", op(m.getAudience))

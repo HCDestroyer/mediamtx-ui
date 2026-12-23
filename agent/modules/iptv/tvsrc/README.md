@@ -28,4 +28,5 @@ test (`tvsrc_test.go`) fails when `tv.js` and the pieces differ.
 | `60-overlay-strip.js` | the overlay over the picture, guide data, prefs, picture format and volume, favourites, Canales |
 | `70-settings-guide.js` | Ajustes, Opciones, Guía, reminders of programmes |
 | `80-kids.js` | Niños, kids channels, the family's PIN, bedtime, screen time |
+| `85-radio.js` | Radio: the operator's stations, played through Nodo while the picture rests |
 | `90-remote.js` | remote control and keyboard, controls locked, key handlers, IIFE closing |

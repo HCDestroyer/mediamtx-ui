@@ -109,7 +109,10 @@
     var per = 6;
     var from = Math.floor(Math.max(0, state.kidsSel) / per) * per;
     var list = kidsList();
-    $("kids-exit").className = "kids-exit" + (state.kidsSel < 0 ? " sel" : "");
+    radioDoors();
+    if (state.kidsSel === -2 && $("kids-radio").hidden) state.kidsSel = -1;
+    $("kids-exit").className = "kids-exit" + (state.kidsSel === -1 ? " sel" : "");
+    $("kids-radio").className = "kids-exit kids-radio" + (state.kidsSel === -2 ? " sel" : "");
     list.slice(from, from + per).forEach(function (ci, k) {
       var i = from + k, c = state.channels[ci];
       var t = el("button", "ktile" + (i === state.kidsSel ? " sel" : "") + (c.thumb ? " photo" : ""));

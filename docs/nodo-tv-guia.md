@@ -14,7 +14,7 @@ cuándo está lo más reciente.
 |---|---|---|
 | Abonados | Abonados (con la ficha de cada uno), En línea, Cobros, Migrar | Operador y Atención |
 | Equipos de TV | Equipos, **Calidad**, **Mensajes** | Operador; Atención y Técnico ven Equipos y Calidad |
-| Canales y paquetes | Canales, **Audiencia**, Categorías, Bouquets, Paquetes, Ajustes | Operador |
+| Canales y paquetes | Canales, **Audiencia**, Categorías, Bouquets, Paquetes, **Radios**, Logos, Ajustes | Operador |
 
 **Roles del panel** (Usuarios, solo el administrador los asigna):
 - **Atención**, para quien cobra o atiende: abonados, cobros, equipos de TV y quién está viendo. No ve la parte técnica.
@@ -133,6 +133,28 @@ filtro **Dueño**, junto a Estado, muestra solo las líneas propias, solo las de
 - **FFmpeg es solo el respaldo:** si el servidor lo tiene, la misma imagen sale también en JPEG, que es lo que usa
   Nodo TV web (los TV LG y Samsung no decodifican un fotograma suelto). Sin FFmpeg, la ficha web muestra el logo y el
   programa de ahora.
+
+## Radio en Nodo Play
+
+Canales y paquetes → **Radios** → Agregar emisora. Las emisoras salen en la sección **Radio** de Nodo TV web (LG,
+Samsung, Windows y navegador). La app Android la tendrá en la etapa siguiente.
+
+**Cada emisora** lleva nombre, la dirección de su transmisión (Icecast, SHOUTcast, HTTP, o la .pls/.m3u que da su
+web), un género opcional, el logo (de la galería o una dirección), los paquetes que la escuchan (ninguno elegido:
+todos los abonados), «Para niños», «Visible en las TV» y el orden.
+
+**Probar** abre la emisora desde el Nodo un momento y dice qué encontró: el formato y la calidad («Se escucha: MP3
+64 kbit/s») o por qué no se puede usar. Las transmisiones HLS (.m3u8 con segmentos) todavía no sirven: hay que pedir
+a la emisora su dirección de Icecast o SHOUTcast.
+
+**Cómo llega a la TV:** la TV escucha por el Nodo con un permiso del equipo que vence solo; nunca ve la dirección de
+la emisora. Una TV sin habilitar, un abonado en corte o una emisora de otro paquete no se oyen. Si la emisora se cae,
+la TV lo dice y lo reintenta sola.
+
+**En la TV:** Opciones → Radio, Ajustes → Radio, o el botón Radio de la barra con el ratón. ▲ ▼ elige, OK escucha,
+CH+ CH− pasa a la siguiente, Atrás vuelve al canal. Mientras suena la radio la imagen descansa. En modo niños hay un
+botón **Radio** arriba de los mosaicos y solo salen las emisoras marcadas «Para niños». La TV recuerda la última
+emisora.
 
 ## Mensajes en las TV
 

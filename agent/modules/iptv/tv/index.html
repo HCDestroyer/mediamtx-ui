@@ -213,9 +213,23 @@
   </div>
 </section>
 
+<!-- Radio: the operator's stations, heard through this Nodo while the picture rests. -->
+<section id="radio" class="screen solid" hidden>
+  <div class="guide radio">
+    <div class="guide-head"><h1>Radio</h1><span class="clock"></span></div>
+    <div class="guide-body">
+      <div id="radio-rows" class="guide-rows"></div>
+      <aside id="radio-now" class="radio-now" aria-live="polite"></aside>
+    </div>
+    <div class="hint">▲ ▼ elegir · OK escuchar · CH+ CH− siguiente emisora · Atrás volver a la TV</div>
+  </div>
+  <audio id="radio-audio" preload="none"></audio>
+</section>
+
 <!-- Niños: what to watch, in big friendly tiles. -->
 <section id="kids" class="screen kids" hidden>
   <div class="kids-head"><h1>¿Qué vemos?</h1><span id="kids-left" class="kids-left" hidden></span>
+    <button id="kids-radio" class="kids-exit kids-radio" type="button" hidden><span aria-hidden="true">📻</span> Radio</button>
     <button id="kids-exit" class="kids-exit" type="button"><span aria-hidden="true">🔒</span> Salir del modo niños</button></div>
   <div id="kids-tiles" class="kids-tiles"></div>
   <div id="kids-hint" class="kids-hint">Para salir: sube hasta «Salir del modo niños» o mantén Atrás 3 segundos. Se pide el PIN de la familia.</div>
@@ -321,6 +335,7 @@
   <button id="mb-list" type="button">Canales</button>
   <button id="mb-guide" type="button">Guía</button>
   <button id="mb-opts" type="button">Opciones</button>
+  <button id="mb-radio" type="button" hidden>Radio</button>
   <button id="mb-settings" type="button">Ajustes</button>
   <button id="mb-kids" type="button" hidden>Mis canales</button>
   <button id="mb-kidsexit" type="button" hidden>🔒 Salir del modo niños</button>

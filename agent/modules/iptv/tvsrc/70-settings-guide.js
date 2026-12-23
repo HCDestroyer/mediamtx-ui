@@ -49,6 +49,7 @@
     } else {
       rows.push({ label: "Mi cuenta", note: "Estado de cuenta y cerrar sesión", action: showStatement });
       rows.push({ label: "Prueba de red", note: "Velocidad y estabilidad de la conexión", action: openNet });
+      if (hasRadio()) rows.push({ label: "Radio", note: radioList().length + " emisoras", action: openRadio });
       rows.push({ label: "Otro servidor", note: "Ver los canales de otro servidor con su usuario y contraseña", action: openXtream });
     }
     if (state.config && state.config.kids) {
@@ -190,6 +191,7 @@
         set: function (v) { if (v === state.prefs.fit) delete state.prefs.fitBy[ch.key]; else state.prefs.fitBy[ch.key] = v; },
         show: function (v) { return FITS[v]; }, apply: applyFit });
     }
+    if (hasRadio()) rows.push({ label: "Radio", note: radioList().length + " emisoras", action: openRadio });
     rows.push({ label: "Más ajustes", action: function () { openSettings(); } });
     rows.push({ label: "Cerrar", action: closeQuick });
     return rows;

@@ -271,6 +271,53 @@ paths:
                         image: { type: string, description: "Ruta de su imagen en este servidor (/nodo/v1/imagenes/{hash}); solo en recordatorio, anuncio y evento" }
                         once: { type: boolean, description: "Una sola vez por equipo: al mostrarlo el equipo envía «visto» y el servidor ya no se lo ofrece, aunque se reinstale" }
         "401": { $ref: "#/components/responses/Problema" }
+  /radios:
+    get:
+      summary: Emisoras de radio que escucha este equipo
+      description: |
+        Las emisoras que el operador cargó en el panel (Canales y paquetes → Radios) para el paquete del abonado, en su
+        orden. La app las muestra en su sección Radio; en modo niños, solo las que traen `kids`. `url` pasa por este
+        servidor con el ticket de la lista de canales: la dirección de la emisora nunca llega a la TV. Vacía si el
+        equipo no está habilitado o la cuenta no tiene acceso.
+      responses:
+        "200":
+          description: Las emisoras.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [radios]
+                properties:
+                  radios:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, key, name, url]
+                      properties:
+                        id: { type: integer }
+                        key: { type: string, description: "Estable, para recordar la última emisora (radio:<id>)" }
+                        name: { type: string }
+                        logo: { type: string }
+                        genre: { type: string }
+                        kids: { type: boolean, description: También en modo niños }
+                        url: { type: string, description: "Audio continuo a través de este servidor (/nodo/v1/radio/{token}/{id})" }
+        "401": { $ref: "#/components/responses/Problema" }
+  /radio/{token}/{id}:
+    get:
+      summary: Audio de una emisora, a través de este servidor
+      security: []
+      description: |
+        La URL viene hecha en `url` de `/radios`. El audio llega tal como lo manda la emisora (MP3, AAC u Ogg), sin
+        títulos ICY. Cuenta sin acceso: `403 cuenta_sin_acceso`; emisora que no responde: `502 radio_sin_senal`.
+      parameters:
+        - { name: token, in: path, required: true, description: Ticket firmado de la lista de canales., schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: "Audio continuo" }
+        "401": { description: "Ticket inválido o vencido: pedir de nuevo las emisoras" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { description: "La emisora no existe o no es del paquete del abonado" }
+        "502": { $ref: "#/components/responses/Problema" }
   /imagenes/{hash}:
     get:
       summary: Imagen de un mensaje

@@ -3,6 +3,7 @@
 
 export * from "./iptv/subscribers";
 export * from "./iptv/messages";
+export * from "./iptv/radios";
 export * from "./iptv/lineup";
 export * from "./iptv/billing";
 export * from "./iptv/devices";
