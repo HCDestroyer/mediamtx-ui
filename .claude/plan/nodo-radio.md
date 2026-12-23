@@ -250,7 +250,7 @@ Ideas que no estaban en el pedido pero encajan, ordenadas por valor para una emi
 - Compilar: `EDITION=radio scripts/build-agent.sh`; release solo a pedido: `EDITIONS="radio" scripts/release.sh`
   (los releases necesitan el OK del usuario). El instalador no baja MediaMTX para esta edición.
 
-## Hito 2: panel (2026-12-23, en curso)
+## Hito 2: panel y servidor completo (2026-12-23, hecho)
 
 Hecho: la edición radio tiene su menú (Inicio, Emisoras; Ajustes → Radio para administradores) y esconde lo de TV
 (servicios, canales, reproducción, conexiones, MediaMTX). Archivos: `src/core/agent/radio.ts` (API y ayudas),
