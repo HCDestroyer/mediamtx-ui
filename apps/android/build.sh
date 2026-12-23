@@ -2,9 +2,9 @@
 # apps/android/build.sh: builds Nodo TV for Android (phones, tablets, Android TV, Google TV, boxes, Fire TV) and runs
 # its unit tests. Needs JDK 17, the Android SDK (platform 35) and Gradle; by default it takes them from ~/nodo-build,
 # where they can be installed without root. The APKs land in apps/android/dist/.
-#   bash apps/android/build.sh                 debug APK (accepts any Nodo when no site keys were given)
-#   bash apps/android/build.sh assembleRelease release APK: needs NODO_SITE_KEYS and the NODO_KEYSTORE* variables
-# Build settings (see app/build.gradle.kts): NODO_SERVER, NODO_SITE_KEYS, NODO_TECH_PIN.
+#   bash apps/android/build.sh                 debug APK
+#   bash apps/android/build.sh assembleRelease release APK: needs the NODO_KEYSTORE* variables (the signing key)
+# Build settings (see app/build.gradle.kts): NODO_SERVER, NODO_TECH_PIN.
 set -euo pipefail
 cd "$(dirname "$0")"
 T=${NODO_BUILD_TOOLS:-$HOME/nodo-build}
@@ -13,8 +13,8 @@ export ANDROID_HOME=${ANDROID_HOME:-$T/sdk}
 GRADLE=${GRADLE:-$T/gradle/bin/gradle}
 [ -x "$GRADLE" ] || GRADLE=./gradlew # no local Gradle: the wrapper downloads it
 TASK=${1:-assembleDebug}
-if [ "$TASK" = assembleRelease ] && [ -z "${NODO_SITE_KEYS:-}" ]; then
-  echo "a release needs NODO_SITE_KEYS (IPTV -> Ajustes -> App de Nodo -> clave pública del sitio)" >&2
+if [ "$TASK" = assembleRelease ] && [ ! -f "${NODO_KEYSTORE:-}" ]; then
+  echo "a release needs the signing key: NODO_KEYSTORE, NODO_KEYSTORE_PASS, NODO_KEY_ALIAS, NODO_KEY_PASS" >&2
   exit 1
 fi
 SRC=$PWD
