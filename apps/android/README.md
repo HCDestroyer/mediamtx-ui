@@ -30,6 +30,10 @@ con su propio reproductor y por eso puede usar **multicast**: es la app de los S
 En **Wi-Fi o enlace inalámbrico** (`link: inalambrico`) guarda un colchón mayor; en multicast por Wi-Fi toma un
 `MulticastLock`.
 
+**Audio.** Reproduce con los decodificadores del equipo. Si el equipo no trae el de un audio (AC3, E-AC3 o MP2, que
+llegan en canales de satélite), usa el de FFmpeg que va dentro de la app ([ffmpeg/](ffmpeg/README.md), LGPL 2.1, desde
+la 0.13.0) y el canal no queda mudo. El video lo decodifica siempre el equipo.
+
 ## Control remoto (igual que Nodo TV web)
 
 | Tecla | Hace |

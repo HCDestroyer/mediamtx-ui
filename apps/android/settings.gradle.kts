@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "NodoTV"
-include(":app")
+include(":app", ":ffmpeg")

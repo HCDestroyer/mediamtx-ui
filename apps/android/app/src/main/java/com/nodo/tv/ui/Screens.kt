@@ -510,6 +510,7 @@ fun PayScreen(
     }
 }
 
-/** Version line of the account panel; seven taps open the technician menu on a phone. */
-fun versionText() = "Nodo Play ${BuildConfig.VERSION_NAME}"
+/** Version line of the account panel; seven taps open the technician menu on a phone. It also carries the notice
+ * the LGPL asks for: the audio decoders come from FFmpeg (ffmpeg/README.md). */
+fun versionText() = "Nodo Play ${BuildConfig.VERSION_NAME} · audio con FFmpeg (LGPL 2.1)"
 

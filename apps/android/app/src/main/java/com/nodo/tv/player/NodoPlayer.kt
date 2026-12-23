@@ -158,7 +158,12 @@ class NodoPlayer(
             DefaultLoadControl.Builder().setBufferDurationsMs(2500, 15000, 700, 1500).build()
         }
         // Decoder fallback: a decoder that fails to start gives way to the next one instead of failing the channel.
-        val renderers = DefaultRenderersFactory(context).setEnableDecoderFallback(true).setMediaCodecSelector(codecs)
+        // Extension renderers ON: the device's decoders go first and FFmpeg (ffmpeg/) takes the audio they cannot
+        // play, such as AC3 or MP2 on a phone or box without them, so the channel does not stay silent.
+        val renderers = DefaultRenderersFactory(context)
+            .setEnableDecoderFallback(true)
+            .setMediaCodecSelector(codecs)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         return ExoPlayer.Builder(context, renderers).setLoadControl(load).build().also { p ->
             p.playWhenReady = true
             p.addListener(listener)
@@ -169,6 +174,14 @@ class NodoPlayer(
                     initializedTimestampMs: Long,
                     initializationDurationMs: Long,
                 ) { _decoder.value = decoderName }
+
+                // Says in the log which decoder plays the audio: the device's, or FFmpeg's when it has none.
+                override fun onAudioDecoderInitialized(
+                    eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                    decoderName: String,
+                    initializedTimestampMs: Long,
+                    initializationDurationMs: Long,
+                ) { android.util.Log.i("NodoTV", "audio decoder: $decoderName") }
             })
         }
     }

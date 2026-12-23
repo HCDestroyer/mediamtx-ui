@@ -21,8 +21,8 @@ android {
         applicationId = "com.nodo.tv"
         minSdk = 23
         targetSdk = 35
-        versionCode = 27
-        versionName = "0.12.2"
+        versionCode = 28
+        versionName = "0.13.0"
         buildConfigField("String", "DEFAULT_SERVER", quoted(setting("nodo.server", "NODO_SERVER")))
         buildConfigField("String", "TECH_PIN", quoted(setting("nodo.techPin", "NODO_TECH_PIN")))
     }
@@ -61,7 +61,12 @@ android {
         compose = true
         buildConfig = true
     }
-    packaging { resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF" }
+    packaging {
+        resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+        // Native libraries (FFmpeg, ffmpeg/) go compressed: the APK stays small to download and the system unpacks
+        // them once on install, instead of shipping 3.6 MB of uncompressed libraries for four architectures.
+        jniLibs.useLegacyPackaging = true
+    }
     testOptions { unitTests.isReturnDefaultValues = true }
     lint {
         // Media3's @UnstableApi is opted into class by class; the check cannot see that through Compose lambdas.
@@ -70,7 +75,7 @@ android {
 }
 
 dependencies {
-    val media3 = "1.9.4"
+    val media3: String by rootProject.extra
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
@@ -81,6 +86,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-ui:$media3")
+    // AC3, E-AC3 and MP2 audio when the device has no decoder for them: FFmpeg (LGPL 2.1), see ffmpeg/README.md.
+    implementation(project(":ffmpeg"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     // Ed25519 for the signed site descriptor (Android has it only from API 33). MIT licence.
     // QR of the payment screen. Apache 2.0.

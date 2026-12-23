@@ -1,0 +1,3 @@
+FFmpeg 6.0.2 (573f2b81ebd97da81def2ba762e81b0328547004)
+NDK 26.1.10909125, API 23, decoders: ac3 eac3 mp3 mp2
+License: LGPL version 2.1 or later
