@@ -23,7 +23,7 @@ const (
 	saveDelay = 30 * time.Second
 )
 
-var appKindRe = regexp.MustCompile(`^(webos|tizen)$`)
+var appKindRe = regexp.MustCompile(`^(webos|tizen|windows)$`)
 
 func (m *Module) appsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/apps/check", m.appsGate(m.appsCheck))

@@ -183,7 +183,7 @@ func TestLocalRefusesOtherNames(t *testing.T) {
 	ask := func(host, path string) int {
 		req, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d%s", port, path), nil)
 		req.Host = fmt.Sprintf("%s:%d", host, port)
-		res, err := http.DefaultClient.Do(req)
+		res, err := fresh().Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -201,3 +201,60 @@ func TestLocalRefusesOtherNames(t *testing.T) {
 		t.Errorf("server's Nodo TV: %d", c)
 	}
 }
+
+func TestOtherServerIsReadableFromTheLauncherOnly(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, `{"user_info":{}}`) }))
+	defer up.Close()
+	lg := log.New(io.Discard, "", 0)
+	lns, port, err := listenLocal(t.TempDir(), lg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		for _, ln := range lns {
+			ln.Close()
+		}
+	}()
+	s := &Servers{log: lg, port: port, local: map[string]*proxied{}}
+	if s.player, err = NewPlayer("ffmpeg", t.TempDir(), lg, s.Upstream); err != nil {
+		t.Fatal(err)
+	}
+	serveLocal(lns, s, lg)
+	origin, _ := s.Open(up.URL)
+	ask := func(from string) string {
+		req, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/player_api.php", port), nil)
+		req.Host = strings.TrimPrefix(origin, "http://")
+		req.Header.Set("Origin", from)
+		res, err := fresh().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.Header.Get("Access-Control-Allow-Origin")
+	}
+	if got := ask(s.launcher()); got != s.launcher() {
+		t.Errorf("launcher: %q", got)
+	}
+	if got := ask("http://evil.example"); got != "" {
+		t.Errorf("another page: %q", got)
+	}
+	// The launcher's name also serves the app's Nodo TV, for «Otro servidor».
+	req, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/tv/index.html?direct=1", port), nil)
+	req.Host = fmt.Sprintf("nodo.localhost:%d", port)
+	res, err := fresh().Do(req)
+	if err != nil || res.StatusCode != http.StatusOK || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") {
+		t.Fatalf("launcher's Nodo TV: %v %v", res, err)
+	}
+	res.Body.Close()
+	// And its player: a closed channel answers 410 there, not the launcher's 404.
+	req, _ = http.NewRequest(http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/play/1/index.m3u8", port), nil)
+	req.Host = fmt.Sprintf("nodo.localhost:%d", port)
+	if res, err = fresh().Do(req); err != nil || res.StatusCode != http.StatusGone {
+		t.Fatalf("launcher's player: %v %v", res, err)
+	}
+	res.Body.Close()
+}
+
+// fresh keeps no connection: the tests open the app's port one after another, and a kept connection would reach the
+// server of the test before.
+func fresh() *http.Client { return &http.Client{Transport: &http.Transport{DisableKeepAlives: true}} }

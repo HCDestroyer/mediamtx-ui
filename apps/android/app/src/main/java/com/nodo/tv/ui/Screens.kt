@@ -79,7 +79,7 @@ fun Solid(content: @Composable () -> Unit) {
 
 /** The ring of the loader, around the Nodo mark. */
 @Composable
-fun LoaderRing(sizePx: Int = 96, label: String = "") {
+fun LoaderRing(sizePx: Int = 96, label: String = "", channel: com.nodo.tv.data.Channel? = null) {
     val spin = rememberInfiniteTransition(label = "spin")
     val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart), label = "a")
     Box(Modifier.size(px(sizePx)), contentAlignment = Alignment.Center) {
@@ -90,7 +90,9 @@ fun LoaderRing(sizePx: Int = 96, label: String = "") {
             drawArc(track, 0f, 360f, false, style = Stroke(w))
             drawArc(gold, -90f, 100f, false, style = Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
         }
-        if (label == "Nodo") NodoMark((sizePx * 0.55f).toInt()) else if (label.isNotEmpty()) Mono(label, (sizePx * 0.55f).toInt())
+        // A channel opening shows its logo in the ring, as Nodo TV does; without one, its initials.
+        if (channel != null) Logo(channel, (sizePx * 0.55f).toInt())
+        else if (label == "Nodo") NodoMark((sizePx * 0.55f).toInt()) else if (label.isNotEmpty()) Mono(label, (sizePx * 0.55f).toInt())
     }
 }
 

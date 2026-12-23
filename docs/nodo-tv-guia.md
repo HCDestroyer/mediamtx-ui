@@ -331,8 +331,12 @@ entregado por el otro y el error queda a la vista en la tarjeta.
 - Es la misma Nodo TV web, pero los canales los prepara **FFmpeg dentro de la app**: se escuchan todos los audios
   (también AC3 y MP2, mudos en el navegador) y los canales en MPEG-2 se ven. Ajustes → Prueba de red → **Reproductor**
   dice «el de la app de Windows (con FFmpeg)».
-- **F11** o doble clic en la imagen: pantalla completa. Abre maximizada y vuelve al último canal. La barra de título es
-  la de la app (nombre del servidor, minimizar, maximizar, cerrar) y se esconde sobre el canal hasta mover el mouse.
+- **F11**, doble clic en la imagen o el botón de la barra: pantalla completa. Abre maximizada y vuelve al último canal.
+  La barra de título es la de la app (nombre del servidor, pantalla completa, minimizar, maximizar, cerrar) y se
+  esconde sobre el canal hasta mover el mouse.
+- **Otro servidor** en la pantalla de la dirección, como en LG y Samsung: el servicio de Nodo comprueba que el
+  servidor esté «Habilitado en las apps» y la app entra con el usuario y la contraseña de la línea. Pasa por la app,
+  así que se escuchan todos los audios. Necesita que la versión se compile con `NODO_SERVICE_URL`.
 - Desde la 0.1.1 la app trae su propia Nodo TV: funciona igual con servidores anteriores (probada con v0.9.0), con
   todos los audios. Multicast todavía no.
 - El instalador no está firmado: la primera vez Windows avisa; «Más información» → «Ejecutar de todas formas».

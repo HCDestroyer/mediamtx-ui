@@ -92,7 +92,9 @@
       stop();
       state.attached = attempt;
       var hevc = !!(window.MediaSource && MediaSource.isTypeSupported('video/mp4; codecs="hvc1.1.6.L120.90"'));
-      window.nodoPlay.open({ deliveries: ch.deliveries, audio: audioOf(ch), hevc: hevc }).then(function (r) {
+      // Full addresses: the relay of another server (/tv/xc/…) gives paths.
+      var ds = (ch.deliveries || []).map(function (d) { return { type: d.type, url: new URL(d.url, location.href).href }; });
+      window.nodoPlay.open({ deliveries: ds, audio: audioOf(ch), hevc: hevc }).then(function (r) {
         if (attempt === state.attempt) attach(r.url, ch, attempt);
       }, function () {
         // An address the app does not open (another server's line): the window plays it itself, as a browser does.

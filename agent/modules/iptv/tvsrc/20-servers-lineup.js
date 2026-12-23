@@ -17,10 +17,18 @@
     return "username=" + encodeURIComponent(x.user) + "&password=" + encodeURIComponent(x.pass) + (action ? "&action=" + action : "") + (extra || "");
   }
 
+  // Nodo Play for Windows opens a server of the apps' list through its own address on this computer: the page can
+  // read it without cross-site rules, and the app's FFmpeg plays its channels with every audio.
+  function xcLocal(x) {
+    if (!x || !x.url || kind !== "windows" || !window.nodoPlay || typeof window.nodoPlay.server !== "function") return Promise.resolve(x);
+    return window.nodoPlay.server(x.url).then(function (o) { x.local = o || ""; return x; }, function () { x.local = ""; return x; });
+  }
+  function xcBase(x) { return x.local || x.url; }
+
   // xcFetch asks this Nodo's own Xtream API, or another server's through the relay by its id.
   function xcFetch(x, q) {
     var via = x.sid && !x.url ? "relay" : "direct";
-    var url = x.url ? x.url + "/player_api.php?" + q : x.sid ? "/tv/xc/api?s=" + encodeURIComponent(x.sid) + "&" + q : "/player_api.php?" + q;
+    var url = x.url ? xcBase(x) + "/player_api.php?" + q : x.sid ? "/tv/xc/api?s=" + encodeURIComponent(x.sid) + "&" + q : "/player_api.php?" + q;
     return fetch(url, { cache: "no-store" }).then(function (r) { return { via: via, r: r }; }, function () {
       // Some servers answer a wrong user or password without letting the page read it: it looks like no answer.
       throw new Error("No se pudo entrar a ese servidor. Revise el usuario y la contraseña, o pruebe de nuevo en un momento.");
@@ -54,7 +62,7 @@
   }
 
   function xcLive(x, id) {
-    if (x.url) return x.url + "/live/" + encodeURIComponent(x.user) + "/" + encodeURIComponent(x.pass) + "/" + id + ".m3u8";
+    if (x.url) return xcBase(x) + "/live/" + encodeURIComponent(x.user) + "/" + encodeURIComponent(x.pass) + "/" + id + ".m3u8";
     if (x.sid) return "/tv/xc/live?s=" + encodeURIComponent(x.sid) + "&" + xcQuery(x) + "&id=" + id;
     return "/live/" + encodeURIComponent(x.user) + "/" + encodeURIComponent(x.pass) + "/" + id + ".m3u8";
   }
@@ -71,7 +79,7 @@
         seen[num] = true;
         var id = Number(s.stream_id);
         chans.push({ id: id, key: "xt:" + id, num: num, name: String(s.name || "Canal " + num), category: String(s.category_id || ""),
-          logo: s.stream_icon || "", audio: [], subtitles: [], deliveries: [{ type: "hls", url: xcLive(x, id) }] });
+          logo: s.stream_icon || "", audio: [], subtitles: [], deliveries: xcDeliveries(x, id) });
       });
       chans.sort(function (a, b) { return a.num - b.num; });
       return { version: "xtream", watch: true, cut: false, categories: cats, channels: chans };
@@ -127,6 +135,12 @@
 
   // ---- a server typed by its address: the Nodo service says whether it is enabled for the apps ----
 
+  // The Windows app's FFmpeg takes the channel as MPEG-TS first (it holds on through cuts), HLS when that fails.
+  function xcDeliveries(x, id) {
+    var hls = { type: "hls", url: xcLive(x, id) };
+    if (!x.local) return [hls];
+    return [{ type: "http-ts", url: hls.url.replace(/\.m3u8$/, ".ts") }, hls];
+  }
   var ADDR = "__addr"; // the picker's entry for typing an address
   function addrMode() { return DIRECT || xtPick.sid === ADDR; }
   function showAddr() {
@@ -162,9 +176,9 @@
     // address is used.
     return directCheck(x.addr || x.url, x.svc).then(function (d) {
       if (state.xc === x) { x.url = String(d.url).replace(/\/+$/, ""); x.name = d.nombre; }
-      return xcLoad(true);
+      return xcLocal(x).then(function () { return xcLoad(true); });
     }, function (e) {
-      if (!e.gone) return xcLoad(true);
+      if (!e.gone) return xcLocal(x).then(function () { return xcLoad(true); });
       localStorage.removeItem(KEY_XC);
       state.xc = null;
       openXtream();
@@ -352,6 +366,7 @@
       x.svc = SERVICE;
       x.addr = addr;
       go.textContent = "Entrando…";
+      return xcLocal(x);
     }) : Promise.resolve()).then(function () {
       return xcLogin(x);
     }).then(function () {

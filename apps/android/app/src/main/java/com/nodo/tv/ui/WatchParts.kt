@@ -89,7 +89,7 @@ internal fun StatusLayer(st: PlayState) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         when (st) {
             is PlayState.Tuning -> if (late) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(px(14))) {
-                LoaderRing(110, st.channel.name)
+                LoaderRing(110, st.channel.name, st.channel)
                 Box(Modifier.background(C.panel, RoundedCornerShape(px(20))).padding(horizontal = px(22), vertical = px(10))) {
                     T(st.channel.name, 22, weight = FontWeight.Black, maxLines = 1)
                 }

@@ -22,6 +22,9 @@ fi
 
 # The launcher is the TV apps' one (tv-apps/launcher): it is embedded in the app as it is.
 rm -rf launcher && mkdir launcher && cp "$ROOT"/tv-apps/launcher/* launcher/
+# NODO_SERVICE_URL (the repository variable, as for the TV packages) turns on the launcher's «Otro servidor».
+printf '// Written by build.sh.\nwindow.NODO_DEFAULT_SERVER = "%s";\nwindow.NODO_SERVICE_URL = "%s";\n' "${NODO_SERVER:-}" "${NODO_SERVICE_URL:-}" > launcher/config.js
+[ -n "${NODO_SERVICE_URL:-}" ] || echo "NODO_SERVICE_URL unset: the app has no «Otro servidor»"
 # Nodo TV is the servers' one (agent/modules/iptv/tv): the window runs this copy whatever version the server has.
 rm -rf tv && mkdir tv && cp "$ROOT"/agent/modules/iptv/tv/* tv/
 

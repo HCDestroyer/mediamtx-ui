@@ -2,8 +2,9 @@ package main
 
 // titleBar is the window's own title bar, put in every page of the window (the launcher, Nodo TV, the page shown when
 // the server does not answer) in a shadow root, so neither the page's styles nor its remote-control focus touch it.
-// Dragging it moves the window, a double click maximizes, and its buttons minimize, maximize and close. Over a
-// channel it hides when the mouse rests and comes back when the mouse moves; a page without a picture keeps it shown.
+// Dragging it moves the window, a double click maximizes, and its buttons go full screen, minimize, maximize and
+// close. Over a channel it hides when the mouse rests and comes back when the mouse moves; a page without a picture
+// keeps it shown.
 const titleBar = `(function () {
   if (window.top !== window) return;
   var mark = '<svg viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" rx="28" fill="#b8ff3d"/>' +
@@ -48,6 +49,9 @@ const titleBar = `(function () {
   function paint() {
     if (!host) return;
     host.toggleAttribute("np-solid", !hasPicture());
+    var full = root.getElementById("full");
+    full.textContent = state === "full" ? "\uE73F" : "\uE740";
+    full.title = state === "full" ? "Salir de pantalla completa (F11)" : "Pantalla completa (F11)";
     var max = root.getElementById("max");
     max.textContent = state === "normal" ? "\uE922" : "\uE923";
     max.title = state === "normal" ? "Maximizar" : state === "full" ? "Salir de pantalla completa" : "Restaurar";
@@ -64,12 +68,13 @@ const titleBar = `(function () {
     root.adoptedStyleSheets = [sheet];
     root.innerHTML = "<div class='bar'><div class='drag' id='drag'>" + mark +
       "<span class='name'>Nodo Play</span><span class='where' id='where'></span></div>" +
-      "<div class='b' id='min' title='Minimizar'>\uE921</div><div class='b' id='max'></div>" +
+      "<div class='b' id='full'></div><div class='b' id='min' title='Minimizar'>\uE921</div><div class='b' id='max'></div>" +
       "<div class='b x' id='close' title='Cerrar'>\uE8BB</div></div>";
     document.documentElement.appendChild(host);
     var drag = root.getElementById("drag");
     drag.addEventListener("mousedown", function (e) { if (e.button === 0 && e.detail === 1) window.nodoPlayDrag(); });
     drag.addEventListener("dblclick", function () { window.nodoPlayMaximize(); });
+    root.getElementById("full").addEventListener("click", function () { window.nodoPlayFullscreen(); });
     root.getElementById("min").addEventListener("click", function () { window.nodoPlayMinimize(); });
     root.getElementById("max").addEventListener("click", function () { window.nodoPlayMaximize(); });
     root.getElementById("close").addEventListener("click", function () { window.nodoPlayClose(); });

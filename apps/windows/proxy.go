@@ -99,6 +99,15 @@ func (s *Servers) reverseProxy(p *proxied) http.Handler {
 			pr.Out.Header.Set("X-Forwarded-Host", forwarded)
 			pr.Out.Header.Set("X-Forwarded-Proto", "http")
 		},
+		// «Otro servidor» runs on the launcher's name and asks a server of the apps' list through its own: that one
+		// answer may be read there, and only there.
+		ModifyResponse: func(res *http.Response) error {
+			if launcher := s.launcher(); res.Request.Header.Get("Origin") == launcher {
+				res.Header.Set("Access-Control-Allow-Origin", launcher)
+				res.Header.Add("Vary", "Origin")
+			}
+			return nil
+		},
 		FlushInterval: -1, // events and live streams go through as they come
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			s.log.Printf("server %s: %s %s: %v", p.base, r.Method, r.URL.Path, err)

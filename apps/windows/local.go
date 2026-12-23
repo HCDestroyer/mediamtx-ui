@@ -74,6 +74,15 @@ func serveLocal(lns []net.Listener, servers *Servers, lg *log.Logger) {
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, port, _ := net.SplitHostPort(r.Host)
 		if port == strconv.Itoa(servers.port) && strings.EqualFold(host, launcherHost) {
+			// The launcher's «Otro servidor» opens the app's Nodo TV beside it (tv/index.html?direct=1), and plays
+			// that server's channels through the app's player.
+			if strings.HasPrefix(r.URL.Path, "/play/") && servers.player != nil {
+				servers.player.ServeHTTP(w, r)
+				return
+			}
+			if serveTV(w, r) {
+				return
+			}
 			w.Header().Set("Cache-Control", "no-store")
 			launcher.ServeHTTP(w, r)
 			return
