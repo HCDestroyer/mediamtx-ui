@@ -1,0 +1,253 @@
+# Nodo Radio: servidor de audio y codificador
+
+Edición de Nodo que recibe audio de las emisoras y lo sirve a los oyentes, a TuneIn y a los directorios, con el
+mínimo retardo y el mínimo consumo; y su codificador («Nodo Radio Encoder»), que captura la tarjeta de sonido,
+codifica y empuja el audio al servidor. Misma base que el resto de Nodo: un solo binario Go, el panel HeroUI
+embebido, usuarios, roles, historial, actualizaciones, licencia y túnel WireGuard propios.
+
+Estado (2026-12-23): no había trabajo previo de radio en ninguna rama, worktree ni plan. Hito 1 hecho (abajo).
+
+## Piezas
+
+```
+ ZaraRadio / BUTT / RadioBOSS / Mixxx ──(Icecast SOURCE/PUT, SHOUTcast v1)──┐
+ Nodo Radio Encoder ──(Icecast PUT · SRT · WireGuard)───────────────────────┤
+ Otro servidor Icecast/SHOUTcast (relevo) ──(GET)───────────────────────────┤
+                                                                           ▼
+                                   ┌────────── nodo-agent edición «radio» ──────────┐
+                                   │ puerto de radio (8000)    módulo agent/modules/radio
+                                   │  ├ ingesta: fuentes por punto de montaje       │
+                                   │  ├ anillo por emisora (entramado MP3/AAC/Ogg)  │
+                                   │  ├ metadatos ICY, estadísticas, límites        │
+                                   │  └ salidas: Icecast HTTP · M3U/PLS · status    │
+                                   │ puerto del panel (9980): API /api/v1/radio/…   │
+                                   └────────────────────────────────────────────────┘
+                                                                           │
+             TuneIn, directorios, reproductores, apps, web ◄───────────────┘
+```
+
+- **Servidor**: `agent/modules/radio` (módulo como `iptv` o `nodosvc`) y la edición `agent/cmd/nodo-radio`
+  (`Name: "radio"`, `NoMediaMTX: true`). Releases `nodo-agent-radio_<versión>_linux_<arch>.tar.gz`. Solo librería
+  estándar de Go en el camino del audio; FFmpeg (LGPL, binario aparte) solo para transcodificar cuando se pide.
+- **Codificador**: `apps/radio-encoder/` en Go + WebView2 (igual que Nodo Play para Windows en `apps/windows/`),
+  con captura WASAPI propia y códecs en un binario aparte LGPL (el mismo enfoque de `apps/windows/ffmpeg/build.sh`).
+
+## 1. Ingesta (servidor)
+
+| Protocolo | Quién lo usa | Hito |
+| --- | --- | --- |
+| Icecast 2 `SOURCE /mount` (HTTP/1.0) y `PUT /mount` (Icecast 2.4+, `Expect: 100-continue`), Basic auth | ZaraRadio, BUTT, RadioBOSS, Mixxx, SAM, liquidsoap, ffmpeg `-f mp3 icecast://` | 1 ✔ |
+| SHOUTcast v1 (puerto + 1, contraseña en la primera línea, cabeceras `icy-*`) | ZaraRadio, Winamp/DSP, codificadores viejos | 1 ✔ |
+| Actualización de título: `/admin/metadata?mode=updinfo` (Icecast) y `/admin.cgi?mode=updinfo` (SHOUTcast) | Todos los anteriores | 1 ✔ |
+| SHOUTcast v2 (protocolo «Ultravox 2.1», `uvox`) | BUTT, Sam, DNAS 2 | 3 |
+| SRT (caller/listener, passphrase, `streamid` = emisora) con MPEG-TS + Opus/AAC | Nodo Radio Encoder, ffmpeg, OBS | 2 |
+| RTP/UDP (Opus RFC 7587, AES67/L24 en LAN) | Consolas y equipos de estudio | 3 |
+| Relevo (pull) de otro Icecast/SHOUTcast/HLS | Emisoras que ya tienen servidor | 2 |
+| WebRTC WHIP (Opus) desde el navegador | Locutor remoto sin instalar nada | 4 |
+
+Reglas de la ingesta (hito 1):
+
+- Una fuente por punto de montaje. Una segunda recibe `403 Mountpoint in use` (como Icecast); el operador puede
+  echar a la actual desde el panel.
+- Contraseña propia por emisora; el usuario Basic se ignora (ZaraRadio manda `source`, otros el nombre del montaje).
+  En SHOUTcast v1 la contraseña elige la emisora; se acepta también `contraseña:#n` (formato DNAS 2 heredado).
+- Freno a fuerza bruta: tras 5 contraseñas malas en un minuto, la IP espera 60 s (`429` / cierre).
+- Tiempo sin datos: una fuente que no manda nada en 10 s se cierra (la emisora queda libre para otra).
+- Entramado: el flujo se corta en tramas MP3 (MPEG-1/2/2.5 capa III/II), AAC ADTS y páginas Ogg (Opus, Vorbis,
+  FLAC). Con eso se sabe el formato, el bitrate real, la frecuencia y la duración exacta, y cada oyente empieza en
+  una trama entera. En Ogg se guardan las páginas de cabecera (OpusHead/OpusTags, cabeceras Vorbis) y se mandan
+  primero a cada oyente nuevo. Lo desconocido pasa tal cual.
+
+## 1b. Multienlace y radio siempre en línea
+
+Pedido del usuario: que otra cabina pueda superponerse a la transmisión base, y un fondo o audio de espera para que
+la radio nunca quede fuera del aire. Hecho en el hito 1:
+
+- **Entradas por emisora** (hasta 20): estudio base, cabinas, codificador de respaldo. Cada una con su contraseña y
+  su **prioridad**. Al aire está la entrada viva de mayor prioridad: una cabina con prioridad 10 se superpone al
+  estudio base (0) en cuanto manda audio, y al irse (o al quedar 2 s sin mandar nada) la base vuelve sola. Los
+  oyentes siguen conectados en todos los cambios; empatadas, gana la que llegó primero.
+- **Audio de espera**: un MP3, AAC o Ogg subido al panel que suena en bucle, a su ritmo real, cuando no hay
+  ninguna entrada viva; retoma donde quedó. Con él la emisora está siempre en línea (TuneIn no la da por caída) y
+  el título es el de la emisora o uno propio («En breve volvemos»).
+- En Ogg cada cambio de fuente manda las cabeceras nuevas en línea (flujo encadenado), así el reproductor sigue. En
+  MP3/AAC conviene que todas las entradas usen el mismo formato y bitrate (el panel avisará si difieren).
+- Siguiente (hito 2): **mezcla** en lugar de reemplazo (la cabina habla sobre la música de la base con *ducking*,
+  decodificando y recodificando con FFmpeg solo cuando se pide), aviso en el panel de formatos distintos, y que el
+  codificador muestre quién está al aire y pueda pedir el aire o devolverlo.
+
+## 2. Salidas
+
+| Salida | Para qué | Hito |
+| --- | --- | --- |
+| Icecast HTTP `GET /mount` (MP3, AAC/ADTS, Ogg Opus/Vorbis), cabeceras `icy-*`/`ice-*`, metadatos ICY intercalados (`Icy-MetaData: 1`, `icy-metaint`) | TuneIn, directorios, Winamp/VLC, radios por internet, apps | 1 ✔ |
+| `/mount.m3u`, `/mount.pls`, `/mount.xspf` | Enlaces para webs y reproductores | 1 ✔ (m3u, pls) |
+| `/status-json.xsl` compatible con Icecast | Webs de emisora, widgets «Ahora suena», monitores | 1 ✔ |
+| Transcodificación (FFmpeg, binario aparte): una entrada Opus → MP3 128 k + AAC 64 k + Opus 48 k | TuneIn pide MP3/AAC; móviles con poca banda | 2 |
+| HLS de audio (segmentos AAC/fMP4 de 2 s, LL-HLS con partes de 200 ms) | Apple, Smart TV, CDN | 3 |
+| WebRTC (WHEP, Opus, < 500 ms) y WebSocket+Opus con reproductor propio | Escucha en directo con retardo mínimo | 3 |
+| Reenvío (push) a otro Icecast/SHOUTcast/CDN | Redundancia, plataformas de terceros | 2 |
+| Directorios: YP de Icecast (dir.xiph.org), API de TuneIn AIR para «Ahora suena» | Que la emisora aparezca y muestre el tema | 2 |
+
+TuneIn: acepta un enlace Icecast/SHOUTcast directo (MP3 o AAC), estable, sin redirecciones raras y con
+metadatos ICY. Para el título en la ficha usa su API «AIR» (partnerId, partnerKey, stationId): Nodo llama a esa
+API cuando cambia el tema, con los datos que el operador pega en el panel.
+
+## 3. Rendimiento y retardo
+
+Objetivos medidos en las pruebas de carga (hito 1 tiene la base; se miden en el hito 2):
+
+- **Retardo del servidor**: 0 ms añadidos al directo. Lo que entra se reparte en el mismo instante (anillo con
+  despertar por canal, `TCP_NODELAY`). El retardo lo fija el búfer del reproductor.
+- **Arranque**: ráfaga inicial configurable (por defecto 2 s de audio, medida con la duración real de las tramas),
+  para que el reproductor empiece al momento sin cargar 5-10 s como Icecast con `burst-size` de 64 KiB.
+  `burst = 0` es el modo «retardo mínimo» (la app propia y WebRTC no la necesitan).
+- **Escala**: 10 000 oyentes a 128 kbps (≈1,3 Gb/s) en 4 núcleos; < 10 KiB de memoria por oyente; una sola copia
+  del audio por emisora (anillo de 2 MiB), una copia por oyente al escribir. Oyentes lentos: si se quedan fuera del
+  anillo saltan al directo en una trama entera (se cuenta como salto); si no leen en 30 s se cierran.
+- **Codificador**: captura WASAPI en modo compartido con periodo de 10 ms (exclusivo opcional, 3 ms); Opus 20 ms
+  (10 ms en modo retardo mínimo) ⇒ extremo a extremo < 150 ms en LAN por SRT/WebRTC, < 1 s por Icecast + app
+  propia, 2-4 s en reproductores genéricos. CPU < 2 % de un núcleo para estéreo 48 kHz.
+- **Aceleración por hardware**: el audio no tiene códecs por GPU útiles; lo que acelera es SIMD (Opus y FDK/AAC
+  con AVX2/NEON), MMCSS «Pro Audio» en Windows para el hilo de captura, y en Linux `SO_REUSEPORT` + `sendfile` no
+  aplica (es en vivo) pero sí `writev` por lotes y GSO para UDP/RTP.
+
+## 4. Codificador «Nodo Radio Encoder» (Windows primero)
+
+- **Captura**: WASAPI (dispositivo de entrada, o *loopback* de una salida para tomar «lo que suena» de ZaraRadio sin
+  cables). Lista de dispositivos con nombre, canales y frecuencia; cambio en caliente si se desconecta uno.
+- **Códecs**: Opus (libopus, BSD), AAC-LC/HE-AAC (FDK-AAC no es libre para distribuir: usar el AAC de Media
+  Foundation de Windows, que viene con el sistema, o el `aac` nativo de FFmpeg LGPL), MP3 (LAME es LGPL: en el
+  binario aparte). Varias salidas a la vez (p. ej. Opus a Nodo por SRT + MP3 a un Icecast de terceros).
+- **Envío**: Icecast PUT (compatible con cualquier servidor), SRT a Nodo (retardo mínimo, reintento rápido), y
+  túnel WireGuard (abajo). Reconexión automática con espera creciente; cola local de 30 s para no cortar en un
+  microcorte; aviso si el servidor no acepta.
+- **Interfaz** (WebView2 + HeroUI, en español): vúmetros grandes L/R con pico y clip, estado de cada salida,
+  «Ahora suena» (lee el título de ZaraRadio/RadioBOSS por su archivo de texto o su API, o manual), un botón
+  «Al aire», bandeja del sistema, arranque con Windows, perfiles por emisora. Instalador firmado, actualización
+  sola como Nodo Play.
+- **Procesado opcional**: AGC/normalizador a −16 LUFS (EBU R128), limitador, puerta de ruido, mezcla de micrófono
+  (talkover con *ducking*). Todo en Go puro o en el binario LGPL.
+- Diseño de la interfaz (8 pantallas: unir cabina, Al aire, Multienlace, Audio, Salidas, Ajustes, ventana
+  compacta, menú): https://claude.ai/artifact/WyfS5BwmBoD35HZB4awtfz (privado del usuario).
+- Después: macOS (CoreAudio) y Linux (PipeWire/ALSA), y una versión Android para transmisiones móviles.
+
+## 4b. Cabina en la nube (el cliente en un servidor, manejado por web)
+
+Pedido del usuario: instalar el cliente en un servidor en línea y manejarlo desde el navegador.
+
+- **Un solo programa, dos modos**: el codificador es Go con su interfaz web dentro (WebView2 en Windows). En modo
+  servidor (`nodo-radio-encoder serve`, Linux amd64/arm64, sin pantalla) la misma interfaz se sirve por HTTPS con
+  inicio de sesión de Nodo (usuarios, roles, historial), así se maneja desde cualquier navegador o el móvil.
+- **De dónde sale el audio sin tarjeta de sonido**: (1) el micrófono del locutor desde su navegador por WebRTC
+  (Opus, eco y ruido cancelados por el navegador), (2) listas y AutoDJ con archivos subidos, (3) relevos de otras
+  radios o de un estudio por SRT/RTP/Icecast, (4) dispositivos virtuales de PipeWire/ALSA para programas que corran
+  en el mismo servidor. Todo se mezcla en la cabina (con *ducking* del micrófono sobre la música) y sale codificado.
+- **Retorno al locutor**: escucha del programa con retardo mínimo (WebRTC) y de la cabina misma sin retardo
+  (monitor local en el navegador), con vúmetros iguales a los de Windows.
+- **Instalación**: se instala como Nodo (`install.sh`, servicio systemd), o en el mismo servidor de Nodo Radio
+  como módulo de la edición radio (la «cabina» vive junto al servidor y entrega el audio sin red de por medio), o en
+  otro servidor unido por el túnel WireGuard.
+- **Varias cabinas virtuales** en un servidor (una por programa o por emisora), cada una con su usuario: alquilar
+  cabinas en la nube a emisoras pequeñas que no tienen estudio.
+- Hito 3 junto con el codificador de Windows (comparten código); el mezclador en el servidor usa FFmpeg (LGPL,
+  binario aparte) o Go puro para PCM.
+
+## 5. Enlace WireGuard entre el codificador y el servidor
+
+Nodo ya trae su túnel (`agent/internal/tunnel`: servidor, sitios y **códigos de unión** `nodo-wg1:…`). Nodo Radio
+lo reutiliza:
+
+1. En el panel del servidor: Túnel → «Agregar codificador» genera un código de unión para esa emisora.
+2. En el codificador se pega el código (o se escanea un QR). El codificador levanta WireGuard **dentro del propio
+   proceso** con `wireguard-go` + `netstack` (gVisor, licencias MIT/Apache): no instala driver ni pide permisos de
+   administrador, y no toca las rutas del equipo de la emisora.
+3. El audio va por la dirección privada del túnel (p. ej. `http://10.0.0.1:8000`), cifrado, aunque la emisora esté
+   detrás de un CG-NAT o una red que bloquea puertos. El servidor puede cerrar el puerto de ingesta a internet y
+   aceptarla solo por el túnel (ajuste «Fuentes solo por el túnel»).
+4. Además: el panel ve el estado del codificador (vúmetros, dispositivo, CPU) por el túnel y puede mandarle
+   órdenes (al aire, cambiar de perfil, actualizar).
+
+## 6. Licencia, acceso e identidad
+
+- **Edición** `radio`: se instala y actualiza como las demás (`nodo-agent update` baja `nodo-agent-radio_…`).
+- **Licencia**: la misma del servicio Nodo (`modules/nodosvc`, respuestas firmadas Ed25519 con `NODO_SERVICE_KEY`).
+  Se añade un producto `radio` al plan de la licencia con límites: emisoras, oyentes simultáneos totales,
+  transcodificaciones y codificadores. Revisión diaria firmada; sin conexión se respeta la última respuesta durante
+  7 días; vencida, las emisoras siguen al aire pero no se pueden crear nuevas ni subir límites (nunca se corta una
+  radio en vivo por un fallo de red con el servicio).
+- **Acceso**: usuarios y roles de Nodo (administrador, operador, soporte). Rol nuevo «emisora» (como el de
+  revendedor): ve y maneja solo sus emisoras, su contraseña de fuente, sus estadísticas y su codificador.
+- **Codificador**: inicia sesión con un usuario de Nodo (o con el código de unión), descarga sus perfiles y la
+  contraseña de la fuente; nada de contraseñas escritas a mano.
+- **Oyentes**: emisión pública por defecto; opcional, montajes privados con token (`?token=`) o usuario y
+  contraseña, para radios internas de hotel o de empresa, y límite por IP.
+
+## 7. Panel (edición radio)
+
+Menú: Inicio (emisoras al aire, oyentes ahora, pico del día, alertas), Emisoras, Estadísticas, Túnel, Ajustes,
+Usuarios, Historial. Por emisora:
+
+- Datos: nombre, montaje, género, descripción, web, logo, idioma, contraseña de fuente (mostrar/copiar/rotar).
+- «Cómo conectar»: tarjetas listas para copiar para ZaraRadio, BUTT, RadioBOSS, Mixxx y Nodo Radio Encoder
+  (servidor, puerto, montaje, usuario, contraseña, tipo), y el enlace para TuneIn y la web.
+- En vivo: fuente (programa, IP, desde cuándo, formato, bitrate real), «Ahora suena», oyentes por país/reproductor,
+  botón «Echar fuente», vúmetro calculado en el servidor (picos de las tramas decodificadas, hito 3).
+- Reproductor de prueba en el panel.
+
+## 8. Funciones extra propuestas
+
+Ideas que no estaban en el pedido pero encajan, ordenadas por valor para una emisora:
+
+1. **Respaldo automático (fallback)**: la base ya está (entradas por prioridad + audio de espera). Falta: relevo
+   de otra emisora como entrada, y una **lista de emergencia** de varios archivos en lugar de uno.
+2. **Detector de silencio**: alerta (panel, correo, Telegram/WhatsApp) si la fuente manda silencio o desaparece más de
+   N segundos, y opcionalmente pasa al respaldo.
+3. **Programación y AutoDJ ligero**: horarios por día (programas en vivo, relevos de otra emisora, lista de
+   emergencia), para que la radio nunca quede muda de noche.
+4. **Grabación y podcast**: grabar el aire por programa o 24/7 en bloques de 1 h (sin recodificar), retención por
+   días, descarga, y publicar un programa como podcast (RSS) con un clic. Útil también como registro legal.
+5. **Estadísticas para anunciantes**: oyentes por hora, pico, tiempo medio de escucha (TSL), sesiones, países,
+   reproductores, exportar CSV/PDF. Formato compatible con las cifras que piden las agencias.
+6. **Inserción de anuncios por oyente o por zona** (más adelante): cortes marcados por la fuente, cuñas distintas por
+   país o por plataforma.
+7. **Reproductor web y página de la emisora**: página pública con logo, «Ahora suena», historial de temas y botón
+   de escucha (retardo mínimo con WebSocket/Opus), embebible en la web de la radio con un `<iframe>`.
+8. **App de la emisora**: reusar Nodo Play para escuchar radios (Android TV, Android, Windows), con la lista de las
+   emisoras del servidor.
+9. **Radio para hoteles y FTTH**: la misma radio como canal de audio en Nodo TV (multicast con imagen fija y
+   «Ahora suena» en pantalla), para los clientes actuales de Nodo.
+10. **Locutor remoto**: entrar al aire desde el navegador (WHIP) o el móvil, con retorno del programa con retardo
+    mínimo; varios invitados mezclados en el servidor.
+11. **Normalización de volumen en el servidor** (EBU R128) para relevos con volúmenes distintos.
+12. **Alta disponibilidad**: dos servidores Nodo Radio; el codificador manda a ambos, y un DNS o el reproductor elige
+    el que responde. Reenvío a CDN para grandes audiencias.
+13. **Webhooks y API**: cambios de tema, fuente arriba/abajo, oyentes, para integrar con webs, carteles o Argos.
+
+## Hitos
+
+1. **Ingesta + salida Icecast** (hecho): módulo `radio`, edición `nodo-radio`, puerto de radio con ingesta
+   Icecast (SOURCE/PUT) y SHOUTcast v1, metadatos, entramado MP3/AAC/Ogg, ráfaga medida en ms, oyentes con
+   metadatos ICY, M3U/PLS, `status-json.xsl`, entradas por prioridad (multienlace), audio de espera, API de
+   emisoras y ajustes, pruebas (incluida una con FFmpeg real como codificador y como oyente, MP3 y Opus).
+2. Panel de la edición radio (Emisoras, Cómo conectar, En vivo), respaldo (fallback) y detector de silencio,
+   ingesta SRT, relevo y reenvío, transcodificación con FFmpeg, prueba de carga con 10 000 oyentes, licencia
+   `radio`.
+3. Nodo Radio Encoder para Windows (WASAPI, Opus/AAC/MP3, Icecast y SRT, WireGuard en proceso), HLS/LL-HLS,
+   WebRTC/WebSocket con reproductor propio, grabación.
+4. Programación/AutoDJ, estadísticas para anunciantes, página pública, locutor remoto, SHOUTcast v2, directorios.
+
+## Hito 1: qué hay (2026-12-23)
+
+- `agent/modules/radio`: `radio.go` (módulo, ajustes y emisoras en `<data>/radio.json`), `mount.go` (anillo por
+  emisora, entradas y elección de la que va al aire), `hold.go` (audio de espera), `frames.go` (entramado),
+  `ingest.go` (Icecast y SHOUTcast v1, títulos), `listen.go` (oyentes, ICY, listas, status), `admin.go` (API).
+- `agent/cmd/nodo-radio`: la edición.
+- API (operador o más; la contraseña de fuente solo a operadores):
+  `GET/PUT /api/v1/radio/settings`, `GET/POST /api/v1/radio/stations`, `PUT/DELETE /api/v1/radio/stations/{id}`,
+  `POST /api/v1/radio/stations/{id}/kick` (`{"input": "…"}` o todas), `GET /api/v1/radio/stations/{id}/listeners`,
+  `PUT/DELETE /api/v1/radio/stations/{id}/hold?name=…` (cuerpo: el archivo).
+- Compilar: `EDITION=radio scripts/build-agent.sh`; release solo a pedido: `EDITIONS="radio" scripts/release.sh`
+  (los releases necesitan el OK del usuario). El instalador no baja MediaMTX para esta edición.
+- Falta del hito 1 para usarlo cómodo: páginas del panel (hito 2). Mientras, la API y cualquier encoder ya sirven.
+- Puerto de radio por defecto 8000 (Icecast) y 8001 (SHOUTcast v1); se cambian en los ajustes.

@@ -4,6 +4,7 @@
 # Every edition is built (EDITIONS="full site tv" by default): full is nodo-agent_<version>_linux_<arch>.tar.gz, the
 # others nodo-agent-<edition>_<version>_linux_<arch>.tar.gz. The binary inside is always called nodo-agent, and
 # `nodo-agent update` downloads the tarballs of its own edition.
+# Nodo Radio is built on request: EDITIONS="radio" scripts/release.sh.
 # Usage: [EDITIONS="full site tv"] scripts/release.sh [version]
 set -euo pipefail
 

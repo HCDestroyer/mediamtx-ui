@@ -17,7 +17,7 @@ type command struct {
 
 func commands() []command {
 	return []command{
-		{"edition", "", "print this build's edition (full, site, tv, service)", func([]string) error {
+		{"edition", "", "print this build's edition (full, site, tv, service, radio)", func([]string) error {
 			name := edition.Name
 			if name == "" {
 				name = "full"

@@ -1,0 +1,494 @@
+package radio
+
+import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"nodo/agent/internal/httpx"
+	"nodo/agent/internal/module"
+)
+
+// reserved are paths of the radio port that cannot be a station.
+var reserved = map[string]bool{"admin": true, "admin.cgi": true, "status-json.xsl": true, "status.json": true}
+
+func (m *Module) routes(r module.Router) {
+	const base = "/api/v1/radio"
+	r.Mux.HandleFunc("GET "+base+"/settings", r.Operator(m.getSettings))
+	r.Mux.HandleFunc("PUT "+base+"/settings", r.Admin(m.putSettings))
+	r.Mux.HandleFunc("GET "+base+"/stations", r.Operator(m.listStations))
+	r.Mux.HandleFunc("POST "+base+"/stations", r.Operator(m.postStation))
+	r.Mux.HandleFunc("PUT "+base+"/stations/{id}", r.Operator(m.putStation))
+	r.Mux.HandleFunc("DELETE "+base+"/stations/{id}", r.Operator(m.deleteStation))
+	r.Mux.HandleFunc("POST "+base+"/stations/{id}/kick", r.Operator(m.kickSource))
+	r.Mux.HandleFunc("GET "+base+"/stations/{id}/listeners", r.Operator(m.listListeners))
+	r.Mux.HandleFunc("PUT "+base+"/stations/{id}/hold", r.Operator(m.putHold))
+	r.Mux.HandleFunc("DELETE "+base+"/stations/{id}/hold", r.Operator(m.deleteHold))
+}
+
+func fail(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, ErrInvalid):
+		httpx.WriteError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, ErrNotFound):
+		httpx.WriteError(w, http.StatusNotFound, err.Error())
+	default:
+		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
+	}
+}
+
+// ---- settings ----
+
+type settingsView struct {
+	Settings
+	// Listening is the radio port's addresses; Error why it could not open.
+	Listening []string `json:"listening"`
+	Error     string   `json:"error,omitempty"`
+}
+
+func (m *Module) settingsViewLocked() settingsView {
+	v := settingsView{Settings: m.st.Settings, Listening: []string{}, Error: m.srvErr}
+	if m.srv != nil {
+		a, sc := m.srv.addrs()
+		v.Listening = append(v.Listening, a)
+		if sc != "" {
+			v.Listening = append(v.Listening, sc)
+		}
+	}
+	return v
+}
+
+func (m *Module) getSettings(w http.ResponseWriter, _ *http.Request) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	httpx.WriteJSON(w, http.StatusOK, m.settingsViewLocked())
+}
+
+func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
+	s := defaultSettings()
+	if !httpx.DecodeBodyMax(w, r, &s, 4<<10) {
+		return
+	}
+	if err := cleanSettings(&s); err != nil {
+		fail(w, err)
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ports := s.Port != m.st.Settings.Port || s.shoutcastPort() != m.st.Settings.shoutcastPort()
+	m.st.Settings = s
+	if err := m.save(); err != nil {
+		fail(w, err)
+		return
+	}
+	if ports || m.srv == nil {
+		m.restartLocked()
+	}
+	httpx.WriteJSON(w, http.StatusOK, m.settingsViewLocked())
+}
+
+func cleanSettings(s *Settings) error {
+	if s.Port < 1 || s.Port > 65535 {
+		return fmt.Errorf("%w: the radio port is 1 to 65535", ErrInvalid)
+	}
+	if s.ShoutcastPort < -1 || s.ShoutcastPort > 65535 || (s.ShoutcastPort > 0 && s.ShoutcastPort == s.Port) ||
+		s.shoutcastPort() > 65535 {
+		return fmt.Errorf("%w: the SHOUTcast port is another port, 0 (the radio port + 1) or -1 (off)", ErrInvalid)
+	}
+	if s.BurstMs < 0 || s.BurstMs > 30000 {
+		return fmt.Errorf("%w: the burst is 0 to 30000 ms", ErrInvalid)
+	}
+	if s.MetaInt != 0 && (s.MetaInt < 1024 || s.MetaInt > 65536) {
+		return fmt.Errorf("%w: the title interval is 1024 to 65536 bytes, or 0 for none", ErrInvalid)
+	}
+	if s.MaxListeners < 0 {
+		return fmt.Errorf("%w: the listener limit is 0 (none) or more", ErrInvalid)
+	}
+	s.PublicURL = strings.TrimRight(strings.TrimSpace(s.PublicURL), "/")
+	if s.PublicURL != "" && !strings.HasPrefix(s.PublicURL, "http://") && !strings.HasPrefix(s.PublicURL, "https://") {
+		return fmt.Errorf("%w: the public address is http(s)://<host>[:port]", ErrInvalid)
+	}
+	return nil
+}
+
+// ---- stations ----
+
+// sourceView is a connected source of a station.
+type sourceView struct {
+	Input    string    `json:"input"`
+	Name     string    `json:"name"`
+	Addr     string    `json:"addr,omitempty"`
+	Agent    string    `json:"agent,omitempty"`
+	Since    time.Time `json:"since"`
+	Bytes    uint64    `json:"bytes"`
+	Alive    bool      `json:"alive"` // sending audio now
+	OnAir    bool      `json:"onAir"`
+	Hold     bool      `json:"hold,omitempty"`
+	Format   Format    `json:"format,omitempty"`
+	Kbps     int       `json:"kbps,omitempty"`
+	Title    string    `json:"title,omitempty"`
+	Priority int       `json:"priority"`
+}
+
+// liveView is the live state of a station.
+type liveView struct {
+	OnAir       bool         `json:"onAir"`
+	Input       string       `json:"input,omitempty"` // input on the air; "hold" for the waiting audio
+	Since       time.Time    `json:"since,omitempty"`
+	Title       string       `json:"title,omitempty"`
+	Format      Format       `json:"format,omitempty"`
+	ContentType string       `json:"contentType,omitempty"`
+	Kbps        int          `json:"kbps,omitempty"`
+	Rate        int          `json:"rate,omitempty"`
+	Listeners   int          `json:"listeners"`
+	Peak        int          `json:"peak"`
+	Sessions    uint64       `json:"sessions"`
+	BytesOut    uint64       `json:"bytesOut"`
+	Switches    uint64       `json:"switches"`
+	Sources     []sourceView `json:"sources"`
+}
+
+func (m *mount) view() liveView {
+	now := time.Now()
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	v := liveView{OnAir: m.active != nil, Title: m.title, Format: m.format, ContentType: m.ctype, Kbps: m.kbps, Rate: m.rate,
+		Listeners: len(m.listeners), Peak: m.peak, Sessions: m.sessions, BytesOut: m.bytesOut.Load(), Switches: m.switches,
+		Sources: []sourceView{}}
+	if m.active != nil {
+		v.Since = m.onAirAt
+		v.Input = m.active.input
+		if m.active.hold {
+			v.Input = "hold"
+		}
+	}
+	for _, f := range m.feeders {
+		v.Sources = append(v.Sources, sourceView{Input: f.input, Name: f.name, Addr: f.addr, Agent: f.agent, Since: f.since,
+			Bytes: f.bytes.Load(), Alive: f.alive(now), OnAir: f == m.active, Hold: f.hold, Format: f.format, Kbps: f.kbps,
+			Title: f.title, Priority: f.priority})
+	}
+	return v
+}
+
+type stationView struct {
+	Station
+	Live liveView `json:"live"`
+}
+
+func (m *Module) listStations(w http.ResponseWriter, _ *http.Request) {
+	out := []stationView{}
+	for _, s := range m.stationsSorted() {
+		v := stationView{Station: s, Live: liveView{Sources: []sourceView{}}}
+		if _, mt, ok := m.lookup(s.ID); ok {
+			v.Live = mt.view()
+		}
+		out = append(out, v)
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+// newPassword is a source password that is easy to type into an encoder.
+func newPassword() string {
+	const alphabet = "abcdefghijkmnpqrstuvwxyzACDEFGHJKLMNPQRTUVWXY34679"
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	for i := range b {
+		b[i] = alphabet[int(b[i])%len(alphabet)]
+	}
+	return string(b)
+}
+
+// cleanStationLocked checks a station and fills what the operator may leave out (input ids and passwords).
+func (m *Module) cleanStationLocked(s *Station) error {
+	s.ID = strings.TrimSpace(s.ID)
+	low := strings.ToLower(s.ID)
+	if !mountRe.MatchString(s.ID) || reserved[low] || strings.HasSuffix(low, ".m3u") || strings.HasSuffix(low, ".pls") {
+		return fmt.Errorf("%w: the mount point is letters, digits, '.', '_' or '-' (up to 64), e.g. live or stream.mp3", ErrInvalid)
+	}
+	s.Name = strings.TrimSpace(s.Name)
+	if s.Name == "" || len(s.Name) > 100 {
+		return fmt.Errorf("%w: the station needs a name (up to 100 characters)", ErrInvalid)
+	}
+	if len(s.Description) > 500 || len(s.Genre) > 100 || len(s.URL) > 300 || len(s.HoldTitle) > 200 {
+		return fmt.Errorf("%w: a text is too long", ErrInvalid)
+	}
+	if s.MaxListeners < 0 {
+		return fmt.Errorf("%w: the listener limit is 0 (none) or more", ErrInvalid)
+	}
+	if len(s.Inputs) == 0 {
+		s.Inputs = []Input{{ID: "main", Name: "Estudio", Priority: 0}}
+	}
+	if len(s.Inputs) > 20 {
+		return fmt.Errorf("%w: a station has up to 20 inputs", ErrInvalid)
+	}
+	ids := map[string]bool{}
+	for i := range s.Inputs {
+		in := &s.Inputs[i]
+		in.ID, in.Name = strings.TrimSpace(in.ID), strings.TrimSpace(in.Name)
+		if in.ID == "" {
+			in.ID = fmt.Sprintf("in%d", i+1)
+		}
+		if !inputRe.MatchString(in.ID) || ids[in.ID] || in.ID == "hold" {
+			return fmt.Errorf("%w: input ids are unique letters, digits, '_' or '-'", ErrInvalid)
+		}
+		ids[in.ID] = true
+		if len(in.Name) > 100 {
+			return fmt.Errorf("%w: an input name is up to 100 characters", ErrInvalid)
+		}
+		if in.Priority < -1000 || in.Priority > 1000 {
+			return fmt.Errorf("%w: a priority is -1000 to 1000", ErrInvalid)
+		}
+		if in.Password == "" {
+			in.Password = newPassword()
+		}
+		if len(in.Password) < 8 || len(in.Password) > 100 || strings.ContainsAny(in.Password, ":\r\n") {
+			return fmt.Errorf("%w: a source password is 8 to 100 characters, without ':'", ErrInvalid)
+		}
+	}
+	// SHOUTcast v1 sources send only a password, so every password is unique on the server.
+	seen := map[string]bool{}
+	for _, in := range s.Inputs {
+		if seen[in.Password] {
+			return fmt.Errorf("%w: two inputs have the same password", ErrInvalid)
+		}
+		seen[in.Password] = true
+	}
+	for _, o := range m.st.Stations {
+		if o.ID == s.ID {
+			continue
+		}
+		for _, in := range o.Inputs {
+			if seen[in.Password] {
+				return fmt.Errorf("%w: another station uses that password", ErrInvalid)
+			}
+		}
+	}
+	return nil
+}
+
+func (m *Module) postStation(w http.ResponseWriter, r *http.Request) {
+	var s Station
+	if !httpx.DecodeBody(w, r, &s) {
+		return
+	}
+	s.Hold = ""
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.cleanStationLocked(&s); err != nil {
+		fail(w, err)
+		return
+	}
+	for _, o := range m.st.Stations {
+		if strings.EqualFold(o.ID, s.ID) {
+			fail(w, fmt.Errorf("%w: that mount point exists", ErrInvalid))
+			return
+		}
+	}
+	m.st.Stations = append(m.st.Stations, s)
+	if err := m.save(); err != nil {
+		fail(w, err)
+		return
+	}
+	m.openLocked(s)
+	httpx.WriteJSON(w, http.StatusCreated, s)
+}
+
+func (m *Module) putStation(w http.ResponseWriter, r *http.Request) {
+	var s Station
+	if !httpx.DecodeBody(w, r, &s) {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i, old := m.stationLocked(r.PathValue("id"))
+	if old == nil {
+		fail(w, ErrNotFound)
+		return
+	}
+	s.ID, s.Hold = old.ID, old.Hold
+	if err := m.cleanStationLocked(&s); err != nil {
+		fail(w, err)
+		return
+	}
+	prev := *old
+	m.st.Stations[i] = s
+	if err := m.save(); err != nil {
+		m.st.Stations[i] = prev
+		fail(w, err)
+		return
+	}
+	mt := m.mounts[s.ID]
+	switch {
+	case s.Disabled:
+		m.closeLocked(s.ID)
+	case mt == nil:
+		m.openLocked(s)
+	default:
+		mt.setDefaultTitle(holdTitle(s))
+		mt.updateInputs(s.Inputs)
+	}
+	httpx.WriteJSON(w, http.StatusOK, s)
+}
+
+// updateInputs applies edited inputs to the connected sources: a removed input or a new password disconnects them,
+// a new priority applies at once.
+func (m *mount) updateInputs(inputs []Input) {
+	byID := map[string]Input{}
+	for _, in := range inputs {
+		byID[in.ID] = in
+	}
+	m.mu.Lock()
+	var kicks []func()
+	for _, f := range m.feeders {
+		if f.hold {
+			continue
+		}
+		in, ok := byID[f.input]
+		if !ok || in.Password != f.password {
+			if f.kick != nil {
+				kicks = append(kicks, f.kick)
+			}
+			continue
+		}
+		f.priority = in.Priority
+		if in.Name != "" {
+			f.name = in.Name
+		}
+	}
+	m.pickLocked(time.Now())
+	m.mu.Unlock()
+	for _, k := range kicks {
+		k()
+	}
+}
+
+func (m *Module) deleteStation(w http.ResponseWriter, r *http.Request) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i, s := m.stationLocked(r.PathValue("id"))
+	if s == nil {
+		fail(w, ErrNotFound)
+		return
+	}
+	id := s.ID
+	m.st.Stations = append(m.st.Stations[:i], m.st.Stations[i+1:]...)
+	if err := m.save(); err != nil {
+		fail(w, err)
+		return
+	}
+	m.closeLocked(id)
+	_ = os.Remove(m.holdPath(id))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (m *Module) kickSource(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Input string `json:"input"`
+	}
+	if r.ContentLength != 0 && !httpx.DecodeBody(w, r, &body) {
+		return
+	}
+	_, mt, ok := m.lookup(r.PathValue("id"))
+	if !ok {
+		fail(w, ErrNotFound)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]int{"kicked": mt.kick(body.Input)})
+}
+
+type listenerView struct {
+	Addr  string    `json:"addr"`
+	Agent string    `json:"agent,omitempty"`
+	Since time.Time `json:"since"`
+	Bytes uint64    `json:"bytes"`
+	Skips int64     `json:"skips,omitempty"`
+}
+
+func (m *Module) listListeners(w http.ResponseWriter, r *http.Request) {
+	_, mt, ok := m.lookup(r.PathValue("id"))
+	if !ok {
+		fail(w, ErrNotFound)
+		return
+	}
+	mt.mu.RLock()
+	out := make([]listenerView, 0, len(mt.listeners))
+	for l := range mt.listeners {
+		out = append(out, listenerView{Addr: l.addr, Agent: l.agent, Since: l.since, Bytes: l.bytes.Load(), Skips: l.skips.Load()})
+	}
+	mt.mu.RUnlock()
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+// putHold takes the waiting audio as the raw body (?name= is the file's name, for the panel).
+func (m *Module) putHold(w http.ResponseWriter, r *http.Request) {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, holdMax))
+	if err != nil {
+		fail(w, fmt.Errorf("%w: the waiting audio is up to %d MiB", ErrInvalid, holdMax>>20))
+		return
+	}
+	tr, err := parseTrack(data)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	name := strings.TrimSpace(r.URL.Query().Get("name"))
+	if name == "" || len(name) > 200 {
+		name = "audio"
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i, s := m.stationLocked(r.PathValue("id"))
+	if s == nil {
+		fail(w, ErrNotFound)
+		return
+	}
+	if err := os.MkdirAll(filepath.Join(m.dir, holdDir), 0o755); err != nil {
+		fail(w, err)
+		return
+	}
+	p := m.holdPath(s.ID)
+	if err := os.WriteFile(p+".tmp", data, 0o644); err != nil {
+		fail(w, err)
+		return
+	}
+	if err := os.Rename(p+".tmp", p); err != nil {
+		fail(w, err)
+		return
+	}
+	m.st.Stations[i].Hold = name
+	if err := m.save(); err != nil {
+		fail(w, err)
+		return
+	}
+	if mt := m.mounts[s.ID]; mt != nil {
+		m.startHoldLocked(m.st.Stations[i], mt)
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"hold": name, "seconds": tr.total.Seconds(), "format": tr.b.format})
+}
+
+func (m *Module) deleteHold(w http.ResponseWriter, r *http.Request) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i, s := m.stationLocked(r.PathValue("id"))
+	if s == nil {
+		fail(w, ErrNotFound)
+		return
+	}
+	m.st.Stations[i].Hold = ""
+	if err := m.save(); err != nil {
+		fail(w, err)
+		return
+	}
+	if cancel := m.holds[s.ID]; cancel != nil {
+		cancel()
+		delete(m.holds, s.ID)
+	}
+	_ = os.Remove(m.holdPath(s.ID))
+	w.WriteHeader(http.StatusNoContent)
+}
