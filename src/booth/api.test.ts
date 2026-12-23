@@ -4,8 +4,11 @@ import { meterShare, parseTarget, targetUrl, totalKbps } from "./api";
 describe("booth targets", () => {
   it("writes and reads back an SRT address", () => {
     const url = targetUrl({ protocol: "srt", host: "radio.example", port: "", mount: "live", password: "a:b c" });
-    expect(url).toBe("srt://radio.example:9000?streamid=live%3Aa%3Ab%20c");
-    expect(parseTarget(url)).toEqual({ protocol: "srt", host: "radio.example", port: "9000", mount: "live", password: "a:b c" });
+    expect(url).toBe("srt://radio.example:8890?streamid=live%3Aa%3Ab%20c");
+    expect(parseTarget(url)).toEqual({ protocol: "srt", host: "radio.example", port: "8890", mount: "live", password: "a:b c", meta: "8000" });
+    const other = targetUrl({ protocol: "srt", host: "10.0.0.1", port: "8890", mount: "live", password: "pw", meta: "18100" });
+    expect(other).toBe("srt://10.0.0.1:8890?streamid=live%3Apw&meta=18100");
+    expect(parseTarget(other)?.meta).toBe("18100");
   });
   it("writes and reads back an Icecast address", () => {
     const url = targetUrl({ protocol: "icecast", host: "10.0.0.1", port: "8000", mount: "/live", password: "p@ss/1" });

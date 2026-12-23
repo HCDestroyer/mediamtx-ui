@@ -26,7 +26,21 @@ type fakeIcecast struct {
 	conns    []*bytes.Buffer
 	headers  []http.Header
 	titles   []string
+	paths    []string // each connection's mount
 	refuse   bool
+}
+
+// connsTo counts the connections to a mount.
+func (f *fakeIcecast) connsTo(path string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, p := range f.paths {
+		if p == path {
+			n++
+		}
+	}
+	return n
 }
 
 func newFakeIcecast(t *testing.T, password string) *fakeIcecast {
@@ -75,6 +89,7 @@ func (f *fakeIcecast) serve(c net.Conn) {
 	f.mu.Lock()
 	f.conns = append(f.conns, buf)
 	f.headers = append(f.headers, req.Header)
+	f.paths = append(f.paths, req.URL.Path)
 	f.mu.Unlock()
 	b := make([]byte, 4096)
 	for {
@@ -129,7 +144,7 @@ func TestParseTarget(t *testing.T) {
 		{in: "http://:pw@10.0.0.1/live", kind: "icecast", host: "10.0.0.1:8000", mount: "/live", user: "source", pass: "pw"},
 		{in: "https://dj:pw@tv.example/a%20b", kind: "icecast", host: "tv.example:443", mount: "/a%20b", user: "dj", pass: "pw"},
 		{in: "srt://10.0.0.1:9000?streamid=live:pw", kind: "srt", host: "10.0.0.1:9000", sid: "live:pw"},
-		{in: "srt://:pw@10.0.0.1/live", kind: "srt", host: "10.0.0.1:9000", sid: "live:pw"},
+		{in: "srt://:pw@10.0.0.1/live", kind: "srt", host: "10.0.0.1:8890", sid: "live:pw"},
 		{in: "icecast://tv.example:8000/live", err: "password"},
 		{in: "icecast://source:pw@tv.example:8000", err: "mount point"},
 		{in: "rtmp://tv.example/live", err: "must start"},
@@ -327,6 +342,91 @@ func TestSRTRefusal(t *testing.T) {
 		msg := "connection rejected: REJECT (" + strconv.FormatUint(uint64(code), 32) + ")"
 		if got := srtRefusal(msg).Error(); !strings.Contains(got, want) {
 			t.Errorf("%d: %s", code, got)
+		}
+	}
+}
+
+// TestReconfigure: changing one output leaves the others on their connections; a new input restarts them all.
+func TestReconfigure(t *testing.T) {
+	ff := needFFmpeg(t)
+	srv := newFakeIcecast(t, "pw")
+	addr := srv.ln.Addr().String()
+	out := func(id string, kbps int) Output {
+		return Output{ID: id, URL: "icecast://source:pw@" + addr + "/" + id, Codec: "mp3", Kbps: kbps}
+	}
+	cfg := Config{Input: "tone", Outputs: []Output{out("a", 128), out("b", 128)}}
+	e, err := New(cfg, ff, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	e.Start(ctx)
+	defer e.Stop()
+	e.SetOnAir(true)
+	state := func(id string) OutputStatus {
+		for _, o := range e.Status().Outputs {
+			if o.ID == id {
+				return o
+			}
+		}
+		return OutputStatus{}
+	}
+	waitFor(t, "a and b on the air", 10*time.Second, func() bool {
+		return state("a").Bytes > 8000 && state("b").Bytes > 8000
+	})
+	bBytes := state("b").Bytes
+	// b changes its bitrate, c is new: a stays on its connection.
+	cfg.Outputs = []Output{out("a", 128), out("b", 96), out("c", 64)}
+	if err := e.Reconfigure(cfg); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "b again and c", 10*time.Second, func() bool {
+		return srv.connsTo("/b") == 2 && srv.connsTo("/c") == 1 && state("b").State == StateOnAir && state("c").State == StateOnAir
+	})
+	if n := srv.connsTo("/a"); n != 1 || state("a").State != StateOnAir {
+		t.Fatalf("a reconnected: %d connections, %s", n, state("a").State)
+	}
+	if st := state("b"); st.Kbps != 96 || st.Bytes < bBytes {
+		t.Fatalf("b after the change: %+v", st)
+	}
+	// b goes away.
+	cfg.Outputs = []Output{out("a", 128), out("c", 64)}
+	if err := e.Reconfigure(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if s := e.Status(); len(s.Outputs) != 2 || state("b").ID != "" {
+		t.Fatalf("b still there: %+v", s.Outputs)
+	}
+	if err := e.Reconfigure(Config{Outputs: []Output{{URL: "ftp://x/y"}}}); err == nil {
+		t.Fatal("a bad configuration was taken")
+	}
+	// A new input: every output starts again from it.
+	cfg.Input = "tone:880"
+	if err := e.Reconfigure(cfg); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "all again on the new input", 10*time.Second, func() bool {
+		return srv.connsTo("/a") == 2 && srv.connsTo("/c") == 2 && e.Status().Input.ID == "tone:880" &&
+			state("a").State == StateOnAir && state("c").State == StateOnAir
+	})
+}
+
+func TestTitleTarget(t *testing.T) {
+	for in, want := range map[string]string{
+		"srt://10.0.0.1:8890?streamid=live:se:cr":                  "10.0.0.1:8000 /live se:cr",
+		"srt://10.0.0.1?streamid=publish:live:pw&meta=18100":       "10.0.0.1:18100 /live pw",
+		"srt://radio.example?streamid=live&passphrase=long-secret": "radio.example:8000 /live long-secret",
+		"srt://10.0.0.1?streamid=live:pw&meta=0":                   "",
+		"icecast://source:pw@10.0.0.1:8000/live":                   "10.0.0.1:8000 /live pw",
+	} {
+		tg, _ := parseTarget(in)
+		got := ""
+		if tt, ok := titleTarget(tg); ok {
+			got = tt.host + " " + tt.mount + " " + tt.password
+		}
+		if got != want {
+			t.Errorf("%s: %q, want %q", in, got, want)
 		}
 	}
 }

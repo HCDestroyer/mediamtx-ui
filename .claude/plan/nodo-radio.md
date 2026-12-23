@@ -456,6 +456,11 @@ vuelto a levantar con la cabina al aire (se reconecta sola). Pruebas en Windows 
   ventana abre en Windows 11. Arreglado de paso: la clave SRT con «:» se veía en parte en la dirección mostrada, y
   un rechazo SRT por entrada ocupada se mostraba como clave equivocada.
 
-Siguen: cambiar una salida sin reiniciar las demás (hoy guardar ajustes reconecta todas un instante), el título por
-SRT (va solo por Icecast), el FFmpeg LGPL propio (libopus, libmp3lame, aac; muxers ogg, adts, mp3, mpegts) e
+Después, el mismo día: guardar ajustes ya no corta lo que no cambió (una salida igual sigue en su conexión; una
+nueva o cambiada arranca, una quitada para; otra entrada se abre al momento y las salidas siguen desde ella); el
+título también va por SRT, al puerto web de la emisora (`?meta=<puerto>`, 8000 por defecto, `0` para no enviarlo),
+con la clave del stream id; y el puerto SRT por defecto de la cabina es el de Nodo Radio (8890). Probado contra el
+agente real: título con acentos por SRT, y cambiar la otra salida sin que la SRT se reconecte.
+
+Siguen: el FFmpeg LGPL propio (libopus, libmp3lame, aac; muxers ogg, adts, mp3, mpegts) e
 instalador, WireGuard dentro del proceso, el código de unión de Nodo, y la automatización v1.

@@ -38,7 +38,7 @@ con `npm run build:booth` y queda en `web/dist`.
 nodo-radio-encoder devices
 nodo-radio-encoder run -in loopback -out "icecast://source:<clave>@radio.example:8000/live" -codec mp3 -kbps 128 \
   -name "Mi Radio" -title-file "C:\ZaraRadio\tema.txt"
-nodo-radio-encoder run -in tone -out "srt://radio.example:9000?streamid=live:<clave>" -codec aac -kbps 96
+nodo-radio-encoder run -in tone -out "srt://radio.example:8890?streamid=live:<clave>" -codec aac -kbps 96
 nodo-radio-encoder run -config cabina.json
 ```
 
@@ -52,7 +52,7 @@ el id de un dispositivo de `devices`. FFmpeg se busca junto al programa y si no 
   "input": "loopback",
   "station": {"name": "Mi Radio", "genre": "Variada"},
   "outputs": [
-    {"id": "nodo", "url": "srt://radio.example:9000?streamid=live:<clave>", "codec": "aac", "kbps": 128},
+    {"id": "nodo", "url": "srt://radio.example:8890?streamid=live:<clave>", "codec": "aac", "kbps": 128},
     {"id": "otro", "url": "icecast://source:<clave>@otro.example:8000/radio", "codec": "mp3", "kbps": 128}
   ]
 }

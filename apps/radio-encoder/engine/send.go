@@ -177,6 +177,45 @@ func sendTitle(ctx context.Context, t target, title string) error {
 	return nil
 }
 
+// titleMetaPort is the web port titles go to for an SRT output, unless its address says another (?meta=<port>,
+// ?meta=0 for none): Nodo Radio's radio port, where /admin/metadata takes the input's password.
+const titleMetaPort = "8000"
+
+// titleTarget is where an output's titles go: an Icecast output's own server, or for SRT (which has no place for
+// them) the same server's web port with the station and password of the stream id.
+func titleTarget(t target) (target, bool) {
+	if t.kind == "icecast" {
+		return t, true
+	}
+	port := t.query.Get("meta")
+	if port == "" {
+		port = titleMetaPort
+	}
+	if port == "0" {
+		return target{}, false
+	}
+	station, pass, _ := strings.Cut(strings.TrimPrefix(t.streamID, "publish:"), ":")
+	if pass == "" {
+		pass = t.query.Get("passphrase") // an encrypted stream names only the station: the passphrase is the password
+	}
+	host, _, _ := net.SplitHostPort(t.host)
+	if station == "" || pass == "" || host == "" {
+		return target{}, false
+	}
+	return target{kind: "icecast", host: net.JoinHostPort(host, port), mount: "/" + station, user: "source", password: pass}, true
+}
+
+// sendTitleSoon sends the title of an output that just connected: the server may not have taken the source yet,
+// so it tries a few times.
+func sendTitleSoon(ctx context.Context, t target, title string) {
+	for i := 0; i < 4; i++ {
+		if sendTitle(ctx, t, title) == nil {
+			return
+		}
+		sleep(ctx, time.Second)
+	}
+}
+
 // srtLink sends MPEG-TS over SRT in whole transport packets, 7 to a datagram.
 type srtLink struct {
 	c    srt.Conn

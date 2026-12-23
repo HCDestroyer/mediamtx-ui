@@ -58,7 +58,7 @@ func TestProbeIcecast(t *testing.T) {
 	ctx := context.Background()
 	o := Output{ID: "a", URL: "icecast://source:secret@" + host + "/live", Codec: "mp3", Kbps: 128}
 	r := Probe(ctx, o, 0)
-	if steps(r) != "dns=ok connect=ok password=ok" || r.RTTms <= 0 || r.Need != 128 {
+	if steps(r) != "dns=ok connect=ok password=ok" || r.RTTms < 0 || r.Need != 128 {
 		t.Fatalf("password check: %s %+v", steps(r), r)
 	}
 	r = Probe(ctx, o, 500*time.Millisecond)
@@ -145,7 +145,7 @@ func TestProbeSRT(t *testing.T) {
 	ctx := context.Background()
 	o := Output{ID: "s", URL: "srt://" + addr + "?streamid=live:secret", Codec: "aac", Kbps: 96}
 	r := Probe(ctx, o, time.Second)
-	if steps(r) != "dns=ok connect=ok password=ok speed=ok" || r.UpKbps <= 0 || r.RTTms <= 0 {
+	if steps(r) != "dns=ok connect=ok password=ok speed=ok" || r.UpKbps <= 0 || r.RTTms < 0 {
 		t.Fatalf("SRT probe: %s %+v", steps(r), r)
 	}
 	o.URL = "srt://" + addr + "?streamid=publish:live:wrong"

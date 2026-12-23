@@ -90,8 +90,10 @@ export const booth = {
     mono: "Mono",
     enabled: "Activa",
     srtNoOpus: "Por SRT el audio va en AAC o MP3.",
+    meta: "Puerto web de la emisora",
+    metaHelp: "Por ahí van los títulos de lo que suena (SRT no los lleva). En Nodo Radio es el puerto de la radio; 0 para no enviarlos.",
     paste: "Pegar dirección",
-    pasteHelp: "icecast://source:clave@servidor:8000/emisora o srt://servidor:9000?streamid=emisora:clave",
+    pasteHelp: "icecast://source:clave@servidor:8000/emisora o srt://servidor:8890?streamid=emisora:clave",
     badAddress: "Esa dirección no se entiende",
   },
   network: {

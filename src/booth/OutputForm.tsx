@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button, Card, Input, Label, ListBox, Select, TextField, ToggleButton, ToggleButtonGroup } from "@heroui/react";
-import { defaultPort, parseTarget, targetUrl, type Codec, type Output, type Target } from "./api";
+import { defaultMetaPort, defaultPort, parseTarget, targetUrl, type Codec, type Output, type Target } from "./api";
 import { B } from "./common";
 import { SwitchField } from "../components/SwitchField";
 
@@ -79,7 +79,15 @@ export function OutputForm({ initial, onSave, onCancel }: { initial: Output; onS
             <SwitchField label={F.mono} isSelected={!!o.mono} onChange={(v) => setO({ ...o, mono: v })} className="min-w-44" />
             <SwitchField label={F.enabled} isSelected={!o.disabled} onChange={(v) => setO({ ...o, disabled: !v })} className="min-w-44" />
           </div>
-          {srt ? <p className="text-xs text-[var(--muted)]">{F.srtNoOpus}</p> : null}
+          {srt ? (
+            <div className="flex flex-wrap items-end gap-3">
+              <TextField value={t.meta ?? defaultMetaPort} onChange={(v) => change({ meta: v.replace(/\D/g, "") })} className="w-56">
+                <Label>{F.meta}</Label>
+                <Input inputMode="numeric" data-testid="booth-output-meta" />
+              </TextField>
+              <p className="min-w-0 flex-1 basis-60 text-xs text-[var(--muted)]">{F.metaHelp} {F.srtNoOpus}</p>
+            </div>
+          ) : null}
           <div className="flex flex-wrap items-end gap-2 border-t border-[var(--border)] pt-3">
             <TextField value={paste} onChange={(v) => { setPaste(v); setPasteError(false); }} isInvalid={pasteError} className="min-w-0 flex-1 basis-72">
               <Label className="text-xs">{F.paste}</Label>

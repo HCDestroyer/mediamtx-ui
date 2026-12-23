@@ -8,7 +8,7 @@
 //
 //	nodo-radio-encoder devices
 //	nodo-radio-encoder run -in loopback -out "icecast://source:<password>@radio.example:8000/live" -codec mp3 -kbps 128
-//	nodo-radio-encoder run -in loopback -out "srt://radio.example:9000?streamid=live:<password>" -codec aac -title-file C:\ZaraRadio\tema.txt
+//	nodo-radio-encoder run -in loopback -out "srt://radio.example:8890?streamid=live:<password>" -codec aac -title-file C:\ZaraRadio\tema.txt
 //	nodo-radio-encoder run -config booth.json
 package main
 
@@ -87,7 +87,7 @@ func run(args []string) {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
 	config := fs.String("config", "", "a JSON file with input, station and outputs (instead of -in/-out)")
 	in := fs.String("in", capture.DefaultInput, "input: default, loopback, tone, tone:<hz> or a device id")
-	out := fs.String("out", "", "where to send: icecast://source:<password>@host:8000/<mount> or srt://host:9000?streamid=<mount>:<password>")
+	out := fs.String("out", "", "where to send: icecast://source:<password>@host:8000/<mount> or srt://host:8890?streamid=<mount>:<password>")
 	codec := fs.String("codec", "mp3", "opus, aac or mp3")
 	kbps := fs.Int("kbps", 0, "bitrate (default 128, 64 for opus)")
 	mono := fs.Bool("mono", false, "send mono")

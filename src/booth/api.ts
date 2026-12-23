@@ -105,16 +105,25 @@ export interface Target {
   port: string;
   mount: string;
   password: string;
+  /** SRT only: the station's web port, where its titles go (Nodo Radio's radio port); "0" for none. */
+  meta?: string;
 }
 
-export const defaultPort: Record<Target["protocol"], string> = { srt: "9000", icecast: "8000", icecasts: "443" };
+/** The web port SRT titles go to unless the output says another (Nodo Radio's radio port by default). */
+export const defaultMetaPort = "8000";
+
+export const defaultPort: Record<Target["protocol"], string> = { srt: "8890", icecast: "8000", icecasts: "443" };
 
 /** The address the program takes for a target. */
 export function targetUrl(t: Target): string {
   const host = t.host.trim();
   const port = t.port.trim() || defaultPort[t.protocol];
   const mount = t.mount.trim().replace(/^\/+/, "");
-  if (t.protocol === "srt") return `srt://${host}:${port}?streamid=${encodeURIComponent(`${mount}:${t.password}`)}`;
+  if (t.protocol === "srt") {
+    const meta = (t.meta ?? "").trim();
+    const extra = meta && meta !== defaultMetaPort ? `&meta=${meta}` : "";
+    return `srt://${host}:${port}?streamid=${encodeURIComponent(`${mount}:${t.password}`)}${extra}`;
+  }
   return `${t.protocol}://source:${encodeURIComponent(t.password)}@${host}:${port}/${mount}`;
 }
 
@@ -136,6 +145,7 @@ export function parseTarget(raw: string): Target | null {
     const at = id.indexOf(":");
     t.mount = at >= 0 ? id.slice(0, at) : id;
     t.password = at >= 0 ? id.slice(at + 1) : "";
+    t.meta = u.searchParams.get("meta") ?? defaultMetaPort;
     if (!id && u.password) {
       t.mount = u.pathname.replace(/^\/+/, "");
       t.password = decodeURIComponent(u.password);

@@ -14,7 +14,7 @@ type Output struct {
 	// URL is where it goes:
 	//	icecast://source:<password>@host:8000/<mount>   Icecast, SHOUTcast 2 or Nodo Radio (http://, or icecasts:// and
 	//	                                                https:// with TLS)
-	//	srt://host:9000?streamid=<mount>:<password>     Nodo Radio or any SRT server, as MPEG-TS (AAC or MP3)
+	//	srt://host:8890?streamid=<mount>:<password>     Nodo Radio or any SRT server, as MPEG-TS (AAC or MP3)
 	URL      string `json:"url"`
 	Codec    string `json:"codec"` // opus, aac or mp3
 	Kbps     int    `json:"kbps"`
@@ -64,7 +64,7 @@ func parseTarget(raw string) (target, error) {
 		return target{}, fmt.Errorf("the address must start with icecast://, http://, https:// or srt:// (not %s://)", u.Scheme)
 	}
 	if u.Port() == "" {
-		port := map[string]string{"icecast": "8000", "srt": "9000"}[t.kind]
+		port := map[string]string{"icecast": "8000", "srt": "8890"}[t.kind]
 		if t.tls {
 			port = "443"
 		}

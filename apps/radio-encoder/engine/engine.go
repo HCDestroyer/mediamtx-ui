@@ -116,15 +116,18 @@ type Engine struct {
 	open    func(string) (capture.Source, error)
 	meter   capture.Meter
 
-	mu      sync.Mutex
-	onAir   bool
-	airCh   chan struct{} // closed and remade when onAir changes
-	inCh    chan struct{} // closed and remade when the input opens or fails
-	title   string
-	input   InputStatus
-	outputs []*output
-	cancel  context.CancelFunc
-	wg      sync.WaitGroup
+	mu        sync.Mutex
+	onAir     bool
+	airCh     chan struct{} // closed and remade when onAir changes
+	inCh      chan struct{} // closed and remade when the input opens or fails
+	title     string
+	input     InputStatus
+	outputs   []*output
+	ctx       context.Context // the engine's, while it runs
+	cancel    context.CancelFunc
+	wg        sync.WaitGroup
+	src       capture.Source // the open input
+	reopening bool           // the input is being closed to open another
 }
 
 // output is a running output.
@@ -134,6 +137,14 @@ type output struct {
 	st     OutputStatus
 	enc    *encoder // the running encoder, which gets the PCM
 	link   link     // the connection while on the air
+	stop   context.CancelFunc
+	done   chan struct{} // closed when its loop ends
+}
+
+func newOutput(o Output) *output {
+	t, _ := parseTarget(o.URL)
+	return &output{cfg: o, target: t, st: OutputStatus{ID: o.ID, Name: o.Name, Target: o.Redacted(), Codec: o.Codec,
+		Kbps: o.Kbps, State: StateOff}}
 }
 
 // New makes an engine; ffmpeg is the FFmpeg program to encode with.
@@ -150,9 +161,7 @@ func New(cfg Config, ffmpeg, version string) (*Engine, error) {
 	e := &Engine{cfg: cfg, ffmpeg: ffmpeg, version: version, open: capture.Open, airCh: make(chan struct{}),
 		inCh: make(chan struct{})}
 	for _, o := range cfg.Outputs {
-		t, _ := parseTarget(o.URL)
-		e.outputs = append(e.outputs, &output{cfg: o, target: t, st: OutputStatus{ID: o.ID, Name: o.Name,
-			Target: o.Redacted(), Codec: o.Codec, Kbps: o.Kbps, State: StateOff}})
+		e.outputs = append(e.outputs, newOutput(o))
 	}
 	return e, nil
 }
@@ -160,16 +169,33 @@ func New(cfg Config, ffmpeg, version string) (*Engine, error) {
 // Start opens the input and starts the outputs; they connect while the booth is on the air.
 func (e *Engine) Start(ctx context.Context) {
 	ctx, e.cancel = context.WithCancel(ctx)
+	e.mu.Lock()
+	e.ctx = ctx
 	e.input = InputStatus{ID: e.cfg.Input}
+	outs := e.outputs
+	e.mu.Unlock()
 	e.wg.Add(1)
 	go e.runInput(ctx)
-	for _, o := range e.outputs {
-		if o.cfg.Disabled {
-			continue
-		}
-		e.wg.Add(1)
-		go e.runOutput(ctx, o)
+	for _, o := range outs {
+		e.startOutput(o)
 	}
+}
+
+// startOutput runs an output's loop under its own context, so it can be stopped alone.
+func (e *Engine) startOutput(o *output) {
+	e.mu.Lock()
+	base := e.ctx
+	e.mu.Unlock()
+	if o.cfg.Disabled || base == nil {
+		return
+	}
+	ctx, stop := context.WithCancel(base)
+	o.stop, o.done = stop, make(chan struct{})
+	e.wg.Add(1)
+	go func() {
+		defer close(o.done)
+		e.runOutput(ctx, o)
+	}()
 }
 
 // Stop ends everything and waits for it.
@@ -197,8 +223,8 @@ func (e *Engine) SetTitle(ctx context.Context, title string) {
 	e.title = title
 	var targets []target
 	for _, o := range e.outputs {
-		if o.st.State == StateOnAir && o.target.kind == "icecast" {
-			targets = append(targets, o.target)
+		if t, ok := titleTarget(o.target); ok && o.st.State == StateOnAir {
+			targets = append(targets, t)
 		}
 	}
 	e.mu.Unlock()
@@ -231,14 +257,20 @@ func (e *Engine) Status() Status {
 func (e *Engine) runInput(ctx context.Context) {
 	defer e.wg.Done()
 	for ctx.Err() == nil {
-		src, err := e.open(e.cfg.Input)
+		e.mu.Lock()
+		id := e.cfg.Input
+		e.mu.Unlock()
+		src, err := e.open(id)
 		if err != nil {
 			e.setInput(func(in *InputStatus) { in.Error, in.Running = err.Error(), false })
 			sleep(ctx, inputRetry)
 			continue
 		}
 		f := src.Format()
-		e.setInput(func(in *InputStatus) { *in = InputStatus{ID: e.cfg.Input, Name: src.Name(), Format: f, Running: true} })
+		e.mu.Lock()
+		e.input = InputStatus{ID: id, Name: src.Name(), Format: f, Running: true}
+		e.src = src
+		e.mu.Unlock()
 		e.inputChanged()
 		stop := context.AfterFunc(ctx, func() { src.Close() })
 		var frames int64
@@ -264,7 +296,14 @@ func (e *Engine) runInput(ctx context.Context) {
 		}
 		stop()
 		src.Close()
-		sleep(ctx, inputRetry)
+		e.mu.Lock()
+		e.src = nil
+		again := e.reopening
+		e.reopening = false
+		e.mu.Unlock()
+		if !again { // a failed input waits before trying again; one changed on purpose opens now
+			sleep(ctx, inputRetry)
+		}
 	}
 }
 
@@ -353,7 +392,7 @@ func (e *Engine) runOutput(ctx context.Context, o *output) {
 // session is one connection of an output, until it fails or the booth goes off the air.
 func (e *Engine) session(ctx context.Context, o *output) error {
 	e.mu.Lock()
-	f, running, airCh, inCh := e.input.Format, e.input.Running, e.airCh, e.inCh
+	f, running, airCh, inCh, station := e.input.Format, e.input.Running, e.airCh, e.inCh, e.cfg.Station
 	e.mu.Unlock()
 	if !running {
 		return errors.New("the input is not working")
@@ -365,7 +404,7 @@ func (e *Engine) session(ctx context.Context, o *output) error {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	l, err := connect(ctx, o.target, c.ctype, o.cfg, e.cfg.Station, e.version)
+	l, err := connect(ctx, o.target, c.ctype, o.cfg, station, e.version)
 	if err != nil {
 		return err
 	}
@@ -379,8 +418,8 @@ func (e *Engine) session(ctx context.Context, o *output) error {
 	o.st.State, o.st.Error, o.st.Since = StateOnAir, "", time.Now()
 	title := e.title
 	e.mu.Unlock()
-	if title != "" && o.target.kind == "icecast" {
-		go func() { _ = sendTitle(ctx, o.target, title) }()
+	if t, ok := titleTarget(o.target); ok && title != "" {
+		go sendTitleSoon(ctx, t, title)
 	}
 	// Off the air, or the input reopened or failed: end this session.
 	go func() {

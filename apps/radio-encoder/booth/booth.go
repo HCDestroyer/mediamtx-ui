@@ -37,6 +37,8 @@ type Booth struct {
 	ctx    context.Context
 	stop   context.CancelFunc
 	engErr string // why the engine could not start (no FFmpeg, bad settings)
+	// titleStop ends the watch on the title file.
+	titleStop context.CancelFunc
 }
 
 // Open loads the settings at path (or starts empty) for an engine that encodes with ffmpeg.
@@ -68,6 +70,9 @@ func (b *Booth) Start(ctx context.Context) {
 func (b *Booth) Close() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.titleStop != nil {
+		b.titleStop()
+	}
 	if b.stop != nil {
 		b.stop()
 	}
@@ -98,10 +103,22 @@ func (b *Booth) restart() {
 	if b.set.Title != "" {
 		e.SetTitle(ctx, b.set.Title)
 	}
-	if b.set.TitleFile != "" {
-		go e.WatchTitleFile(ctx, b.set.TitleFile)
-	}
+	b.watchTitle()
 	e.SetOnAir(b.onAir)
+}
+
+// watchTitle follows the title file of the settings, if there is one. b.mu is held.
+func (b *Booth) watchTitle() {
+	if b.titleStop != nil {
+		b.titleStop()
+		b.titleStop = nil
+	}
+	if b.eng == nil || b.set.TitleFile == "" {
+		return
+	}
+	ctx, cancel := context.WithCancel(b.ctx)
+	b.titleStop = cancel
+	go b.eng.WatchTitleFile(ctx, b.set.TitleFile)
 }
 
 // Settings is a copy of the settings.
@@ -113,7 +130,9 @@ func (b *Booth) Settings() Settings {
 	return s
 }
 
-// Apply checks new settings, saves them and restarts the engine with them. The login stays as it was.
+// Apply checks new settings and saves them. A running engine takes them without stopping what did not change (an
+// output that stays the same keeps its listeners); otherwise the engine starts with them. The login and on the
+// air stay as they were.
 func (b *Booth) Apply(s Settings) error {
 	if err := s.Check(); err != nil {
 		return err
@@ -124,8 +143,18 @@ func (b *Booth) Apply(s Settings) error {
 	if err := b.save(s); err != nil {
 		return err
 	}
+	oldFile := b.set.TitleFile
 	b.set = s
-	b.restart()
+	if b.eng == nil {
+		b.restart()
+		return nil
+	}
+	if err := b.eng.Reconfigure(s.Config); err != nil {
+		return err
+	}
+	if s.TitleFile != oldFile {
+		b.watchTitle()
+	}
 	return nil
 }
 
