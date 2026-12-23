@@ -128,6 +128,12 @@ Objetivos medidos en las pruebas de carga (hito 1 tiene la base; se miden en el 
   sola como Nodo Play.
 - **Procesado opcional**: AGC/normalizador a −16 LUFS (EBU R128), limitador, puerta de ruido, mezcla de micrófono
   (talkover con *ducking*). Todo en Go puro o en el binario LGPL.
+- **Red** (pedido del usuario, 2026-12-23): servidor (dirección, Icecast o SRT, montaje; o un código de unión de
+  Nodo que lo llena, y el túnel WireGuard), «Probar conexión» sin salir al aire (DNS, conexión TCP, ida y vuelta,
+  clave), prueba de velocidad de subida hacia el servidor contra la suma de las salidas, con la tasa y la latencia
+  SRT recomendadas (≈ 4 × RTT; necesita en Nodo Radio un punto que reciba datos de prueba con la clave de la
+  emisora), y en el aire por salida: RTT, pérdida y retransmisiones SRT, búfer de envío, bloques perdidos,
+  reconexiones con su motivo y gráfico de los últimos minutos.
 - Diseño de la interfaz (8 pantallas: unir cabina, Al aire, Multienlace, Audio, Salidas, Ajustes, ventana
   compacta, menú): https://claude.ai/artifact/WyfS5BwmBoD35HZB4awtfz (privado del usuario).
 - Después: macOS (CoreAudio) y Linux (PipeWire/ALSA), y una versión Android para transmisiones móviles.
@@ -340,3 +346,17 @@ pool y dejaba mudo al siguiente oyente) antes de subirlo: lo cubre `TestListener
 
 El hito 2 está completo.
 - Puerto de radio por defecto 8000 (Icecast) y 8001 (SHOUTcast v1); se cambian en los ajustes.
+
+## Hito 3: codificador, el motor (2026-12-23)
+
+`apps/radio-encoder` (módulo Go `nodo/radioenc`, aparte del agente): `capture` (WASAPI en Go sin C: entradas y
+*loopback* de salidas, formato pedido a Windows o el de mezcla del dispositivo, silencio cuando la salida no suena,
+hilo «Pro Audio»; tono de prueba; medidor pico/RMS/saturación) y `engine` (una entrada, varias salidas, cada una con
+su FFmpeg aparte; Icecast PUT con vuelta a SOURCE, TLS, SRT en MPEG-TS; al aire/fuera del aire; reconexión 1 s → 30 s
+desde el directo; títulos a mano o leídos del archivo de ZaraRadio/RadioBOSS en UTF-8 o Windows-1252). Comando
+`nodo-radio-encoder devices | run`. Probado contra un agente Nodo Radio real en Windows: *loopback* de los altavoces
+por Icecast MP3 128 k con el título del archivo, tono por SRT AAC 96 k, clave equivocada, y el agente apagado y
+vuelto a levantar con la cabina al aire (se reconecta sola). Pruebas en Windows y Linux.
+
+Siguen: la ventana (WebView2 + HeroUI, con la pantalla Red), el FFmpeg LGPL propio (libopus, libmp3lame, aac;
+muxers ogg, adts, mp3, mpegts) e instalador, WireGuard dentro del proceso, y la cabina en la nube (`serve`).
