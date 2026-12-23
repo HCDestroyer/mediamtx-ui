@@ -11,7 +11,7 @@ Estado (2026-12-23): no había trabajo previo de radio en ninguna rama, worktree
 
 ```
  ZaraRadio / BUTT / RadioBOSS / Mixxx ──(Icecast SOURCE/PUT, SHOUTcast v1)──┐
- Nodo Radio Encoder ──(Icecast PUT · SRT · WireGuard)───────────────────────┤
+ Nodo Radio Encoder (codifica o automatiza) ──(Icecast PUT · SRT · WireGuard)┤
  Otro servidor Icecast/SHOUTcast (relevo) ──(GET)───────────────────────────┤
                                                                            ▼
                                    ┌────────── nodo-agent edición «radio» ──────────┐
@@ -29,7 +29,7 @@ Estado (2026-12-23): no había trabajo previo de radio en ninguna rama, worktree
 - **Servidor**: `agent/modules/radio` (módulo como `iptv` o `nodosvc`) y la edición `agent/cmd/nodo-radio`
   (`Name: "radio"`, `NoMediaMTX: true`). Releases `nodo-agent-radio_<versión>_linux_<arch>.tar.gz`. Solo librería
   estándar de Go en el camino del audio; FFmpeg (LGPL, binario aparte) solo para transcodificar cuando se pide.
-- **Codificador**: `apps/radio-encoder/` en Go + WebView2 (igual que Nodo Play para Windows en `apps/windows/`),
+- **Codificador y automatización**: `apps/radio-encoder/` en Go + WebView2 (igual que Nodo Play para Windows en `apps/windows/`),
   con captura WASAPI propia y códecs en un binario aparte LGPL (el mismo enfoque de `apps/windows/ffmpeg/build.sh`).
 
 ## 1. Ingesta (servidor)
@@ -159,6 +159,61 @@ Pedido del usuario: instalar el cliente en un servidor en línea y manejarlo des
 - Hito 3 junto con el codificador de Windows (comparten código); el mezclador en el servidor usa FFmpeg (LGPL,
   binario aparte) o Go puro para PCM.
 
+## 4c. Automatización de emisión propia (alternativa a ZaraRadio)
+
+Pedido del usuario (2026-12-23): que la cabina no solo transmita lo que suena en ZaraRadio, sino que pueda hacer lo
+mismo que un programa de automatización y mejorarlo. Es la misma app (el codificador crece): con otro programa de
+emisión sigue funcionando como codificador (loopback + archivo del tema); sin él, la cabina reproduce y transmite.
+Diseño propio: nada de código, pantallas, textos ni recursos de ZaraRadio u otros programas (ZaraRadio es gratuito
+pero cerrado); solo se leen sus listas de texto y las M3U/PLS para que una emisora pueda pasarse.
+
+**Cómo encaja en el motor.** El reproductor es una entrada más del motor del hito 3 (como la tarjeta y el tono):
+
+```
+ archivos ─► FFmpeg (LGPL, decodifica a PCM 48 kHz, lee por delante) ─┐
+ reproductor A ─┐                                                    │
+ reproductor B ─┼─ mezclador en Go (fundidos, ducking) ─ procesado ──┼─► salidas del motor (Icecast/SRT)
+ cartuchera  ───┤   (bus de aire)                     (AGC, limitador)├─► monitor: salida de la cabina (WASAPI render)
+ micrófono/línea┘   bus de pre-escucha ────────────────────────────────┴─► pre-escucha en otra salida
+```
+
+Nuevo en la captura: salida WASAPI (render) para el monitor y la pre-escucha, con el reloj de la tarjeta mandando.
+
+**Versión 1 (lo que una emisora usa todos los días):**
+- **Biblioteca**: carpetas vigiladas, etiquetas (artista, título, categoría, año), duración; al importar se analiza
+  cada tema una vez: volumen (EBU R128, ganancia guardada, sin recodificar), dónde empieza y termina el sonido y
+  dónde empezar a mezclar con el siguiente. Marcas editables a mano con la forma de onda.
+- **Al aire**: dos reproductores con mezcla automática, lista con la hora en que sonará cada tema, tiempo restante
+  grande, intro para hablar encima, pausa al final de un tema (modo asistido) o continuo (automático).
+- **Cartuchera**: botonera de jingles, cortinas y efectos, con teclas y pantalla táctil, varias páginas.
+- **Eventos a hora fija**: hora locutada (archivos por hora y minuto), tanda publicitaria, cargar una lista,
+  conectar un relevo o la señal de otra emisora, salir o entrar al aire; esperar a que termine el tema o cortar.
+- **Micrófono**: entrada de la consola o USB con *ducking* de la música (pisador), botón y tecla.
+- **Registro de emisión**: cada tema, cuña y evento con su hora real; informe por anunciante (CSV/PDF) como
+  constancia de que la cuña salió.
+- «Ahora suena» a Nodo Radio y a TuneIn sin configurar nada (el motor ya manda los títulos).
+- Si se cierra o se reinicia, sigue donde iba.
+
+**Mejoras sobre los programas de siempre:**
+- La transmisión viene dentro: sin BUTT, sin cables, sin «Mezcla estéreo», con la pantalla de Red.
+- **Respaldo en el servidor**: si la PC de la cabina se cae, Nodo Radio pasa a su lista de emergencia (ya existe el
+  audio de espera); más adelante, con la biblioteca sincronizada, sigue con la misma programación.
+- Manejo desde el navegador o el móvil (la misma interfaz servida por la cabina, con usuarios y roles: locutor,
+  programador, administrador), y la misma app como cabina en la nube.
+- **Programación por relojes** (después de la v1): cada hora sigue un reloj de categorías (éxito, recurrente,
+  jingle, tanda…) y la cabina arma la lista sola respetando la separación de artistas y temas; calendario semanal.
+- **Locuciones grabadas** (*voice tracking*): el locutor graba sus intervenciones desde su casa o el móvil y la
+  cabina las mezcla entre temas como si fuera en vivo.
+- Vúmetros, silencio y estado de la cabina visibles en el panel del servidor.
+
+**Interfaz**: WebView2 + HeroUI en español, pensada para pantalla táctil y teclado. Pantallas: Al aire (dos
+reproductores, lista, cartuchera, vúmetros, reloj y cuenta hacia el próximo evento), Biblioteca, Eventos,
+Cartuchera, Registro, Red, Ajustes. Antes de programarla, un diseño de las pantallas en un artifact, como el del
+codificador.
+
+**Licencias**: decodificación con el FFmpeg LGPL aparte (MP3, AAC/M4A, FLAC, Ogg, WAV); mezclador, análisis y
+procesado en Go.
+
 ## 5. Enlace WireGuard entre el codificador y el servidor
 
 Nodo ya trae su túnel (`agent/internal/tunnel`: servidor, sitios y **códigos de unión** `nodo-wg1:…`). Nodo Radio
@@ -240,7 +295,8 @@ Ideas que no estaban en el pedido pero encajan, ordenadas por valor para una emi
    ingesta SRT, relevo y reenvío, transcodificación con FFmpeg, prueba de carga con 10 000 oyentes, licencia
    `radio`.
 3. Nodo Radio Encoder para Windows (WASAPI, Opus/AAC/MP3, Icecast y SRT, WireGuard en proceso), HLS/LL-HLS,
-   WebRTC/WebSocket con reproductor propio, grabación.
+   WebRTC/WebSocket con reproductor propio, grabación. Orden del codificador: motor (hecho), ventana con Red e
+   instalador (ya sirve con ZaraRadio), automatización v1 (sección 4c), después relojes y locuciones grabadas.
 4. Programación/AutoDJ, estadísticas para anunciantes, página pública, locutor remoto, SHOUTcast v2, directorios.
 
 ## Hito 1: qué hay (2026-12-23)
