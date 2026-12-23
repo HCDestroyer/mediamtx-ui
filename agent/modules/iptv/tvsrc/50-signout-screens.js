@@ -58,8 +58,22 @@
     return kind === "webos" && !!video.canPlayType("application/vnd.apple.mpegurl");
   }
 
-  function hlsOptions() {
+  // appPlayer: Nodo Play for Windows. Its FFmpeg takes the whole channel (every audio, AC3 and MP2 too), keeps the
+  // picture and turns the sound into AAC, and serves it at /play/ on this same page's address; hls.js plays that.
+  function appPlayer() {
+    return kind === "windows" && !!window.nodoPlay && typeof window.nodoPlay.open === "function";
+  }
+  // The app opens the server through an address on this computer: Ajustes shows the server's own.
+  var appServer = "";
+  if (appPlayer() && window.nodoPlay.base) {
+    window.nodoPlay.base(location.origin).then(function (b) { appServer = String(b || "").replace(/^https?:\/\//, ""); }, function () {});
+  }
+
+  function hlsOptions(local) {
     var steady = steadyNow();
+    // The app's copy is on this computer: a short cushion is enough, and the picture is closer to live.
+    if (local) return { enableWorker: true, lowLatencyMode: false, backBufferLength: 10, enableCEA708Captions: true, renderTextTracksNatively: true,
+      liveSyncDuration: steady ? 4 : 2.5, liveMaxLatencyDuration: steady ? 10 : 7, maxBufferLength: 12 };
     var retry = { maxNumRetry: steady ? 6 : 4, retryDelayMs: 500, maxRetryDelayMs: 4000 };
     return {
       enableWorker: false, lowLatencyMode: false, backBufferLength: 30, enableCEA708Captions: true, renderTextTracksNatively: true,
@@ -73,10 +87,24 @@
   }
 
   function attach(url, ch, attempt) {
-    stop();
+    var local = url.indexOf("/play/") === 0;
+    if (appPlayer() && !local && !ch.noApp) {
+      stop();
+      state.attached = attempt;
+      var hevc = !!(window.MediaSource && MediaSource.isTypeSupported('video/mp4; codecs="hvc1.1.6.L120.90"'));
+      window.nodoPlay.open({ deliveries: ch.deliveries, audio: audioOf(ch), hevc: hevc }).then(function (r) {
+        if (attempt === state.attempt) attach(r.url, ch, attempt);
+      }, function () {
+        // An address the app does not open (another server's line): the window plays it itself, as a browser does.
+        ch.noApp = true;
+        if (attempt === state.attempt) attach(url, ch, attempt);
+      });
+      return;
+    }
+    stop(local);
     state.attached = attempt;
     if (window.Hls && window.Hls.isSupported() && !nativeHls()) {
-      var hls = new window.Hls(hlsOptions());
+      var hls = new window.Hls(hlsOptions(local));
       state.hls = hls;
       var recoveries = 0;
       hls.on(window.Hls.Events.FRAG_LOADED, function (_, d) {

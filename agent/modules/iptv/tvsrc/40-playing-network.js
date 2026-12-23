@@ -19,7 +19,9 @@
     return audio[0] || "";
   }
 
-  function stop() {
+  // stop ends the picture; keepApp leaves running the channel Nodo Play for Windows just prepared for it.
+  function stop(keepApp) {
+    if (appPlayer() && !keepApp) window.nodoPlay.stop();
     if (state.hls) {
       state.hls.destroy();
       state.hls = null;
@@ -399,11 +401,11 @@
     if (c.fallback) set += " → " + (DELIVERY_NAMES[c.fallback] || c.fallback);
     var steady = steadyNow();
     return [
-      ["Reproducción", "HLS · segmentos de 4 s por HTTP"],
+      ["Reproducción", appPlayer() ? "MPEG-TS por HTTP, preparado por la app en este equipo" : "HLS · segmentos de 4 s por HTTP"],
       ["Configurada por el operador", set + (c.delivery && c.delivery !== "hls" ? " (este equipo usa HLS)" : "")],
       ["Reserva de video", (steady ? "mayor, hasta 14 s" : "normal, hasta 8 s") + (state.prefs.buffer === "auto" ? " · automática" : "")],
       ["Conexión", c.link === "inalambrico" ? "inalámbrica" : "cable o fibra"],
-      ["Reproductor", nativeHls() ? "el de la TV (HLS nativo)" : window.Hls && window.Hls.isSupported() ? "hls.js " + (window.Hls.version || "") : "el del sistema"],
+      ["Reproductor", appPlayer() ? "el de la app de Windows (con FFmpeg)" : nativeHls() ? "el de la TV (HLS nativo)" : window.Hls && window.Hls.isSupported() ? "hls.js " + (window.Hls.version || "") : "el del sistema"],
     ];
   }
 
@@ -417,7 +419,7 @@
     call("POST", "/equipo/red", { downMbps: tst.downMbps || 0, rttMs: tst.rttMs || 0, jitterMs: tst.jitterMs || 0,
       segMbps: n.segSec ? n.segBytes * 8 / n.segSec / 1e6 : 0, openMs: n.opens ? Math.round(n.openSum / n.opens) : 0, opens: n.opens,
       stalls: n.stalls, recoveries: n.recoveries, watchedMin: n.watchedMin, steady: steadyNow(),
-      player: nativeHls() ? "nativo" : window.Hls && window.Hls.isSupported() ? "hlsjs" : "sistema" }).catch(function () {});
+      player: appPlayer() ? "app" : nativeHls() ? "nativo" : window.Hls && window.Hls.isSupported() ? "hlsjs" : "sistema" }).catch(function () {});
   }
 
   // scheduleNet starts the routine once a channel plays: a test a little later (not while the first picture loads),

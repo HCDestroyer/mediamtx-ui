@@ -238,9 +238,9 @@
     if (a.expiresAt) add("Servicio hasta", new Date(a.expiresAt * 1000).toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" }));
     add("Este equipo", (KINDS[kind] || kind) + (state.config && state.config.label ? " · " + state.config.label : ""));
     add("Código del equipo", state.code);
-    add("Servidor", state.xc ? state.xc.name || "Este mismo servidor" : location.host);
+    add("Servidor", state.xc ? state.xc.name || "Este mismo servidor" : appServer || location.host);
     add("Canales", String(state.channels.length));
-    add("Reproducción", "HLS" + (state.config && state.config.delivery && state.config.delivery !== "hls" ? " (operador: " + (DELIVERY_NAMES[state.config.delivery] || state.config.delivery) + ")" : ""));
+    add("Reproducción", (appPlayer() ? "MPEG-TS por HTTP (app de Windows)" : "HLS") + (state.config && state.config.delivery && state.config.delivery !== "hls" ? " (operador: " + (DELIVERY_NAMES[state.config.delivery] || state.config.delivery) + ")" : ""));
     var n = state.net, tst = n.test;
     if (tst) add("Red de esta TV", mbps(tst.downMbps) + " · responde en " + tst.rttMs + " ms" + (tst.jitterMs > 40 ? " · inestable" : ""));
     if (n.opens) add("Abre un canal en", (n.openSum / n.opens / 1000).toFixed(1).replace(".", ",") + " s");

@@ -278,7 +278,7 @@ entregado por el otro y el error queda a la vista en la tarjeta.
   OK sobre un programa que aún no empieza pone un **aviso** (⏰): cuando empieza, la TV muestra «Empieza ahora · su
   aviso» y OK pone el canal. Los avisos se guardan en la TV, no en el servidor; hasta 30, y no salen en modo niños.
 
-## Nodo TV web (LG, Samsung y navegador)
+## Nodo TV web (LG, Samsung, Windows y navegador)
 
 - Se abre en `http://<servidor>:<puerto de abonados>/tv/`. Los lanzadores de LG y Samsung solo recuerdan esa
   dirección y la abren, así la app no se reinstala cuando Nodo se actualiza.
@@ -321,6 +321,20 @@ entregado por el otro y el error queda a la vista en la tarjeta.
     `.claude/plan/servicio-nodo.md`; la dirección y la clave pública del servicio se ponen al compilar la versión
     (variables `NODO_SERVICE_URL` y `NODO_SERVICE_KEY` del repositorio).
   - Mensajes, pantalla de pago, modo niños del operador y prueba de red necesitan una cuenta de Nodo y no están en este modo.
+
+## Nodo Play para Windows
+
+- Para ver los canales en una PC con Windows 10 u 11: se instala con `nodo-play-<versión>-setup.exe` (sin pedir
+  administrador; queda en el menú Inicio y en el escritorio). La primera vez pide la dirección del servidor, como las
+  apps de LG y Samsung, y muestra el código del equipo: se habilita como una TV (Equipos de TV, **Pantallas** del
+  revendedor, el teléfono del abonado o usuario y contraseña). En el panel aparece como **Windows (Nodo Play)**.
+- Es la misma Nodo TV web, pero los canales los prepara **FFmpeg dentro de la app**: se escuchan todos los audios
+  (también AC3 y MP2, mudos en el navegador) y los canales en MPEG-2 se ven. Ajustes → Prueba de red → **Reproductor**
+  dice «el de la app de Windows (con FFmpeg)».
+- **F11** o doble clic en la imagen: pantalla completa. Abre maximizada y vuelve al último canal.
+- Necesita el servidor en la versión siguiente a v0.11.1; con uno anterior se ve igual que en el navegador (sin AC3 ni
+  MP2). Multicast todavía no.
+- El instalador no está firmado: la primera vez Windows avisa; «Más información» → «Ejecutar de todas formas».
 
 ## App Android
 

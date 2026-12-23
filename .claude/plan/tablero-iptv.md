@@ -242,6 +242,18 @@ Hecho cuando: **FTTH piloto: zapping < 1 s por multicast en STB y cambio a HTTP 
 - [x] Latido de la app (estado cada 30 s, informe de red cada 10 min); en multicast, pedir y renovar el permiso (`multicastPermit`) y soltarlo al parar o pasar a HTTP
 - [ ] FTTH piloto
 
+## Fase 3b · Nodo Play para Windows — 🔧 (`apps/windows`)
+
+Hecho cuando: **una PC con Windows 10/11 se instala, se habilita con el código y ve todos los canales con sonido.**
+
+- [x] App Go + WebView2 (go-webview2, MIT): el lanzador de LG/Samsung embebido, Nodo TV web del servidor en una ventana propia, maximizada, F11 o doble clic para pantalla completa, una sola copia abierta, registro en `%LOCALAPPDATA%\NodoPlay`
+- [x] Proxy local por servidor (127.0.0.1, puerto fijo por dirección, `X-Forwarded-Host`): el HLS que prepara la app queda en el mismo origen que la página, sin CORS ni Local Network Access; cada servidor guarda sus datos aparte
+- [x] Reproductor propio con FFmpeg 6.0 LGPL estático (5,9 MB, `apps/windows/ffmpeg/build.sh`): toma el MPEG-TS por HTTP, copia la imagen, pasa el audio a AAC estéreo; MPEG-2 (y HEVC donde no se decodifica) a H.264 con Media Foundation. FFmpeg atado a la app con un *job* de Windows. Probado el 23 dic 2026 con el Nodo de prueba: AC3, MP2 y MPEG-2 entrelazado con imagen y sonido
+- [x] Equipo «Windows (Nodo Play)» en el panel; el revendedor lo habilita desde **Pantallas** de la línea (también para LG, Samsung y Android)
+- [x] Instalador NSIS por usuario, sin administrador (4,7 MB; `apps/windows/build.sh`, NSIS en Docker), desinstalación limpia; LICENSES.txt y FFMPEG-BUILD.txt
+- [ ] Multicast (permiso del servidor y grupo), buscar actualización, abrir al iniciar Windows, firma del instalador
+- [ ] Probar en una PC del operador contra un servidor real (necesita el servidor en la versión siguiente a v0.11.1)
+
 ## Fase 4 · EIT, HLS y Web TV — ⏸️
 
 Hecho cuando: **un TV de hotel muestra "ahora/después" y la app corre en un LG y un Samsung reales con HLS.**

@@ -142,7 +142,7 @@
   var LANGS = { spa: "Español", esl: "Español", eng: "Inglés", por: "Portugués", fra: "Francés", fre: "Francés", deu: "Alemán", ger: "Alemán",
     ita: "Italiano", jpn: "Japonés", kor: "Coreano", zho: "Chino", chi: "Chino", rus: "Ruso", ara: "Árabe", heb: "Hebreo", nld: "Neerlandés",
     dut: "Neerlandés", qaa: "Original", und: "Sin indicar", mul: "Varios" };
-  var KINDS = { navegador: "Navegador", webos: "LG webOS", tizen: "Samsung Tizen" };
+  var KINDS = { navegador: "Navegador", webos: "LG webOS", tizen: "Samsung Tizen", windows: "Windows" };
   function langName(c) { return LANGS[c] || (c ? c.toUpperCase() : "Original"); }
   var PALETTE = ["#FFC83D", "#4DA3FF", "#3DDC97", "#B48CFF", "#FF9F43", "#FFB27A", "#FF8FB8", "#5EC8F2", "#7ED957"];
   var KIDS_PALETTE = ["#FF9F43", "#FF8A8A", "#5EC8F2", "#C9A0FF", "#FF8FB8", "#7ED957"];
@@ -151,9 +151,9 @@
   var RETRY_SECONDS = 10;
 
   var $ = function (id) { return document.getElementById(id); };
-  // Opened by the packaged app of a TV (?app=webos|tizen): the kind of device, and a way back to its launcher.
-  var fromApp = (/[?&]app=(webos|tizen|tv)\b/.exec(location.search) || [])[1] || "";
-  var kind = fromApp === "webos" || fromApp === "tizen" ? fromApp : /Web0S|webOS/i.test(navigator.userAgent) ? "webos" : /Tizen/i.test(navigator.userAgent) ? "tizen" : "navegador";
+  // Opened by a packaged app (?app=webos|tizen|windows): the kind of device, and a way back to its launcher.
+  var fromApp = (/[?&]app=(webos|tizen|tv|windows)\b/.exec(location.search) || [])[1] || "";
+  var kind = fromApp === "webos" || fromApp === "tizen" || fromApp === "windows" ? fromApp : /Web0S|webOS/i.test(navigator.userAgent) ? "webos" : /Tizen/i.test(navigator.userAgent) ? "tizen" : "navegador";
   // Opened by the packaged LG or Samsung app without a Nodo (?direct=1, from the app's own files): only «Otro servidor»,
   // with the servers of the Nodo service's list for the apps, each asked directly. The app's launcher leaves the
   // service's address in nodo.service.
@@ -252,7 +252,7 @@
   }
 
   function register() {
-    var reg = { installId: installId(), kind: kind, model: navigator.userAgent.slice(0, 80), appVersion: APP_VERSION, tests: { hls: true } };
+    var reg = { installId: installId(), kind: kind, model: kind === "windows" && window.nodoPlay ? "Nodo Play " + window.nodoPlay.version : navigator.userAgent.slice(0, 80), appVersion: APP_VERSION, tests: { hls: true } };
     return call("POST", "/equipos", reg).then(function (r) {
       if (r.status === 409) {
         // This installation is already enabled but lost its token: start as a new device.
@@ -1363,7 +1363,9 @@
     return audio[0] || "";
   }
 
-  function stop() {
+  // stop ends the picture; keepApp leaves running the channel Nodo Play for Windows just prepared for it.
+  function stop(keepApp) {
+    if (appPlayer() && !keepApp) window.nodoPlay.stop();
     if (state.hls) {
       state.hls.destroy();
       state.hls = null;
@@ -1743,11 +1745,11 @@
     if (c.fallback) set += " → " + (DELIVERY_NAMES[c.fallback] || c.fallback);
     var steady = steadyNow();
     return [
-      ["Reproducción", "HLS · segmentos de 4 s por HTTP"],
+      ["Reproducción", appPlayer() ? "MPEG-TS por HTTP, preparado por la app en este equipo" : "HLS · segmentos de 4 s por HTTP"],
       ["Configurada por el operador", set + (c.delivery && c.delivery !== "hls" ? " (este equipo usa HLS)" : "")],
       ["Reserva de video", (steady ? "mayor, hasta 14 s" : "normal, hasta 8 s") + (state.prefs.buffer === "auto" ? " · automática" : "")],
       ["Conexión", c.link === "inalambrico" ? "inalámbrica" : "cable o fibra"],
-      ["Reproductor", nativeHls() ? "el de la TV (HLS nativo)" : window.Hls && window.Hls.isSupported() ? "hls.js " + (window.Hls.version || "") : "el del sistema"],
+      ["Reproductor", appPlayer() ? "el de la app de Windows (con FFmpeg)" : nativeHls() ? "el de la TV (HLS nativo)" : window.Hls && window.Hls.isSupported() ? "hls.js " + (window.Hls.version || "") : "el del sistema"],
     ];
   }
 
@@ -1761,7 +1763,7 @@
     call("POST", "/equipo/red", { downMbps: tst.downMbps || 0, rttMs: tst.rttMs || 0, jitterMs: tst.jitterMs || 0,
       segMbps: n.segSec ? n.segBytes * 8 / n.segSec / 1e6 : 0, openMs: n.opens ? Math.round(n.openSum / n.opens) : 0, opens: n.opens,
       stalls: n.stalls, recoveries: n.recoveries, watchedMin: n.watchedMin, steady: steadyNow(),
-      player: nativeHls() ? "nativo" : window.Hls && window.Hls.isSupported() ? "hlsjs" : "sistema" }).catch(function () {});
+      player: appPlayer() ? "app" : nativeHls() ? "nativo" : window.Hls && window.Hls.isSupported() ? "hlsjs" : "sistema" }).catch(function () {});
   }
 
   // scheduleNet starts the routine once a channel plays: a test a little later (not while the first picture loads),
@@ -1838,8 +1840,22 @@
     return kind === "webos" && !!video.canPlayType("application/vnd.apple.mpegurl");
   }
 
-  function hlsOptions() {
+  // appPlayer: Nodo Play for Windows. Its FFmpeg takes the whole channel (every audio, AC3 and MP2 too), keeps the
+  // picture and turns the sound into AAC, and serves it at /play/ on this same page's address; hls.js plays that.
+  function appPlayer() {
+    return kind === "windows" && !!window.nodoPlay && typeof window.nodoPlay.open === "function";
+  }
+  // The app opens the server through an address on this computer: Ajustes shows the server's own.
+  var appServer = "";
+  if (appPlayer() && window.nodoPlay.base) {
+    window.nodoPlay.base(location.origin).then(function (b) { appServer = String(b || "").replace(/^https?:\/\//, ""); }, function () {});
+  }
+
+  function hlsOptions(local) {
     var steady = steadyNow();
+    // The app's copy is on this computer: a short cushion is enough, and the picture is closer to live.
+    if (local) return { enableWorker: true, lowLatencyMode: false, backBufferLength: 10, enableCEA708Captions: true, renderTextTracksNatively: true,
+      liveSyncDuration: steady ? 4 : 2.5, liveMaxLatencyDuration: steady ? 10 : 7, maxBufferLength: 12 };
     var retry = { maxNumRetry: steady ? 6 : 4, retryDelayMs: 500, maxRetryDelayMs: 4000 };
     return {
       enableWorker: false, lowLatencyMode: false, backBufferLength: 30, enableCEA708Captions: true, renderTextTracksNatively: true,
@@ -1853,10 +1869,24 @@
   }
 
   function attach(url, ch, attempt) {
-    stop();
+    var local = url.indexOf("/play/") === 0;
+    if (appPlayer() && !local && !ch.noApp) {
+      stop();
+      state.attached = attempt;
+      var hevc = !!(window.MediaSource && MediaSource.isTypeSupported('video/mp4; codecs="hvc1.1.6.L120.90"'));
+      window.nodoPlay.open({ deliveries: ch.deliveries, audio: audioOf(ch), hevc: hevc }).then(function (r) {
+        if (attempt === state.attempt) attach(r.url, ch, attempt);
+      }, function () {
+        // An address the app does not open (another server's line): the window plays it itself, as a browser does.
+        ch.noApp = true;
+        if (attempt === state.attempt) attach(url, ch, attempt);
+      });
+      return;
+    }
+    stop(local);
     state.attached = attempt;
     if (window.Hls && window.Hls.isSupported() && !nativeHls()) {
-      var hls = new window.Hls(hlsOptions());
+      var hls = new window.Hls(hlsOptions(local));
       state.hls = hls;
       var recoveries = 0;
       hls.on(window.Hls.Events.FRAG_LOADED, function (_, d) {
@@ -2847,9 +2877,9 @@
     if (a.expiresAt) add("Servicio hasta", new Date(a.expiresAt * 1000).toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" }));
     add("Este equipo", (KINDS[kind] || kind) + (state.config && state.config.label ? " · " + state.config.label : ""));
     add("Código del equipo", state.code);
-    add("Servidor", state.xc ? state.xc.name || "Este mismo servidor" : location.host);
+    add("Servidor", state.xc ? state.xc.name || "Este mismo servidor" : appServer || location.host);
     add("Canales", String(state.channels.length));
-    add("Reproducción", "HLS" + (state.config && state.config.delivery && state.config.delivery !== "hls" ? " (operador: " + (DELIVERY_NAMES[state.config.delivery] || state.config.delivery) + ")" : ""));
+    add("Reproducción", (appPlayer() ? "MPEG-TS por HTTP (app de Windows)" : "HLS") + (state.config && state.config.delivery && state.config.delivery !== "hls" ? " (operador: " + (DELIVERY_NAMES[state.config.delivery] || state.config.delivery) + ")" : ""));
     var n = state.net, tst = n.test;
     if (tst) add("Red de esta TV", mbps(tst.downMbps) + " · responde en " + tst.rttMs + " ms" + (tst.jitterMs > 40 ? " · inestable" : ""));
     if (n.opens) add("Abre un canal en", (n.openSum / n.opens / 1000).toFixed(1).replace(".", ",") + " s");

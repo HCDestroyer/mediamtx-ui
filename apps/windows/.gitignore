@@ -1,0 +1,5 @@
+/launcher/
+/ffmpeg/bin/
+/dist/
+*.syso
+/nodo-play.exe

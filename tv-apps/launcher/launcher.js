@@ -38,7 +38,10 @@
     if (localStorage.getItem(KEY) === base) localStorage.removeItem(KEY);
   }
 
-  var platform = window.tizen ? "tizen" : /Web0S|webOS/i.test(navigator.userAgent) ? "webos" : "tv";
+  // Nodo Play for Windows puts window.nodoPlay in its pages: there the server opens through the app, which plays
+  // every channel's audio with its own FFmpeg.
+  var app = window.nodoPlay && typeof window.nodoPlay.server === "function" ? window.nodoPlay : null;
+  var platform = app ? "windows" : window.tizen ? "tizen" : /Web0S|webOS/i.test(navigator.userAgent) ? "webos" : "tv";
   var MODE = "nodo.mode"; // "direct": the last time the app opened «Otro servidor»; otherwise a Nodo server
   var SERVICE = String(window.NODO_SERVICE_URL || "").replace(/\/+$/, "");
 
@@ -47,6 +50,11 @@
     remember(base);
     localStorage.setItem(MODE, "nodo");
     sessionStorage.setItem("nodo.left", "1");
+    if (app) {
+      app.server(base).then(function (local) { location.href = local + "/tv/?app=windows"; },
+        function () { ask("No se pudo abrir ese servidor desde la app."); });
+      return;
+    }
     location.href = base + "/tv/?app=" + platform;
   }
 
@@ -170,6 +178,7 @@
       var current = normalize(localStorage.getItem(KEY)), line = lastDirect();
       if (line) starting(line.name, openDirect);
       else if (current) startNodo(current);
+      else if (app) app.exit();
       else try { window.close(); } catch (e) { /* the TV's own Back still leaves */ }
     }
   });

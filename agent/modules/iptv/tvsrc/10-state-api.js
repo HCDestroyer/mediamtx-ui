@@ -29,7 +29,7 @@
   var LANGS = { spa: "Español", esl: "Español", eng: "Inglés", por: "Portugués", fra: "Francés", fre: "Francés", deu: "Alemán", ger: "Alemán",
     ita: "Italiano", jpn: "Japonés", kor: "Coreano", zho: "Chino", chi: "Chino", rus: "Ruso", ara: "Árabe", heb: "Hebreo", nld: "Neerlandés",
     dut: "Neerlandés", qaa: "Original", und: "Sin indicar", mul: "Varios" };
-  var KINDS = { navegador: "Navegador", webos: "LG webOS", tizen: "Samsung Tizen" };
+  var KINDS = { navegador: "Navegador", webos: "LG webOS", tizen: "Samsung Tizen", windows: "Windows" };
   function langName(c) { return LANGS[c] || (c ? c.toUpperCase() : "Original"); }
   var PALETTE = ["#FFC83D", "#4DA3FF", "#3DDC97", "#B48CFF", "#FF9F43", "#FFB27A", "#FF8FB8", "#5EC8F2", "#7ED957"];
   var KIDS_PALETTE = ["#FF9F43", "#FF8A8A", "#5EC8F2", "#C9A0FF", "#FF8FB8", "#7ED957"];
@@ -38,9 +38,9 @@
   var RETRY_SECONDS = 10;
 
   var $ = function (id) { return document.getElementById(id); };
-  // Opened by the packaged app of a TV (?app=webos|tizen): the kind of device, and a way back to its launcher.
-  var fromApp = (/[?&]app=(webos|tizen|tv)\b/.exec(location.search) || [])[1] || "";
-  var kind = fromApp === "webos" || fromApp === "tizen" ? fromApp : /Web0S|webOS/i.test(navigator.userAgent) ? "webos" : /Tizen/i.test(navigator.userAgent) ? "tizen" : "navegador";
+  // Opened by a packaged app (?app=webos|tizen|windows): the kind of device, and a way back to its launcher.
+  var fromApp = (/[?&]app=(webos|tizen|tv|windows)\b/.exec(location.search) || [])[1] || "";
+  var kind = fromApp === "webos" || fromApp === "tizen" || fromApp === "windows" ? fromApp : /Web0S|webOS/i.test(navigator.userAgent) ? "webos" : /Tizen/i.test(navigator.userAgent) ? "tizen" : "navegador";
   // Opened by the packaged LG or Samsung app without a Nodo (?direct=1, from the app's own files): only «Otro servidor»,
   // with the servers of the Nodo service's list for the apps, each asked directly. The app's launcher leaves the
   // service's address in nodo.service.
@@ -139,7 +139,7 @@
   }
 
   function register() {
-    var reg = { installId: installId(), kind: kind, model: navigator.userAgent.slice(0, 80), appVersion: APP_VERSION, tests: { hls: true } };
+    var reg = { installId: installId(), kind: kind, model: kind === "windows" && window.nodoPlay ? "Nodo Play " + window.nodoPlay.version : navigator.userAgent.slice(0, 80), appVersion: APP_VERSION, tests: { hls: true } };
     return call("POST", "/equipos", reg).then(function (r) {
       if (r.status === 409) {
         // This installation is already enabled but lost its token: start as a new device.
