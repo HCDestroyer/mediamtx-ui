@@ -10,6 +10,8 @@ import { Field, R, errorText, useLoad } from "./common";
 const S = R.settings;
 const BURSTS = ["0", "1000", "2000", "5000"] as const;
 type ScMode = "next" | "other" | "off";
+type SrtMode = "default" | "other" | "off";
+const SRT_DEFAULT = 8890;
 
 function digits(v: string, n = 5) {
   return v.replace(/\D/g, "").slice(0, n);
@@ -30,6 +32,9 @@ function SettingsForm({ api, data, onSaved }: { api: RadioApi; data: RadioSettin
   const [meta, setMeta] = useState(data.metaInt > 0);
   const [max, setMax] = useState(data.maxListeners ? String(data.maxListeners) : "");
   const [url, setUrl] = useState(data.publicUrl ?? "");
+  const srtNow = data.srtPort ?? 0;
+  const [srtMode, setSrtMode] = useState<SrtMode>(srtNow === 0 ? "off" : srtNow === SRT_DEFAULT ? "default" : "other");
+  const [srtPort, setSrtPort] = useState(srtNow > 0 && srtNow !== SRT_DEFAULT ? String(srtNow) : "");
   const [busy, setBusy] = useState(false);
   const portN = Number.parseInt(port || "0", 10) || 0;
 
@@ -41,6 +46,7 @@ function SettingsForm({ api, data, onSaved }: { api: RadioApi; data: RadioSettin
       metaInt: meta ? (data.metaInt || 16000) : 0,
       maxListeners: Number.parseInt(max || "0", 10) || 0,
       publicUrl: url.trim(),
+      srtPort: srtMode === "off" ? 0 : srtMode === "default" ? SRT_DEFAULT : Number.parseInt(srtPort || "0", 10) || 0,
     };
     setBusy(true);
     try {
@@ -61,6 +67,7 @@ function SettingsForm({ api, data, onSaved }: { api: RadioApi; data: RadioSettin
           <span className="text-sm font-medium">{S.listening}</span>
           {data.listening.length ? data.listening.map((a) => <Chip key={a} size="sm" variant="soft" color="success" className="font-mono">{a}</Chip>)
             : <Chip size="sm" variant="soft" color="danger">{S.notListening}</Chip>}
+          {data.srt ? <Chip size="sm" variant="soft" color="success" className="font-mono">SRT {data.srt}</Chip> : null}
           {data.error ? <p role="alert" className="w-full break-words text-sm text-[var(--danger)]">{data.error}</p> : null}
         </Card.Content>
       </Card>
@@ -83,6 +90,16 @@ function SettingsForm({ api, data, onSaved }: { api: RadioApi; data: RadioSettin
             <Choice value={burst} onChange={setBurst} aria-label={S.burst} className="flex flex-wrap gap-2">
               {BURSTS.map((b) => <ToggleButton key={b} id={b} data-testid={`radio-burst-${b}`}>{S.burstOptions[b]}</ToggleButton>)}
             </Choice>
+          </div>
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-medium">{S.srt}</span>
+            <p className="text-xs text-[var(--muted)]">{S.srtHelp}</p>
+            <Choice value={srtMode} onChange={setSrtMode} aria-label={S.srt} className="flex flex-wrap gap-2">
+              <ToggleButton id="default" data-testid="radio-srt-default">{fmt(S.srtOn, { port: SRT_DEFAULT })}</ToggleButton>
+              <ToggleButton id="other">{S.srtOther}</ToggleButton>
+              <ToggleButton id="off" data-testid="radio-srt-off">{S.srtOffOption}</ToggleButton>
+            </Choice>
+            {srtMode === "other" ? <Field label={S.srtPort} value={srtPort} onChange={(v) => setSrtPort(digits(v))} mode="numeric" placeholder="9000" /> : null}
           </div>
           <SwitchField label={S.metaOn} help={S.metaIntHelp} isSelected={meta} onChange={setMeta} />
           <Field label={S.maxListeners} value={max} onChange={(v) => setMax(digits(v, 6))} help={S.maxListenersHelp} mode="numeric" placeholder="0" />

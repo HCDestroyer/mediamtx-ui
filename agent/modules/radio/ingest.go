@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
+
+	srt "github.com/datarhei/gosrt"
 )
 
 const (
@@ -31,6 +33,8 @@ const (
 type server struct {
 	m        *Module
 	main, sc net.Listener
+	srt      srt.Listener
+	srtConns map[srt.Conn]struct{}
 	wg       sync.WaitGroup
 	mu       sync.Mutex
 	conns    map[net.Conn]struct{}
@@ -45,7 +49,7 @@ func (m *Module) restartLocked() {
 		m.srv.close()
 		m.srv = nil
 	}
-	s := &server{m: m, conns: map[net.Conn]struct{}{}, started: time.Now()}
+	s := &server{m: m, conns: map[net.Conn]struct{}{}, srtConns: map[srt.Conn]struct{}{}, started: time.Now()}
 	cfg := m.st.Settings
 	ln, err := net.Listen("tcp", m.addr(cfg.Port))
 	if err != nil {
@@ -66,12 +70,25 @@ func (m *Module) restartLocked() {
 	if s.sc != nil || cfg.shoutcastPort() == 0 {
 		m.srvErr = ""
 	}
+	if cfg.SRTPort > 0 {
+		ln, err := srt.Listen("srt", m.addr(cfg.SRTPort), srtConfig())
+		if err != nil {
+			m.log.Error("SRT port", "port", cfg.SRTPort, "err", err)
+			m.srvErr = "SRT: " + err.Error()
+		} else {
+			s.srt = ln
+		}
+	}
 	m.srv = s
 	s.wg.Add(1)
 	go s.accept(s.main, s.handle)
 	if s.sc != nil {
 		s.wg.Add(1)
 		go s.accept(s.sc, s.handleShoutcast)
+	}
+	if s.srt != nil {
+		s.wg.Add(1)
+		go s.acceptSRT(s.srt)
 	}
 }
 
@@ -120,12 +137,26 @@ func (s *server) close() {
 	for c := range s.conns {
 		c.Close()
 	}
+	for c := range s.srtConns {
+		c.Close()
+	}
 	s.mu.Unlock()
 	s.main.Close()
 	if s.sc != nil {
 		s.sc.Close()
 	}
+	if s.srt != nil {
+		s.srt.Close()
+	}
 	s.wg.Wait()
+}
+
+// srtAddr is the SRT listen address; empty when it is off.
+func (s *server) srtAddr() string {
+	if s.srt == nil {
+		return ""
+	}
+	return s.srt.Addr().String()
 }
 
 // addrs is the main and the SHOUTcast listen addresses, for tests.
@@ -340,8 +371,20 @@ func (s *server) handleShoutcast(c net.Conn) {
 // feed reads a source until it leaves or goes silent, writing its frames to the station.
 func (s *server) feed(c net.Conn, r io.Reader, st Station, in Input, mt *mount, ip, agent, ctype string, icy map[string]string) {
 	var once sync.Once
+	buf := make([]byte, readSize)
+	s.feedFrom(st, in, mt, ip, agent, ctype, icy, func() { once.Do(func() { c.Close() }) }, func() ([]byte, error) {
+		_ = c.SetReadDeadline(time.Now().Add(sourceTimeout))
+		n, err := r.Read(buf)
+		return buf[:n], err
+	})
+}
+
+// feedFrom puts a source on the station and writes what next returns (audio bytes, maybe none yet) until it fails.
+// kick disconnects the source.
+func (s *server) feedFrom(st Station, in Input, mt *mount, ip, agent, ctype string, icy map[string]string, kick func(),
+	next func() ([]byte, error)) {
 	f := &feeder{input: in.ID, password: in.Password, name: in.Name, priority: in.Priority, addr: ip, agent: agent, ctype: ctype, since: time.Now(),
-		icy: icy, kick: func() { once.Do(func() { c.Close() }) }}
+		icy: icy, kick: kick}
 	if f.name == "" {
 		f.name = in.ID
 	}
@@ -354,14 +397,12 @@ func (s *server) feed(c net.Conn, r io.Reader, st Station, in Input, mt *mount, 
 		s.m.log.Info("source left", "station", st.ID, "input", f.name, "bytes", f.bytes.Load())
 	}()
 	fr := newFramer(ctype)
-	buf := make([]byte, readSize)
 	var b batch
 	for {
-		_ = c.SetReadDeadline(time.Now().Add(sourceTimeout))
-		n, err := r.Read(buf)
-		if n > 0 {
+		p, err := next()
+		if len(p) > 0 {
 			b.reset()
-			fr.push(buf[:n], b.add)
+			fr.push(p, b.add)
 			b.format = fr.format
 			mt.writeBatch(f, &b)
 		}

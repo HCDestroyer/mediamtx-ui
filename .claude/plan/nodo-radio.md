@@ -40,7 +40,7 @@ Estado (2026-12-23): no había trabajo previo de radio en ninguna rama, worktree
 | SHOUTcast v1 (puerto + 1, contraseña en la primera línea, cabeceras `icy-*`) | ZaraRadio, Winamp/DSP, codificadores viejos | 1 ✔ |
 | Actualización de título: `/admin/metadata?mode=updinfo` (Icecast) y `/admin.cgi?mode=updinfo` (SHOUTcast) | Todos los anteriores | 1 ✔ |
 | SHOUTcast v2 (protocolo «Ultravox 2.1», `uvox`) | BUTT, Sam, DNAS 2 | 3 |
-| SRT (caller/listener, passphrase, `streamid` = emisora) con MPEG-TS + Opus/AAC | Nodo Radio Encoder, ffmpeg, OBS | 2 |
+| SRT listener (passphrase, `streamid` = emisora) con MPEG-TS + AAC/MP3 (hecho); modo caller y Opus en TS, pendientes | Nodo Radio Encoder, ffmpeg, OBS | 2 |
 | RTP/UDP (Opus RFC 7587, AES67/L24 en LAN) | Consolas y equipos de estudio | 3 |
 | Relevo (pull) de otro Icecast/SHOUTcast/HLS | Emisoras que ya tienen servidor | 2 |
 | WebRTC WHIP (Opus) desde el navegador | Locutor remoto sin instalar nada | 4 |
@@ -277,6 +277,13 @@ mandar (a la siguiente o al audio de espera) y lo recupera al volver el sonido (
 sigue la de más prioridad. Queda en el registro (`radio.silence`, `radio.sound`), en la cabina («En silencio») y en el
 inicio. Código: `agent/modules/radio/silence.go`.
 
-Falta del hito 2: ingesta SRT, relevo y reenvío, transcodificación, prueba de carga de
+Ingesta SRT (2026-12-23): puerto UDP 8890 (ajustes: 8890, otro o apagado). La cabina manda MPEG-TS (OBS, vMix, FFmpeg,
+equipos de hardware); se toma la primera pista AAC (ADTS) o MPEG audio del primer programa y el video se descarta.
+Stream ID `<montaje>:<contraseña>` (también `publish:<montaje>:<contraseña>`), con o sin cifrado; o solo `<montaje>`
+cifrado, con la contraseña de la cabina como passphrase (10 a 79 caracteres). Mismas prioridades, bloqueo por
+contraseñas fallidas y detector de silencio que Icecast. Sin pista legible en 10 s, se corta. Código:
+`agent/modules/radio/srt.go`, `tsaudio.go`; guía «SRT (OBS, vMix…)» en «Cómo conectar».
+
+Falta del hito 2: relevo y reenvío, transcodificación, prueba de carga de
 10 000 oyentes, licencia `radio`, modo demo de la edición radio y pruebas e2e del panel.
 - Puerto de radio por defecto 8000 (Icecast) y 8001 (SHOUTcast v1); se cambian en los ajustes.

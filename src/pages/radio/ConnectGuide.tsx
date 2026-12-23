@@ -7,7 +7,7 @@ import { fmt } from "../../i18n/es";
 import { CopyRow, R } from "./common";
 
 const G = R.guide;
-const KINDS: EncoderKind[] = ["zara", "butt", "radioboss", "mixxx", "ffmpeg"];
+const KINDS: EncoderKind[] = ["zara", "butt", "radioboss", "mixxx", "srt", "ffmpeg"];
 
 /** What to type into each encoder program for one input of the station, and the address to give TuneIn. */
 export function ConnectGuide({ state, station, ep }: { state: UseOverlayStateReturn; station: RadioStationView; ep: RadioEndpoint }) {
@@ -35,11 +35,14 @@ export function ConnectGuide({ state, station, ep }: { state: UseOverlayStateRet
           </Choice>
           <p className="text-sm text-[var(--muted)]">{G.hints[kind]}</p>
           {kind === "zara" && !ep.shoutcastPort ? <p className="text-sm text-[var(--warning)]">{G.shoutcastOff}</p> : null}
+          {kind === "srt" && !ep.srtPort ? <p className="text-sm text-[var(--warning)]">{G.srtOff}</p> : null}
         </div>
-        {setup ? (
+        {setup && !(kind === "srt" && !ep.srtPort) ? (
           <Card>
             <Card.Content className="grid gap-3 sm:grid-cols-2">
               <CopyRow label={G.type} value={setup.type} mono={false} />
+              {setup.url ? <div className="sm:col-span-2"><CopyRow label={G.srtUrl} value={setup.url} testId="radio-guide-srt" /></div> : null}
+              {setup.streamId ? <CopyRow label={G.streamId} value={setup.streamId} /> : null}
               <CopyRow label={G.host} value={setup.host} testId="radio-guide-host" />
               <CopyRow label={G.port} value={String(setup.port)} testId="radio-guide-port" />
               {setup.mount ? <CopyRow label={G.mount} value={setup.mount} testId="radio-guide-mount" /> : null}

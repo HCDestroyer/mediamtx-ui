@@ -49,7 +49,9 @@ type settingsView struct {
 	Settings
 	// Listening is the radio port's addresses; Error why it could not open.
 	Listening []string `json:"listening"`
-	Error     string   `json:"error,omitempty"`
+	// SRT is the SRT port's address (UDP); empty when it is off or could not open.
+	SRT   string `json:"srt,omitempty"`
+	Error string `json:"error,omitempty"`
 }
 
 func (m *Module) settingsViewLocked() settingsView {
@@ -60,6 +62,7 @@ func (m *Module) settingsViewLocked() settingsView {
 		if sc != "" {
 			v.Listening = append(v.Listening, sc)
 		}
+		v.SRT = m.srv.srtAddr()
 	}
 	return v
 }
@@ -109,6 +112,9 @@ func cleanSettings(s *Settings) error {
 	}
 	if s.MaxListeners < 0 {
 		return fmt.Errorf("%w: the listener limit is 0 (none) or more", ErrInvalid)
+	}
+	if s.SRTPort < 0 || s.SRTPort > 65535 {
+		return fmt.Errorf("%w: the SRT port is 1 to 65535, or 0 (off)", ErrInvalid)
 	}
 	s.PublicURL = strings.TrimRight(strings.TrimSpace(s.PublicURL), "/")
 	if s.PublicURL != "" && !strings.HasPrefix(s.PublicURL, "http://") && !strings.HasPrefix(s.PublicURL, "https://") {

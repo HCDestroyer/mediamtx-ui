@@ -59,13 +59,15 @@ type Settings struct {
 	MetaInt int `json:"metaInt"`
 	// MaxListeners on the whole server; 0 is no limit.
 	MaxListeners int `json:"maxListeners"`
+	// SRTPort takes booths that send MPEG-TS over SRT (UDP); 0 turns it off.
+	SRTPort int `json:"srtPort"`
 	// PublicURL is how listeners reach the radio port (http://radio.example:8000), for playlists and the status;
 	// empty uses the address the request came to.
 	PublicURL string `json:"publicUrl,omitempty"`
 }
 
 func defaultSettings() Settings {
-	return Settings{Port: 8000, BurstMs: 2000, MetaInt: 16000}
+	return Settings{Port: 8000, BurstMs: 2000, MetaInt: 16000, SRTPort: 8890}
 }
 
 func (s Settings) shoutcastPort() int {

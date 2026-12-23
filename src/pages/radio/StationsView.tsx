@@ -176,6 +176,7 @@ function Layers({ station: s, onKick }: { station: RadioStationView; onKick: (in
                   {fmt(S.priority, { n: input.priority })}
                   {src ? ` · ${fmt(S.for, { t: since(src.since) })}${src.addr ? ` · ${fmt(S.from, { addr: src.addr })}` : ""}` : ""}
                   {src?.format ? ` · ${formatName(src.format)}${src.kbps ? ` ${src.kbps} kbps` : ""}` : ""}
+                  {src?.agent === "SRT" ? " · SRT" : ""}
                 </span>
                 {quiet ? <span className="flex items-center gap-1 text-xs text-[var(--warning)]"><VolumeX size={12} aria-hidden /> {quiet}</span> : null}
               </span>

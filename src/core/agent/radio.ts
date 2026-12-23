@@ -87,10 +87,14 @@ export interface RadioSettings {
   metaInt: number;
   maxListeners: number;
   publicUrl?: string;
+  /** SRT port (UDP) for booths that send MPEG-TS; 0: off. */
+  srtPort?: number;
 }
 
 export interface RadioSettingsView extends RadioSettings {
   listening: string[];
+  /** The SRT port's address; absent when it is off or could not open. */
+  srt?: string;
   error?: string;
 }
 
@@ -133,15 +137,18 @@ export interface RadioEndpoint {
   host: string;
   port: number;
   shoutcastPort: number;
+  /** 0 when SRT is off. */
+  srtPort: number;
 }
 
-export function radioEndpoint(settings: Pick<RadioSettings, "port" | "shoutcastPort" | "publicUrl">, panelUrl: string): RadioEndpoint {
+export function radioEndpoint(settings: Pick<RadioSettings, "port" | "shoutcastPort" | "publicUrl" | "srtPort">, panelUrl: string): RadioEndpoint {
   const sc = settings.shoutcastPort < 0 ? 0 : settings.shoutcastPort || settings.port + 1;
+  const srtPort = settings.srtPort ?? 0;
   if (settings.publicUrl) {
     try {
       const u = new URL(settings.publicUrl);
       const port = u.port ? Number(u.port) : u.protocol === "https:" ? 443 : 80;
-      return { url: `${u.protocol}//${u.host}`, host: u.hostname, port, shoutcastPort: sc };
+      return { url: `${u.protocol}//${u.host}`, host: u.hostname, port, shoutcastPort: sc, srtPort };
     } catch {
       // fall back to the panel's host
     }
@@ -153,7 +160,7 @@ export function radioEndpoint(settings: Pick<RadioSettings, "port" | "shoutcastP
     // keep localhost
   }
   const shown = host.includes(":") ? `[${host}]` : host;
-  return { url: `http://${shown}:${settings.port}`, host, port: settings.port, shoutcastPort: sc };
+  return { url: `http://${shown}:${settings.port}`, host, port: settings.port, shoutcastPort: sc, srtPort };
 }
 
 /** The station's stream address, the one TuneIn, directories and players take. */
@@ -162,7 +169,7 @@ export function listenUrl(ep: RadioEndpoint, station: string): string {
 }
 
 /** What each encoder program asks for, in its own words. */
-export type EncoderKind = "zara" | "butt" | "radioboss" | "mixxx" | "ffmpeg";
+export type EncoderKind = "zara" | "butt" | "radioboss" | "mixxx" | "srt" | "ffmpeg";
 
 export interface EncoderSetup {
   kind: EncoderKind;
@@ -173,8 +180,11 @@ export interface EncoderSetup {
   mount: string;
   user: string;
   password: string;
-  /** A ready command line (FFmpeg only). */
+  /** A ready command line (FFmpeg and SRT). */
   command?: string;
+  /** SRT only: the whole address, and the stream id on its own for programs that ask for it apart. */
+  url?: string;
+  streamId?: string;
 }
 
 /**
@@ -189,6 +199,15 @@ export function encoderSetup(kind: EncoderKind, ep: RadioEndpoint, station: stri
         // A SHOUTcast v1 encoder is given the base port and sends its audio to the next one.
         ? { kind, type: "SHOUTcast", host: ep.host, port: ep.shoutcastPort - 1, mount: "", user: "", password: input.password }
         : { ...icecast, type: "Icecast 2" };
+    case "srt": {
+      const streamId = `${station}:${input.password}`;
+      const shown = ep.host.includes(":") ? `[${ep.host}]` : ep.host;
+      const url = `srt://${shown}:${ep.srtPort}?streamid=${streamId}`;
+      return {
+        kind, type: "SRT (MPEG-TS)", host: ep.host, port: ep.srtPort, mount: "", user: "", password: input.password, url, streamId,
+        command: `ffmpeg -re -i entrada.mp3 -vn -c:a aac -b:a 128k -f mpegts "${url}"`,
+      };
+    }
     case "ffmpeg":
       return {
         ...icecast,

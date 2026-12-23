@@ -5,11 +5,11 @@ const input: RadioInput = { id: "main", name: "Estudio", password: "s3cretPass",
 
 describe("radio helpers", () => {
   it("reach the radio port on the panel's host, or at the public address", () => {
-    const ep = radioEndpoint({ port: 8000, shoutcastPort: 0 }, "http://10.0.0.1:9980");
-    expect(ep).toEqual({ url: "http://10.0.0.1:8000", host: "10.0.0.1", port: 8000, shoutcastPort: 8001 });
+    const ep = radioEndpoint({ port: 8000, shoutcastPort: 0, srtPort: 8890 }, "http://10.0.0.1:9980");
+    expect(ep).toEqual({ url: "http://10.0.0.1:8000", host: "10.0.0.1", port: 8000, shoutcastPort: 8001, srtPort: 8890 });
     expect(listenUrl(ep, "live")).toBe("http://10.0.0.1:8000/live");
     const pub = radioEndpoint({ port: 8000, shoutcastPort: -1, publicUrl: "https://radio.example" }, "http://10.0.0.1:9980");
-    expect(pub).toEqual({ url: "https://radio.example", host: "radio.example", port: 443, shoutcastPort: 0 });
+    expect(pub).toEqual({ url: "https://radio.example", host: "radio.example", port: 443, shoutcastPort: 0, srtPort: 0 });
     expect(radioEndpoint({ port: 9000, shoutcastPort: 9100 }, "http://tv.example").shoutcastPort).toBe(9100);
   });
 
@@ -19,6 +19,9 @@ describe("radio helpers", () => {
     expect(encoderSetup("zara", ep, "live", input)).toMatchObject({ type: "SHOUTcast", port: 8000, mount: "", user: "", password: "s3cretPass" });
     expect(encoderSetup("butt", ep, "live", input)).toMatchObject({ type: "Icecast 2", port: 8000, mount: "/live", user: "source" });
     expect(encoderSetup("ffmpeg", ep, "live", input).command).toContain("icecast://source:s3cretPass@tv.example:8000/live");
+    const srt = encoderSetup("srt", { ...ep, srtPort: 8890 }, "live", input);
+    expect(srt).toMatchObject({ port: 8890, streamId: "live:s3cretPass", url: "srt://tv.example:8890?streamid=live:s3cretPass" });
+    expect(srt.command).toContain("-f mpegts");
     // A SHOUTcast port of its own: the encoder is given the port before it.
     const own = radioEndpoint({ port: 8000, shoutcastPort: 8010 }, "http://tv.example");
     expect(encoderSetup("zara", own, "live", input).port).toBe(8009);
