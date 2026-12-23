@@ -3,4 +3,7 @@
     <!-- Nodo Play: lime accent and screen black (brand manual, marketing branch). -->
     <color name="nodo_lime">#B8FF3D</color>
     <color name="nodo_ink">#0B0C0F</color>
+    <!-- App icon: dark square with a grey edge (brand/svg/icono-app.svg). -->
+    <color name="nodo_icon_bg">#14161B</color>
+    <color name="nodo_icon_edge">#3A3D47</color>
 </resources>

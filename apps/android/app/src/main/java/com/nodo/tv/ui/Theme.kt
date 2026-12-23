@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -140,13 +141,18 @@ fun Mono(text: String, sizePx: Int, modifier: Modifier = Modifier, bg: Color = C
     }
 }
 
-/** The Nodo Play mark: Pantallín on the lime square, as on the launcher. */
+/** The Nodo Play mark: Pantallín on the dark square with its grey edge, as on the launcher. */
 @Composable
 fun NodoMark(sizePx: Int, modifier: Modifier = Modifier) {
-    Box(modifier.size(px(sizePx)).background(C.gold, RoundedCornerShape(px(sizePx * 22 / 100))), contentAlignment = Alignment.Center) {
+    val shape = RoundedCornerShape(px(sizePx * 22 / 100))
+    Box(
+        modifier.size(px(sizePx)).background(Color(0xFF14161B), shape).border(px(maxOf(1, sizePx * 3 / 120)), Color(0xFF3A3D47), shape),
+        contentAlignment = Alignment.Center,
+    ) {
         androidx.compose.foundation.Image(
             androidx.compose.ui.res.painterResource(com.nodo.tv.R.drawable.ic_launcher_foreground), contentDescription = "Nodo Play",
-            modifier = Modifier.fillMaxSize(),
+            // The drawable is 108 dp with 18 dp of launcher bleed on each side: 1.5× fills the square as on the launcher.
+            modifier = Modifier.fillMaxSize().graphicsLayer(scaleX = 1.5f, scaleY = 1.5f),
         )
     }
 }
