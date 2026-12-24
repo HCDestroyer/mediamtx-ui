@@ -25,6 +25,7 @@ const (
 	gwlpWndProc      = ^uintptr(3) // -4
 	wmSize           = 0x0005
 	wmClose          = 0x0010
+	wmShowWindow     = 0x0018
 	wmNCCalcSize     = 0x0083
 	wmNCLButtonDown  = 0x00A1
 	htCaption        = 2
@@ -48,6 +49,8 @@ type ncCalcSizeParams struct {
 type frame struct {
 	hwnd    uintptr
 	onState func(string) // the page's title bar hears "max" or "normal"
+	onHide  func(bool)   // the page hears it is out of sight, or back
+	tray    *tray
 }
 
 var (
@@ -66,6 +69,14 @@ func (f *frame) own(onState func(string)) {
 
 func frameWndProc(hwnd, msg, wp, lp uintptr) uintptr {
 	f := theFrame
+	if f != nil && f.tray != nil {
+		if r, done := f.trayMessage(msg, wp, lp); done {
+			return r
+		}
+	}
+	if msg == wmShowWindow && f != nil && f.onHide != nil {
+		f.onHide(wp == 0)
+	}
 	switch {
 	case msg == wmNCCalcSize && wp != 0 && f != nil:
 		// Windows works out the borders; the top one, where the caption was, is given back to the page. A maximized

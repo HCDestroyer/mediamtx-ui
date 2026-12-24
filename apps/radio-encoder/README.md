@@ -22,6 +22,15 @@ la cabina en la nube y la línea de comandos.
 Sin argumentos, en Windows, abre su ventana (necesita WebView2, que Windows 11 ya trae): Al aire, Audio, Salidas y
 Red. Los ajustes quedan en `%APPDATA%\NodoRadio\cabina.json`.
 
+Cerrar la ventana no saca la radio del aire: la cabina queda junto al reloj de Windows, con un menú para abrirla,
+salir al aire o cortar, y cerrarla (pregunta antes si está al aire). En Ajustes se puede cambiar eso y elegir que se
+abra con Windows. Mientras está al aire no deja que el equipo se suspenda. Si el programa falla, el informe queda en
+`cabina-fallo.log`, junto a los ajustes.
+
+Dos emisoras en la misma computadora: `nodo-radio-cabina.exe window -settings C:\Radio\segunda.json` abre otra
+cabina, con su propia ventana y sus ajustes. Cada archivo de ajustes va en su propia carpeta, porque la biblioteca, la
+cola y los eventos se guardan junto a él.
+
 La misma interfaz en un servidor, para manejarla desde el navegador:
 
 ```
@@ -57,6 +66,10 @@ fallos seguidos la cabina espera unos segundos.
 Modos: automático (cuando la cola baja de tres temas elige al azar, sin repetir lo reciente ni el mismo artista dos
 veces seguidas) y asistido (solo la cola del operador, y se detiene al terminarla). La cola, el modo y lo que sonaba
 quedan en `auto.json` junto a los ajustes, y la biblioteca en `library.json`: al reabrir sigue donde estaba.
+
+La biblioteca se vuelve a leer sola cada 10 minutos: los temas nuevos entran y los borrados salen. Si una carpeta no
+se puede leer (un disco desconectado, la red caída) o aparece vacía, sus temas y sus marcas se conservan; «Volver a
+leer» sí los quita si la carpeta está vacía.
 
 **Marcas a mano**: en Biblioteca, «Marcas» abre la forma de onda del tema con sus tres marcas (entrada, mezcla y
 final), que se arrastran o se escriben, y un ajuste de volumen de ±12 dB sobre el medido, que nunca distorsiona. Mandan

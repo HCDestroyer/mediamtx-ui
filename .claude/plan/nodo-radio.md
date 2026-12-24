@@ -514,4 +514,21 @@ Biblioteca): entrada, mezcla, final y ajuste de volumen por tema, vistas de cerc
 fundido del aire. Probado al aire: un tema marcado entró en su segundo 3, el siguiente entró en la marca de mezcla y el
 final se apagó en sus 2 s. Con esto la v1 de la automatización está completa.
 
-Sigue: firmar el instalador.
+## Versión completa (1.0): lista del ciclo (2026-12-23)
+
+El usuario pidió seguir hasta una versión completa («tienes control total, mejora, propone, implementa, optimiza»).
+Esta es la lista cerrada, en orden; lo demás de este plan queda para después de la 1.0.
+
+1. [x] Cabina de todos los días: queda junto al reloj al cerrar la ventana, abre con Windows, no deja suspender el
+   equipo al aire, relectura sola de la biblioteca sin perder marcas si falta un disco, clave de la nube desde Ajustes.
+2. [ ] Procesado del aire: nivelador (AGC) y limitador para cualquier entrada, también ZaraRadio y la consola.
+3. [ ] Listas y tandas: guardar y cargar listas, tandas publicitarias, informe de cuñas por anunciante.
+4. [ ] Servidor: grabación del aire en bloques de 1 h con retención y descarga.
+5. [ ] Servidor: estadísticas de oyentes en el tiempo, con CSV.
+6. [ ] Servidor: página pública de la emisora con reproductor, lo que suena y los últimos temas; para incrustar.
+7. [ ] Servidor: HLS de audio.
+8. [ ] Servidor: avisos de silencio y de cabina caída; lista de emergencia de varios archivos.
+9. [ ] Cabina: aviso de versión nueva y copia de los ajustes.
+10. [ ] Revisión final: código, seguridad, carga, e2e del panel y de la cabina, guía de uso.
+
+Necesita al usuario: certificado para firmar el instalador, la release y oír el monitor en una cabina real.

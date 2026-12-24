@@ -31,6 +31,8 @@ type Settings struct {
 	Tunnel *wg.State `json:"tunnel,omitempty"`
 	// Monitor is the air on the booth's speakers.
 	Monitor *MonitorSettings `json:"monitor,omitempty"`
+	// Window is how the booth's window behaves on this computer.
+	Window *WindowSettings `json:"window,omitempty"`
 }
 
 // Booth runs the engine for the saved settings and changes them.
@@ -56,6 +58,8 @@ type Booth struct {
 	player atomic.Pointer[playout.Player]
 	// mon is the monitor, fed by the engine's input.
 	mon *monitor
+	// host is the computer of the booth's window; nil in the cloud booth.
+	host Host
 }
 
 // Open loads the settings at path (or starts empty) for an engine that encodes with ffmpeg.
@@ -170,14 +174,14 @@ func (b *Booth) Settings() Settings {
 
 // Apply checks new settings and saves them. A running engine takes them without stopping what did not change (an
 // output that stays the same keeps its listeners); otherwise the engine starts with them. The login and on the
-// air, the tunnel and the monitor stay as they were.
+// air, the tunnel, the monitor and the window stay as they were.
 func (b *Booth) Apply(s Settings) error {
 	if err := s.Check(); err != nil {
 		return err
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	s.Login, s.OnAir, s.Tunnel, s.Monitor = b.set.Login, b.set.OnAir, b.set.Tunnel, b.set.Monitor
+	s.Login, s.OnAir, s.Tunnel, s.Monitor, s.Window = b.set.Login, b.set.OnAir, b.set.Tunnel, b.set.Monitor, b.set.Window
 	if err := b.save(s); err != nil {
 		return err
 	}

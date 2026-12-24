@@ -16,7 +16,8 @@ export function usePoll<V>(load: () => Promise<V>, every: number): { data: V | n
   useEffect(() => {
     run();
     if (!every) return;
-    const t = setInterval(run, every);
+    // Nobody looks at a hidden window or tab: it asks again when it is back.
+    const t = setInterval(() => { if (!document.hidden && !window.__cabinaHidden) run(); }, every);
     return () => clearInterval(t);
   }, [run, every]);
   return { data, error, reload: run };

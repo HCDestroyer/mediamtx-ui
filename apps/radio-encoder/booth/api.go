@@ -98,7 +98,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) api(w http.ResponseWriter, r *http.Request) {
-	if s.autoAPI(w, r) {
+	if s.autoAPI(w, r) || s.hostAPI(w, r) {
 		return
 	}
 	switch r.Method + " " + r.URL.Path {
@@ -207,9 +207,11 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+// blocked says whether the request's address gave too many wrong passwords in the last minute.
+func (s *Server) blocked(r *http.Request) bool {
 	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	now := time.Now()
 	recent := s.fails[ip][:0]
 	for _, t := range s.fails[ip] {
@@ -218,9 +220,19 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.fails[ip] = recent
-	blocked := len(recent) >= loginFails
-	s.mu.Unlock()
-	if blocked {
+	return len(recent) >= loginFails
+}
+
+// failed counts a wrong password.
+func (s *Server) failed(r *http.Request) {
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fails[ip] = append(s.fails[ip], time.Now())
+}
+
+func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	if s.blocked(r) {
 		http.Error(w, "too many wrong passwords, wait a minute", http.StatusTooManyRequests)
 		return
 	}
@@ -229,9 +241,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.b.checkPassword(v.Password) {
-		s.mu.Lock()
-		s.fails[ip] = append(s.fails[ip], now)
-		s.mu.Unlock()
+		s.failed(r)
 		http.Error(w, "wrong password", http.StatusUnauthorized)
 		return
 	}

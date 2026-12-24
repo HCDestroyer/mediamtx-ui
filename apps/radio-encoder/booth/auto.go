@@ -1,12 +1,14 @@
 package booth
 
 import (
+	"context"
 	"errors"
 	"log"
 	"net/http"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"nodo/radioenc/capture"
 	"nodo/radioenc/playout"
@@ -26,7 +28,24 @@ func (b *Booth) startAuto() {
 	b.lib = lib
 	b.auto = playout.NewPlayer(b.ctx, lib, b.ffmpeg, filepath.Join(dir, "auto.json"), b.autoTitle)
 	b.player.Store(b.auto)
-	go lib.Scan(b.ctx) // files added or changed while the booth was closed
+	go keepScanned(b.ctx, lib)
+}
+
+// scanEvery is how often the library looks for new, changed and deleted files by itself.
+const scanEvery = 10 * time.Minute
+
+// keepScanned reads the folders now (files changed while the booth was closed) and then every scanEvery.
+func keepScanned(ctx context.Context, lib *playout.Library) {
+	t := time.NewTicker(scanEvery)
+	defer t.Stop()
+	for {
+		lib.Scan(ctx, false)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }
 
 // openInput opens the engine's input: the automation, or a capture device.
@@ -175,10 +194,10 @@ func (s *Server) autoAPI(w http.ResponseWriter, r *http.Request) bool {
 			fail(err)
 			return true
 		}
-		go lib.Scan(s.b.ctx)
+		go lib.Scan(s.b.ctx, true)
 		writeJSON(w, lib.Status("", "", 0, 0))
 	case "POST /api/library/scan":
-		go lib.Scan(s.b.ctx)
+		go lib.Scan(s.b.ctx, true)
 		writeJSON(w, map[string]bool{"ok": true})
 	default:
 		http.NotFound(w, r)

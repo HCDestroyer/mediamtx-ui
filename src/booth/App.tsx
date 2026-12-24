@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button, Spinner, ToastProvider } from "@heroui/react";
 import { NodoRadioMark } from "../components/NodoRadioMark";
-import { AudioLines, CalendarClock, Grid3x3, Library, ListMusic, Network, Radio, SlidersHorizontal, LogOut } from "lucide-react";
+import { AudioLines, CalendarClock, Grid3x3, Library, ListMusic, Network, Radio, Settings2, SlidersHorizontal, LogOut } from "lucide-react";
 import { api, type Session } from "./api";
 import { B, usePoll } from "./common";
 import { LoginPage } from "./LoginPage";
@@ -13,8 +13,9 @@ import { AutoPage } from "./AutoPage";
 import { LibraryPage } from "./LibraryPage";
 import { CartsPage } from "./CartsPage";
 import { EventsPage } from "./EventsPage";
+import { SettingsPage } from "./SettingsPage";
 
-type Page = "onAir" | "auto" | "carts" | "events" | "library" | "audio" | "outputs" | "network";
+type Page = "onAir" | "auto" | "carts" | "events" | "library" | "audio" | "outputs" | "network" | "settings";
 
 const PAGES: { id: Page; icon: typeof Radio }[] = [
   { id: "onAir", icon: Radio },
@@ -25,6 +26,7 @@ const PAGES: { id: Page; icon: typeof Radio }[] = [
   { id: "audio", icon: AudioLines },
   { id: "outputs", icon: SlidersHorizontal },
   { id: "network", icon: Network },
+  { id: "settings", icon: Settings2 },
 ];
 
 /** The booth app: the login of the cloud booth, then the menu and its pages. */
@@ -113,6 +115,7 @@ function Booth({ cloud, onOut }: { cloud: boolean; onOut: () => void }) {
             {page === "audio" ? <AudioPage state={st} settings={settings.data} onSaved={settings.reload} /> : null}
             {page === "outputs" ? <OutputsPage state={st} settings={settings.data} onSaved={settings.reload} /> : null}
             {page === "network" ? <NetworkPage state={st} settings={settings.data} onSaved={settings.reload} /> : null}
+            {page === "settings" ? <SettingsPage cloud={cloud} /> : null}
           </>
         )}
       </main>

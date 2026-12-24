@@ -17,7 +17,7 @@ func newPlaying(t *testing.T, ff, dir string) (*Player, capture.Source) {
 	tone(t, ff, filepath.Join(dir, "music", "largo.mp3"), 300, 20, 0, 0, 0.3, "Artista", "Largo")
 	lib, _ := OpenLibrary(filepath.Join(dir, "library.json"), ff)
 	_ = lib.SetFolders([]string{filepath.Join(dir, "music")})
-	lib.Scan(context.Background())
+	lib.Scan(context.Background(), true)
 	p := NewPlayer(context.Background(), lib, ff, filepath.Join(dir, "auto.json"), nil)
 	t.Cleanup(p.Close)
 	_ = p.SetMode(ModeAssisted)

@@ -28,6 +28,9 @@ export interface Settings {
   titleFile?: string;
 }
 
+/** How the booth's window behaves on its computer; not supported in the cloud booth. */
+export interface WindowView { supported: boolean; closeExits: boolean; autostart: boolean }
+
 export interface Level { peak: number; rms: number }
 
 export interface LinkStats { rttMs: number; lossPct: number; retransPct: number; bufferMs: number; mbps: number }
@@ -216,6 +219,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 declare global {
   interface Window {
+    /** True while the cabina's window is hidden in the notification area. */
+    __cabinaHidden?: boolean;
     /** Only in the cabina's window on Windows: its file dialog; "" when nothing was chosen. */
     cabinaPickFile?: (current: string) => Promise<string>;
     /** Only in the cabina's window on Windows: its folder dialog; "" when nothing was chosen. */
@@ -242,6 +247,9 @@ export const api = {
   title: (title: string) => call<{ ok: boolean }>("POST", "/api/title", { title }),
   devices: () => call<{ devices: Device[] | null; supported: boolean }>("GET", "/api/devices"),
   probe: (output: Output, speed: boolean) => call<ProbeResult>("POST", "/api/probe", { output, speed }),
+  window: () => call<WindowView>("GET", "/api/window"),
+  setWindow: (w: WindowView) => call<WindowView>("PUT", "/api/window", w),
+  password: (current: string, password: string) => call<{ ok: boolean }>("POST", "/api/password", { current, password }),
   tunnel: () => call<TunnelView>("GET", "/api/tunnel"),
   joinTunnel: (code: string) => call<TunnelView>("POST", "/api/tunnel", { code }),
   leaveTunnel: () => call<{ ok: boolean }>("DELETE", "/api/tunnel", {}),

@@ -55,7 +55,7 @@ func main() {
 
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
-  nodo-radio-encoder [window]                open the booth's window (Windows)
+  nodo-radio-encoder [window [-min]]         open the booth's window (Windows); -min: in the notification area
   nodo-radio-encoder serve [options]         the cloud booth: the same interface in a browser, with a password
   nodo-radio-encoder password [-settings f]  set the cloud booth's password (read from the standard input)
   nodo-radio-encoder devices                 list the inputs (recording devices, and outputs to take with loopback)

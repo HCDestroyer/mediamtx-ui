@@ -21,7 +21,7 @@ func TestMarks(t *testing.T) {
 	libPath := filepath.Join(dir, "library.json")
 	lib, _ := OpenLibrary(libPath, ff)
 	_ = lib.SetFolders([]string{music})
-	lib.Scan(context.Background())
+	lib.Scan(context.Background(), true)
 	p := NewPlayer(context.Background(), lib, ff, filepath.Join(dir, "auto.json"), nil)
 	defer p.Close()
 	_ = p.SetMode(ModeAssisted)
@@ -85,7 +85,7 @@ func TestMarks(t *testing.T) {
 	later := time.Now().Add(time.Hour)
 	_ = os.Chtimes(one, later, later)
 	again, _ := OpenLibrary(libPath, ff)
-	again.Scan(context.Background())
+	again.Scan(context.Background(), true)
 	if tr, _ := again.Track(one); tr.Marks == nil || tr.Marks.In != 3 || tr.Mod != later.Unix() {
 		t.Fatalf("after reading again: %+v", tr)
 	}
@@ -104,7 +104,7 @@ func TestPreviewSoundsAsOnTheAir(t *testing.T) {
 	tone(t, ff, f, 500, 10, 0, 0, 0.3, "A", "Uno")
 	lib, _ := OpenLibrary(filepath.Join(dir, "library.json"), ff)
 	_ = lib.SetFolders([]string{dir})
-	lib.Scan(context.Background())
+	lib.Scan(context.Background(), true)
 	p := NewPlayer(context.Background(), lib, ff, filepath.Join(dir, "auto.json"), nil)
 	defer p.Close()
 	peak := func(b []byte, from, to float64) float64 {

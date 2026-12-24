@@ -76,5 +76,6 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\Nodo Radio Cabina.lnk"
   Delete "$DESKTOP\Nodo Radio Cabina.lnk"
   DeleteRegKey HKCU "${UNINST}"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "NodoRadioCabina"
   ; The settings in %APPDATA%\NodoRadio stay: installing again finds the outputs as they were.
 SectionEnd

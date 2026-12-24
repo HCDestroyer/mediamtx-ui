@@ -86,7 +86,7 @@ func TestScanAndAnalyze(t *testing.T) {
 	if err := lib.SetFolders([]string{music}); err != nil {
 		t.Fatal(err)
 	}
-	lib.Scan(context.Background())
+	lib.Scan(context.Background(), true)
 	st := lib.Status("", "", 0, 10)
 	if st.Total != 2 || len(st.Tracks) != 2 || st.Tracks[0].Name() != "Artista A - Tema A" || math.Abs(st.Tracks[0].Duration-8) > 0.2 {
 		t.Fatalf("library %+v", st)
@@ -132,6 +132,61 @@ func (ts *titles) list() []string {
 	return append([]string{}, ts.got...)
 }
 
+// A disk that is away keeps its tracks and their marks, unless the operator asks for the scan.
+func TestScanKeepsTracksOfAMissingDisk(t *testing.T) {
+	disk := filepath.Join(t.TempDir(), "disk")
+	other := t.TempDir()
+	song := filepath.Join(disk, "Pop", "a.mp3")
+	lib, _ := OpenLibrary(filepath.Join(t.TempDir(), "library.json"), "no-ffmpeg")
+	if err := os.MkdirAll(filepath.Dir(song), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(song, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := lib.SetFolders([]string{disk}); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := os.Stat(song)
+	put := func() {
+		lib.tracks[song] = Track{Path: song, Size: st.Size(), Mod: st.ModTime().Unix(), Duration: 60, Marks: &Marks{In: 1, Mix: 50, Out: 55}}
+	}
+	put()
+	if err := os.Rename(disk, disk+"-away"); err != nil {
+		t.Fatal(err)
+	}
+	lib.Scan(context.Background(), false)
+	if got, ok := lib.Track(song); !ok || got.Marks == nil {
+		t.Fatal("a missing disk took its tracks away")
+	}
+	if lib.Status("", "", 0, 1).Error == "" {
+		t.Error("nothing says the folder cannot be read")
+	}
+	if err := lib.SetFolders([]string{disk, other}); err != nil {
+		t.Errorf("another folder cannot be added while a disk is away: %v", err)
+	}
+	if err := os.Mkdir(disk, 0o755); err != nil { // an unmounted disk: its folder is there, empty
+		t.Fatal(err)
+	}
+	lib.Scan(context.Background(), false)
+	if _, ok := lib.Track(song); !ok {
+		t.Fatal("an empty folder took its tracks away without asking")
+	}
+	lib.Scan(context.Background(), true)
+	if _, ok := lib.Track(song); ok {
+		t.Error("the operator's scan left a track that is gone")
+	}
+	// A deleted song leaves by itself while the folder still has others.
+	put()
+	if err := os.WriteFile(filepath.Join(disk, "b.mp3"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	lib.Scan(context.Background(), false)
+	if _, ok := lib.Track(song); ok {
+		t.Error("a deleted song stayed")
+	}
+}
+
 func TestPlayerPlaysTheQueueAndMixes(t *testing.T) {
 	ff := ffmpegOr(t)
 	dir := t.TempDir()
@@ -141,7 +196,7 @@ func TestPlayerPlaysTheQueueAndMixes(t *testing.T) {
 	}
 	lib, _ := OpenLibrary(filepath.Join(dir, "library.json"), ff)
 	_ = lib.SetFolders([]string{dir})
-	lib.Scan(context.Background())
+	lib.Scan(context.Background(), true)
 	var ts titles
 	p := NewPlayer(context.Background(), lib, ff, filepath.Join(dir, "auto.json"), ts.add)
 	defer p.Close()
@@ -224,7 +279,7 @@ func TestAutoModeFillsAndResumes(t *testing.T) {
 	}
 	lib, _ := OpenLibrary(filepath.Join(dir, "library.json"), ff)
 	_ = lib.SetFolders([]string{dir})
-	lib.Scan(context.Background())
+	lib.Scan(context.Background(), true)
 	p := NewPlayer(context.Background(), lib, ff, filepath.Join(dir, "auto.json"), nil)
 	q := p.Status().Queue
 	if len(q) != keepAhead {
@@ -279,7 +334,7 @@ func TestBrokenFilesNeverReachTheAir(t *testing.T) {
 	}
 	lib, _ := OpenLibrary(filepath.Join(dir, "library.json"), ff)
 	_ = lib.SetFolders([]string{dir})
-	lib.Scan(context.Background())
+	lib.Scan(context.Background(), true)
 	for i := range 4 { // the files break after the scan (a disk that failed, a file being copied over)
 		_ = os.WriteFile(filepath.Join(dir, string(rune('a'+i))+".mp3"), []byte("not audio at all"), 0o644)
 	}

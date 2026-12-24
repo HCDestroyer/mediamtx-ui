@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -142,6 +143,11 @@ type Category struct {
 	Count int    `json:"count"`
 }
 
+// inside says whether path is dir or something under it.
+func inside(path, dir string) bool {
+	return path == dir || strings.HasPrefix(path, strings.TrimSuffix(dir, string(filepath.Separator))+string(filepath.Separator))
+}
+
 // categoryOf is the category of the file at path among the library's folders.
 func categoryOf(path string, folders []string) string {
 	for _, root := range folders {
@@ -224,12 +230,18 @@ func (l *Library) All() []Track {
 func (l *Library) SetFolders(folders []string) error {
 	var clean []string
 	seen := map[string]bool{}
+	known := map[string]bool{} // a folder already there stays, also while its disk is away
+	l.mu.Lock()
+	for _, f := range l.folders {
+		known[f] = true
+	}
+	l.mu.Unlock()
 	for _, f := range folders {
 		f = strings.TrimSpace(f)
 		if f == "" || seen[strings.ToLower(f)] {
 			continue
 		}
-		if st, err := os.Stat(f); err != nil || !st.IsDir() {
+		if st, err := os.Stat(f); !known[filepath.Clean(f)] && (err != nil || !st.IsDir()) {
 			return errors.New("no folder at " + f)
 		}
 		seen[strings.ToLower(f)] = true
@@ -242,8 +254,10 @@ func (l *Library) SetFolders(folders []string) error {
 }
 
 // Scan looks through the folders: new and changed files are read (their tags and length), missing ones leave the
-// library. It runs until done or ctx ends; a second call while one runs does nothing.
-func (l *Library) Scan(ctx context.Context) {
+// library, with their marks. A folder that cannot be read now (a network drive that is down, a disk unplugged)
+// keeps its tracks, and so does one that comes out empty, unless the operator asked for the scan (byHand). It runs
+// until done or ctx ends; a second call while one runs does nothing.
+func (l *Library) Scan(ctx context.Context, byHand bool) {
 	l.mu.Lock()
 	if l.scanning {
 		l.mu.Unlock()
@@ -252,27 +266,39 @@ func (l *Library) Scan(ctx context.Context) {
 	l.scanning, l.scanned, l.scanErr = true, 0, ""
 	folders := append([]string{}, l.folders...)
 	l.mu.Unlock()
+	changed := byHand
 	defer func() {
 		l.mu.Lock()
 		l.scanning = false
 		l.mu.Unlock()
-		_ = l.save()
+		if changed {
+			_ = l.save()
+		}
 	}()
 	found := map[string]bool{}
+	var unread []string // folders that could not be read now
 	var todo []Track
 	for _, root := range folders {
+		before := len(found)
 		err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			if err != nil || d.IsDir() || !audioExt[strings.ToLower(filepath.Ext(p))] {
+			if err != nil {
+				unread = append(unread, p)
+				if p == root {
+					return err
+				}
 				return nil
 			}
+			if d.IsDir() || !audioExt[strings.ToLower(filepath.Ext(p))] {
+				return nil
+			}
+			found[p] = true
 			info, err := d.Info()
 			if err != nil {
 				return nil
 			}
-			found[p] = true
 			l.mu.Lock()
 			old, ok := l.tracks[p]
 			l.mu.Unlock()
@@ -286,17 +312,22 @@ func (l *Library) Scan(ctx context.Context) {
 			l.scanErr = err.Error()
 			l.mu.Unlock()
 		}
+		if len(found) == before && !byHand {
+			unread = append(unread, root) // an unmounted disk can look like an empty folder
+		}
 	}
 	if ctx.Err() != nil {
 		return
 	}
 	l.mu.Lock()
 	for p := range l.tracks {
-		if !found[p] {
+		if !found[p] && !slices.ContainsFunc(unread, func(dir string) bool { return inside(p, dir) }) {
 			delete(l.tracks, p)
+			changed = true
 		}
 	}
 	l.mu.Unlock()
+	changed = changed || len(todo) > 0
 	// Read the files four at a time: FFmpeg only opens each one.
 	jobs := make(chan Track)
 	var wg sync.WaitGroup

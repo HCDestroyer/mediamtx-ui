@@ -26,7 +26,7 @@ func TestCategoriesAndClocks(t *testing.T) {
 	if err := lib.SetFolders([]string{music, ids}); err != nil {
 		t.Fatal(err)
 	}
-	lib.Scan(context.Background())
+	lib.Scan(context.Background(), true)
 	st := lib.Status("", "", 0, 100)
 	cats := map[string]int{}
 	for _, c := range st.Categories {
