@@ -39,7 +39,7 @@ import com.nodo.tv.data.GuideEntry
 internal class Tool(val glyph: G, val label: String, val onClick: () -> Unit)
 
 /** The few icons the phone screens need, drawn here (no icon font to depend on). */
-internal enum class G { Up, Down, Number, Guide, Options, Expand, Plus, Minus, Lock, Radio }
+internal enum class G { Up, Down, Number, Guide, Options, Expand, Plus, Minus, Lock, Unlock, Radio }
 
 /** The Radio straight from the phone's toolbar, when the subscriber has stations (in kids mode, the kids' ones). */
 internal fun radioTool(radios: List<com.nodo.tv.data.RadioStation>, kids: Boolean, open: () -> Unit) =
@@ -68,6 +68,10 @@ internal fun Glyph(g: G, sizePx: Int, color: Color = C.text) {
             G.Lock -> {
                 drawPath(p(0.24f, 0.46f, 0.76f, 0.46f, 0.76f, 0.84f, 0.24f, 0.84f, 0.24f, 0.46f), color, style = st)
                 drawPath(p(0.35f, 0.46f, 0.35f, 0.3f, 0.43f, 0.19f, 0.57f, 0.19f, 0.65f, 0.3f, 0.65f, 0.46f), color, style = st)
+            }
+            G.Unlock -> { // the same padlock with its shackle up and to the side
+                drawPath(p(0.24f, 0.46f, 0.76f, 0.46f, 0.76f, 0.84f, 0.24f, 0.84f, 0.24f, 0.46f), color, style = st)
+                drawPath(p(0.35f, 0.46f, 0.35f, 0.22f, 0.43f, 0.11f, 0.57f, 0.11f, 0.65f, 0.22f), color, style = st)
             }
             G.Guide -> listOf(0.28f, 0.5f, 0.72f).forEach { y -> drawPath(p(0.18f, y, 0.82f, y), color, style = st) }
             G.Options -> listOf(0.22f, 0.5f, 0.78f).forEach { x -> dot(x, 0.5f, w * 1.1f) }

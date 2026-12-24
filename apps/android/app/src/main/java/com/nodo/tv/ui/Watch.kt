@@ -128,8 +128,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     var exitHint by remember { mutableLongStateOf(0L) }
     var fit by remember { mutableStateOf(vm.store.fit) }
     var toast by remember { mutableStateOf("") }
-    val locked by vm.locked.collectAsState()
-    val lockHint by vm.lockHint.collectAsState()
+    val locked by vm.lock.locked.collectAsState()
     var statement by remember { mutableStateOf<Statement?>(null) }
     var pin by remember { mutableStateOf("") }
     var techIndex by remember { mutableIntStateOf(0) }
@@ -476,7 +475,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 // The PIN first, to leave it later; with one already, straight in.
                 "Dejar en modo niños" -> if (vm.store.kidsPin.isEmpty()) openPin("kids", Layer.Options) else { vm.keepKids(true); layer = Layer.Kids }
                 "Quitar el modo niños" -> { vm.keepKids(false); optIndex = 0; toast = "Esta TV ya no empieza en modo niños" }
-                "Bloquear controles" -> { layer = Layer.None; vm.lockControls() }
+                "Bloquear controles" -> { layer = Layer.None; banner = false; vm.lock.lock() }
                 else -> layer = Layer.None
         }
     }
@@ -977,7 +976,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                         },
                 ) {
                     Scaled { StatusLayer(playState) }
-                    androidx.compose.animation.AnimatedVisibility(banner && layer == Layer.None, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
+                    androidx.compose.animation.AnimatedVisibility(banner && !locked && layer == Layer.None, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
                         Box(Modifier.fillMaxSize().background(Color(0x66000000))) {
                             // ▲ the next channel, ▼ the one before: like the remote's arrows and a swipe up.
                             // Like a remote: the volume on the left, the channels on the right.
@@ -1046,7 +1045,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                     }
                 }
 
-                if (!vm.isTv && layer == Layer.None && banner && !cut) {
+                if (!vm.isTv && layer == Layer.None && banner && !cut && !locked) {
                     // A phone sideways: the volume at the left edge, the channel arrows at the right, under the thumbs.
                     Box(Modifier.align(Alignment.CenterStart).padding(px(28))) { VolumeColumn(72) { touched = System.currentTimeMillis() } }
                     if (!kids) {
@@ -1160,27 +1159,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
             if (portrait) Scaled { Box(Modifier.fillMaxSize()) { card(Modifier.align(alignmentOf(p.message.place))) } }
             else card(Modifier.align(alignmentOf(p.message.place)))
         }
-        // Controls locked: a layer over everything takes every touch; only the padlock, held 3 s, unlocks.
-        if (locked) {
-            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { vm.showLockHint() }, onLongPress = { vm.showLockHint() }) })
-        }
-        lockHint?.let { hint ->
-            Row(
-                Modifier.align(Alignment.BottomCenter).padding(start = px(24), end = px(24), bottom = px(48))
-                    .background(Color(0xF20B0C0F), RoundedCornerShape(px(36)))
-                    .padding(start = px(12), end = px(28), top = px(12), bottom = px(12)),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(px(16)),
-            ) {
-                Box(
-                    Modifier.size(px(72)).background(C.tile, CircleShape).pointerInput(Unit) {
-                        detectTapGestures(onPress = { vm.unlockHold(true); tryAwaitRelease(); vm.unlockHold(false) })
-                    },
-                    contentAlignment = Alignment.Center,
-                ) { T("🔒", 30) }
-                T(hint, if (vm.isTv) 22 else 17, weight = FontWeight.Black)
-            }
-        }
+        LockLayer(vm.lock, vm.isTv)
     }
 }
 

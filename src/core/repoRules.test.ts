@@ -23,8 +23,8 @@ const NOT_OURS = [
  * state. Lower a ceiling when a file shrinks; remove the entry once it is under MAX_LINES.
  */
 const PENDING: Record<string, number> = {
-  "apps/android/app/src/main/java/com/nodo/tv/ui/Watch.kt": 1239,
-  "apps/android/app/src/main/java/com/nodo/tv/ui/AppModel.kt": 1121,
+  "apps/android/app/src/main/java/com/nodo/tv/ui/Watch.kt": 1218,
+  "apps/android/app/src/main/java/com/nodo/tv/ui/AppModel.kt": 1081,
 };
 
 const tracked = (): string[] =>

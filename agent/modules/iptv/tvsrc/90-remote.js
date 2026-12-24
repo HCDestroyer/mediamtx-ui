@@ -35,55 +35,85 @@
   // ---- controls locked ----
 
   // Locked, the remote and the screen do nothing (no channel, no menu, no volume): only OK held 3 s, or the padlock
-  // held on a touch screen, unlocks. A key or a touch shows how. It stays locked after the TV turns off.
-  var lock = { timer: 0, hint: 0, box: null };
+  // held with the mouse or a finger, unlocks. A key or a touch shows how. It stays locked after the TV turns off.
+  // The padlock keeps its place whatever the notice says, and its ring fills up while it is held.
+  var LOCK_HOLD = 3000, LOCK_HIDE = 3000;
+  var LOCK_RING = 2 * Math.PI * 45; // the ring's length, r = 45 (tv.css draws it)
+  var lock = { timer: 0, hint: 0, frame: 0, box: null, words: null, ring: null, pointer: false };
   function locked() { return localStorage.getItem(KEY_LOCK) === "1"; }
   function lockBox() {
     if (lock.box) return lock.box;
     var box = el("div", "lock-hint");
     box.setAttribute("role", "status");
     box.hidden = true;
-    var pad = el("button", "lock-pad", "🔒");
+    lock.words = el("span", "lock-words");
+    var pad = el("button", "lock-pad");
     pad.type = "button";
     pad.setAttribute("aria-label", "Mantener presionado para desbloquear");
-    var words = el("span", "lock-words");
+    pad.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle class="lock-track" cx="50" cy="50" r="45"/>' +
+      '<circle class="lock-ring" cx="50" cy="50" r="45" transform="rotate(-90 50 50)"/>' +
+      '<path class="lock-shut" d="M33 47h34v24H33zM40 47V37a10 10 0 0 1 20 0v10"/>' +
+      '<path class="lock-open" d="M33 47h34v24H33zM40 47V31a10 10 0 0 1 20 0"/></svg>';
+    lock.ring = pad.querySelector(".lock-ring");
+    box.appendChild(lock.words);
     box.appendChild(pad);
-    box.appendChild(words);
-    var start = function (ev) { ev.preventDefault(); unlockHold(true); };
-    var stop = function () { unlockHold(false); };
+    var start = function (ev) { ev.preventDefault(); lock.pointer = true; unlockHold(true); };
     pad.addEventListener("mousedown", start);
-    pad.addEventListener("touchstart", start);
-    pad.addEventListener("mouseup", stop);
-    pad.addEventListener("mouseleave", stop);
-    pad.addEventListener("touchend", stop);
+    pad.addEventListener("touchstart", start, { passive: false });
+    // Held until it is let go, wherever the finger or the mouse is by then.
+    ["mouseup", "touchend", "touchcancel"].forEach(function (type) {
+      document.addEventListener(type, function () { unlockHold(false); }, true);
+    });
+    window.addEventListener("blur", function () { unlockHold(false); });
     document.body.appendChild(box);
     lock.box = box;
     return box;
   }
+  function lockRing(done) {
+    lock.ring.style.strokeDasharray = LOCK_RING;
+    lock.ring.style.strokeDashoffset = LOCK_RING * (1 - done);
+  }
+  // The notice goes away by itself after a moment; only a hold in course keeps it.
   function lockHint(text) {
     var box = lockBox();
-    box.lastChild.textContent = text || "Controles bloqueados · mantenga OK 3 segundos para desbloquear";
+    lock.words.textContent = text || (lock.pointer ? "Controles bloqueados · mantenga el candado" : "Controles bloqueados · mantenga OK para desbloquear");
+    box.classList.toggle("open", !locked());
     box.hidden = false;
     clearTimeout(lock.hint);
-    lock.hint = setTimeout(function () { if (!lock.timer) box.hidden = true; }, 4000);
+    lock.hint = setTimeout(function () { if (!lock.timer) box.hidden = true; }, LOCK_HIDE);
   }
   function lockControls() {
     localStorage.setItem(KEY_LOCK, "1");
     closeSettings();
-    lockHint("Controles bloqueados · para desbloquear, mantenga OK 3 segundos");
+    lockHint();
+    lockRing(0);
   }
   function unlockHold(down) {
     if (!down) {
-      if (lock.timer) { clearTimeout(lock.timer); lock.timer = 0; lockHint(); }
+      if (!lock.timer) return;
+      clearTimeout(lock.timer);
+      lock.timer = 0;
+      cancelAnimationFrame(lock.frame);
+      lockHint();
+      lockRing(0);
       return;
     }
-    if (lock.timer) return;
-    lockHint("Desbloqueando… siga manteniendo");
+    if (lock.timer || !locked()) return;
+    lockHint("Siga manteniendo…");
+    clearTimeout(lock.hint);
+    var from = Date.now();
+    var draw = function () {
+      lockRing(Math.min(1, (Date.now() - from) / LOCK_HOLD));
+      if (lock.timer) lock.frame = requestAnimationFrame(draw);
+    };
     lock.timer = setTimeout(function () {
       lock.timer = 0;
+      cancelAnimationFrame(lock.frame);
       localStorage.removeItem(KEY_LOCK);
       lockHint("Controles desbloqueados");
-    }, 3000);
+      lockRing(1);
+    }, LOCK_HOLD);
+    draw();
   }
   // A touch or a click anywhere but the padlock does nothing while locked.
   ["click", "mousedown", "touchstart", "contextmenu", "wheel"].forEach(function (type) {
@@ -91,7 +121,10 @@
       if (!locked() || (lock.box && lock.box.contains(ev.target))) return;
       ev.preventDefault();
       ev.stopPropagation();
-      if (type !== "wheel") lockHint("Controles bloqueados · mantenga presionado el candado para desbloquear");
+      if (type === "wheel" || lock.timer) return;
+      lock.pointer = true;
+      lockHint();
+      lockRing(0);
     }, { capture: true, passive: false });
   });
 
@@ -103,7 +136,7 @@
     if (locked()) {
       ev.preventDefault();
       if (ev.keyCode === 13) { if (!ev.repeat) unlockHold(true); }
-      else if (!lock.timer) lockHint();
+      else if (!lock.timer) { lock.pointer = false; lockHint(); lockRing(0); }
       return;
     }
     state.soundOK = true;
