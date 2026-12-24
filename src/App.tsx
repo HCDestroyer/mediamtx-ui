@@ -36,6 +36,7 @@ const RadioPage = lazy(() => import("./pages/RadioPage"));
 const LandingPage = lazy(() => import("./pages/LandingPage"));
 const MulticastPage = lazy(() => import("./pages/MulticastPage"));
 const SoftcamPage = lazy(() => import("./pages/SoftcamPage"));
+const LicensesPage = lazy(() => import("./pages/LicensesPage"));
 const UsersPage = lazy(() => import("./pages/UsersPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
@@ -88,6 +89,8 @@ function Page() {
       return <ModulePage module="radio"><RadioPage /></ModulePage>;
     case "landing":
       return <ModulePage module="landing"><LandingPage /></ModulePage>;
+    case "licenses":
+      return <LicensesPage />;
     case "users":
       return <UsersPage />;
     case "profile":

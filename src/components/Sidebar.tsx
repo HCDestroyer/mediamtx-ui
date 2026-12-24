@@ -95,6 +95,8 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "svcSettings", route: "service", tab: "settings", label: t.nav.svcSettings, icon: Settings2, group: "admin", module: "service", adminOnly: true },
   { key: "siteSettings", route: "landing", tab: "settings", label: t.nav.siteSettings, icon: Settings2, group: "admin", module: "landing", adminOnly: true },
   { key: "radioSettings", route: "radio", tab: "settings", label: t.nav.radioSettings, icon: Settings2, group: "admin", module: "radio", adminOnly: true, switches: true },
+  // Every license of this server in one page, whichever products it has.
+  { key: "licenses", route: "licenses", label: t.nav.licenses, icon: KeyRound, group: "admin", adminOnly: true },
   { key: "users", route: "users", label: t.nav.users, icon: UserCog, group: "admin", adminOnly: true },
   { key: "servers", route: "servers", label: t.nav.servers, icon: Server, group: "admin" },
   { key: "settings", route: "settings", label: t.nav.settings, icon: SlidersHorizontal, group: "admin", parts: true },
@@ -172,13 +174,16 @@ export function navLimit(role: string | undefined, areas?: Record<string, string
 
 /**
  * Beside the TV, Nodo Radio has a group of its own, never takes a tab of the phone from the TV's work, and its
- * audience says whose it is: the IPTV has another «Audiencia».
+ * audience says whose it is: the IPTV has another «Audiencia». Its settings are there too
+ * while it is on; turned off there is no such group, and its switch waits in «Administración».
  */
-function besideTv(items: readonly NavItem[], modules: string[] | null): NavItem[] {
+function besideTv(items: readonly NavItem[], modules: string[] | null, off: readonly string[]): NavItem[] {
   if (withoutTv(modules)) return [...items];
-  return items.map((item) => (item.module === "radio" && item.group === "day"
-    ? { ...item, group: "radio", secondary: true, label: item.key === "radioAudience" ? t.nav.radioListeners : item.label }
-    : item));
+  return items.map((item) => {
+    if (item.module !== "radio" || off.includes("radio")) return item;
+    const label = item.key === "radioAudience" ? t.nav.radioListeners : item.key === "radioSettings" ? t.nav.radioSettingsOn : item.label;
+    return { ...item, group: "radio", secondary: true, label };
+  });
 }
 
 /** The entries this person may open, on this agent's edition. */
@@ -186,11 +191,12 @@ export function filterNav(
   items: readonly NavItem[], modules: string[] | null, isAdmin: boolean, only?: ReadonlySet<string>, mediamtx: boolean | null = null,
   off: readonly string[] = [],
 ): NavItem[] {
-  return besideTv(items, modules)
+  return besideTv(items, modules, off)
     .filter((item) => !item.module || !off.includes(item.module) || item.switches)
     .filter((item) => hasModule(modules, item.module))
     // The service's pages need an agent that says it has it: an agent older than editions is a Nodo, never the service.
     .filter((item) => (item.module !== "service" && item.module !== "landing" && item.module !== "radio") || Boolean(modules?.includes(item.module)))
+    .filter((item) => item.key !== "licenses" || Boolean(modules?.includes("iptv") || modules?.includes("radio")))
     .filter((item) => !item.media || !withoutTv(modules))
     .filter((item) => !item.mediamtx || mediamtx !== false)
     .filter((item) => !item.adminOnly || isAdmin)

@@ -24,9 +24,11 @@ type relayHeard = *heardOf
 
 type heardOf struct {
 	decoded atomic.Int64 // frames the deck decoded so far
+	whole   atomic.Bool  // it was a recording, and it got to its end
 
 	mu      sync.Mutex
 	station string // its name
+	named   bool   // the operator gave it one: what it calls itself does not count
 	last    string // the last song told
 	waiting []heardSong
 	song    string // the one that sounds
@@ -43,7 +45,9 @@ func (h *heardOf) tellStation(name string) {
 	}
 	if name = cleanSong([]byte(name)); name != "" {
 		h.mu.Lock()
-		h.station = name
+		if !h.named {
+			h.station = name
+		}
 		h.mu.Unlock()
 	}
 }

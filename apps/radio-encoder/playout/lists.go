@@ -295,7 +295,7 @@ func (p *Player) insertEvent(items []Item, name string, cut bool, now time.Time)
 	if cut { // what cuts the song is wanted on the air more than the silence after it
 		p.stopAfter = false
 	}
-	if cut && p.cur != nil && p.cur.minute != minute && p.cur.fadeN == 0 && (p.next == nil || !p.next.sounding) {
+	if cut && p.cur != nil && !p.cur.stays() && p.cur.minute != minute && p.cur.fadeN == 0 && (p.next == nil || !p.next.sounding) {
 		p.cur.mix = p.cur.pos
 		p.cur.fadeOut(skipFade)
 	}

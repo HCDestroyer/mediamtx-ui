@@ -218,7 +218,7 @@ async function until(what, cond, ms = 15000) {
     check('nobody else is', (await fetch(`http://127.0.0.1:${RADIO}/nodo/cabina?mount=radio-prueba`)).status === 401);
 
     // The license card shows the demo and what it uses.
-    await page.goto(URL + '#/radio/settings');
+    await page.goto(URL + '#/licenses');
     await page.getByTestId('radio-license').waitFor();
     check('the license card says demo', /Demo/.test(await page.getByTestId('radio-license-mode').innerText()));
     const card = await page.getByTestId('radio-license').innerText();
@@ -227,7 +227,7 @@ async function until(what, cond, ms = 15000) {
 
     // A phone: nothing scrolls sideways.
     await page.setViewportSize({ width: 375, height: 812 });
-    for (const [part, id] of [['audience', 'radio-audience-report'], ['settings', 'radio-license'], ['stations', 'radio-station-radio-prueba']]) {
+    for (const [part, id] of [['audience', 'radio-audience-report'], ['settings', 'license-link'], ['stations', 'radio-station-radio-prueba']]) {
       await page.goto(URL + '#/radio/' + part);
       await page.getByTestId(id).waitFor();
       await page.waitForTimeout(500);

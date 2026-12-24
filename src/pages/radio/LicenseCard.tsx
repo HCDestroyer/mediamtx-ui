@@ -1,10 +1,12 @@
 import { useCallback, useState } from "react";
-import { Button, Card, Chip, Input, Label, TextField, toast, useOverlayState } from "@heroui/react";
-import { KeyRound, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
+import { Button, Card, Chip, toast } from "@heroui/react";
+import { KeyRound, RadioTower, RefreshCw, TriangleAlert } from "lucide-react";
 import type { RadioApi, RadioLicense, RadioPlan } from "../../core/agent/radio";
-import { fmt } from "../../i18n/es";
+import { ErrorView, problemOf } from "../../components/StateViews";
+import { fmt, t } from "../../i18n/es";
 import { hrefFor } from "../../router";
-import { Confirm, R, errorText, useLoad } from "./common";
+import { KeyForm, type AlsoIn } from "../licenses/KeyForm";
+import { R, errorText, useLoad } from "./common";
 
 const L = R.license;
 
@@ -37,26 +39,22 @@ function stateOf(l: RadioLicense): State {
   return { label: l.plan ? L.lapsed : L.unconfirmed, color: "warning" };
 }
 
-/** The radio license: its state, what it allows against what is used, and the key. */
-export function LicenseCard({ api }: { api: RadioApi }) {
-  const { data, error, reload } = useLoad(useCallback(() => api.license(), [api]), 15000);
-  const [key, setKey] = useState("");
+/** The radio license: its state, what it allows against what is used, and the key. Another `version` reads it again. */
+export function LicenseCard({ api, canEdit, also, version, onDone }: { api: RadioApi; canEdit: boolean; also?: AlsoIn; version: string; onDone: () => void }) {
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the version is only there to load again
+  const { data, error, reload } = useLoad(useCallback(() => api.license(), [api, version]), 15000);
   const [busy, setBusy] = useState(false);
-  const del = useOverlayState();
-  const run = async (f: () => Promise<RadioLicense>, ok?: string) => {
+  const check = async () => {
     setBusy(true);
     try {
-      await f();
-      if (ok) toast.success(ok);
-      setKey("");
-      reload();
+      await api.checkLicense();
     } catch (e) {
       toast.danger(R.failed, { description: errorText(e) });
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
+    reload();
   };
-  if (!data) return error ? null : <Card><Card.Content className="text-sm text-[var(--muted)]">{R.loading}</Card.Content></Card>;
+  if (!data) return error ? <ErrorView title={R.failed} problem={problemOf(error)} onRetry={reload} /> : <Card><Card.Content className="text-sm text-[var(--muted)]">{R.loading}</Card.Content></Card>;
   const st = stateOf(data);
   const text = data.mode === "demo" ? fmt(L.demoText, planWords(data.demo))
     : data.mode === "active" ? fmt(L.activeText, { date: day(data.until) })
@@ -64,8 +62,8 @@ export function LicenseCard({ api }: { api: RadioApi }) {
   return (
     <Card data-testid="radio-license">
       <Card.Header className="flex flex-row flex-wrap items-center gap-3">
-        <KeyRound size={18} aria-hidden className="shrink-0 text-[var(--muted)]" />
-        <Card.Title className="min-w-0 flex-1">{L.title}</Card.Title>
+        <RadioTower size={18} aria-hidden className="shrink-0 text-[var(--muted)]" />
+        <Card.Title className="min-w-0 flex-1">{t.licenses.radio.name}</Card.Title>
         <Chip size="sm" variant="soft" color={st.color} data-testid="radio-license-mode">{st.label}</Chip>
       </Card.Header>
       <Card.Content className="flex flex-col gap-4">
@@ -83,27 +81,14 @@ export function LicenseCard({ api }: { api: RadioApi }) {
             {fmt(L.keyHint, { hint: data.hint })}{data.checked ? ` · ${fmt(L.checked, { t: ago(data.checked) })}` : ""}
           </p>
         ) : null}
-        {data.canCheck ? (
-          <div className="flex flex-wrap items-end gap-2">
-            <TextField value={key} onChange={(v) => setKey(v.replace(/\s/g, ""))} className="min-w-0 flex-1 basis-60">
-              <Label>{data.hint ? L.replace : L.key}</Label>
-              <Input fullWidth type="password" placeholder={L.keyPlaceholder} autoCapitalize="none" autoCorrect="off" spellCheck={false}
-                className="font-mono" data-testid="radio-license-key" />
-            </TextField>
-            <Button variant="primary" isPending={busy} isDisabled={key.length < 8} onPress={() => void run(() => api.setLicense(key), L.saved)}
-              data-testid="radio-license-save">{L.save}</Button>
-          </div>
+        {data.hint && canEdit ? (
+          <Button variant="secondary" className="self-start" isPending={busy} onPress={() => void check()}><RefreshCw size={16} aria-hidden /> {L.check}</Button>
         ) : null}
-        {data.hint ? (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" isPending={busy} onPress={() => void run(() => api.checkLicense())}>
-              <RefreshCw size={16} aria-hidden /> {L.check}
-            </Button>
-            <Button variant="ghost" onPress={del.open}><Trash2 size={16} aria-hidden /> {L.remove}</Button>
-          </div>
+        {data.canCheck && canEdit ? (
+          <KeyForm has={Boolean(data.hint)} also={also} removeText={L.removeText} testId="radio-license" onSave={(key) => api.setLicense(key)}
+            onRemove={() => api.removeLicense()} onDone={() => { reload(); onDone(); }} />
         ) : null}
       </Card.Content>
-      <Confirm state={del} title={L.removeTitle} body={L.removeText} action={L.remove} onConfirm={() => void run(() => api.removeLicense(), L.removed)} />
     </Card>
   );
 }
@@ -136,7 +121,7 @@ export function LicenseBanner({ license }: { license: RadioLicense | null }) {
   if (!license || license.mode === "active") return null;
   const text = license.mode === "demo" ? fmt(L.demoBanner, planWords(license.demo)) : L.lapsedBanner;
   return (
-    <a href={hrefFor({ name: "radio", tab: "settings" })} data-testid="radio-license-banner"
+    <a href={hrefFor({ name: "licenses" })} data-testid="radio-license-banner"
       className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border px-3 py-2 text-sm ${license.mode === "demo"
         ? "border-[var(--border)] bg-[var(--surface-secondary)]" : "border-[var(--warning)] text-[var(--warning)]"}`}>
       <KeyRound size={16} aria-hidden className="shrink-0" />

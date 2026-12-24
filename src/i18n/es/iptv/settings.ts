@@ -261,7 +261,7 @@ export const set = {
   relayAdd: "Buscar y agregar un servidor",
   relayLoading: "Cargando la lista…",
   relayEmpty: "La licencia no tiene servidores.",
-  relayNeedsLicense: "Primero guarde la licencia de Nodo: con ella aparece la lista de servidores.",
+  relayNeedsLicense: "Primero guarde la licencia de Nodo TV en Administración → Licencias: con ella aparece la lista de servidores.",
   relayCatalogError: "No se pudo leer la lista del servicio de Nodo. Se muestra la última que dio.",
   relayUnknown: "Servidor que ya no está en la lista",
   relayPending: "Se autoriza al guardar",
@@ -270,9 +270,6 @@ export const set = {
   relayOff: "No autorizado",
   relayUntil: "hasta el {date}",
   relayUnchecked: "Todavía sin revisar",
-  license: "Licencia de Nodo",
-  licenseHelp: "La que da el servicio de Nodo. Hace falta para autorizar servidores del modo «Otro servidor».",
-  licenseSet: "Guardada. Escriba otra para cambiarla.",
   publicUrlsHelp: "Si entran por un proxy (Nginx Proxy Manager) o un NAT: una por línea, como https://tv.tuempresa.com o http://203.0.113.5:25461. Con ellas se arman las listas que descargas. Los reproductores reciben siempre los enlaces por la dirección que usaron.",
   ports: {
     label: "Puertos adicionales",

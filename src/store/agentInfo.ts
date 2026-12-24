@@ -33,10 +33,10 @@ export function setModuleOff(name: string, isOff: boolean): void {
 export function useAgentInfoLoader(): void {
   const { server, client } = useActiveAgent();
   useEffect(() => {
-    const load = (c: AgentClient | undefined, serverId: string | undefined) => {
+    const load = (c: AgentClient | undefined, serverId: string | undefined, again = false) => {
       const { set } = useAgentInfo.getState();
       if (!c || !serverId) return set({ serverId: null, edition: null, modules: null, off: [], mediamtx: null, name: null });
-      set({ serverId, edition: null, modules: null, off: [], mediamtx: null, name: null });
+      if (!again) set({ serverId, edition: null, modules: null, off: [], mediamtx: null, name: null });
       c.info()
         .then((info) => {
           if (useAgentInfo.getState().serverId !== serverId) return;
@@ -51,6 +51,14 @@ export function useAgentInfoLoader(): void {
         .catch(() => undefined); // unknown: every page stays visible, as with an older agent
     };
     load(client, server?.id);
+    // Somebody may have turned a module on, or updated the server, while this tab was behind: it looks again on return.
+    const back = () => { if (document.visibilityState === "visible") load(client, server?.id, true); };
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("focus", back);
+    return () => {
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("focus", back);
+    };
   }, [client, server?.id]);
 }
 

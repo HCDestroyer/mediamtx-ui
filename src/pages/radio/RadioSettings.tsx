@@ -8,7 +8,7 @@ import { fmt } from "../../i18n/es";
 import { withoutTv } from "../../core/product";
 import { setModuleOff, useAgentInfo } from "../../store/agentInfo";
 import { Confirm, Field, R, errorText, useLoad } from "./common";
-import { LicenseCard } from "./LicenseCard";
+import { LicenseLink } from "../licenses/LicenseLink";
 import { RadioAlertsCard } from "./RadioAlerts";
 import { CabinaCard } from "./CabinaCard";
 
@@ -31,7 +31,7 @@ export function RadioSettingsView({ api }: { api: RadioApi }) {
   return (
     <div className="flex flex-col gap-4">
       {power}
-      <LicenseCard api={api} />
+      <LicenseLink />
       <SettingsForm key={JSON.stringify(data)} api={api} data={data} onSaved={reload} />
       <RadioAlertsCard api={api} />
       <CabinaCard api={api} />

@@ -417,7 +417,7 @@ Licencia y modo demo (2026-12-23):
   (o los de la demo si nunca hubo uno) y no se pueden crear emisoras ni calidades nuevas.
 - La dirección y la clave del servicio entran al compilar (`-X nodo/agent/modules/radio.serviceURL/serviceKey`,
   las mismas variables `NODO_SERVICE_URL`/`NODO_SERVICE_KEY` de `scripts/release.sh`). Sin ellas, demo.
-- Panel: tarjeta «Licencia» en Ajustes de radio (estado, uso contra límites, clave, revisar, quitar), aviso en
+- Panel: tarjeta de radio en Administración → Licencias, junto a la de Nodo TV (estado, uso contra límites, clave, revisar, quitar), aviso en
   Emisoras y en Inicio; en el servicio, «Incluye Nodo Radio» en el formulario de licencias.
 
 Pruebas e2e del panel (2026-12-23): `e2e/radio.e2e.cjs` arranca su propio agente radio (demo) y recorre emisora nueva,

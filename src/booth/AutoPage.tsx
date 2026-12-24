@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Button, Card, Chip, Input, Label, ListBox, ProgressBar, Select, TextField, ToggleButton, toast } from "@heroui/react";
 import { ArrowDown, ArrowUp, Clock, Download, ListPlus, Play, RadioTower, SkipForward, Square, SquareCheck, X } from "lucide-react";
-import { api, logUrl, minutes, trackName, type AutoMode, type AutoStatus, type PlayingTrack, type QueueItem, type Settings } from "./api";
+import { api, logUrl, minutes, noEnd, trackName, type AutoMode, type AutoStatus, type PlayingTrack, type QueueItem, type Settings } from "./api";
 import { MicCard } from "./MicCard";
 import { PageTabs, usePageTab } from "./PageTabs";
 import { RelayForm } from "./RelayForm";
@@ -95,7 +95,7 @@ function NowCard({ st, run }: { st: AutoStatus; run: Run }) {
           <Button variant="ghost" onPress={() => void run(() => api.autoAction("time"))} data-testid="booth-auto-time">
             <Clock size={14} aria-hidden />{A.sayTime}
           </Button>
-          <ToggleButton isSelected={!!st.stopAfter} isDisabled={!st.now || !st.playing} onChange={() => void run(() => api.autoAction("after"))} data-testid="booth-auto-after">
+          <ToggleButton isSelected={!!st.stopAfter} isDisabled={!st.now || !st.playing || noEnd(st.now.left)} onChange={() => void run(() => api.autoAction("after"))} data-testid="booth-auto-after">
             <SquareCheck size={14} aria-hidden />{A.stopAfter}
           </ToggleButton>
           <Button variant="ghost" isDisabled={relay} onPress={() => setRelay(true)} data-testid="booth-auto-relay">
@@ -127,12 +127,14 @@ function Deck({ p, testId }: { p: PlayingTrack; testId: string }) {
         {p.ad ? <Chip size="sm" color="accent">{fmt(A.spot, { advertiser: p.ad.advertiser })}</Chip> : null}
         {p.fading ? <Chip size="sm" color="warning">{A.fading}</Chip> : null}
       </div>
-      <ProgressBar aria-label={trackName(p.track)} value={done} className="w-full">
-        <ProgressBar.Track><ProgressBar.Fill /></ProgressBar.Track>
-      </ProgressBar>
+      {noEnd(p.left) ? null : (
+        <ProgressBar aria-label={trackName(p.track)} value={done} className="w-full">
+          <ProgressBar.Track><ProgressBar.Fill /></ProgressBar.Track>
+        </ProgressBar>
+      )}
       <div className="flex justify-between gap-2 text-xs tabular-nums text-[var(--muted)]">
         <span>{minutes(p.pos - start)}</span>
-        <span>{fmt(A.left, { t: minutes(p.left) })}</span>
+        <span>{noEnd(p.left) ? boothAuto.relay.staying : fmt(A.left, { t: minutes(p.left) })}</span>
       </div>
     </div>
   );
@@ -152,12 +154,12 @@ function QueueCard({ st, run }: { st: AutoStatus; run: Run }) {
             {st.queue.map((it, i) => (
               <li key={it.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                 <span className="w-16 shrink-0 text-xs tabular-nums text-[var(--muted)]">
-                  {clock(new Date(now + it.eta * 1000).toISOString()).slice(0, 5)}
+                  {noEnd(it.eta) ? boothAuto.relay.afterIt : clock(new Date(now + it.eta * 1000).toISOString()).slice(0, 5)}
                 </span>
                 <span className="flex min-w-0 flex-1 basis-48 flex-col">
                   <span className="break-words text-sm font-semibold">{it.ad ? it.ad.name : trackName(it.track)}</span>
                   <span className="text-xs text-[var(--muted)]">
-                    {minutes(it.track.duration)}{it.ad ? ` · ${fmt(A.spot, { advertiser: it.ad.advertiser })}` : ""}{it.auto ? ` · ${A.chosen}` : ""}{it.event ? ` · ${fmt(A.event, { name: it.event })}` : ""}
+                    {it.track.path.startsWith("nodo:radio:0:") ? boothAuto.relay.staying : minutes(it.track.duration)}{it.ad ? ` · ${fmt(A.spot, { advertiser: it.ad.advertiser })}` : ""}{it.auto ? ` · ${A.chosen}` : ""}{it.event ? ` · ${fmt(A.event, { name: it.event })}` : ""}
                   </span>
                 </span>
                 <span className="flex shrink-0 gap-1">

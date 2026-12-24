@@ -32,15 +32,15 @@ const (
 	relayAgent = "NodoRadio"
 )
 
-// RelayPath is the path of a stream for some minutes.
+// RelayPath is the path of a stream for some minutes; 0 is with no end (relaystay.go).
 func RelayPath(address string, minutes int) (string, error) {
 	address = strings.TrimSpace(address)
 	u, err := url.Parse(address)
 	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Hostname() == "" || len(address) > 1000 {
 		return "", errors.New("the station's address begins with http:// or https://")
 	}
-	if minutes < 1 || minutes > maxRelay {
-		return "", errors.New("the minutes go from 1 to 1440")
+	if minutes < 0 || minutes > maxRelay {
+		return "", errors.New("the minutes go from 1 to 1440, or 0 for no end")
 	}
 	return relayPath + strconv.Itoa(minutes) + ":" + address, nil
 }
@@ -66,6 +66,9 @@ func relayTrack(p string) (Track, bool) {
 		return Track{}, false
 	}
 	u, _ := url.Parse(address)
+	if minutes == 0 {
+		return Track{Path: p, Title: u.Host}, true
+	}
 	secs := float64(minutes * 60)
 	return Track{Path: p, Title: u.Host, Duration: secs, Analysis: Analysis{Analyzed: true, CueOut: secs, Mix: secs}}, true
 }
@@ -73,14 +76,14 @@ func relayTrack(p string) (Track, bool) {
 // isOwn says whether a path is one of the booth's own kinds (the time, a stream) and not a file's.
 func isOwn(p string) bool { return p == TimePath || strings.HasPrefix(p, relayPath) }
 
-// Relay puts another station on the air for some minutes: now, or when the song on the air ends.
+// Relay puts another station on the air for some minutes, or with no end (0): now, or when the song on the air ends.
 func (p *Player) Relay(address string, minutes int, now bool) error {
 	at, err := RelayPath(address, minutes)
 	if err != nil {
 		return err
 	}
 	p.StopAfter(false) // it is asked for: the station does not stop before it
-	t, _ := relayTrack(at)
+	t, _ := p.relayTrack(at)
 	p.insertEvent([]Item{{Track: t, Quiet: true}}, "", now, time.Now())
 	return nil
 }
@@ -132,6 +135,9 @@ func (r *relayReader) Read(b []byte) (int, error) {
 			continue
 		}
 		whole := isFinite(r.body)
+		if whole && r.heard != nil {
+			r.heard.whole.Store(true)
+		}
 		r.body.Close()
 		r.body = nil
 		if r.ctx.Err() != nil || !r.gave || whole {

@@ -93,7 +93,7 @@ export function RadioHome() {
   const sessions = list.reduce((n, s) => n + s.live.sessions, 0);
   const stationsHref = hrefFor({ name: "radio", tab: "stations" });
   const attention: ReactNode[] = [
-    ...(license.data?.mode === "lapsed" ? [<Attention key="license" href={hrefFor({ name: "radio", tab: "settings" })}>{H.licenseLapsed}</Attention>] : []),
+    ...(license.data?.mode === "lapsed" ? [<Attention key="license" href={hrefFor({ name: "licenses" })}>{H.licenseLapsed}</Attention>] : []),
     ...(settings.data?.error ? [<Attention key="port" href={hrefFor({ name: "radio", tab: "settings" })}>{fmt(H.portError, { error: settings.data.error })}</Attention>] : []),
     ...list.filter((s) => !s.live.onAir).map((s) => <Attention key={`off-${s.id}`} href={stationsHref}>{fmt(H.offAir, { name: s.name })}</Attention>),
     ...list.filter((s) => s.live.input === "hold").map((s) => <Attention key={`hold-${s.id}`} href={stationsHref}>{fmt(H.onHold, { name: s.name })}</Attention>),

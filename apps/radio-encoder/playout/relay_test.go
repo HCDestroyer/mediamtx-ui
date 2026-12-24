@@ -28,7 +28,7 @@ func TestRelayPath(t *testing.T) {
 			t.Errorf("%q was taken", bad)
 		}
 	}
-	for _, m := range []int{0, -1, 1441} {
+	for _, m := range []int{-1, 1441} {
 		if _, err := RelayPath("http://radio.example/", m); err == nil {
 			t.Errorf("%d minutes were taken", m)
 		}

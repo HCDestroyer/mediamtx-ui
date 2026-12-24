@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { booth as B } from "../i18n/es/booth";
 import { fmt } from "../i18n/es";
 import { boothLists } from "../i18n/es/boothLists";
+import { boothAuto } from "../i18n/es/boothAuto";
 import { BoothError, type BoothState, type OutputStatus } from "./api";
 
 export { B, fmt };
@@ -92,6 +93,9 @@ function autoError(raw: string, m: string): string {
   if (m.includes("list needs a name")) return E.listName;
   if (m.includes("list has no files")) return E.listEmpty;
   if (m.includes("no such list")) return E.noList;
+  if (m.includes("saved station needs a name")) return boothAuto.relay.errors.name;
+  if (m.includes("address is already saved")) return boothAuto.relay.errors.twice;
+  if (m.includes("saved station is gone")) return boothAuto.relay.errors.gone;
   if (m.includes("list is an m3u")) return E.listKind;
   if (m.includes("the time is hh:mm")) return E.time;
   return "";

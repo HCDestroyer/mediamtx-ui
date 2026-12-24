@@ -24,12 +24,12 @@ descargan las cabinas.
 La edición **TV** ya trae Nodo Radio, **apagada**: no abre puertos ni hace nada hasta que la enciendas.
 
 1. En el panel, con la cuenta de administrador: **Administración → Radio** y enciende **Nodo Radio en este servidor**.
-2. En esa misma página pon la licencia de radio. Se escribe aparte de la de las TV, aunque una misma licencia
-   puede incluir las dos cosas; sin ella la radio queda en modo demo.
+2. En **Administración → Licencias** pon la licencia de radio. Ahí está también la de Nodo TV: una misma clave puede servir
+   para las dos. Sin ella la radio queda en modo demo.
 3. Abre en el firewall los puertos de la tabla de [Puertos](#puertos). Aquí **SRT usa el 10890**, porque el 8890 es del
    servidor de video.
 
-En el menú aparece el grupo **Nodo Radio** con **Emisoras** y **Oyentes**, y en el inicio un acceso directo y el aviso
+En el menú aparece el grupo **Nodo Radio** con **Emisoras**, **Oyentes** y **Ajustes de radio**, y en el inicio un acceso directo y el aviso
 de las emisoras sin cabina. Si la apagas, se desconectan las cabinas y los oyentes, pero las emisoras y sus ajustes se
 conservan. En **Usuarios → Roles**, el permiso **Emisoras** decide quién las ve o las cambia.
 
@@ -44,7 +44,8 @@ sus puertos: revisa que el de SRT no sea el 8890.
 |---|---|
 | Emisoras | Cada emisora con lo que suena, sus cabinas por prioridad, oyentes, grabaciones, página y «Cómo conectar» |
 | Audiencia | Cuánta gente escucha, a qué horas, con qué y en qué calidad; descarga para la hoja de cálculo |
-| Ajustes de radio | Puertos, dirección pública, licencia, avisos al celular y el instalador para las cabinas |
+| Licencias (en Administración) | La licencia de la radio y la de Nodo TV, con lo que permite cada una |
+| Ajustes de radio | Puertos, dirección pública, avisos al celular y el instalador para las cabinas |
 
 **En la cabina**
 
@@ -115,8 +116,10 @@ temas. El **limitador** conviene dejarlo encendido.
   locutor, elige **Mis audios** y la carpeta con tus archivos (1030.mp3 para las 10:30, 10.mp3 para toda la hora).
 - **Cartuchera**: las teclas F1 a F12 tocan cortinas y efectos sobre la música. Una tecla puede repetirse hasta que la
   toques otra vez, para un fondo mientras hablas.
-- **Otra radio**: conecta con la transmisión de otra emisora (un noticiero en cadena, una misa, un partido) por los minutos
-  que digas, en el momento o con un evento. Al terminar, o si la otra se corta, vuelve la música. Sirven las
+- **Otra radio**: conecta con la transmisión de otra emisora (un noticiero en cadena, una misa, un partido) hasta que la
+  quites o por el tiempo que digas, en el momento o con un evento. Sin límite, las cuñas y los eventos entran a su hora y
+  después vuelve; si se cae, suena un tema y se intenta de nuevo. Con un tiempo, al cumplirse o si se corta vuelve la
+  música. Las que usas seguido se **guardan con nombre** para elegirlas con un toque. Sirven las
   direcciones MP3, AAC y HLS (`.m3u8`), las listas `.m3u` y `.pls`, y también un audio grabado que esté en internet. Si
   el HLS trae video, sale solo el sonido. Si esa emisora dice qué canción suena, tus oyentes ven ese título; si no, ven su
   nombre. No sirven los que llevan licencia (DRM). Pide antes el permiso de esa emisora.
@@ -322,4 +325,5 @@ las dos cosas: transmitir, y manejar la cabina de la computadora cuando no está
 | La app no encuentra la cabina desde fuera | Los dos tienen que estar en el mismo túnel, con el servidor y la cabina en su última versión. En Túneles, los dos sitios salen conectados |
 | Una calidad no arranca | Falta FFmpeg en el servidor |
 | El celular dice «en espera» | Hay una cabina con más prioridad al aire: súbele la prioridad a la del celular |
-| «Modo demo» | Sin licencia: 1 emisora, 10 oyentes y 1 calidad. Se pone en Ajustes de radio |
+| «Modo demo» | Sin licencia: 1 emisora, 10 oyentes y 1 calidad. Se pone en Administración → Licencias |
+| «El servidor no tiene esa emisora» en la cabina | Créala en el panel, en Emisoras, y copia sus datos de «Cómo conectar» |

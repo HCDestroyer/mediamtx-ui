@@ -214,6 +214,9 @@ export interface MicStatus extends MicLevels {
   ear?: { name?: string; error?: string; air?: boolean };
 }
 
+/** Another station, saved to connect with it again. */
+export interface RelayStation { id: string; name: string; url: string }
+
 export type EventAction = "play" | "playlist" | "relay" | "time" | "start" | "stop" | "mode";
 
 export interface BoothEvent {
@@ -231,7 +234,7 @@ export interface BoothEvent {
   /** A saved list, instead of a list file in path. */
   list?: string;
   mode?: AutoMode;
-  /** For "relay": another station's address, and for how many minutes. */
+  /** For "relay": another station's address, and for how many minutes (none: with no end). */
   url?: string;
   minutes?: number;
   cut?: boolean;
@@ -304,6 +307,9 @@ export function trackName(t: Track): string {
 }
 
 /** m:ss of a number of seconds. */
+/** Whether a time is that of a station that stays with no end. */
+export const noEnd = (secs: number) => secs > 1e8;
+
 export function minutes(secs: number): string {
   const s = Math.max(0, Math.round(secs));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -428,7 +434,10 @@ export const api = {
   saveIdent: (v: Ident) => call<Ident>("PUT", "/api/ident", v),
   timeVoice: () => call<TimeVoice>("GET", "/api/time"),
   saveTimeVoice: (voice: VoiceName) => call<TimeVoice>("PUT", "/api/time", { voice }),
-  /** Another station on the air for some minutes: now, or when the song ends. */
+  relays: () => call<RelayStation[]>("GET", "/api/relays"),
+  saveRelay: (s: RelayStation) => call<RelayStation[]>("PUT", "/api/relays", s),
+  deleteRelay: (id: string) => call<RelayStation[]>("DELETE", "/api/relays", { id }),
+  /** Another station on the air for some minutes (0: with no end): now, or when the song ends. */
   relay: (url: string, minutes: number, now: boolean) => call<AutoStatus>("POST", "/api/auto/relay", { url, minutes, now }),
   monitor: () => call<MonitorStatus>("GET", "/api/monitor"),
   setMonitor: (m: MonitorSettings) => call<MonitorStatus>("PUT", "/api/monitor", m),

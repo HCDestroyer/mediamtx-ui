@@ -263,7 +263,7 @@ export const booth = {
     ffmpeg: "Falta FFmpeg junto al programa: reinstala la cabina.",
     password: "El servidor no aceptó la clave.",
     srtRefused: "El servidor SRT no aceptó la emisora o la clave.",
-    station: "El servidor no tiene esa emisora.",
+    station: "El servidor no tiene esa emisora. Créala en su panel, en Emisoras, y copia aquí los datos de «Cómo conectar».",
     busy: "Esa entrada de la emisora ya tiene otra fuente al aire (¿otra cabina, u otra salida con la misma clave?).",
     tooMany: "Demasiadas claves equivocadas: el servidor espera un minuto.",
     queue: "Hay mucha gente entrando a la vez: prueba de nuevo.",

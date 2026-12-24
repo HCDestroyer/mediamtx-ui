@@ -143,10 +143,33 @@ const tone = (file, hz, secs, title) => {
     await T('booth-auto-relay').click();
     check('without an address there is nothing to connect to', await T('booth-relay-now').isDisabled());
     await T('booth-relay-url').fill(otherUrl);
-    await T('booth-relay-minutes').fill('30');
+    await T('booth-relay-time-30').click();
     await T('booth-relay-now').click();
     await until('the other station', async () => /^127\.0\.0\.1:/.test(await T('booth-auto-now').innerText()) && (await kinds()).includes('relay'));
     check('another station goes on the air, with its time left', /faltan (29|30):/.test(await T('booth-auto-now').innerText()), (await T('booth-auto-now').innerText()).replace(/\s+/g, ' '));
+    await T('booth-auto-next').click();
+    await until('the music', async () => /Uno|Dos|Tres/.test(await T('booth-auto-now').innerText()));
+    // Saved with a name, and with no end.
+    await T('booth-auto-relay').click();
+    await T('booth-relay-url').fill(otherUrl);
+    await T('booth-relay-name').fill('Noticias');
+    await T('booth-relay-save').click();
+    await T('booth-relay-saved').waitFor();
+    check('it is saved with its name', (await api('GET', 'relays')).some((r) => r.name === 'Noticias' && r.url === otherUrl));
+    await T('booth-relay').getByRole('button', { name: 'Cancelar' }).click();
+    await T('booth-auto-relay').click();
+    await T('booth-relay-saved').click();
+    check('picked, it needs nothing else', !(await T('booth-relay-now').isDisabled()) && (await T('booth-relay-url').inputValue()) === otherUrl);
+    if (process.env.BOOTH_SHOTS) for (const [w, h] of [[1366, 900], [375, 812]]) {
+      await page.setViewportSize({ width: w, height: h }); await sleep(500);
+      await T('booth-relay-now').scrollIntoViewIfNeeded(); await sleep(700);
+      check(`it fits in ${w}`, await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+      await page.screenshot({ path: `${process.env.BOOTH_SHOTS}/relay-${w}.png` });
+    }
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await T('booth-relay-now').click();
+    await until('the saved station', async () => /Noticias/.test(await T('booth-auto-now').innerText()));
+    check('it stays until it is taken away', /hasta que la quites/.test(await T('booth-auto-now').innerText()) && await T('booth-auto-after').isDisabled(), (await T('booth-auto-now').innerText()).replace(/\s+/g, ' '));
     await T('booth-auto-next').click();
     await until('the music', async () => /Uno|Dos|Tres/.test(await T('booth-auto-now').innerText()));
     check('and the music comes back', true);

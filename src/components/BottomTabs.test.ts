@@ -49,7 +49,12 @@ describe("bottom tabs on mobile", () => {
     const on = filterNav(NAV_ITEMS, tv, true);
     const off = filterNav(NAV_ITEMS, tv, true, undefined, null, ["radio"]);
     const plain = filterNav(NAV_ITEMS, ["gateway", "iptv", "multicast"], true);
-    expect(on.filter((i) => i.group === "radio").map((i) => i.key)).toEqual(["radioStations", "radioAudience"]);
+    expect(on.filter((i) => i.group === "radio").map((i) => i.key)).toEqual(["radioStations", "radioAudience", "radioSettings"]);
+    expect(off.find((i) => i.key === "radioSettings")?.group).toBe("admin");
+    // The licenses of both are one page, and only for administrators; the service, which gives them, has its own.
+    for (const m of [tv, ["iptv"], ["radio"]]) expect(filterNav(NAV_ITEMS, m, true).filter((i) => i.key === "licenses")).toHaveLength(1);
+    expect(filterNav(NAV_ITEMS, tv, false).map((i) => i.key)).not.toContain("licenses");
+    expect(filterNav(NAV_ITEMS, ["service", "landing"], true).map((i) => i.key)).not.toContain("licenses");
     expect(on.map((i) => i.key)).toEqual(expect.arrayContaining(["services", "channels", "play", "subscribers", "radioSettings"]));
     // Two entries of one menu never have the same name.
     expect(new Set(on.map((i) => i.label)).size).toBe(on.length);

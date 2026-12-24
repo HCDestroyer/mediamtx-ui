@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Alert, Button, Card, Chip, ComboBox, Input, Label, ListBox, Spinner, TextArea, TextField, toast, useOverlayState } from "@heroui/react";
+import { LicenseLink } from "../licenses/LicenseLink";
 import { Bell, Tv, Undo2, Ban, ArrowUp, Copy, KeyRound, Link2, Megaphone, Network, RefreshCw, Send, Plus, Power, Trash2, Wallet, X } from "lucide-react";
 import { type AgentClient } from "../../core/agent/api";
 import { cardChannel, SLATE_TEXT_MAX, SLATE_TITLE_MAX } from "../../core/agent/form";
@@ -287,7 +288,7 @@ export function RelayPicker({ api, value, state, licensed, disabled, onChange }:
   return (
     <div className="flex flex-col gap-2" data-testid="iptv-relay">
       <p className="text-sm font-medium">{T.set.xtreamRelay}</p>
-      {!licensed ? <p className="text-xs text-[var(--muted)]">{T.set.relayNeedsLicense}</p> : (
+      {!licensed ? <p className="text-xs text-[var(--muted)]" data-testid="iptv-relay-no-license">{T.set.relayNeedsLicense}</p> : (
         <ComboBox selectedKey={null} inputValue={query} onInputChange={setQuery} aria-label={T.set.relayAdd} isDisabled={disabled || !items}
           menuTrigger="focus" allowsEmptyCollection
           onSelectionChange={(k) => { if (k !== null) onChange([...value, String(k)]); setQuery(""); }}>
@@ -481,9 +482,7 @@ export function SettingsSection({ api, client, channels, config, isAdmin, host, 
             <TextArea rows={2} spellCheck={false} className="font-mono text-xs" placeholder="100.64.0.0/10" data-testid="iptv-wireless-nets" />
             <p className="text-xs text-[var(--muted)]">{T.set.wirelessNetsHelp}</p>
           </TextField>
-          <Field label={T.set.license} help={T.set.licenseHelp} type="password" disabled={!isAdmin} testId="iptv-license"
-            value={c.license === "set" ? "" : c.license ?? ""} placeholder={c.license === "set" ? T.set.licenseSet : ""}
-            onChange={(v) => setC({ ...c, license: v || (base.license === "set" ? "set" : "") })} />
+          <LicenseLink />
           <RelayPicker api={api} value={c.xtreamRelay ?? []} state={base.xtreamRelayState ?? []} licensed={base.license === "set"} disabled={!isAdmin}
             onChange={(xtreamRelay) => setC({ ...c, xtreamRelay })} />
           {key ? (

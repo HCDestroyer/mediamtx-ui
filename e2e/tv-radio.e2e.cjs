@@ -76,7 +76,50 @@ const api = (method, p, body) => fetch(URL + 'api/v1/' + p, {
     const on = (await api('GET', 'radio/settings')).body;
     check('turning it on opens the ports and the menu at once', !on.off && on.listening.length === 1 && Boolean(on.srt) && !on.error, JSON.stringify([on.listening, on.srt, on.error]));
     check('its audience is told apart from the TV\'s', /Oyentes/.test(await link('audience').innerText()));
+    check('its settings are in its own group, and say where the license goes', /Ajustes de radio/.test(await link('settings').innerText()) && await page.getByTestId('license-link').isVisible());
     await shot('2-on');
+    // Another administrator's tab, open since before: it learns that the radio went off and on when it is looked at again.
+    const power = (off) => api('PUT', 'radio/settings', { port: RADIO, shoutcastPort: -1, burstMs: first.burstMs, metaInt: first.metaInt, maxListeners: 0, srtPort: 10890, off });
+    const look = () => page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await power(true); await look();
+    await link('stations').waitFor({ state: 'detached' });
+    await power(false); await look();
+    await link('stations').waitFor();
+    check('a tab that was open learns of the radio by itself', true);
+
+    // Every license in one page. The service is played here: this build knows an address where nobody answers, or none.
+    await page.goto(URL + '#/licenses');
+    await page.getByTestId('tv-license').waitFor(); await page.getByTestId('radio-license').waitFor();
+    check('the licenses of the TV and the radio are together', /Sin licencia/.test(await page.getByTestId('tv-license-mode').innerText()) && /Demo/.test(await page.getByTestId('radio-license-mode').innerText()));
+    if ((await api('GET', 'radio/license')).body.canCheck) {
+      await shot('5-licenses-none');
+      await page.getByTestId('tv-license').getByText('Usar la misma clave en Nodo Radio').click();
+      await page.getByTestId('tv-license-key').fill('clave-de-prueba-0001');
+      await page.getByTestId('tv-license-save').click();
+      await until('both saved', async () => (await api('GET', 'iptv/config')).body.license === 'set' && Boolean((await api('GET', 'radio/license')).body.hint));
+      await until('both shown', async () => /Guardada/.test(await page.getByTestId('tv-license-mode').innerText()) && /Sin confirmar/.test(await page.getByTestId('radio-license-mode').innerText()));
+      check('one key is saved in both, and an unanswered check says so', /No se pudo leer/.test(await page.getByTestId('tv-license').innerText()));
+      const now = Math.round(Date.now() / 1000); const plan = { stations: 5, listeners: 500, outputs: 10 };
+      await page.route('**/api/v1/iptv/relay-catalog', (r) => r.fulfill({ json: { servers: [{ id: 'a', name: 'Norte' }, { id: 'b', name: 'Sur' }] } }));
+      await page.route('**/api/v1/radio/license', (r) => r.fulfill({ json: { mode: 'active', plan, limits: plan, demo: { stations: 1, listeners: 10, outputs: 1 }, until: now + 7 * 86400, checked: now, hint: '0001', canCheck: true, used: { stations: 1, listeners: 12, outputs: 0 } } }));
+      await page.reload();
+      await until('the plan', async () => /Activa/.test(await page.getByTestId('radio-license-mode').innerText()));
+      check('a license that holds says what it gives', /2 servidores/.test(await page.getByTestId('tv-license').innerText()) && /1 de 5/.test(await page.getByTestId('radio-license').innerText()));
+      for (const w of [1366, 375]) {
+        await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(600);
+        check(`the licenses fit ${w} px`, (await sideways()) <= 0);
+        await shot(`5-licenses-${w}`);
+      }
+      await page.setViewportSize({ width: 1366, height: 900 });
+      await page.unroute('**/api/v1/iptv/relay-catalog'); await page.unroute('**/api/v1/radio/license');
+      await page.reload();
+      for (const id of ['tv-license', 'radio-license']) {
+        await page.getByTestId(id + '-remove').click();
+        await page.getByRole('alertdialog').getByRole('button', { name: 'Quitar licencia' }).click();
+        await page.getByTestId(id + '-remove').waitFor({ state: 'detached' });
+      }
+      check('and both can be taken away', !(await api('GET', 'iptv/config')).body.license && !(await api('GET', 'radio/license')).body.hint);
+    }
 
     const st = (await api('POST', 'radio/stations', { id: 'prueba', name: 'Radio Prueba', inputs: [{ id: 'a', name: 'Cabina', password: 'booth-test-1' }] }));
     if (st.status !== 201) throw new Error('station: ' + JSON.stringify(st));

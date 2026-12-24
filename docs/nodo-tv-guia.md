@@ -358,7 +358,7 @@ entregado por el otro y el error queda a la vista en la tarjeta.
   servicio de Nodo como en las apps sin Nodo; pide usuario y contraseña de una línea y muestra sus categorías, canales, favoritos y lo
   que están dando. La TV nunca dice «Xtream»: dice «Otro servidor», y para salir Ajustes → **Volver a Nodo**.
   - Los autorizados por la licencia no muestran su dirección. Esos servidores salen del **catálogo del servicio de Nodo**: en
-    Ajustes → App de Nodo va la **licencia de Nodo**, y debajo un buscador para agregar servidores del catálogo por
+    Administración → Licencias va la **licencia de Nodo TV**, y en Ajustes → App de Nodo un buscador para agregar servidores del catálogo por
     nombre. Cada uno se autoriza al guardar y todos se revisan una vez al día, informando el uso. Cada autorización
     vence: sin respuesta del servicio sigue andando hasta esa fecha, y después se apaga sola. El panel muestra
     «Autorizado hasta el…» o «No autorizado» con el motivo.

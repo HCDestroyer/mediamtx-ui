@@ -21,6 +21,7 @@ func (p *Player) render(frames int) []float32 {
 				break
 			}
 		}
+		p.yieldLocked()
 		// Decode the next track ahead of its turn.
 		if p.next == nil && p.playing && !p.stopAfter && p.cur.mix-p.cur.pos < p.aheadLocked() {
 			p.openNextLocked()
@@ -47,6 +48,7 @@ func (p *Player) render(frames int) []float32 {
 		if p.cur.done() {
 			p.cur.close()
 			p.checkLocked(p.cur)
+			p.comeBackLocked(p.cur)
 			p.cur = nil
 			if p.next != nil && p.next.sounding {
 				p.cur, p.next = p.next, nil
@@ -110,7 +112,7 @@ func (p *Player) openNextLocked() {
 	}
 	p.nextIt = it
 	p.next = openDeck(p.ctx, &p.wg, p.ffmpeg, it.Track, it.start)
-	p.next.savedItem, p.next.minute = savedItem{Event: it.Event, Ad: it.Ad, Quiet: it.Quiet}, it.minute
+	p.next.savedItem, p.next.minute = it.saved(), it.minute
 	p.fillLocked()
 }
 
@@ -134,6 +136,7 @@ func (p *Player) announceLocked(d *deck) {
 		return
 	}
 	d.announced, d.began = true, time.Now()
+	d.Again = stays(d.t.Path)
 	d.off = d.off || p.isLive != nil && !p.live
 	if d.Ad == nil { // a spot is written when it ends, with how long it sounded
 		kind := ""

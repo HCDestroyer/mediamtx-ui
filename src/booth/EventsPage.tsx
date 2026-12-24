@@ -3,7 +3,7 @@ import { Button, Card, Chip, Input, Label, ListBox, Select, TextField, ToggleBut
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { api, type AutoMode, type BoothEvent, type EventAction, type SavedList } from "./api";
 import { B, errorText, fmt, usePoll } from "./common";
-import { RelayFields, relayReady } from "./RelayForm";
+import { RelayFields, relayReady, relayTime } from "./RelayForm";
 import { PathField } from "./PathField";
 import { Choice } from "../components/Choice";
 import { SwitchField } from "../components/SwitchField";
@@ -86,7 +86,7 @@ export function EventsPage() {
                   <span className="flex min-w-0 flex-1 basis-48 flex-col">
                     <span className="break-words text-sm font-semibold">{e.name || listName(e.list) || E.actions[e.action]}</span>
                     <span className="break-all text-xs text-[var(--muted)]">
-                      {e.every ? `${repeatName(e.every)} · ` : ""}{days(e.days)} · {E.actions[e.action]}{e.mode ? ` (${boothAuto.auto.modes[e.mode]})` : ""}{e.list ? ` · ${listName(e.list)}` : e.path ? ` · ${e.path}` : e.url ? ` · ${e.url} · ${e.minutes} min` : ""}
+                      {e.every ? `${repeatName(e.every)} · ` : ""}{days(e.days)} · {E.actions[e.action]}{e.mode ? ` (${boothAuto.auto.modes[e.mode]})` : ""}{e.list ? ` · ${listName(e.list)}` : e.path ? ` · ${e.path}` : e.url ? ` · ${e.url} · ${relayTime(e.minutes)}` : ""}
                     </span>
                   </span>
                   <span className="flex shrink-0 flex-wrap items-center gap-1">

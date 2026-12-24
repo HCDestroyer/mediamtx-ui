@@ -109,7 +109,7 @@ export const svc = {
     note: "Nota",
     save: "Guardar",
     keyTitle: "Clave de la licencia",
-    keyText: "Cópiela ahora: no se vuelve a mostrar. El cliente la escribe en su panel, en Ajustes → App de Nodo → Licencia de Nodo.",
+    keyText: "Cópiela ahora: no se vuelve a mostrar. El cliente la escribe en su panel, en Administración → Licencias.",
     keyCopy: "Copiar",
     keyCopied: "Clave copiada.",
     keyDone: "Ya la copié",

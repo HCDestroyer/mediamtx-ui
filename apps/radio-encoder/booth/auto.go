@@ -105,7 +105,7 @@ func (b *Booth) Auto() (*playout.Player, *playout.Library) {
 // autoAPI answers the automation's and the library's routes; false for any other path.
 func (s *Server) autoAPI(w http.ResponseWriter, r *http.Request) bool {
 	known := false
-	for _, prefix := range []string{"/api/auto", "/api/library", "/api/carts", "/api/mic", "/api/events", "/api/clocks", "/api/lists", "/api/ads", "/api/ident", "/api/time"} {
+	for _, prefix := range []string{"/api/auto", "/api/library", "/api/carts", "/api/mic", "/api/events", "/api/clocks", "/api/lists", "/api/ads", "/api/ident", "/api/time", "/api/relays"} {
 		known = known || strings.HasPrefix(r.URL.Path, prefix)
 	}
 	if !known {
@@ -118,7 +118,7 @@ func (s *Server) autoAPI(w http.ResponseWriter, r *http.Request) bool {
 	}
 	fail := func(err error) {
 		code := http.StatusBadRequest
-		if errors.Is(err, playout.ErrNoItem) || errors.Is(err, playout.ErrNoTrack) || errors.Is(err, playout.ErrNoList) {
+		if errors.Is(err, playout.ErrNoItem) || errors.Is(err, playout.ErrNoTrack) || errors.Is(err, playout.ErrNoList) || errors.Is(err, playout.ErrNoStation) {
 			code = http.StatusNotFound
 		}
 		http.Error(w, err.Error(), code)

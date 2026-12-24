@@ -155,6 +155,30 @@ func (b *Booth) extraAPI(w http.ResponseWriter, r *http.Request, p *playout.Play
 			return true
 		}
 		writeJSON(w, p.Status())
+	case "GET /api/relays":
+		writeJSON(w, p.RelayStations())
+	case "PUT /api/relays":
+		var v playout.RelayStation
+		if !readJSON(w, r, &v) {
+			return true
+		}
+		if _, err := p.SaveRelayStation(v); err != nil {
+			fail(err)
+			return true
+		}
+		writeJSON(w, p.RelayStations())
+	case "DELETE /api/relays":
+		var v struct {
+			ID string `json:"id"`
+		}
+		if !readJSON(w, r, &v) {
+			return true
+		}
+		if err := p.DeleteRelayStation(v.ID); err != nil {
+			fail(err)
+			return true
+		}
+		writeJSON(w, p.RelayStations())
 	case "GET /api/ident":
 		writeJSON(w, p.Ident())
 	case "PUT /api/ident":

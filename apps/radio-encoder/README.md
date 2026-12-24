@@ -133,6 +133,10 @@ la vuelve a abrir; a los 5 s sin sonido sigue la cola. Un archivo o un HLS graba
 Trae además lo que la otra emisora dice que suena (`relaysong.go`): los títulos ICY de un MP3 o AAC y los `#EXTINF` de un HLS,
 que cambian a la vez que su sonido. Salen como título propio y quedan en el registro. Si no dice nada, queda el nombre de la
 emisora. No se leen los títulos dentro de un Ogg ni las etiquetas ID3 dentro de los segmentos HLS.
+Con 0 minutos se queda **hasta que la quites** (`relaystay.go`): «Siguiente» y «Detener» la quitan. Un evento o una tanda entra
+a su hora aunque no pida cortar, porque ella no tiene final, y después la emisora vuelve. Si se cae, suena un tema y se vuelve a
+intentar, cuantas veces haga falta; una que nunca llegó a sonar no se reintenta. Las direcciones con nombre van en `relays.json`
+(también en la copia de seguridad), y ese nombre es el que se ve y queda en el registro. Los eventos guardan la dirección, no el nombre.
 
 **Suena ahora** (`Settings.TitleFixed`): automático, lo pone la automatización o el archivo de texto; manual, se queda lo que
 escribió el operador, también al reiniciar la cabina.

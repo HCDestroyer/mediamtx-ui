@@ -68,6 +68,10 @@ func (d *deck) decode(ctx context.Context, ffmpeg string, start float64) {
 	if d.t.Path == TimePath {
 		cmd = timeCommand(ctx, ffmpeg, d.t.voice)
 	} else if address, _, ok := relayURL(d.t.Path); ok {
+		if own, _ := relayTrack(d.t.Path); own.Title != d.t.Title {
+			d.heard.tellStation(d.t.Title)
+			d.heard.named = true
+		}
 		relay = &relayReader{ctx: ctx, address: address, heard: &d.heard}
 		cmd = relayCommand(ctx, ffmpeg, relay)
 	}

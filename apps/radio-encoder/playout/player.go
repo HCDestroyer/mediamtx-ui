@@ -46,6 +46,7 @@ type Item struct {
 	// Ad: it is a spot. Quiet: its name is not «now playing» (a spot, a jingle, the time).
 	Ad     *AdRef  `json:"ad,omitempty"`
 	Quiet  bool    `json:"quiet,omitempty"`
+	Again  bool    `json:"-"` // a station with no end that has sounded: it is looked for when it falls silent
 	minute string  // the minute of the event that put it there
 	start  float64 // where it resumes, after a restart
 }
@@ -153,6 +154,7 @@ type Player struct {
 	ads     Ads
 	breakAt map[string]int
 	lists   []List
+	relays  []RelayStation // relaystay.go
 	// ident is the identification over the songs: identSongs counts them since the last one (identLast), and identOn is
 	// the song that will have identTrack over it.
 	ident      Ident
@@ -192,10 +194,15 @@ type savedItem struct {
 	Event string `json:"event,omitempty"`
 	Ad    *AdRef `json:"ad,omitempty"`
 	Quiet bool   `json:"quiet,omitempty"`
+	Again bool   `json:"again,omitempty"`
+}
+
+func (it Item) saved() savedItem {
+	return savedItem{Event: it.Event, Ad: it.Ad, Quiet: it.Quiet, Again: it.Again}
 }
 
 func (s savedItem) on(it Item) Item {
-	it.Event, it.Ad, it.Quiet = s.Event, s.Ad, s.Quiet
+	it.Event, it.Ad, it.Quiet, it.Again = s.Event, s.Ad, s.Quiet, s.Again
 	return it
 }
 
@@ -215,6 +222,7 @@ func NewPlayer(ctx context.Context, lib *Library, ffmpeg, statePath string, onTi
 	p.loadClocks()
 	loadJSON(p.adsPath(), &p.ads)
 	loadJSON(p.listsPath(), &p.lists)
+	loadJSON(p.relaysPath(), &p.relays)
 	loadJSON(p.identPath(), &p.ident)
 	var voice TimeVoice
 	loadJSON(p.voicePath(), &voice)
@@ -302,7 +310,7 @@ func (p *Player) Play() {
 func (p *Player) StopAfter(on bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.stopAfter = on && p.playing && p.cur != nil
+	p.stopAfter = on && p.playing && p.cur != nil && !p.cur.stays()
 }
 
 // Stop fades the song out and stays silent; Play goes on with the queue.
@@ -411,7 +419,7 @@ func (p *Player) resolve(path string) (Track, error) {
 	if path == TimePath {
 		return timeTrack(time.Now(), p.TimeVoice().Voice), nil
 	}
-	if t, ok := relayTrack(path); ok {
+	if t, ok := p.relayTrack(path); ok {
 		return t, nil
 	}
 	if t, ok := p.lib.Track(path); ok {
@@ -664,7 +672,7 @@ func (p *Player) save() {
 		}
 	}
 	queued := func(it Item) {
-		note(strconv.Itoa(len(f.Queue)), savedItem{Event: it.Event, Ad: it.Ad, Quiet: it.Quiet})
+		note(strconv.Itoa(len(f.Queue)), it.saved())
 		f.Queue = append(f.Queue, it.Track.Path)
 		outside(it.Track)
 	}
