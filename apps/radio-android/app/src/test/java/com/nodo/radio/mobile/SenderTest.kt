@@ -60,7 +60,7 @@ class SenderTest {
         assertTrue(links.any { it is Link.Retrying })
         s.offer(Packet("late".toByteArray(), BLOCK))
         val got = LinkedBlockingQueue<Int>()
-        Thread { runCatching { while (true) got.put(d.getInputStream().read()) } }.start()
+        Thread { runCatching { while (true) got.put(d.getInputStream().read().also { check(it >= 0) }) } }.start() // to its end, not past it
         var n = 0
         var tail = ""
         while (!tail.endsWith("late")) { val b = got.poll(5, TimeUnit.SECONDS) ?: break; n++; tail = (tail + b.toChar()).takeLast(4) }
