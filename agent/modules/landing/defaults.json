@@ -104,6 +104,10 @@
         "Accesos para recepción, técnicos y revendedores"
       ]
     },
+    "downloads": {
+      "title": "Descarga las apps",
+      "subtitle": "Nodo Play para ver la televisión y Nodo Radio para salir al aire. Elige tu equipo."
+    },
     "pricing": {
       "title": "Precios claros",
       "subtitle": "Elige un plan y empieza. Si necesitas algo a tu medida, lo cotizamos.",
@@ -249,6 +253,74 @@
       "cta": "Contratar",
       "payLink": "",
       "active": true
+    }
+  ],
+  "downloads": [
+    {
+      "id": "play-android",
+      "product": "play",
+      "icon": "phone",
+      "name": "Android",
+      "text": "Celular, tableta, Android TV, cajas y Fire TV. Android 6 o más nuevo.",
+      "steps": ["Descarga el archivo en el equipo donde vas a ver los canales.", "Ábrelo. Si Android lo pide, permite instalar apps desde el navegador.", "Abre Nodo Play y entra con los datos que te dio tu proveedor."],
+      "note": "La misma app sirve para el celular y para la TV.",
+      "active": true,
+      "releases": []
+    },
+    {
+      "id": "play-windows",
+      "product": "play",
+      "icon": "monitor",
+      "name": "Windows",
+      "text": "Computadora con Windows 10 u 11.",
+      "steps": ["Descarga el instalador y ábrelo.", "Si Windows muestra un aviso, elige «Más información» y «Ejecutar de todas formas».", "Abre Nodo Play y entra con los datos que te dio tu proveedor."],
+      "note": "",
+      "active": true,
+      "releases": []
+    },
+    {
+      "id": "play-lg",
+      "product": "play",
+      "icon": "tv",
+      "name": "LG webOS",
+      "text": "Televisores LG con webOS.",
+      "steps": ["Activa el modo desarrollador en la TV con la app Developer Mode de LG.", "Instala el archivo desde una computadora con las herramientas de webOS TV.", "Abre Nodo Play en la TV y escribe la dirección que te dio tu proveedor."],
+      "note": "Esta instalación la hace un técnico. Si prefieres, la hacemos nosotros.",
+      "active": true,
+      "releases": []
+    },
+    {
+      "id": "play-samsung",
+      "product": "play",
+      "icon": "tv",
+      "name": "Samsung Tizen",
+      "text": "Televisores Samsung con Tizen.",
+      "steps": [],
+      "note": "Samsung pide preparar la app para cada televisor: escríbenos y la instalamos.",
+      "active": true,
+      "releases": []
+    },
+    {
+      "id": "radio-windows",
+      "product": "radio",
+      "icon": "audio",
+      "name": "Cabina para Windows",
+      "text": "El programa de la cabina: música, cartuchera, publicidad y micrófono. Windows 10 u 11.",
+      "steps": ["Descarga el instalador y ábrelo.", "Si Windows muestra un aviso, elige «Más información» y «Ejecutar de todas formas».", "Escribe los datos de tu emisora y sal al aire."],
+      "note": "",
+      "active": true,
+      "releases": []
+    },
+    {
+      "id": "radio-android",
+      "product": "radio",
+      "icon": "phone",
+      "name": "Android",
+      "text": "Transmite desde el celular o maneja la cabina de la computadora. Android 7 o más nuevo.",
+      "steps": ["Descarga el archivo en tu celular.", "Ábrelo. Si Android lo pide, permite instalar apps desde el navegador.", "Abre Nodo Radio y conecta tu emisora o vincula tu cabina."],
+      "note": "",
+      "active": true,
+      "releases": []
     }
   ],
   "payments": {

@@ -35,9 +35,10 @@ func fail(w http.ResponseWriter, err error) {
 
 // PublicSite is what the landing needs, without anything private.
 type PublicSite struct {
-	Content  Content `json:"content"`
-	Plans    []Plan  `json:"plans"`
-	Payments struct {
+	Content   Content    `json:"content"`
+	Plans     []Plan     `json:"plans"`
+	Downloads []Download `json:"downloads"`
+	Payments  struct {
 		Transfer struct {
 			Enabled bool `json:"enabled"`
 		} `json:"transfer"`
@@ -56,7 +57,7 @@ type PublicSite struct {
 func (m *Module) site() PublicSite {
 	var s PublicSite
 	s.Content = m.st.Content
-	s.Plans = []Plan{}
+	s.Plans, s.Downloads = []Plan{}, m.publicDownloads()
 	pay := m.st.Settings.Payments
 	anyLink := pay.Link.URL != ""
 	for _, p := range m.st.Plans {

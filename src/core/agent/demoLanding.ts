@@ -1,5 +1,5 @@
 import type { HttpResponse } from "../http";
-import type { LandingContent, LandingSettings, Lead, Order, OrderStatus, PaymentSettings, Plan } from "../landing/types";
+import type { Download, LandingContent, LandingSettings, Lead, Order, OrderStatus, PaymentSettings, Plan } from "../landing/types";
 import type { MediaItem } from "./landing";
 
 const ok = (data: unknown, code = 200): HttpResponse => ({ status: code, ok: true, data });
@@ -9,6 +9,7 @@ const clone = <V>(v: V): V => JSON.parse(JSON.stringify(v)) as V;
 interface Factory {
   content: LandingContent;
   plans: Plan[];
+  downloads: Download[];
   payments: PaymentSettings;
 }
 
@@ -46,6 +47,8 @@ export function createDemoLanding(now: () => number) {
   const ago = (h: number) => sec() - Math.round(h * 3600);
   let content: LandingContent | null = null;
   let plans: Plan[] = [];
+  let downloads: Download[] = [];
+  const release = (version: string, file: string, size: number, h: number) => ({ version, file, size, sha256: "0".repeat(64), at: ago(h) });
   let settings: LandingSettings | null = null;
   let media: MediaItem[] = [{ name: "logo-nodo.svg", type: "image/svg+xml", size: 1240, preview: LOGO }];
   let leads: Lead[] = [
@@ -84,6 +87,11 @@ export function createDemoLanding(now: () => number) {
     const f = await factory();
     content = clone(f.content);
     plans = clone(f.plans);
+    const files: Record<string, Download["releases"]> = {
+      "play-android": [release("0.14.1", "nodo-play-0.14.1.apk", 22_400_000, 20), release("0.13.2", "nodo-play-0.13.2.apk", 21_900_000, 400)],
+      "play-windows": [release("0.1.2", "nodo-play-0.1.2-setup.exe", 4_900_000, 30)],
+    };
+    downloads = clone(f.downloads).map((d) => ({ ...d, releases: files[d.id] ?? [] }));
     settings = {
       enabled: true,
       payments: { ...clone(f.payments), transfer: { enabled: true, details: "Banco: Banco de ejemplo\nCuenta monetaria: 000-000000-0\nA nombre de: Nodo, S.A.\nEscriba la referencia del pedido en la boleta." } },
@@ -109,6 +117,24 @@ export function createDemoLanding(now: () => number) {
       if (new Set(next.map((p) => p.id)).size !== next.length) return fail(400, "two plans have the same id");
       if (next.some((p) => !p.name.trim())) return fail(400, "every plan needs a name");
       return ok((plans = clone(next)));
+    }
+    if (sub === "/downloads" && method === "GET") return ok(downloads);
+    if (sub === "/downloads" && method === "PUT") {
+      const next = body as Download[];
+      if (!Array.isArray(next)) return fail(400, "downloads must be a list");
+      if (next.some((d) => !d.name.trim())) return fail(400, "every download needs a name");
+      return ok((downloads = clone(next).map((d) => ({ ...d, releases: downloads.find((x) => x.id === d.id)?.releases ?? [] }))));
+    }
+    const rel = /^\/downloads\/([^/]+)\/files(?:\/([^/]+))?$/.exec(sub);
+    if (rel) {
+      const d = downloads.find((x) => x.id === decodeURIComponent(rel[1] ?? ""));
+      if (!d) return fail(404, "no such download");
+      const q = new URL(url).searchParams;
+      const version = method === "DELETE" ? decodeURIComponent(rel[2] ?? "") : (q.get("version") ?? "");
+      const others = d.releases.filter((x) => x.version !== version);
+      if (method === "DELETE") d.releases = others;
+      else d.releases = [release(version, q.get("name") ?? "app", (body as { size?: number })?.size ?? 0, 0), ...others];
+      return ok(clone(d), method === "DELETE" ? 200 : 201);
     }
     if (sub === "/settings" && method === "GET" && settings) return ok(view(settings));
     if (sub === "/settings" && method === "PUT" && settings) {

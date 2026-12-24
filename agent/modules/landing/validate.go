@@ -8,7 +8,7 @@ import (
 )
 
 // sectionKeys are the sections the operator may hide (SECTION_KEYS in src/core/landing/types.ts).
-var sectionKeys = []string{"sectors", "solutions", "apps", "steps", "features", "radio", "panel", "pricing", "faq", "contact"}
+var sectionKeys = []string{"sectors", "solutions", "apps", "steps", "features", "radio", "panel", "downloads", "pricing", "faq", "contact"}
 
 var iconRe = regexp.MustCompile(`^[a-z0-9-]{0,30}$`)
 
@@ -101,6 +101,7 @@ func cleanContent(in Content) (Content, error) {
 	if c.Panel, err = cleanPoints(in.Panel, "panel"); err != nil {
 		return c, err
 	}
+	c.Downloads.Title, c.Downloads.Subtitle = cleanText(in.Downloads.Title, 160), cleanText(in.Downloads.Subtitle, 400)
 	p := in.Pricing
 	c.Pricing.Title, c.Pricing.Subtitle, c.Pricing.Note = cleanText(p.Title, 160), cleanText(p.Subtitle, 400), cleanText(p.Note, 400)
 	c.Pricing.Currency = cleanText(p.Currency, 8)

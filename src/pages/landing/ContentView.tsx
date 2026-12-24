@@ -141,6 +141,11 @@ export function ContentView({ api }: { api: LandingApi }) {
         <StringList label={C.points} items={v.panel.points} onChange={(points) => set("panel", { ...v.panel, points })} addLabel={C.addPoint} itemLabel={C.point} />
       </Fold>
 
+      <Fold title={G.downloads.title} hint={G.downloads.hint} hidden={!shown("downloads")}>
+        {show("downloads")}
+        <TitleFields value={v.downloads} onChange={(downloads) => set("downloads", downloads)} />
+      </Fold>
+
       <Fold title={G.pricing.title} hint={G.pricing.hint} hidden={!shown("pricing")}>
         {show("pricing")}
         <TitleFields value={v.pricing} onChange={(x) => set("pricing", { ...v.pricing, ...x })} />

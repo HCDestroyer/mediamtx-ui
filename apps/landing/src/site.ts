@@ -1,26 +1,38 @@
 // What the landing reads from and sends to the Nodo service (/api/sitio/*, contract in .claude/plan/landing.md).
-import type { Card, LandingContent, OrderView, PayMethod, Plan, PublicSite } from "../../../src/core/landing/types";
+import type { Card, Download, LandingContent, OrderView, PayMethod, Plan, PublicSite } from "../../../src/core/landing/types";
 
-export type { Card, LandingContent, OrderView, PayMethod, Plan, PublicSite };
+export type { Card, Download, LandingContent, OrderView, PayMethod, Plan, PublicSite };
 
 /** The service's own answer, or the factory content when it cannot be reached (vite dev, or the API down). */
 export async function loadSite(): Promise<PublicSite> {
   try {
     const r = await fetch("/api/sitio/site", { headers: { Accept: "application/json" } });
     if (!r.ok) throw new Error(String(r.status));
-    return (await r.json()) as PublicSite;
+    const site = (await r.json()) as PublicSite;
+    return { ...site, downloads: site.downloads ?? [] };
   } catch {
     const d = (await import("../../../agent/modules/landing/defaults.json")).default as unknown as {
       content: PublicSite["content"];
       plans: PublicSite["plans"];
+      downloads: PublicSite["downloads"];
       payments: { transfer: { enabled: boolean }; link: { enabled: boolean; label: string }; contact: { enabled: boolean; label: string } };
     };
     return {
       content: d.content,
       plans: d.plans.filter((p) => p.active),
+      downloads: d.downloads,
       payments: { transfer: { enabled: true }, link: { enabled: false, label: d.payments.link.label }, contact: d.payments.contact },
     };
   }
+}
+
+/** The kind of device that is looking, as the downloads' ids end: its own app is offered first. */
+export function guessDevice(ua: string): "android" | "windows" | "lg" | "samsung" | "" {
+  if (/web0s|webos/i.test(ua)) return "lg";
+  if (/tizen/i.test(ua)) return "samsung";
+  if (/android/i.test(ua)) return "android";
+  if (/windows nt/i.test(ua)) return "windows";
+  return "";
 }
 
 async function send<T>(method: string, url: string, body: unknown): Promise<T> {

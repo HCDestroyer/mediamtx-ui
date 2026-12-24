@@ -1,7 +1,7 @@
 import type { AgentClient } from "./api";
 import { DEMO_AGENT_URL } from "./demo";
 import type {
-  LandingContent, LandingSettings, LandingSummary, Lead, LeadStatus, MediaFile, Order, OrderStatus, Plan,
+  Download, LandingContent, LandingSettings, LandingSummary, Lead, LeadStatus, MediaFile, Order, OrderStatus, Plan,
 } from "../landing/types";
 
 /** An uploaded image; preview is a data URL the demo agent sends, since it has no address to serve images from. */
@@ -14,6 +14,8 @@ export interface Receipt {
 }
 
 const base = "/api/v1/landing";
+/** Half an hour: an installer of hundreds of MB over a home uplink. */
+const UPLOAD_TIMEOUT = 30 * 60_000;
 const enc = encodeURIComponent;
 
 async function list<V>(p: Promise<V[] | null>): Promise<V[]> {
@@ -47,6 +49,18 @@ export function landingApi(client: AgentClient) {
     saveContent: (c: LandingContent) => r<LandingContent>("PUT", `${base}/content`, c),
     plans: () => list(r<Plan[] | null>("GET", `${base}/plans`)),
     savePlans: (p: Plan[]) => list(r<Plan[] | null>("PUT", `${base}/plans`, p)),
+    downloads: () => list(r<Download[] | null>("GET", `${base}/downloads`)),
+    /** Saves the texts and the order; the versions of each one stay as they are on the server. */
+    saveDownloads: (d: Download[]) => list(r<Download[] | null>("PUT", `${base}/downloads`, d)),
+    /** Publishes an installer as the newest version of a download. */
+    uploadRelease: async (id: string, version: string, file: File): Promise<Download> => {
+      const path = `${base}/downloads/${enc(id)}/files?version=${enc(version)}&name=${enc(file.name)}`;
+      if (demo) return r<Download>("POST", path, { size: file.size });
+      return (await client.binary("POST", path, file, UPLOAD_TIMEOUT)).json() as Promise<Download>;
+    },
+    removeRelease: (id: string, version: string) => r<Download>("DELETE", `${base}/downloads/${enc(id)}/files/${enc(version)}`),
+    /** Where the site gives an installer: by its file name, or the newest one of a download by its id. */
+    downloadUrl: (name: string) => `${root}/sitio/descargas/${enc(name)}`,
     settings: () => r<LandingSettings>("GET", `${base}/settings`),
     saveSettings: (s: LandingSettings) => r<LandingSettings>("PUT", `${base}/settings`, s),
     /** Sends a test notice with the saved settings. */
@@ -136,6 +150,25 @@ export function duplicatePlan(plans: readonly Plan[], i: number, suffix: string)
   if (!p) return [...plans];
   const copy: Plan = { ...p, id: freeId(p.id, plans), name: `${p.name} ${suffix}`.trim(), features: [...p.features], highlighted: false };
   return [...plans.slice(0, i + 1), copy, ...plans.slice(i + 1)];
+}
+
+/** The files the site gives as downloads, and how big they may be (the server checks both). */
+export const INSTALLER_KINDS = ["apk", "exe", "msi", "ipk", "wgt", "zip", "dmg", "deb"] as const;
+export const MAX_INSTALLER = 400 * 1024 * 1024;
+
+/** The version written in an installer's name (nodo-play-0.14.1.apk, com.nodo.tv_0.4.1_all.ipk); empty without one. */
+export function versionInName(name: string): string {
+  return /\d+(?:\.\d+)+/.exec(name.replace(/^.*[\\/]/, ""))?.[0] ?? "";
+}
+
+/** A new download, visible, without files yet. */
+export function blankDownload(items: readonly Download[]): Download {
+  return { id: freeId("app", items), product: "play", icon: "phone", name: "", text: "", steps: [], note: "", active: true, releases: [] };
+}
+
+/** The list with the versions of one download as the server left them. */
+export function withReleases(items: readonly Download[], from: Download): Download[] {
+  return items.map((d) => (d.id === from.id ? { ...d, releases: from.releases } : d));
 }
 
 /** Whether two drafts are the same (for the «sin guardar» state). */

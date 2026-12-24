@@ -3,6 +3,7 @@ import { ShoppingBag, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Checkout, type CheckoutState } from "./checkout/Checkout";
 import { Contact, Faq, Footer } from "./sections/Bottom";
+import { Downloads } from "./sections/Downloads";
 import { Pricing } from "./sections/Pricing";
 import { Apps, Features, Solutions, Steps, Story } from "./sections/Showcase";
 import { Hero, Nav, Sectors, type NavLink } from "./sections/Top";
@@ -38,6 +39,7 @@ export default function App() {
       on("apps") && { id: "apps", label: "Nodo Play" },
       on("radio") && { id: "radio", label: "Radio" },
       on("panel") && { id: "panel", label: "Panel" },
+      on("downloads") && site.downloads.length > 0 && { id: "descargas", label: "Descargas" },
       on("pricing") && site.plans.length > 0 && { id: "precios", label: "Precios" },
       on("faq") && { id: "preguntas", label: "Preguntas" },
     ].filter(Boolean) as NavLink[];
@@ -47,7 +49,7 @@ export default function App() {
   const c = site.content;
   const on = (k: keyof typeof c.sections) => c.sections[k] !== false;
   const accent = /^#[0-9a-f]{6}$/i.test(c.brand.accent) ? c.brand.accent : "#b8ff3d";
-  const interests = [...new Set([...site.plans.map((p) => p.category).filter(Boolean), "Otro"])];
+  const interests = [...new Set([...site.plans.map((p) => p.category), interest, "Otro"].filter(Boolean))];
 
   const openOrder = async (o: SavedOrder) => {
     try {
@@ -73,6 +75,16 @@ export default function App() {
         {on("radio") && <Story id="radio" eyebrow="Nodo Radio" data={c.radio} scene="radio" accent={accent} label="Animación: una emisora al aire con su visualizador, lo que suena y los oyentes" />}
         {on("features") && <Features data={c.features} />}
         {on("panel") && <Story id="panel" eyebrow="Panel" data={c.panel} scene="panel" accent={accent} flip label="Animación: el panel de Nodo con contadores, gráfico y actividad" />}
+        {on("downloads") && site.downloads.length > 0 && (
+          <Downloads
+            data={c.downloads}
+            items={site.downloads}
+            onAsk={(d, product) => {
+              setInterest(`${product}: ${d.name}`);
+              document.getElementById("contacto")?.scrollIntoView({ behavior: "smooth" });
+            }}
+          />
+        )}
         {on("pricing") && (
           <Pricing
             data={c.pricing}

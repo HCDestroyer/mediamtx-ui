@@ -3,6 +3,7 @@ import type { Lead, Plan } from "../landing/types";
 import { createAgentClient } from "./api";
 import { createDemoAgentTransport, DEMO_AGENT_TOKEN, DEMO_AGENT_URL } from "./demo";
 import {
+  blankDownload, versionInName, withReleases,
   blankPlan, duplicatePlan, fileSize, freeId, isHexColor, landingApi, leadsCsv, money, move, same, telLink, whatsappLink,
 } from "./landing";
 
@@ -59,6 +60,29 @@ describe("landing helpers", () => {
     expect(csv).toContain('"Ana, Pérez"');
     expect(csv).toContain('"Dijo ""hola"""');
     expect(csv).toContain(",Nueva,");
+  });
+});
+
+describe("landing downloads", () => {
+  it("read the version in an installer's name", () => {
+    expect(versionInName("nodo-play-0.14.1.apk")).toBe("0.14.1");
+    expect(versionInName("com.nodo.tv_0.4.1_all.ipk")).toBe("0.4.1");
+    expect(versionInName("C:\\v1.2\\setup.exe")).toBe("");
+  });
+
+  it("publish and delete versions without losing the texts being written", async () => {
+    const api = landingApi(createAgentClient({ baseUrl: DEMO_AGENT_URL, token: DEMO_AGENT_TOKEN, transport: createDemoAgentTransport() }));
+    const list = await api.downloads();
+    expect(list.map((d) => d.id)).toEqual(["play-android", "play-windows", "play-lg", "play-samsung", "radio-windows", "radio-android"]);
+    const up = await api.uploadRelease("radio-android", "0.3.0", new File(["PK"], "nodo-radio-0.3.0.apk"));
+    expect(up.releases.map((r) => r.version)).toEqual(["0.3.0"]);
+    const draft = withReleases(list.map((d) => ({ ...d, text: "escribiendo" })), up);
+    expect(draft[5]).toMatchObject({ text: "escribiendo", releases: up.releases });
+    // The versions never come from the list that is saved.
+    const kept = await api.saveDownloads([...draft.map((d) => ({ ...d, releases: [] })), { ...blankDownload(draft), name: "Otra" }]);
+    expect(kept[5]?.releases).toHaveLength(1);
+    expect(kept[6]).toMatchObject({ id: "app", releases: [] });
+    expect((await api.removeRelease("play-android", "0.14.1")).releases[0]?.version).toBe("0.13.2");
   });
 });
 

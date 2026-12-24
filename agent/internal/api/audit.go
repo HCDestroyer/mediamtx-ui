@@ -355,8 +355,12 @@ func describeLanding(method string, parts []string) (action, service, msg string
 		id = " " + parts[1]
 	}
 	switch {
-	case len(parts) == 1 && method == http.MethodPut && (parts[0] == "content" || parts[0] == "plans" || parts[0] == "settings"):
+	case len(parts) == 1 && method == http.MethodPut && (parts[0] == "content" || parts[0] == "plans" || parts[0] == "settings" || parts[0] == "downloads"):
 		return "landing." + parts[0], "", "website " + parts[0] + " saved"
+	case len(parts) == 3 && parts[0] == "downloads" && parts[2] == "files":
+		return "landing.release.upload", "", "website download" + id + ": new version uploaded"
+	case len(parts) == 4 && parts[0] == "downloads" && parts[2] == "files":
+		return "landing.release.delete", "", "website download" + id + ": version " + parts[3] + " deleted"
 	case len(parts) == 2 && parts[0] == "settings" && parts[1] == "test":
 		return "landing.notify_test", "", "website test notice sent"
 	case len(parts) == 2 && parts[0] == "leads" && method == http.MethodPut:

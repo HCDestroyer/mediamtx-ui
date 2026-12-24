@@ -35,7 +35,7 @@ describe("bottom tabs on mobile", () => {
   it("show the website pages next to the service, only to administrators", () => {
     const svc = filterNav(NAV_ITEMS, ["service", "landing"], true);
     const keys = svc.map((i) => i.key);
-    expect(keys).toEqual(expect.arrayContaining(["siteContent", "sitePlans", "siteLeads", "siteOrders", "siteSettings"]));
+    expect(keys).toEqual(expect.arrayContaining(["siteContent", "sitePlans", "siteDownloads", "siteLeads", "siteOrders", "siteSettings"]));
     // The service keeps its four tabs; the website waits behind "Más".
     expect(tabItems(svc).map((i) => i.key)).toEqual(["home", "svcCatalog", "svcLicenses", "svcNodos"]);
     expect(moreGroups(svc).flatMap((g) => g.items.map((i) => i.key))).toContain("siteLeads");

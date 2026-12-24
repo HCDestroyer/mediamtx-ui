@@ -101,6 +101,7 @@ export const nav = {
   svcSettings: "Servicio",
   siteContent: "Sitio web",
   sitePlans: "Precios",
+  siteDownloads: "Descargas",
   siteLeads: "Solicitudes",
   siteOrders: "Pedidos y pagos",
   siteSettings: "Ajustes del sitio",

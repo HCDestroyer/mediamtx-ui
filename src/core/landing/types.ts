@@ -21,7 +21,7 @@ export interface FooterLink {
 }
 
 /** Sections the operator can hide. */
-export const SECTION_KEYS = ["sectors", "solutions", "apps", "steps", "features", "radio", "panel", "pricing", "faq", "contact"] as const;
+export const SECTION_KEYS = ["sectors", "solutions", "apps", "steps", "features", "radio", "panel", "downloads", "pricing", "faq", "contact"] as const;
 export type SectionKey = (typeof SECTION_KEYS)[number];
 
 export interface LandingContent {
@@ -36,6 +36,8 @@ export interface LandingContent {
   features: { title: string; subtitle: string; items: Card[] };
   radio: { title: string; subtitle: string; points: string[] };
   panel: { title: string; subtitle: string; points: string[] };
+  /** The heading of the downloads; the downloads themselves are PublicSite.downloads. */
+  downloads: { title: string; subtitle: string };
   /** currency is the symbol shown before prices ("Q"); yearlyDiscount is the % off when paying a year of a monthly plan. */
   pricing: { title: string; subtitle: string; currency: string; yearlyDiscount: number; note: string };
   faq: { title: string; items: Faq[] };
@@ -65,6 +67,31 @@ export interface Plan {
   active: boolean;
 }
 
+/** A published version of a download: file is its name under /sitio/descargas/. */
+export interface Release {
+  version: string;
+  file: string;
+  size: number;
+  sha256: string;
+  at: number; // unix seconds
+}
+
+export type DownloadProduct = "play" | "radio";
+
+/** An app for a kind of device. Without releases the landing offers to ask for it. */
+export interface Download {
+  id: string; // also its fixed link, /sitio/descargas/<id>: the newest version
+  product: DownloadProduct;
+  icon: string;
+  name: string;
+  text: string;
+  steps: string[];
+  note: string;
+  active: boolean;
+  /** The newest first. They change with the files, never by saving the list. */
+  releases: Release[];
+}
+
 export type PayMethod = "transfer" | "link" | "contact";
 
 export interface PaymentSettings {
@@ -78,6 +105,7 @@ export interface PaymentSettings {
 export interface PublicSite {
   content: LandingContent;
   plans: Plan[]; // active ones, in the operator's order; payLink stripped
+  downloads: Download[]; // active ones
   payments: {
     transfer: { enabled: boolean };
     link: { enabled: boolean; label: string };

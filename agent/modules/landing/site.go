@@ -74,6 +74,7 @@ func (m *Module) siteRoutes(mux *http.ServeMux) {
 		static.ServeHTTP(w, r)
 	})
 	mux.HandleFunc("GET /sitio/media/{name}", m.serveMedia)
+	mux.HandleFunc("GET /sitio/descargas/{name}", m.serveDownload)
 }
 
 // serveIndex answers the root of the service: the landing with the current title and description, or the panel when

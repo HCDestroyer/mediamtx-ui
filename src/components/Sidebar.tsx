@@ -5,7 +5,7 @@ import {
   ChevronDown, Cpu, PlayCircle, FileCog, Package, Radio, Link2, Server, Waypoints, ScrollText, Users, SlidersHorizontal, Satellite, KeyRound, Tv,
   Network, House, MonitorSmartphone, ListVideo, UserCog, PanelLeftClose, PanelLeftOpen, Wallet, Megaphone, ChartColumn, Gauge, Upload, HardDrive, Settings2,
   type LucideIcon,
-  Store, RadioTower, Globe, Tags, Inbox, Receipt,
+  Store, RadioTower, Globe, Tags, Inbox, Receipt, Download,
 } from "lucide-react";
 import { PRODUCT_NAME } from "../core/product";
 import { t } from "../i18n/es";
@@ -71,6 +71,7 @@ export const NAV_ITEMS: NavItem[] = [
   // The public website of the service (Servicio edition): what it says, its prices, and what it brings in.
   { key: "siteContent", route: "landing", tab: "content", label: t.nav.siteContent, icon: Globe, group: "day", module: "landing", adminOnly: true, secondary: true },
   { key: "sitePlans", route: "landing", tab: "plans", label: t.nav.sitePlans, icon: Tags, group: "day", module: "landing", adminOnly: true, secondary: true },
+  { key: "siteDownloads", route: "landing", tab: "downloads", label: t.nav.siteDownloads, icon: Download, group: "day", module: "landing", adminOnly: true, secondary: true },
   { key: "siteLeads", route: "landing", tab: "leads", label: t.nav.siteLeads, icon: Inbox, group: "day", module: "landing", adminOnly: true, secondary: true },
   { key: "siteOrders", route: "landing", tab: "orders", label: t.nav.siteOrders, icon: Receipt, group: "day", module: "landing", adminOnly: true, secondary: true },
   { key: "radioStations", route: "radio", tab: "stations", label: t.nav.radioStations, icon: RadioTower, group: "day", module: "radio" },

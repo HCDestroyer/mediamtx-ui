@@ -8,7 +8,7 @@ cómo instalar servidores: Nodo es de operación propia y se vende como servicio
 
 | Pieza | Dónde |
 |---|---|
-| Servidor (Go) | `agent/modules/landing` (registrado en `agent/cmd/nodo-service`), datos en `<data>/landing.json`, `landing-media/`, `landing-receipts/` |
+| Servidor (Go) | `agent/modules/landing` (registrado en `agent/cmd/nodo-service`), datos en `<data>/landing.json`, `landing-media/`, `landing-receipts/`, `landing-downloads/` |
 | Landing (React + Tailwind + Remotion Player) | `apps/landing`, compilada con `vite.landing.config.ts` a `agent/modules/landing/dist` (embebida, como el panel) |
 | Panel «Sitio web» | `src/pages/LandingPage.tsx` + `src/pages/landing/*`, textos en `src/i18n/es/landing.ts` |
 | Tipos compartidos | `src/core/landing/types.ts` (mismo JSON que Go) |
@@ -20,6 +20,8 @@ cómo instalar servidores: Nodo es de operación propia y se vende como servicio
 - `GET /panel` abre el panel de siempre (el comodín `/` del core sirve su `index.html`; sus recursos son relativos y
   caen en `/assets/...`). `GET /panel/{$}` redirige a `/panel`. Un enlace viejo `/#/...` lo pasa la landing a `/panel#/...`.
 - `GET /sitio/...` archivos de la landing (Vite `base: "/sitio/"`); `GET /sitio/media/{name}` imágenes subidas.
+- `GET /sitio/descargas/{name}`: un instalador por su nombre de archivo, o la última versión de una descarga por su `id`
+  (enlace fijo, redirige al archivo). Las descargas ocultas no se sirven.
 
 ## API pública (sin sesión, con límite por dirección)
 
@@ -42,6 +44,10 @@ proxy en la misma máquina o en la red privada se toma el último `X-Forwarded-F
 - `GET /leads`, `PUT /leads/{id}` `{status, note}`, `DELETE /leads/{id}`.
 - `GET /orders`, `PUT /orders/{id}` `{status, note}`, `DELETE /orders/{id}`, `GET /orders/{id}/receipt`.
 - `GET /media`, `POST /media` (cuerpo crudo, imagen ≤ 2 MB, `?name=` sugerido) → `MediaFile`, `DELETE /media/{name}`.
+- `GET/PUT /downloads` → `Download[]` (textos y orden; `releases` se ignora al guardar y quitar una entrada borra sus archivos).
+- `POST /downloads/{id}/files?version=&name=` (cuerpo crudo ≤ 400 MB; APK, EXE, MSI, IPK, WGT, ZIP, DMG o DEB, se comprueba el
+  contenido) → `Download` con la versión nueva primero; la misma versión reemplaza su archivo.
+  `DELETE /downloads/{id}/files/{version}` → `Download`.
 - `GET /summary` → `LandingSummary` (insignias del menú).
 - `POST /reset` `{part: "content"|"plans"}` vuelve a los de fábrica.
 

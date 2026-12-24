@@ -46,17 +46,20 @@ var (
 var defaultsJSON []byte
 
 type state struct {
-	Content  Content       `json:"content"`
-	Plans    []Plan        `json:"plans"`
-	Settings Settings      `json:"settings"`
-	Leads    []Lead        `json:"leads"`
-	Orders   []storedOrder `json:"orders"`
+	Content  Content  `json:"content"`
+	Plans    []Plan   `json:"plans"`
+	Settings Settings `json:"settings"`
+	// Downloads is nil in the state of a version that did not have them yet.
+	Downloads []Download    `json:"downloads"`
+	Leads     []Lead        `json:"leads"`
+	Orders    []storedOrder `json:"orders"`
 }
 
 type defaults struct {
-	Content  Content         `json:"content"`
-	Plans    []Plan          `json:"plans"`
-	Payments PaymentSettings `json:"payments"`
+	Content   Content         `json:"content"`
+	Plans     []Plan          `json:"plans"`
+	Payments  PaymentSettings `json:"payments"`
+	Downloads []Download      `json:"downloads"`
 }
 
 // Module is the public website of the Nodo service.
@@ -81,7 +84,7 @@ func (m *Module) Setup(h *module.Host) error {
 	if m.now == nil {
 		m.now = time.Now
 	}
-	for _, d := range []string{mediaDir, receiptDir} {
+	for _, d := range []string{mediaDir, receiptDir, downloadDir} {
 		if err := os.MkdirAll(filepath.Join(m.dir, d), 0o755); err != nil {
 			return err
 		}
@@ -96,11 +99,16 @@ func (m *Module) Setup(h *module.Host) error {
 		}
 	} else {
 		d := factory()
-		m.st = state{Content: d.Content, Plans: d.Plans, Settings: Settings{Enabled: true, Payments: d.Payments}}
+		m.st = state{Content: d.Content, Plans: d.Plans, Downloads: d.Downloads, Settings: Settings{Enabled: true, Payments: d.Payments}}
 		if err := m.save(); err != nil {
 			return err
 		}
 	}
+	if m.st.Downloads == nil {
+		d := factory()
+		m.st.Downloads, m.st.Content.Downloads = d.Downloads, d.Content.Downloads
+	}
+	m.st.Downloads = normalizeDownloads(m.st.Downloads)
 	m.st.Content = normalizeContent(m.st.Content)
 	if m.st.Plans == nil {
 		m.st.Plans = []Plan{}
@@ -117,6 +125,7 @@ func factory() defaults {
 		panic("landing: defaults.json: " + err.Error()) // embedded at build time
 	}
 	d.Content = normalizeContent(d.Content)
+	d.Downloads = normalizeDownloads(d.Downloads)
 	for i := range d.Plans {
 		if d.Plans[i].Features == nil {
 			d.Plans[i].Features = []string{}

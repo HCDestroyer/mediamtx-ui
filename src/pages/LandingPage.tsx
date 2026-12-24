@@ -1,19 +1,20 @@
 import { useMemo } from "react";
-import { ChevronRight, Globe, Inbox, Receipt, Settings2, Tags, type LucideIcon } from "lucide-react";
+import { ChevronRight, Download, Globe, Inbox, Receipt, Settings2, Tags, type LucideIcon } from "lucide-react";
 import { landingApi } from "../core/agent/landing";
 import { LoadingView } from "../components/StateViews";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { hrefFor, useRoute } from "../router";
 import { T } from "./landing/common";
 import { ContentView } from "./landing/ContentView";
+import { DownloadsView } from "./landing/DownloadsView";
 import { PlansView } from "./landing/PlansView";
 import { LeadsView } from "./landing/LeadsView";
 import { OrdersView } from "./landing/OrdersView";
 import { SettingsView } from "./landing/SettingsView";
 
-export type LandingTab = "content" | "plans" | "leads" | "orders" | "settings";
-const TABS: LandingTab[] = ["content", "plans", "leads", "orders", "settings"];
-const ICONS: Record<LandingTab, LucideIcon> = { content: Globe, plans: Tags, leads: Inbox, orders: Receipt, settings: Settings2 };
+export type LandingTab = "content" | "plans" | "downloads" | "leads" | "orders" | "settings";
+const TABS: LandingTab[] = ["content", "plans", "downloads", "leads", "orders", "settings"];
+const ICONS: Record<LandingTab, LucideIcon> = { content: Globe, plans: Tags, downloads: Download, leads: Inbox, orders: Receipt, settings: Settings2 };
 
 function Head({ tab }: { tab: LandingTab }) {
   const Icon = ICONS[tab];
@@ -52,6 +53,7 @@ export default function LandingPage() {
       <Head tab={tab} />
       {tab === "content" ? <ContentView api={api} /> : null}
       {tab === "plans" ? <PlansView api={api} /> : null}
+      {tab === "downloads" ? <DownloadsView api={api} /> : null}
       {tab === "leads" ? <LeadsView api={api} /> : null}
       {tab === "orders" ? <OrdersView api={api} /> : null}
       {tab === "settings" ? <SettingsView api={api} /> : null}

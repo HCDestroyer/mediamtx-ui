@@ -63,7 +63,12 @@ type Content struct {
 	Features  CardSection  `json:"features"`
 	Radio     PointSection `json:"radio"`
 	Panel     PointSection `json:"panel"`
-	Pricing   struct {
+	// Downloads is the heading of the downloads; the downloads themselves are apart.
+	Downloads struct {
+		Title    string `json:"title"`
+		Subtitle string `json:"subtitle"`
+	} `json:"downloads"`
+	Pricing struct {
 		Title          string  `json:"title"`
 		Subtitle       string  `json:"subtitle"`
 		Currency       string  `json:"currency"`
