@@ -68,6 +68,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "svcNodos", route: "service", tab: "nodos", label: t.nav.svcNodos, short: t.nav.svcNodos, icon: HardDrive, group: "day", module: "service", adminOnly: true },
   { key: "svcUsage", route: "service", tab: "usage", label: t.nav.svcUsage, icon: ChartColumn, group: "day", module: "service", adminOnly: true },
   { key: "radioStations", route: "radio", tab: "stations", label: t.nav.radioStations, icon: RadioTower, group: "day", module: "radio" },
+  { key: "radioAudience", route: "radio", tab: "audience", label: t.nav.radioAudience, icon: ChartColumn, group: "day", module: "radio" },
   { key: "services", route: "services", label: t.nav.services, icon: Waypoints, group: "signal", media: true },
   { key: "channels", route: "channels", label: t.nav.channels, icon: Radio, group: "signal", mediamtx: true, media: true },
   { key: "satellite", route: "satellite", label: t.nav.satellite, icon: Satellite, group: "signal", module: "dvb" },

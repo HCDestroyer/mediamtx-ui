@@ -49,6 +49,10 @@ type listener struct {
 	kick        func()
 	done        chan struct{} // closed by kick
 
+	// Only the audience's count uses these (stats.go).
+	counted     bool
+	player, day string
+
 	// Guarded by the mount's lock.
 	pos  uint64
 	pend []byte // Ogg headers to send before the ring

@@ -161,6 +161,9 @@ type Module struct {
 	ffmpeg  string // FFmpeg's binary, for the outputs
 	lic     licenseState
 
+	stats     statsKeeper
+	statsDone chan struct{}
+
 	recs map[string]*recorder // by station; guarded by mu
 	// recBlock is the clock block of a recording's file, one hour, recRetry the wait after a failed write and
 	// recFree the free space of a path's disk; tests change them.
@@ -199,6 +202,8 @@ func (m *Module) Setup(h *module.Host) error {
 		m.ffmpeg = h.Media.FFmpeg
 	}
 	m.setupRecordings()
+	m.stats = statsKeeper{dir: filepath.Join(m.dir, statsDir), days: map[string]*statDay{}}
+	m.statsDone = make(chan struct{})
 	m.mu.Lock()
 	if m.ensureKeysLocked() {
 		if err := m.save(); err != nil {
@@ -214,6 +219,7 @@ func (m *Module) Setup(h *module.Host) error {
 	go m.tick(ctx)
 	go m.runLicense(ctx)
 	go m.runJanitor(ctx)
+	go m.runStats(ctx)
 	m.log.Info("radio ready", "stations", len(m.st.Stations), "port", m.st.Settings.Port)
 	return nil
 }
@@ -226,6 +232,7 @@ func (m *Module) Close() {
 	if m.cancel != nil {
 		m.cancel()
 		<-m.tickerDone
+		<-m.statsDone
 	}
 	m.mu.Lock()
 	links := m.links

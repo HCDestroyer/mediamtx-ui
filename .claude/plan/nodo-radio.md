@@ -531,7 +531,11 @@ Esta es la lista cerrada, en orden; lo demás de este plan queda para después d
    dentro de los datos del agente (esa carpeta puede ser un disco aparte). Corta en la hora del servidor, al cambiar de
    formato y tras 5 s sin audio; guarda 30 días si no se dice otra cosa, con tope de GB opcional, y deja de grabar con
    aviso cuando quedan menos de 2 GB libres. Comprobado: la suma de los archivos es, byte a byte, lo que salió al aire.
-5. [ ] Servidor: estadísticas de oyentes en el tiempo, con CSV.
+5. [x] Servidor: estadísticas de oyentes en el tiempo, con CSV (`agent/modules/radio/stats.go` y `stats_api.go`; página
+   Audiencia). Cuenta cada 10 s en tramos de 5 min y guarda un archivo por día en `radio-stats/<emisora>/`, tres años.
+   Una escucha vale desde los 10 s. Los oyentes distintos se separan con una huella con sal propia de cada día, que se
+   borra al terminar: no se guarda ninguna dirección. Medido con oyentes reales: 89 de 105 s escuchados, porque a cada
+   escucha se le pierden al irse hasta 10 s (unos 5 en promedio).
 6. [ ] Servidor: página pública de la emisora con reproductor, lo que suena y los últimos temas; para incrustar.
 7. [ ] Servidor: HLS de audio.
 8. [ ] Servidor: avisos de silencio y de cabina caída; lista de emergencia de varios archivos.

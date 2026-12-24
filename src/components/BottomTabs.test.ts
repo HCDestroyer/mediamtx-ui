@@ -36,7 +36,7 @@ describe("bottom tabs on mobile", () => {
     const radio = filterNav(NAV_ITEMS, ["radio"], true);
     const keys = radio.map((i) => i.key);
     expect(tabItems(radio)[0]?.key).toBe("home");
-    expect(keys).toEqual(expect.arrayContaining(["radioStations", "radioSettings", "users", "system", "audit", "settings"]));
+    expect(keys).toEqual(expect.arrayContaining(["radioStations", "radioAudience", "radioSettings", "users", "system", "audit", "settings"]));
     for (const k of ["services", "channels", "play", "connections", "config", "binaries", "subscribers", "svcCatalog"]) expect(keys).not.toContain(k);
     // Operators run the stations; only administrators move the radio port. A Nodo without the module never shows them.
     expect(filterNav(NAV_ITEMS, ["radio"], false).map((i) => i.key)).toContain("radioStations");

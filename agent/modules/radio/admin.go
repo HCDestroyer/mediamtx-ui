@@ -34,6 +34,7 @@ func (m *Module) routes(r module.Router) {
 	r.Mux.HandleFunc("PUT "+base+"/stations/{id}/hold", r.Operator(m.putHold))
 	r.Mux.HandleFunc("DELETE "+base+"/stations/{id}/hold", r.Operator(m.deleteHold))
 	m.recordRoutes(r, base)
+	m.statsRoutes(r, base)
 	m.licenseRoutes(r, base)
 }
 
@@ -472,6 +473,7 @@ func (m *Module) deleteStation(w http.ResponseWriter, r *http.Request) {
 	if err := os.RemoveAll(m.recordPath(id)); err != nil {
 		m.log.Warn("cannot delete the station's recordings", "station", id, "err", err)
 	}
+	m.forgetStats(id)
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -294,6 +294,7 @@ func (m *Module) runJanitor(ctx context.Context) {
 	defer t.Stop()
 	for {
 		m.cleanRecordings(time.Now())
+		m.cleanStats(time.Now())
 		select {
 		case <-ctx.Done():
 			return

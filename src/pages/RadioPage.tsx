@@ -8,12 +8,13 @@ import { LoadingView } from "../components/StateViews";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt } from "../i18n/es";
 import { hrefFor, useRoute } from "../router";
+import { AudienceView } from "./radio/AudienceView";
 import { R, useLoad } from "./radio/common";
 import { RadioSettingsView } from "./radio/RadioSettings";
 import { StationsView } from "./radio/StationsView";
 
-export type RadioTab = "stations" | "settings";
-const TABS: RadioTab[] = ["stations", "settings"];
+export type RadioTab = "stations" | "audience" | "settings";
+const TABS: RadioTab[] = ["stations", "audience", "settings"];
 
 function Head({ tab }: { tab: RadioTab }) {
   const h = R.heads[tab];
@@ -44,6 +45,7 @@ export default function RadioPage() {
     <div className="flex flex-col gap-6" data-testid={`radio-${tab}`}>
       <Head tab={tab} />
       {tab === "stations" ? <StationsView api={api} panelUrl={client.baseUrl} /> : null}
+      {tab === "audience" ? <AudienceView api={api} /> : null}
       {tab === "settings" ? <RadioSettingsView api={api} /> : null}
     </div>
   );
@@ -101,7 +103,7 @@ export function RadioHome() {
             <a href={stationsHref}>
               <KpiCard icon={<RadioTower size={16} aria-hidden />} label={H.onAir} value={String(onAir.length)} hint={fmt(H.onAirHint, { n: list.length })} />
             </a>
-            <a href={stationsHref}>
+            <a href={hrefFor({ name: "radio", tab: "audience" })}>
               <KpiCard icon={<Headphones size={16} aria-hidden />} label={H.listeners} value={String(listeners)} hint={fmt(H.listenersHint, { n: peak })} />
             </a>
             <a href={stationsHref}>

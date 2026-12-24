@@ -1,4 +1,5 @@
 import type { AgentClient } from "./api";
+import type { RadioStats } from "./radioStats";
 
 /** A studio, booth or encoder that may broadcast to a station. */
 export interface RadioInput {
@@ -298,6 +299,8 @@ export function radioApi(client: AgentClient) {
     setHold: (id: string, name: string, data: string) =>
       r<{ hold: string; seconds: number; format: RadioFormat }>("PUT", `${base}/stations/${enc(id)}/hold`, { name, data }, 180000),
     removeHold: (id: string) => r<void>("DELETE", `${base}/stations/${enc(id)}/hold`),
+    /** The audience of some days, "2026-01-02" to "2026-01-31" of the server's calendar (up to a year). */
+    stats: (id: string, from: string, to: string) => r<RadioStats>("GET", `${base}/stations/${enc(id)}/stats?from=${enc(from)}&to=${enc(to)}`),
     recordings: (id: string) => r<RadioRecordings>("GET", `${base}/stations/${enc(id)}/recordings`),
     recordingDay: (id: string, day: string) => r<RadioRecordedFile[]>("GET", `${base}/stations/${enc(id)}/recordings/${enc(day)}`),
     /** One file, or the whole day without `file`. */
