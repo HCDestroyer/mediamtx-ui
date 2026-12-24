@@ -344,6 +344,8 @@ func TestPutSource(t *testing.T) {
 	}
 	src := run(c, 5)
 	defer src.close()
+	// A listener that comes before the first audio gets the off-air 404: wait as the other tests do.
+	waitFor(t, "on the air", func() bool { return s.live("stream.mp3").OnAir })
 	listen(t, addr, "stream.mp3", false).until(t, 5)
 }
 
