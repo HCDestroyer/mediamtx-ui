@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT=$(cd ../.. && pwd)
-VERSION=${1:-0.1.2}
+VERSION=${1:-0.1.3}
 [ -f ffmpeg/bin/ffmpeg.exe ] || bash ffmpeg/build.sh
 
 # Docker: the shell's own, or on Windows (Git Bash) the one in WSL, with this folder as WSL sees it.
