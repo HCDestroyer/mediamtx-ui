@@ -103,6 +103,9 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 	case "GET /api/settings":
 		set := s.b.Settings()
 		set.Login, set.OnAir = nil, false // on the air is in the state; the password never leaves
+		if set.Outputs == nil {
+			set.Outputs = []engine.Output{} // a list, also before the first output: the page reads its length
+		}
 		writeJSON(w, set)
 	case "PUT /api/settings":
 		var set Settings

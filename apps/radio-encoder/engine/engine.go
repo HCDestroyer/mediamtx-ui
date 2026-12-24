@@ -238,7 +238,7 @@ func (e *Engine) Status() Status {
 	levels, clip := e.meter.Take()
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	s := Status{OnAir: e.onAir, Title: e.title, Input: e.input}
+	s := Status{OnAir: e.onAir, Title: e.title, Input: e.input, Outputs: make([]OutputStatus, 0, len(e.outputs))}
 	s.Input.Levels, s.Input.Clip = levels, clip
 	for _, o := range e.outputs {
 		st := o.st

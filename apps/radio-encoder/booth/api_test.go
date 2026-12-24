@@ -72,8 +72,12 @@ func TestWindowServer(t *testing.T) {
 		t.Fatalf("enter: %d %s", code, body)
 	}
 	code, body := do(t, c, "GET", srv.URL+"/api/state", "")
-	if code != 200 || !strings.Contains(body, "FFmpeg is missing") {
+	if code != 200 || !strings.Contains(body, "FFmpeg is missing") || !strings.Contains(body, `"outputs":[]`) {
 		t.Fatalf("state: %d %s", code, body)
+	}
+	// A booth never saved yet: its outputs are an empty list, not null (the window's page read its length).
+	if code, body := do(t, c, "GET", srv.URL+"/api/settings", ""); code != 200 || !strings.Contains(body, `"outputs":[]`) {
+		t.Fatalf("first settings: %d %s", code, body)
 	}
 	// Another name pointing at 127.0.0.1 (DNS rebinding) gets nothing.
 	if code, _ := do(t, c, "GET", srv.URL+"/api/state", "", "Host", "evil.example"); code != 403 {

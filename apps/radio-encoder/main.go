@@ -34,6 +34,7 @@ func main() {
 		window(nil)
 		return
 	}
+	attachConsole()
 	switch os.Args[1] {
 	case "window":
 		window(os.Args[2:])

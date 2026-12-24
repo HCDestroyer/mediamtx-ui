@@ -1,8 +1,8 @@
 # Nodo Radio Encoder
 
 El codificador de cabina de Nodo Radio. Toma el sonido de la cabina y lo manda a Nodo Radio, o a cualquier servidor
-Icecast o SRT. Por ahora es el motor con línea de comandos; la ventana de Windows (WebView2 + HeroUI) y la cabina en
-la nube se montan encima del mismo motor.
+Icecast o SRT. Instalado en Windows es «Nodo Radio Cabina», con su ventana (WebView2 + HeroUI); el mismo programa es
+la cabina en la nube y la línea de comandos.
 
 - **Entrada**: una entrada de la tarjeta de sonido (micrófono, línea, consola USB) o **lo que suena** por una salida
   (*loopback* de WASAPI): se toma lo que reproduce ZaraRadio, RadioBOSS o cualquier programa sin cables ni «Mezcla
@@ -31,6 +31,27 @@ nodo-radio-encoder serve -listen 127.0.0.1:8095 -settings cabina.json
 
 Si escucha fuera de 127.0.0.1, ponle HTTPS delante (un proxy). La interfaz se compila desde la raíz del repositorio
 con `npm run build:booth` y queda en `web/dist`.
+
+## Instalador de Windows
+
+```bash
+bash apps/radio-encoder/build.sh 0.1.0
+```
+
+Deja en `dist/` el instalador `nodo-radio-cabina-<versión>-setup.exe`. Instala para el usuario, sin pedir permisos de
+administrador, en `%LOCALAPPDATA%\Programs\Nodo Radio Cabina`, con acceso en el menú Inicio y en el escritorio.
+Actualizar cierra la cabina abierta y no toca sus ajustes: al abrirla vuelve al aire si lo estaba.
+
+El instalador lleva su propio FFmpeg (`ffmpeg/build.sh`, en Docker): LGPL, sin red y solo de audio, con AAC propio,
+MP3 con LAME (LGPL) y Opus con libopus (BSD), las dos desde los paquetes de fuentes firmados de Debian. Pesa unos
+pocos MB y no trae nada GPL. Los avisos de licencias van en `LICENSES.txt`.
+
+La ventana dibuja su propia barra de título, la de Nodo Play con el logo de Nodo Radio (`brand/nodo-radio`), y deja
+los errores de su página en `cabina.log`, junto a los ajustes. «Buscar…» abre el diálogo de Windows para elegir el
+archivo de lo que suena; la ruta también se puede escribir.
+
+El programa instalado es de ventana (no abre una consola detrás). Desde una terminal, los comandos (`devices`,
+`version`, `serve`…) escriben en esa terminal.
 
 ## Uso
 

@@ -1,0 +1,4 @@
+/ffmpeg/bin/
+/dist/
+*.syso
+/nodo-radio-cabina.exe

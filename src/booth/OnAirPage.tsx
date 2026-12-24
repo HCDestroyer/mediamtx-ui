@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button, Card, Chip, Input, Label, TextField, toast } from "@heroui/react";
-import { Mic, Send } from "lucide-react";
-import { api, type BoothState, type Settings } from "./api";
+import { FolderOpen, Mic, Send } from "lucide-react";
+import { api, pickFile, type BoothState, type Settings } from "./api";
 import { Meters } from "./Meters";
 import { B, clock, engineError, errorText, fmt, num, outputState } from "./common";
 
@@ -95,13 +95,22 @@ function TitleCard({ current, settings, onSaved }: { current: string; settings: 
       toast.danger(B.failed, { description: errorText(e) });
     }
   };
-  const saveFile = async () => {
+  const canBrowse = !!window.cabinaPickFile;
+  const saveFile = async (path = file) => {
     try {
-      await api.save({ ...settings, titleFile: file.trim() });
+      await api.save({ ...settings, titleFile: path.trim() });
       toast.success(B.saved);
       onSaved();
     } catch (e) {
       toast.danger(B.failed, { description: errorText(e) });
+    }
+  };
+  // A file chosen in the dialog is saved at once; one typed waits for «Guardar».
+  const browse = async () => {
+    const chosen = await pickFile(file.trim());
+    if (chosen) {
+      setFile(chosen);
+      await saveFile(chosen);
     }
   };
   return (
@@ -122,6 +131,11 @@ function TitleCard({ current, settings, onSaved }: { current: string; settings: 
             <Label className="text-xs">{O.titleFile}</Label>
             <Input placeholder={O.titleFilePlaceholder} spellCheck={false} />
           </TextField>
+          {canBrowse ? (
+            <Button variant="secondary" onPress={() => void browse()} data-testid="booth-title-browse">
+              <FolderOpen size={14} aria-hidden />{O.browse}
+            </Button>
+          ) : null}
           <Button type="submit" variant="ghost" isDisabled={file.trim() === (settings.titleFile ?? "")}>{B.save}</Button>
         </form>
       </Card.Content>

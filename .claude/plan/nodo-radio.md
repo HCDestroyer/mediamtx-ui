@@ -462,5 +462,12 @@ título también va por SRT, al puerto web de la emisora (`?meta=<puerto>`, 8000
 con la clave del stream id; y el puerto SRT por defecto de la cabina es el de Nodo Radio (8890). Probado contra el
 agente real: título con acentos por SRT, y cambiar la otra salida sin que la SRT se reconecte.
 
-Siguen: el FFmpeg LGPL propio (libopus, libmp3lame, aac; muxers ogg, adts, mp3, mpegts) e
-instalador, WireGuard dentro del proceso, el código de unión de Nodo, y la automatización v1.
+Instalador de Windows (`apps/radio-encoder/build.sh`): «Nodo Radio Cabina», para el usuario y sin permisos de
+administrador, con su propio FFmpeg LGPL de 3 MB solo de audio (AAC propio, LAME y libopus desde las fuentes firmadas
+de Debian; sin red ni nada GPL) y los avisos de licencias. La ventana tiene la barra de título de Nodo Play con el
+logo de Nodo Radio (brand/nodo-radio), un menú liviano con el estado al aire, «Buscar…» para el archivo de lo que
+suena (el diálogo de Windows; el campo para escribirla sigue) y los errores de la página en `cabina.log`. Probado
+instalado: los tres formatos al aire contra el agente con su FFmpeg, actualizar encima cierra la cabina abierta y al
+abrir vuelve al aire, y desinstalar no deja nada. De paso: una cabina recién instalada abría vacía (salidas `null`).
+
+Siguen: WireGuard dentro del proceso, el código de unión de Nodo, la automatización v1 y firmar el instalador.

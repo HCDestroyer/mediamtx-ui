@@ -85,12 +85,25 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return (await res.json()) as T;
 }
 
+declare global {
+  interface Window {
+    /** Only in the cabina's window on Windows: its file dialog; "" when nothing was chosen. */
+    cabinaPickFile?: (current: string) => Promise<string>;
+  }
+}
+
+/** pickFile opens the window's file dialog, or answers null where there is none (the cloud booth's browser). */
+export function pickFile(current: string): Promise<string> | null {
+  return window.cabinaPickFile ? window.cabinaPickFile(current) : null;
+}
+
 export const api = {
   session: () => call<Session>("GET", "/api/session"),
   login: (password: string) => call<{ ok: boolean }>("POST", "/api/login", { password }),
   logout: () => call<{ ok: boolean }>("POST", "/api/logout"),
   state: () => call<BoothState>("GET", "/api/state"),
-  settings: () => call<Settings>("GET", "/api/settings"),
+  // A booth never saved yet has no outputs: the list comes as null from an older cabina.
+  settings: () => call<Settings>("GET", "/api/settings").then((s) => ({ ...s, outputs: s.outputs ?? [] })),
   save: (s: Settings) => call<{ ok: boolean }>("PUT", "/api/settings", s),
   onAir: (on: boolean) => call<{ ok: boolean }>("POST", "/api/onair", { on }),
   title: (title: string) => call<{ ok: boolean }>("POST", "/api/title", { title }),

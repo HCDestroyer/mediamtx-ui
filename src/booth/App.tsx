@@ -37,7 +37,7 @@ export function BoothApp() {
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
-  return <div className="flex min-h-dvh items-center justify-center p-6 text-center text-[var(--muted)]">{children}</div>;
+  return <div className="flex min-h-dvh items-center justify-center p-6 pt-[calc(var(--titlebar,0px)+1.5rem)] text-center text-[var(--muted)]">{children}</div>;
 }
 
 function Booth({ cloud, onOut }: { cloud: boolean; onOut: () => void }) {
@@ -47,37 +47,51 @@ function Booth({ cloud, onOut }: { cloud: boolean; onOut: () => void }) {
   const st = state.data;
   const onAir = !!st?.onAir;
   return (
-    <div className="flex min-h-dvh flex-col bg-[var(--background)] md:flex-row">
-      <nav aria-label={B.app} className="flex shrink-0 flex-col gap-1 border-[var(--border)] bg-[var(--surface)] p-3 md:w-56 md:border-r">
-        <div className="mb-2 flex items-center gap-2 px-2 py-1">
-          <NodoRadioMark size={32} />
-          <span aria-hidden title={onAir ? "ON AIR" : undefined} className={`size-2.5 shrink-0 rounded-full ${onAir ? "bg-[var(--danger)]" : "bg-[var(--muted)]"}`} />
-          <span className="flex min-w-0 flex-col">
-            <span className="truncate text-sm font-bold">{cloud ? B.appCloud : B.app}</span>
-            <span className="text-xs text-[var(--muted)]">{st ? `v${st.version}` : ""}</span>
-          </span>
-        </div>
-        <div className="flex flex-wrap gap-1 md:flex-col">
-          {PAGES.map(({ id, icon: Icon }) => (
-            <Button
-              key={id}
-              variant={page === id ? "secondary" : "ghost"}
-              className="justify-start"
-              aria-current={page === id ? "page" : undefined}
-              onPress={() => setPage(id)}
-              data-testid={`booth-nav-${id}`}
-            >
-              <Icon size={16} aria-hidden />
-              {B.nav[id]}
-            </Button>
-          ))}
-        </div>
+    <div className="flex min-h-dvh flex-col bg-[var(--background)] pt-[var(--titlebar,0px)] md:flex-row">
+      <nav aria-label={B.app} className="flex shrink-0 flex-col gap-3 border-[var(--border)] p-3 md:w-60 md:border-r">
         {cloud ? (
-          <Button variant="ghost" className="justify-start md:mt-auto" onPress={onOut}>
-            <LogOut size={16} aria-hidden />
-            {B.logout}
-          </Button>
+          <div className="flex items-center gap-2 px-2 pt-1">
+            <NodoRadioMark size={28} />
+            <span className="truncate text-sm font-bold">{B.appCloud}</span>
+          </div>
         ) : null}
+        <OnAirBadge on={onAir} />
+        <div className="flex flex-wrap gap-1 md:flex-col">
+          {PAGES.map(({ id, icon: Icon }) => {
+            const here = page === id;
+            return (
+              <Button
+                key={id}
+                variant="ghost"
+                className={`h-auto justify-start gap-3 whitespace-normal px-2 py-2 text-left md:w-full ${here ? "bg-[var(--surface)]" : ""}`}
+                aria-current={here ? "page" : undefined}
+                onPress={() => setPage(id)}
+                data-testid={`booth-nav-${id}`}
+              >
+                <span
+                  aria-hidden
+                  className={`flex size-8 shrink-0 items-center justify-center rounded-xl ${here
+                    ? "bg-[var(--accent)] text-[var(--accent-foreground)]" : "bg-[var(--surface-secondary)] text-[var(--muted)]"}`}
+                >
+                  <Icon size={16} />
+                </span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="text-sm font-semibold">{B.nav[id]}</span>
+                  <span className="hidden text-xs font-normal text-[var(--muted)] md:block">{B.navHint[id]}</span>
+                </span>
+              </Button>
+            );
+          })}
+        </div>
+        <div className="flex items-center justify-between gap-2 px-2 md:mt-auto">
+          <span className="text-xs text-[var(--muted)]">{st ? `v${st.version}` : ""}</span>
+          {cloud ? (
+            <Button size="sm" variant="ghost" onPress={onOut}>
+              <LogOut size={14} aria-hidden />
+              {B.logout}
+            </Button>
+          ) : null}
+        </div>
       </nav>
       <main className="flex min-w-0 flex-1 flex-col gap-4 p-4 md:p-6">
         {state.error && !st ? <p className="text-[var(--danger)]">{B.lost}</p> : null}
@@ -90,6 +104,20 @@ function Booth({ cloud, onOut }: { cloud: boolean; onOut: () => void }) {
           </>
         )}
       </main>
+    </div>
+  );
+}
+
+/** OnAirBadge says at a glance whether the booth is on the air. */
+function OnAirBadge({ on }: { on: boolean }) {
+  return (
+    <div
+      className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold ${on
+        ? "bg-[var(--danger)] text-white" : "bg-[var(--surface-secondary)] text-[var(--muted)]"}`}
+      data-testid="booth-onair-badge"
+    >
+      <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${on ? "animate-pulse bg-white" : "bg-[var(--muted)]"}`} />
+      {on ? B.status.on : B.status.off}
     </div>
   );
 }

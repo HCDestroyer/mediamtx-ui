@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 	"unsafe"
 
@@ -80,6 +81,25 @@ func window(args []string) {
 	}
 	defer w.Destroy()
 	w.SetSize(1024, 640, webview2.HintMin)
+	win := &frame{hwnd: uintptr(w.Window())}
+	win.own(func(state string) {
+		w.Dispatch(func() { w.Eval("window.__cabinaFrame && window.__cabinaFrame(" + strconv.Quote(state) + ")") })
+	})
+	binds := map[string]any{
+		"cabinaDrag":     win.drag,
+		"cabinaMinimize": win.minimize,
+		"cabinaMaximize": win.toggleMaximize,
+		"cabinaClose":    win.close,
+		"cabinaState":    win.state,
+		"cabinaLog":      func(line string) { lg.Print("page ", line) },
+		"cabinaPickFile": func(current string) string { return pickTextFile(win.hwnd, current) },
+	}
+	for name, f := range binds {
+		if err := w.Bind(name, f); err != nil {
+			lg.Printf("bind %s: %v", name, err)
+		}
+	}
+	w.Init(pageLog + titleBar)
 	w.Navigate(s.Enter(ln.Addr().String()))
 	w.Run()
 	lg.Print("window closed")

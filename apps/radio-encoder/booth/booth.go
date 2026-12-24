@@ -224,5 +224,8 @@ func (b *Booth) State() State {
 	if e != nil {
 		st.Status = e.Status()
 	}
+	if st.Status.Outputs == nil {
+		st.Status.Outputs = []engine.OutputStatus{} // a list even when the engine could not start
+	}
 	return st
 }
