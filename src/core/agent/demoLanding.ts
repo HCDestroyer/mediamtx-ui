@@ -19,7 +19,7 @@ const svg = (body: string, w = 240, h = 120) =>
   `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`)}`;
 
 const LOGO = svg(
-  `<rect width="240" height="120" rx="24" fill="#0b1120"/><circle cx="60" cy="60" r="26" fill="#a3e635"/><circle cx="60" cy="60" r="10" fill="#0b1120"/>` +
+  `<rect width="240" height="120" rx="24" fill="#0b1120"/><circle cx="60" cy="60" r="26" fill="#b8ff3d"/><circle cx="60" cy="60" r="10" fill="#0b1120"/>` +
   `<text x="100" y="74" font-family="Arial, sans-serif" font-size="40" font-weight="700" fill="#fff">Nodo</text>`,
 );
 

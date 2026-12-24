@@ -21,7 +21,7 @@ export default function App() {
   useEffect(() => {
     if (!site) return;
     const c = site.content;
-    document.documentElement.style.setProperty("--accent", /^#[0-9a-f]{6}$/i.test(c.brand.accent) ? c.brand.accent : "#a3e635");
+    document.documentElement.style.setProperty("--accent", /^#[0-9a-f]{6}$/i.test(c.brand.accent) ? c.brand.accent : "#b8ff3d");
     document.title = c.seo.title || c.brand.name;
   }, [site]);
 
@@ -46,7 +46,7 @@ export default function App() {
   if (!site) return <Splash />;
   const c = site.content;
   const on = (k: keyof typeof c.sections) => c.sections[k] !== false;
-  const accent = /^#[0-9a-f]{6}$/i.test(c.brand.accent) ? c.brand.accent : "#a3e635";
+  const accent = /^#[0-9a-f]{6}$/i.test(c.brand.accent) ? c.brand.accent : "#b8ff3d";
   const interests = [...new Set([...site.plans.map((p) => p.category).filter(Boolean), "Otro"])];
 
   const openOrder = async (o: SavedOrder) => {

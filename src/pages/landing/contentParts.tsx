@@ -79,7 +79,7 @@ export function AccentField({ value, onChange }: { value: string; onChange: (v: 
       <span aria-hidden className="mt-7 size-9 shrink-0 rounded-xl border border-[var(--border)]" style={{ background: ok ? value : "transparent" }} />
       <div className="min-w-0 flex-1">
         <Text label={C.brand.accent} value={value} onChange={(v) => onChange(v.trim().slice(0, 7))} help={ok ? C.brand.accentHelp : C.brand.accentBad}
-          invalid={!ok} placeholder="#a3e635" mode="url" testId="landing-accent" />
+          invalid={!ok} placeholder="#b8ff3d" mode="url" testId="landing-accent" />
       </div>
     </div>
   );

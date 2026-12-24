@@ -18,7 +18,7 @@ export const wave = (frame: number, period: number, offset = 0) => 0.5 + 0.5 * M
 /** #rrggbb with an alpha, as rgba(). */
 export function alpha(hex: string, a: number): string {
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
-  if (!m) return `rgba(163,230,53,${a})`;
+  if (!m) return `rgba(184,255,61,${a})`;
   return `rgba(${parseInt(m[1]!, 16)},${parseInt(m[2]!, 16)},${parseInt(m[3]!, 16)},${a})`;
 }
 

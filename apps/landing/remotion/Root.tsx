@@ -6,7 +6,7 @@ import { RADIO, RadioWave } from "../src/motion/RadioWave";
 import { TVZAP, TvZap } from "../src/motion/TvZap";
 import type { MotionProps } from "../src/motion/shared";
 
-const ACCENT = { accent: "#a3e635" };
+const ACCENT = { accent: "#b8ff3d" };
 
 /** The page draws them on its dark background; a video needs its own. */
 function onDark(C: ComponentType<MotionProps>) {

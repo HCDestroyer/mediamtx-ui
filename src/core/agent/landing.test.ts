@@ -44,7 +44,7 @@ describe("landing helpers", () => {
   });
 
   it("checks colors, sizes and drafts", () => {
-    expect(isHexColor("#a3e635")).toBe(true);
+    expect(isHexColor("#b8ff3d")).toBe(true);
     expect(isHexColor("a3e635")).toBe(false);
     expect(fileSize(1240)).toBe("1 KB");
     expect(fileSize(2_500_000)).toBe("2,5 MB");

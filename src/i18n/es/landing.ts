@@ -74,7 +74,7 @@ export const landing = {
       logoHelp: "Una imagen subida (PNG, SVG o WebP, fondo transparente). Sin una, el sitio muestra el logo de Nodo y el nombre.",
       logoUpload: "Subir logo",
       accent: "Color de acento",
-      accentHelp: "En formato #rrggbb, por ejemplo #a3e635. Se usa en botones y detalles.",
+      accentHelp: "En formato #rrggbb, por ejemplo #b8ff3d. Se usa en botones y detalles.",
       accentBad: "Escriba el color como #rrggbb.",
       seoTitle: "Título en buscadores",
       seoTitleHelp: "Lo que se ve en la pestaña del navegador y en Google (unos 60 caracteres).",

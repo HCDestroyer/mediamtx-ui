@@ -8,7 +8,7 @@ export const PANEL = { width: 1280, height: 800, fps: 30, durationInFrames: 240 
 const NAV = ["Inicio", "Canales", "Abonados", "Equipos de TV", "Radios", "Revendedores", "Sitio web"];
 const FEED = [
   { t: "Equipo activado", d: "Habitación 204 · Hotel Sol", c: "#22c55e" },
-  { t: "Pago confirmado", d: "Pedido N-7K3QA · Radio Pro", c: "#a3e635" },
+  { t: "Pago confirmado", d: "Pedido N-7K3QA · Radio Pro", c: "#b8ff3d" },
   { t: "Nueva solicitud", d: "Cable Norte · Televisión", c: "#38bdf8" },
   { t: "Revendedor", d: "Creó 3 líneas nuevas", c: "#f59e0b" },
 ];
