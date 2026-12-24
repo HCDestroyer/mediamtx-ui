@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button, Card, FieldError, Input, Label, TextField } from "@heroui/react";
+import { NodoRadioMark } from "../components/NodoRadioMark";
 import { api, BoothError, type Session } from "./api";
 import { B } from "./common";
 
@@ -26,6 +27,7 @@ export function LoginPage({ session, onIn }: { session: Session; onIn: () => voi
     <div className="flex min-h-dvh items-center justify-center p-4">
       <Card className="w-full max-w-sm">
         <Card.Header>
+          <NodoRadioMark size={48} className="mb-2" />
           <Card.Title>{L.title}</Card.Title>
           <Card.Description>{session.password ? L.help : L.noPassword}</Card.Description>
         </Card.Header>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Spinner, ToastProvider } from "@heroui/react";
+import { NodoRadioMark } from "../components/NodoRadioMark";
 import { AudioLines, Network, Radio, SlidersHorizontal, LogOut } from "lucide-react";
 import { api, type Session } from "./api";
 import { B, usePoll } from "./common";
@@ -49,7 +50,8 @@ function Booth({ cloud, onOut }: { cloud: boolean; onOut: () => void }) {
     <div className="flex min-h-dvh flex-col bg-[var(--background)] md:flex-row">
       <nav aria-label={B.app} className="flex shrink-0 flex-col gap-1 border-[var(--border)] bg-[var(--surface)] p-3 md:w-56 md:border-r">
         <div className="mb-2 flex items-center gap-2 px-2 py-1">
-          <span aria-hidden className={`size-2.5 rounded-full ${onAir ? "bg-[var(--danger)]" : "bg-[var(--muted)]"}`} />
+          <NodoRadioMark size={32} />
+          <span aria-hidden title={onAir ? "ON AIR" : undefined} className={`size-2.5 shrink-0 rounded-full ${onAir ? "bg-[var(--danger)]" : "bg-[var(--muted)]"}`} />
           <span className="flex min-w-0 flex-col">
             <span className="truncate text-sm font-bold">{cloud ? B.appCloud : B.app}</span>
             <span className="text-xs text-[var(--muted)]">{st ? `v${st.version}` : ""}</span>

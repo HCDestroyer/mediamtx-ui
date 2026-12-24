@@ -1,6 +1,7 @@
 import { useCallback, useMemo, type ReactNode } from "react";
 import { Button, Card } from "@heroui/react";
-import { BadgeCheck, ChevronRight, Headphones, Mic, Plus, RadioTower, Settings2, TriangleAlert, type LucideIcon } from "lucide-react";
+import { NodoRadioMark } from "../components/NodoRadioMark";
+import { BadgeCheck, ChevronRight, Headphones, Mic, Plus, RadioTower, TriangleAlert } from "lucide-react";
 import { radioApi, silentSources, since } from "../core/agent/radio";
 import { KpiCard } from "../components/KpiCard";
 import { LoadingView } from "../components/StateViews";
@@ -13,16 +14,12 @@ import { StationsView } from "./radio/StationsView";
 
 export type RadioTab = "stations" | "settings";
 const TABS: RadioTab[] = ["stations", "settings"];
-const ICONS: Record<RadioTab, LucideIcon> = { stations: RadioTower, settings: Settings2 };
 
 function Head({ tab }: { tab: RadioTab }) {
-  const Icon = ICONS[tab];
   const h = R.heads[tab];
   return (
     <header className="flex items-start gap-4">
-      <span className="hidden size-12 shrink-0 place-items-center rounded-2xl bg-[linear-gradient(135deg,var(--accent),color-mix(in_oklab,var(--accent)_55%,#ef4444))] text-[var(--accent-foreground)] sm:grid">
-        <Icon size={22} aria-hidden />
-      </span>
+      <NodoRadioMark size={48} className="hidden sm:block" />
       <div className="min-w-0 flex-1">
         <nav aria-label={R.trail} className="flex flex-wrap items-center gap-1 text-xs font-medium text-[var(--muted)]">
           <span>{R.title}</span>
