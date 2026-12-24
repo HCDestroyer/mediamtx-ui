@@ -7,6 +7,7 @@ import { SwitchField } from "../../components/SwitchField";
 import { fmt } from "../../i18n/es";
 import { Field, R, errorText, useLoad } from "./common";
 import { LicenseCard } from "./LicenseCard";
+import { RadioAlertsCard } from "./RadioAlerts";
 
 const S = R.settings;
 const BURSTS = ["0", "1000", "2000", "5000"] as const;
@@ -26,6 +27,7 @@ export function RadioSettingsView({ api }: { api: RadioApi }) {
     <div className="flex flex-col gap-4">
       <LicenseCard api={api} />
       <SettingsForm key={JSON.stringify(data)} api={api} data={data} onSaved={reload} />
+      <RadioAlertsCard api={api} />
     </div>
   );
 }

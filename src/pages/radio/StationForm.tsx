@@ -1,19 +1,19 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Button, Input, Label, TextField, ToggleButton, toast, type UseOverlayStateReturn } from "@heroui/react";
-import { Eye, EyeOff, Music, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
+import { Eye, EyeOff, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { mountOf, newPassword, type RadioApi, type RadioInput, type RadioStation, type RadioStationView } from "../../core/agent/radio";
 import { Choice } from "../../components/Choice";
 import { ForwardsEditor } from "./ForwardsEditor";
+import { HoldEditor } from "./HoldEditor";
 import { OutputsEditor } from "./OutputsEditor";
 import { PageEditor } from "./PageEditor";
 import { RecordEditor } from "./RecordEditor";
 import { ResponsiveOverlay } from "../../components/ResponsiveOverlay";
 import { SwitchField } from "../../components/SwitchField";
 import { fmt } from "../../i18n/es";
-import { Field, R, errorText, readBase64 } from "./common";
+import { Field, R, errorText } from "./common";
 
 const F = R.form;
-const HOLD_MAX = 20 << 20;
 const SILENCES = ["0", "10", "30", "60", "120"] as const;
 
 /** A new station starts with the base studio; a booth over it is one button away. */
@@ -40,9 +40,7 @@ export function StationForm({ api, state, station, others, transcode, onSaved }:
   const [mountTouched, setMountTouched] = useState(editing);
   const [maxText, setMaxText] = useState(station?.maxListeners ? String(station.maxListeners) : "");
   const [busy, setBusy] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
-  const file = useRef<HTMLInputElement>(null);
 
   const set = (patch: Partial<RadioStation>) => setS((x) => ({ ...x, ...patch }));
   const setInput = (i: number, patch: Partial<RadioInput>) => setS((x) => ({ ...x, inputs: x.inputs.map((v, j) => (j === i ? { ...v, ...patch } : v)) }));
@@ -76,37 +74,6 @@ export function StationForm({ api, state, station, others, transcode, onSaved }:
       setError(errorText(e));
     } finally {
       setBusy(false);
-    }
-  };
-
-  const upload = async (f: File | undefined) => {
-    if (!f || !station) return;
-    if (f.size > HOLD_MAX) {
-      toast.danger(F.holdTooBig);
-      return;
-    }
-    setUploading(true);
-    try {
-      const r = await api.setHold(station.id, f.name, await readBase64(f));
-      set({ hold: r.hold });
-      toast.success(fmt(F.holdDone, { s: Math.round(r.seconds), format: r.format.toUpperCase() }));
-      onSaved();
-    } catch (e) {
-      toast.danger(R.failed, { description: errorText(e) });
-    } finally {
-      setUploading(false);
-      if (file.current) file.current.value = "";
-    }
-  };
-  const removeHold = async () => {
-    if (!station) return;
-    try {
-      await api.removeHold(station.id);
-      set({ hold: "" });
-      toast.success(F.holdRemoved);
-      onSaved();
-    } catch (e) {
-      toast.danger(R.failed, { description: errorText(e) });
     }
   };
 
@@ -159,24 +126,11 @@ export function StationForm({ api, state, station, others, transcode, onSaved }:
 
         <ForwardsEditor value={s.forwards ?? []} onChange={(v) => set({ forwards: v })} />
 
+        <HoldEditor api={api} station={station?.id} value={s} onChange={set} onSaved={onSaved} />
+
         <section className="flex flex-col gap-3">
-          <div>
-            <h3 className="font-semibold">{F.hold}</h3>
-            <p className="text-xs text-[var(--muted)]">{F.holdHelp}</p>
-          </div>
-          <Field label={F.holdTitle} value={s.holdTitle ?? ""} onChange={(v) => set({ holdTitle: v })} placeholder={F.holdTitlePlaceholder} />
-          {editing ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {s.hold ? <span className="flex min-w-0 items-center gap-2 break-all text-sm"><Music size={16} aria-hidden className="shrink-0" /> {s.hold}</span> : null}
-              {/* native: hidden file picker opened from a HeroUI Button; HeroUI has no file trigger */}
-              <input ref={file} type="file" accept="audio/mpeg,audio/aac,audio/ogg,.mp3,.aac,.ogg,.opus" className="hidden" data-testid="radio-hold-file"
-                onChange={(e) => void upload(e.target.files?.[0])} />
-              <Button variant="secondary" isPending={uploading} onPress={() => file.current?.click()}>
-                <Upload size={16} aria-hidden /> {uploading ? F.holdUploading : s.hold ? F.holdReplace : F.holdUpload}
-              </Button>
-              {s.hold ? <Button variant="ghost" onPress={() => void removeHold()}><Trash2 size={16} aria-hidden /> {F.holdRemove}</Button> : null}
-            </div>
-          ) : <p className="text-sm text-[var(--muted)]">{F.holdAfterCreate}</p>}
+          <h3 className="font-semibold">{F.alerts}</h3>
+          <SwitchField label={F.alertsOn} help={F.alertsHelp} isSelected={!s.noAlerts} onChange={(v) => set({ noAlerts: !v })} />
         </section>
         {error ? <p role="alert" className="text-sm text-[var(--danger)]">{error}</p> : null}
       </div>
@@ -252,6 +206,9 @@ function InputRow({ input, canRemove, onChange, onRemove }: {
         ) : null}
       </div>
       )}
+      <div className="sm:col-span-2">
+        <SwitchField label={F.watch} help={F.watchHelp} isSelected={Boolean(input.watch)} onChange={(watch) => onChange({ watch })} />
+      </div>
     </div>
   );
 }

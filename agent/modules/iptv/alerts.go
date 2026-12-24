@@ -1,11 +1,9 @@
 package iptv
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -16,6 +14,7 @@ import (
 
 	"nodo/agent/internal/httpx"
 	"nodo/agent/internal/module"
+	"nodo/agent/internal/notify"
 )
 
 // Alerts tell the operator, outside the panel, what needs someone: a zone whose TVs got worse, a TV waiting to be
@@ -34,7 +33,11 @@ type AlertsConfig struct {
 }
 
 func (a AlertsConfig) any() bool {
-	return (a.TelegramToken != "" && a.TelegramChat != "") || a.Webhook != ""
+	return a.target().Any()
+}
+
+func (a AlertsConfig) target() notify.Target {
+	return notify.Target{TelegramToken: a.TelegramToken, TelegramChat: a.TelegramChat, Webhook: a.Webhook}
 }
 
 const (
@@ -46,11 +49,6 @@ const (
 	channelDownFor = 3 * time.Minute
 	channelUpFor   = time.Minute
 )
-
-// telegramAPI is Telegram's Bot API; tests point it elsewhere.
-var telegramAPI = "https://api.telegram.org"
-
-var alertClient = &http.Client{Timeout: 10 * time.Second}
 
 // AlertsState is what was told and how the last sending went, kept between restarts.
 type AlertsState struct {
@@ -113,31 +111,7 @@ func (m *Module) saveAlerts() {
 // sendAlert delivers one alert everywhere it is set up. It says whether it reached at least one place (so it is
 // not sent again, twice to the place that works) and returns the first error.
 func (m *Module) sendAlert(ctx context.Context, cfg Config, event, text string, data any) (bool, error) {
-	a := cfg.Alerts
-	server := m.serverName(cfg)
-	if server != "" {
-		text = server + " · " + text
-	}
-	var first error
-	reached := false
-	if a.TelegramToken != "" && a.TelegramChat != "" {
-		body, _ := json.Marshal(map[string]any{"chat_id": a.TelegramChat, "text": text, "disable_web_page_preview": true})
-		if err := postJSON(ctx, telegramAPI+"/bot"+a.TelegramToken+"/sendMessage", body); err != nil {
-			first = fmt.Errorf("Telegram: %w", err)
-		} else {
-			reached = true
-		}
-	}
-	if a.Webhook != "" {
-		body, _ := json.Marshal(map[string]any{"event": event, "text": text, "at": time.Now().Unix(), "server": server, "data": data})
-		if err := postJSON(ctx, a.Webhook, body); err != nil {
-			if first == nil {
-				first = fmt.Errorf("webhook: %w", err)
-			}
-		} else {
-			reached = true
-		}
-	}
+	reached, first := notify.Send(ctx, cfg.Alerts.target(), m.serverName(cfg), event, text, data)
 	m.alerts.mu.Lock()
 	if reached {
 		m.alerts.state.LastSent = time.Now().Unix()
@@ -150,32 +124,6 @@ func (m *Module) sendAlert(ctx context.Context, cfg Config, event, text string, 
 	m.saveAlerts()
 	m.alerts.mu.Unlock()
 	return reached, first
-}
-
-func postJSON(ctx context.Context, url string, body []byte) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "Nodo")
-	resp, err := alertClient.Do(req)
-	if err != nil {
-		// The URL holds the bot token: never put it in an error the panel shows.
-		return fmt.Errorf("no se pudo conectar")
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode/100 != 2 {
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 300))
-		var tg struct {
-			Description string `json:"description"`
-		}
-		if json.Unmarshal(msg, &tg) == nil && tg.Description != "" {
-			return fmt.Errorf("respondió %d: %s", resp.StatusCode, tg.Description)
-		}
-		return fmt.Errorf("respondió %d", resp.StatusCode)
-	}
-	return nil
 }
 
 // checkAlerts looks for what to tell and tells it once.
@@ -233,7 +181,7 @@ func (m *Module) alertChannels(ctx context.Context, cfg Config, now time.Time) {
 				a.upSince[id] = now
 			}
 			if since, told := a.state.Down[id]; told && now.Sub(a.upSince[id]) >= channelUpFor {
-				back = append(back, fmt.Sprintf("• %s (estuvo sin señal %s)", name, span(now.Sub(time.Unix(since, 0)))))
+				back = append(back, fmt.Sprintf("• %s (estuvo sin señal %s)", name, notify.Span(now.Sub(time.Unix(since, 0)))))
 				backIDs = append(backIDs, id)
 			}
 			continue
@@ -294,21 +242,6 @@ func limitLines(lines []string, n int) []string {
 		return lines
 	}
 	return append(lines[:n:n], fmt.Sprintf("…y %d más", len(lines)-n))
-}
-
-// span says a duration the way a person would: "4 min", "2 h 10 min".
-func span(d time.Duration) string {
-	m := int(d.Round(time.Minute).Minutes())
-	switch {
-	case m < 1:
-		return "menos de 1 min"
-	case m < 60:
-		return fmt.Sprintf("%d min", m)
-	case m%60 == 0:
-		return fmt.Sprintf("%d h", m/60)
-	default:
-		return fmt.Sprintf("%d h %d min", m/60, m%60)
-	}
 }
 
 func (m *Module) alertDevices(ctx context.Context, cfg Config) {
@@ -462,12 +395,11 @@ func (m *Module) testAlert(w http.ResponseWriter, r *http.Request) {
 
 // cleanAlerts checks the alert settings.
 func cleanAlerts(a AlertsConfig) (AlertsConfig, error) {
-	a.TelegramToken, a.TelegramChat, a.Webhook = strings.TrimSpace(a.TelegramToken), clean(a.TelegramChat, 40), strings.TrimSpace(a.Webhook)
-	if a.TelegramToken != "" && (len(a.TelegramToken) > 100 || !strings.Contains(a.TelegramToken, ":") || strings.ContainsAny(a.TelegramToken, "/?# ")) {
-		return a, fmt.Errorf("%w: the Telegram token looks like 123456:ABC… (from @BotFather)", ErrInvalid)
+	a.TelegramChat = clean(a.TelegramChat, 40)
+	t, err := notify.Clean(a.target())
+	if err != nil {
+		return a, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
-	if a.Webhook != "" && !strings.HasPrefix(a.Webhook, "https://") && !strings.HasPrefix(a.Webhook, "http://") || len(a.Webhook) > 500 {
-		return a, fmt.Errorf("%w: the webhook starts with https://", ErrInvalid)
-	}
+	a.TelegramToken, a.TelegramChat, a.Webhook = t.TelegramToken, t.TelegramChat, t.Webhook
 	return a, nil
 }

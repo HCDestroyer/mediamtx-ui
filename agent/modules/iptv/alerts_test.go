@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"nodo/agent/internal/notify"
 )
 
 func TestAlertsTellTheOperatorOnce(t *testing.T) {
@@ -31,9 +33,9 @@ func TestAlertsTellTheOperatorOnce(t *testing.T) {
 		got = append(got, r.URL.Path+" "+fmt.Sprint(body["text"]))
 	}))
 	defer srv.Close()
-	old := telegramAPI
-	telegramAPI = srv.URL
-	defer func() { telegramAPI = old }()
+	old := notify.TelegramAPI
+	notify.TelegramAPI = srv.URL
+	defer func() { notify.TelegramAPI = old }()
 	sent := func() []string {
 		mu.Lock()
 		defer mu.Unlock()
@@ -96,7 +98,7 @@ func TestAlertsTellTheOperatorOnce(t *testing.T) {
 	}
 
 	// Telegram down, webhook fine: told once, through the webhook, and the error stays in sight.
-	telegramAPI = "http://127.0.0.1:1"
+	notify.TelegramAPI = "http://127.0.0.1:1"
 	if _, _, err := m.store.Register(Registration{InstallID: "tv-nueva-0004"}, "10.0.0.8"); err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +107,7 @@ func TestAlertsTellTheOperatorOnce(t *testing.T) {
 	if out := sent(); len(out) != 1 || !strings.HasPrefix(out[0], "/hook ") || !strings.Contains(m.alerts.state.LastError, "Telegram") {
 		t.Fatalf("%q %q", out, m.alerts.state.LastError)
 	}
-	telegramAPI = srv.URL
+	notify.TelegramAPI = srv.URL
 
 	// The test message goes everywhere.
 	w := httptest.NewRecorder()
@@ -261,7 +263,7 @@ func TestChannelAlertsTellDownAndBack(t *testing.T) {
 	if out := sent(); len(out) != 0 {
 		t.Fatalf("a stopped channel is no fault: %q", out)
 	}
-	if span(130*time.Minute) != "2 h 10 min" || span(20*time.Second) != "menos de 1 min" {
+	if notify.Span(130*time.Minute) != "2 h 10 min" || notify.Span(20*time.Second) != "menos de 1 min" {
 		t.Fatal("span")
 	}
 }

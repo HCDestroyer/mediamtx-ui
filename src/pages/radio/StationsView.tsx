@@ -233,13 +233,20 @@ function Layers({ station: s, onKick }: { station: RadioStationView; onKick: (in
           data-testid={`radio-layer-${s.id}-hold`}>
           <span className="min-w-0 flex-1 basis-32">
             <span className="block font-medium">{S.holdLayer}</span>
-            <span className="block break-words text-xs text-[var(--muted)]">{s.hold ? `${s.hold}${s.holdTitle ? ` · «${s.holdTitle}»` : ""}` : S.holdNone}</span>
+            <span className="block break-words text-xs text-[var(--muted)]">{holdText(s)}</span>
           </span>
-          {s.hold ? <Chip size="sm" variant="soft" color={holdOn ? "warning" : "default"}>{holdOn ? S.layerOnAir : S.layerReady}</Chip> : null}
+          {s.holds?.length ? <Chip size="sm" variant="soft" color={holdOn ? "warning" : "default"}>{holdOn ? S.layerOnAir : S.layerReady}</Chip> : null}
         </li>
       </ol>
     </div>
   );
+}
+
+function holdText(s: RadioStationView): string {
+  const n = s.holds?.length ?? 0;
+  if (!n) return S.holdNone;
+  const what = n === 1 ? s.holds?.[0]?.name ?? "" : fmt(S.holdMany, { n });
+  return s.holdTitle ? `${what} · «${s.holdTitle}»` : what;
 }
 
 function hostOf(url: string): string {

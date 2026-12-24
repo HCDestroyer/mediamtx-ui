@@ -87,6 +87,8 @@ type Input struct {
 	Password string `json:"password"`
 	// Priority: the live input with the highest one is on the air; a booth over the base studio has a higher one.
 	Priority int `json:"priority"`
+	// Watch tells the operator when this input is gone, even if another one is on the air (alerts.go).
+	Watch bool `json:"watch,omitempty"`
 	// URL makes the input a relay: the station pulls this stream (http(s)) instead of waiting for a source. It has
 	// no password.
 	URL string `json:"url,omitempty"`
@@ -108,10 +110,15 @@ type Station struct {
 	Inputs   []Input `json:"inputs"`
 	// MaxListeners of this station; 0 is no limit.
 	MaxListeners int `json:"maxListeners,omitempty"`
-	// Hold is the name of the uploaded waiting audio (radio-hold/<id>); empty when there is none.
-	Hold string `json:"hold,omitempty"`
-	// HoldTitle is the title listeners see while the waiting audio plays; empty uses the station's name.
-	HoldTitle string `json:"holdTitle,omitempty"`
+	// Holds is the waiting audio (hold.go); Hold is the name of its file holdFirst, for agents with a single one.
+	Holds []HoldFile `json:"holds,omitempty"`
+	Hold  string     `json:"hold,omitempty"`
+	// HoldTitle is the title listeners see while the waiting audio plays; empty uses each file's name, or the
+	// station's when there is only one.
+	HoldTitle   string `json:"holdTitle,omitempty"`
+	HoldShuffle bool   `json:"holdShuffle,omitempty"`
+	// NoAlerts leaves the station out of the alerts.
+	NoAlerts bool `json:"noAlerts,omitempty"`
 	// SilenceSec is how long an input may send silence (MP3 under about −60 dBFS, AAC with nothing coded) before
 	// the next one in priority, or the waiting audio, takes the air; 0 is off.
 	SilenceSec int `json:"silenceSec,omitempty"`
@@ -132,8 +139,9 @@ const (
 )
 
 type state struct {
-	Settings Settings  `json:"settings"`
-	Stations []Station `json:"stations"`
+	Settings Settings     `json:"settings"`
+	Stations []Station    `json:"stations"`
+	Alerts   AlertsConfig `json:"alerts"`
 }
 
 // Module is the radio module.
@@ -145,7 +153,7 @@ type Module struct {
 	mu     sync.Mutex
 	st     state
 	mounts map[string]*mount
-	holds  map[string]context.CancelFunc
+	holds  map[string]*holdRun
 	srv    *server
 	srvErr string
 	// addr builds the listen address of a port; tests listen on 127.0.0.1:0.
@@ -166,6 +174,9 @@ type Module struct {
 	stats     statsKeeper
 	statsDone chan struct{}
 
+	alerts     alerter
+	alertsDone chan struct{}
+
 	recs map[string]*recorder // by station; guarded by mu
 	// recBlock is the clock block of a recording's file, one hour, recRetry the wait after a failed write and
 	// recFree the free space of a path's disk; tests change them.
@@ -184,7 +195,7 @@ func (m *Module) Setup(h *module.Host) error {
 	m.log, m.dir, m.audit = h.Log.With("module", "radio"), h.DataDir, h.Audit
 	ctx, cancel := context.WithCancel(h.Ctx)
 	m.ctx, m.cancel = ctx, cancel
-	m.st.Settings = defaultSettings()
+	m.st.Settings, m.st.Alerts = defaultSettings(), defaultAlerts()
 	data, err := os.ReadFile(filepath.Join(m.dir, stateFile))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -198,15 +209,17 @@ func (m *Module) Setup(h *module.Host) error {
 		m.addr = func(port int) string { return fmt.Sprintf(":%d", port) }
 	}
 	m.loadLicense()
-	m.mounts, m.holds, m.fails = map[string]*mount{}, map[string]context.CancelFunc{}, map[string]*authFail{}
+	m.mounts, m.holds, m.fails = map[string]*mount{}, map[string]*holdRun{}, map[string]*authFail{}
 	m.links, m.outputs, m.ffmpeg = map[string]*link{}, map[string]string{}, "ffmpeg"
 	if h.Media != nil && h.Media.FFmpeg != "" {
 		m.ffmpeg = h.Media.FFmpeg
 	}
 	m.setupRecordings()
 	m.stats = statsKeeper{dir: filepath.Join(m.dir, statsDir), days: map[string]*statDay{}}
-	m.statsDone = make(chan struct{})
+	m.statsDone, m.alertsDone = make(chan struct{}), make(chan struct{})
+	m.loadAlerts()
 	m.mu.Lock()
+	m.adoptHoldsLocked()
 	if m.ensureKeysLocked() {
 		if err := m.save(); err != nil {
 			m.log.Warn("cannot save the listener keys", "err", err)
@@ -222,6 +235,7 @@ func (m *Module) Setup(h *module.Host) error {
 	go m.runLicense(ctx)
 	go m.runJanitor(ctx)
 	go m.runStats(ctx)
+	go m.runAlerts(ctx)
 	m.log.Info("radio ready", "stations", len(m.st.Stations), "port", m.st.Settings.Port)
 	return nil
 }
@@ -235,6 +249,7 @@ func (m *Module) Close() {
 		m.cancel()
 		<-m.tickerDone
 		<-m.statsDone
+		<-m.alertsDone
 	}
 	m.mu.Lock()
 	links := m.links
@@ -296,7 +311,7 @@ func (m *Module) openLocked(s Station) {
 	m.mounts[s.ID] = mt
 	m.syncLinksLocked(s, mt)
 	m.syncOutputsLocked(s, mt)
-	m.startHoldLocked(s, mt)
+	m.syncHoldLocked(s, mt, true)
 	m.syncRecordLocked(s, mt)
 }
 
@@ -328,40 +343,12 @@ func (m *Module) closeLocked(id string) {
 	m.stopLinksLocked(id)
 	m.syncOutputsLocked(Station{ID: id, Disabled: true}, nil)
 	m.syncRecordLocked(Station{ID: id, Disabled: true}, nil)
-	if cancel := m.holds[id]; cancel != nil {
-		cancel()
-		delete(m.holds, id)
-	}
+	m.stopHoldLocked(id)
 	if mt := m.mounts[id]; mt != nil {
 		mt.close()
 		delete(m.mounts, id)
 	}
 }
-
-func (m *Module) startHoldLocked(s Station, mt *mount) {
-	if cancel := m.holds[s.ID]; cancel != nil {
-		cancel()
-		delete(m.holds, s.ID)
-	}
-	if s.Hold == "" {
-		return
-	}
-	data, err := os.ReadFile(m.holdPath(s.ID))
-	if err != nil {
-		m.log.Warn("waiting audio", "station", s.ID, "err", err)
-		return
-	}
-	tr, err := parseTrack(data)
-	if err != nil {
-		m.log.Warn("waiting audio", "station", s.ID, "err", err)
-		return
-	}
-	ctx, cancel := context.WithCancel(m.ctx)
-	m.holds[s.ID] = cancel
-	go runHold(ctx, mt, tr)
-}
-
-func (m *Module) holdPath(id string) string { return filepath.Join(m.dir, holdDir, id) }
 
 func (m *Module) save() error {
 	data, err := json.MarshalIndent(m.st, "", "  ")

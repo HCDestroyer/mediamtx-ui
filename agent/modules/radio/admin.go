@@ -2,14 +2,12 @@ package radio
 
 import (
 	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -31,8 +29,8 @@ func (m *Module) routes(r module.Router) {
 	r.Mux.HandleFunc("POST "+base+"/stations/{id}/kick", r.Operator(m.kickSource))
 	r.Mux.HandleFunc("POST "+base+"/stations/{id}/rekey", r.Operator(m.rekeyStation))
 	r.Mux.HandleFunc("GET "+base+"/stations/{id}/listeners", r.Operator(m.listListeners))
-	r.Mux.HandleFunc("PUT "+base+"/stations/{id}/hold", r.Operator(m.putHold))
-	r.Mux.HandleFunc("DELETE "+base+"/stations/{id}/hold", r.Operator(m.deleteHold))
+	m.holdRoutes(r, base)
+	m.alertRoutes(r, base)
 	m.recordRoutes(r, base)
 	m.statsRoutes(r, base)
 	m.pageRoutes(r, base)
@@ -355,7 +353,7 @@ func (m *Module) postStation(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeBody(w, r, &s) {
 		return
 	}
-	s.Hold, s.Page.Logo = "", ""
+	s.Hold, s.Holds, s.Page.Logo = "", nil, ""
 	freshKeys(&s)
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -394,7 +392,7 @@ func (m *Module) putStation(w http.ResponseWriter, r *http.Request) {
 		fail(w, ErrNotFound)
 		return
 	}
-	s.ID, s.Hold, s.Page.Logo = old.ID, old.Hold, old.Page.Logo
+	s.ID, s.Hold, s.Holds, s.Page.Logo = old.ID, old.Hold, old.Holds, old.Page.Logo
 	keepKeys(&s, *old)
 	if err := m.cleanStationLocked(&s); err != nil {
 		fail(w, err)
@@ -419,6 +417,7 @@ func (m *Module) putStation(w http.ResponseWriter, r *http.Request) {
 		m.openLocked(s)
 	default:
 		mt.setDefaultTitle(holdTitle(s))
+		m.syncHoldLocked(s, mt, false)
 		mt.updateInputs(s.Inputs)
 		mt.setSilence(time.Duration(s.SilenceSec) * time.Second)
 		m.syncLinksLocked(s, mt)
@@ -475,7 +474,7 @@ func (m *Module) deleteStation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.closeLocked(id)
-	_ = os.Remove(m.holdPath(id))
+	m.removeHolds(id)
 	_ = os.Remove(m.logoPath(id))
 	if err := os.RemoveAll(m.recordPath(id)); err != nil {
 		m.log.Warn("cannot delete the station's recordings", "station", id, "err", err)
@@ -520,85 +519,6 @@ func (m *Module) listListeners(w http.ResponseWriter, r *http.Request) {
 	}
 	mt.mu.RUnlock()
 	httpx.WriteJSON(w, http.StatusOK, out)
-}
-
-// putHold takes the waiting audio as {"name": "espera.mp3", "data": "<base64>"}, like the panel's other uploads.
-func (m *Module) putHold(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Name string `json:"name"`
-		Data string `json:"data"`
-	}
-	if !httpx.DecodeBodyMax(w, r, &body, holdMax/3*4+4096) {
-		return
-	}
-	data, err := base64.StdEncoding.DecodeString(body.Data)
-	if err != nil {
-		fail(w, fmt.Errorf("%w: the file is not base64", ErrInvalid))
-		return
-	}
-	if len(data) > holdMax {
-		fail(w, fmt.Errorf("%w: the waiting audio is up to %d MiB", ErrInvalid, holdMax>>20))
-		return
-	}
-	tr, err := parseTrack(data)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	name := strings.TrimSpace(body.Name)
-	if name == "" || len(name) > 200 {
-		name = "audio"
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	i, s := m.stationLocked(r.PathValue("id"))
-	if s == nil {
-		fail(w, ErrNotFound)
-		return
-	}
-	if err := os.MkdirAll(filepath.Join(m.dir, holdDir), 0o755); err != nil {
-		fail(w, err)
-		return
-	}
-	p := m.holdPath(s.ID)
-	if err := os.WriteFile(p+".tmp", data, 0o644); err != nil {
-		fail(w, err)
-		return
-	}
-	if err := os.Rename(p+".tmp", p); err != nil {
-		fail(w, err)
-		return
-	}
-	m.st.Stations[i].Hold = name
-	if err := m.save(); err != nil {
-		fail(w, err)
-		return
-	}
-	if mt := m.mounts[s.ID]; mt != nil {
-		m.startHoldLocked(m.st.Stations[i], mt)
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"hold": name, "seconds": tr.total.Seconds(), "format": tr.b.format})
-}
-
-func (m *Module) deleteHold(w http.ResponseWriter, r *http.Request) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	i, s := m.stationLocked(r.PathValue("id"))
-	if s == nil {
-		fail(w, ErrNotFound)
-		return
-	}
-	m.st.Stations[i].Hold = ""
-	if err := m.save(); err != nil {
-		fail(w, err)
-		return
-	}
-	if cancel := m.holds[s.ID]; cancel != nil {
-		cancel()
-		delete(m.holds, s.ID)
-	}
-	_ = os.Remove(m.holdPath(s.ID))
-	w.WriteHeader(http.StatusNoContent)
 }
 
 // validLinkURL checks a relay's or a forward's address: http(s)://host[:port]/path; a forward needs the mount's path.

@@ -10,6 +10,8 @@ export interface RadioInput {
   priority: number;
   /** A relay: the station pulls this http(s) stream instead of waiting for a booth. It has no password. */
   url?: string;
+  /** Tells the operator when it is gone, even with another one on the air. */
+  watch?: boolean;
 }
 
 /** A destination the station's audio is pushed to: another Icecast server. */
@@ -99,15 +101,54 @@ export interface RadioStation {
   disabled?: boolean;
   inputs: RadioInput[];
   maxListeners?: number;
-  /** Name of the uploaded waiting audio; empty when there is none. */
+  /** The waiting audio, in the order it plays. The server keeps it. */
+  holds?: RadioHoldFile[];
+  /** Name of the first one, for older panels. */
   hold?: string;
+  /** What listeners read meanwhile; empty uses each file's name, or the station's with only one. */
   holdTitle?: string;
+  holdShuffle?: boolean;
+  /** Leaves the station out of the alerts. */
+  noAlerts?: boolean;
   /** Seconds an input may send silence before the next one takes the air; 0 or absent is off. */
   silenceSec?: number;
   forwards?: RadioForward[];
   outputs?: RadioOutput[];
   record?: RadioRecord;
   page?: RadioPage;
+}
+
+/** A file of the waiting audio. */
+export interface RadioHoldFile {
+  id: string;
+  name: string;
+  seconds: number;
+  bytes: number;
+  format: RadioFormat;
+}
+
+/** The play time of some files together, in seconds. */
+export function addsUp(files: readonly Pick<RadioHoldFile, "seconds">[]): number {
+  return files.reduce((n, f) => n + f.seconds, 0);
+}
+
+/** Where the operator is told of a fault, and of which ones. */
+export interface RadioAlerts {
+  /** The bot's token; "set" is the saved one. */
+  telegramToken?: string;
+  telegramChat?: string;
+  webhook?: string;
+  /** How long a fault lasts before it is told (30 to 3600). */
+  afterSec: number;
+  down: boolean;
+  silence: boolean;
+}
+
+export interface RadioAlertsView extends RadioAlerts {
+  /** Unix seconds. */
+  lastSent?: number;
+  lastError?: string;
+  errorAt?: number;
 }
 
 /** A station's public page on the radio port, with a player. */
@@ -325,10 +366,13 @@ export function radioApi(client: AgentClient) {
     /** New listeners' addresses for the station and its outputs: the old ones stop at once. */
     rekey: (id: string) => r<RadioStationView>("POST", `${base}/stations/${enc(id)}/rekey`),
     listeners: async (id: string) => (await r<RadioListener[] | null>("GET", `${base}/stations/${enc(id)}/listeners`)) ?? [],
-    /** data: the file in base64 (MP3, AAC or Ogg, up to 20 MiB). */
-    setHold: (id: string, name: string, data: string) =>
-      r<{ hold: string; seconds: number; format: RadioFormat }>("PUT", `${base}/stations/${enc(id)}/hold`, { name, data }, 180000),
-    removeHold: (id: string) => r<void>("DELETE", `${base}/stations/${enc(id)}/hold`),
+    /** Adds a waiting audio at the end. data: the file in base64 (MP3, AAC or Ogg, up to 20 MiB). */
+    addHold: (id: string, name: string, data: string) => r<RadioHoldFile[]>("POST", `${base}/stations/${enc(id)}/holds`, { name, data }, 180000),
+    orderHolds: (id: string, order: string[]) => r<RadioHoldFile[]>("PUT", `${base}/stations/${enc(id)}/holds`, { order }),
+    removeHold: (id: string, file: string) => r<void>("DELETE", `${base}/stations/${enc(id)}/holds/${enc(file)}`),
+    alerts: () => r<RadioAlertsView>("GET", `${base}/alerts`),
+    saveAlerts: (a: RadioAlerts) => r<RadioAlertsView>("PUT", `${base}/alerts`, a),
+    testAlerts: () => r<void>("POST", `${base}/alerts/test`, undefined, 30000),
     /** data: the picture in base64 (PNG, JPEG or WebP, up to 2 MiB). */
     setLogo: (id: string, data: string) => r<{ logo: string }>("PUT", `${base}/stations/${enc(id)}/logo`, { data }, 60000),
     removeLogo: (id: string) => r<void>("DELETE", `${base}/stations/${enc(id)}/logo`),

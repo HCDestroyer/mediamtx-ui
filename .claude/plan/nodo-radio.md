@@ -546,7 +546,12 @@ Esta es la lista cerrada, en orden; lo demás de este plan queda para después d
    se recodifica ni se guarda nada aparte. Un oyente es quien pidió la lista en los últimos 25 s, y cuenta para los
    límites, la licencia y la audiencia. La página pública lo usa en Safari y, si falla, pasa al stream normal. Probado
    con FFmpeg, hls.js y el HLS propio de Chrome; falta un iPhone real.
-8. [ ] Servidor: avisos de silencio y de cabina caída; lista de emergencia de varios archivos.
+8. [x] Servidor: avisos y lista de emergencia.
+   - Avisos (`agent/modules/radio/alerts.go`, envío común en `agent/internal/notify`): a Telegram o a un webhook cuando
+     una emisora se queda sin cabina, sale en silencio, o se va una cabina marcada con «Avisar si se desconecta», y otra
+     vez al volver. Solo se avisa de lo que ya se vio funcionando; por defecto a los 2 minutos.
+   - El audio de espera es una lista de hasta 50 audios (`hold.go`), en orden o al azar, con el nombre de cada uno como
+     título. Cambiarla no corta el aire. El primero queda donde lo buscan las versiones viejas del agente.
 9. [ ] Cabina: aviso de versión nueva y copia de los ajustes.
 10. [ ] Revisión final: código, seguridad, carga, e2e del panel y de la cabina, guía de uso.
 
