@@ -7,11 +7,11 @@ import hashlib
 import json
 import multiprocessing
 import os
+import pickle
 import subprocess
 import sys
 
 import numpy as np
-import onnxruntime
 from piper_tts import PiperVoice, SynthesisConfig
 
 UNITS = ["", "un", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce", "trece",
@@ -37,105 +37,101 @@ def minute(m):
     return "en punto" if m == 0 else "con un minuto" if m == 1 else "con " + number(m) + " minutos"
 
 
-def trim(x, rate):
-    """Takes the silence off both ends, leaving a breath."""
-    loud = np.flatnonzero(np.abs(x) > 0.012)
-    a, b = max(0, loud[0] - rate // 50), min(len(x), loud[-1] + rate // 12)
-    y = x[a:b].copy()
-    n = rate // 100
-    y[:n] *= np.linspace(0, 1, n)
-    y[-n:] *= np.linspace(1, 0, n)
-    return y
-
-
 def level(x, rate):
     """The same strength for every phrase: RMS of what is spoken, without passing full scale."""
     win = rate // 20
     p = np.array([np.mean(x[i:i + win] ** 2) for i in range(0, max(1, len(x) - win), win)])
     rms = np.sqrt(np.mean(p[p > p.max() / 100]))
-    g = 0.12 / rms
-    y = x * g
-    return np.tanh(y / 0.89) * 0.89 if np.abs(y).max() > 0.89 else y
+    return x * (0.12 / rms)
 
 
-voice = PiperVoice.load(sys.argv[1])
-options = onnxruntime.SessionOptions()
-options.intra_op_num_threads = 1  # each process of the pool uses one
-voice.session = onnxruntime.InferenceSession(sys.argv[1], options, providers=["CPUExecutionProvider"])
+# DEPTH lowers the voice, its pitch and its body together, by playing it slower: a bigger man, who takes his time.
+DEPTH = float(os.environ.get("DEPTH", "0.80"))
+# RADIO is what a station's microphone does: weight below, less nose, presence above, and an even strength.
+RADIO = ("highpass=f=55,bass=g=5:f=130:w=0.8,equalizer=f=420:t=q:w=1:g=-2.5,equalizer=f=3200:t=q:w=0.9:g=3.5,"
+         "acompressor=threshold=0.09:ratio=3:attack=8:release=160:makeup=1.6,alimiter=limit=0.89:level=false")
+TAKES = 8
+PAUSE = 0.16  # seconds, at least, between the hour and the minutes
+
+voice = PiperVoice.load(sys.argv[1], include_alignments=True)
 out = sys.argv[2]
 rate = voice.config.sample_rate
 # Little chance in the voice: a radio's clock always sounds the same.
 conf = SynthesisConfig(length_scale=1.0, noise_scale=0.4, noise_w_scale=0.2)
 
 
-def split(x, share):
-    """Where the pause of the comma is: the longest silence near where the sounds before it should end."""
-    win = rate // 200
-    e = np.array([np.sqrt(np.mean(x[i:i + win] ** 2)) for i in range(0, len(x) - win, win)])
-    loud = np.flatnonzero(e > 0.012)
-    a, b = loud[0], loud[-1]
-    want, best, start = a + (b - a) * share, (0, 0.0), None
-    for i in range(a, b + 1):
-        if e[i] <= 0.012:
-            start = i if start is None else start
-        elif start is not None:
-            middle, secs = (start + i) // 2, (i - start) * win / rate
-            if abs(middle - want) * win / rate < 0.45 and secs > best[1]:
-                best = (middle, secs)
-            start = None
-    return best[0] * win, best[1]
+def says(text):
+    """The takes of a sentence and how long each of its sounds is. They are kept: another DEPTH needs no new ones."""
+    kept = os.path.join(sys.argv[3], hashlib.sha1(f"{text}{TAKES}".encode()).hexdigest()[:16] + ".pickle")
+    if not os.path.exists(kept):
+        got = []
+        for _ in range(TAKES):
+            chunk, = voice.synthesize(text, syn_config=conf, include_alignments=True)
+            got.append((chunk.audio_float_array, [(a.phoneme, int(a.num_samples)) for a in chunk.phoneme_alignments]))
+        with open(kept + ".new", "wb") as f:
+            pickle.dump(got, f)
+        os.replace(kept + ".new", kept)
+    with open(kept, "rb") as f:
+        return pickle.load(f)
 
 
 def takes(job):
-    """Says a whole sentence some times and cuts it at its comma. A short piece said alone comes out dragged."""
-    text, half, said = job
-    kept = os.path.join(sys.argv[3], hashlib.sha1(text.encode()).hexdigest()[:16] + ".npz")
-    if not os.path.exists(kept):
-        np.savez(kept, *[np.concatenate([c.audio_float_array for c in voice.synthesize(text, syn_config=conf)]) for _ in range(4)])
-    n, whole = sounds(said), sounds(text)
+    """Says a whole sentence some times (a short piece said alone comes out dragged) and gives its hour or its minutes,
+    cut in the middle of the comma's pause: the voice itself says where each sound is, so no sound is lost."""
+    text, half = job
     got = []
-    for x in np.load(kept).values():
-        at, pause = split(x, n / whole if half == 0 else 1 - n / whole)
-        if pause >= 0.03:
-            got.append(trim(x[:at] if half == 0 else x[at:], rate))
-    return got, n
+    for x, marks in says(text):
+        ends = np.cumsum([n for _, n in marks])
+        if abs(int(ends[-1]) - len(x)) > rate // 50:
+            raise SystemExit(f"{text}: the marks do not add up")
+        comma = next(i for i, (p, _) in enumerate(marks) if p == ",")
+        a, b = int(ends[comma - 1]), int(ends[comma])
+        # The quietest moment of the pause.
+        win = rate // 100
+        spots = range(a, max(a + 1, b - win), win // 4)
+        at = min(spots, key=lambda i: float(np.mean(x[i:i + win] ** 2))) + win // 2
+        quiet = float(np.sqrt(np.mean(x[at - win // 2:at + win // 2] ** 2)))
+        y, said = (x[:at], marks[:comma]) if half == 0 else (x[at:], marks[comma + 1:])
+        y = y.copy()
+        n = rate // 200
+        y[:n] *= np.linspace(0, 1, n)
+        y[-n:] *= np.linspace(1, 0, n)
+        rest = (at - a if half == 0 else b - at) / rate  # what it has of the pause
+        y = np.concatenate([y, np.zeros(int(max(0, PAUSE / 2 - rest) * rate), np.float32)][::1 if half == 0 else -1])
+        got.append((y, [(p, n / rate) for p, n in said if p.isalpha()], quiet))
+    return got
 
 
-def sounds(text):
-    return sum(len([p for p in s if p.isalpha()]) for s in voice.phonemize(text))
-
-
-jobs = {f"h{h:02d}": (hour(h) + ", con treinta minutos.", 0, hour(h)) for h in range(24)}
-jobs |= {f"m{m:02d}": ("Son las diez de la mañana, " + minute(m) + ".", 1, minute(m)) for m in range(60)}
-with multiprocessing.Pool(6) as pool:
-    pieces = dict(zip(jobs, pool.map(takes, jobs.values(), 2)))
-bad = []
-# The take whose length is what its sounds ask for, by the pace of all of them.
-for kind in "hm":
-    keys = [k for k in pieces if k[0] == kind]
-    n = np.array([pieces[k][1] for k in keys for _ in pieces[k][0]], float)
-    d = np.array([len(x) / rate for k in keys for x in pieces[k][0]])
-    b, a = np.polyfit(n, d, 1)
-    for k in keys:
-        want = a + b * pieces[k][1]
-        if not pieces[k][0]:
-            print(k, "has no pause")
-            bad.append(k)
-            continue
-        x = min(pieces[k][0], key=lambda y: abs(len(y) / rate - want))
-        print(k, round(len(x) / rate, 2), "of", round(want, 2), f"({len(pieces[k][0])} takes)")
-        if abs(len(x) / rate - want) > 0.35:
-            bad.append(k)
-        pieces[k] = level(x, rate)
-if bad:
-    sys.exit("came out badly: " + " ".join(bad))
-sound, places, at = [], {}, 0
-gap = np.zeros(rate // 5, np.float32)
-for key, x in pieces.items():
-    places[key] = [round(at / rate, 4), round(len(x) / rate, 4)]
-    sound += [x, gap]
-    at += len(x) + len(gap)
-raw = np.concatenate(sound).astype("<f4").tobytes()
-subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(rate), "-ac", "1", "-i", "-", "-c:a", "libopus",
-                "-b:a", "48k", "-application", "voip", out + "/hora.opus"], input=raw, check=True)
-json.dump(places, open(out + "/hora.json", "w"), separators=(",", ":"))
+if __name__ == "__main__":
+    jobs = {f"h{h:02d}": (hour(h) + ", con treinta minutos.", 0) for h in range(24)}
+    jobs |= {f"m{m:02d}": ("Son las diez de la mañana, " + minute(m) + ".", 1) for m in range(60)}
+    with multiprocessing.get_context("fork").Pool(6) as pool:
+        pieces = dict(zip(jobs, pool.map(takes, jobs.values(), 2)))
+    # The take that says every sound best: none much shorter than that sound usually is.
+    usual = {}
+    for got in pieces.values():
+        for _, said, _ in got:
+            for p, secs in said:
+                usual.setdefault(p, []).append(secs)
+    usual = {p: float(np.median(v)) for p, v in usual.items()}
+    bad = []
+    for key, got in pieces.items():
+        x, said, quiet = min(got, key=lambda t: sum(max(0.0, np.log(usual[p] / max(secs, 1e-3))) for p, secs in t[1]) + 100 * t[2])
+        print(key, f"{len(x) / rate / DEPTH:.2f} s, {len(said)} sounds, {quiet:.4f} at the cut")
+        if quiet > 0.02:
+            bad.append(key)
+        pieces[key] = level(x, rate)
+    if bad:
+        sys.exit("no pause to cut at: " + " ".join(bad))
+    # One after another, played slower, through the microphone's chain.
+    sound, places, at = [], {}, 0
+    gap = np.zeros(rate // 4, np.float32)
+    for key, x in pieces.items():
+        places[key] = [round(at / rate / DEPTH, 4), round(len(x) / rate / DEPTH, 4)]
+        sound += [x, gap]
+        at += len(x) + len(gap)
+    raw = np.concatenate(sound).astype("<f4").tobytes()
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(round(rate * DEPTH)), "-ac", "1", "-i", "-",
+                    "-af", f"aresample=48000,{RADIO}", "-c:a", "libopus", "-b:a", "48k", "-application", "voip",
+                    out + "/hora.opus"], input=raw, check=True)
+    json.dump(places, open(out + "/hora.json", "w"), separators=(",", ":"))

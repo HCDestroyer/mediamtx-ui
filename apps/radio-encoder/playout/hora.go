@@ -19,7 +19,7 @@ import (
 const TimePath = "nodo:hora"
 
 // timeGain brings the voice to the station's loudness, like a measured track's gain (TestTimeVoiceIsLevel).
-const timeGain = 3.7
+const timeGain = 6.1
 
 //go:embed hora/hora.opus
 var hoursOpus []byte
