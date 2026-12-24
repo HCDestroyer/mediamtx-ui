@@ -263,7 +263,4 @@ func (p *Player) overlayLocked(out []float32, frames int) {
 	}
 	p.cartsOn = keep
 	p.mixMicLocked(out, frames)
-	for i, v := range out { // a key over loud music must not wrap around
-		out[i] = max(-1, min(1, v))
-	}
 }

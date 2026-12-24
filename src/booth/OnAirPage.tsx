@@ -23,7 +23,7 @@ export function OnAirPage({ state, settings, onSaved }: Props) {
       setBusy(false);
     }
   };
-  const input = state.status.input;
+  const { input, air } = state.status;
   return (
     <div className="flex flex-col gap-4">
       {state.error ? <p role="alert" className="rounded-xl bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger)]">{engineError(state.error)}</p> : null}
@@ -46,7 +46,7 @@ export function OnAirPage({ state, settings, onSaved }: Props) {
             <span className="min-w-0 break-words text-sm text-[var(--muted)]">{input.running ? input.name : O.noInput}</span>
           </Card.Header>
           <Card.Content>
-            {input.running && input.levels?.length ? <Meters levels={input.levels} clip={input.clip} />
+            {input.running && air.levels?.length ? <Meters levels={air.levels} clip={input.clip} />
               : <p className="text-sm text-[var(--warning)]">{input.error ? engineError(input.error) : O.noInput}</p>}
           </Card.Content>
         </Card>

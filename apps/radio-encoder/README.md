@@ -99,6 +99,17 @@ se recupera.
 **Registro de emisión** (`registro/AAAA-MM-DD.csv`): cada tema, cartucho y apertura del micrófono con su hora real, en
 CSV con «;» para la hoja de cálculo; se descarga por día desde la página Automatización.
 
+## Sonido del aire
+
+En Audio, «Sonido del aire» trabaja sobre cualquier entrada, antes de las salidas y del monitor (`process/`, en Go):
+
+- **Nivelador** (apagado al instalar): lleva el volumen hacia -19, -16 o -14 LUFS (BS.1770). Sube a 1 dB por segundo,
+  baja a 4 (a 15 si algo entra muy fuerte), entre -20 y +12 dB, y no se mueve en los silencios ni con un pasaje mucho
+  más bajo que dure menos de 8 s. Es para ZaraRadio, la consola o una línea; la automatización ya iguala sus temas.
+- **Limitador** (encendido): ningún pico pasa de -1 dBFS. Mira 5 ms adelante, que es el retardo que agrega.
+
+En `cabina.json`: `"process": {"level": true, "target": -16, "noLimit": false}`; también vale para `run -config`.
+
 ## Monitor
 
 En Audio, «Escuchar el aire» suena en los parlantes o audífonos de la computadora lo mismo que reciben las salidas

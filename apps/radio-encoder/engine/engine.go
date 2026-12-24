@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"nodo/radioenc/capture"
+	"nodo/radioenc/process"
 )
 
 const (
@@ -38,12 +39,17 @@ type Config struct {
 	Input   string   `json:"input"` // a capture id: a device, "default", "loopback" or "tone"
 	Station Station  `json:"station"`
 	Outputs []Output `json:"outputs"`
+	// Process is what is done to the sound on its way to the air.
+	Process process.Settings `json:"process,omitzero"`
 }
 
 // Check validates a configuration and fills the defaults.
 func (c *Config) Check() error {
 	if c.Input == "" {
 		c.Input = capture.DefaultInput
+	}
+	if err := c.Process.Check(); err != nil {
+		return err
 	}
 	seen := map[string]bool{}
 	for i := range c.Outputs {
@@ -100,11 +106,18 @@ type InputStatus struct {
 	Captured time.Duration   `json:"captured"`
 }
 
+// AirStatus is the sound the outputs get, after the processing: its levels since the last Status.
+type AirStatus struct {
+	process.Status
+	Levels []capture.Level `json:"levels"`
+}
+
 // Status is the whole booth.
 type Status struct {
 	OnAir   bool           `json:"onAir"`
 	Title   string         `json:"title"`
 	Input   InputStatus    `json:"input"`
+	Air     AirStatus      `json:"air"`
 	Outputs []OutputStatus `json:"outputs"`
 }
 
@@ -115,6 +128,9 @@ type Engine struct {
 	version string
 	open    func(string) (capture.Source, error)
 	meter   capture.Meter
+	air     capture.Meter // what the outputs get
+	proc    *process.Processor
+	tap     func([]float32, capture.Format) // also gets it (the monitor)
 
 	mu        sync.Mutex
 	onAir     bool
@@ -159,7 +175,7 @@ func New(cfg Config, ffmpeg, version string) (*Engine, error) {
 		return nil, fmt.Errorf("FFmpeg is missing: %w", err)
 	}
 	e := &Engine{cfg: cfg, ffmpeg: ffmpeg, version: version, open: capture.Open, airCh: make(chan struct{}),
-		inCh: make(chan struct{})}
+		inCh: make(chan struct{}), proc: process.New(cfg.Process)}
 	for _, o := range cfg.Outputs {
 		e.outputs = append(e.outputs, newOutput(o))
 	}
@@ -168,6 +184,9 @@ func New(cfg Config, ffmpeg, version string) (*Engine, error) {
 
 // SetOpen changes how the engine opens its input, before Start: the booth adds its automation ("auto").
 func (e *Engine) SetOpen(open func(string) (capture.Source, error)) { e.open = open }
+
+// SetTap gives f every block of the air, before Start. f must not keep or change it, nor wait.
+func (e *Engine) SetTap(f func([]float32, capture.Format)) { e.tap = f }
 
 // Start opens the input and starts the outputs; they connect while the booth is on the air.
 func (e *Engine) Start(ctx context.Context) {
@@ -239,9 +258,11 @@ func (e *Engine) SetTitle(ctx context.Context, title string) {
 // Status says how the booth is doing; the levels are the ones since the last call.
 func (e *Engine) Status() Status {
 	levels, clip := e.meter.Take()
+	air := AirStatus{Status: e.proc.Status()}
+	air.Levels, _ = e.air.Take()
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	s := Status{OnAir: e.onAir, Title: e.title, Input: e.input, Outputs: make([]OutputStatus, 0, len(e.outputs))}
+	s := Status{OnAir: e.onAir, Title: e.title, Input: e.input, Air: air, Outputs: make([]OutputStatus, 0, len(e.outputs))}
 	s.Input.Levels, s.Input.Clip = levels, clip
 	for _, o := range e.outputs {
 		st := o.st
@@ -287,6 +308,11 @@ func (e *Engine) runInput(ctx context.Context) {
 				break
 			}
 			e.meter.Add(b, f.Channels)
+			e.proc.Process(b, f.Rate, f.Channels)
+			e.air.Add(b, f.Channels)
+			if e.tap != nil {
+				e.tap(b, f)
+			}
 			frames += int64(len(b) / f.Channels)
 			e.mu.Lock()
 			e.input.Captured = time.Duration(frames) * time.Second / time.Duration(f.Rate)

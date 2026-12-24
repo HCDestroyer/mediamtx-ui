@@ -41,6 +41,7 @@ func (e *Engine) Reconfigure(cfg Config) error {
 		defer func() { go src.Close() }() // runInput notices, opens the new input and restarts the sessions
 	}
 	e.cfg = cfg
+	e.proc.Set(cfg.Process)
 	e.outputs = next
 	e.mu.Unlock()
 	for _, o := range stop {

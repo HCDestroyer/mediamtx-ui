@@ -4,6 +4,7 @@ import { SlidersVertical } from "lucide-react";
 import { api, type BoothState, type Settings } from "./api";
 import { Meters } from "./Meters";
 import { MonitorCard } from "./MonitorCard";
+import { ProcessCard } from "./ProcessCard";
 import { B, engineError, errorText, fmt, usePoll } from "./common";
 
 const A = B.audio;
@@ -62,6 +63,7 @@ export function AudioPage({ state, settings, onSaved }: Props) {
           ) : input.error ? <p className="text-sm text-[var(--warning)]">{engineError(input.error)}</p> : null}
         </Card.Content>
       </Card>
+      <ProcessCard air={state.status.air} running={input.running} settings={settings} onSaved={onSaved} />
       <MonitorCard />
       <Card>
         <Card.Header className="flex flex-row items-center gap-2">

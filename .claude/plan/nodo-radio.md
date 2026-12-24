@@ -521,7 +521,9 @@ Esta es la lista cerrada, en orden; lo demás de este plan queda para después d
 
 1. [x] Cabina de todos los días: queda junto al reloj al cerrar la ventana, abre con Windows, no deja suspender el
    equipo al aire, relectura sola de la biblioteca sin perder marcas si falta un disco, clave de la nube desde Ajustes.
-2. [ ] Procesado del aire: nivelador (AGC) y limitador para cualquier entrada, también ZaraRadio y la consola.
+2. [x] Procesado del aire: nivelador (AGC) y limitador para cualquier entrada, también ZaraRadio y la consola
+   (`apps/radio-encoder/process`, 0,4 % de un núcleo). Medido en un oyente: un pasaje a -34,6 LUFS salió a -24 y el
+   fuerte entre -13 y -15, con el pico real en -1,2 dBFS.
 3. [ ] Listas y tandas: guardar y cargar listas, tandas publicitarias, informe de cuñas por anunciante.
 4. [ ] Servidor: grabación del aire en bloques de 1 h con retención y descarga.
 5. [ ] Servidor: estadísticas de oyentes en el tiempo, con CSV.

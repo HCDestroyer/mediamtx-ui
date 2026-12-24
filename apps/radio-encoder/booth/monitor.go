@@ -8,8 +8,8 @@ import (
 	"nodo/radioenc/capture"
 )
 
-// The monitor: the air on the booth's speakers or headphones, exactly what the outputs get. It is fed from the
-// engine's input as it is read, so it is never more than a few tens of milliseconds behind. With the microphone
+// The monitor: the air on the booth's speakers or headphones, exactly what the outputs get. It is fed with the
+// engine's air as it is made, so it is never more than a few tens of milliseconds behind. With the microphone
 // open it goes quiet, unless told not to: speakers near a microphone howl.
 
 // MonitorSettings are the monitor's, kept with the booth's settings.
@@ -127,20 +127,6 @@ func (m *monitor) close() {
 		_ = m.sink.Close()
 		m.sink = nil
 	}
-}
-
-// teeSource is the engine's input with the monitor listening to it.
-type teeSource struct {
-	capture.Source
-	m *monitor
-}
-
-func (t teeSource) Read() ([]float32, error) {
-	b, err := t.Source.Read()
-	if err == nil {
-		t.m.feed(b, t.Source.Format())
-	}
-	return b, err
 }
 
 // Monitor says how the monitor is.

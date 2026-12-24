@@ -50,21 +50,14 @@ func keepScanned(ctx context.Context, lib *playout.Library) {
 
 // openInput opens the engine's input: the automation, or a capture device.
 func (b *Booth) openInput(id string) (capture.Source, error) {
-	var src capture.Source
 	if id == AutoInput {
 		p := b.player.Load()
 		if p == nil {
 			return nil, errors.New("the automation is not running")
 		}
-		src = p.Source()
-	} else {
-		s, err := capture.Open(id)
-		if err != nil {
-			return nil, err
-		}
-		src = s
+		return p.Source(), nil
 	}
-	return teeSource{Source: src, m: b.mon}, nil
+	return capture.Open(id)
 }
 
 // autoTitle sends the song the automation starts as «now playing», while the automation is the input.

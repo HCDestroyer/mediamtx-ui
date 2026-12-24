@@ -26,6 +26,21 @@ export interface Settings {
   outputs: Output[];
   title?: string;
   titleFile?: string;
+  process?: Process;
+}
+
+/** What is done to the sound on its way to the air: the leveller towards `target` LUFS, and the limiter. */
+export interface Process { level?: boolean; target?: number; noLimit?: boolean }
+
+/** The sound the outputs get. */
+export interface Air {
+  levels: Level[] | null;
+  /** dB the leveller adds now. */
+  gain: number;
+  /** Loudness over the last seconds; -70 is silence. */
+  lufs: number;
+  /** The most dB the limiter took off since the last look. */
+  limited: number;
 }
 
 /** How the booth's window behaves on its computer; not supported in the cloud booth. */
@@ -59,6 +74,7 @@ export interface BoothState {
     onAir: boolean;
     title: string;
     input: { id: string; name: string; format: { rate: number; channels: number }; levels: Level[] | null; clip: boolean; error?: string; running: boolean };
+    air: Air;
     outputs: OutputStatus[] | null;
   };
 }

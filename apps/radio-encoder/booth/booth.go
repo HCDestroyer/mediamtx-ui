@@ -56,7 +56,7 @@ type Booth struct {
 	auto *playout.Player
 	// player is auto for the engine's input, read without b.mu (Close holds it while the engine stops).
 	player atomic.Pointer[playout.Player]
-	// mon is the monitor, fed by the engine's input.
+	// mon is the monitor, fed with the engine's air.
 	mon *monitor
 	// host is the computer of the booth's window; nil in the cloud booth.
 	host Host
@@ -139,6 +139,7 @@ func (b *Booth) restart() {
 	}
 	b.engErr = ""
 	e.SetOpen(b.openInput)
+	e.SetTap(b.mon.feed)
 	ctx, cancel := context.WithCancel(b.ctx)
 	b.eng, b.stop = e, cancel
 	e.Start(ctx)
@@ -261,10 +262,13 @@ type State struct {
 func (b *Booth) State() State {
 	b.mu.Lock()
 	e := b.eng
+	// The automation's mix may pass full scale on purpose: the limiter takes it back, nothing distorts.
+	mixed := b.set.Input == AutoInput && !b.set.Process.NoLimit
 	st := State{Version: b.version, OnAir: b.onAir, Error: b.engErr}
 	b.mu.Unlock()
 	if e != nil {
 		st.Status = e.Status()
+		st.Status.Input.Clip = st.Status.Input.Clip && !mixed
 	}
 	if st.Status.Outputs == nil {
 		st.Status.Outputs = []engine.OutputStatus{} // a list even when the engine could not start
