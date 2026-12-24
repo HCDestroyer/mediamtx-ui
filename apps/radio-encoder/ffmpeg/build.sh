@@ -1,7 +1,8 @@
 #!/bin/bash
-# Builds the small FFmpeg that Nodo Radio Cabina carries (ffmpeg.exe, LGPL 2.1): it only turns the booth's sound
+# Builds the small FFmpeg that Nodo Radio Cabina carries (ffmpeg.exe, LGPL 2.1): it turns the booth's sound
 # (32-bit float PCM on its standard input) into AAC, MP3 or Opus, in ADTS, MP3, Ogg or MPEG-TS, on its standard
-# output. The cabina does the network itself. MP3 comes from LAME (LGPL) and Opus from libopus (BSD), both built
+# output, and decodes the automation's audio files (MP3, AAC/M4A, FLAC, Ogg Vorbis/Opus, WAV) to PCM, with their
+# tags. The cabina does the network itself. MP3 comes from LAME (LGPL) and Opus from libopus (BSD), both built
 # static from Debian's signed source packages. Runs in Docker (Debian with MinGW), so nothing is installed on the
 # machine.
 #
@@ -45,9 +46,11 @@ PKG_CONFIG_LIBDIR=$D/lib/pkgconfig ./configure --target-os=mingw32 --arch=x86_64
   --disable-ffplay --disable-ffprobe --enable-ffmpeg --enable-w32threads \
   --enable-libmp3lame --enable-libopus \
   --enable-protocol=pipe,file \
-  --enable-demuxer=pcm_f32le --enable-decoder=pcm_f32le \
-  --enable-encoder=aac,libmp3lame,libopus \
-  --enable-muxer=adts,mp3,ogg,mpegts \
+  --enable-demuxer=pcm_f32le,mp3,aac,mov,flac,ogg,wav,w64,aiff \
+  --enable-decoder=pcm_f32le,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f64le,pcm_u8,pcm_s16be,pcm_s24be,mp3float,mp2float,aac,alac,flac,vorbis,opus \
+  --enable-parser=mpegaudio,aac,flac,vorbis,opus \
+  --enable-encoder=aac,libmp3lame,libopus,pcm_f32le \
+  --enable-muxer=adts,mp3,ogg,mpegts,f32le,ffmetadata \
   --enable-filter=aresample,aformat,anull \
   --enable-swresample > /src/configure.log 2>&1 || { tail -n 30 /src/configure.log ffbuild/config.log; exit 1; }
 grep -E "^License|^External libraries" -A1 /src/configure.log
@@ -63,7 +66,8 @@ cat > "$OUT/BUILD-INFO.txt" <<INFO
 FFmpeg $VER ($REV)
 MinGW-w64 (Debian bookworm), static, x86_64, no network
 Built in: 32-bit float PCM from a pipe; encoders AAC (FFmpeg's), MP3 (LAME) and Opus (libopus); ADTS, MP3, Ogg and
-MPEG-TS out; resampling
+MPEG-TS out; decoders for MP3, AAC/ALAC (M4A), FLAC, Vorbis, Opus and PCM (WAV, AIFF) files, PCM and tags out;
+resampling
 Libraries: $DEPS, from Debian bookworm's source packages (apt-get source lame opus)
 License: LGPL version 2.1 or later (FFmpeg and LAME); libopus is BSD
 Source: https://ffmpeg.org/releases/ffmpeg-$VER.tar.xz (build script: apps/radio-encoder/ffmpeg/build.sh)
