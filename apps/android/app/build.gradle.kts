@@ -86,6 +86,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-ui:$media3")
+    implementation("androidx.media3:media3-session:$media3") // the Radio's notification and background play
     // AC3, E-AC3 and MP2 audio when the device has no decoder for them: FFmpeg (LGPL 2.1), see ffmpeg/README.md.
     implementation(project(":ffmpeg"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")

@@ -11,6 +11,10 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Updates from the operator's own node, no store: Android asks once and checks the signature. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- The Radio in the background on a phone: a media playback service that holds the network awake. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- One app for phones, tablets, Android TV, Google TV, Android boxes and Fire TV. -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -66,5 +70,15 @@
         <receiver
             android:name=".InstallReceiver"
             android:exported="false" />
+
+        <!-- The Radio's media session: the notification, the lock screen, headphones and the car control it. -->
+        <service
+            android:name=".ui.RadioService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

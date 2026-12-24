@@ -1,14 +1,18 @@
 package com.nodo.tv.ui
 
 import android.app.Application
+import android.content.ComponentName
+import android.net.Uri
 import androidx.lifecycle.viewModelScope
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C as MediaC
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
 import com.nodo.tv.data.RadioStation
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -17,14 +21,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /** What the station that plays is doing, in the words the screen shows. */
-enum class RadioPhase { Idle, Connecting, On, Failed }
+enum class RadioPhase { Idle, Connecting, On, Paused, Failed }
 
 /**
  * Nodo Play's Radio: the node's stations (GET /nodo/v1/radios) and an audio player of its own, apart from the TV's,
  * so the channel can rest while a station plays. The addresses are on the node with the device's ticket: the station's
  * own never reaches the device. A station that stops is tried again by itself, a little later each time, after
  * asking the list again (the ticket of an address lasts a day or two). The song's title, when the station sends one,
- * comes from GET /nodo/v1/radios/now every 15 seconds while a station plays.
+ * comes from GET /nodo/v1/radios/now every 15 seconds while a station plays. The player is the app's one
+ * (RadioPlayer): on a phone the station goes on in the background through RadioService and its notification.
  */
 @UnstableApi
 class RadioModel(private val vm: AppModel, private val app: Application) {
@@ -40,6 +45,7 @@ class RadioModel(private val vm: AppModel, private val app: Application) {
     val title: StateFlow<String> = _title
 
     private var exo: ExoPlayer? = null
+    private var controller: ListenableFuture<MediaController>? = null
     private var retry: Job? = null
     private var titles: Job? = null
     private var fails = 0
@@ -69,20 +75,42 @@ class RadioModel(private val vm: AppModel, private val app: Application) {
         runCatching { api.radios() }.onSuccess { _list.value = it; loadedAt = System.currentTimeMillis() }
     }
 
-    private fun player(): ExoPlayer = exo ?: ExoPlayer.Builder(app).build().also { p ->
-        p.setAudioAttributes(AudioAttributes.Builder().setUsage(MediaC.USAGE_MEDIA).setContentType(MediaC.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
-        p.addListener(object : Player.Listener {
-            override fun onPlaybackStateChanged(state: Int) {
-                when (state) {
-                    Player.STATE_READY -> { _phase.value = RadioPhase.On; fails = 0 }
-                    Player.STATE_BUFFERING -> if (_phase.value == RadioPhase.On) _phase.value = RadioPhase.Connecting
-                    Player.STATE_ENDED -> trouble()
-                }
+    private val listener = object : Player.Listener {
+        override fun onPlaybackStateChanged(state: Int) {
+            when (state) {
+                Player.STATE_READY -> { _phase.value = if (exo?.playWhenReady == false) RadioPhase.Paused else RadioPhase.On; fails = 0 }
+                Player.STATE_BUFFERING -> if (_phase.value == RadioPhase.On) _phase.value = RadioPhase.Connecting
+                Player.STATE_ENDED -> trouble()
             }
-            override fun onPlayerError(error: PlaybackException) = trouble()
-        })
-        exo = p
+        }
+        // Paused from the notification, the lock screen or the headphones, and played again from there.
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (_playing.value == null) return
+            if (!playWhenReady) _phase.value = RadioPhase.Paused
+            else if (exo?.playbackState == Player.STATE_READY) _phase.value = RadioPhase.On
+        }
+        override fun onPlayerError(error: PlaybackException) = trouble()
     }
+
+    /** The app's player (the service releases it when it ends): this model listens to the one there is now. */
+    private fun player(): ExoPlayer = RadioPlayer.get(app).also { p ->
+        if (p !== exo) { p.addListener(listener); exo = p }
+    }
+
+    /** Joins the media session, which starts RadioService: the notification, and the station in the background. */
+    private fun session() {
+        controller?.let { f ->
+            // Still joining, or joined: nothing to do. A service that ended (and freed the player) is joined again.
+            if (!f.isDone || runCatching { f.get().isConnected }.getOrDefault(false)) return
+            MediaController.releaseFuture(f)
+        }
+        controller = MediaController.Builder(app, SessionToken(app, ComponentName(app, RadioService::class.java))).buildAsync()
+    }
+
+    private fun item(st: RadioStation, title: String) = MediaItem.Builder().setUri(st.url).setMediaId(st.key).setMediaMetadata(
+        MediaMetadata.Builder().setTitle(title.ifEmpty { st.name }).setArtist(if (title.isEmpty()) st.genre else st.name)
+            .setStation(st.name).setArtworkUri(st.logo.takeIf { it.isNotEmpty() }?.let(Uri::parse)).build(),
+    ).build()
 
     fun play(st: RadioStation) {
         retry?.cancel()
@@ -95,18 +123,26 @@ class RadioModel(private val vm: AppModel, private val app: Application) {
         _phase.value = RadioPhase.Connecting
         vm.store.radioLast = st.key
         val p = player()
-        p.setMediaItem(MediaItem.fromUri(st.url))
+        p.setMediaItem(item(st, ""))
         p.prepare()
         p.playWhenReady = true
+        session()
         _title.value = ""
         titles?.cancel()
         titles = vm.viewModelScope.launch {
             delay(4_000) // the first title comes with the first seconds of audio
             while (true) {
-                vm.api?.let { api -> runCatching { api.radiosNow() }.onSuccess { _title.value = it[st.key].orEmpty() } }
+                vm.api?.let { api -> runCatching { api.radiosNow() }.onSuccess { now -> retitle(st, now[st.key].orEmpty()) } }
                 delay(15_000)
             }
         }
+    }
+
+    /** A new song: on screen, and in the notification without cutting the sound (the same stream, new words). */
+    private fun retitle(st: RadioStation, title: String) {
+        if (title == _title.value || _playing.value?.key != st.key) return
+        _title.value = title
+        exo?.takeIf { it.mediaItemCount > 0 && it.currentMediaItem?.mediaId == st.key }?.replaceMediaItem(0, item(st, title))
     }
 
     /** The station plays first: the last one heard, else the first of the list. */
@@ -143,9 +179,12 @@ class RadioModel(private val vm: AppModel, private val app: Application) {
         exo?.clearMediaItems()
     }
 
+    /** The app goes away: the station stops and the session is left, so the service ends and frees the player. */
     fun release() {
         stop()
-        exo?.release()
+        exo?.removeListener(listener)
         exo = null
+        controller?.let { MediaController.releaseFuture(it) }
+        controller = null
     }
 }

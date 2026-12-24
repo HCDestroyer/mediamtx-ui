@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // Leaving the app (Home, another app) stops the stream: it must not keep one of the subscriber's screens busy.
+    // A phone's radio goes on (RadioService), as any music app.
     override fun onStop() {
         super.onStop()
         vm.pause()

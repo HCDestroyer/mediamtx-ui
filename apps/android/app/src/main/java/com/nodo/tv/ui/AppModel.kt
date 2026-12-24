@@ -1079,12 +1079,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** The app went to the background (phones): stop the stream so it does not keep a screen busy. */
     fun pause() {
         if (_screen.value is Screen.Watch) player?.stop()
-        if (_screen.value is Screen.Radio) radio.stop()
+        if (_screen.value is Screen.Radio && isTv) radio.stop() // a phone goes on hearing it (RadioService)
     }
 
     fun resume() {
         if (_screen.value is Screen.Watch) _current.value?.let { player?.play(it) }
-        if (_screen.value is Screen.Radio) radio.first()?.let { radio.play(it) }
+        if (_screen.value is Screen.Radio && radio.playing.value == null) radio.first()?.let { radio.play(it) }
     }
 
     /** Nodo Play's Radio (RadioModel): the picture rests while a station plays; Atrás comes back to the channel. */

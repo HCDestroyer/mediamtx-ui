@@ -39,7 +39,11 @@ import com.nodo.tv.data.GuideEntry
 internal class Tool(val glyph: G, val label: String, val onClick: () -> Unit)
 
 /** The few icons the phone screens need, drawn here (no icon font to depend on). */
-internal enum class G { Up, Down, Number, Guide, Options, Expand, Plus, Minus, Lock }
+internal enum class G { Up, Down, Number, Guide, Options, Expand, Plus, Minus, Lock, Radio }
+
+/** The Radio straight from the phone's toolbar, when the subscriber has stations (in kids mode, the kids' ones). */
+internal fun radioTool(radios: List<com.nodo.tv.data.RadioStation>, kids: Boolean, open: () -> Unit) =
+    if (radios.any { !kids || it.kids }) listOf(Tool(G.Radio, "Radio", open)) else emptyList()
 
 @Composable
 internal fun Glyph(g: G, sizePx: Int, color: Color = C.text) {
@@ -68,6 +72,12 @@ internal fun Glyph(g: G, sizePx: Int, color: Color = C.text) {
             G.Guide -> listOf(0.28f, 0.5f, 0.72f).forEach { y -> drawPath(p(0.18f, y, 0.82f, y), color, style = st) }
             G.Options -> listOf(0.22f, 0.5f, 0.78f).forEach { x -> dot(x, 0.5f, w * 1.1f) }
             G.Number -> for (y in listOf(0.22f, 0.5f, 0.78f)) for (x in listOf(0.22f, 0.5f, 0.78f)) dot(x, y)
+            G.Radio -> { // a radio: the body, its dial and the aerial
+                drawPath(p(0.14f, 0.4f, 0.86f, 0.4f, 0.86f, 0.84f, 0.14f, 0.84f, 0.14f, 0.4f), color, style = st)
+                drawPath(p(0.3f, 0.4f, 0.72f, 0.14f), color, style = st)
+                drawCircle(color, s * 0.11f, androidx.compose.ui.geometry.Offset(0.64f * s, 0.62f * s), style = st)
+                dot(0.3f, 0.62f)
+            }
             G.Expand -> {
                 drawPath(p(0.18f, 0.4f, 0.18f, 0.18f, 0.4f, 0.18f), color, style = st)
                 drawPath(p(0.6f, 0.18f, 0.82f, 0.18f, 0.82f, 0.4f), color, style = st)

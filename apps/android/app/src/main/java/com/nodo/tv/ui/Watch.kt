@@ -344,7 +344,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
         if (bump < 0) return emptyList() // reads bump, so a change of mode redraws the list
         val audios = player?.audioLanguages().orEmpty()
         val a = vm.store.audio.ifEmpty { audios.firstOrNull() ?: "" }
-        return listOf(
+        return (if (radios.isNotEmpty()) listOf("Radio" to "${radios.size} emisoras") else emptyList()) + listOf(
             "Audio" to if (audios.size < 2) (audios.firstOrNull()?.let { langName(it) } ?: "Único") else langName(a),
             "Subtítulos" to if (vm.store.subtitles) "Sí" else "No",
             "Formato" to (FITS.firstOrNull { it.first == fit }?.second ?: "Ajustar"),
@@ -361,7 +361,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
         ) + (if (vm.store.kidsPin.isNotEmpty()) listOf("Cambiar el PIN" to "") else emptyList()) +
             listOf("Volver al modo niños" to "") + (if (vm.kidsHere.value && dev?.config?.kids != true) listOf("Quitar el modo niños" to "")
             else emptyList()) else if (!vm.isXtream) listOf("Dejar en modo niños" to "Siempre empieza en modo niños") else emptyList()) +
-            (if (radios.isNotEmpty()) listOf("Radio" to "${radios.size} emisoras") else emptyList()) + listOf("Volver a la TV" to "")
+            listOf("Volver a la TV" to "") // the Radio goes first: one OK away, not at the bottom of the list
     }
 
     fun openPin(why: String, back: Layer) {
@@ -1001,7 +1001,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                     ) else emptyList()) + (if (kids) emptyList() else listOf(
                         Tool(G.Guide, "Guía") { layer = Layer.Guide },
                         Tool(G.Options, "Opciones") { optIndex = 0; layer = Layer.Options },
-                    )) + Tool(G.Expand, "Ampliar") { full = true } + (if (kids) listOf(
+                    )) + Tool(G.Expand, "Ampliar") { full = true } + radioTool(radios, kids) { vm.openRadio() } + (if (kids) listOf(
                         Tool(G.Lock, "Salir de niños") { openPin("leave", Layer.None) },
                     ) else emptyList()),
                     onCategory = { category = it },

@@ -163,11 +163,16 @@ oirían todos), y un archivo de un Nodo anterior a las radios no las toca.
 la emisora. Una TV sin habilitar, un abonado en corte o una emisora de otro paquete no se oyen. Si la emisora se cae,
 la TV lo dice y lo reintenta sola.
 
-**En la TV:** Opciones → Radio (en Android, al final de Opciones), Ajustes → Radio, o el botón Radio de la barra con
-el ratón. ▲ ▼ elige, OK escucha,
+**En la TV:** Opciones → Radio (en Android, la primera fila de Opciones), Ajustes → Radio, o el botón Radio de la
+barra con el ratón. ▲ ▼ elige, OK escucha,
 CH+ CH− pasa a la siguiente, Atrás vuelve al canal. Mientras suena la radio la imagen descansa. En modo niños hay un
 botón **Radio** arriba de los mosaicos y solo salen las emisoras marcadas «Para niños». La TV recuerda la última
-emisora.
+emisora. Al salir de la app en una TV o caja, la radio se detiene.
+
+**En el teléfono (Nodo Play Android):** botón **Radio** en la barra, junto a Opciones (en modo niños, si hay
+emisoras «Para niños»). La radio sigue sonando con la pantalla apagada o con otra app abierta: una notificación
+muestra la emisora y la canción y tiene pausa y reproducir, igual que la pantalla bloqueada, los auriculares y el
+auto. Al desconectar los auriculares se pausa. Quitar la app de las recientes la detiene.
 
 ## Mensajes en las TV
 

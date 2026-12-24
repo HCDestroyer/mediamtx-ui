@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -97,7 +98,7 @@ internal fun RadioScreen(vm: AppModel) {
         if (upright) {
             Column(Modifier.fillMaxSize().padding(horizontal = px(28), vertical = px(28)), verticalArrangement = Arrangement.spacedBy(px(20))) {
                 BackBar("Radio", { vm.closeRadio() }, null, vm.isTv)
-                NowPlaying(playing, phase, title, Modifier.fillMaxWidth().height(px(380)))
+                NowPlaying(playing, phase, title, Modifier.fillMaxWidth().heightIn(min = px(380))) // grows with a long title: the state line never cut
                 rows(Modifier.fillMaxWidth().weight(1f))
             }
         } else {
@@ -128,7 +129,7 @@ private fun StationRow(s: RadioStation, picked: Boolean, on: Boolean, phase: Rad
             T(s.name, 22, weight = FontWeight.Black, maxLines = 2)
             if (s.genre.isNotEmpty()) T(s.genre, 16, C.muted, maxLines = 1)
         }
-        if (on) T(if (phase == RadioPhase.On) "♪" else "…", 30, C.gold, FontWeight.Black)
+        if (on) T(when (phase) { RadioPhase.On -> "♪"; RadioPhase.Paused -> "❚❚"; else -> "…" }, 30, C.gold, FontWeight.Black)
     }
 }
 
@@ -143,12 +144,13 @@ private fun NowPlaying(s: RadioStation?, phase: RadioPhase, title: String, modif
         Logo(s.name, s.logo, 160)
         T(s.name, 30, weight = FontWeight.Black, maxLines = 2, lineHeight = 1.2f)
         if (s.genre.isNotEmpty()) T(s.genre, 19, C.muted)
-        if (phase == RadioPhase.On && title.isNotEmpty()) T(title, 22, weight = FontWeight.Black, maxLines = 3, lineHeight = 1.25f, align = androidx.compose.ui.text.style.TextAlign.Center)
+        if ((phase == RadioPhase.On || phase == RadioPhase.Paused) && title.isNotEmpty()) T(title, 22, weight = FontWeight.Black, maxLines = 3, lineHeight = 1.25f, align = androidx.compose.ui.text.style.TextAlign.Center)
         Bars(phase == RadioPhase.On)
         T(
             when (phase) {
                 RadioPhase.Connecting, RadioPhase.Idle -> "Conectando…"
                 RadioPhase.On -> "Sonando"
+                RadioPhase.Paused -> "En pausa"
                 RadioPhase.Failed -> "La emisora no responde. Reintentamos solos…"
             },
             19, if (phase == RadioPhase.Failed) C.red else C.gold, FontWeight.Black,
