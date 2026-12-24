@@ -2,6 +2,8 @@ package com.nodo.radio.core
 
 import org.json.JSONObject
 import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.URL
 import java.security.MessageDigest
 import java.security.cert.CertificateException
@@ -34,16 +36,22 @@ sealed class PairResult {
     data object Closed : PairResult()
 }
 
+/** What a booth says to a phone that asks whether it is welcome. */
+data class Welcome(val welcome: Boolean, val tunnel: String?)
+
+/** Where the server of the tunnel passes a phone on to its booth, with HTTP CONNECT. */
+data class Relay(val host: String, val port: Int)
+
 /** The app's own requests to a booth; everything else is the booth's page in a WebView. */
-class BoothClient(private val address: String, private val port: Int, pinned: String? = null) {
+class BoothClient(private val address: String, private val port: Int, pinned: String? = null, private val relay: Relay? = null) {
     private val trust = OneCertificate(pinned)
     private val factory = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }.socketFactory
 
     private fun call(method: String, path: String, body: JSONObject? = null, token: String? = null): Pair<Int, String> {
-        val c = URL("https://$address:$port$path").openConnection() as HttpsURLConnection
+        val c = URL("https://$address:$port$path").openConnection(relay?.let { Proxy(Proxy.Type.HTTP, InetSocketAddress(it.host, it.port)) } ?: Proxy.NO_PROXY) as HttpsURLConnection
         c.sslSocketFactory = factory
         c.setHostnameVerifier { host, _ -> host == address } // the certificate itself is what is checked
-        c.connectTimeout = 2500
+        c.connectTimeout = if (relay == null) 2500 else 6000
         c.readTimeout = 5000
         c.instanceFollowRedirects = false
         c.requestMethod = method
@@ -62,10 +70,10 @@ class BoothClient(private val address: String, private val port: Int, pinned: St
         }
     }
 
-    /** Whether the booth is here: null, or whether this phone is still welcome. */
-    fun session(token: String): Boolean? = try {
+    /** Null when the booth is not here. */
+    fun session(token: String): Welcome? = try {
         val (status, body) = call("GET", "/api/session", token = token)
-        if (status == 200) JSONObject(body).let { if (it.optBoolean("remote")) it.getBoolean("in") else null } else null
+        if (status == 200) JSONObject(body).let { if (it.optBoolean("remote")) Welcome(it.getBoolean("in"), if (it.has("tunnel")) it.getString("tunnel") else null) else null } else null
     } catch (_: IOException) {
         null
     } catch (_: org.json.JSONException) {

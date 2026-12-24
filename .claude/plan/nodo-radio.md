@@ -230,8 +230,10 @@ dos tarjetas o una con entrada y salida aparte, o *loopback* si la consola mezcl
 por un relé USB o GPIO.
 
 **App del celular** (pedido del usuario, 2026-12-23), una sola app con dos modos:
-- [x] **Control remoto** en la misma red (2026-12-24): `apps/radio-android` y `booth/remote.go`. Falta desde fuera (túnel o
-  servidor Nodo).
+- [x] **Control remoto** en la misma red (2026-12-24): `apps/radio-android` y `booth/remote.go`.
+- [x] **Desde fuera de la red** (2026-12-24): el celular y la cabina en el túnel del servidor; entre sitios no hay paso, así
+  que el servidor hace de relé (HTTP CONNECT, solo puertos del control remoto, `agent/internal/tunnel/relay.go`) y el TLS
+  va de punta a punta. La app trae su propio túnel WireGuard (`tunnel/`), que también sirve para transmitir por él.
 - **Control remoto** de la cabina de la PC (misma red, túnel WireGuard o desde fuera por el servidor Nodo): al aire,
   lista, cartuchera, eventos, red, y hablar al aire desde el celular (la voz entra por la cabina con *ducking*).
 - [x] **Cabina móvil** (2026-12-24): `apps/radio-android/.../mobile`. Motor propio en Kotlin (mezcla, nivel de voz,

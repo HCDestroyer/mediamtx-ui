@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { handshakeAge, isEndpoint, isIPv4Cidr, looksLikeJoinCode, parseNetworkList, shortAge, shortBytes } from "./tunnels";
+import { handshakeAge, isEndpoint, isIPv4Cidr, joinLink, looksLikeJoinCode, parseNetworkList, shortAge, shortBytes } from "./tunnels";
 
 describe("tunnel helpers", () => {
   it("accepts IPv4 networks only", () => {
@@ -44,5 +44,6 @@ describe("tunnel helpers", () => {
   it("recognises a join code", () => {
     expect(looksLikeJoinCode(" nodo-wg1:abc")).toBe(true);
     expect(looksLikeJoinCode("[Interface]")).toBe(false);
+    expect(joinLink("nodo-wg1:abc\n")).toBe("nodocabina://tunel?c=nodo-wg1:abc");
   });
 });

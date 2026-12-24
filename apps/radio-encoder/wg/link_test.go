@@ -57,6 +57,7 @@ func TestKeys(t *testing.T) {
 // answer), and an echo on TCP 8000 and UDP 8890.
 type fakeServer struct {
 	dev   *device.Device
+	net   *netstack.Net
 	code  JoinCode
 	mu    sync.Mutex
 	times int
@@ -76,7 +77,7 @@ func newFakeServer(t *testing.T) *fakeServer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &fakeServer{dev: device.NewDevice(tdev, conn.NewDefaultBind(), device.NewLogger(device.LogLevelError, "server: "))}
+	s := &fakeServer{net: tnet, dev: device.NewDevice(tdev, conn.NewDefaultBind(), device.NewLogger(device.LogLevelError, "server: "))}
 	t.Cleanup(s.dev.Close)
 	if err := s.dev.IpcSet(fmt.Sprintf("private_key=%s\nlisten_port=%d\npublic_key=%s\nallowed_ip=10.0.0.2/32\n", sk.hex(), port, boot.public().hex())); err != nil {
 		t.Fatal(err)
@@ -217,6 +218,28 @@ func TestJoinRegisterAndReach(t *testing.T) {
 		t.Fatalf("after reopening: %v", err)
 	}
 	roundTrip(t, c, "otra vez")
+	// And the other way: the server passes a phone's connection on to the booth.
+	if l2.Address().String() != "10.0.0.2" {
+		t.Fatalf("address %s", l2.Address())
+	}
+	ln, err := l2.Listen(8097)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		_, _ = io.Copy(c, c)
+	}()
+	c, err = s.net.DialContextTCPAddrPort(ctx, netip.MustParseAddrPort("10.0.0.2:8097"))
+	if err != nil {
+		t.Fatalf("to the booth: %v", err)
+	}
+	roundTrip(t, c, "hola cabina")
+	_ = ln.Close()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.times != 1 {

@@ -93,7 +93,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	case r.URL.Path == "/api/session":
 		if s.phone {
-			writeJSON(w, map[string]any{"cloud": false, "remote": true, "in": s.phoneSigned(r) != nil, "password": false})
+			v := map[string]any{"cloud": false, "remote": true, "in": s.phoneSigned(r) != nil, "password": false}
+			if v["in"] == true {
+				v["tunnel"] = s.b.tunnelAddress() // for the day it is on another network
+			}
+			writeJSON(w, v)
 			return
 		}
 		writeJSON(w, map[string]any{"cloud": s.cloud, "in": s.signedIn(r), "password": s.b.HasPassword()})

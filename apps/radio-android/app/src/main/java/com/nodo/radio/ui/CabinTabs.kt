@@ -29,6 +29,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +57,7 @@ import com.nodo.radio.mobile.Recorder
 import com.nodo.radio.mobile.Sound
 import com.nodo.radio.mobile.SoundStore
 import com.nodo.radio.mobile.Station
+import com.nodo.radio.tunnel.Tunnel
 import com.nodo.radio.mobile.db
 import com.nodo.radio.mobile.shapeFor
 import com.nodo.radio.mobile.takeSound
@@ -210,8 +212,12 @@ fun CabinSettings(s: CabinState, cabin: Cabin, station: Station, onChange: (Stat
         Toggle(stringResource(R.string.set_save), stringResource(R.string.set_save_help), s.saving) { cabin.save(it) }
         if (s.saved.isNotEmpty()) Help(stringResource(R.string.set_saved, s.saved), Lime)
     }
+    val context = LocalContext.current
+    val tunnel by remember { Tunnel.of(context) }.state.collectAsState()
+    if (tunnel.joined != null && !s.onAir)
+        Toggle(stringResource(R.string.set_tunnel), stringResource(R.string.set_tunnel_help), station.tunnel) { set(station.copy(tunnel = it)) }
     if (!s.onAir) StationData(station) { set(it) }
-    if (!station.tls) Help(stringResource(R.string.set_plain))
+    if (!station.tls && !(tunnel.joined != null && station.tunnel)) Help(stringResource(R.string.set_plain))
 }
 
 /** The server's data, to change them: a new password, another port. */
@@ -227,7 +233,7 @@ private fun StationData(station: Station, onKeep: (Station) -> Unit) {
     Field(stringResource(R.string.station_address), address) { address = it }
     Field(stringResource(R.string.station_mount), mount) { mount = it }
     Field(stringResource(R.string.station_password), password, "••••••••") { password = it }
-    val next = typedStation(address, mount, password.ifBlank { station.password }, name)?.copy(id = station.id, quality = station.quality)
+    val next = typedStation(address, mount, password.ifBlank { station.password }, name)?.copy(id = station.id, quality = station.quality, tunnel = station.tunnel)
     if (bad) Help(stringResource(R.string.station_bad), Warning)
     if (next == null || next != station.copy(shape = null)) Main(stringResource(R.string.set_keep)) { if (next == null) bad = true else onKeep(next) }
 }

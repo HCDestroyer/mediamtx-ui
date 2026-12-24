@@ -17,15 +17,16 @@
     <string name="home_typed">Escribir la dirección de una cabina</string>
     <string name="home_typed_station">Escribir los datos de una emisora</string>
     <string name="home_cloud">Cabina en la nube</string>
+    <string name="home_tunnel">Unir este celular a un túnel</string>
     <string name="home_cloud_kind">En la nube</string>
-    <string name="home_lan_kind">En esta red</string>
+    <string name="home_lan_kind">En una computadora</string>
     <string name="home_remove">Quitar</string>
     <string name="home_remove_title">¿Quitar «%1$s»?</string>
     <string name="home_remove_text">Este celular olvidará la cabina. Para volver hay que vincularlo otra vez.</string>
     <string name="home_remove_station_text">Este celular olvidará la emisora y su clave.</string>
 
     <string name="scan_title">Escanear el código</string>
-    <string name="scan_help">Apunta al código que muestra la cabina o el panel de Nodo Radio</string>
+    <string name="scan_help">Apunta al código que muestra la cabina o el panel de Nodo</string>
     <string name="scan_wrong">Ese código no es de Nodo Radio</string>
     <string name="scan_denied">Sin permiso para usar la cámara. Puedes escribir la dirección.</string>
     <string name="scan_allow">Permitir la cámara</string>
@@ -55,7 +56,7 @@
 
     <string name="booth_finding">Buscando «%1$s»…</string>
     <string name="booth_lost">No se encuentra la cabina</string>
-    <string name="booth_lost_text">Revisa que el programa esté abierto en la computadora y que este celular esté en la misma red. Se sigue buscando.</string>
+    <string name="booth_lost_text">Revisa que el programa esté abierto en la computadora. El celular tiene que estar en la misma red, o los dos en el mismo túnel. Se sigue buscando.</string>
     <string name="booth_lost_cloud">Revisa la conexión a internet. Se sigue intentando.</string>
     <string name="booth_gone">Este celular ya no está vinculado</string>
     <string name="booth_gone_text">Alguien lo quitó en la computadora. Vincúlalo otra vez para manejar la cabina.</string>
@@ -171,7 +172,33 @@
     <string name="set_save">Guardar lo que sale al aire</string>
     <string name="set_save_help">Queda en la carpeta Music/Nodo Radio de este celular.</string>
     <string name="set_saved">Guardado: %1$s</string>
+    <string name="set_tunnel">Ir por el túnel</string>
+    <string name="set_tunnel_help">Todo va cifrado hasta el servidor. Para emisoras que están en el servidor del túnel.</string>
     <string name="set_station">Datos de la emisora</string>
-    <string name="set_plain">La clave viaja sin cifrar. En una red que no es tuya, pide al operador entrar por el túnel.</string>
+    <string name="set_plain">La clave viaja sin cifrar. En una red que no es tuya, entra por el túnel.</string>
     <string name="set_keep">Guardar</string>
+
+    <string name="tunnel_title">Túnel</string>
+    <string name="tunnel_help">El túnel une este celular con tu servidor Nodo, cifrado y desde cualquier red. Sirve para transmitir por él y para manejar la cabina de la computadora cuando no estás en su red. En el panel abre Túneles, agrega un sitio de tipo Nodo y escanea su código.</string>
+    <string name="tunnel_code">Código de unión</string>
+    <string name="tunnel_join">Unir</string>
+    <string name="tunnel_bad">El código no está completo. Cópialo otra vez: empieza con nodo-wg1:</string>
+    <string name="tunnel_ask">Este celular se unirá al túnel de %1$s. Solo lo usa esta app.</string>
+    <string name="tunnel_replaces">Ya está en un túnel: este tomará su lugar.</string>
+    <string name="tunnel_connected">Conectado</string>
+    <string name="tunnel_connecting">Conectando…</string>
+    <string name="tunnel_resting">Listo. Se conecta solo cuando hace falta.</string>
+    <string name="tunnel_consent">Falta que Android dé el permiso para el túnel.</string>
+    <string name="tunnel_refused">El servidor no aceptó el código: ya se usó o se hizo otro. Pide uno nuevo.</string>
+    <string name="tunnel_no_name">No se encuentra el servidor. Revisa la conexión a internet.</string>
+    <string name="tunnel_no_answer">El servidor no contesta. Revisa que su puerto UDP esté abierto. Se sigue intentando.</string>
+    <string name="tunnel_no_answer_new">El servidor no contesta. Puede que el código ya se haya usado (pide uno nuevo) o que su puerto UDP esté cerrado. Se sigue intentando.</string>
+    <string name="tunnel_failed">Android no pudo abrir el túnel. Se sigue intentando.</string>
+    <string name="tunnel_allow">Permitir el túnel</string>
+    <string name="tunnel_server">El servidor en el túnel: %1$s</string>
+    <string name="tunnel_self">Este celular en el túnel: %1$s</string>
+    <string name="tunnel_when">Se conecta solo cuando la app lo necesita. Las demás apps siguen como siempre.</string>
+    <string name="tunnel_leave">Salir del túnel</string>
+    <string name="tunnel_leave_title">¿Salir del túnel?</string>
+    <string name="tunnel_leave_text">Para volver hace falta un código nuevo del servidor.</string>
 </resources>

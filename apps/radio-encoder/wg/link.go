@@ -214,6 +214,14 @@ func (l *Link) DialTCP(ctx context.Context, addr netip.AddrPort) (net.Conn, erro
 	return l.tnet.DialContextTCPAddrPort(ctx, addr)
 }
 
+// Listen takes TCP connections that come through the tunnel to this booth.
+func (l *Link) Listen(port int) (net.Listener, error) {
+	return l.tnet.ListenTCP(&net.TCPAddr{Port: port})
+}
+
+// Address is this booth in the tunnel.
+func (l *Link) Address() netip.Addr { return l.addr.Addr() }
+
 // DialUDP opens a UDP socket to addr through the tunnel.
 func (l *Link) DialUDP(addr netip.AddrPort) (net.Conn, error) {
 	return l.tnet.DialUDPAddrPort(netip.AddrPort{}, addr)

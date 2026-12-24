@@ -14,20 +14,22 @@ data class Booth(
     val finger: String = "",
     val token: String = "",
     val cloud: String = "",
+    /** The booth inside the tunnel it is in, for when this phone is on another network. */
+    val tunnel: String = "",
 ) {
     val url: String get() = cloud.ifEmpty { "https://$address:$port/" }
 }
 
 fun boothsToJson(l: List<Booth>): String = JSONArray(l.map {
     JSONObject().put("id", it.id).put("name", it.name).put("address", it.address).put("port", it.port)
-        .put("finger", it.finger).put("token", it.token).put("cloud", it.cloud)
+        .put("finger", it.finger).put("token", it.token).put("cloud", it.cloud).put("tunnel", it.tunnel)
 }).toString()
 
 fun boothsFromJson(s: String): List<Booth> = runCatching {
     val a = JSONArray(s)
     List(a.length()) { i ->
         a.getJSONObject(i).run {
-            Booth(getString("id"), getString("name"), optString("address"), optInt("port"), optString("finger"), optString("token"), optString("cloud"))
+            Booth(getString("id"), getString("name"), optString("address"), optInt("port"), optString("finger"), optString("token"), optString("cloud"), optString("tunnel"))
         }
     }
 }.getOrDefault(emptyList())

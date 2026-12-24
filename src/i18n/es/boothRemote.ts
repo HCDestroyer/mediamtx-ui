@@ -2,7 +2,7 @@
 export const boothRemote = {
   card: {
     title: "Control remoto desde el celular",
-    help: "Maneja esta cabina y habla al aire desde la app Nodo Radio, con el celular en la misma red.",
+    help: "Maneja esta cabina y habla al aire desde la app Nodo Radio, con el celular en la misma red. Desde otra red, une los dos al túnel del servidor.",
     on: "Permitir celulares",
     onHelp: "La primera vez, Windows puede preguntar si permite el acceso: acepta en redes privadas.",
     failed: "No se pudo abrir el control remoto: {error}",

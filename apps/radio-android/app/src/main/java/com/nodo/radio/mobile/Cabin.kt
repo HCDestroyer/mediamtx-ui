@@ -3,10 +3,12 @@ package com.nodo.radio.mobile
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import com.nodo.radio.BuildConfig
+import com.nodo.radio.tunnel.Tunnel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -76,6 +78,7 @@ class Cabin private constructor(private val context: Context) {
     private var wantFile = false
     private var saved = ""
     private val back = Return(context)
+    private val tunnel = Tunnel.of(context)
     private val voicePeak = Peak()
     private val airPeak = Peak()
 
@@ -86,11 +89,34 @@ class Cabin private constructor(private val context: Context) {
 
     private val network = object : ConnectivityManager.NetworkCallback() {
         private var last: Network? = null
+        private var by = emptyList<Boolean>()
+
         override fun onAvailable(n: Network) {
-            if (last != null && last != n) out?.sender?.moved()
+            val other = last != null && last != n
             last = n
+            by = emptyList()
+            if (other) moved()
+        }
+
+        /** In the tunnel the network is always the same one; what carries it changes. */
+        override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) {
+            val now = CARRIERS.map(c::hasTransport)
+            if (n != last || now.none { it }) return
+            val other = by.isNotEmpty() && by != now
+            by = now
+            if (other) moved()
+        }
+
+        private fun moved() {
+            out?.sender?.moved()
+            main.post { if (shown && !onAir) ask() }
         }
     }
+
+    /** Where a station is reached now. */
+    private fun way(s: Station): Station = tunnel.joined?.takeIf { s.tunnel }?.let { s.copy(host = it.server, tls = false) } ?: s
+
+    private fun holdTunnel(s: Station) = if (s.tunnel || tunnel.reaches(s.host)) tunnel.hold(HOLDER) else tunnel.release(HOLDER)
 
     /** Whether the phone should be on the air now. */
     val wanted: Boolean get() = onAir
@@ -103,6 +129,7 @@ class Cabin private constructor(private val context: Context) {
         if (station?.id != s.id) { server = null; saved = "" }
         station = s
         shown = true
+        holdTunnel(s)
         startSound()
         if (!onAir) ask()
         show()
@@ -125,8 +152,8 @@ class Cabin private constructor(private val context: Context) {
     }
 
     fun goOnAir() {
-        val s = station ?: return
         if (onAir) return
+        val s = way(station ?: return)
         onAir = true
         link = Link.Connecting
         saved = ""
@@ -200,7 +227,16 @@ class Cabin private constructor(private val context: Context) {
     fun setListen(on: Boolean) { listen = on; ears?.claim(); show() }
 
     /** The station's settings changed: they serve the next time it goes on the air. */
-    fun changed(s: Station) { if (station?.id == s.id) { station = s; show() } }
+    fun changed(s: Station) {
+        val was = station?.takeIf { it.id == s.id } ?: return
+        station = s
+        if (!onAir && way(was).let { it.origin to it.mount } != way(s).let { it.origin to it.mount }) {
+            holdTunnel(s)
+            server = null
+            ask()
+        }
+        show()
+    }
 
     fun save(on: Boolean) {
         wantFile = on
@@ -245,7 +281,7 @@ class Cabin private constructor(private val context: Context) {
 
     /** Off the air, asks from time to time who is, and how the station sounds. */
     private fun ask() {
-        val s = station ?: return
+        val s = way(station ?: return)
         work?.cancel()
         work = scope.launch {
             while (true) {
@@ -294,7 +330,7 @@ class Cabin private constructor(private val context: Context) {
         val mine = onAir && server?.mine != false
         if (s != null && running && listen && mayHear() && !mine) {
             val path = server?.listen.orEmpty()
-            back.play(s.origin + if (path.isEmpty()) "/${s.mount}" else "$path?burst=300", AGENT)
+            back.play(way(s).origin + if (path.isEmpty()) "/${s.mount}" else "$path?burst=300", AGENT)
         } else back.stop()
         val o = out
         val m = mic
@@ -332,6 +368,7 @@ class Cabin private constructor(private val context: Context) {
         back.stop()
         ears?.close()
         ears = null
+        tunnel.release(HOLDER)
         val net = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         runCatching { net.unregisterNetworkCallback(network) }
         show()
@@ -448,6 +485,8 @@ class Cabin private constructor(private val context: Context) {
 
     companion object {
         private const val BLOCK_NS = 20_000_000L
+        private const val HOLDER = "cabin"
+        private val CARRIERS = listOf(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_CELLULAR, NetworkCapabilities.TRANSPORT_ETHERNET)
         val AGENT = "Nodo Radio Android/" + BuildConfig.VERSION_NAME
 
         @Volatile private var one: Cabin? = null

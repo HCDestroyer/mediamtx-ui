@@ -155,7 +155,14 @@ func (m *Manager) startRegistrar() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+registerPath, m.serveRegister)
 	mux.HandleFunc("POST "+metricsPath, m.serveMetrics)
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodConnect { // it has no path to route by
+			m.serveRelay(w, r)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}
 	m.regSrv, m.regAddr = srv, want
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {

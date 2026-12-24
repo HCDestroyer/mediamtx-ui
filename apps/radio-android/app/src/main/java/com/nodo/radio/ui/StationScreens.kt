@@ -2,11 +2,13 @@ package com.nodo.radio.ui
 
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import com.nodo.radio.R
@@ -16,6 +18,7 @@ import com.nodo.radio.mobile.RadioApi
 import com.nodo.radio.mobile.Station
 import com.nodo.radio.mobile.Why
 import com.nodo.radio.mobile.typedStation
+import com.nodo.radio.tunnel.Tunnel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -24,6 +27,9 @@ import kotlinx.coroutines.withContext
 @Composable
 fun AddStationScreen(found: Station?, onBack: () -> Unit, onAdd: (Station) -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val tunnel = remember { Tunnel.of(context) }
+    DisposableEffect(Unit) { onDispose { tunnel.release("add") } }
     var address by remember { mutableStateOf("") }
     var mount by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -39,6 +45,10 @@ fun AddStationScreen(found: Station?, onBack: () -> Unit, onAdd: (Station) -> Un
         if (s == null) { said = R.string.station_bad; return }
         busy = true
         scope.launch {
+            if (tunnel.reaches(s.host)) {
+                tunnel.hold("add")
+                tunnel.ready(10_000)
+            }
             when (val c = withContext(Dispatchers.IO) { RadioApi(s, Cabin.AGENT).check() }) {
                 is Checked.Ok -> onAdd(s.copy(name = if (found == null && name.isBlank()) c.view.station.ifEmpty { s.name } else s.name, shape = c.view.shape.takeIf { c.view.mine != true }))
                 Checked.Other -> onAdd(s) // an Icecast: its password is known when it goes on the air
@@ -60,6 +70,7 @@ fun AddStationScreen(found: Station?, onBack: () -> Unit, onAdd: (Station) -> Un
             Field(stringResource(R.string.station_name), name) { name = it }
         }
         said?.let { Help(stringResource(it), Warning) }
+        TunnelConsent()
         Main(stringResource(if (busy) R.string.station_checking else R.string.station_add), !busy) { add() }
         anyway?.let { s -> Other(stringResource(R.string.station_add_anyway)) { onAdd(s) } }
     }

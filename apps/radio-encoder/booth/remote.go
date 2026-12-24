@@ -109,6 +109,8 @@ type remote struct {
 
 	mu     sync.Mutex
 	srv    *http.Server
+	tun    net.Listener // for phones that come through the tunnel, as long as there is one
+	inbox  *inbox       // hands them to srv
 	udp    net.PacketConn
 	finger string // SHA-256 of the certificate, in hex
 	err    string
@@ -152,11 +154,12 @@ func (b *Booth) startRemote() {
 	}
 	err := b.openRemote()
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	r.err = ""
 	if err != nil {
 		r.err = err.Error()
 	}
+	r.mu.Unlock()
+	b.remoteInTunnel()
 }
 
 func (b *Booth) openRemote() error {
@@ -209,7 +212,7 @@ func answerPhones(c net.PacketConn, finger string) {
 func (r *remote) stop() {
 	r.mu.Lock()
 	srv, udp := r.srv, r.udp
-	r.srv, r.udp, r.pair, r.err = nil, nil, nil, ""
+	r.srv, r.inbox, r.udp, r.pair, r.err = nil, nil, nil, nil, "" // srv closes its inbox
 	r.mu.Unlock()
 	if srv != nil {
 		_ = srv.Close()

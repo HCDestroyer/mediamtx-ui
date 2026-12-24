@@ -123,6 +123,7 @@ fun CabinScreen(station: Station, onLeave: () -> Unit, onChange: (Station) -> Un
         }
         val scroll = key(tab) { rememberScrollState() } // each tab starts at its top
         Column(Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth().verticalScroll(scroll).padding(20.dp), Arrangement.spacedBy(16.dp)) {
+            TunnelConsent()
             when (tab) {
                 0 -> VoiceTab(s, cabin, denied) {
                     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))

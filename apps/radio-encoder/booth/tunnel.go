@@ -26,6 +26,7 @@ func (b *Booth) startTunnel() {
 	}
 	b.link = l
 	engine.SetTunnel(l)
+	b.remoteInTunnel()
 }
 
 // saveTunnel keeps the tunnel's state when the link changes it (its own key, once registered).
@@ -50,6 +51,7 @@ func (b *Booth) takeLink() *wg.Link {
 	b.link = nil
 	if l != nil {
 		engine.SetTunnel(nil)
+		b.rem.leaveTunnel()
 	}
 	return l
 }

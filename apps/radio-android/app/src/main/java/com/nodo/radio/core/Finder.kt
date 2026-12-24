@@ -49,21 +49,26 @@ object Finder {
     }
 
     sealed class Place {
-        data class Here(val booth: Booth) : Place()
+        /** relay: how its page is reached, when not straight. */
+        data class Here(val booth: Booth, val relay: Relay? = null) : Place()
         data object Gone : Place() // the booth answers, and no longer knows this phone
         data object Lost : Place()
     }
 
+    private fun place(b: Booth, relay: Relay?, w: Welcome?): Place = when {
+        w == null -> Place.Lost
+        !w.welcome -> Place.Gone
+        else -> Place.Here(b.copy(tunnel = w.tunnel ?: b.tunnel), relay)
+    }
+
     /** Where the booth is now: its last address, or the one it answers from. */
     fun locate(b: Booth): Place {
-        val at = BoothClient(b.address, b.port, b.finger).session(b.token)
-        if (at != null) return if (at) Place.Here(b) else Place.Gone
+        val at = place(b, null, BoothClient(b.address, b.port, b.finger).session(b.token))
+        if (at != Place.Lost) return at
         val ip = find(b.finger, b.port) ?: return Place.Lost
-        val moved = b.copy(address = ip)
-        return when (BoothClient(ip, b.port, b.finger).session(b.token)) {
-            true -> Place.Here(moved)
-            false -> Place.Gone
-            null -> Place.Lost
-        }
+        return place(b.copy(address = ip), null, BoothClient(ip, b.port, b.finger).session(b.token))
     }
+
+    /** The same booth through the tunnel both are in, from any network. */
+    fun locate(b: Booth, relay: Relay): Place = place(b, relay, BoothClient(b.tunnel, b.port, b.finger, relay).session(b.token))
 }

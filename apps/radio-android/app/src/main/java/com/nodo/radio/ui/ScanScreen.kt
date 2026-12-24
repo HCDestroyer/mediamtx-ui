@@ -32,9 +32,11 @@ import com.nodo.radio.core.Invite
 import com.nodo.radio.core.parseInvite
 import com.nodo.radio.mobile.Station
 import com.nodo.radio.mobile.parseStation
+import com.nodo.radio.tunnel.Joined
+import com.nodo.radio.tunnel.parseJoinCode
 
 @Composable
-fun ScanScreen(onBack: () -> Unit, onTyped: () -> Unit, onStation: (Station) -> Unit, onFound: (Invite) -> Unit) {
+fun ScanScreen(onBack: () -> Unit, onTyped: () -> Unit, onStation: (Station) -> Unit, onTunnel: (Joined) -> Unit, onFound: (Invite) -> Unit) {
     val context = LocalContext.current
     var allowed by remember { mutableStateOf(context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     var wrong by remember { mutableStateOf(false) }
@@ -44,7 +46,7 @@ fun ScanScreen(onBack: () -> Unit, onTyped: () -> Unit, onStation: (Station) -> 
         if (allowed) {
             Help(stringResource(R.string.scan_help))
             Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(24.dp))) {
-                Camera { text -> parseInvite(text)?.let(onFound) ?: parseStation(text)?.let(onStation) ?: run { wrong = true } }
+                Camera { text -> parseInvite(text)?.let(onFound) ?: parseStation(text)?.let(onStation) ?: parseJoinCode(text)?.let(onTunnel) ?: run { wrong = true } }
             }
             if (wrong) Help(stringResource(R.string.scan_wrong), Warning)
         } else {

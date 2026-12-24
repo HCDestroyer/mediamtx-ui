@@ -33,6 +33,7 @@ import com.nodo.radio.R
 import com.nodo.radio.core.Booth
 import com.nodo.radio.mobile.Cabin
 import com.nodo.radio.mobile.Station
+import com.nodo.radio.tunnel.Tunnel
 
 /** What is being taken out, and what to say about it. */
 private class Going(val name: String, val text: Int, val remove: () -> Unit)
@@ -60,6 +61,12 @@ fun HomeScreen(booths: List<Booth>, stations: List<Station>, onRemove: (Booth) -
             b.name, stringResource(if (b.cloud.isEmpty()) R.string.home_lan_kind else R.string.home_cloud_kind), Muted, { go(Screen.Open(b)) },
             { going = Going(b.name, R.string.home_remove_text) { onRemove(b) } },
         )
+        val t by remember { Tunnel.of(context) }.state.collectAsState()
+        t.joined?.let {
+            Section(stringResource(R.string.tunnel_title))
+            val (text, color) = said(t)
+            Item(it.endpoint.substringBeforeLast(':'), stringResource(text), color, { go(Screen.Tunnel(null)) }, null)
+        }
         Other(stringResource(R.string.home_add)) { typing = true }
     }
     if (typing) AlertDialog(
@@ -71,6 +78,7 @@ fun HomeScreen(booths: List<Booth>, stations: List<Station>, onRemove: (Booth) -
                 Other(stringResource(R.string.home_typed_station)) { go(Screen.AddStation(null)) }
                 Other(stringResource(R.string.home_typed)) { go(Screen.Pair(null)) }
                 Other(stringResource(R.string.home_cloud)) { go(Screen.Cloud) }
+                Other(stringResource(R.string.home_tunnel)) { go(Screen.Tunnel(null)) }
             }
         },
     )

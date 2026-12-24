@@ -56,3 +56,8 @@ export function shortBytes(n: number): string {
 export function looksLikeJoinCode(text: string): boolean {
   return text.replace(/\s+/g, "").startsWith("nodo-wg1:");
 }
+
+/** A join code as a link, for the QR a phone reads: its own camera opens the app (apps/radio-android) with it. */
+export function joinLink(code: string): string {
+  return `nodocabina://tunel?c=${code.trim()}`;
+}

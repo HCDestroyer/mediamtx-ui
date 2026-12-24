@@ -184,7 +184,8 @@ clave, el segundo para que la sesión viaje solo por https. Necesita FFmpeg inst
 
 Con la app **Nodo Radio** para Android manejas la cabina de la computadora desde el celular: salir al aire o cortar, la
 música, la cartuchera, los eventos, las listas y la publicidad. Y con **Hablar al aire** tu voz entra desde el celular
-sobre lo que suena, mientras la música baja sola. El celular tiene que estar en la misma red que la computadora.
+sobre lo que suena, mientras la música baja sola. El celular va en la misma red que la computadora, o en cualquier otra
+si los dos están en el túnel del servidor (abajo).
 
 1. En la cabina: **Ajustes → Control remoto desde el celular**, activa **Permitir celulares**. Si Windows pregunta,
    permite el acceso en redes privadas.
@@ -220,6 +221,24 @@ para exteriores y para locutores fuera del estudio.
 - También transmite a cualquier servidor Icecast.
 - Si Android apaga la app al rato, quítala del ahorro de batería en los ajustes del celular.
 
+## El celular en el túnel
+
+Con el túnel, el celular llega a tu servidor cifrado y desde cualquier red, sin abrir puertos en el estudio. Sirve para
+las dos cosas: transmitir, y manejar la cabina de la computadora cuando no estás en su red.
+
+1. En el servidor: **Ajustes → Túneles → Agregar sitio**, de tipo Nodo, con el nombre del celular. Escanea el código con
+   la app. Es para un solo celular; para otro, agrega otro sitio.
+2. Toca **Unir** y luego **Permitir el túnel**: Android lo pregunta una vez. Solo lo usa esta app.
+3. **Para transmitir por él**: en la emisora del celular, **Ajustes → Ir por el túnel**.
+4. **Para manejar la cabina desde fuera**: une también la computadora (Red → Túnel WireGuard, con su propio código) y
+   abre la cabina una vez desde el celular en la misma red. Desde ahí la encuentra sola en cualquier red.
+
+- Se conecta solo cuando hace falta y se cierra al dejar de usarlo.
+- Android permite un solo túnel a la vez: si usas otra VPN, se desconecta mientras esta app usa el suyo.
+- El servidor solo pasa al celular hacia el control remoto de las cabinas, y la conexión con la cabina va cifrada de
+  punta a punta: el servidor no la ve.
+- Si pierdes el celular, quita su sitio en Túneles y quítalo de la lista de celulares de la cabina.
+
 ## Copias y versiones nuevas
 
 - **La cabina**: Ajustes → «Guardar una copia» baja un archivo con todo lo configurado. Lleva las claves de tus
@@ -239,6 +258,7 @@ para exteriores y para locutores fuera del estudio.
 | Suena lo que no debía | Con «Lo que suena en los parlantes» sale todo lo de esa salida, también los avisos de Windows |
 | No salen los títulos por SRT | El «Puerto web de la emisora» en la salida: es el puerto de la radio (8000), y hay que llegar a él |
 | La página o el reproductor no suena en tu web | La web es https y la radio http: mira «Poner la radio en https» |
+| La app no encuentra la cabina desde fuera | Los dos tienen que estar en el mismo túnel, con el servidor y la cabina en su última versión. En Túneles, los dos sitios salen conectados |
 | Una calidad no arranca | Falta FFmpeg en el servidor |
 | El celular dice «en espera» | Hay una cabina con más prioridad al aire: súbele la prioridad a la del celular |
 | «Modo demo» | Sin licencia: 1 emisora, 10 oyentes y 1 calidad. Se pone en Ajustes de radio |

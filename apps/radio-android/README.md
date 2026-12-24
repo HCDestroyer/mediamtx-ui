@@ -2,7 +2,8 @@
 
 One app with two modes:
 
-- **Remote control** of **Nodo Radio Cabina** (`apps/radio-encoder`): from a phone on the booth's network, put the
+- **Remote control** of **Nodo Radio Cabina** (`apps/radio-encoder`): from a phone on the booth's network, or from any other through the
+  tunnel, put the
   station on the air, drive the music, fire carts, change events, and speak on the air with the phone's microphone. It
   also opens a booth in the cloud, by its https address.
 - **A booth of its own**: the phone sends its microphone, its music and its carts straight to a station of Nodo Radio, or
@@ -46,6 +47,20 @@ certificate of who answers before sending anything.
   speaker while the microphone is open.
 - `Recorder.kt`: keeps what goes out in `Music/Nodo Radio` (Android 10 or newer).
 
+## The tunnel (`tunnel/`)
+
+The phone joins a Nodo server's WireGuard tunnel with the join code any site gets (`nodo-wg1:…`; the panel's QR has it in
+`nodocabina://tunel?c=`).
+
+- `JoinCode.kt` reads the code and decides what goes through the tunnel, by the same rules as the booth
+  (`apps/radio-encoder/wg/link.go`). `Tunnel.kt` registers a key made on the phone and keeps the tunnel up only while
+  something holds it. Android's VPN is limited to this app.
+- A station can go through it (*Ajustes → Ir por el túnel*): then its server is the one inside the tunnel.
+- A booth in the same tunnel is reached from any network. Sites do not see each other: the server passes the phone on
+  with HTTP CONNECT, only to a booth's remote control (`agent/internal/tunnel/relay.go`). TLS with the booth's pinned
+  certificate goes end to end, so the server sees nothing of it. The phone learns the booth's address in the tunnel from
+  `/api/session`, the first time they meet on the same network.
+
 ## Build
 
 ```bash
@@ -58,6 +73,8 @@ Android 7 or newer; the remote control needs Android System WebView 111 or newer
 
 ## Third-party code
 
-Jetpack Compose, Media3 and Kotlin coroutines, ZXing and `zxing-android-embedded`: all Apache 2.0. LAME (LGPL 2 or later)
+Jetpack Compose, Media3 and Kotlin coroutines, ZXing and `zxing-android-embedded`: all Apache 2.0. WireGuard's tunnel
+library (`com.wireguard.android:tunnel`, Apache 2.0) with wireguard-go (MIT); its package also brings `libwg.so` and
+`libwg-quick.so`, which are GPL and only serve rooted phones: `build.gradle.kts` leaves them out, and they must stay out. LAME (LGPL 2 or later)
 and Opus (BSD), each in a library of its own: see `codecs/BUILD-INFO.txt` and the licences next to it. LAME's library can
 be replaced by another build of it with `codecs/build.sh`.

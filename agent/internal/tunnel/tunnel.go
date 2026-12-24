@@ -22,10 +22,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/netip"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
@@ -176,6 +178,10 @@ type Manager struct {
 	regCancel  context.CancelFunc
 	usePending bool
 
+	// server: phones reaching their booths (relay.go)
+	relays atomic.Int32
+	dial   func(ctx context.Context, network, address string) (net.Conn, error)
+
 	// server: the consumption history of this node and its sites (metrics.go)
 	metrics metricsState
 }
@@ -191,7 +197,7 @@ func New(store Store, k Kernel) (*Manager, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Manager{st: st, store: store, k: k, now: time.Now, prev: map[string]sample{}, http: &http.Client{Timeout: 10 * time.Second}}, nil
+	return &Manager{st: st, store: store, k: k, now: time.Now, prev: map[string]sample{}, http: &http.Client{Timeout: 10 * time.Second}, dial: (&net.Dialer{}).DialContext}, nil
 }
 
 // Restore applies the saved state at start-up. A failure (no WireGuard in the kernel, not root) is reported in

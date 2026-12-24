@@ -5,10 +5,11 @@ import {
 import { Copy, KeyRound, Network, Plus, Trash2 } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
 import { copyText } from "../core/clipboard";
-import { handshakeAge, isEndpoint, isIPv4Cidr, looksLikeJoinCode, parseNetworkList, shortAge, shortBytes } from "../core/agent/tunnels";
+import { handshakeAge, isEndpoint, isIPv4Cidr, joinLink, looksLikeJoinCode, parseNetworkList, shortAge, shortBytes } from "../core/agent/tunnels";
 import type { TunnelPeer, TunnelRemoteConfig, TunnelSiteKind, TunnelView } from "../core/agent/types";
 import { usePrefs } from "../store/prefs";
 import { fmt, t } from "../i18n/es";
+import { QrImage } from "./QrImage";
 
 const KINDS: TunnelSiteKind[] = ["nodo", "mikrotik", "linux"];
 
@@ -73,6 +74,12 @@ function RemoteConfigPanel({ name, config, onDone }: { name: string; config: Tun
       ) : null}
       <p className="text-sm">{how}</p>
       <CopyBlock text={config.text} label={fmt(t.tunnels.configTitle, { name })} />
+      {config.kind === "nodo" ? (
+        <div className="flex flex-wrap items-center gap-4">
+          <QrImage text={joinLink(config.text)} label={t.tunnels.configQr} testId="tunnel-qr" large />
+          <p className="min-w-0 flex-1 basis-52 text-sm">{t.tunnels.configPhone}</p>
+        </div>
+      ) : null}
       <div>
         <Button size="sm" onPress={onDone}>{t.tunnels.done}</Button>
       </div>

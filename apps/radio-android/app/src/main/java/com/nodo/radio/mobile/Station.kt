@@ -23,6 +23,8 @@ data class Station(
     val password: String,
     val user: String = "source",
     val quality: Quality = Quality.SAME,
+    /** Goes to the server inside the phone's tunnel, wherever host says. */
+    val tunnel: Boolean = false,
     /** What the station was last heard to send, to be like it even when nobody is on the air. */
     val shape: Shape? = null,
 ) {
@@ -99,7 +101,7 @@ val CODECS = setOf("mp3", "aac", "opus")
 
 fun stationsToJson(l: List<Station>): String = JSONArray(l.map { s ->
     JSONObject().put("id", s.id).put("name", s.name).put("host", s.host).put("port", s.port).put("tls", s.tls)
-        .put("mount", s.mount).put("password", s.password).put("user", s.user).put("quality", s.quality.name)
+        .put("mount", s.mount).put("password", s.password).put("user", s.user).put("quality", s.quality.name).put("tunnel", s.tunnel)
         .also { o -> s.shape?.let { o.put("shape", shapeToJson(it)) } }
 }).toString()
 
@@ -110,7 +112,7 @@ fun stationsFromJson(s: String): List<Station> = runCatching {
             Station(
                 getString("id"), getString("name"), getString("host"), getInt("port"), getBoolean("tls"), getString("mount"),
                 getString("password"), optString("user", "source"),
-                Quality.entries.firstOrNull { it.name == optString("quality") } ?: Quality.SAME, optJSONObject("shape")?.let(::shapeFromJson),
+                Quality.entries.firstOrNull { it.name == optString("quality") } ?: Quality.SAME, optBoolean("tunnel"), optJSONObject("shape")?.let(::shapeFromJson),
             )
         }
     }
@@ -119,7 +121,7 @@ fun stationsFromJson(s: String): List<Station> = runCatching {
 /** The same input added again takes the place of the old one, and keeps what was chosen for it. */
 fun List<Station>.withStation(s: Station): List<Station> {
     val old = firstOrNull { it.id == s.id || it.same == s.same } ?: return this + s
-    val next = if (old.id == s.id) s else s.copy(id = old.id, quality = old.quality, shape = old.shape)
+    val next = if (old.id == s.id) s else s.copy(id = old.id, quality = old.quality, tunnel = old.tunnel, shape = old.shape)
     return map { if (it.id == old.id) next else it }
 }
 

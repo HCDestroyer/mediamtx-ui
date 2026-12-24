@@ -47,6 +47,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="nodocabina" android:host="vincular" />
                 <data android:scheme="nodocabina" android:host="emisora" />
+                <data android:scheme="nodocabina" android:host="tunel" />
             </intent-filter>
         </activity>
         <service android:name=".mobile.AirService" android:exported="false" android:foregroundServiceType="microphone|mediaPlayback" />

@@ -9,6 +9,8 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -46,9 +48,13 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
+import androidx.webkit.WebViewFeature
 import com.nodo.radio.R
 import com.nodo.radio.core.Booth
 import com.nodo.radio.core.BoothClient
+import com.nodo.radio.core.Relay
 import com.nodo.radio.core.fingerOf
 import com.nodo.radio.core.sameOrigin
 
@@ -71,7 +77,7 @@ private fun engine(context: Context): Int =
 /** The booth's own page. On the network its certificate is signed by nobody: the only one taken is the one this phone
  * paired with. */
 @Composable
-fun BoothPage(booth: Booth, attempt: Int, onLeave: () -> Unit, onLost: () -> Unit) {
+fun BoothPage(booth: Booth, relay: Relay?, attempt: Int, onLeave: () -> Unit, onLost: () -> Unit) {
     val context = LocalContext.current
     if (remember { engine(context) } < OLDEST_ENGINE) {
         BackHandler { onLeave() }
@@ -82,12 +88,12 @@ fun BoothPage(booth: Booth, attempt: Int, onLeave: () -> Unit, onLost: () -> Uni
         }
         return
     }
-    key(booth.url, attempt) { Web(booth, onLeave, onLost) }
+    key(booth.url, attempt) { Web(booth, relay, onLeave, onLost) }
 }
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun Web(booth: Booth, onLeave: () -> Unit, onLost: () -> Unit) {
+private fun Web(booth: Booth, relay: Relay?, onLeave: () -> Unit, onLost: () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val lost by rememberUpdatedState(onLost)
@@ -123,9 +129,11 @@ private fun Web(booth: Booth, onLeave: () -> Unit, onLost: () -> Unit) {
                 override fun onPermissionRequestCanceled(request: PermissionRequest) { if (asking == request) asking = null }
             }
             val cookies = CookieManager.getInstance()
-            if (booth.cloud.isEmpty()) {
-                cookies.setCookie(booth.url, "${BoothClient.COOKIE}=${booth.token}; Path=/; Secure; HttpOnly; SameSite=Strict") { loadUrl(booth.url) }
-            } else loadUrl(booth.url)
+            through(relay) {
+                if (booth.cloud.isEmpty()) {
+                    cookies.setCookie(booth.url, "${BoothClient.COOKIE}=${booth.token}; Path=/; Secure; HttpOnly; SameSite=Strict") { loadUrl(booth.url) }
+                } else loadUrl(booth.url)
+            }
         }
     }
     DisposableEffect(owner) {
@@ -142,6 +150,15 @@ private fun Web(booth: Booth, onLeave: () -> Unit, onLost: () -> Unit) {
     }
     BackHandler { view.evaluateJavascript("!!(window.cabinaBack && window.cabinaBack())") { if (it != "true") onLeave() } }
     AndroidView({ view }, Modifier.fillMaxSize())
+}
+
+/** Sets how the app's pages reach the network, straight or by a relay, and goes on once it is so. */
+private fun through(relay: Relay?, then: () -> Unit) {
+    if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) return then() // the page says it cannot open
+    val main = Handler(Looper.getMainLooper())
+    val proxy = ProxyController.getInstance()
+    if (relay == null) proxy.clearProxyOverride({ main.post(it) }, then)
+    else proxy.setProxyOverride(ProxyConfig.Builder().addProxyRule("http://${relay.host}:${relay.port}").build(), { main.post(it) }, then)
 }
 
 private class PageClient(private val booth: Booth, private val onLost: () -> Unit) : WebViewClient() {

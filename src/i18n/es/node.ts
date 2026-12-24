@@ -86,6 +86,8 @@ export const tunnels = {
   added: "Sitio agregado",
   configTitle: "Configuración de {name}",
   configOnce: "Se muestra una sola vez y contiene una clave secreta: cópiala ahora y pásala por un canal seguro.",
+  configQr: "Código de unión para el celular",
+  configPhone: "¿Es un celular? Escanea este código con la app Nodo Radio. Así transmite por el túnel, y maneja desde cualquier red una cabina que esté en el mismo túnel.",
   configNodo: "Pega este código en el otro Nodo (Ajustes → Túneles → Unirse) o en la cabina de Nodo Radio (Red → Túnel WireGuard).",
   configMikrotik: "Pega estos comandos en la terminal del MikroTik.",
   configLinux: "Guárdalo como /etc/wireguard/wg0.conf y ejecuta wg-quick up wg0.",
