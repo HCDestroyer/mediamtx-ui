@@ -45,24 +45,26 @@ def level(x, rate):
     return x * (0.12 / rms)
 
 
-# DEPTH lowers the voice, its pitch and its body together, by playing it slower: a bigger man, who takes his time.
-DEPTH = float(os.environ.get("DEPTH", "0.80"))
+# DEPTH lowers the voice, its pitch and its body together, by playing it slower: a bigger man.
+DEPTH = float(os.environ.get("DEPTH", "0.75"))
+# PACE makes him say it quicker before that, so that the deep voice flows instead of dragging.
+PACE = float(os.environ.get("PACE", "0.84"))
 # RADIO is what a station's microphone does: weight below, less nose, presence above, and an even strength.
-RADIO = ("highpass=f=55,bass=g=5:f=130:w=0.8,equalizer=f=420:t=q:w=1:g=-2.5,equalizer=f=3200:t=q:w=0.9:g=3.5,"
+RADIO = ("highpass=f=55,bass=g=6:f=125:w=0.8,equalizer=f=420:t=q:w=1:g=-2.5,equalizer=f=3200:t=q:w=0.9:g=3.5,"
          "acompressor=threshold=0.09:ratio=3:attack=8:release=160:makeup=1.6,alimiter=limit=0.89:level=false")
 TAKES = 8
-PAUSE = 0.16  # seconds, at least, between the hour and the minutes
+PAUSE = 0.12  # seconds between the hour and the minutes, as heard
 
 voice = PiperVoice.load(sys.argv[1], include_alignments=True)
 out = sys.argv[2]
 rate = voice.config.sample_rate
 # Little chance in the voice: a radio's clock always sounds the same.
-conf = SynthesisConfig(length_scale=1.0, noise_scale=0.4, noise_w_scale=0.2)
+conf = SynthesisConfig(length_scale=PACE, noise_scale=0.4, noise_w_scale=0.2)
 
 
 def says(text):
     """The takes of a sentence and how long each of its sounds is. They are kept: another DEPTH needs no new ones."""
-    kept = os.path.join(sys.argv[3], hashlib.sha1(f"{text}{TAKES}".encode()).hexdigest()[:16] + ".pickle")
+    kept = os.path.join(sys.argv[3], hashlib.sha1(f"{text}{TAKES}{PACE}".encode()).hexdigest()[:16] + ".pickle")
     if not os.path.exists(kept):
         got = []
         for _ in range(TAKES):
@@ -85,19 +87,21 @@ def takes(job):
         if abs(int(ends[-1]) - len(x)) > rate // 50:
             raise SystemExit(f"{text}: the marks do not add up")
         comma = next(i for i, (p, _) in enumerate(marks) if p == ",")
-        a, b = int(ends[comma - 1]), int(ends[comma])
-        # The quietest moment of the pause.
+        a, b = int(ends[comma - 1]), int(ends[comma + (marks[comma + 1][0] == " ")])
+        # The quietest moment of the pause, of which only PAUSE is kept.
         win = rate // 100
         spots = range(a, max(a + 1, b - win), win // 4)
         at = min(spots, key=lambda i: float(np.mean(x[i:i + win] ** 2))) + win // 2
-        quiet = float(np.sqrt(np.mean(x[at - win // 2:at + win // 2] ** 2)))
-        y, said = (x[:at], marks[:comma]) if half == 0 else (x[at:], marks[comma + 1:])
-        y = y.copy()
-        n = rate // 200
-        y[:n] *= np.linspace(0, 1, n)
-        y[-n:] *= np.linspace(1, 0, n)
-        rest = (at - a if half == 0 else b - at) / rate  # what it has of the pause
-        y = np.concatenate([y, np.zeros(int(max(0, PAUSE / 2 - rest) * rate), np.float32)][::1 if half == 0 else -1])
+        rest = int(PAUSE / 2 * DEPTH * rate)
+        if half == 0:
+            y, said, end = x[:min(at, a + rest)].copy(), marks[:comma], slice(-win, None)
+        else:
+            y, said, end = x[max(at, b - rest):].copy(), marks[comma + 1:], slice(0, win)
+        quiet = float(np.sqrt(np.mean(y[end] ** 2)))
+        y[:win] *= np.linspace(0, 1, win)
+        y[-win:] *= np.linspace(1, 0, win)
+        short = np.zeros(max(0, rest - (at - a if half == 0 else b - at)), np.float32)
+        y = np.concatenate([y, short] if half == 0 else [short, y])
         got.append((y, [(p, n / rate) for p, n in said if p.isalpha()], quiet))
     return got
 
