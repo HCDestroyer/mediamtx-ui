@@ -41,6 +41,8 @@ export function engineError(raw: string): string {
   if (m.includes("speed test failed") || m.includes("got nothing of the test")) return E.speed;
   if (m.includes("already has a source")) return E.busy;
   if (m.includes("too many wrong")) return E.tooMany;
+  if (m.includes("too many people signing in")) return E.queue;
+  if (m.includes("title file of a cloud booth")) return E.titleFile;
   if (m.includes("no such station")) return E.station;
   if (m.includes("password") && !m.includes("stream id")) return E.password;
   if (m.includes("srt server refused")) return E.srtRefused;
@@ -65,6 +67,7 @@ function autoError(raw: string, m: string): string {
   if (m.includes("list needs a name")) return E.listName;
   if (m.includes("list has no files")) return E.listEmpty;
   if (m.includes("no such list")) return E.noList;
+  if (m.includes("list is an m3u")) return E.listKind;
   if (m.includes("the time is hh:mm")) return E.time;
   return "";
 }

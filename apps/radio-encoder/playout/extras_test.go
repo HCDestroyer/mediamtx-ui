@@ -14,6 +14,7 @@ import (
 // newPlaying makes a player in assisted mode with one long track queued and playing.
 func newPlaying(t *testing.T, ff, dir string) (*Player, capture.Source) {
 	t.Helper()
+	_ = os.MkdirAll(filepath.Join(dir, "music"), 0o755)
 	tone(t, ff, filepath.Join(dir, "music", "largo.mp3"), 300, 20, 0, 0, 0.3, "Artista", "Largo")
 	lib, _ := OpenLibrary(filepath.Join(dir, "library.json"), ff)
 	_ = lib.SetFolders([]string{filepath.Join(dir, "music")})

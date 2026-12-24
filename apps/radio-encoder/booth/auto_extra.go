@@ -26,7 +26,7 @@ func extraAPI(w http.ResponseWriter, r *http.Request, p *playout.Player, fail fu
 	}
 	switch route {
 	case "GET /api/library/wave":
-		v, err := p.Wave(r.Context(), r.URL.Query().Get("path"))
+		v, err := p.Wave(r.URL.Query().Get("path"))
 		if err != nil {
 			fail(err)
 			return true

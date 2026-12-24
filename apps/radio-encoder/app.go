@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"nodo/radioenc/booth"
@@ -41,14 +42,14 @@ func serve(args []string) {
 	if !b.HasPassword() {
 		fail(errors.New("the cloud booth needs a password first: nodo-radio-encoder password -settings " + *settings))
 	}
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM) // SIGTERM: a service that stops
 	defer cancel()
-	b.Start(ctx)
-	defer b.Close()
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		fail(err)
 	}
+	b.Start(ctx)
+	defer b.Close()
 	srv := &http.Server{Handler: booth.NewCloudServer(b, web.UI()), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()

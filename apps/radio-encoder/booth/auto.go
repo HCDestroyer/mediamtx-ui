@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"nodo/radioenc/capture"
+	"nodo/radioenc/keep"
 	"nodo/radioenc/playout"
 )
 
@@ -20,7 +21,13 @@ const AutoInput = "auto"
 // startAuto opens the library and the player, kept next to the settings. b.mu is held.
 func (b *Booth) startAuto() {
 	dir := filepath.Dir(b.path)
-	lib, err := playout.OpenLibrary(filepath.Join(dir, "library.json"), b.ffmpeg)
+	path := filepath.Join(dir, "library.json")
+	lib, err := playout.OpenLibrary(path, b.ffmpeg)
+	if errors.Is(err, keep.ErrDamaged) { // it stays in library.json.bad
+		log.Printf("library: %v (starting empty)", err)
+		_ = keep.Remove(path)
+		lib, err = playout.OpenLibrary(path, b.ffmpeg)
+	}
 	if err != nil {
 		log.Printf("library: %v (starting empty)", err)
 		lib, _ = playout.OpenLibrary(filepath.Join(dir, "library-new.json"), b.ffmpeg)

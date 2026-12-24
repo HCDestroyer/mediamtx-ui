@@ -19,12 +19,14 @@ import (
 )
 
 const (
-	dialTimeout  = 10 * time.Second
-	writeTimeout = 10 * time.Second
+	dialTimeout = 10 * time.Second
 	// srtLatency is SRT's receive window unless the address says otherwise (?latency=<ms>).
 	srtLatency = 200 * time.Millisecond
 	tsPacket   = 188
 )
+
+// writeTimeout is how long the network may take no data before the connection counts as lost.
+var writeTimeout = 10 * time.Second
 
 // errRefused is a refusal that waiting will not fix by itself (wrong password, no such station).
 type errRefused struct{ msg string }

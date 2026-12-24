@@ -29,5 +29,7 @@ describe("the booth's lists and advertising", () => {
     expect(engineError("no file at D:\\Cuñas\\x.mp3")).toBe("No hay ningún archivo en D:\\Cuñas\\x.mp3");
     expect(engineError("the event of 10:00 plays this list: change that event first")).toContain("evento");
     expect(engineError("the break has no spots for today")).toContain("vigente");
+    expect(engineError("the list is an M3U, M3U8 or PLS file")).toContain("PLS");
+    expect(engineError("the title file of a cloud booth is a .txt")).toContain(".txt");
   });
 });

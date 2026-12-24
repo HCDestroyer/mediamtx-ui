@@ -300,6 +300,9 @@ func (w *wasapi) loop(cc *com, conv func(unsafe.Pointer, int) []float32) error {
 		if got {
 			last = now
 		} else if gap := now.Sub(last); gap >= idleFill {
+			if gap > time.Second { // the computer slept: that time is gone
+				gap, last = time.Second, now.Add(-time.Second)
+			}
 			frames := int(gap.Seconds() * float64(w.f.Rate))
 			w.push(make([]float32, frames*w.f.Channels))
 			last = last.Add(time.Duration(float64(frames) / float64(w.f.Rate) * float64(time.Second)))

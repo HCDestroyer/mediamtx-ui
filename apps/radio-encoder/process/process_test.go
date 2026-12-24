@@ -177,3 +177,18 @@ func BenchmarkProcess(b *testing.B) {
 		run(p, block) // one second of audio
 	}
 }
+
+func TestBrokenSamplesLeaveNoTrace(t *testing.T) {
+	p := New(Settings{Level: true})
+	b := tone(1, 440, -30)
+	b[1000], b[1001], b[5000] = float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))
+	for _, v := range run(p, b) {
+		if v != v || math.IsInf(float64(v), 0) {
+			t.Fatal("it went out")
+		}
+	}
+	run(p, tone(20, 440, -30))
+	if g := p.Status().Gain; g < 3 {
+		t.Fatalf("the leveller is stuck at %v dB", g)
+	}
+}

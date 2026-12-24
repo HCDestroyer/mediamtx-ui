@@ -12,7 +12,11 @@ import (
 	"time"
 )
 
-const chunkFrames = 4096
+const (
+	chunkFrames = 4096
+	// stuckAfter is how many seconds a deck may keep the station waiting before the next track takes its place.
+	stuckAfter = 5
+)
 
 // deck plays one track: its FFmpeg decodes ahead into a buffer, and the player takes frames from it as the clock
 // asks. A deck that has not decoded enough yet gives silence instead of making the station wait.
@@ -34,6 +38,7 @@ type deck struct {
 	sounding      bool  // its turn came: it is mixed into the station
 	given         int64 // frames it gave; its title goes out with the first ones
 	announced     bool
+	starved       int // frames of silence since it last gave any
 	mu            sync.Mutex
 	err           string // FFmpeg's last words, when it could not decode the file
 }
@@ -83,7 +88,7 @@ func (d *deck) decode(ctx context.Context, ffmpeg string, start float64) {
 		if n > 0 {
 			c := make([]float32, n/4)
 			for i := range c {
-				c[i] = math.Float32frombits(binary.LittleEndian.Uint32(buf[4*i:]))
+				c[i] = clean(math.Float32frombits(binary.LittleEndian.Uint32(buf[4*i:])))
 			}
 			select {
 			case d.chunks <- c:
@@ -109,8 +114,12 @@ func (d *deck) take(dst []float32, frames int) int {
 					d.eof = true
 					return got
 				}
-				d.pending = c
+				d.pending, d.starved = c, 0
 			default:
+				if d.starved += frames - got; d.starved > stuckAfter*Rate {
+					d.setErr("the file stopped answering")
+					d.eof = true
+				}
 				return got // not decoded yet: silence for now
 			}
 		}

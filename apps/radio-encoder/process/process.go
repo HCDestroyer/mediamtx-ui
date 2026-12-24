@@ -117,6 +117,11 @@ func (p *Processor) Process(b []float32, rate, channels int) {
 	if rate != p.rate || channels != p.ch {
 		p.start(rate, channels)
 	}
+	for i, v := range b { // one broken sample would stay in the filters for good
+		if v != v || v > math.MaxFloat32 || v < -math.MaxFloat32 {
+			b[i] = 0
+		}
+	}
 	frames := len(b) / channels
 	// Small steps, so a long block is followed as closely as a short one.
 	for at := 0; at < frames; {

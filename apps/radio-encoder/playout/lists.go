@@ -93,9 +93,11 @@ func (p *Player) SaveList(l List) (string, error) {
 		}
 	}
 	l.Paths = paths
+	p.listing.Lock()
+	defer p.listing.Unlock()
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	lists := slices.Clone(p.lists)
+	p.mu.Unlock()
 	if l.ID == "" {
 		if len(lists) >= maxLists {
 			return "", errors.New("there are too many lists")
@@ -110,29 +112,36 @@ func (p *Player) SaveList(l List) (string, error) {
 	if err := saveJSON(p.listsPath(), lists); err != nil {
 		return "", err
 	}
+	p.mu.Lock()
 	p.lists = lists
+	p.mu.Unlock()
 	p.learn(l.Paths, false)
 	return l.ID, nil
 }
 
 // DeleteList forgets a list; its files stay.
 func (p *Player) DeleteList(id string) error {
+	p.listing.Lock()
+	defer p.listing.Unlock()
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	i := listAt(p.lists, id)
+	old, events := p.lists, p.events
+	p.mu.Unlock()
+	i := listAt(old, id)
 	if i < 0 {
 		return ErrNoList
 	}
-	for _, e := range p.events {
+	for _, e := range events {
 		if e.List == id {
 			return errors.New("the event of " + e.Time + " plays this list: change that event first")
 		}
 	}
-	lists := slices.Delete(slices.Clone(p.lists), i, i+1)
+	lists := slices.Delete(slices.Clone(old), i, i+1)
 	if err := saveJSON(p.listsPath(), lists); err != nil {
 		return err
 	}
+	p.mu.Lock()
 	p.lists = lists
+	p.mu.Unlock()
 	return nil
 }
 
@@ -156,9 +165,9 @@ func (p *Player) QueueList(id string, next bool) error {
 		return err
 	}
 	var items []Item
-	for _, path := range l.Paths {
-		if t, err := p.resolve(path); err == nil {
-			items = append(items, Item{Track: t})
+	for _, t := range p.resolveAll(l.Paths, resolveWait) {
+		if t != nil {
+			items = append(items, Item{Track: *t})
 		}
 	}
 	if len(items) == 0 {
@@ -262,6 +271,9 @@ func (p *Player) insertLocked(items []Item, at int) {
 func (p *Player) insertEvent(items []Item, name string, cut bool, now time.Time) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.ctx.Err() != nil { // its files took so long that the booth closed
+		return
+	}
 	if p.next != nil && !p.next.sounding {
 		p.dropNextLocked()
 	}

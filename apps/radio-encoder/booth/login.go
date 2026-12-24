@@ -6,7 +6,9 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"os"
 )
 
 const loginRounds = 210000
@@ -71,7 +73,21 @@ func (b *Booth) HasPassword() bool {
 
 func (b *Booth) checkPassword(password string) bool {
 	b.mu.Lock()
+	b.readLogin()
 	l := b.set.Login
 	b.mu.Unlock()
 	return l.matches(password)
+}
+
+// readLogin takes the password of the settings file, which the password command changes while the booth runs. b.mu is
+// held.
+func (b *Booth) readLogin() {
+	raw, err := os.ReadFile(b.path)
+	if err != nil {
+		return
+	}
+	var v struct{ Login *Login }
+	if json.Unmarshal(raw, &v) == nil && v.Login != nil && (b.set.Login == nil || *v.Login != *b.set.Login) {
+		b.set.Login = v.Login
+	}
 }

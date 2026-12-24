@@ -405,7 +405,10 @@ func (e *Engine) runOutput(ctx context.Context, o *output) {
 			retry = retryMin
 		}
 		e.mu.Lock()
-		on := e.onAir
+		on, inCh := e.onAir, e.inCh
+		if errors.Is(err, errNoInput) && e.input.Running { // it came back meanwhile
+			inCh = closedCh
+		}
 		e.mu.Unlock()
 		if !on {
 			e.set(o, func(s *OutputStatus) {
@@ -424,11 +427,23 @@ func (e *Engine) runOutput(ctx context.Context, o *output) {
 			}
 			s.State, s.Error, s.Retry = StateRetrying, msg, time.Now().Add(retry)
 		})
-		sleep(ctx, retry)
-		retry = min(retry*2, retryMax)
+		t := time.NewTimer(retry)
+		select {
+		case <-ctx.Done():
+		case <-t.C:
+			retry = min(retry*2, retryMax)
+		case <-inCh: // the input is back: so is the output
+			retry = retryMin
+		}
+		t.Stop()
 	}
 	e.set(o, func(s *OutputStatus) { s.State = StateOff })
 }
+
+var (
+	errNoInput = errors.New("the input is not working")
+	closedCh   = func() chan struct{} { c := make(chan struct{}); close(c); return c }()
+)
 
 // session is one connection of an output, until it fails or the booth goes off the air.
 func (e *Engine) session(ctx context.Context, o *output) error {
@@ -436,7 +451,7 @@ func (e *Engine) session(ctx context.Context, o *output) error {
 	f, running, airCh, inCh, station := e.input.Format, e.input.Running, e.airCh, e.inCh, e.cfg.Station
 	e.mu.Unlock()
 	if !running {
-		return errors.New("the input is not working")
+		return errNoInput
 	}
 	c := codecs[o.cfg.Codec]
 	muxer := c.muxer

@@ -99,11 +99,11 @@ func (e *encoder) give(b []float32) {
 
 // stop ends FFmpeg and says what it last complained about.
 func (e *encoder) stop() string {
-	close(e.pcm)
-	e.wg.Wait()
-	if e.cmd.Process != nil {
+	if e.cmd.Process != nil { // first: nobody reads what it writes any more, so it may be stuck with feed behind it
 		_ = e.cmd.Process.Kill()
 	}
+	close(e.pcm)
+	e.wg.Wait()
 	_ = e.cmd.Wait()
 	return e.stderr.last()
 }

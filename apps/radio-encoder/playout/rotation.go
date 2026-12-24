@@ -3,10 +3,8 @@ package playout
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"math"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -36,9 +34,7 @@ const maxSlots = 60
 func (p *Player) clocksPath() string { return filepath.Join(filepath.Dir(p.statePath), "clocks.json") }
 
 func (p *Player) loadClocks() {
-	if raw, err := os.ReadFile(p.clocksPath()); err == nil {
-		_ = json.Unmarshal(raw, &p.clocks)
-	}
+	loadJSON(p.clocksPath(), &p.clocks)
 }
 
 // Clocks lists the clocks.
@@ -88,15 +84,7 @@ func (p *Player) SetClocks(clocks []Clock) error {
 			c.ID = "c" + hex.EncodeToString(b)
 		}
 	}
-	raw, err := json.MarshalIndent(clocks, "", "  ")
-	if err != nil {
-		return err
-	}
-	tmp := p.clocksPath() + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, p.clocksPath()); err != nil {
+	if err := saveJSON(p.clocksPath(), clocks); err != nil {
 		return err
 	}
 	p.mu.Lock()

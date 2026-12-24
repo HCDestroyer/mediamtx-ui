@@ -27,14 +27,14 @@ func TestMarks(t *testing.T) {
 	_ = p.SetMode(ModeAssisted)
 
 	// The waveform shows the two seconds of silence, and measures the track on the way.
-	w, err := p.Wave(context.Background(), one)
+	w, err := p.Wave(one)
 	if err != nil || !w.Track.Analyzed || w.Step != 0.02 || math.Abs(w.Length-12) > 0.2 {
 		t.Fatalf("wave %v: length %.2f step %v", err, w.Length, w.Step)
 	}
 	if got := len(w.Peaks); math.Abs(float64(got)*w.Step-w.Length) > 0.05 || w.Peaks[50] > 2 || w.Peaks[200] < 45 || w.Peaks[200] > 62 {
 		t.Fatalf("%d peaks, silence %d, tone %d", got, w.Peaks[50], w.Peaks[200])
 	}
-	if _, err := p.Wave(context.Background(), filepath.Join(dir, "auto.json")); err != ErrNoTrack {
+	if _, err := p.Wave(filepath.Join(dir, "auto.json")); err != ErrNoTrack {
 		t.Fatalf("a file outside the library: %v", err)
 	}
 

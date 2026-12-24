@@ -129,6 +129,22 @@ En Audio, «Escuchar el aire» suena en los parlantes o audífonos de la computa
 (WASAPI en modo compartido, con unos 40 ms de búfer). Con el micrófono abierto se calla, salvo que se marque lo
 contrario (audífonos). En otros sistemas todavía no hay salida de sonido.
 
+## Cortes de luz y archivos dañados
+
+Cada archivo de ajustes se escribe entero y se asegura en disco antes de ocupar el lugar del anterior (`keep/`). Al
+abrir, la cabina guarda junto a cada uno una copia del que leyó bien (`.bak`); si uno aparece dañado, la copia toma su
+lugar y el dañado queda en `.bad`. La cola de la automatización guarda lo que sabe de sus archivos, así que volver al
+aire no espera a un disco de red.
+
+Un archivo que deja de contestar mientras suena se salta a los 5 segundos. Un evento cuyo disco no contesta no frena a
+los demás: usa los archivos que respondan en 90 segundos.
+
+## La cabina en la nube, por seguridad
+
+Detrás de un proxy en la misma máquina, los intentos de clave se cuentan por la última dirección de `X-Forwarded-For`:
+el proxy tiene que escribirla o agregarla, no pasar la del visitante tal cual. Las listas que importa son M3U, M3U8 y
+PLS, y el archivo del título un `.txt`. La clave se puede cambiar con `password` mientras la cabina corre.
+
 ## Versión nueva y copia de los ajustes
 
 La cabina pregunta a los servidores Nodo Radio de sus salidas si ofrecen una versión más nueva (`GET /nodo/cabina`, con

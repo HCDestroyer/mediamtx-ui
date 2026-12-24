@@ -18,7 +18,8 @@ func (b *Booth) startTunnel() {
 	if b.set.Tunnel == nil {
 		return
 	}
-	l, err := wg.Start(*b.set.Tunnel, b.saveTunnel)
+	var l *wg.Link // set before b.mu is let go, which saveTunnel waits for
+	l, err := wg.Start(*b.set.Tunnel, func(st wg.State) error { return b.saveTunnel(&l, st) })
 	if err != nil {
 		b.tunErr = err.Error()
 		return
@@ -28,11 +29,11 @@ func (b *Booth) startTunnel() {
 }
 
 // saveTunnel keeps the tunnel's state when the link changes it (its own key, once registered).
-func (b *Booth) saveTunnel(st wg.State) error {
+func (b *Booth) saveTunnel(from **wg.Link, st wg.State) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.set.Tunnel == nil {
-		return nil // left meanwhile
+	if b.set.Tunnel == nil || b.link == nil || b.link != *from {
+		return nil // left meanwhile, or another one took its place
 	}
 	s := b.set
 	s.Tunnel = &st

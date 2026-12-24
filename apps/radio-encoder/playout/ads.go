@@ -251,6 +251,16 @@ func (p *Player) playBreak(id string, now time.Time) error {
 	if name == "" {
 		name = ActBreak
 	}
+	paths := []string{b.Open, b.Close}
+	for _, id := range b.Spots {
+		paths = append(paths, byID[id].Path)
+	}
+	files := map[string]Track{} // what could be read of them
+	for _, t := range p.resolveAll(paths, resolveWait) {
+		if t != nil {
+			files[t.Path] = *t
+		}
+	}
 	var items []Item
 	want := len(b.Spots)
 	if b.Max > 0 {
@@ -264,8 +274,8 @@ func (p *Player) playBreak(id string, now time.Time) error {
 		if !s.runs(now) {
 			continue
 		}
-		t, err := p.resolve(s.Path)
-		if err != nil {
+		t, ok := files[s.Path]
+		if !ok {
 			continue // its file is missing: the others still go out
 		}
 		items = append(items, Item{Track: t, Quiet: true, Ad: &AdRef{Advertiser: s.Advertiser, Name: s.Name, Break: b.Name}})
@@ -274,7 +284,7 @@ func (p *Player) playBreak(id string, now time.Time) error {
 		return ErrNoSpots
 	}
 	jingle := func(path string) []Item {
-		if t, err := p.resolve(path); path != "" && err == nil {
+		if t, ok := files[path]; ok {
 			return []Item{{Track: t, Quiet: true}}
 		}
 		return nil

@@ -7,13 +7,13 @@ import (
 	"math"
 	"math/rand/v2"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"nodo/radioenc/capture"
+	"nodo/radioenc/keep"
 )
 
 // Modes of the player.
@@ -124,6 +124,7 @@ type Player struct {
 	duck    float32
 	// mic is the open microphone; openMic opens a device (capture.Open, or a test's).
 	mic                        *mic
+	micTurn                    sync.Mutex // one opening or closing at a time
 	micDevice, micName, micErr string
 	openMic                    func(string) (capture.Source, error)
 	// events are the timed events; fired holds the minute each one last ran.
@@ -141,6 +142,7 @@ type Player struct {
 	ads     Ads
 	breakAt map[string]int
 	lists   []List
+	listing sync.Mutex // one change of the lists at a time: they are written without mu
 	// isLive says whether any output is on the air (nil: always); live is its last answer.
 	isLive func() bool
 	live   bool
@@ -157,10 +159,12 @@ type playerFile struct {
 	Pos     float64  `json:"pos,omitempty"`
 	Queue   []string `json:"queue"`
 	// Items says what the ones that are not just a track are: by their place in Queue, and "" the current one.
-	Items   map[string]savedItem `json:"items,omitempty"`
-	BreakAt map[string]int       `json:"breakAt,omitempty"`
-	Log     []Played             `json:"log,omitempty"`
-	Mic     string               `json:"mic,omitempty"` // the microphone's device (it always starts closed)
+	Items map[string]savedItem `json:"items,omitempty"`
+	// Tracks is what was known of those files, by path: a start does not wait to read them again.
+	Tracks  map[string]Track `json:"tracks,omitempty"`
+	BreakAt map[string]int   `json:"breakAt,omitempty"`
+	Log     []Played         `json:"log,omitempty"`
+	Mic     string           `json:"mic,omitempty"` // the microphone's device (it always starts closed)
 }
 
 // savedItem is what a queued track keeps besides its file.
@@ -182,27 +186,9 @@ func NewPlayer(ctx context.Context, lib *Library, ffmpeg, statePath string, onTi
 		busy: map[string]bool{}, saveCh: make(chan struct{}, 1), logCh: make(chan Played, 256), openMic: capture.Open,
 		fired: map[string]string{}, outside: map[string]Track{}, slot: map[string]int{}, breakAt: map[string]int{}}
 	p.ctx, p.cancel = context.WithCancel(ctx)
-	if raw, err := os.ReadFile(statePath); err == nil {
-		var f playerFile
-		if json.Unmarshal(raw, &f) == nil {
-			if f.Mode == ModeAssisted {
-				p.mode = ModeAssisted
-			}
-			p.playing, p.log, p.micDevice = f.Playing, f.Log, f.Mic
-			if t, err := p.resolve(f.Current); err == nil && f.Current != "" {
-				p.queue = append(p.queue, f.Items[""].on(p.item(t, false)))
-				p.queue[0].start = f.Pos
-			}
-			if f.BreakAt != nil {
-				p.breakAt = f.BreakAt
-			}
-			for i, path := range f.Queue {
-				if t, err := p.resolve(path); err == nil {
-					p.queue = append(p.queue, f.Items[strconv.Itoa(i)].on(p.item(t, false)))
-				}
-			}
-		}
-	}
+	var f playerFile
+	loadJSON(statePath, &f)
+	p.pickUp(f)
 	p.loadCarts()
 	p.loadEvents()
 	p.loadClocks()
@@ -216,6 +202,42 @@ func NewPlayer(ctx context.Context, lib *Library, ffmpeg, statePath string, onTi
 	p.fillLocked()
 	p.mu.Unlock()
 	return p
+}
+
+// pickUp goes on where the last run left.
+func (p *Player) pickUp(f playerFile) {
+	if f.Mode == ModeAssisted {
+		p.mode = ModeAssisted
+	}
+	p.playing, p.log, p.micDevice = f.Playing, f.Log, f.Mic
+	if f.BreakAt != nil {
+		p.breakAt = f.BreakAt
+	}
+	known := map[string]Track{}
+	var ask []string
+	for _, path := range append([]string{f.Current}, f.Queue...) {
+		if t, ok := p.lib.Track(path); ok {
+			known[path] = t
+		} else if t, ok := f.Tracks[path]; ok && t.Path == path {
+			known[path], p.outside[path] = t, t
+		} else if path != "" {
+			ask = append(ask, path)
+		}
+	}
+	for _, t := range p.resolveAll(ask, startWait) {
+		if t != nil {
+			known[t.Path] = *t
+		}
+	}
+	if t, ok := known[f.Current]; ok {
+		p.queue = append(p.queue, f.Items[""].on(p.item(t, false)))
+		p.queue[0].start = f.Pos
+	}
+	for i, path := range f.Queue {
+		if t, ok := known[path]; ok {
+			p.queue = append(p.queue, f.Items[strconv.Itoa(i)].on(p.item(t, false)))
+		}
+	}
 }
 
 // Close stops the automation and keeps its state for the next start.
@@ -336,15 +358,15 @@ func (p *Player) Add(path string, at int) (Item, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	it := p.item(t, false)
+	if at == 0 && p.next != nil && !p.next.sounding { // it goes before the one decoding ahead
+		p.dropNextLocked()
+	}
 	// The operator's tracks go before the ones the player chose.
 	firstAuto := p.operatorEndLocked()
 	if at < 0 || at > firstAuto {
 		at = firstAuto
 	}
 	p.queue = append(p.queue[:at], append([]Item{it}, p.queue[at:]...)...)
-	if at == 0 && p.next != nil && !p.next.sounding { // it goes before the one decoding ahead
-		p.dropNextLocked()
-	}
 	p.measureLocked(t)
 	p.changed()
 	return it, nil
@@ -530,7 +552,7 @@ func (p *Player) measureLocked(t Track) {
 	go func() {
 		defer p.wg.Done()
 		measuring.Lock()
-		a, err := Analyze(p.ctx, p.ffmpeg, t.Path)
+		a, err := Analyze(p.ctx, p.ffmpeg, t.Path, t.Duration)
 		measuring.Unlock()
 		p.mu.Lock()
 		defer p.mu.Unlock()
@@ -591,24 +613,31 @@ func (p *Player) saver() {
 func (p *Player) save() {
 	p.mu.Lock()
 	f := playerFile{Mode: p.mode, Playing: p.playing, Queue: []string{}, Log: p.log, Mic: p.micDevice,
-		Items: map[string]savedItem{}, BreakAt: p.breakAt}
-	keep := func(key string, it savedItem) {
+		Items: map[string]savedItem{}, BreakAt: p.breakAt, Tracks: map[string]Track{}}
+	outside := func(t Track) {
+		if _, ok := p.lib.Track(t.Path); !ok {
+			f.Tracks[t.Path] = t
+		}
+	}
+	note := func(key string, it savedItem) {
 		if it != (savedItem{}) {
 			f.Items[key] = it
 		}
 	}
 	queued := func(it Item) {
-		keep(strconv.Itoa(len(f.Queue)), savedItem{Event: it.Event, Ad: it.Ad, Quiet: it.Quiet})
+		note(strconv.Itoa(len(f.Queue)), savedItem{Event: it.Event, Ad: it.Ad, Quiet: it.Quiet})
 		f.Queue = append(f.Queue, it.Track.Path)
+		outside(it.Track)
 	}
 	if p.cur != nil && p.playing {
 		f.Current, f.Pos = p.cur.t.Path, p.cur.pos
+		outside(p.cur.t)
 		if p.cur.Ad != nil {
 			f.Pos = 0 // a spot broken off is no spot: it plays again whole
 		}
-		keep("", p.cur.savedItem)
+		note("", p.cur.savedItem)
 	}
-	if p.next != nil && !p.next.sounding {
+	if p.next != nil && (!p.next.sounding || p.playing) { // also the one coming in over the current
 		queued(p.nextIt)
 	}
 	for _, it := range p.queue {
@@ -621,9 +650,5 @@ func (p *Player) save() {
 	if err != nil {
 		return
 	}
-	_ = os.MkdirAll(filepath.Dir(p.statePath), 0o700)
-	tmp := p.statePath + ".tmp"
-	if os.WriteFile(tmp, raw, 0o600) == nil {
-		_ = os.Rename(tmp, p.statePath)
-	}
+	_ = keep.Write(p.statePath, raw)
 }

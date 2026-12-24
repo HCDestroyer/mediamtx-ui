@@ -115,17 +115,11 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if s.blocked(r) {
-		http.Error(w, "too many wrong passwords, wait a minute", http.StatusTooManyRequests)
-		return
-	}
 	var v struct{ Current, Password string }
 	if !readJSON(w, r, &v) {
 		return
 	}
-	if !s.b.checkPassword(v.Current) {
-		s.failed(r)
-		http.Error(w, "wrong password", http.StatusForbidden)
+	if !s.rightPassword(w, r, v.Current, http.StatusForbidden) {
 		return
 	}
 	if err := s.b.SetPassword(v.Password); err != nil {

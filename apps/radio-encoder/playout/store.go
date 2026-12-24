@@ -5,9 +5,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"nodo/radioenc/keep"
 )
 
 // newID makes an id with a letter that says what it is.
@@ -23,19 +26,21 @@ func saveJSON(path string, v any) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return keep.Write(path, raw)
 }
 
-func loadJSON(path string, v any) {
-	if raw, err := os.ReadFile(path); err == nil {
-		_ = json.Unmarshal(raw, v)
+// loadJSON reads what saveJSON wrote into v, which stays as it is when there is nothing good to read.
+func loadJSON[T any](path string, v *T) {
+	err := keep.Read(path, func(raw []byte) error {
+		var got T
+		if err := json.Unmarshal(raw, &got); err != nil {
+			return err
+		}
+		*v = got
+		return nil
+	})
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Printf("automation: %v", err)
 	}
 }
 

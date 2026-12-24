@@ -138,6 +138,7 @@ export const boothLists = {
     listUsed: "Un evento toca esta lista: cambia primero ese evento.",
     listName: "Ponle un nombre a la lista.",
     listEmpty: "Ese archivo no tiene ninguna lista de audio.",
+    listKind: "La lista es un archivo M3U, M3U8 o PLS.",
     noList: "Esa lista ya no existe.",
     time: "La hora va como HH:MM, de 00:00 a 23:59.",
   },

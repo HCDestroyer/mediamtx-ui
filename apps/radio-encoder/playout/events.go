@@ -113,6 +113,8 @@ func (p *Player) SetEvents(events []Event) error {
 				e.Path = ""
 			} else if err := checkFile(e.Path, known); err != nil {
 				return err
+			} else if e.Action == ActPlaylist && !listExt[strings.ToLower(filepath.Ext(e.Path))] {
+				return errors.New("the list is an M3U, M3U8 or PLS file")
 			}
 		case ActTime:
 			if st, err := os.Stat(e.Path); err == nil && !st.IsDir() || err != nil && (e.Path == "" || !known[e.Path]) {
@@ -185,13 +187,21 @@ func (p *Player) eventLoop() {
 	defer p.wg.Done()
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
+	last := time.Now()
 	for {
 		select {
 		case <-p.ctx.Done():
 			return
-		case now := <-tick.C:
+		case <-tick.C:
+			now := time.Now().Round(0) // by the clock on the wall, which may be set
 			p.checkLive()
+			if gap := now.Sub(last.Round(0)); gap > 0 && gap < 5*time.Minute { // the minutes a slow event took
+				for at := last.Add(time.Minute); at.Before(now); at = at.Add(time.Minute) {
+					p.tickEvents(at)
+				}
+			}
 			p.tickEvents(now)
+			last = now
 		}
 	}
 }
@@ -209,14 +219,22 @@ func (p *Player) tickEvents(now time.Time) {
 	}
 	p.mu.Unlock()
 	for _, e := range due {
-		err := p.runEvent(e, now)
-		f := &EventFired{ID: e.ID, Name: e.Name, At: now}
-		if err != nil {
-			f.Error = err.Error()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			err := p.runEvent(e, now)
+			f := &EventFired{ID: e.ID, Name: e.Name, At: now}
+			if err != nil {
+				f.Error = err.Error()
+			}
+			p.mu.Lock()
+			p.lastEvent = f
+			p.mu.Unlock()
+		}()
+		select { // in their order, but one whose disk does not answer holds nobody
+		case <-done:
+		case <-time.After(eventWait):
 		}
-		p.mu.Lock()
-		p.lastEvent = f
-		p.mu.Unlock()
 	}
 }
 
@@ -260,9 +278,9 @@ func (p *Player) runEvent(e Event, now time.Time) error {
 		paths = []string{f}
 	}
 	var items []Item
-	for _, path := range paths {
-		if t, err := p.resolve(path); err == nil {
-			items = append(items, Item{Track: t, Quiet: e.Action != ActPlaylist})
+	for _, t := range p.resolveAll(paths, resolveWait) {
+		if t != nil {
+			items = append(items, Item{Track: *t, Quiet: e.Action != ActPlaylist})
 		}
 	}
 	if len(items) == 0 {
@@ -278,6 +296,9 @@ func (p *Player) runEvent(e Event, now time.Time) error {
 
 // readPlaylist reads the files of an M3U or PLS list; relative paths are from the list's folder.
 func readPlaylist(path string) ([]string, error) {
+	if !listExt[strings.ToLower(filepath.Ext(path))] {
+		return nil, errors.New("the list is an M3U, M3U8 or PLS file")
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -302,6 +323,9 @@ func readPlaylist(path string) ([]string, error) {
 			continue // streams are not files
 		}
 		line = filepath.FromSlash(strings.ReplaceAll(line, `\`, "/"))
+		if !isAudio(filepath.Ext(line)) {
+			continue
+		}
 		if !filepath.IsAbs(line) {
 			line = filepath.Join(dir, line)
 		}

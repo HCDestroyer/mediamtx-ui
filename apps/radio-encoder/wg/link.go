@@ -387,21 +387,22 @@ type registerRequest struct {
 
 // register gives the server a key made here, which replaces the bootstrap key of the join code.
 func (l *Link) register(ctx context.Context) error {
+	// Only this loop changes l.st, and it saves without l.mu: the booth asks for routes while it holds its own lock.
 	l.mu.Lock()
-	if l.st.PendingKey == "" {
+	st := l.st
+	l.mu.Unlock()
+	if st.PendingKey == "" {
 		k, err := newKey()
 		if err != nil {
-			l.mu.Unlock()
 			return err
 		}
-		st := l.st
 		st.PendingKey = k.String()
 		if err := l.save(st); err != nil {
-			l.mu.Unlock()
 			return err
 		}
-		l.st = st
 	}
+	l.mu.Lock()
+	l.st = st
 	pending, _ := parseKey(l.st.PendingKey)
 	body, _ := json.Marshal(registerRequest{Token: l.st.Token, PublicKey: pending.public().String(), Networks: []string{}})
 	u := l.st.RegisterURL
@@ -429,13 +430,12 @@ func (l *Link) register(ctx context.Context) error {
 		return ctx.Err()
 	case <-time.After(clientSwitch):
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	st := l.st
 	st.PrivateKey, st.PendingKey, st.Registered = st.PendingKey, "", true
 	if err := l.save(st); err != nil {
 		return err
 	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	l.st, l.usePending, l.notice = st, false, ""
 	return l.configureLocked()
 }

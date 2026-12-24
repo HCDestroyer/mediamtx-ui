@@ -45,6 +45,8 @@ var ErrMicOff = errors.New("choose the microphone's input first")
 
 // SetMic opens the microphone on device (a capture id) or closes it.
 func (p *Player) SetMic(on bool, device string) error {
+	p.micTurn.Lock()
+	defer p.micTurn.Unlock()
 	p.mu.Lock()
 	if device != "" {
 		p.micDevice = device

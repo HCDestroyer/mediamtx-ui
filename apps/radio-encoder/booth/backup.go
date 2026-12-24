@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"nodo/radioenc/keep"
 	"nodo/radioenc/playout"
 )
 
@@ -35,6 +36,8 @@ type Backup struct {
 	Saved    time.Time                  `json:"saved"`
 	Settings Settings                   `json:"settings"`
 	Files    map[string]json.RawMessage `json:"files"`
+	// Damaged are the files it could not read, and so left out.
+	Damaged []string `json:"damaged,omitempty"`
 }
 
 // Backup gathers the booth's settings.
@@ -56,8 +59,9 @@ func (b *Booth) backup() (Backup, error) {
 		if err == nil {
 			raw, err = playout.CheckSettingsFile(name, raw)
 		}
-		if err != nil {
-			return v, err
+		if err != nil { // the rest is still worth keeping
+			v.Damaged = append(v.Damaged, name)
+			continue
 		}
 		v.Files[name] = raw
 	}
@@ -122,9 +126,9 @@ func (b *Booth) Restore(raw []byte) error {
 	for _, name := range playout.SettingsFiles {
 		path := filepath.Join(dir, name)
 		if data, ok := files[name]; ok {
-			err = errors.Join(err, writeWhole(path, data))
-		} else if rerr := os.Remove(path); !errors.Is(rerr, os.ErrNotExist) {
-			err = errors.Join(err, rerr)
+			err = errors.Join(err, keep.Write(path, data))
+		} else {
+			err = errors.Join(err, keep.Remove(path))
 		}
 	}
 	s := v.Settings
@@ -153,18 +157,12 @@ func (b *Booth) keepBefore(path string) error {
 	if err != nil {
 		return err
 	}
-	return writeWhole(path, raw)
-}
-
-// writeWhole writes a file only this user may read, whole or not at all.
-func writeWhole(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
+	for _, name := range v.Damaged { // as they are: someone may still get something out of them
+		if raw, rerr := os.ReadFile(filepath.Join(filepath.Dir(path), name)); rerr == nil {
+			_ = keep.Write(filepath.Join(filepath.Dir(path), name+".bad"), raw)
+		}
 	}
-	if err := os.WriteFile(path+".tmp", data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(path+".tmp", path)
+	return keep.Write(path, raw)
 }
 
 // backupAPI answers the copies; false for any other path.
@@ -176,7 +174,11 @@ func (s *Server) backupAPI(w http.ResponseWriter, r *http.Request) bool {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return true
 		}
-		w.Header().Set("Content-Disposition", `attachment; filename="cabina-`+v.Saved.Format("2006-01-02")+`.json"`)
+		part := ""
+		if len(v.Damaged) > 0 {
+			part = "-incompleta"
+		}
+		w.Header().Set("Content-Disposition", `attachment; filename="cabina-`+v.Saved.Format("2006-01-02")+part+`.json"`)
 		writeJSON(w, v)
 	case "POST /api/backup":
 		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, backupMax))

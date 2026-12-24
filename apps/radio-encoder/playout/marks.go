@@ -131,7 +131,7 @@ type waves struct {
 }
 
 // Wave decodes a library track for its waveform, and measures it on the way if it was not.
-func (p *Player) Wave(ctx context.Context, path string) (Wave, error) {
+func (p *Player) Wave(path string) (Wave, error) {
 	p.waves.mu.Lock()
 	defer p.waves.mu.Unlock()
 	t, ok := p.lib.Track(path)
@@ -144,7 +144,7 @@ func (p *Player) Wave(ctx context.Context, path string) (Wave, error) {
 			return w, nil
 		}
 	}
-	a, err := analyzeFile(ctx, p.ffmpeg, path)
+	a, err := analyzeFile(p.ctx, p.ffmpeg, path, t.Duration) // whole, also when the page that asked goes away
 	if err != nil {
 		return Wave{}, err
 	}

@@ -22,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"nodo/radioenc/keep"
 )
 
 // Track is an audio file of the library, with what was measured in it.
@@ -113,20 +115,17 @@ type libraryFile struct {
 // OpenLibrary loads the library kept at path; ffmpeg reads the files.
 func OpenLibrary(path, ffmpeg string) (*Library, error) {
 	l := &Library{path: path, ffmpeg: ffmpeg, tracks: map[string]Track{}}
-	raw, err := os.ReadFile(path)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-	case err != nil:
+	var f libraryFile
+	err := keep.Read(path, func(raw []byte) error {
+		f = libraryFile{}
+		return json.Unmarshal(raw, &f)
+	})
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
-	default:
-		var f libraryFile
-		if err := json.Unmarshal(raw, &f); err != nil {
-			return nil, err
-		}
-		l.folders = f.Folders
-		for _, t := range f.Tracks {
-			l.tracks[t.Path] = t
-		}
+	}
+	l.folders = f.Folders
+	for _, t := range f.Tracks {
+		l.tracks[t.Path] = t
 	}
 	return l, nil
 }
@@ -405,14 +404,7 @@ func (l *Library) save() error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(l.path), 0o700); err != nil {
-		return err
-	}
-	tmp := l.path + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, l.path)
+	return keep.Write(l.path, raw)
 }
 
 var (
@@ -424,7 +416,7 @@ var (
 func probe(ctx context.Context, ffmpeg string, t *Track) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-nostdin", "-i", t.Path)
+	cmd := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-nostdin", "-protocol_whitelist", "file,pipe", "-i", t.Path)
 	hideWindow(cmd)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

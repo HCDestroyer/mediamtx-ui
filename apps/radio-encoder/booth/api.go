@@ -11,6 +11,9 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/netip"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -26,6 +29,7 @@ const (
 	probeSpeed  = 3 * time.Second
 	loginFails  = 5 // wrong passwords from one address before it waits loginWait
 	loginWait   = time.Minute
+	loginQueue  = 5 * time.Second
 )
 
 // Server is the booth's local API and its interface. In the window it takes only the window (a one-time key in
@@ -39,6 +43,7 @@ type Server struct {
 	mu       sync.Mutex
 	sessions map[string]time.Time
 	fails    map[string][]time.Time
+	hashing  chan struct{} // one password checked at a time: each takes a while of processor, which the mixer needs
 }
 
 // NewWindowServer serves the window; Enter is the first address the window opens.
@@ -48,7 +53,7 @@ func NewWindowServer(b *Booth, ui fs.FS) *Server {
 
 // NewCloudServer serves the cloud booth, behind its password.
 func NewCloudServer(b *Booth, ui fs.FS) *Server {
-	return &Server{b: b, ui: ui, cloud: true, sessions: map[string]time.Time{}, fails: map[string][]time.Time{}}
+	return &Server{b: b, ui: ui, cloud: true, sessions: map[string]time.Time{}, fails: map[string][]time.Time{}, hashing: make(chan struct{}, 1)}
 }
 
 // Enter is the window's first address on a server listening at addr.
@@ -114,6 +119,10 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 	case "PUT /api/settings":
 		var set Settings
 		if !readJSON(w, r, &set) {
+			return
+		}
+		if f := set.TitleFile; s.cloud && f != "" && !strings.EqualFold(filepath.Ext(f), ".txt") {
+			http.Error(w, "the title file of a cloud booth is a .txt", http.StatusBadRequest) // its first line is shown
 			return
 		}
 		if err := s.b.Apply(set); err != nil {
@@ -207,42 +216,83 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// blocked says whether the request's address gave too many wrong passwords in the last minute.
-func (s *Server) blocked(r *http.Request) bool {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+// clientAddr is who asks: behind a proxy on this machine, the address the proxy wrote (the last one: the ones before it
+// are the client's own word). The addresses of one IPv6 network count as one.
+func clientAddr(r *http.Request) string {
+	host, _, _ := net.SplitHostPort(r.RemoteAddr)
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return host
+	}
+	if v := r.Header.Values("X-Forwarded-For"); ip.IsLoopback() && len(v) > 0 {
+		last := v[len(v)-1]
+		if a, err := netip.ParseAddr(strings.TrimSpace(last[strings.LastIndexByte(last, ',')+1:])); err == nil {
+			ip = a
+		}
+	}
+	if ip = ip.Unmap().WithZone(""); ip.Is6() {
+		p, _ := ip.Prefix(64)
+		ip = p.Addr()
+	}
+	return ip.String()
+}
+
+// attempt counts a password about to be checked; false when the address gave too many wrong ones in the last minute.
+func (s *Server) attempt(addr string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
-	recent := s.fails[ip][:0]
-	for _, t := range s.fails[ip] {
-		if now.Sub(t) < loginWait {
-			recent = append(recent, t)
+	for a, times := range s.fails {
+		times = slices.DeleteFunc(times, func(t time.Time) bool { return now.Sub(t) >= loginWait })
+		if s.fails[a] = times; len(times) == 0 {
+			delete(s.fails, a)
 		}
 	}
-	s.fails[ip] = recent
-	return len(recent) >= loginFails
+	if len(s.fails[addr]) >= loginFails {
+		return false
+	}
+	s.fails[addr] = append(s.fails[addr], now)
+	return true
 }
 
-// failed counts a wrong password.
-func (s *Server) failed(r *http.Request) {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+// forgive takes back the attempt that was right, and the ones before it.
+func (s *Server) forgive(addr string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.fails[ip] = append(s.fails[ip], time.Now())
+	delete(s.fails, addr)
+}
+
+// rightPassword checks a password, and answers with wrong or the reason when it is not or cannot be told.
+func (s *Server) rightPassword(w http.ResponseWriter, r *http.Request, password string, wrong int) bool {
+	addr := clientAddr(r)
+	if !s.attempt(addr) {
+		http.Error(w, "too many wrong passwords, wait a minute", http.StatusTooManyRequests)
+		return false
+	}
+	select {
+	case s.hashing <- struct{}{}:
+	case <-time.After(loginQueue):
+		http.Error(w, "too many people signing in, try again", http.StatusServiceUnavailable)
+		return false
+	case <-r.Context().Done():
+		return false
+	}
+	ok := s.b.checkPassword(password)
+	<-s.hashing
+	if !ok {
+		http.Error(w, "wrong password", wrong)
+		return false
+	}
+	s.forgive(addr)
+	return true
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	if s.blocked(r) {
-		http.Error(w, "too many wrong passwords, wait a minute", http.StatusTooManyRequests)
-		return
-	}
 	var v struct{ Password string }
 	if !readJSON(w, r, &v) {
 		return
 	}
-	if !s.b.checkPassword(v.Password) {
-		s.failed(r)
-		http.Error(w, "wrong password", http.StatusUnauthorized)
+	if !s.rightPassword(w, r, v.Password, http.StatusUnauthorized) {
 		return
 	}
 	s.startSession(w, r)

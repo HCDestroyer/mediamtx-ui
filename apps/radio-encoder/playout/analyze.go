@@ -28,17 +28,18 @@ const (
 	maxOverlap = 12.0
 )
 
-// Analyze decodes a file and measures it.
-func Analyze(ctx context.Context, ffmpeg, path string) (Analysis, error) {
-	a, err := analyzeFile(ctx, ffmpeg, path)
+// Analyze decodes a file and measures it. Of one of length seconds (0: not known) that could not be read to its end
+// it gives an error, not the measure of a part.
+func Analyze(ctx context.Context, ffmpeg, path string, length float64) (Analysis, error) {
+	a, err := analyzeFile(ctx, ffmpeg, path, length)
 	if err != nil {
 		return Analysis{}, err
 	}
 	return a.result(), nil
 }
 
-func analyzeFile(ctx context.Context, ffmpeg, path string) (*analyzer, error) {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+func analyzeFile(ctx context.Context, ffmpeg, path string, length float64) (*analyzer, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, ffmpeg, decodeArgs(path, 0)...)
 	hideWindow(cmd)
@@ -55,10 +56,13 @@ func analyzeFile(ctx context.Context, ffmpeg, path string) (*analyzer, error) {
 	if rerr != nil {
 		return nil, rerr
 	}
+	if ctx.Err() != nil { // cut short: what was heard is not the file
+		return nil, ctx.Err()
+	}
+	if werr != nil && (a.frames == 0 || float64(a.frames)/Rate < length*0.95) {
+		return nil, werr
+	}
 	if a.frames == 0 {
-		if werr != nil {
-			return nil, werr
-		}
 		return nil, errors.New("no audio in the file")
 	}
 	return a, nil
@@ -70,7 +74,7 @@ func decodeArgs(path string, start float64) []string {
 	if start > 0 {
 		args = append(args, "-ss", formatSeconds(start))
 	}
-	return append(args, "-i", path, "-vn", "-ac", "2", "-ar", "48000", "-f", "f32le", "pipe:1")
+	return append(args, "-protocol_whitelist", "file,pipe", "-i", path, "-vn", "-ac", "2", "-ar", "48000", "-f", "f32le", "pipe:1")
 }
 
 func formatSeconds(s float64) string {
@@ -131,7 +135,7 @@ func (a *analyzer) read(r io.Reader) error {
 		n -= n % (4 * Channels)
 		for i := 0; i < n; i += 4 * Channels {
 			for c := range Channels {
-				v := float64(math.Float32frombits(binary.LittleEndian.Uint32(buf[i+4*c:])))
+				v := float64(clean(math.Float32frombits(binary.LittleEndian.Uint32(buf[i+4*c:]))))
 				a.add(c, v)
 			}
 			a.frameDone()

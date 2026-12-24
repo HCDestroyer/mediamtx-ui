@@ -571,7 +571,15 @@ Esta es la lista cerrada, en orden; lo demás de este plan queda para después d
       ante un corte de luz (y `radio.json.bak`, la copia del último arranque).
     - [x] Carga: 10 000 oyentes y 1 243 por HLS, con títulos y grabando: sin cortes, primer byte p99 4 ms, 129 % de
       CPU (100 % es un núcleo) y 211 MiB de pico.
-    - [ ] Cabina: corregir lo que encontró su revisión.
+    - [x] Cabina: corregido lo que encontró su revisión (2026-12-24). Una salida quedaba muda y «al aire» para siempre si
+      la red se atascaba; ajustes dañados por un corte de luz (`keep/`: disco asegurado y copia `.bak`), y la copia de
+      seguridad que se negaba a salir con un archivo dañado; una medida cortada recortaba el tema al aire; una muestra
+      NaN o infinita tumbaba MP3 y AAC; al despertar la computadora podía pedir gigas de silencio; un disco de red caído
+      frenaba eventos, publicidad y arranque; un archivo que no contesta dejaba la emisora muda; la clave de la nube se
+      podía probar en ráfaga; listas y título podían leer otros archivos del servidor; micrófono abierto dos veces,
+      SIGTERM, disco lleno al salir del aire, tema perdido al cerrar en la mezcla y otros menores.
+    - [ ] Firma propia del instalador: hoy la cabina comprueba que llegó entero, no quién lo hizo. Va con el certificado,
+      que lo pone el usuario.
     - [ ] e2e y guía de uso.
 
 Necesita al usuario: certificado para firmar el instalador, la release y oír el monitor en una cabina real.

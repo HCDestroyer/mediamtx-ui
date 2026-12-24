@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"nodo/radioenc/keep"
 )
 
 // The cart wall: pages of keys, each one a short file (a jingle, a sweeper, an effect) that sounds over the
@@ -67,9 +69,7 @@ func (p *Player) cartsPath() string { return filepath.Join(filepath.Dir(p.stateP
 // loadCarts reads the wall, or makes an empty first page.
 func (p *Player) loadCarts() {
 	var pages []CartPage
-	if raw, err := os.ReadFile(p.cartsPath()); err == nil {
-		_ = json.Unmarshal(raw, &pages)
-	}
+	loadJSON(p.cartsPath(), &pages)
 	p.carts = normalPages(pages)
 }
 
@@ -151,11 +151,7 @@ func (p *Player) saveCarts() error {
 	if err != nil {
 		return err
 	}
-	tmp := p.cartsPath() + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, p.cartsPath())
+	return keep.Write(p.cartsPath(), raw)
 }
 
 // measureCart measures a key's file and keeps it with every key that plays it.
@@ -164,7 +160,7 @@ func (p *Player) measureCart(path string) {
 	go func() {
 		defer p.wg.Done()
 		measuring.Lock()
-		a, err := Analyze(p.ctx, p.ffmpeg, path)
+		a, err := Analyze(p.ctx, p.ffmpeg, path, 0)
 		measuring.Unlock()
 		if err != nil {
 			return

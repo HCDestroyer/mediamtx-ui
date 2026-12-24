@@ -8,11 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sync"
 	"sync/atomic"
 
 	"nodo/radioenc/engine"
+	"nodo/radioenc/keep"
 	"nodo/radioenc/playout"
 	"nodo/radioenc/wg"
 )
@@ -69,17 +69,14 @@ type Booth struct {
 // Open loads the settings at path (or starts empty) for an engine that encodes with ffmpeg.
 func Open(path, ffmpeg, version string) (*Booth, error) {
 	b := &Booth{path: path, ffmpeg: ffmpeg, version: version}
-	raw, err := os.ReadFile(path)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-	case err != nil:
-		return nil, err
-	default:
-		if err := json.Unmarshal(raw, &b.set); err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
-		}
-		b.onAir = b.set.OnAir
+	err := keep.Read(path, func(raw []byte) error {
+		b.set = Settings{}
+		return json.Unmarshal(raw, &b.set)
+	})
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	b.onAir = b.set.OnAir
 	ms := MonitorSettings{}
 	if b.set.Monitor != nil {
 		ms = *b.set.Monitor
@@ -209,18 +206,15 @@ func (b *Booth) Apply(s Settings) error {
 
 // save writes the settings, readable only by this user: they hold the stations' passwords.
 func (b *Booth) save(s Settings) error {
+	if s.Login == b.set.Login { // the password command may have changed it while this runs
+		b.readLogin()
+		s.Login = b.set.Login
+	}
 	raw, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(b.path), 0o700); err != nil {
-		return err
-	}
-	tmp := b.path + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, b.path)
+	return keep.Write(b.path, raw)
 }
 
 // SetOnAir puts the booth on the air or takes it off, and keeps that for the next start.
@@ -229,15 +223,13 @@ func (b *Booth) SetOnAir(on bool) error {
 	defer b.mu.Unlock()
 	s := b.set
 	s.OnAir = on
-	if err := b.save(s); err != nil {
-		return err
-	}
+	err := b.save(s) // a full disk must not keep the booth on the air, or off it
 	b.set = s
 	b.onAir = on
 	if b.eng != nil {
 		b.eng.SetOnAir(on)
 	}
-	return nil
+	return err
 }
 
 // SetTitle changes «now playing» and keeps it.

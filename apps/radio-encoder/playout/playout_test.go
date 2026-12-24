@@ -100,7 +100,7 @@ func TestScanAndAnalyze(t *testing.T) {
 		t.Fatal("not kept")
 	}
 
-	a, err := Analyze(context.Background(), ff, filepath.Join(music, "a.mp3"))
+	a, err := Analyze(context.Background(), ff, filepath.Join(music, "a.mp3"), 8)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestScanAndAnalyze(t *testing.T) {
 		a.Peak < -11 || a.Peak > -4 || math.Abs(a.LUFS-(a.Peak-1.3)) > 1.5 || math.Abs(a.Gain-(TargetLUFS-a.LUFS)) > 0.2 {
 		t.Fatalf("analysis of a: %+v", a)
 	}
-	b, err := Analyze(context.Background(), ff, filepath.Join(music, "sub", "b.mp3"))
+	b, err := Analyze(context.Background(), ff, filepath.Join(music, "sub", "b.mp3"), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

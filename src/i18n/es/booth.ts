@@ -246,6 +246,8 @@ export const booth = {
     station: "El servidor no tiene esa emisora.",
     busy: "Esa entrada de la emisora ya tiene otra fuente al aire (¿otra cabina, u otra salida con la misma clave?).",
     tooMany: "Demasiadas claves equivocadas: el servidor espera un minuto.",
+    queue: "Hay mucha gente entrando a la vez: prueba de nuevo.",
+    titleFile: "En la cabina en la nube, el archivo del título tiene que ser un .txt.",
     refused: "El servidor rechazó la conexión.",
     timeout: "El servidor no contesta.",
     dns: "No se encuentra el servidor por su nombre.",
