@@ -470,4 +470,11 @@ suena (el diálogo de Windows; el campo para escribirla sigue) y los errores de 
 instalado: los tres formatos al aire contra el agente con su FFmpeg, actualizar encima cierra la cabina abierta y al
 abrir vuelve al aire, y desinstalar no deja nada. De paso: una cabina recién instalada abría vacía (salidas `null`).
 
-Siguen: WireGuard dentro del proceso, el código de unión de Nodo, la automatización v1 y firmar el instalador.
+Túnel WireGuard en la cabina (sección 5, 2026-12-23): Red → Túnel WireGuard toma el código de unión que el servidor
+ya da a otro Nodo (Agregar sitio, «Otro Nodo o una cabina de Nodo Radio»); wireguard-go + netstack dentro del
+proceso, registro con clave propia, salidas, prueba de Red y títulos por el túnel cuando apuntan a la dirección del
+servidor en él, y «Pasar las salidas al túnel». Probado contra un agente Nodo Radio real como servidor de túnel: SRT
+AAC e Icecast MP3 al aire por el túnel, títulos, subida de 199 Mbit/s y vuelta sola al aire al reabrir. Falta: el
+servidor aún no ofrece «Fuentes solo por el túnel» ni ve el estado de la cabina por el túnel (punto 4).
+
+Siguen: la automatización v1 (sección 4c) y firmar el instalador.

@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"nodo/radioenc/engine"
+	"nodo/radioenc/wg"
 )
 
 // Settings is what the booth keeps between runs.
@@ -24,6 +25,8 @@ type Settings struct {
 	OnAir bool `json:"onAir,omitempty"`
 	// Login is the cloud booth's password (PBKDF2), unused by the window.
 	Login *Login `json:"login,omitempty"`
+	// Tunnel is the booth's WireGuard link to its Nodo server, with its private key.
+	Tunnel *wg.State `json:"tunnel,omitempty"`
 }
 
 // Booth runs the engine for the saved settings and changes them.
@@ -39,6 +42,9 @@ type Booth struct {
 	engErr string // why the engine could not start (no FFmpeg, bad settings)
 	// titleStop ends the watch on the title file.
 	titleStop context.CancelFunc
+	// link is the running tunnel; tunErr why it could not start.
+	link   *wg.Link
+	tunErr string
 }
 
 // Open loads the settings at path (or starts empty) for an engine that encodes with ffmpeg.
@@ -63,13 +69,20 @@ func (b *Booth) Start(ctx context.Context) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.ctx = ctx
+	b.startTunnel()
 	b.restart()
 }
 
-// Close stops the engine.
+// Close stops the engine and the tunnel.
 func (b *Booth) Close() {
 	b.mu.Lock()
-	defer b.mu.Unlock()
+	defer func() {
+		l := b.takeLink()
+		b.mu.Unlock()
+		if l != nil {
+			l.Close()
+		}
+	}()
 	if b.titleStop != nil {
 		b.titleStop()
 	}
@@ -132,14 +145,14 @@ func (b *Booth) Settings() Settings {
 
 // Apply checks new settings and saves them. A running engine takes them without stopping what did not change (an
 // output that stays the same keeps its listeners); otherwise the engine starts with them. The login and on the
-// air stay as they were.
+// air and the tunnel stay as they were.
 func (b *Booth) Apply(s Settings) error {
 	if err := s.Check(); err != nil {
 		return err
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	s.Login, s.OnAir = b.set.Login, b.set.OnAir
+	s.Login, s.OnAir, s.Tunnel = b.set.Login, b.set.OnAir, b.set.Tunnel
 	if err := b.save(s); err != nil {
 		return err
 	}

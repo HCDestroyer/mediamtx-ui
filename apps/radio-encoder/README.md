@@ -29,6 +29,17 @@ nodo-radio-encoder password -settings cabina.json      # pide la clave por la en
 nodo-radio-encoder serve -listen 127.0.0.1:8095 -settings cabina.json
 ```
 
+## Túnel WireGuard
+
+En Red → Túnel WireGuard se pega el código de unión que da el servidor Nodo (Ajustes → Túneles → Agregar sitio, «Otro
+Nodo o una cabina de Nodo Radio»). El túnel corre dentro de la cabina (`wg/`: wireguard-go sobre la red de gVisor):
+no instala controladores, no pide permisos de administrador y no toca las rutas del equipo. Al unirse, la cabina se
+registra con una clave hecha por ella, que reemplaza la del código (por eso un código sirve una sola vez), y la guarda
+en sus ajustes. Una salida va por el túnel cuando su servidor es una dirección que el túnel lleva (la del servidor en
+el túnel, p. ej. `10.255.0.1`); «Pasar las salidas al túnel» cambia la dirección de fuera por esa. No pasan por el
+túnel la red del propio servidor visto desde fuera ni la red local del equipo. SRT entra al túnel por un relevo en
+127.0.0.1, porque gosrt envía desde un socket UDP real.
+
 Si escucha fuera de 127.0.0.1, ponle HTTPS delante (un proxy). La interfaz se compila desde la raíz del repositorio
 con `npm run build:booth` y queda en `web/dist`.
 

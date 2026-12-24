@@ -100,7 +100,7 @@ function Booth({ cloud, onOut }: { cloud: boolean; onOut: () => void }) {
             {page === "onAir" ? <OnAirPage state={st} settings={settings.data} onSaved={settings.reload} /> : null}
             {page === "audio" ? <AudioPage state={st} settings={settings.data} onSaved={settings.reload} /> : null}
             {page === "outputs" ? <OutputsPage state={st} settings={settings.data} onSaved={settings.reload} /> : null}
-            {page === "network" ? <NetworkPage state={st} settings={settings.data} /> : null}
+            {page === "network" ? <NetworkPage state={st} settings={settings.data} onSaved={settings.reload} /> : null}
           </>
         )}
       </main>

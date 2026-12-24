@@ -140,7 +140,7 @@ func postCheck(ctx context.Context, t target, body io.Reader) (checkAnswer, erro
 		return checkAnswer{}, err
 	}
 	req.SetBasicAuth(t.user, t.password)
-	res, err := http.DefaultClient.Do(req)
+	res, err := httpClient.Do(req)
 	if err != nil {
 		return checkAnswer{}, err
 	}
@@ -165,7 +165,7 @@ func probeSRT(ctx context.Context, t target, speed time.Duration, res *ProbeResu
 	ct := t
 	ct.streamID = "check:" + strings.TrimPrefix(t.streamID, "publish:")
 	began := time.Now()
-	l, err := dialSRT(ct)
+	l, err := dialSRT(ctx, ct)
 	var refused errRefused
 	if errors.As(err, &refused) {
 		add(StepConnect, began, nil)
@@ -176,7 +176,7 @@ func probeSRT(ctx context.Context, t target, speed time.Duration, res *ProbeResu
 		return
 	}
 	c := l.(*srtLink).c
-	defer c.Close()
+	defer l.Close()
 	res.RTTms = float64(time.Since(began).Microseconds()) / 2000 // the handshake takes two round trips
 	add(StepPassword, began, nil)
 	if speed <= 0 {

@@ -68,6 +68,21 @@ export interface ProbeResult { output: string; steps: ProbeStep[]; rttMs: number
 
 export interface Session { cloud: boolean; in: boolean; password: boolean }
 
+export interface TunnelStatus {
+  address: string;
+  server: string;
+  endpoint: string;
+  networks: string[];
+  registered: boolean;
+  connected: boolean;
+  handshakeAgoS: number;
+  rxBytes: number;
+  txBytes: number;
+  notice?: string;
+}
+
+export interface TunnelView { joined: boolean; error?: string; status?: TunnelStatus }
+
 export class BoothError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -109,7 +124,44 @@ export const api = {
   title: (title: string) => call<{ ok: boolean }>("POST", "/api/title", { title }),
   devices: () => call<{ devices: Device[] | null; supported: boolean }>("GET", "/api/devices"),
   probe: (output: Output, speed: boolean) => call<ProbeResult>("POST", "/api/probe", { output, speed }),
+  tunnel: () => call<TunnelView>("GET", "/api/tunnel"),
+  joinTunnel: (code: string) => call<TunnelView>("POST", "/api/tunnel", { code }),
+  leaveTunnel: () => call<{ ok: boolean }>("DELETE", "/api/tunnel", {}),
 };
+
+/** The host an output's address points at ("" when it is not one). */
+export function outputHost(url: string): string {
+  try {
+    return new URL(url.trim()).hostname.replace(/^\[|\]$/g, "");
+  } catch {
+    return "";
+  }
+}
+
+/** Whether an IPv4 address is inside one of the networks (a.b.c.d/n). */
+export function inNetworks(ip: string, networks: string[]): boolean {
+  const num = (s: string): number | null => {
+    const p = s.split(".");
+    if (p.length !== 4 || p.some((x) => !/^\d{1,3}$/.test(x) || Number(x) > 255)) return null;
+    return p.reduce((n, x) => n * 256 + Number(x), 0);
+  };
+  const a = num(ip);
+  if (a === null) return false;
+  return networks.some((net) => {
+    const [base, bits] = net.split("/");
+    const b = num(base ?? "");
+    const n = Number(bits);
+    if (b === null || !Number.isInteger(n) || n < 0 || n > 32) return false;
+    const size = 2 ** (32 - n);
+    return Math.floor(a / size) === Math.floor(b / size);
+  });
+}
+
+/** The address with its host changed (the rest, password and options included, as it was). */
+export function withHost(url: string, from: string, to: string): string {
+  const esc = from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return url.replace(new RegExp(`^([a-z]+://(?:[^@/?#]*@)?)${esc}(?=[:/?#]|$)`, "i"), `$1${to}`);
+}
 
 /** An output's server as the form edits it. */
 export interface Target {

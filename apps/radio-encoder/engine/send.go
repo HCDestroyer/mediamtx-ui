@@ -40,7 +40,7 @@ type link interface {
 // connect opens an output's link: an Icecast source connection or an SRT caller.
 func connect(ctx context.Context, t target, ctype string, o Output, st Station, version string) (link, error) {
 	if t.kind == "srt" {
-		return dialSRT(t)
+		return dialSRT(ctx, t)
 	}
 	c, err := dialIcecast(ctx, t, ctype, o, st, version, http.MethodPut)
 	var r errRefused
@@ -51,8 +51,7 @@ func connect(ctx context.Context, t target, ctype string, o Output, st Station, 
 }
 
 func dial(ctx context.Context, t target) (net.Conn, error) {
-	d := net.Dialer{Timeout: dialTimeout}
-	c, err := d.DialContext(ctx, "tcp", t.host)
+	c, err := dialTCP(ctx, "tcp", t.host)
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +165,7 @@ func sendTitle(ctx context.Context, t target, title string) error {
 	}
 	req.SetBasicAuth(t.user, t.password)
 	req.Header.Set("User-Agent", "Nodo Radio Encoder")
-	res, err := http.DefaultClient.Do(req)
+	res, err := httpClient.Do(req)
 	if err != nil {
 		return err
 	}
@@ -218,11 +217,13 @@ func sendTitleSoon(ctx context.Context, t target, title string) {
 
 // srtLink sends MPEG-TS over SRT in whole transport packets, 7 to a datagram.
 type srtLink struct {
-	c    srt.Conn
-	rest []byte
+	c     srt.Conn
+	rest  []byte
+	relay *udpRelay // the way through the tunnel, when the server is behind it
 }
 
-func dialSRT(t target) (link, error) {
+// dialSRT calls an SRT server; one behind the booth's tunnel is called through a relay into it.
+func dialSRT(ctx context.Context, t target) (link, error) {
 	cfg := srt.DefaultConfig()
 	cfg.StreamId = t.streamID
 	cfg.Latency = srtLatency
@@ -236,14 +237,29 @@ func dialSRT(t target) (link, error) {
 		cfg.Passphrase = p
 	}
 	cfg.ConnectionTimeout = dialTimeout
-	c, err := srt.Dial("srt", t.host, cfg)
+	addr := t.host
+	var relay *udpRelay
+	if tun, ap, ok := throughTunnel(ctx, t.host); ok {
+		uc, err := tun.DialUDP(ap)
+		if err != nil {
+			return nil, err
+		}
+		if relay, err = newUDPRelay(uc); err != nil {
+			return nil, err
+		}
+		addr = relay.addr()
+	}
+	c, err := srt.Dial("srt", addr, cfg)
 	if err != nil {
+		if relay != nil {
+			relay.Close()
+		}
 		if strings.Contains(err.Error(), "rejected") {
 			return nil, srtRefusal(err.Error())
 		}
 		return nil, err
 	}
-	return &srtLink{c: c}, nil
+	return &srtLink{c: c, relay: relay}, nil
 }
 
 // srtRefusal says why an SRT server refused the connection, from the reason in gosrt's error
@@ -277,4 +293,10 @@ func (l *srtLink) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (l *srtLink) Close() error { return l.c.Close() }
+func (l *srtLink) Close() error {
+	err := l.c.Close()
+	if l.relay != nil {
+		l.relay.Close()
+	}
+	return err
+}

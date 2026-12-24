@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { meterShare, parseTarget, targetUrl, totalKbps } from "./api";
+import { inNetworks, meterShare, outputHost, parseTarget, targetUrl, totalKbps, withHost } from "./api";
 
 describe("booth targets", () => {
   it("writes and reads back an SRT address", () => {
@@ -27,5 +27,24 @@ describe("booth targets", () => {
     expect(meterShare(0)).toBe(1);
     expect(meterShare(-90)).toBe(0);
     expect(meterShare(-30)).toBe(0.5);
+  });
+});
+
+describe("booth tunnel", () => {
+  it("knows which outputs go through the tunnel", () => {
+    expect(outputHost("srt://10.255.0.1:8890?streamid=live:pw")).toBe("10.255.0.1");
+    expect(outputHost("icecast://source:p%40ss@radio.example:8000/live")).toBe("radio.example");
+    expect(inNetworks("10.255.0.1", ["10.255.0.0/24"])).toBe(true);
+    expect(inNetworks("10.255.1.1", ["10.255.0.0/24", "192.168.0.0/16"])).toBe(false);
+    expect(inNetworks("192.168.40.2", ["10.255.0.0/24", "192.168.0.0/16"])).toBe(true);
+    expect(inNetworks("radio.example", ["0.0.0.0/0"])).toBe(false);
+  });
+  it("moves an output to the tunnel keeping its password and options", () => {
+    expect(withHost("srt://radio.example:8890?streamid=live:a.b&latency=400", "radio.example", "10.255.0.1"))
+      .toBe("srt://10.255.0.1:8890?streamid=live:a.b&latency=400");
+    expect(withHost("icecast://source:radio.example@radio.example:8000/live", "radio.example", "10.255.0.1"))
+      .toBe("icecast://source:radio.example@10.255.0.1:8000/live");
+    expect(withHost("icecast://source:x@radio.example.org:8000/live", "radio.example", "10.255.0.1"))
+      .toBe("icecast://source:x@radio.example.org:8000/live");
   });
 });

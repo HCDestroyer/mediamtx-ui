@@ -3,14 +3,15 @@ import { Button, Card, Label, ListBox, Select } from "@heroui/react";
 import { Check, Gauge, Minus, X } from "lucide-react";
 import { api, type BoothState, type ProbeResult, type Settings } from "./api";
 import { B, engineError, errorText, fmt, num } from "./common";
+import { TunnelCard } from "./TunnelCard";
 
 const N = B.network;
 
-type Props = { state: BoothState; settings: Settings };
+type Props = { state: BoothState; settings: Settings; onSaved: () => void };
 
-/** The way to each server: a test without going on the air (name, connection, password, upload) and, while on the
- * air, how each SRT link is doing. */
-export function NetworkPage({ state, settings }: Props) {
+/** The way to each server: the booth's WireGuard tunnel, a test without going on the air (name, connection,
+ * password, upload) and, while on the air, how each SRT link is doing. */
+export function NetworkPage({ state, settings, onSaved }: Props) {
   const [id, setId] = useState(settings.outputs[0]?.id ?? "");
   const [result, setResult] = useState<ProbeResult | null>(null);
   const [busy, setBusy] = useState<"" | "test" | "speed">("");
@@ -35,6 +36,7 @@ export function NetworkPage({ state, settings }: Props) {
         <h1 className="text-2xl font-black">{N.title}</h1>
         <p className="text-sm text-[var(--muted)]">{N.help}</p>
       </header>
+      <TunnelCard settings={settings} onSaved={onSaved} />
       <Card>
         <Card.Content className="flex flex-col gap-4">
           <div className="flex flex-wrap items-end gap-2">

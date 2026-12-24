@@ -17,6 +17,7 @@ import (
 
 	"nodo/radioenc/capture"
 	"nodo/radioenc/engine"
+	"nodo/radioenc/wg"
 )
 
 const (
@@ -102,7 +103,7 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, s.b.State())
 	case "GET /api/settings":
 		set := s.b.Settings()
-		set.Login, set.OnAir = nil, false // on the air is in the state; the password never leaves
+		set.Login, set.OnAir, set.Tunnel = nil, false, nil // on the air is in the state; passwords and keys never leave
 		if set.Outputs == nil {
 			set.Outputs = []engine.Output{} // a list, also before the first output: the page reads its length
 		}
@@ -133,6 +134,28 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := s.b.SetTitle(strings.TrimSpace(v.Title)); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, map[string]bool{"ok": true})
+	case "GET /api/tunnel":
+		writeJSON(w, s.b.Tunnel())
+	case "POST /api/tunnel":
+		var v struct{ Code string }
+		if !readJSON(w, r, &v) {
+			return
+		}
+		if err := s.b.JoinTunnel(v.Code); err != nil {
+			code := http.StatusInternalServerError
+			if errors.Is(err, wg.ErrCode) {
+				code = http.StatusBadRequest
+			}
+			http.Error(w, err.Error(), code)
+			return
+		}
+		writeJSON(w, s.b.Tunnel())
+	case "DELETE /api/tunnel":
+		if err := s.b.LeaveTunnel(); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
