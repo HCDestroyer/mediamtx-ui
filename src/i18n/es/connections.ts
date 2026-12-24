@@ -119,8 +119,8 @@ export const connections = {
 } as const;
 
 export const entry = {
-  title: "Entrar a Nodo",
-  body: "Este equipo ejecuta Nodo. Entra con el usuario y la contraseña del agente.",
+  title: "Entrar a {product}",
+  body: "Este equipo ejecuta {product}. Entra con el usuario y la contraseña del agente.",
   submit: "Entrar",
   serverName: "Este equipo",
   noAccountTitle: "Falta crear el primer usuario",

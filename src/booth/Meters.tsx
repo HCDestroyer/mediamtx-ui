@@ -2,7 +2,7 @@ import type { Level } from "./api";
 import { meterShare } from "./api";
 import { B } from "./common";
 
-/** Peak meters for the input's channels: green, then amber past -18 dB, red past -6 dB. */
+/** Peak meters for the input's channels: the brand's lime, then amber past -18 dB, red past -6 dB. */
 export function Meters({ levels, clip }: { levels: Level[]; clip: boolean }) {
   const names = levels.length === 2 ? ["L", "R"] : levels.map((_, i) => String(i + 1));
   return (
@@ -24,7 +24,7 @@ export function Meters({ levels, clip }: { levels: Level[]; clip: boolean }) {
                 className="absolute inset-y-0 left-0 rounded-full"
                 style={{
                   width: `${share * 100}%`,
-                  background: "linear-gradient(to right, #2fbf71 0%, #2fbf71 70%, #ffc83d 80%, #ff5146 92%)",
+                  background: "linear-gradient(to right, #b8ff3d 0%, #b8ff3d 70%, #ffc83d 80%, #ff5146 92%)",
                   backgroundSize: `${100 / Math.max(share, 0.01)}% 100%`,
                 }}
               />

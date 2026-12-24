@@ -36,6 +36,7 @@ cp ffmpeg/bin/OPUS-LICENSE.txt dist/OPUS-LICENSE.txt
 cp LICENSES.txt APACHE-2.0.txt dist/
 cp ../../public/licenses/nunito-OFL.txt dist/NUNITO-OFL.txt
 cp ../../brand/nodo-radio/app/nodo-radio.ico dist/icon.ico
+cp ../../brand/nodo-radio/app/installer-*.bmp dist/
 
 dock run --rm -v "$HERE:/w" -w /w debian:bookworm bash -euo pipefail -c "
 apt-get update -qq >/dev/null
@@ -43,6 +44,6 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ns
 makensis -V2 -DVERSION=$VERSION installer.nsi
 chown -R \$(stat -c %u:%g /w) dist
 "
-rm -f dist/icon.ico
+rm -f dist/icon.ico dist/installer-*.bmp
 ls -la dist
 sha256sum dist/nodo-radio-cabina-"$VERSION"-setup.exe

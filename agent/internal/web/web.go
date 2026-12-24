@@ -19,13 +19,23 @@ import (
 //go:embed all:dist
 var embedded embed.FS
 
-// Handler serves the panel embedded in the binary.
-func Handler() http.Handler {
+// Handler serves the panel embedded in the binary, dressed as the edition's product.
+func Handler(edition string) http.Handler {
 	sub, err := fs.Sub(embedded, "dist")
 	if err != nil {
 		panic(err) // the directory is part of the embed pattern
 	}
-	return NewHandler(sub)
+	return newHandler(sub, edition)
+}
+
+// dress gives index.html the name and icon of an edition with a brand of its own; the panel reads data-product to
+// show that brand before it knows the server's edition.
+func dress(index []byte, edition string) []byte {
+	if edition != "radio" {
+		return index
+	}
+	return []byte(strings.NewReplacer(`<html lang="es"`, `<html lang="es" data-product="radio"`, "<title>Nodo</title>", "<title>Nodo Radio</title>",
+		"/favicon.svg", "/favicon-radio.svg").Replace(string(index)))
 }
 
 type asset struct {
@@ -42,7 +52,9 @@ type handler struct {
 
 // NewHandler serves a built panel from files. Requests for paths that are not a file fall back to
 // index.html so client-side routes survive a reload; paths with an extension that do not exist are 404.
-func NewHandler(files fs.FS) http.Handler {
+func NewHandler(files fs.FS) http.Handler { return newHandler(files, "") }
+
+func newHandler(files fs.FS, edition string) http.Handler {
 	h := &handler{assets: map[string]*asset{}, started: time.Now()}
 	_ = fs.WalkDir(files, ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -51,6 +63,9 @@ func NewHandler(files fs.FS) http.Handler {
 		body, err := fs.ReadFile(files, name)
 		if err != nil {
 			return nil
+		}
+		if name == "index.html" {
+			body = dress(body, edition)
 		}
 		a := &asset{body: body, ctype: contentType(name), etag: etagOf(body)}
 		if compressible(a.ctype) && len(body) > 512 {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Spinner, ToastProvider } from "@heroui/react";
-import { NodoRadioMark } from "../components/NodoRadioMark";
+import { NodoRadioLogo } from "../components/NodoRadioLogo";
 import { AudioLines, CalendarClock, Download, Grid3x3, Library, ListMusic, ListVideo, Megaphone, Network, Radio, Settings2, SlidersHorizontal, LogOut } from "lucide-react";
 import { api, type Session } from "./api";
 import { B, fmt, usePoll } from "./common";
@@ -64,12 +64,10 @@ function Booth({ cloud, onOut }: { cloud: boolean; onOut: () => void }) {
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[var(--background)] pt-[var(--titlebar,0px)] md:flex-row">
       <nav aria-label={B.app} className="flex shrink-0 flex-col gap-3 border-[var(--border)] p-3 md:w-60 md:overflow-y-auto md:border-r">
-        {cloud ? (
-          <div className="flex items-center gap-2 px-2 pt-1">
-            <NodoRadioMark size={28} />
-            <span className="truncate text-sm font-bold">{B.appCloud}</span>
-          </div>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 pt-1">
+          <NodoRadioLogo className="h-12 w-auto" />
+          {cloud ? <span className="text-xs font-semibold text-[var(--muted)]">{B.appCloud}</span> : null}
+        </div>
         <OnAirBadge on={onAir} />
         <div className="flex flex-wrap gap-1 md:flex-col">
           {PAGES.map(({ id, icon: Icon }) => {
@@ -78,7 +76,7 @@ function Booth({ cloud, onOut }: { cloud: boolean; onOut: () => void }) {
               <Button
                 key={id}
                 variant="ghost"
-                className={`h-auto justify-start gap-3 whitespace-normal px-2 py-2 text-left md:w-full ${here ? "bg-[var(--surface)]" : ""}`}
+                className={`h-auto justify-start gap-3 whitespace-normal px-2 py-1 text-left md:w-full ${here ? "bg-[var(--surface)]" : ""}`}
                 aria-current={here ? "page" : undefined}
                 onPress={() => setPage(id)}
                 data-testid={`booth-nav-${id}`}
@@ -92,7 +90,7 @@ function Booth({ cloud, onOut }: { cloud: boolean; onOut: () => void }) {
                 </span>
                 <span className="flex min-w-0 flex-col">
                   <span className="text-sm font-semibold">{B.nav[id]}</span>
-                  <span className="hidden text-xs font-normal text-[var(--muted)] md:block">{B.navHint[id]}</span>
+                  <span className="hidden text-xs font-normal text-[var(--muted)] md:[@media(min-height:64rem)]:block">{B.navHint[id]}</span>
                 </span>
               </Button>
             );

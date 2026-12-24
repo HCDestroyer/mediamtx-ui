@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import type { AgentClient } from "../core/agent/api";
+import { PRODUCT_NAME, productOf, type Product } from "../core/product";
 import { useActiveAgent } from "../hooks/useAgentClient";
 
 interface AgentInfoState {
@@ -50,13 +51,19 @@ export function useServerLabel(): (server: { id: string; name: string }) => stri
   return (server) => (name && server.id === serverId ? name : server.name);
 }
 
+/** The product to show: Nodo, or Nodo Radio on its edition. */
+export function useProduct(): Product {
+  return productOf(useAgentInfo((s) => s.edition), document.documentElement.dataset.product);
+}
+
 /** Keeps the browser tab titled after the node in use ("Hotel Centro · Nodo"), so tabs on two Nodos tell apart. */
 export function useNodeTitle(server: { id: string; name: string } | null | undefined, fallback: string): void {
   const label = useServerLabel();
   const title = server ? label(server) : "";
+  const product = PRODUCT_NAME[useProduct()];
   useEffect(() => {
-    document.title = title && title !== fallback ? `${title} · Nodo` : "Nodo";
-  }, [title, fallback]);
+    document.title = title && title !== fallback ? `${title} · ${product}` : product;
+  }, [title, fallback, product]);
 }
 
 /**

@@ -109,7 +109,7 @@ func TestPathTraversalStaysInside(t *testing.T) {
 // The built panel is committed so `go build` alone yields the full installable. If this fails, run
 // scripts/build-agent.sh --panel-only and commit agent/internal/web/dist.
 func TestEmbeddedPanelIsTheRealApp(t *testing.T) {
-	rec := get(Handler(), "/", nil)
+	rec := get(Handler("full"), "/", nil)
 	body := rec.Body.String()
 	if rec.Code != 200 || !strings.Contains(body, `id="root"`) {
 		t.Fatalf("embedded index.html is not the panel (code %d)", rec.Code)
@@ -118,7 +118,24 @@ func TestEmbeddedPanelIsTheRealApp(t *testing.T) {
 	if m == "" {
 		t.Fatal("index.html references no script")
 	}
-	if rec := get(Handler(), "/"+m, nil); rec.Code != 200 {
+	if rec := get(Handler("full"), "/"+m, nil); rec.Code != 200 {
 		t.Fatalf("%s: code %d (stale or partial dist)", m, rec.Code)
+	}
+}
+
+// The radio edition shows its own brand: this fails when index.html changes and dress no longer finds its places.
+func TestRadioEditionHasItsOwnBrand(t *testing.T) {
+	radio, full := Handler("radio"), Handler("full")
+	page := get(radio, "/", nil).Body.String()
+	for _, want := range []string{`<html lang="es" data-product="radio"`, "<title>Nodo Radio</title>", `/favicon-radio.svg"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the radio panel lacks %s", want)
+		}
+	}
+	if rec := get(radio, "/favicon-radio.svg", nil); rec.Code != 200 {
+		t.Errorf("its icon: code %d", rec.Code)
+	}
+	if page := get(full, "/", nil).Body.String(); strings.Contains(page, "adio") {
+		t.Error("the full edition shows the radio brand")
 	}
 }

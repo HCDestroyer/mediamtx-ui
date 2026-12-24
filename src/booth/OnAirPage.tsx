@@ -30,7 +30,7 @@ export function OnAirPage({ state, settings, onSaved }: Props) {
       <Button
         onPress={() => void toggle()}
         isPending={busy}
-        variant={on ? "danger" : "secondary"}
+        variant={on ? "danger" : "primary"}
         aria-pressed={on}
         className="h-auto min-h-24 w-full flex-col gap-1 rounded-3xl py-4"
         data-testid="booth-onair"

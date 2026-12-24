@@ -64,10 +64,12 @@ async function until(what, cond, ms = 15000) {
     const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
     await page.goto(URL);
     await page.waitForSelector('text=Entrar a Nodo');
+    check('the sign-in shows the Nodo Radio brand', (await page.title()) === 'Nodo Radio' && /favicon-radio/.test(await page.locator('link[rel=icon]').getAttribute('href')) && await page.getByRole('heading', { name: 'Entrar a Nodo Radio' }).isVisible());
     await page.getByLabel('Contraseña').fill(PASSWORD);
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
     await page.getByTestId('radio-home').waitFor({ timeout: 15000 });
     check('the Radio edition opens on the radio home', true);
+    check('and the menu and the tab carry its name', /^Nodo Radio/.test(await page.getByTestId('sidebar').innerText()) && /Nodo Radio$/.test(await page.title()));
 
     await page.goto(URL + '#/radio/stations');
     await page.getByTestId('radio-license-banner').waitFor();

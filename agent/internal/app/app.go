@@ -334,7 +334,7 @@ func run(log *slog.Logger, o runOptions) error {
 	}
 	srv := &http.Server{
 		Addr: listen,
-		Handler: api.New(api.Config{Token: token, AllowOrigins: splitList(origins), Info: info, Panel: web.Handler(), Accounts: accounts, MediaMTX: mtx, Binaries: bins, Supervisor: sup, FFmpeg: ffmpeg, Host: monitor, Play: playHandler, PlayStore: playStore, Preview: previewMgr, Modules: mods, Audit: history, DataDir: dataDir, Slate: slates, Tunnels: tunnels,
+		Handler: api.New(api.Config{Token: token, AllowOrigins: splitList(origins), Info: info, Panel: web.Handler(edition.Name), Accounts: accounts, MediaMTX: mtx, Binaries: bins, Supervisor: sup, FFmpeg: ffmpeg, Host: monitor, Play: playHandler, PlayStore: playStore, Preview: previewMgr, Modules: mods, Audit: history, DataDir: dataDir, Slate: slates, Tunnels: tunnels,
 			MediaMTXAPI: gatewayURL, MediaMTXAPIUser: os.Getenv("NODO_MEDIAMTX_API_USER"), MediaMTXAPIPass: os.Getenv("NODO_MEDIAMTX_API_PASS")}, mgr),
 		ReadHeaderTimeout: 10 * time.Second,
 		// No WriteTimeout: /play streams for hours (it sets a deadline per write instead).

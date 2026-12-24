@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertDialog, Button, Card, FieldError, Form, Input, Label, TextField, useOverlayState } from "@heroui/react";
 import { AlertTriangle, Eye, EyeOff, Fingerprint, Lock } from "lucide-react";
 import { biometric } from "../../core/native";
+import { ProductName } from "../ProductBrand";
 import { fmt, t } from "../../i18n/es";
 import { useAuth, waitSeconds } from "../../store/auth";
 
@@ -63,7 +64,7 @@ export default function LockScreen() {
             <span className="grid size-12 place-items-center rounded-2xl bg-[var(--accent)] text-[var(--accent-foreground)]">
               <Lock size={22} aria-hidden />
             </span>
-            <h1 className="text-xl font-bold">{t.app.name}</h1>
+            <h1 className="text-xl font-bold"><ProductName /></h1>
             <p className="text-sm text-[var(--muted)]">{t.auth.lockedTitle}</p>
           </div>
 

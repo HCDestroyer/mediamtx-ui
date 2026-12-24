@@ -21,6 +21,12 @@ VIAddVersionKey "LegalCopyright" "Nodo"
 
 !define MUI_ICON "dist/icon.ico"
 !define MUI_UNICON "dist/icon.ico"
+; The brand's pictures (scripts/brand/render-radio-installer.cjs), at twice their size for screens with scaling.
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_RIGHT
+!define MUI_HEADERIMAGE_BITMAP "dist/installer-header.bmp"
+!define MUI_HEADERIMAGE_UNBITMAP "dist/installer-header.bmp"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "dist/installer-side.bmp"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\nodo-radio-cabina.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Abrir la cabina"
 

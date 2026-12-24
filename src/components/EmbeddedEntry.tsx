@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Alert, Button, Card, FieldError, Form, Input, Label, TextField, toast } from "@heroui/react";
-import { NodoMark } from "./NodoMark";
+import { ProductMark } from "./ProductBrand";
 import { buildAgentServer, checkAgent, type ConnectFailure, type EmbeddedAgent } from "../core/agent/connect";
+import { PRODUCT_NAME } from "../core/product";
 import { fmt, t } from "../i18n/es";
+import { useProduct } from "../store/agentInfo";
 import { useServers } from "../store/servers";
 import { requestTwoFactorCode } from "../store/twoFactor";
 
@@ -17,6 +19,7 @@ interface Props {
  * to lose and no second account to create; a panel opened from the agent just enters the agent.
  */
 export function EmbeddedEntry({ agent, onOther }: Props) {
+  const product = PRODUCT_NAME[useProduct()];
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -50,9 +53,9 @@ export function EmbeddedEntry({ agent, onOther }: Props) {
       <Card className="w-full max-w-md">
         <Card.Content className="flex flex-col gap-5 p-1 sm:p-3">
           <div className="flex flex-col gap-2">
-            <NodoMark size={44} />
-            <h1 className="text-2xl font-bold tracking-tight">{agent.needsFirstUser ? t.entry.noAccountTitle : t.entry.title}</h1>
-            <p className="text-sm text-[var(--muted)]">{agent.needsFirstUser ? t.entry.noAccountBody : t.entry.body}</p>
+            <ProductMark size={44} />
+            <h1 className="text-2xl font-bold tracking-tight">{agent.needsFirstUser ? t.entry.noAccountTitle : fmt(t.entry.title, { product })}</h1>
+            <p className="text-sm text-[var(--muted)]">{agent.needsFirstUser ? t.entry.noAccountBody : fmt(t.entry.body, { product })}</p>
           </div>
 
           {!agent.needsFirstUser ? (

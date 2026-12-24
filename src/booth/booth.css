@@ -2,6 +2,21 @@
    components used here are named: without this their classes would be missing. */
 @import "../styles/index.css";
 @source "../components/Choice.tsx";
-@source "../components/NodoRadioMark.tsx";
+@source "../components/NodoRadioLogo.tsx";
 @source "../components/ResponsiveOverlay.tsx";
 @source "../components/SwitchField.tsx";
+
+/* The brand's palette (brand/nodo-radio): screen black for the ground, body grey for edges and raised parts. The lime
+   is the "lima" accent, set in index.html. The logo's own background is the same black, so it blends in. */
+.dark,
+[data-theme="dark"] {
+  --background: #0b0c0f;
+  --surface: #15171b;
+  --surface-secondary: #1f2126;
+  --surface-tertiary: #2b2d33;
+  --overlay: #1a1c21;
+  --field-background: #1f2126;
+  --default: #2b2d33;
+  --border: #2b2d33;
+  --separator: #2b2d33;
+}

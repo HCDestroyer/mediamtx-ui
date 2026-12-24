@@ -7,13 +7,14 @@ import {
   type LucideIcon,
   Store, RadioTower,
 } from "lucide-react";
+import { PRODUCT_NAME } from "../core/product";
 import { t } from "../i18n/es";
 import { useAccount } from "../store/account";
-import { hasModule, useAgentInfo, withoutTv } from "../store/agentInfo";
+import { hasModule, useAgentInfo, useProduct, withoutTv } from "../store/agentInfo";
 import { usePrefs } from "../store/prefs";
 import { hrefFor, useRoute, type Route } from "../router";
 import { NavLink } from "./NavLink";
-import { NodoMark } from "./NodoMark";
+import { ProductMark, ProductName } from "./ProductBrand";
 import { ServerSelector } from "./ServerSelector";
 
 /**
@@ -281,6 +282,7 @@ function Folding({ group, items, route }: { group: (typeof GROUPS)[number]; item
 export function Sidebar() {
   const route = useRoute();
   const items = useNavItems();
+  const name = PRODUCT_NAME[useProduct()];
   const rail = usePrefs((s) => s.navRail);
   const setRail = usePrefs((s) => s.setNavRail);
   const reseller = useAccount((s) => s.status === "ready" && s.user?.role === "reseller");
@@ -291,9 +293,9 @@ export function Sidebar() {
       data-testid="sidebar"
     >
       <div className={`flex shrink-0 flex-col gap-5 pb-4 ${rail ? "items-center px-2" : "px-4"}`}>
-        <a href={hrefFor({ name: "home" })} className={`flex items-center gap-2.5 ${rail ? "" : "px-2"}`} aria-label={t.app.name} title={rail ? t.app.name : undefined}>
-          <NodoMark size={32} />
-          {rail ? null : <span className="font-heading text-xl font-black">{t.app.name}</span>}
+        <a href={hrefFor({ name: "home" })} className={`flex items-center gap-2.5 ${rail ? "" : "px-2"}`} aria-label={name} title={rail ? name : undefined}>
+          <ProductMark size={32} />
+          {rail ? null : <span className="font-heading text-xl font-black"><ProductName /></span>}
         </a>
         {rail || reseller ? null : <ServerSelector />}
       </div>
