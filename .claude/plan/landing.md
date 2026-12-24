@@ -33,7 +33,7 @@ cómo instalar servidores: Nodo es de operación propia y se vende como servicio
   `OrderView`; el pedido pasa a `review`. Solo en `pending` o `review`.
 
 Límites: 10 envíos por minuto y dirección (leads + pedidos + comprobantes), 120 lecturas por minuto. Detrás de un
-proxy en la misma máquina se toma el primer `X-Forwarded-For`. Textos recortados (nombre 120, mensaje 2000…).
+proxy en la misma máquina o en la red privada se toma el último `X-Forwarded-For`, el que escribe el proxy. Textos recortados (nombre 120, mensaje 2000…).
 
 ## API del panel (`/api/v1/landing`, solo administrador)
 

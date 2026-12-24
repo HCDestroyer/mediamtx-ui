@@ -71,15 +71,17 @@ func (m *Module) allow(w http.ResponseWriter, r *http.Request, write bool) bool 
 	return ok
 }
 
-// clientIP is the caller's address; behind a proxy on this machine, the first X-Forwarded-For hop.
+// clientIP is the caller's address. Behind a reverse proxy on this machine or on the private network it is the last
+// X-Forwarded-For hop: the one the proxy itself wrote, so a visitor cannot dodge the limit by sending the header.
 func clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
 	}
-	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
-		if f := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-For"), ",")[0]); f != "" {
-			return f
+	if ip := net.ParseIP(host); ip != nil && (ip.IsLoopback() || ip.IsPrivate()) {
+		hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+		if f := net.ParseIP(strings.TrimSpace(hops[len(hops)-1])); f != nil {
+			return f.String()
 		}
 	}
 	return host
