@@ -81,7 +81,7 @@ func (m *Module) loadAlerts() {
 
 func (m *Module) saveAlertsLocked() {
 	if b, err := json.Marshal(m.alerts.state); err == nil {
-		if err := os.WriteFile(m.alertsPath(), b, 0o600); err != nil {
+		if err := writeFile(m.alertsPath(), b, 0o600); err != nil {
 			m.log.Warn("cannot save the alerts' state", "err", err)
 		}
 	}

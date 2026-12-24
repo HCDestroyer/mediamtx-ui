@@ -138,7 +138,7 @@ export const connect = {
   connectThis: "Conectar este equipo",
   connectOther: "Conectar un agente",
   url: "Dirección del agente",
-  urlHelp: "La dirección con la que este navegador o teléfono llega al servidor, por ejemplo 172.27.2.3:9980. Es la IP del servidor en tu red, no la de MediaMTX.",
+  urlHelp: "La dirección con la que este navegador o teléfono llega al servidor, por ejemplo 10.0.0.1:9980. Es la IP del servidor en tu red, no la de MediaMTX.",
   loopbackWarning: "127.0.0.1 y localhost significan «este mismo equipo», no el servidor. Desde otro equipo o desde el celular escribe la IP del servidor. Solo vale 127.0.0.1 si abriste el panel dentro del propio servidor o por un túnel SSH.",
   username: "Usuario",
   password: "Contraseña",

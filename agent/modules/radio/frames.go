@@ -26,13 +26,13 @@ func (f Format) ContentType(hint string) string {
 	case FormatAAC:
 		return "audio/aac"
 	case FormatOgg:
-		if strings.HasPrefix(hint, "audio/") || strings.HasPrefix(hint, "application/ogg") {
-			return hint
+		if h := safeHint(hint); h != "" {
+			return h
 		}
 		return "audio/ogg"
 	}
-	if hint != "" {
-		return hint
+	if h := safeHint(hint); h != "" {
+		return h
 	}
 	return "application/octet-stream"
 }

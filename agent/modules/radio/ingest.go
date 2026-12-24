@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -37,7 +39,8 @@ type server struct {
 	srtConns map[srt.Conn]struct{}
 	wg       sync.WaitGroup
 	mu       sync.Mutex
-	conns    map[net.Conn]struct{}
+	conns    map[net.Conn]string // each one's addrKey
+	addrs    map[string]int      // connections by addrKey
 	closed   bool
 	live     atomic.Int64 // listeners on the whole server
 	started  time.Time
@@ -45,13 +48,48 @@ type server struct {
 	stopHLS  context.CancelFunc
 }
 
-// restartLocked (re)opens the radio port with the current settings.
-func (m *Module) restartLocked() {
-	if m.srv != nil {
-		m.srv.close()
-		m.srv = nil
+// restart opens the radio port again with the current settings. The old one closes without m.mu: its handlers need
+// it to finish. m.portMu is held.
+func (m *Module) restart() {
+	m.mu.Lock()
+	old := m.srv
+	m.srv = nil
+	m.mu.Unlock()
+	if old != nil {
+		old.close()
 	}
-	s := &server{m: m, conns: map[net.Conn]struct{}{}, srtConns: map[srt.Conn]struct{}{}, started: time.Now(),
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.ctx.Err() == nil {
+		m.openPortLocked()
+	}
+}
+
+// restartSRT is restart for the SRT port alone: listeners and the other sources stay. m.portMu is held.
+func (m *Module) restartSRT() {
+	m.mu.Lock()
+	s, port := m.srv, m.st.Settings.SRTPort
+	m.mu.Unlock()
+	if s == nil {
+		return
+	}
+	s.closeSRT()
+	err := s.openSRT(port)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if strings.HasPrefix(m.srvErr, srtErr) {
+		m.srvErr = ""
+	}
+	if err != nil {
+		m.srvErr = srtErr + err.Error()
+	}
+}
+
+// srtErr starts the port's error when it is the SRT one's.
+const srtErr = "SRT: "
+
+func (m *Module) openPortLocked() {
+	s := &server{m: m, conns: map[net.Conn]string{}, addrs: map[string]int{}, srtConns: map[srt.Conn]struct{}{}, started: time.Now(),
 		hls: hlsSessions{all: map[string]*hlsSession{}, addr: map[string]int{}}}
 	cfg := m.st.Settings
 	ln, err := net.Listen("tcp", m.addr(cfg.Port))
@@ -61,6 +99,7 @@ func (m *Module) restartLocked() {
 		return
 	}
 	s.main = ln
+	m.srvErr = ""
 	if p := cfg.shoutcastPort(); p > 0 {
 		sc, err := net.Listen("tcp", m.addr(p))
 		if err != nil {
@@ -68,18 +107,6 @@ func (m *Module) restartLocked() {
 			m.srvErr = err.Error()
 		} else {
 			s.sc = sc
-		}
-	}
-	if s.sc != nil || cfg.shoutcastPort() == 0 {
-		m.srvErr = ""
-	}
-	if cfg.SRTPort > 0 {
-		ln, err := srt.Listen("srt", m.addr(cfg.SRTPort), srtConfig())
-		if err != nil {
-			m.log.Error("SRT port", "port", cfg.SRTPort, "err", err)
-			m.srvErr = "SRT: " + err.Error()
-		} else {
-			s.srt = ln
 		}
 	}
 	m.srv = s
@@ -92,9 +119,44 @@ func (m *Module) restartLocked() {
 		s.wg.Add(1)
 		go s.accept(s.sc, s.handleShoutcast)
 	}
-	if s.srt != nil {
-		s.wg.Add(1)
-		go s.acceptSRT(s.srt)
+	if err := s.openSRT(cfg.SRTPort); err != nil {
+		m.srvErr = srtErr + err.Error()
+	}
+}
+
+func (s *server) openSRT(port int) error {
+	if port <= 0 {
+		return nil
+	}
+	ln, err := srt.Listen("srt", s.m.addr(port), srtConfig())
+	if err != nil {
+		s.m.log.Error("SRT port", "port", port, "err", err)
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		ln.Close()
+		return nil
+	}
+	s.srt = ln
+	s.wg.Add(1)
+	go s.acceptSRT(ln)
+	return nil
+}
+
+// closeSRT closes the SRT port and disconnects its sources.
+func (s *server) closeSRT() {
+	s.mu.Lock()
+	ln := s.srt
+	s.srt = nil
+	conns := slices.Collect(maps.Keys(s.srtConns))
+	s.mu.Unlock()
+	for _, c := range conns {
+		c.Close()
+	}
+	if ln != nil {
+		ln.Close()
 	}
 }
 
@@ -109,9 +171,9 @@ func (s *server) accept(ln net.Listener, handle func(net.Conn)) {
 			time.Sleep(50 * time.Millisecond)
 			continue
 		}
-		if !s.track(c, true) {
+		if !s.track(c, true) { // full, or closing: then Accept says so
 			c.Close()
-			return
+			continue
 		}
 		s.wg.Add(1)
 		go func() {
@@ -123,16 +185,28 @@ func (s *server) accept(ln net.Listener, handle func(net.Conn)) {
 	}
 }
 
+// track counts a connection; false when there is no room for it, or the server is closing.
 func (s *server) track(c net.Conn, add bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if add {
-		if s.closed {
+		k := addrKey(c.RemoteAddr())
+		if s.closed || len(s.conns) >= connMax || (k != "" && s.addrs[k] >= connPerAddr) {
 			return false
 		}
-		s.conns[c] = struct{}{}
-	} else {
+		s.conns[c] = k
+		if k != "" {
+			s.addrs[k]++
+		}
+		return true
+	}
+	if k, ok := s.conns[c]; ok {
 		delete(s.conns, c)
+		if k != "" {
+			if s.addrs[k]--; s.addrs[k] <= 0 {
+				delete(s.addrs, k)
+			}
+		}
 	}
 	return true
 }
@@ -143,31 +217,28 @@ func (s *server) close() {
 	for c := range s.conns {
 		c.Close()
 	}
-	for c := range s.srtConns {
-		c.Close()
-	}
 	s.mu.Unlock()
 	s.stopHLS()
 	s.main.Close()
 	if s.sc != nil {
 		s.sc.Close()
 	}
-	if s.srt != nil {
-		s.srt.Close()
-	}
+	s.closeSRT()
 	s.wg.Wait()
 }
 
 // srtAddr is the SRT listen address; empty when it is off.
 func (s *server) srtAddr() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.srt == nil {
 		return ""
 	}
 	return s.srt.Addr().String()
 }
 
-// addrs is the main and the SHOUTcast listen addresses, for tests.
-func (s *server) addrs() (string, string) {
+// listening is the main and the SHOUTcast listen addresses.
+func (s *server) listening() (string, string) {
 	sc := ""
 	if s.sc != nil {
 		sc = s.sc.Addr().String()
@@ -175,24 +246,15 @@ func (s *server) addrs() (string, string) {
 	return s.main.Addr().String(), sc
 }
 
-// clientIP is the peer's address; behind a proxy on the same host, the one it forwarded.
-func clientIP(c net.Conn, h http.Header) string {
-	host, _, _ := net.SplitHostPort(c.RemoteAddr().String())
-	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
-		if f := strings.TrimSpace(strings.Split(h.Get("X-Forwarded-For"), ",")[0]); f != "" {
-			return f
-		}
-	}
-	return host
-}
-
 func (s *server) handle(c net.Conn) {
 	_ = c.SetReadDeadline(time.Now().Add(handshakeTimeout))
-	br := bufio.NewReaderSize(c, readSize)
+	in := &headLimit{r: c, left: headMax}
+	br := bufio.NewReaderSize(in, readSize)
 	req, err := http.ReadRequest(br)
 	if err != nil {
 		return
 	}
+	in.left = -1
 	switch req.Method {
 	case "SOURCE", http.MethodPut:
 		s.source(c, br, req)
@@ -296,7 +358,7 @@ func (s *server) source(c net.Conn, br *bufio.Reader, req *http.Request) {
 	_, pass, _ := req.BasicAuth()
 	st, in, mt, ok := s.m.byPassword(id, pass)
 	if !ok {
-		if _, _, exists := s.m.lookup(id); !exists {
+		if _, _, exists := s.m.lookup(id); !exists && id != "" { // without a station the password was tried on them all
 			respond(c, http.StatusNotFound, "text/plain", nil, "no such station\n")
 			return
 		}
@@ -334,7 +396,8 @@ func (s *server) source(c net.Conn, br *bufio.Reader, req *http.Request) {
 func (s *server) handleShoutcast(c net.Conn) {
 	ip := clientIP(c, nil)
 	_ = c.SetReadDeadline(time.Now().Add(handshakeTimeout))
-	br := bufio.NewReaderSize(c, readSize)
+	lim := &headLimit{r: c, left: headMax}
+	br := bufio.NewReaderSize(lim, readSize)
 	line, err := br.ReadString('\n')
 	if err != nil {
 		return
@@ -380,6 +443,7 @@ func (s *server) handleShoutcast(c net.Conn) {
 			icy[strings.TrimPrefix(k, "icy-")] = v
 		}
 	}
+	lim.left = -1
 	if b, ok := icy["br"]; ok {
 		icy["bitrate"] = b
 	}
@@ -409,13 +473,14 @@ func (m *Module) feedFrom(st Station, in Input, mt *mount, ip, agent, ctype stri
 	if f.name == "" {
 		f.name = in.ID
 	}
+	name := f.name // an edited station may change it later
 	if !mt.addFeeder(f) {
 		return
 	}
 	defer mt.removeFeeder(f)
-	m.log.Info("source connected", "station", st.ID, "input", f.name, "ip", ip, "agent", agent, "type", ctype)
+	m.log.Info("source connected", "station", st.ID, "input", name, "ip", ip, "agent", agent, "type", ctype)
 	defer func() {
-		m.log.Info("source left", "station", st.ID, "input", f.name, "bytes", f.bytes.Load())
+		m.log.Info("source left", "station", st.ID, "input", name, "bytes", f.bytes.Load())
 	}()
 	fr := newFramer(ctype)
 	var b batch

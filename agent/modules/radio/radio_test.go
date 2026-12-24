@@ -80,7 +80,7 @@ func (s *suite) call(method, path string, body any, out any) int {
 func (s *suite) addrs() (string, string) {
 	s.m.mu.Lock()
 	defer s.m.mu.Unlock()
-	return s.m.srv.addrs()
+	return s.m.srv.listening()
 }
 
 func (s *suite) station(id string, inputs ...Input) Station {

@@ -53,6 +53,7 @@ func main() {
 	meta := flag.Bool("meta", false, "ask for ICY titles (Icy-MetaData: 1)")
 	every := flag.Duration("every", 5*time.Second, "report interval")
 	pid := flag.Int("pid", 0, "the agent's process id, to follow its CPU and memory (Linux)")
+	phones := flag.Int("hls", 0, "players that listen by HLS besides the listeners")
 	flag.Parse()
 
 	u, err := url.Parse(*target)
@@ -85,6 +86,19 @@ func main() {
 			}
 		}
 	}()
+
+	hs := &hlsStats{failures: map[string]int{}}
+	for i := range *phones {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			select {
+			case <-ctx.Done():
+			case <-time.After(*ramp * time.Duration(i) / time.Duration(*phones)):
+				watch(ctx, u, i, hs)
+			}
+		}()
+	}
 
 	proc := newProcWatch(*pid)
 	end := start.Add(*ramp + *dur)
@@ -152,7 +166,13 @@ func main() {
 	}
 	fmt.Printf("slowest 1%% of listeners got %.0f%% of the station's rate\n", worst*100)
 	fmt.Print(proc.summary())
-	if len(st.failures) > 0 || len(st.first) < *n || worst < 0.9 || stalls > 0 {
+	phonesOK := true
+	if *phones > 0 {
+		var line string
+		line, phonesOK = hs.report()
+		fmt.Println(line)
+	}
+	if !phonesOK || len(st.failures) > 0 || len(st.first) < *n || worst < 0.9 || stalls > 0 {
 		os.Exit(1)
 	}
 }

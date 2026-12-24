@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -71,7 +72,7 @@ func (m *Module) settingsViewLocked() settingsView {
 	_, ffErr := exec.LookPath(m.ffmpeg)
 	v := settingsView{Settings: m.st.Settings, Listening: []string{}, Error: m.srvErr, Transcode: ffErr == nil}
 	if m.srv != nil {
-		a, sc := m.srv.addrs()
+		a, sc := m.srv.listening()
 		v.Listening = append(v.Listening, a)
 		if sc != "" {
 			v.Listening = append(v.Listening, sc)
@@ -96,17 +97,27 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	m.portMu.Lock()
+	defer m.portMu.Unlock()
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	ports := s.Port != m.st.Settings.Port || s.shoutcastPort() != m.st.Settings.shoutcastPort()
+	prev := m.st.Settings
 	m.st.Settings = s
 	if err := m.save(); err != nil {
+		m.st.Settings = prev
+		m.mu.Unlock()
 		fail(w, err)
 		return
 	}
-	if ports || m.srv == nil {
-		m.restartLocked()
+	closed := m.srv == nil
+	m.mu.Unlock()
+	switch {
+	case closed || s.Port != prev.Port || s.shoutcastPort() != prev.shoutcastPort():
+		m.restart()
+	case s.SRTPort != prev.SRTPort:
+		m.restartSRT()
 	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	httpx.WriteJSON(w, http.StatusOK, m.settingsViewLocked())
 }
 
@@ -377,6 +388,7 @@ func (m *Module) postStation(w http.ResponseWriter, r *http.Request) {
 	}
 	m.st.Stations = append(m.st.Stations, s)
 	if err := m.save(); err != nil {
+		m.st.Stations = m.st.Stations[:len(m.st.Stations)-1]
 		fail(w, err)
 		return
 	}
@@ -472,14 +484,17 @@ func (m *Module) deleteStation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := s.ID
-	m.st.Stations = append(m.st.Stations[:i], m.st.Stations[i+1:]...)
+	all := m.st.Stations
+	m.st.Stations = slices.Delete(slices.Clone(all), i, i+1)
 	if err := m.save(); err != nil {
+		m.st.Stations = all
 		fail(w, err)
 		return
 	}
 	m.closeLocked(id)
 	m.removeHolds(id)
 	_ = os.Remove(m.logoPath(id))
+	m.logos.Delete(id)
 	if err := os.RemoveAll(m.recordPath(id)); err != nil {
 		m.log.Warn("cannot delete the station's recordings", "station", id, "err", err)
 	}

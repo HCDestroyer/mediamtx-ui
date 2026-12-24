@@ -196,13 +196,13 @@ func (s *server) page(c net.Conn, req *http.Request, rest string) {
 		b, _ := json.Marshal(s.m.pageState(st))
 		respond(c, http.StatusOK, "application/json; charset=utf-8", http.Header{"Cache-Control": {"no-store"}}, string(b))
 	case "logo":
-		data, err := os.ReadFile(s.m.logoPath(id))
-		if st.Page.Logo == "" || err != nil {
+		data := s.m.logo(id, st.Page.Logo)
+		if data == nil {
 			respond(c, http.StatusNotFound, "text/plain", nil, "no logo\n")
 			return
 		}
-		respond(c, http.StatusOK, http.DetectContentType(data),
-			http.Header{"Cache-Control": {"public, max-age=86400"}, "X-Content-Type-Options": {"nosniff"}}, string(data))
+		respondBytes(c, http.StatusOK, http.DetectContentType(data),
+			http.Header{"Cache-Control": {"public, max-age=86400"}, "X-Content-Type-Options": {"nosniff"}}, data)
 	default:
 		respond(c, http.StatusNotFound, "text/plain", nil, "not found\n")
 	}
@@ -270,6 +270,26 @@ func inkOn(color string) string {
 	return "#ffffff"
 }
 
+// logo is a station's logo of that version; nil without one. It is kept in memory: whoever asks shares it.
+func (m *Module) logo(id, version string) []byte {
+	type kept struct {
+		version string
+		data    []byte
+	}
+	if version == "" {
+		return nil
+	}
+	if k, ok := m.logos.Load(id); ok && k.(kept).version == version {
+		return k.(kept).data
+	}
+	data, err := os.ReadFile(m.logoPath(id))
+	if err != nil {
+		return nil
+	}
+	m.logos.Store(id, kept{version, data})
+	return data
+}
+
 func (m *Module) logoPath(id string) string { return filepath.Join(m.dir, logoDir, id) }
 
 func (m *Module) pageRoutes(r module.Router, base string) {
@@ -304,15 +324,7 @@ func (m *Module) putLogo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := m.logoPath(s.ID)
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		fail(w, err)
-		return
-	}
-	if err := os.WriteFile(p+".tmp", data, 0o644); err != nil {
-		fail(w, err)
-		return
-	}
-	if err := os.Rename(p+".tmp", p); err != nil {
+	if err := writeNew(p, data, 0o644); err != nil {
 		fail(w, err)
 		return
 	}

@@ -116,7 +116,7 @@ func (s *server) boothInput(c net.Conn, req *http.Request) (Station, Input, bool
 	if ok {
 		return st, in, true
 	}
-	if _, _, exists := s.m.lookup(id); !exists {
+	if _, _, exists := s.m.lookup(id); !exists && id != "" { // without a station the password was tried on them all
 		respond(c, http.StatusNotFound, "text/plain", nil, "no such station\n")
 		return st, in, false
 	}

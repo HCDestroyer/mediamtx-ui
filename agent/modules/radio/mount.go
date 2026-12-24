@@ -302,6 +302,10 @@ func (m *mount) setDefaultTitle(t string) {
 	}
 }
 
+// oggHeadMax is the most an Ogg stream's headers may take (a cover picture may be in them); a source whose headers
+// never end is disconnected.
+const oggHeadMax = 1 << 20
+
 // writeBatch is what a feeder read: it reaches the ring only when the feeder is on the air.
 func (m *mount) writeBatch(f *feeder, b *batch) {
 	if len(b.frames) == 0 {
@@ -320,6 +324,12 @@ func (m *mount) writeBatch(f *feeder, b *batch) {
 		if fr.header {
 			if fr.bos {
 				f.hdr = f.hdr[:0]
+			}
+			if len(f.hdr)+len(data) > oggHeadMax {
+				if f.kick != nil {
+					go f.kick() // it takes locks of its own
+				}
+				return
 			}
 			f.hdr = append(f.hdr, data...)
 			f.format = FormatOgg

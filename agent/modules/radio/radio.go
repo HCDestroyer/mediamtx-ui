@@ -150,6 +150,8 @@ type Module struct {
 	dir string
 	ctx context.Context
 
+	// portMu goes before mu and is held while the radio port opens or closes.
+	portMu sync.Mutex
 	mu     sync.Mutex
 	st     state
 	mounts map[string]*mount
@@ -177,6 +179,8 @@ type Module struct {
 	alerts     alerter
 	alertsDone chan struct{}
 
+	logos sync.Map // the stations' logos in memory, by station (page.go)
+
 	recs map[string]*recorder // by station; guarded by mu
 	// recBlock is the clock block of a recording's file, one hour, recRetry the wait after a failed write and
 	// recFree the free space of a path's disk; tests change them.
@@ -196,14 +200,8 @@ func (m *Module) Setup(h *module.Host) error {
 	ctx, cancel := context.WithCancel(h.Ctx)
 	m.ctx, m.cancel = ctx, cancel
 	m.st.Settings, m.st.Alerts = defaultSettings(), defaultAlerts()
-	data, err := os.ReadFile(filepath.Join(m.dir, stateFile))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := m.load(); err != nil {
 		return err
-	}
-	if len(data) > 0 {
-		if err := json.Unmarshal(data, &m.st); err != nil {
-			return fmt.Errorf("%s: %w", stateFile, err)
-		}
 	}
 	if m.addr == nil {
 		m.addr = func(port int) string { return fmt.Sprintf(":%d", port) }
@@ -228,7 +226,7 @@ func (m *Module) Setup(h *module.Host) error {
 	for _, s := range m.st.Stations {
 		m.openLocked(s)
 	}
-	m.restartLocked()
+	m.openPortLocked()
 	m.mu.Unlock()
 	m.tickerDone = make(chan struct{})
 	go m.tick(ctx)
@@ -259,6 +257,8 @@ func (m *Module) Close() {
 		l.cancel()
 		<-l.done
 	}
+	m.portMu.Lock() // no port opens after this
+	defer m.portMu.Unlock()
 	m.mu.Lock()
 	for id := range m.recs {
 		m.syncRecordLocked(Station{ID: id, Disabled: true}, nil)
@@ -355,11 +355,36 @@ func (m *Module) save() error {
 	if err != nil {
 		return err
 	}
+	return writeFile(filepath.Join(m.dir, stateFile), data, 0o600)
+}
+
+// load reads the state. A file left empty or broken by a power cut gives its place to the copy of the last start;
+// one that cannot be read at all is an error, never an empty radio.
+func (m *Module) load() error {
 	p := filepath.Join(m.dir, stateFile)
-	if err := os.WriteFile(p+".tmp", data, 0o600); err != nil {
+	data, err := os.ReadFile(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
-	return os.Rename(p+".tmp", p)
+	st := m.st
+	if err = json.Unmarshal(data, &st); err == nil {
+		m.st = st
+		if err := writeFile(p+".bak", data, 0o600); err != nil {
+			m.log.Warn("cannot keep a copy of the stations", "err", err)
+		}
+		return nil
+	}
+	bak, berr := os.ReadFile(p + ".bak")
+	st = m.st
+	if berr != nil || json.Unmarshal(bak, &st) != nil {
+		return fmt.Errorf("%s: %w", stateFile, err)
+	}
+	m.log.Error("the stations' file is damaged: using the copy of the last start", "file", p, "err", err)
+	m.st = st
+	return writeFile(p, bak, 0o600)
 }
 
 // stationLocked finds a station by id.

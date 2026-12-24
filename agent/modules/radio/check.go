@@ -75,7 +75,8 @@ func (s *server) checkSRT(c srt.Conn) {
 	}
 	defer s.trackSRT(c, false)
 	defer c.Close()
-	_ = c.SetReadDeadline(time.Now().Add(checkTime))
+	end := time.AfterFunc(checkTime, func() { c.Close() }) // gosrt has no read deadlines
+	defer end.Stop()
 	var got atomic.Int64
 	done := make(chan struct{})
 	defer close(done)

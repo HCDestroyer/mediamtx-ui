@@ -255,7 +255,7 @@ func (s *server) hlsMaster(c net.Conn, req *http.Request, st Station, id string)
 	}
 	var b strings.Builder
 	b.WriteString("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-INDEPENDENT-SEGMENTS\n")
-	session, n := req.URL.Query().Get("s"), 0
+	session, n, starting := req.URL.Query().Get("s"), 0, false
 	if !hlsSessionRe.MatchString(session) {
 		session = newKey()
 	}
@@ -267,11 +267,18 @@ func (s *server) hlsMaster(c net.Conn, req *http.Request, st Station, id string)
 		peak, average, format := mt.hlsRates()
 		codec := map[Format]string{FormatMP3: "mp4a.40.34", FormatAAC: "mp4a.40.2"}[format]
 		if codec == "" {
+			if v := mt.view(); v.OnAir && (v.Format == FormatMP3 || v.Format == FormatAAC || v.Format == FormatUnknown) {
+				starting = true
+			}
 			continue
 		}
 		n++
 		fmt.Fprintf(&b, "#EXT-X-STREAM-INF:BANDWIDTH=%d,AVERAGE-BANDWIDTH=%d,CODECS=\"%s\"\n%s/hls.m3u8?s=%s\n",
 			peak, average, codec, strings.TrimPrefix(v.path, "/"), session)
+	}
+	if n == 0 && starting { // on the air, and its first segments not cut yet
+		respond(c, http.StatusServiceUnavailable, "text/plain", http.Header{"Retry-After": {"3"}}, "starting\n")
+		return
 	}
 	if n == 0 {
 		respond(c, http.StatusNotFound, "text/plain", nil, "nothing to play with HLS now\n")
@@ -310,9 +317,11 @@ func (s *server) hlsFile(c net.Conn, req *http.Request, st Station, mt *mount, f
 
 // ---- listeners ----
 
-// hlsSession is a player that follows a playlist.
+// hlsSession is a player that follows a playlist. It is a listener from its second request on: asking for the
+// playlist once and leaving takes no place.
 type hlsSession struct {
 	l    *listener
+	in   bool // counted as a listener of mt
 	mt   *mount
 	seen time.Time
 	seq  uint64 // the last segment listed to it
@@ -340,12 +349,17 @@ func (s *server) hlsListener(c net.Conn, req *http.Request, st Station, mt *moun
 		if h.addr[ip] >= hlsPerAddr || s.full() {
 			return false
 		}
-		x = &hlsSession{l: &listener{addr: ip, agent: agent, since: time.Now(), kick: func() {}}, mt: mt}
-		if !mt.follow(x.l, true, st.MaxListeners) {
+		if !mt.room(st.MaxListeners) || len(h.all) >= connMax {
 			return false
 		}
+		x = &hlsSession{l: &listener{addr: ip, agent: agent, since: time.Now(), kick: func() {}}, mt: mt}
 		h.all[id] = x
 		h.addr[ip]++
+	} else if !x.in {
+		if s.full() || !mt.follow(x.l, true, st.MaxListeners) {
+			return false
+		}
+		x.in, x.mt = true, mt
 		s.m.lic.listened(s.live.Add(1))
 	} else if x.mt != mt { // the player changed quality
 		if !mt.follow(x.l, false, 0) {
@@ -366,6 +380,13 @@ func (s *server) hlsListener(c net.Conn, req *http.Request, st Station, mt *moun
 		}
 	}
 	return true
+}
+
+// room says whether one more listener fits.
+func (m *mount) room(limit int) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return !m.closed && (limit <= 0 || len(m.listeners) < limit)
 }
 
 // follow adds a listener that asks for files instead of reading the ring.
@@ -408,8 +429,10 @@ func (s *server) dropHLS(since time.Time) {
 		if !since.IsZero() && x.seen.After(since) {
 			continue
 		}
-		x.mt.leave(x.l)
-		s.live.Add(-1)
+		if x.in {
+			x.mt.leave(x.l)
+			s.live.Add(-1)
+		}
 		delete(h.all, id)
 		if h.addr[x.l.addr]--; h.addr[x.l.addr] <= 0 {
 			delete(h.addr, x.l.addr)

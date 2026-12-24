@@ -142,13 +142,7 @@ func (k *statsKeeper) write(station string, d *statDay, ended bool) error {
 		return err
 	}
 	p := k.path(station, d.day)
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		return err
-	}
-	if err := os.WriteFile(p+".tmp", data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(p+".tmp", p)
+	return writeNew(p, data, 0o600)
 }
 
 // playerNames are parts of a player's User-Agent, the most telling first: browsers name each other.

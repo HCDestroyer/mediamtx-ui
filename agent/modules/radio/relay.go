@@ -55,10 +55,18 @@ type linkState struct {
 type link struct {
 	cancel context.CancelFunc
 	done   chan struct{}
-	conf   string // what it runs with: a change restarts it
-	mu     sync.Mutex
-	st     linkState
-	bytes  atomic.Uint64
+	conf   string // where it goes: a change restarts it
+	// now is the rest of its settings, read at each connection.
+	now   atomic.Pointer[linkSettings]
+	mu    sync.Mutex
+	st    linkState
+	bytes atomic.Uint64
+}
+
+type linkSettings struct {
+	st Station
+	in Input
+	fw Forward
 }
 
 func (l *link) up() {
@@ -121,12 +129,14 @@ func (m *Module) syncLinksLocked(s Station, mt *mount) {
 			delete(m.links, k)
 		}
 	}
-	start := func(key, conf string, run func(ctx context.Context, l *link)) {
-		if _, ok := m.links[key]; ok {
+	start := func(key, conf string, now linkSettings, run func(ctx context.Context, l *link)) {
+		if l, ok := m.links[key]; ok {
+			l.now.Store(&now)
 			return
 		}
 		ctx, cancel := context.WithCancel(m.ctx)
 		l := &link{cancel: cancel, done: make(chan struct{}), conf: conf}
+		l.now.Store(&now)
 		m.links[key] = l
 		go func() {
 			defer close(l.done)
@@ -135,14 +145,18 @@ func (m *Module) syncLinksLocked(s Station, mt *mount) {
 	}
 	for _, in := range s.Inputs {
 		if k := relayKey(s.ID, in.ID); want[k] != "" {
-			in := in
-			start(k, want[k], func(ctx context.Context, l *link) { m.pull(ctx, l, s, in, mt) })
+			start(k, want[k], linkSettings{st: s, in: in}, func(ctx context.Context, l *link) {
+				now := l.now.Load()
+				m.pull(ctx, l, now.st, now.in, mt)
+			})
 		}
 	}
 	for _, fw := range s.Forwards {
 		if k := forwardKey(s.ID, fw.ID); want[k] != "" {
-			fw := fw
-			start(k, want[k], func(ctx context.Context, l *link) { m.push(ctx, l, s, fw, mt) })
+			start(k, want[k], linkSettings{st: s, fw: fw}, func(ctx context.Context, l *link) {
+				now := l.now.Load()
+				m.push(ctx, l, now.st, now.fw, mt)
+			})
 		}
 	}
 }
@@ -258,15 +272,18 @@ func hostOf(raw string) string {
 // dialStream opens a stream URL by hand: SHOUTcast v1 servers answer "ICY 200 OK", which Go's HTTP client refuses.
 // It follows up to three redirects.
 func dialStream(ctx context.Context, raw string) (net.Conn, *bufio.Reader, textproto.MIMEHeader, error) {
-	for range 4 {
+	for hop := range 4 {
 		u, err := url.Parse(raw)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return nil, nil, nil, fmt.Errorf("not an http(s) address: %s", raw)
 		}
-		c, err := dialURL(ctx, u)
+		c, err := dialURL(ctx, u, hop > 0)
 		if err != nil {
 			return nil, nil, nil, err
 		}
+		// A server that never answers does not keep the link from stopping.
+		stop := context.AfterFunc(ctx, func() { c.Close() })
+		defer stop()
 		path := u.RequestURI()
 		auth := ""
 		if u.User != nil {
@@ -314,7 +331,7 @@ func dialStream(ctx context.Context, raw string) (net.Conn, *bufio.Reader, textp
 	return nil, nil, nil, errors.New("too many redirects")
 }
 
-func dialURL(ctx context.Context, u *url.URL) (net.Conn, error) {
+func dialURL(ctx context.Context, u *url.URL, redirected bool) (net.Conn, error) {
 	host := u.Host
 	if u.Port() == "" {
 		if u.Scheme == "https" {
@@ -323,7 +340,7 @@ func dialURL(ctx context.Context, u *url.URL) (net.Conn, error) {
 			host = net.JoinHostPort(u.Hostname(), "80")
 		}
 	}
-	d := &net.Dialer{Timeout: linkTimeout}
+	d := &net.Dialer{Timeout: linkTimeout, Control: dialGuard(redirected)}
 	if u.Scheme == "https" {
 		td := &tls.Dialer{NetDialer: d, Config: &tls.Config{ServerName: u.Hostname()}}
 		return td.DialContext(ctx, "tcp", host)
@@ -402,7 +419,7 @@ func (m *Module) push(ctx context.Context, l *link, st Station, fw Forward, mt *
 		m.linkDown(l, "forward", key, err)
 		return
 	}
-	c, err := dialURL(ctx, u)
+	c, err := dialURL(ctx, u, false)
 	if err != nil {
 		m.linkDown(l, "forward", key, err)
 		return

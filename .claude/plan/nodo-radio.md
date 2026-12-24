@@ -562,5 +562,16 @@ Esta es la lista cerrada, en orden; lo demás de este plan queda para después d
      salidas; no lleva el túnel, la clave de la nube ni los audios. Restaurar pide estar fuera del aire, revisa todo
      antes de tocar nada y deja lo anterior en `cabina-antes.json`.
 10. [ ] Revisión final: código, seguridad, carga, e2e del panel y de la cabina, guía de uso.
+    - [x] Revisión del servidor (2026-12-24). Corregido: cambiar el puerto de radio podía dejar colgado el módulo;
+      cabeceras de petición sin límite de tamaño; probar claves sin decir la emisora no contaba como intento;
+      `X-Forwarded-For` falseable detrás de un proxy (vale la última dirección, la que escribe el proxy); sin tope de
+      conexiones (50 000 en total, 2 000 por dirección); pedir una vez la lista HLS ocupaba un lugar de oyente; el puerto
+      SRT no cambiaba hasta reiniciar; un relevo volvía a su prioridad anterior al reconectar; borrar una emisora con un
+      relevo trabado tardaba 10 s; el tipo de contenido de una fuente podía ser HTML; archivos sin asegurar en disco
+      ante un corte de luz (y `radio.json.bak`, la copia del último arranque).
+    - [x] Carga: 10 000 oyentes y 1 243 por HLS, con títulos y grabando: sin cortes, primer byte p99 4 ms, 129 % de
+      CPU (100 % es un núcleo) y 211 MiB de pico.
+    - [ ] Cabina: corregir lo que encontró su revisión.
+    - [ ] e2e y guía de uso.
 
 Necesita al usuario: certificado para firmar el instalador, la release y oír el monitor en una cabina real.

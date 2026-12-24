@@ -358,15 +358,7 @@ func readHold(w http.ResponseWriter, r *http.Request) (f HoldFile, data []byte, 
 	return HoldFile{Name: name, Seconds: tr.total.Seconds(), Bytes: len(data), Format: tr.b.format}, data, true
 }
 
-func writeHold(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	if err := os.WriteFile(path+".tmp", data, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(path+".tmp", path)
-}
+func writeHold(path string, data []byte) error { return writeNew(path, data, 0o644) }
 
 // putHold replaces the whole list with one audio.
 func (m *Module) putHold(w http.ResponseWriter, r *http.Request) {

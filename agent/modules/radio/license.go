@@ -128,11 +128,8 @@ func (m *Module) loadLicense() {
 func (m *Module) saveLicenseLocked() {
 	b, _ := json.MarshalIndent(m.lic.lic, "", "  ")
 	p := filepath.Join(m.dir, licenseFile)
-	if err := os.WriteFile(p+".tmp", b, 0o600); err == nil {
-		err = os.Rename(p+".tmp", p)
-		if err != nil {
-			m.log.Warn("could not save the radio license", "error", err)
-		}
+	if err := writeFile(p, b, 0o600); err != nil {
+		m.log.Warn("could not save the radio license", "error", err)
 	}
 }
 
@@ -230,7 +227,7 @@ func (m *Module) nodoID() string {
 		return strings.TrimSpace(string(b))
 	}
 	id := randomHex(16)
-	_ = os.WriteFile(p, []byte(id+"\n"), 0o600)
+	_ = writeFile(p, []byte(id+"\n"), 0o600)
 	return id
 }
 

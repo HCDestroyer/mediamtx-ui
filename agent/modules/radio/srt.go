@@ -45,7 +45,7 @@ func (s *server) acceptSRT(ln srt.Listener) {
 	for {
 		req, err := ln.Accept2()
 		if err != nil {
-			if errors.Is(err, srt.ErrListenerClosed) || s.isClosed() {
+			if errors.Is(err, srt.ErrListenerClosed) || !s.isSRT(ln) {
 				return
 			}
 			continue
@@ -54,10 +54,11 @@ func (s *server) acceptSRT(ln srt.Listener) {
 	}
 }
 
-func (s *server) isClosed() bool {
+// isSRT says whether ln is still the SRT port.
+func (s *server) isSRT(ln srt.Listener) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.closed
+	return !s.closed && s.srt == ln
 }
 
 // srtLogin finds the station and input an SRT request is for, and sets the passphrase of an encrypted one.
@@ -77,7 +78,7 @@ func (s *server) srtLogin(req srt.ConnRequest) (Station, Input, *mount, srt.Reje
 			}
 		}
 	}
-	if _, _, exists := s.m.lookup(id); !exists {
+	if _, _, exists := s.m.lookup(id); !exists && (id != "" || pass == "") {
 		return Station{}, Input{}, nil, srt.REJ_PEER
 	}
 	return Station{}, Input{}, nil, srt.REJ_BADSECRET
@@ -124,6 +125,9 @@ func (s *server) handleSRT(req srt.ConnRequest) {
 	var once sync.Once
 	kick := func() { once.Do(func() { conn.Close() }) }
 	defer kick()
+	// gosrt has no read deadlines: a clock closes a source that is connected and sends nothing.
+	quiet := time.AfterFunc(sourceTimeout, kick)
+	defer quiet.Stop()
 
 	var d tsAudio
 	buf := make([]byte, 1500)
@@ -133,6 +137,7 @@ func (s *server) handleSRT(req srt.ConnRequest) {
 		if err != nil {
 			return nil, err
 		}
+		quiet.Reset(sourceTimeout)
 		if d.pid == 0 && time.Since(start) > srtNoAudio {
 			s.m.log.Warn("SRT source without AAC or MP3 audio", "station", st.ID, "input", in.Name, "other", d.other)
 			return nil, errNoAudio
