@@ -6,18 +6,16 @@ La cabina dice la hora con voces propias: un locutor (`hombre`) y una locutora (
 
 El usuario ya eligió las dos voces, y están aquí: `hombre.json` (cálido) y `mujer.json` (cálida). Cada archivo tiene la
 descripción de la voz y una frase suya en los códigos del modelo; el modelo sigue desde ahí, así todas las frases son
-de la misma persona. **No hay que volver a elegir ni a diseñar nada: solo grabar.**
+de la misma persona. **No hay que volver a elegir ni a diseñar nada para grabarlas de nuevo.**
 
 ## Estado
 
-- [x] Voces elegidas y programas probados con el procesador (con 10 frases reales; con GPU todavía no).
-- [ ] Grabar `hombre` y `mujer` con la GPU y subir los cuatro archivos. Es lo que se hace con esta guía.
-- [ ] Que el usuario las escuche y dé el visto bueno.
-- [ ] Instalador nuevo de la cabina y borrador de la v0.14.0, con las voces dentro.
+- [x] Voces elegidas por el usuario.
+- [x] `hombre` y `mujer` grabadas con una GPU de 12 GB el 24 de diciembre de 2026, y con el visto bueno del usuario.
+- [x] Instalador de la cabina 0.5.0 con las dos voces dentro.
 
-Hasta entonces `playout/hora/hombre.*` es una voz provisional, hecha con otro generador, y no hay `mujer.*`. La
-cabina usa las voces que encuentra en esa carpeta: al llegar la segunda, en Automatización → Rotación aparece sola la
-tarjeta «Voz de la hora», para elegir locutor o locutora.
+La cabina usa las voces que encuentra en `playout/hora/`. Con dos o más, en Automatización → Rotación está la tarjeta
+«Voz de la hora», para elegir locutor o locutora. Lo que sigue es para grabarlas otra vez.
 
 ## Grabarlas (Windows o Linux, con una GPU NVIDIA de 8 GB o más)
 
@@ -52,7 +50,8 @@ voz. En Linux es igual, con `.venv/bin/python`.
 3. `join.py` elige la mejor toma de cada pieza, da a todas la misma fuerza y el sonido de un micrófono de radio, y
    escribe `playout/hora/<voz>.opus` y `<voz>.json` a -16 LUFS. Si a alguna pieza le faltó una toma buena, `make.py`
    graba otra ronda con otras combinaciones, hasta cuatro.
-4. `check.py` escucha el resultado como lo arma la cabina y cuenta cuántas horas se entienden enteras: 84 de 84.
+4. `check.py` escucha el resultado como lo arma la cabina y cuenta cuántas horas se entienden enteras, de 84. Si
+   falla alguna, escúchala: a veces es el que transcribe, que escribe «50 y 2» en vez de 52.
 
 `make.py mujer` hace solo esa. Para grabarla de nuevo, distinta, borra su carpeta en `takes/` y cambia la semilla
 (`seed`) en `make.py`.

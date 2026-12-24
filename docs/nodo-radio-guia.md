@@ -93,8 +93,8 @@ temas. El **limitador** conviene dejarlo encendido.
 - **Listas**: programas que preparas una vez y mandas a la cola a mano o con un evento. Importa y descarga M3U.
 - **Eventos**: a una hora, o cada hora, media hora o 15 minutos, tocar un archivo, cargar una lista, decir la hora,
   arrancar o parar.
-- **Decir la hora**: la cabina trae la voz, no hay que preparar audios. Con el botón **Decir la hora** de
-  Automatización la dice en el momento; con un evento, sola, cada hora y sobre la música. Si prefieres la voz de tu
+- **Decir la hora**: la cabina trae un locutor y una locutora, no hay que preparar audios. Se elige en Automatización →
+  Rotación, **Voz de la hora**. Con el botón **Decir la hora** la dice en el momento; con un evento, sola, cada hora y sobre la música. Si prefieres la voz de tu
   locutor, elige **Mis audios** y la carpeta con tus archivos (1030.mp3 para las 10:30, 10.mp3 para toda la hora).
 - **Cartuchera**: las teclas F1 a F12 tocan cortinas y efectos sobre la música. Una tecla puede repetirse hasta que la
   toques otra vez, para un fondo mientras hablas.

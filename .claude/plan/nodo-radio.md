@@ -595,9 +595,8 @@ Esta es la lista cerrada, en orden; lo demás de este plan queda para después d
 Necesita al usuario: certificado para firmar el instalador, la release y oír el monitor en una cabina real.
 
 **Hora incluida y páginas por pestañas (24 de diciembre de 2026).** La cabina trae sus propias voces para decir la hora
-(`playout/hora`), un locutor y una locutora hechos con Qwen3-TTS (Apache 2.0); solo se reparten los audios. **Pendiente:
-grabar las dos en una computadora con GPU, con la guía `apps/radio-encoder/voice/README.md`;** la que está es
-provisional. Se arma al
+(`playout/hora`), un locutor y una locutora hechos con Qwen3-TTS (Apache 2.0); solo se reparten los audios. Se
+eligen en Automatización → Rotación. Cómo se grabaron: `apps/radio-encoder/voice/README.md`. Se arma al
 salir al aire, no al encolarse. Botón «Decir la hora», eventos que se repiten cada hora, media hora o 15 minutos, y
 la opción de que suene sobre la música. Las páginas Automatización, Publicidad, Biblioteca, Audio, Salidas, Red y Ajustes van por
 pestañas (`src/booth/PageTabs.tsx`), y el menú, las pestañas y las filas marcan dónde está el cursor.

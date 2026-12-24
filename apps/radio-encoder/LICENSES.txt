@@ -18,7 +18,7 @@ Opus (codificador Opus, dentro de ffmpeg.exe)
   Licencia: BSD de 3 cláusulas. Aviso completo en OPUS-LICENSE.txt, junto a este archivo.
 
 Voz de la hora (los audios que vienen dentro de la cabina)
-  Hechos con la voz «ald» (español de México) del proyecto Piper, de dominio público (https://unlicense.org).
+  Hechos con Qwen3-TTS (github.com/QwenLM/Qwen3-TTS), licencia Apache 2.0. Son voces sintéticas, de nadie real.
   El programa y el modelo de voz no se incluyen: solo los audios.
 
 gosrt (github.com/datarhei/gosrt)
