@@ -650,6 +650,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             onSoftwareChannel = { store.softwareChannels = store.softwareChannels + it })
             .also { player = it }
         _screen.value = Screen.Watch
+        radio.load()
         val start = when {
             _cutWatching.value -> l.channels.first()
             d.config.startAlways && d.config.startChannel > 0 -> l.channels.firstOrNull { it.id == d.config.startChannel }
@@ -757,46 +758,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 _pictures.value = _pictures.value + url
             }
         }
-    }
-
-    private fun msgToday(): String {
-        val c = java.util.Calendar.getInstance()
-        return "${c.get(java.util.Calendar.YEAR)}-${c.get(java.util.Calendar.DAY_OF_YEAR)}"
-    }
-
-    /** How many times each message showed today on this device, and when it last did (unix seconds). */
-    private fun messagesToday(): Map<Long, Pair<Int, Long>> {
-        val (day, rest) = store.msgSeen.split("|", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
-        if (day != msgToday()) return emptyMap()
-        return rest.split(",").mapNotNull { e ->
-            val f = e.split(":")
-            val id = f.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
-            if (f.size < 2) return@mapNotNull null
-            id to ((f[1].toIntOrNull() ?: 0) to (f.getOrNull(2)?.toLongOrNull() ?: 0L))
-        }.toMap()
-    }
-
-    fun messagesSeen(): Map<Long, Int> = messagesToday().mapValues { it.value.first }
-
-    fun messagesLastShown(): Map<Long, Long> = messagesToday().mapValues { it.value.second }
-
-    fun messagesOnce(): Set<Long> = store.msgOnce.split(",").mapNotNull { it.toLongOrNull() }.toSet()
-
-    fun messagesReminded(): Set<Long> = store.msgRemind.split(",").mapNotNull { it.toLongOrNull() }.toSet()
-
-    /** Marks a message shown (a reminded event counts as done for the day) and tells the panel. */
-    fun messageShown(p: MessagePick) {
-        if (p.message.id < 0) return // a reminder of the guide: nothing to count
-        val seen = messagesToday().toMutableMap()
-        val times = if (p.reminded) Messages.REMINDED else (seen[p.message.id]?.first ?: 0) + 1
-        seen[p.message.id] = times to System.currentTimeMillis() / 1000
-        store.msgSeen = msgToday() + "|" + seen.entries.joinToString(",") { "${it.key}:${it.value.first}:${it.value.second}" }
-        if (p.message.once) store.msgOnce = (messagesOnce() + p.message.id).toList().takeLast(200).joinToString(",")
-        countMessage(p.message, "visto")
-    }
-
-    fun remindMessage(m: TvMessage) {
-        store.msgRemind = (messagesReminded() + m.id).toList().takeLast(20).joinToString(",")
     }
 
     fun countMessage(m: TvMessage, what: String) {
@@ -916,7 +877,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                         route(d)
                         return@launch
                     }
-                    if (player?.reconfigure(d.config) == true) _current.value?.let { player?.play(it) }
+                    if (player?.reconfigure(d.config) == true && _screen.value !is Screen.Radio) _current.value?.let { player?.play(it) }
                     // A payment that falls due while the family watches: the reminder comes up within the half
                     // minute, once nothing else is on screen, as when the app opens.
                     if (d.account?.screen != "recordatorio") reminderShown = false
@@ -929,12 +890,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     if (l != null) _lineup.value = l
                     val cur = _lineup.value
                     val canWatch = cur?.watch == true
-                    if (canWatch != wasWatching || (_screen.value !is Screen.Watch && canWatch) ) {
+                    if (canWatch != wasWatching || (_screen.value !is Screen.Watch && _screen.value !is Screen.Radio && canWatch)) {
                         if (_screen.value is Screen.Pay && (_screen.value as Screen.Pay).reminder) continue
                         decide(cur, d)
                         return@launch
                     }
-                    if (tick % 20 == 0) sendReport()
+                    if (tick % 20 == 0) { sendReport(); radio.load() }
                 } catch (p: ApiProblem) {
                     if (p.status == 401) {
                         a.token = ""
@@ -1118,13 +1079,33 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** The app went to the background (phones): stop the stream so it does not keep a screen busy. */
     fun pause() {
         if (_screen.value is Screen.Watch) player?.stop()
+        if (_screen.value is Screen.Radio) radio.stop()
     }
 
     fun resume() {
         if (_screen.value is Screen.Watch) _current.value?.let { player?.play(it) }
+        if (_screen.value is Screen.Radio) radio.first()?.let { radio.play(it) }
+    }
+
+    /** Nodo Play's Radio (RadioModel): the picture rests while a station plays; Atrás comes back to the channel. */
+    val radio = RadioModel(this, app)
+
+    fun openRadio() {
+        val st = radio.first() ?: return
+        player?.stop()
+        _screen.value = Screen.Radio
+        radio.play(st)
+        radio.load(force = true)
+    }
+
+    fun closeRadio() {
+        radio.stop()
+        _screen.value = Screen.Watch
+        if (!kids) _current.value?.let { player?.play(it) }
     }
 
     override fun onCleared() {
+        radio.release()
         player?.release()
         player = null
     }

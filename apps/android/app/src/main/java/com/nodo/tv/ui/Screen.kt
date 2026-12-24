@@ -21,4 +21,7 @@ sealed interface Screen {
 
     /** The accounts saved on this device, to switch between them or add one. */
     data object Accounts : Screen
+
+    /** Nodo Play's Radio: the node's stations while the picture rests (RadioModel). */
+    data object Radio : Screen
 }

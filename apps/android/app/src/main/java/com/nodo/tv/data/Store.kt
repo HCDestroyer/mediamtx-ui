@@ -35,6 +35,10 @@ class Store(context: Context) {
     var subtitles: Boolean
         get() = p.getBoolean("subtitles", false)
         set(v) = p.edit().putBoolean("subtitles", v).apply()
+    /** The station heard last in Radio: it plays first the next time. */
+    var radioLast: String
+        get() = p.getString("radioLast", "") ?: ""
+        set(v) = p.edit().putString("radioLast", v).apply()
     var fit: String
         get() = p.getString("fit", "fit") ?: "fit"
         set(v) = p.edit().putString("fit", v).apply()

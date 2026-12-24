@@ -64,16 +64,6 @@ import kotlinx.coroutines.flow.first
 
 private enum class Layer { None, List, Guide, Options, Account, Tech, Net, Kids, KidsEdit, Pin, Bed }
 
-private val FITS = listOf("fit" to "Ajustar", "zoom" to "Llenar", "fill" to "Estirar")
-
-private val LANGS = mapOf(
-    "spa" to "Español", "es" to "Español", "eng" to "Inglés", "en" to "Inglés", "por" to "Portugués", "pt" to "Portugués",
-    "fra" to "Francés", "fre" to "Francés", "fr" to "Francés", "deu" to "Alemán", "ger" to "Alemán", "ita" to "Italiano",
-    "qaa" to "Original", "und" to "Original", "mul" to "Varios",
-)
-
-fun langName(code: String) = LANGS[code.lowercase()] ?: code.uppercase()
-
 @UnstableApi
 @Composable
 fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
@@ -84,6 +74,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
     val cut by vm.cutWatching.collectAsState()
     val favourites by vm.favourites.collectAsState()
     val net by vm.net.collectAsState()
+    val radios by vm.radio.list.collectAsState() // Nodo Play's Radio (RadioModel): its door in Opciones and in kids mode
     val kidsOff by vm.kidsOff.collectAsState()
     val dev by vm.dev.collectAsState()
     val kidsHere by vm.kidsHere.collectAsState()
@@ -370,7 +361,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
         ) + (if (vm.store.kidsPin.isNotEmpty()) listOf("Cambiar el PIN" to "") else emptyList()) +
             listOf("Volver al modo niños" to "") + (if (vm.kidsHere.value && dev?.config?.kids != true) listOf("Quitar el modo niños" to "")
             else emptyList()) else if (!vm.isXtream) listOf("Dejar en modo niños" to "Siempre empieza en modo niños") else emptyList()) +
-            listOf("Volver a la TV" to "")
+            (if (radios.isNotEmpty()) listOf("Radio" to "${radios.size} emisoras") else emptyList()) + listOf("Volver a la TV" to "")
     }
 
     fun openPin(why: String, back: Layer) {
@@ -464,6 +455,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 "Formato" -> nextFit()
                 "Video" -> { vm.nextVideoMode(); bump++ }
                 "Favorito" -> toggleFav(current)
+                "Radio" -> vm.openRadio()
                 "Prueba de red" -> layer = Layer.Net
                 "Mi cuenta" -> layer = Layer.Account
                 "Ajustes" -> vm.openAccounts()
@@ -596,8 +588,11 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 val n = kidsList.size
                 when {
                     // -1 is «Salir del modo niños», above the first row of tiles.
-                    kidsIndex < 0 -> when {
+                    kidsIndex < 0 -> when { // -2 is the Radio beside it, when there are kids' stations
+                        ok && kidsIndex == -2 -> vm.openRadio()
                         ok -> openPin("leave", Layer.Kids)
+                        code == AKey.KEYCODE_DPAD_LEFT && radios.any { it.kids } -> kidsIndex = -2
+                        code == AKey.KEYCODE_DPAD_RIGHT -> kidsIndex = -1
                         code == AKey.KEYCODE_DPAD_DOWN && n > 0 -> kidsIndex = 0
                     }
                     n == 0 -> if (code == AKey.KEYCODE_DPAD_UP) kidsIndex = -1
@@ -1093,7 +1088,7 @@ fun WatchScreen(vm: AppModel, onExit: () -> Unit) {
                 }
                 if (layer == Layer.Kids) {
                     KidsScreen(kidsList, kidsIndex, guide, vm.isTv, vm.kidsLeft(), onPick = { vm.tune(it); layer = Layer.None },
-                        onExit = { openPin("leave", Layer.Kids) })
+                        onExit = { openPin("leave", Layer.Kids) }, onRadio = if (radios.any { it.kids }) ({ vm.openRadio() }) else null)
                 }
                 if (layer == Layer.Pin) {
                     val creating = vm.store.kidsPin.isEmpty() || pinWhy == "set"
@@ -1208,13 +1203,14 @@ internal fun minutesText(sec: Int): String {
 private val BEDTIMES = listOf("", "19:00", "19:30", "20:00", "20:30", "21:00", "21:30", "22:00")
 
 /** Options that open a screen of their own (shown with ›), not a value that changes in place. */
-private val OPTION_SCREENS = setOf("Prueba de red", "Mi cuenta", "Ajustes", "Bloquear controles", "Canales para niños", "Cambiar el PIN", "Volver al modo niños", "Dejar en modo niños")
+private val OPTION_SCREENS = setOf("Radio", "Prueba de red", "Mi cuenta", "Ajustes", "Bloquear controles", "Canales para niños", "Cambiar el PIN", "Volver al modo niños", "Dejar en modo niños")
 
 /** The heading an option goes under. */
 private fun optionSection(label: String) = when (label) {
     "Audio", "Subtítulos", "Formato", "Video", "Favorito" -> "ESTE CANAL"
     "Prueba de red", "Mi cuenta", "Ajustes", "Bloquear controles" -> "CUENTA Y EQUIPO"
     "Volver a la TV" -> ""
+    "Radio" -> "RADIO"
     else -> "NIÑOS"
 }
 
