@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { booth as B } from "../i18n/es/booth";
 import { fmt } from "../i18n/es";
+import { boothLists } from "../i18n/es/boothLists";
 import { BoothError, type OutputStatus } from "./api";
 
 export { B, fmt };
@@ -33,6 +34,8 @@ export function errorText(e: unknown): string {
 export function engineError(raw: string): string {
   const m = raw.toLowerCase();
   const E = B.errors;
+  const auto = autoError(raw, m);
+  if (auto) return auto;
   if (m.includes("ffmpeg is missing")) return E.ffmpeg;
   if (m.includes("speed test failed") || m.includes("got nothing of the test")) return E.speed;
   if (m.includes("already has a source")) return E.busy;
@@ -45,6 +48,24 @@ export function engineError(raw: string): string {
   if (m.includes("no such host") || m.includes("lookup")) return E.dns;
   if (m.includes("input is not working")) return E.input;
   return raw;
+}
+
+/** The errors of the automation's lists, events and advertising; "" for any other. */
+function autoError(raw: string, m: string): string {
+  const E = boothLists.errors;
+  const at = /^no (file|folder) at (.*)$/.exec(raw);
+  if (at) return fmt(at[1] === "file" ? E.noFile : E.noFolder, { path: at[2] ?? "" });
+  if (m.startsWith("no audio file ffmpeg")) return E.noTrack;
+  if (m.includes("needs its advertiser")) return E.advertiser;
+  if (m.includes("last day is before") || m.includes("goes from a day to a later")) return E.datesOrder;
+  if (m.includes("the dates are")) return E.dates;
+  if (m.includes("no spots for today")) return E.noSpots;
+  if (m.includes("plays this list")) return E.listUsed;
+  if (m.includes("list needs a name")) return E.listName;
+  if (m.includes("list has no files")) return E.listEmpty;
+  if (m.includes("no such list")) return E.noList;
+  if (m.includes("the time is hh:mm")) return E.time;
+  return "";
 }
 
 export type Tone = "default" | "success" | "warning" | "danger" | "accent";

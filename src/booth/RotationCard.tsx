@@ -3,6 +3,7 @@ import { Button, Card, Chip, Input, Label, ListBox, Select, TextField, ToggleBut
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2, X } from "lucide-react";
 import { api, type Clock } from "./api";
 import { B, errorText, usePoll } from "./common";
+import { moved } from "./lists";
 import { boothAuto } from "../i18n/es/boothAuto";
 
 const R = boothAuto.clocks;
@@ -111,9 +112,9 @@ function ClocksEditor({ initial, categories, onDone }: { initial: Clock[]; categ
                   <span className="w-6 text-right text-xs tabular-nums text-[var(--muted)]">{k + 1}</span>
                   <span className="min-w-0 flex-1 break-words text-sm">{s}</span>
                   <Button isIconOnly size="sm" variant="ghost" aria-label={R.up} isDisabled={k === 0}
-                    onPress={() => set(i, { slots: move(c.slots, k, k - 1) })}><ArrowUp size={14} aria-hidden /></Button>
+                    onPress={() => set(i, { slots: moved(c.slots, k, k - 1) })}><ArrowUp size={14} aria-hidden /></Button>
                   <Button isIconOnly size="sm" variant="ghost" aria-label={R.down} isDisabled={k === c.slots.length - 1}
-                    onPress={() => set(i, { slots: move(c.slots, k, k + 1) })}><ArrowDown size={14} aria-hidden /></Button>
+                    onPress={() => set(i, { slots: moved(c.slots, k, k + 1) })}><ArrowDown size={14} aria-hidden /></Button>
                   <Button isIconOnly size="sm" variant="ghost" aria-label={R.removeSlot}
                     onPress={() => set(i, { slots: c.slots.filter((_, j) => j !== k) })}><X size={14} aria-hidden /></Button>
                 </li>
@@ -140,11 +141,4 @@ function ClocksEditor({ initial, categories, onDone }: { initial: Clock[]; categ
       </div>
     </div>
   );
-}
-
-function move<T>(list: T[], from: number, to: number): T[] {
-  const out = [...list];
-  const [x] = out.splice(from, 1);
-  out.splice(to, 0, x as T);
-  return out;
 }

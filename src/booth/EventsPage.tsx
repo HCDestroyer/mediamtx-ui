@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Button, Card, Chip, Input, Label, ListBox, Select, TextField, ToggleButton, ToggleButtonGroup, toast } from "@heroui/react";
-import { FolderOpen, Pencil, Plus, Trash2 } from "lucide-react";
-import { api, type AutoMode, type BoothEvent, type EventAction } from "./api";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { api, type AutoMode, type BoothEvent, type EventAction, type SavedList } from "./api";
 import { B, errorText, fmt, usePoll } from "./common";
+import { PathField } from "./PathField";
 import { Choice } from "../components/Choice";
 import { SwitchField } from "../components/SwitchField";
 import { boothAuto } from "../i18n/es/boothAuto";
@@ -16,6 +17,8 @@ const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("es", { hour: "2-
 export function EventsPage() {
   const ev = usePoll(api.events, 5000);
   const [editing, setEditing] = useState<{ at: number; e: BoothEvent } | null>(null);
+  const saved = usePoll(api.lists, 0);
+  const listName = (id?: string) => saved.data?.lists.find((l) => l.id === id)?.name ?? "";
   const list = [...(ev.data?.events ?? [])];
   const save = async (events: BoothEvent[]) => {
     try {
@@ -32,7 +35,7 @@ export function EventsPage() {
   // The service names an unnamed event by its action's code: show the action in words instead.
   const named = <T extends { id: string; name: string }>(x?: T): T | undefined => {
     const e = x && list.find((y) => y.id === x.id);
-    return x && e ? { ...x, name: e.name || E.actions[e.action] } : x;
+    return x && e ? { ...x, name: e.name || listName(e.list) || E.actions[e.action] } : x;
   };
   const next = named(ev.data?.next);
   const last = named(ev.data?.last);
@@ -60,7 +63,7 @@ export function EventsPage() {
         </div>
       ) : null}
       {editing ? (
-        <EventForm event={editing.e} onCancel={() => setEditing(null)}
+        <EventForm event={editing.e} lists={saved.data?.lists ?? []} onCancel={() => setEditing(null)}
           onSave={(e) => save(editing.at < 0 ? [...list, e] : list.map((x, i) => (i === editing.at ? e : x)))} />
       ) : (
         <div>
@@ -77,9 +80,9 @@ export function EventsPage() {
                 <li key={e.id || i} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                   <span className="w-14 shrink-0 text-lg font-bold tabular-nums">{e.time}</span>
                   <span className="flex min-w-0 flex-1 basis-48 flex-col">
-                    <span className="break-words text-sm font-semibold">{e.name || E.actions[e.action]}</span>
+                    <span className="break-words text-sm font-semibold">{e.name || listName(e.list) || E.actions[e.action]}</span>
                     <span className="break-all text-xs text-[var(--muted)]">
-                      {days(e.days)} · {E.actions[e.action]}{e.mode ? ` (${boothAuto.auto.modes[e.mode]})` : ""}{e.path ? ` · ${e.path}` : ""}
+                      {days(e.days)} · {E.actions[e.action]}{e.mode ? ` (${boothAuto.auto.modes[e.mode]})` : ""}{e.list ? ` · ${listName(e.list)}` : e.path ? ` · ${e.path}` : ""}
                     </span>
                   </span>
                   <span className="flex shrink-0 flex-wrap items-center gap-1">
@@ -102,19 +105,16 @@ function days(d?: number[]): string {
   return !d || d.length === 0 || d.length === 7 ? E.everyDay : d.map((n) => E.dayNames[n]).join(", ");
 }
 
-function EventForm({ event, onSave, onCancel }: { event: BoothEvent; onSave: (e: BoothEvent) => Promise<boolean>; onCancel: () => void }) {
+function EventForm({ event, lists, onSave, onCancel }: { event: BoothEvent; lists: SavedList[]; onSave: (e: BoothEvent) => Promise<boolean>; onCancel: () => void }) {
   const [e, setE] = useState<BoothEvent>(event);
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<BoothEvent>) => setE((x) => ({ ...x, ...p }));
   const needsPath = e.action === "play" || e.action === "playlist" || e.action === "time";
-  const browse = async () => {
-    const chosen = e.action === "time" ? await window.cabinaPickFolder?.() : await window.cabinaPickAudio?.(e.path ?? "");
-    if (chosen) set({ path: chosen });
-  };
-  const canBrowse = e.action === "time" ? !!window.cabinaPickFolder : !!window.cabinaPickAudio;
+  const [fromFile, setFromFile] = useState(event.action === "playlist" && !!event.path);
+  const usesList = e.action === "playlist" && !fromFile;
   const submit = async () => {
     setBusy(true);
-    const clean: BoothEvent = { ...e, path: needsPath ? e.path : undefined, mode: e.action === "mode" ? e.mode ?? "auto" : undefined };
+    const clean: BoothEvent = { ...e, path: needsPath && !usesList ? e.path : undefined, list: usesList ? e.list : undefined, mode: e.action === "mode" ? e.mode ?? "auto" : undefined };
     await onSave(clean);
     setBusy(false);
   };
@@ -148,13 +148,22 @@ function EventForm({ event, onSave, onCancel }: { event: BoothEvent; onSave: (e:
         </Select>
         {needsPath ? (
           <div className="flex flex-col gap-1">
-            <div className="flex flex-wrap items-end gap-2">
-              <TextField value={e.path ?? ""} onChange={(v) => set({ path: v })} className="min-w-0 flex-1 basis-56">
-                <Label className="text-xs">{E.path[e.action as "play" | "playlist" | "time"]}</Label>
-                <Input spellCheck={false} data-testid="booth-event-path" />
-              </TextField>
-              {canBrowse ? <Button variant="secondary" onPress={() => void browse()}><FolderOpen size={14} aria-hidden />{boothAuto.carts.browse}</Button> : null}
-            </div>
+            {e.action === "playlist" ? (
+              <Choice value={fromFile ? "file" : "saved"} onChange={(v: "saved" | "file") => setFromFile(v === "file")} aria-label={E.list} className="mb-2 flex flex-wrap gap-2">
+                {(["saved", "file"] as const).map((v) => <ToggleButton key={v} id={v}>{E.listFrom[v]}</ToggleButton>)}
+              </Choice>
+            ) : null}
+            {!usesList ? (
+              <PathField label={E.path[e.action as "play" | "playlist" | "time"]} value={e.path ?? ""} onChange={(v) => set({ path: v })} folder={e.action === "time"} testId="booth-event-path" />
+            ) : lists.length === 0 ? <p className="text-sm text-[var(--warning)]">{E.noLists}</p> : (
+              <Select selectedKey={e.list ?? null} onSelectionChange={(k) => k !== null && set({ list: String(k) })} placeholder={E.chooseList} className="flex max-w-xl flex-col gap-1.5" data-testid="booth-event-list">
+                <Label className="text-xs">{E.list}</Label>
+                <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                <Select.Popover>
+                  <ListBox>{lists.map((l) => <ListBox.Item key={l.id} id={l.id} textValue={l.name}>{l.name}</ListBox.Item>)}</ListBox>
+                </Select.Popover>
+              </Select>
+            )}
             {e.action === "time" ? <span className="text-xs text-[var(--muted)]">{E.timeHelp}</span> : null}
           </div>
         ) : null}
@@ -166,7 +175,7 @@ function EventForm({ event, onSave, onCancel }: { event: BoothEvent; onSave: (e:
         {needsPath ? <SwitchField label={E.cut} help={E.cutHelp} isSelected={!!e.cut} onChange={(v) => set({ cut: v })} /> : null}
         <SwitchField label={E.enabled} isSelected={!e.disabled} onChange={(v) => set({ disabled: !v })} />
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" isPending={busy} onPress={() => void submit()} data-testid="booth-event-save">{E.save}</Button>
+          <Button variant="primary" isPending={busy} isDisabled={usesList && !e.list} onPress={() => void submit()} data-testid="booth-event-save">{E.save}</Button>
           <Button variant="ghost" onPress={onCancel}>{E.cancel}</Button>
         </div>
       </Card.Content>

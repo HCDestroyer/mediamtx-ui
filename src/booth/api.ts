@@ -130,9 +130,45 @@ export interface Marks { in: number; mix: number; out: number; trim?: number }
 /** A track's waveform: the highest sample of every `step` seconds, a byte each, in base64. */
 export interface Wave { track: Track; length: number; step: number; peaks: string }
 
-export interface QueueItem { id: string; track: Track; eta: number; auto?: boolean; event?: string }
-export interface PlayingTrack { track: Track; pos: number; left: number; fading?: boolean }
-export interface Played { name: string; path: string; at: string; kind?: "cart" | "mic" }
+export interface QueueItem { id: string; track: Track; eta: number; auto?: boolean; event?: string; ad?: AdRef }
+export interface PlayingTrack { track: Track; pos: number; left: number; fading?: boolean; ad?: AdRef }
+export interface Played { name: string; path: string; at: string; kind?: "cart" | "mic" | "ad"; advertiser?: string; result?: "cut" | "off" }
+
+/** Which spot a queued track is. */
+export interface AdRef { advertiser: string; name: string; break?: string }
+
+/** A file of a saved list; `missing` when it is not there now. */
+export interface ListTrack extends Track { missing?: boolean }
+export interface SavedList { id: string; name: string; length: number; tracks: ListTrack[] }
+export interface ListsView { lists: SavedList[] }
+
+/** An advert; `from` and `to` are YYYY-MM-DD, both days included. */
+export interface AdSpot { id: string; advertiser: string; name: string; path: string; from?: string; to?: string; disabled?: boolean }
+
+/** An advertising break; `max` is how many of its spots play each time, taking turns (0: all). */
+export interface AdBreak {
+  id: string;
+  name: string;
+  times: string[];
+  days?: number[];
+  spots: string[];
+  max?: number;
+  open?: string;
+  close?: string;
+  cut?: boolean;
+  disabled?: boolean;
+}
+export interface Ads { spots: AdSpot[]; breaks: AdBreak[] }
+export interface AdsView extends Ads { running: string[]; next?: { id: string; name: string; at: string } }
+
+export interface AdPlay { at: string; advertiser: string; name: string; break?: string; secs: number; result?: "cut" | "off" }
+export interface AdReport {
+  from: string;
+  to: string;
+  advertisers: string[];
+  totals: { advertiser: string; name: string; plays: number; failed: number }[];
+  plays: AdPlay[];
+}
 
 export interface CartKey { label?: string; path?: string; duck?: boolean }
 export interface CartPage { name: string; keys: CartKey[] }
@@ -151,6 +187,8 @@ export interface BoothEvent {
   days?: number[];
   action: EventAction;
   path?: string;
+  /** A saved list, instead of a list file in path. */
+  list?: string;
   mode?: AutoMode;
   cut?: boolean;
   disabled?: boolean;
@@ -294,6 +332,18 @@ export const api = {
   setMic: (on: boolean, device?: string) => call<MicStatus>("POST", "/api/mic", { on, device: device ?? "" }),
   events: () => call<EventsView>("GET", "/api/events"),
   saveEvents: (events: BoothEvent[]) => call<EventsView>("PUT", "/api/events", { events }),
+  lists: () => call<ListsView>("GET", "/api/lists"),
+  saveList: (id: string, name: string, paths: string[]) => call<ListsView>("PUT", "/api/lists", { id, name, paths }),
+  /** What the operator queued, as a new list. */
+  saveQueue: (name: string) => call<ListsView>("PUT", "/api/lists", { name, queue: true }),
+  deleteList: (id: string) => call<ListsView>("DELETE", "/api/lists", { id }),
+  importList: (path: string) => call<ListsView>("POST", "/api/lists/import", { path }),
+  queueList: (id: string, next: boolean) => call<AutoStatus>("POST", "/api/lists/queue", { id, next }),
+  queueClear: () => call<AutoStatus>("DELETE", "/api/auto/queue/all", {}),
+  ads: () => call<AdsView>("GET", "/api/ads"),
+  saveAds: (a: Ads) => call<AdsView>("PUT", "/api/ads", { spots: a.spots, breaks: a.breaks }),
+  playBreak: (id: string) => call<AdsView>("POST", "/api/ads/play", { id }),
+  adReport: (from: string, to: string, advertiser: string) => call<AdReport>("GET", `/api/ads/report?${new URLSearchParams({ from, to, advertiser })}`),
   logDays: () => call<{ days: string[] | null }>("GET", "/api/auto/log"),
 };
 
@@ -310,6 +360,16 @@ export function previewUrl(path: string, from: number, len: number, trim: number
 /** The address that downloads a day's broadcast log. */
 export function logUrl(day: string): string {
   return `/api/auto/log/${encodeURIComponent(day)}`;
+}
+
+/** The address that downloads a saved list as M3U8. */
+export function listUrl(id: string): string {
+  return `/api/lists/file?id=${encodeURIComponent(id)}`;
+}
+
+/** The address that downloads the advertising report as CSV. */
+export function reportUrl(from: string, to: string, advertiser: string): string {
+  return `/api/ads/report.csv?${new URLSearchParams({ from, to, advertiser })}`;
 }
 
 /** The host an output's address points at ("" when it is not one). */

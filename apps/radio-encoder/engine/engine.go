@@ -255,6 +255,18 @@ func (e *Engine) SetTitle(ctx context.Context, title string) {
 	}
 }
 
+// Live says whether any output is on the air.
+func (e *Engine) Live() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, o := range e.outputs {
+		if o.st.State == StateOnAir {
+			return true
+		}
+	}
+	return false
+}
+
 // Status says how the booth is doing; the levels are the ones since the last call.
 func (e *Engine) Status() Status {
 	levels, clip := e.meter.Take()

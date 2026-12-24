@@ -96,8 +96,21 @@ lista M3U/PLS en su orden, dice la hora (de una carpeta con archivos `1030.mp3` 
 modo. Un archivo entra al terminar el tema al aire o lo corta con un fundido corto. Un minuto con la cabina cerrada no
 se recupera.
 
-**Registro de emisión** (`registro/AAAA-MM-DD.csv`): cada tema, cartucho y apertura del micrófono con su hora real, en
+**Registro de emisión** (`registro/AAAA-MM-DD.csv`): cada tema, cuña, cartucho y apertura del micrófono con su hora real, en
 CSV con «;» para la hoja de cálculo; se descarga por día desde la página Automatización.
+
+**Listas** (`lists.json`): programas guardados que se mandan a la cola enteros, después del tema actual o al final, a
+mano o con un evento. Se arman desde la biblioteca o con archivos sueltos, se guardan desde la cola, y se importan y
+descargan como M3U/PLS. Una lista que toca un evento no se puede borrar.
+
+**Publicidad** (`ads.json`): las cuñas tienen anunciante y fechas de vigencia; las tandas las tocan a sus horas, todas o
+unas cuantas por turnos, con cortina de entrada y salida, esperando el final del tema o cortándolo. Mientras suena una
+cuña o una cortina, «lo que suena» vuelve al título de la emisora. Una cuña que se interrumpe al cerrar la cabina suena
+otra vez entera al abrirla.
+
+**Informe por anunciante**: sale del registro de emisión, no de lo programado. Cada cuña queda escrita al terminar, con
+los segundos que sonó y su estado: `Completa`, `Cortada` (se saltó o se detuvo) o `Sin salida al aire` (ninguna salida
+estaba conectada en algún momento de la cuña). Solo cuentan las completas. Se descarga en CSV por fechas y anunciante.
 
 ## Sonido del aire
 

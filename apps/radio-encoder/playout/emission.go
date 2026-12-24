@@ -7,7 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -18,9 +20,24 @@ import (
 
 var dayRe = regexp.MustCompile(`^\d{4}-\d\d-\d\d$`)
 
-// recordLocked adds a line to the log shown on the page and to the day's file.
+// kindNames are the log's kinds in its files.
+var kindNames = map[string]string{"": "Tema", KindCart: "Cartucho", KindMic: "Micrófono", KindAd: "Cuña"}
+
+// resultNames are how a spot went out, in its files.
+var resultNames = map[string]string{"": "Completa", ResultCut: "Cortada", ResultOff: "Sin salida al aire"}
+
+func secsText(s float64) string {
+	return strings.Replace(strconv.FormatFloat(s, 'f', 1, 64), ".", ",", 1)
+}
+
+// recordLocked adds a line to the log shown on the page, by the time it began (a spot is written when it ends),
+// and to the day's file.
 func (p *Player) recordLocked(e Played) {
-	p.log = append(p.log, e)
+	at := len(p.log)
+	for at > 0 && p.log[at-1].At.After(e.At) {
+		at--
+	}
+	p.log = slices.Insert(p.log, at, e)
 	if len(p.log) > history {
 		p.log = p.log[len(p.log)-history:]
 	}
@@ -64,13 +81,16 @@ func (p *Player) writeLine(e Played) {
 		b.WriteString("\ufeff")
 		w := csv.NewWriter(&b)
 		w.Comma = ';'
-		_ = w.Write([]string{"Hora", "Tipo", "Nombre", "Archivo"})
+		_ = w.Write([]string{"Hora", "Tipo", "Nombre", "Archivo", "Anunciante", "Tanda", "Segundos", "Estado"})
 		w.Flush()
 	}
 	w := csv.NewWriter(&b)
 	w.Comma = ';'
-	kind := map[string]string{"": "Tema", KindCart: "Cartucho", KindMic: "Micrófono"}[e.Kind]
-	_ = w.Write([]string{e.At.Format("2006-01-02 15:04:05"), kind, e.Name, e.Path})
+	line := []string{e.At.Format("2006-01-02 15:04:05"), kindNames[e.Kind], e.Name, e.Path}
+	if e.Kind == KindAd {
+		line = append(line, e.Advertiser, e.Break, secsText(e.Secs), resultNames[e.Result])
+	}
+	_ = w.Write(line)
 	w.Flush()
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {

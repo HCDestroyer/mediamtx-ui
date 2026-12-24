@@ -2,9 +2,6 @@ package playout
 
 import (
 	"bufio"
-	"crypto/rand"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -37,6 +34,7 @@ type Event struct {
 	// Action is one of the Act constants; Path its file, list or folder; Mode the mode for ActMode.
 	Action string `json:"action"`
 	Path   string `json:"path,omitempty"`
+	List   string `json:"list,omitempty"` // a saved list's id, instead of a list file in Path
 	Mode   string `json:"mode,omitempty"`
 	// Cut plays it now, fading the song on the air; otherwise it comes after that song.
 	Cut      bool `json:"cut,omitempty"`
@@ -70,9 +68,7 @@ var timeRe = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
 func (p *Player) eventsPath() string { return filepath.Join(filepath.Dir(p.statePath), "events.json") }
 
 func (p *Player) loadEvents() {
-	if raw, err := os.ReadFile(p.eventsPath()); err == nil {
-		_ = json.Unmarshal(raw, &p.events)
-	}
+	loadJSON(p.eventsPath(), &p.events)
 }
 
 // Events lists the events and says which comes next.
@@ -84,32 +80,42 @@ func (p *Player) Events() EventsView {
 		l := *v.Last
 		v.Last = &l
 	}
-	v.Next = nextEvent(p.events, time.Now())
+	v.Next = nextEvent(append(p.ads.events(), p.events...), time.Now())
 	return v
 }
 
 // SetEvents checks and saves the events.
 func (p *Player) SetEvents(events []Event) error {
+	p.mu.Lock()
+	known := map[string]bool{}
+	for _, e := range p.events {
+		known[e.Path] = true
+	}
+	p.mu.Unlock()
 	for i := range events {
 		e := &events[i]
-		e.Name, e.Path = strings.TrimSpace(e.Name), strings.TrimSpace(e.Path)
+		e.Name, e.Path = strings.TrimSpace(e.Name), cleanPath(e.Path)
 		if !timeRe.MatchString(e.Time) {
 			return errors.New("the time is HH:MM, from 00:00 to 23:59")
 		}
-		for _, d := range e.Days {
-			if d < 0 || d > 6 {
-				return errors.New("the days go from 0 (Sunday) to 6")
-			}
+		if err := checkDays(&e.Days); err != nil {
+			return err
 		}
-		slices.Sort(e.Days)
-		e.Days = slices.Compact(e.Days)
+		if e.Action != ActPlaylist {
+			e.List = ""
+		}
 		switch e.Action {
 		case ActPlay, ActPlaylist:
-			if st, err := os.Stat(e.Path); err != nil || st.IsDir() {
-				return errors.New("no file at " + e.Path)
+			if e.List != "" {
+				if _, err := p.list(e.List); err != nil {
+					return err
+				}
+				e.Path = ""
+			} else if err := checkFile(e.Path, known); err != nil {
+				return err
 			}
 		case ActTime:
-			if st, err := os.Stat(e.Path); err != nil || !st.IsDir() {
+			if st, err := os.Stat(e.Path); err == nil && !st.IsDir() || err != nil && (e.Path == "" || !known[e.Path]) {
 				return errors.New("no folder at " + e.Path)
 			}
 		case ActMode:
@@ -121,20 +127,10 @@ func (p *Player) SetEvents(events []Event) error {
 			return errors.New("unknown action " + e.Action)
 		}
 		if e.ID == "" {
-			b := make([]byte, 6)
-			_, _ = rand.Read(b)
-			e.ID = "e" + hex.EncodeToString(b)
+			e.ID = newID("e")
 		}
 	}
-	raw, err := json.MarshalIndent(events, "", "  ")
-	if err != nil {
-		return err
-	}
-	tmp := p.eventsPath() + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, p.eventsPath()); err != nil {
+	if err := saveJSON(p.eventsPath(), events); err != nil {
 		return err
 	}
 	p.mu.Lock()
@@ -160,20 +156,28 @@ func (e Event) due(now time.Time) bool {
 
 // nextEvent is the first event due after now, within a week.
 func nextEvent(events []Event, now time.Time) *NextEvent {
-	start := now.Truncate(time.Minute).Add(time.Minute)
-	for m := 0; m < 7*24*60; m++ {
-		t := start.Add(time.Duration(m) * time.Minute)
-		for _, e := range events {
-			if e.due(t) {
+	var next *NextEvent
+	for _, e := range events {
+		at, err := time.Parse("15:04", e.Time)
+		if err != nil || e.Disabled {
+			continue
+		}
+		for d := 0; d <= 7; d++ {
+			t := time.Date(now.Year(), now.Month(), now.Day()+d, at.Hour(), at.Minute(), 0, 0, now.Location())
+			if !t.After(now) || !e.due(t) {
+				continue
+			}
+			if next == nil || t.Before(next.At) {
 				name := e.Name
 				if name == "" {
 					name = e.Action
 				}
-				return &NextEvent{ID: e.ID, Name: name, At: t}
+				next = &NextEvent{ID: e.ID, Name: name, At: t}
 			}
+			break
 		}
 	}
-	return nil
+	return next
 }
 
 // eventLoop runs the events at their minute. A minute the booth was closed is not made up for.
@@ -186,6 +190,7 @@ func (p *Player) eventLoop() {
 		case <-p.ctx.Done():
 			return
 		case now := <-tick.C:
+			p.checkLive()
 			p.tickEvents(now)
 		}
 	}
@@ -196,7 +201,7 @@ func (p *Player) tickEvents(now time.Time) {
 	minute := now.Format("2006-01-02 15:04")
 	p.mu.Lock()
 	var due []Event
-	for _, e := range p.events {
+	for _, e := range append(append([]Event{}, p.events...), p.ads.events()...) {
 		if e.due(now) && p.fired[e.ID] != minute {
 			p.fired[e.ID] = minute
 			due = append(due, e)
@@ -226,12 +231,22 @@ func (p *Player) runEvent(e Event, now time.Time) error {
 		return nil
 	case ActMode:
 		return p.SetMode(e.Mode)
+	case ActBreak:
+		return p.playBreak(e.Path, now)
 	}
 	var paths []string
 	switch e.Action {
 	case ActPlay:
 		paths = []string{e.Path}
 	case ActPlaylist:
+		if e.List != "" {
+			l, err := p.list(e.List)
+			if err != nil {
+				return err
+			}
+			paths = l.Paths
+			break
+		}
 		list, err := readPlaylist(e.Path)
 		if err != nil {
 			return err
@@ -244,44 +259,21 @@ func (p *Player) runEvent(e Event, now time.Time) error {
 		}
 		paths = []string{f}
 	}
-	var tracks []Track
+	var items []Item
 	for _, path := range paths {
 		if t, err := p.resolve(path); err == nil {
-			tracks = append(tracks, t)
+			items = append(items, Item{Track: t, Quiet: e.Action != ActPlaylist})
 		}
 	}
-	if len(tracks) == 0 {
+	if len(items) == 0 {
 		return ErrNoTrack
 	}
 	name := e.Name
 	if name == "" {
 		name = e.Action
 	}
-	p.insertEvent(tracks, name, e.Cut)
+	p.insertEvent(items, name, e.Cut, now)
 	return nil
-}
-
-// insertEvent puts an event's tracks at the head of the queue, in order, and cuts the song on the air if asked.
-func (p *Player) insertEvent(tracks []Track, name string, cut bool) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.next != nil && !p.next.sounding {
-		p.dropNextLocked()
-	}
-	items := make([]Item, 0, len(tracks))
-	for _, t := range tracks {
-		it := p.item(t, false)
-		it.Event = name
-		items = append(items, it)
-		p.measureLocked(t)
-	}
-	p.queue = append(items, p.queue...)
-	p.playing = true
-	if cut && p.cur != nil && (p.next == nil || !p.next.sounding) {
-		p.cur.mix = p.cur.pos
-		p.cur.fadeOut(skipFade)
-	}
-	p.changed()
 }
 
 // readPlaylist reads the files of an M3U or PLS list; relative paths are from the list's folder.

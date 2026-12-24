@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 )
 
 const chunkFrames = 4096
@@ -17,7 +18,12 @@ const chunkFrames = 4096
 // asks. A deck that has not decoded enough yet gives silence instead of making the station wait.
 type deck struct {
 	t             Track
-	in, out, mix  float64 // seconds in the file
+	savedItem               // what it is besides a file: a spot, an event's
+	minute        string    // the minute of its event
+	began         time.Time // when it gave its first sound
+	off           bool      // nothing was on the air during some of it
+	full          float64   // where it ends unless it is cut
+	in, out, mix  float64   // seconds in the file
 	gain          float32
 	pos           float64 // seconds in the file of the next frame
 	fadeAt, fadeN float64 // a fade to silence from fadeAt over fadeN seconds; fadeN 0 is none
@@ -38,7 +44,7 @@ func openDeck(ctx context.Context, wg *sync.WaitGroup, ffmpeg string, t Track, s
 	if start < in || start >= out { // out: its marks changed since it was left there
 		start = in
 	}
-	d := &deck{t: t, in: in, out: out, mix: mix, pos: start, gain: float32(math.Pow(10, t.gainDB()/20)),
+	d := &deck{t: t, in: in, out: out, full: out, mix: mix, pos: start, gain: float32(math.Pow(10, t.gainDB()/20)),
 		chunks: make(chan []float32, 64)}
 	ctx, d.cancel = context.WithCancel(ctx)
 	wg.Add(1)

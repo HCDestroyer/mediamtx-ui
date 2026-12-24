@@ -27,6 +27,7 @@ func (b *Booth) startAuto() {
 	}
 	b.lib = lib
 	b.auto = playout.NewPlayer(b.ctx, lib, b.ffmpeg, filepath.Join(dir, "auto.json"), b.autoTitle)
+	b.auto.SetLive(b.live)
 	b.player.Store(b.auto)
 	go keepScanned(b.ctx, lib)
 }
@@ -60,10 +61,22 @@ func (b *Booth) openInput(id string) (capture.Source, error) {
 	return capture.Open(id)
 }
 
-// autoTitle sends the song the automation starts as «now playing», while the automation is the input.
+// live says whether the automation is what some output has on the air.
+func (b *Booth) live() bool {
+	b.mu.Lock()
+	e, on := b.eng, b.set.Input == AutoInput
+	b.mu.Unlock()
+	return e != nil && on && e.Live()
+}
+
+// autoTitle sends the song the automation starts as «now playing», while the automation is the input; with "" (a
+// spot, a jingle) the title written by hand goes back.
 func (b *Booth) autoTitle(name string) {
 	b.mu.Lock()
 	e, on := b.eng, b.set.Input == AutoInput
+	if name == "" {
+		name = b.set.Title
+	}
 	b.mu.Unlock()
 	if e != nil && on {
 		e.SetTitle(b.ctx, name)
@@ -80,7 +93,7 @@ func (b *Booth) Auto() (*playout.Player, *playout.Library) {
 // autoAPI answers the automation's and the library's routes; false for any other path.
 func (s *Server) autoAPI(w http.ResponseWriter, r *http.Request) bool {
 	known := false
-	for _, prefix := range []string{"/api/auto", "/api/library", "/api/carts", "/api/mic", "/api/events", "/api/clocks"} {
+	for _, prefix := range []string{"/api/auto", "/api/library", "/api/carts", "/api/mic", "/api/events", "/api/clocks", "/api/lists", "/api/ads"} {
 		known = known || strings.HasPrefix(r.URL.Path, prefix)
 	}
 	if !known {
@@ -93,12 +106,12 @@ func (s *Server) autoAPI(w http.ResponseWriter, r *http.Request) bool {
 	}
 	fail := func(err error) {
 		code := http.StatusBadRequest
-		if errors.Is(err, playout.ErrNoItem) || errors.Is(err, playout.ErrNoTrack) {
+		if errors.Is(err, playout.ErrNoItem) || errors.Is(err, playout.ErrNoTrack) || errors.Is(err, playout.ErrNoList) {
 			code = http.StatusNotFound
 		}
 		http.Error(w, err.Error(), code)
 	}
-	if extraAPI(w, r, p, fail) {
+	if extraAPI(w, r, p, fail) || listsAPI(w, r, p, fail) {
 		return true
 	}
 	switch r.Method + " " + r.URL.Path {

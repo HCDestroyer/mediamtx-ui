@@ -100,9 +100,13 @@ func (b *Booth) Start(ctx context.Context) {
 // Close stops the engine and the tunnel.
 func (b *Booth) Close() {
 	b.mu.Lock()
+	auto := b.auto
 	defer func() {
 		l := b.takeLink()
 		b.mu.Unlock()
+		if auto != nil { // without the lock: its loop asks the booth whether it is on the air
+			auto.Close()
+		}
 		if l != nil {
 			l.Close()
 		}
@@ -116,9 +120,6 @@ func (b *Booth) Close() {
 	if b.eng != nil {
 		b.eng.Stop()
 		b.eng = nil
-	}
-	if b.auto != nil {
-		b.auto.Close()
 	}
 	b.mon.close()
 }

@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { Button, Card, Chip, Label, ListBox, ProgressBar, Select, ToggleButton, toast } from "@heroui/react";
-import { ArrowDown, ArrowUp, Download, Play, SkipForward, Square, X } from "lucide-react";
+import { Button, Card, Chip, Input, Label, ListBox, ProgressBar, Select, TextField, ToggleButton, toast } from "@heroui/react";
+import { ArrowDown, ArrowUp, Download, ListPlus, Play, SkipForward, Square, X } from "lucide-react";
 import { api, logUrl, minutes, trackName, type AutoMode, type AutoStatus, type PlayingTrack, type QueueItem, type Settings } from "./api";
 import { MicCard } from "./MicCard";
 import { RotationCard } from "./RotationCard";
 import { B, clock, errorText, fmt, usePoll } from "./common";
 import { Choice } from "../components/Choice";
 import { boothAuto } from "../i18n/es/boothAuto";
+import { boothLists } from "../i18n/es/boothLists";
 
 const A = boothAuto.auto;
 
@@ -100,6 +101,7 @@ function Deck({ p, testId }: { p: PlayingTrack; testId: string }) {
     <div className="flex flex-col gap-2" data-testid={testId}>
       <div className="flex flex-wrap items-baseline gap-2">
         <span className="min-w-0 flex-1 basis-56 break-words text-lg font-bold">{trackName(p.track)}</span>
+        {p.ad ? <Chip size="sm" color="accent">{fmt(A.spot, { advertiser: p.ad.advertiser })}</Chip> : null}
         {p.fading ? <Chip size="sm" color="warning">{A.fading}</Chip> : null}
       </div>
       <ProgressBar aria-label={trackName(p.track)} value={done} className="w-full">
@@ -119,7 +121,7 @@ function QueueCard({ st, run }: { st: AutoStatus; run: Run }) {
   return (
     <Card>
       <Card.Header><Card.Title>{A.queue}</Card.Title></Card.Header>
-      <Card.Content>
+      <Card.Content className="flex flex-col gap-3">
         {st.queue.length === 0 ? (
           <p className="text-sm text-[var(--muted)]">{st.mode === "auto" ? A.queueEmptyAuto : A.queueEmpty}</p>
         ) : (
@@ -130,9 +132,9 @@ function QueueCard({ st, run }: { st: AutoStatus; run: Run }) {
                   {clock(new Date(now + it.eta * 1000).toISOString()).slice(0, 5)}
                 </span>
                 <span className="flex min-w-0 flex-1 basis-48 flex-col">
-                  <span className="break-words text-sm font-semibold">{trackName(it.track)}</span>
+                  <span className="break-words text-sm font-semibold">{it.ad ? it.ad.name : trackName(it.track)}</span>
                   <span className="text-xs text-[var(--muted)]">
-                    {minutes(it.track.duration)}{it.auto ? ` · ${A.chosen}` : ""}{it.event ? ` · ${fmt(A.event, { name: it.event })}` : ""}
+                    {minutes(it.track.duration)}{it.ad ? ` · ${fmt(A.spot, { advertiser: it.ad.advertiser })}` : ""}{it.auto ? ` · ${A.chosen}` : ""}{it.event ? ` · ${fmt(A.event, { name: it.event })}` : ""}
                   </span>
                 </span>
                 <span className="flex shrink-0 gap-1">
@@ -150,8 +152,41 @@ function QueueCard({ st, run }: { st: AutoStatus; run: Run }) {
             ))}
           </ul>
         )}
+        {st.queue.some((it) => !it.auto) ? <QueueTools run={run} /> : null}
       </Card.Content>
     </Card>
+  );
+}
+
+/** Saves what the operator queued as a list, or empties the queue. */
+function QueueTools({ run }: { run: Run }) {
+  const T = boothLists.lists;
+  const [name, setName] = useState<string | null>(null);
+  if (name === null) {
+    return (
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="ghost" onPress={() => setName("")} data-testid="booth-queue-save"><ListPlus size={14} aria-hidden />{T.saveQueue}</Button>
+        <Button size="sm" variant="ghost" onPress={() => void run(api.queueClear)} data-testid="booth-queue-clear"><X size={14} aria-hidden />{T.clearQueue}</Button>
+      </div>
+    );
+  }
+  const save = () => run(async () => {
+    await api.saveQueue(name);
+    toast.success(T.saved);
+    setName(null);
+  });
+  return (
+    <form className="flex flex-col gap-1" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      <div className="flex flex-wrap items-end gap-2">
+        <TextField value={name} onChange={setName} autoFocus className="min-w-0 max-w-sm flex-1 basis-48">
+          <Label className="text-xs">{T.name}</Label>
+          <Input placeholder={T.namePlaceholder} data-testid="booth-queue-name" />
+        </TextField>
+        <Button type="submit" variant="primary" isDisabled={!name.trim()}>{T.save}</Button>
+        <Button variant="ghost" onPress={() => setName(null)}>{B.cancel}</Button>
+      </div>
+      <p className="text-xs text-[var(--muted)]">{T.saveQueueHelp}</p>
+    </form>
   );
 }
 
@@ -170,8 +205,9 @@ function LogCard({ st }: { st: AutoStatus }) {
             {log.map((p) => (
               <li key={p.at + p.path} className="flex flex-wrap gap-x-3 text-sm">
                 <span className="w-16 shrink-0 tabular-nums text-[var(--muted)]">{clock(p.at).slice(0, 5)}</span>
-                <span className="min-w-0 flex-1 basis-48 break-words">{p.name}</span>
+                <span className="min-w-0 flex-1 basis-48 break-words">{p.advertiser ? `${p.advertiser} · ` : ""}{p.name}</span>
                 {p.kind ? <Chip size="sm">{A.kinds[p.kind]}</Chip> : null}
+                {p.result ? <Chip size="sm" color="warning">{A.results[p.result]}</Chip> : null}
               </li>
             ))}
           </ul>

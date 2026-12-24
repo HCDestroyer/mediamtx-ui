@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button, Spinner, ToastProvider } from "@heroui/react";
 import { NodoRadioMark } from "../components/NodoRadioMark";
-import { AudioLines, CalendarClock, Grid3x3, Library, ListMusic, Network, Radio, Settings2, SlidersHorizontal, LogOut } from "lucide-react";
+import { AudioLines, CalendarClock, Grid3x3, Library, ListMusic, ListVideo, Megaphone, Network, Radio, Settings2, SlidersHorizontal, LogOut } from "lucide-react";
 import { api, type Session } from "./api";
 import { B, usePoll } from "./common";
 import { LoginPage } from "./LoginPage";
@@ -13,16 +13,20 @@ import { AutoPage } from "./AutoPage";
 import { LibraryPage } from "./LibraryPage";
 import { CartsPage } from "./CartsPage";
 import { EventsPage } from "./EventsPage";
+import { ListsPage } from "./ListsPage";
+import { AdsPage } from "./AdsPage";
 import { SettingsPage } from "./SettingsPage";
 
-type Page = "onAir" | "auto" | "carts" | "events" | "library" | "audio" | "outputs" | "network" | "settings";
+type Page = "onAir" | "auto" | "carts" | "events" | "ads" | "library" | "lists" | "audio" | "outputs" | "network" | "settings";
 
 const PAGES: { id: Page; icon: typeof Radio }[] = [
   { id: "onAir", icon: Radio },
   { id: "auto", icon: ListMusic },
   { id: "carts", icon: Grid3x3 },
   { id: "events", icon: CalendarClock },
+  { id: "ads", icon: Megaphone },
   { id: "library", icon: Library },
+  { id: "lists", icon: ListVideo },
   { id: "audio", icon: AudioLines },
   { id: "outputs", icon: SlidersHorizontal },
   { id: "network", icon: Network },
@@ -111,6 +115,8 @@ function Booth({ cloud, onOut }: { cloud: boolean; onOut: () => void }) {
             {page === "auto" ? <AutoPage settings={settings.data} onSaved={settings.reload} /> : null}
             {page === "carts" ? <CartsPage /> : null}
             {page === "events" ? <EventsPage /> : null}
+            {page === "ads" ? <AdsPage /> : null}
+            {page === "lists" ? <ListsPage /> : null}
             {page === "library" ? <LibraryPage /> : null}
             {page === "audio" ? <AudioPage state={st} settings={settings.data} onSaved={settings.reload} /> : null}
             {page === "outputs" ? <OutputsPage state={st} settings={settings.data} onSaved={settings.reload} /> : null}

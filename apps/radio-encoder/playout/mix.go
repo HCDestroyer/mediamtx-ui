@@ -89,6 +89,7 @@ func (p *Player) openNextLocked() {
 	}
 	p.nextIt = it
 	p.next = openDeck(p.ctx, &p.wg, p.ffmpeg, it.Track, it.start)
+	p.next.savedItem, p.next.minute = savedItem{Event: it.Event, Ad: it.Ad, Quiet: it.Quiet}, it.minute
 	p.fillLocked()
 }
 
@@ -98,22 +99,47 @@ func (p *Player) startLocked(d *deck) {
 	p.changed()
 }
 
-// announceLocked sends a deck's title and logs it once it has given its first sound: a file that cannot be
-// decoded never reaches the listeners' screens.
+// announceLocked sends a deck's title (none for a spot or a jingle: the station's own) and logs it once it has
+// given its first sound: a file that cannot be decoded never reaches the listeners' screens.
 func (p *Player) announceLocked(d *deck) {
 	if d.announced || d.given == 0 {
 		return
 	}
-	d.announced = true
-	p.recordLocked(Played{Name: d.t.Name(), Path: d.t.Path, At: time.Now()})
-	if p.onTitle != nil {
-		go p.onTitle(d.t.Name())
+	d.announced, d.began = true, time.Now()
+	d.off = d.off || p.isLive != nil && !p.live
+	if d.Ad == nil { // a spot is written when it ends, with how long it sounded
+		p.recordLocked(Played{Name: d.t.Name(), Path: d.t.Path, At: d.began})
 	}
+	if p.onTitle != nil {
+		name := d.t.Name()
+		if d.Quiet {
+			name = ""
+		}
+		go p.onTitle(name)
+	}
+}
+
+// logSpotLocked writes a spot that ended (nothing for any other track): when it went out, how long it sounded and
+// whether it went out whole.
+func (p *Player) logSpotLocked(d *deck) {
+	if d.Ad == nil || d.given == 0 {
+		return
+	}
+	result := ""
+	switch {
+	case d.out < d.full-0.3 || !d.done() || d.error() != "": // skipped, still going, or its file is broken
+		result = ResultCut
+	case d.off:
+		result = ResultOff
+	}
+	p.recordLocked(Played{Name: d.Ad.Name, Path: d.t.Path, At: d.began, Kind: KindAd, Advertiser: d.Ad.Advertiser,
+		Break: d.Ad.Break, Secs: round1(float64(d.given) / Rate), Result: result})
 }
 
 // checkLocked looks at a deck that ended: one that gave no sound failed. After three failures in a row the
 // player waits a few seconds before the next try, rather than running through the whole library.
 func (p *Player) checkLocked(d *deck) {
+	p.logSpotLocked(d)
 	if d.given > 0 {
 		p.failures, p.lastErr = 0, ""
 		return

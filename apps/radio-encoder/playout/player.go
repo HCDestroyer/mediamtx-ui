@@ -40,9 +40,13 @@ type Item struct {
 	Track Track   `json:"track"`
 	ETA   float64 `json:"eta"` // seconds until it starts sounding
 	// Auto: the player chose it to fill the queue; Event: a timed event put it there.
-	Auto  bool    `json:"auto,omitempty"`
-	Event string  `json:"event,omitempty"`
-	start float64 // where it resumes, after a restart
+	Auto  bool   `json:"auto,omitempty"`
+	Event string `json:"event,omitempty"`
+	// Ad: it is a spot. Quiet: its name is not «now playing» (a spot, a jingle, the time).
+	Ad     *AdRef  `json:"ad,omitempty"`
+	Quiet  bool    `json:"quiet,omitempty"`
+	minute string  // the minute of the event that put it there
+	start  float64 // where it resumes, after a restart
 }
 
 // Playing is a track on a deck.
@@ -51,6 +55,7 @@ type Playing struct {
 	Pos    float64 `json:"pos"`  // seconds in the file
 	Left   float64 `json:"left"` // seconds until it ends
 	Fading bool    `json:"fading,omitempty"`
+	Ad     *AdRef  `json:"ad,omitempty"`
 }
 
 // Played is a line of the broadcast log.
@@ -58,13 +63,25 @@ type Played struct {
 	Name string    `json:"name"`
 	Path string    `json:"path"`
 	At   time.Time `json:"at"`
-	Kind string    `json:"kind,omitempty"` // "" a track, KindCart a cart, KindMic the microphone
+	Kind string    `json:"kind,omitempty"` // "" a track, or one of the Kind constants
+	// Of a spot, written when it ends: who pays for it, its break, how long it sounded and whether it was cut.
+	Advertiser string  `json:"advertiser,omitempty"`
+	Break      string  `json:"break,omitempty"`
+	Secs       float64 `json:"secs,omitempty"`
+	Result     string  `json:"result,omitempty"` // "" whole, or ResultCut or ResultOff
 }
 
 // Kinds of the log's lines besides tracks.
 const (
 	KindCart = "cart"
 	KindMic  = "mic"
+	KindAd   = "ad"
+)
+
+// How a spot went out, when it did not go out whole.
+const (
+	ResultCut = "cut" // skipped or stopped before its end
+	ResultOff = "off" // no output was on the air during all or part of it: nobody could hear it whole
 )
 
 // Status is the player as the page shows it.
@@ -120,6 +137,13 @@ type Player struct {
 	events    []Event
 	fired     map[string]string
 	lastEvent *EventFired
+	// ads is the advertising; breakAt is where each break goes on in its spots. lists are the saved lists.
+	ads     Ads
+	breakAt map[string]int
+	lists   []List
+	// isLive says whether any output is on the air (nil: always); live is its last answer.
+	isLive func() bool
+	live   bool
 	// failures counts the tracks in a row that gave no sound; lastErr says why the last one did not.
 	failures  int
 	lastErr   string
@@ -132,8 +156,23 @@ type playerFile struct {
 	Current string   `json:"current,omitempty"`
 	Pos     float64  `json:"pos,omitempty"`
 	Queue   []string `json:"queue"`
-	Log     []Played `json:"log,omitempty"`
-	Mic     string   `json:"mic,omitempty"` // the microphone's device (it always starts closed)
+	// Items says what the ones that are not just a track are: by their place in Queue, and "" the current one.
+	Items   map[string]savedItem `json:"items,omitempty"`
+	BreakAt map[string]int       `json:"breakAt,omitempty"`
+	Log     []Played             `json:"log,omitempty"`
+	Mic     string               `json:"mic,omitempty"` // the microphone's device (it always starts closed)
+}
+
+// savedItem is what a queued track keeps besides its file.
+type savedItem struct {
+	Event string `json:"event,omitempty"`
+	Ad    *AdRef `json:"ad,omitempty"`
+	Quiet bool   `json:"quiet,omitempty"`
+}
+
+func (s savedItem) on(it Item) Item {
+	it.Event, it.Ad, it.Quiet = s.Event, s.Ad, s.Quiet
+	return it
 }
 
 // NewPlayer makes the player of a library; it keeps its queue at statePath and tells each new song to onTitle.
@@ -141,7 +180,7 @@ type playerFile struct {
 func NewPlayer(ctx context.Context, lib *Library, ffmpeg, statePath string, onTitle func(string)) *Player {
 	p := &Player{lib: lib, ffmpeg: ffmpeg, statePath: statePath, onTitle: onTitle, mode: ModeAuto,
 		busy: map[string]bool{}, saveCh: make(chan struct{}, 1), logCh: make(chan Played, 256), openMic: capture.Open,
-		fired: map[string]string{}, outside: map[string]Track{}, slot: map[string]int{}}
+		fired: map[string]string{}, outside: map[string]Track{}, slot: map[string]int{}, breakAt: map[string]int{}}
 	p.ctx, p.cancel = context.WithCancel(ctx)
 	if raw, err := os.ReadFile(statePath); err == nil {
 		var f playerFile
@@ -151,12 +190,15 @@ func NewPlayer(ctx context.Context, lib *Library, ffmpeg, statePath string, onTi
 			}
 			p.playing, p.log, p.micDevice = f.Playing, f.Log, f.Mic
 			if t, err := p.resolve(f.Current); err == nil && f.Current != "" {
-				p.queue = append(p.queue, p.item(t, false))
+				p.queue = append(p.queue, f.Items[""].on(p.item(t, false)))
 				p.queue[0].start = f.Pos
 			}
-			for _, path := range f.Queue {
+			if f.BreakAt != nil {
+				p.breakAt = f.BreakAt
+			}
+			for i, path := range f.Queue {
 				if t, err := p.resolve(path); err == nil {
-					p.queue = append(p.queue, p.item(t, false))
+					p.queue = append(p.queue, f.Items[strconv.Itoa(i)].on(p.item(t, false)))
 				}
 			}
 		}
@@ -164,6 +206,8 @@ func NewPlayer(ctx context.Context, lib *Library, ffmpeg, statePath string, onTi
 	p.loadCarts()
 	p.loadEvents()
 	p.loadClocks()
+	loadJSON(p.adsPath(), &p.ads)
+	loadJSON(p.listsPath(), &p.lists)
 	p.wg.Add(3)
 	go p.saver()
 	go p.logWriter()
@@ -176,6 +220,13 @@ func NewPlayer(ctx context.Context, lib *Library, ffmpeg, statePath string, onTi
 
 // Close stops the automation and keeps its state for the next start.
 func (p *Player) Close() {
+	p.mu.Lock()
+	for _, d := range []*deck{p.cur, p.next} {
+		if d != nil && d.sounding {
+			p.logSpotLocked(d) // it did not get to its end; the next start plays it again whole
+		}
+	}
+	p.mu.Unlock()
 	p.cancel()
 	p.wg.Wait()
 }
@@ -213,6 +264,29 @@ func (p *Player) Stop() {
 		p.cur.fadeOut(stopFade)
 	}
 	p.changed()
+}
+
+// SetLive tells the player how to know whether the station is on the air, for the spots' proof.
+func (p *Player) SetLive(f func() bool) {
+	p.mu.Lock()
+	p.isLive = f
+	p.mu.Unlock()
+}
+
+// checkLive asks it, and marks the spots that sound while nothing is on the air.
+func (p *Player) checkLive() {
+	p.mu.Lock()
+	f := p.isLive
+	p.mu.Unlock()
+	live := f == nil || f() // not under the lock: it takes the booth's and the engine's
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.live = live
+	for _, d := range []*deck{p.cur, p.next} {
+		if d != nil && d.sounding && !live {
+			d.off = true
+		}
+	}
 }
 
 // Next skips to the next track: the current one fades in a second while the next comes in.
@@ -263,13 +337,7 @@ func (p *Player) Add(path string, at int) (Item, error) {
 	defer p.mu.Unlock()
 	it := p.item(t, false)
 	// The operator's tracks go before the ones the player chose.
-	firstAuto := len(p.queue)
-	for i, q := range p.queue {
-		if q.Auto {
-			firstAuto = i
-			break
-		}
-	}
+	firstAuto := p.operatorEndLocked()
 	if at < 0 || at > firstAuto {
 		at = firstAuto
 	}
@@ -364,12 +432,12 @@ func (p *Player) Status() Status {
 	st := Status{Mode: p.mode, Playing: p.playing, Queue: []Item{}, Log: append([]Played{}, p.log...), Error: p.lastErr}
 	t := 0.0
 	if p.cur != nil {
-		st.Now = &Playing{Track: p.cur.t, Pos: p.cur.pos, Left: math.Max(0, p.cur.out-p.cur.pos), Fading: p.cur.fadeN > 0}
+		st.Now = &Playing{Track: p.cur.t, Pos: p.cur.pos, Left: math.Max(0, p.cur.out-p.cur.pos), Fading: p.cur.fadeN > 0, Ad: p.cur.Ad}
 		t = math.Max(0, math.Min(p.cur.mix, p.cur.out)-p.cur.pos)
 	}
 	if p.next != nil {
 		if p.next.sounding {
-			st.Next = &Playing{Track: p.next.t, Pos: p.next.pos, Left: math.Max(0, p.next.out-p.next.pos)}
+			st.Next = &Playing{Track: p.next.t, Pos: p.next.pos, Left: math.Max(0, p.next.out-p.next.pos), Ad: p.next.Ad}
 			t = math.Max(0, p.next.mix-p.next.pos)
 		} else {
 			it := p.nextIt
@@ -522,16 +590,30 @@ func (p *Player) saver() {
 
 func (p *Player) save() {
 	p.mu.Lock()
-	f := playerFile{Mode: p.mode, Playing: p.playing, Queue: []string{}, Log: p.log, Mic: p.micDevice}
+	f := playerFile{Mode: p.mode, Playing: p.playing, Queue: []string{}, Log: p.log, Mic: p.micDevice,
+		Items: map[string]savedItem{}, BreakAt: p.breakAt}
+	keep := func(key string, it savedItem) {
+		if it != (savedItem{}) {
+			f.Items[key] = it
+		}
+	}
+	queued := func(it Item) {
+		keep(strconv.Itoa(len(f.Queue)), savedItem{Event: it.Event, Ad: it.Ad, Quiet: it.Quiet})
+		f.Queue = append(f.Queue, it.Track.Path)
+	}
 	if p.cur != nil && p.playing {
 		f.Current, f.Pos = p.cur.t.Path, p.cur.pos
+		if p.cur.Ad != nil {
+			f.Pos = 0 // a spot broken off is no spot: it plays again whole
+		}
+		keep("", p.cur.savedItem)
 	}
 	if p.next != nil && !p.next.sounding {
-		f.Queue = append(f.Queue, p.nextIt.Track.Path)
+		queued(p.nextIt)
 	}
 	for _, it := range p.queue {
 		if !it.Auto {
-			f.Queue = append(f.Queue, it.Track.Path)
+			queued(it)
 		}
 	}
 	raw, err := json.Marshal(f)

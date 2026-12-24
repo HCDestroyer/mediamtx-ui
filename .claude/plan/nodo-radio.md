@@ -524,7 +524,8 @@ Esta es la lista cerrada, en orden; lo demás de este plan queda para después d
 2. [x] Procesado del aire: nivelador (AGC) y limitador para cualquier entrada, también ZaraRadio y la consola
    (`apps/radio-encoder/process`, 0,4 % de un núcleo). Medido en un oyente: un pasaje a -34,6 LUFS salió a -24 y el
    fuerte entre -13 y -15, con el pico real en -1,2 dBFS.
-3. [ ] Listas y tandas: guardar y cargar listas, tandas publicitarias, informe de cuñas por anunciante.
+3. [x] Listas y tandas: guardar y cargar listas (M3U/PLS), cuñas con anunciante y vigencia, tandas por hora, todas o por
+   turnos, e informe por anunciante sacado de lo que sonó. Medido en un oyente: cortina 2,0 s, cuñas 6,0 y 5,0 s.
 4. [ ] Servidor: grabación del aire en bloques de 1 h con retención y descarga.
 5. [ ] Servidor: estadísticas de oyentes en el tiempo, con CSV.
 6. [ ] Servidor: página pública de la emisora con reproductor, lo que suena y los últimos temas; para incrustar.
