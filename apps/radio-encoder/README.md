@@ -58,6 +58,13 @@ Modos: automático (cuando la cola baja de tres temas elige al azar, sin repetir
 veces seguidas) y asistido (solo la cola del operador, y se detiene al terminarla). La cola, el modo y lo que sonaba
 quedan en `auto.json` junto a los ajustes, y la biblioteca en `library.json`: al reabrir sigue donde estaba.
 
+**Marcas a mano**: en Biblioteca, «Marcas» abre la forma de onda del tema con sus tres marcas (entrada, mezcla y
+final), que se arrastran o se escriben, y un ajuste de volumen de ±12 dB sobre el medido, que nunca distorsiona. Mandan
+sobre lo medido, que se conserva para volver a ello, y valen desde la próxima vez que suene el tema. Quedan en
+`library.json`, y siguen ahí si solo cambian las etiquetas del archivo. La escucha previa suena en el navegador o la
+ventana, con el volumen y el fundido del aire; si la entrada de la cabina es lo que suena en esa misma computadora
+(loopback), también saldría al aire.
+
 **Categorías y reloj de rotación** (`clocks.json`): cada subcarpeta de primer nivel de la biblioteca es una
 categoría (Éxitos, Baladas, Identificaciones…). Un reloj es una lista de categorías que el modo automático sigue en
 orden y repite, para unas horas del día o para las que no tiene otro reloj; dentro de cada categoría elige al azar sin

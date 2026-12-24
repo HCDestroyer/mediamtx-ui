@@ -112,6 +112,8 @@ type Player struct {
 	// events are the timed events; fired holds the minute each one last ran.
 	// outside holds the files played from outside the library (events, files added by path), with their measure.
 	outside map[string]Track
+	// waves are the last waveforms asked for.
+	waves waves
 	// clocks are the rotation clocks; slot is where each one goes on (by its id).
 	clocks    []Clock
 	slot      map[string]int

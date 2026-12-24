@@ -99,7 +99,17 @@ export interface Track {
   cueOut?: number;
   mix?: number;
   gain?: number;
+  /** dBFS of its highest sample. */
+  peak?: number;
+  /** The cue points set by hand, which win over the measured ones. */
+  marks?: Marks;
 }
+
+/** Where a track starts and ends on the air and where the next one comes in (seconds), and its volume change (dB). */
+export interface Marks { in: number; mix: number; out: number; trim?: number }
+
+/** A track's waveform: the highest sample of every `step` seconds, a byte each, in base64. */
+export interface Wave { track: Track; length: number; step: number; peaks: string }
 
 export interface QueueItem { id: string; track: Track; eta: number; auto?: boolean; event?: string }
 export interface PlayingTrack { track: Track; pos: number; left: number; fading?: boolean }
@@ -244,6 +254,8 @@ export const api = {
   queueRemove: (id: string) => call<AutoStatus>("DELETE", "/api/auto/queue", { id }),
   library: (q: string, limit: number, cat = "") =>
     call<LibraryStatus>("GET", `/api/library?q=${encodeURIComponent(q)}&cat=${encodeURIComponent(cat)}&limit=${limit}`),
+  wave: (path: string) => call<Wave>("GET", `/api/library/wave?path=${encodeURIComponent(path)}`),
+  saveMarks: (path: string, marks: Marks | null) => call<Track>("PUT", "/api/library/marks", { path, marks }),
   clocks: () => call<ClocksView>("GET", "/api/clocks"),
   saveClocks: (clocks: Clock[]) => call<ClocksView>("PUT", "/api/clocks", { clocks }),
   monitor: () => call<MonitorStatus>("GET", "/api/monitor"),
@@ -260,6 +272,16 @@ export const api = {
   saveEvents: (events: BoothEvent[]) => call<EventsView>("PUT", "/api/events", { events }),
   logDays: () => call<{ days: string[] | null }>("GET", "/api/auto/log"),
 };
+
+/** The address of a piece of a track as a WAV; with `marks` it fades as on the air. */
+export function previewUrl(path: string, from: number, len: number, trim: number, marks?: Marks): string {
+  const q = new URLSearchParams({ path, from: String(from), len: String(len), trim: String(trim) });
+  if (marks) {
+    q.set("mix", String(marks.mix));
+    q.set("out", String(marks.out));
+  }
+  return `/api/library/preview?${q}`;
+}
 
 /** The address that downloads a day's broadcast log. */
 export function logUrl(day: string): string {

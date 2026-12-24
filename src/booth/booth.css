@@ -1,0 +1,7 @@
+/* The panel's styles. Tailwind only looks for classes under this folder (it is the build's root), so the panel's
+   components used here are named: without this their classes would be missing. */
+@import "../styles/index.css";
+@source "../components/Choice.tsx";
+@source "../components/NodoRadioMark.tsx";
+@source "../components/ResponsiveOverlay.tsx";
+@source "../components/SwitchField.tsx";

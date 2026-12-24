@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,6 +35,8 @@ type Track struct {
 	// Category is the first folder under the library's folder it is in (Rock in Música/Rock/…), or that folder's
 	// own name for a file right in it. Given when the track is listed, not kept.
 	Category string `json:"category,omitempty"`
+	// Marks are the cue points set by hand, which win over the measured ones.
+	Marks *Marks `json:"marks,omitempty"`
 	Analysis
 }
 
@@ -61,6 +64,9 @@ func (t Track) Name() string {
 
 // points are the track's cue points, with defaults while it is not measured.
 func (t Track) points() (in, out, mix float64) {
+	if m := t.Marks; m != nil && m.Out > m.In {
+		return m.In, m.Out, m.Mix
+	}
 	if t.Analyzed && t.CueOut > t.CueIn {
 		return t.CueIn, t.CueOut, t.Mix
 	}
@@ -87,6 +93,7 @@ type Library struct {
 	scanned  int // files looked at in the running scan
 	scanErr  string
 	saveSoon *time.Timer
+	saving   sync.Mutex // one write of the file at a time
 }
 
 type libraryFile struct {
@@ -300,6 +307,9 @@ func (l *Library) Scan(ctx context.Context) {
 			for t := range jobs {
 				if err := probe(ctx, l.ffmpeg, &t); err == nil {
 					l.mu.Lock()
+					if old := l.tracks[t.Path]; math.Abs(old.Duration-t.Duration) < 0.5 {
+						t.Marks = old.Marks // only its tags changed: the marks still fit
+					}
 					l.tracks[t.Path] = t
 					l.mu.Unlock()
 				}
@@ -340,6 +350,8 @@ func (l *Library) setAnalysis(path string, a Analysis) {
 }
 
 func (l *Library) save() error {
+	l.saving.Lock()
+	defer l.saving.Unlock()
 	l.mu.Lock()
 	f := libraryFile{Folders: l.folders, Tracks: make([]Track, 0, len(l.tracks))}
 	for _, t := range l.tracks {

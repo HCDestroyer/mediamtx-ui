@@ -35,14 +35,11 @@ type deck struct {
 // openDeck starts decoding a track from start seconds (its cue-in, or where it was left).
 func openDeck(ctx context.Context, wg *sync.WaitGroup, ffmpeg string, t Track, start float64) *deck {
 	in, out, mix := t.points()
-	if start < in {
+	if start < in || start >= out { // out: its marks changed since it was left there
 		start = in
 	}
-	d := &deck{t: t, in: in, out: out, mix: mix, pos: start, gain: float32(math.Pow(10, t.Gain/20)),
+	d := &deck{t: t, in: in, out: out, mix: mix, pos: start, gain: float32(math.Pow(10, t.gainDB()/20)),
 		chunks: make(chan []float32, 64)}
-	if !t.Analyzed {
-		d.gain = 1
-	}
 	ctx, d.cancel = context.WithCancel(ctx)
 	wg.Add(1)
 	go func() {

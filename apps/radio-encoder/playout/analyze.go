@@ -30,30 +30,38 @@ const (
 
 // Analyze decodes a file and measures it.
 func Analyze(ctx context.Context, ffmpeg, path string) (Analysis, error) {
+	a, err := analyzeFile(ctx, ffmpeg, path)
+	if err != nil {
+		return Analysis{}, err
+	}
+	return a.result(), nil
+}
+
+func analyzeFile(ctx context.Context, ffmpeg, path string) (*analyzer, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, ffmpeg, decodeArgs(path, 0)...)
 	hideWindow(cmd)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
-		return Analysis{}, err
+		return nil, err
 	}
 	if err := cmd.Start(); err != nil {
-		return Analysis{}, err
+		return nil, err
 	}
 	a := newAnalyzer()
 	rerr := a.read(bufio.NewReaderSize(out, 64<<10))
 	werr := cmd.Wait()
 	if rerr != nil {
-		return Analysis{}, rerr
+		return nil, rerr
 	}
 	if a.frames == 0 {
 		if werr != nil {
-			return Analysis{}, werr
+			return nil, werr
 		}
-		return Analysis{}, errors.New("no audio in the file")
+		return nil, errors.New("no audio in the file")
 	}
-	return a.result(), nil
+	return a, nil
 }
 
 // decodeArgs make FFmpeg decode a file to the player's PCM on its standard output, from start seconds.
@@ -102,6 +110,10 @@ type analyzer struct {
 	n         int
 	kSteps    []float64
 	levels    []float64 // dBFS of each step
+	// the waveform: the highest sample of each waveStep frames
+	wavePeak float32
+	waveN    int
+	peaks    []float32
 }
 
 func newAnalyzer() *analyzer {
@@ -137,6 +149,7 @@ func (a *analyzer) add(c int, v float64) {
 	if av := math.Abs(v); av > a.peak {
 		a.peak = av
 	}
+	a.wavePeak = max(a.wavePeak, float32(math.Abs(v)))
 	k := a.k[c][1].step(a.k[c][0].step(v))
 	a.kSum += k * k
 	a.sum += v * v
@@ -144,6 +157,10 @@ func (a *analyzer) add(c int, v float64) {
 
 func (a *analyzer) frameDone() {
 	a.frames++
+	if a.waveN++; a.waveN == waveStep {
+		a.peaks = append(a.peaks, a.wavePeak)
+		a.wavePeak, a.waveN = 0, 0
+	}
 	a.n++
 	if a.n == step {
 		a.kSteps = append(a.kSteps, a.kSum/step)

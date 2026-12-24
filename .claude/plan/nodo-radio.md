@@ -509,4 +509,9 @@ render en modo compartido, en silencio con el micrófono abierto salvo que se pi
 rotación (`playout/rotation.go`: lista de categorías en orden, por horas). Probado al aire: la cola y el registro
 siguieron Éxitos → Baladas → Identificaciones. Falta de la v1: marcas editables con forma de onda.
 
-Siguen: marcas con forma de onda y firmar el instalador.
+Automatización v1, cuarta parte (2026-12-23): marcas a mano con forma de onda (`playout/marks.go`, editor en
+Biblioteca): entrada, mezcla, final y ajuste de volumen por tema, vistas de cerca, y escucha previa con el volumen y el
+fundido del aire. Probado al aire: un tema marcado entró en su segundo 3, el siguiente entró en la marca de mezcla y el
+final se apagó en sus 2 s. Con esto la v1 de la automatización está completa.
+
+Sigue: firmar el instalador.

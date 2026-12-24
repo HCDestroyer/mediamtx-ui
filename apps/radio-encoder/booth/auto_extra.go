@@ -1,8 +1,11 @@
 package booth
 
 import (
+	"bytes"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"nodo/radioenc/playout"
 )
@@ -22,6 +25,42 @@ func extraAPI(w http.ResponseWriter, r *http.Request, p *playout.Player, fail fu
 		return true
 	}
 	switch route {
+	case "GET /api/library/wave":
+		v, err := p.Wave(r.Context(), r.URL.Query().Get("path"))
+		if err != nil {
+			fail(err)
+			return true
+		}
+		writeJSON(w, v)
+	case "GET /api/library/preview":
+		q := r.URL.Query()
+		num := func(name string) float64 {
+			v, _ := strconv.ParseFloat(q.Get(name), 64)
+			return v
+		}
+		b, err := p.Preview(r.Context(), q.Get("path"),
+			playout.Clip{From: num("from"), Len: num("len"), Trim: num("trim"), Mix: num("mix"), Out: num("out")})
+		if err != nil {
+			fail(err)
+			return true
+		}
+		w.Header().Set("Content-Type", "audio/wav")
+		w.Header().Set("Cache-Control", "no-store")
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b))
+	case "PUT /api/library/marks":
+		var v struct {
+			Path  string         `json:"path"`
+			Marks *playout.Marks `json:"marks"` // null goes back to the measured ones
+		}
+		if !readJSON(w, r, &v) {
+			return true
+		}
+		t, err := p.SetMarks(v.Path, v.Marks)
+		if err != nil {
+			fail(err)
+			return true
+		}
+		writeJSON(w, t)
 	case "GET /api/auto/log":
 		writeJSON(w, map[string][]string{"days": p.LogDays()})
 	case "GET /api/carts":

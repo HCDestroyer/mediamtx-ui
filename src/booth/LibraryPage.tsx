@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button, Card, Input, Label, SearchField, Spinner, TextField, ToggleButton, toast } from "@heroui/react";
 import { Choice } from "../components/Choice";
-import { FolderOpen, ListEnd, ListStart, Plus, RefreshCw, X } from "lucide-react";
-import { api, minutes, trackName, type LibraryStatus } from "./api";
+import { AudioWaveform, FolderOpen, ListEnd, ListStart, Plus, RefreshCw, X } from "lucide-react";
+import { api, minutes, trackName, type LibraryStatus, type Track } from "./api";
+import { MarksEditor } from "./MarksEditor";
 import { B, errorText, fmt, num } from "./common";
 import { boothAuto } from "../i18n/es/boothAuto";
 
@@ -14,6 +15,7 @@ export function LibraryPage() {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
   const [limit, setLimit] = useState(PAGE);
+  const [marking, setMarking] = useState<Track | null>(null);
   const [lib, setLib] = useState<LibraryStatus | null>(null);
   const load = useCallback(() => api.library(q, limit, cat).then(setLib, () => undefined), [q, limit, cat]);
   useEffect(() => {
@@ -65,9 +67,13 @@ export function LibraryPage() {
                     <span className="break-all text-xs text-[var(--muted)]">
                       {minutes(t.duration)}{t.category ? ` · ${t.category}` : ""}{t.album ? ` · ${t.album}` : ""}
                       {t.analyzed && t.lufs !== undefined ? ` · ${fmt(L.measured, { lufs: num(t.lufs, 1) })}` : ""}
+                      {t.marks ? ` · ${L.byHand}` : ""}
                     </span>
                   </span>
-                  <span className="flex shrink-0 flex-wrap gap-1">
+                  <span className="flex flex-wrap gap-1">
+                    <Button size="sm" variant="ghost" onPress={() => setMarking(t)} data-testid="booth-library-marks">
+                      <AudioWaveform size={14} aria-hidden />{L.marks}
+                    </Button>
                     <Button size="sm" variant="ghost" onPress={() => void run(() => api.queueAdd(t.path, 0), L.queued)}>
                       <ListStart size={14} aria-hidden />{L.playNext}
                     </Button>
@@ -87,6 +93,7 @@ export function LibraryPage() {
           ) : null}
         </Card.Content>
       </Card>
+      {marking ? <MarksEditor key={marking.path} track={marking} onClose={() => { setMarking(null); void load(); }} /> : null}
     </div>
   );
 }
