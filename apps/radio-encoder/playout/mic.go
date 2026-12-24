@@ -113,6 +113,13 @@ func (p *Player) Mic() MicStatus {
 
 func (p *Player) micOnLocked() bool { return p.mic != nil }
 
+// MicOn says whether the microphone is open.
+func (p *Player) MicOn() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.mic != nil
+}
+
 // mixMicLocked adds what the microphone has to out.
 func (p *Player) mixMicLocked(out []float32, frames int) {
 	if p.mic == nil {

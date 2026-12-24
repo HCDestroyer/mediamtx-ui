@@ -48,6 +48,18 @@ func TestCartsEventsMicAPI(t *testing.T) {
 		t.Fatalf("events: %d %s", code, body)
 	}
 
+	if code, _ := do(t, c, "PUT", srv.URL+"/api/clocks", `{"clocks":[{"name":"Día","slots":[]}]}`); code != 400 {
+		t.Fatalf("a clock without categories: %d", code)
+	}
+	if code, body := do(t, c, "PUT", srv.URL+"/api/clocks", `{"clocks":[{"name":"Día","slots":["Rock","Baladas"]}]}`); code != 200 || !strings.Contains(body, `"now":"c`) {
+		t.Fatalf("clocks: %d %s", code, body)
+	}
+	if code, body := do(t, c, "PUT", srv.URL+"/api/monitor", `{"on":false,"device":"default","keepOnMic":true}`); code != 200 || !strings.Contains(body, `"keepOnMic":true`) {
+		t.Fatalf("monitor: %d %s", code, body)
+	}
+	if b.Settings().Monitor == nil || !b.Settings().Monitor.KeepOnMic {
+		t.Fatal("the monitor was not kept")
+	}
 	if code, body := do(t, c, "POST", srv.URL+"/api/mic", `{"on":true}`); code != 400 || !strings.Contains(body, "microphone") {
 		t.Fatalf("a mic without a device: %d %s", code, body)
 	}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Card, Input, Label, SearchField, Spinner, TextField, toast } from "@heroui/react";
+import { Button, Card, Input, Label, SearchField, Spinner, TextField, ToggleButton, toast } from "@heroui/react";
+import { Choice } from "../components/Choice";
 import { FolderOpen, ListEnd, ListStart, Plus, RefreshCw, X } from "lucide-react";
 import { api, minutes, trackName, type LibraryStatus } from "./api";
 import { B, errorText, fmt, num } from "./common";
@@ -11,9 +12,10 @@ const PAGE = 100;
 /** The automation's library: its folders, and its tracks to queue. */
 export function LibraryPage() {
   const [q, setQ] = useState("");
+  const [cat, setCat] = useState("");
   const [limit, setLimit] = useState(PAGE);
   const [lib, setLib] = useState<LibraryStatus | null>(null);
-  const load = useCallback(() => api.library(q, limit).then(setLib, () => undefined), [q, limit]);
+  const load = useCallback(() => api.library(q, limit, cat).then(setLib, () => undefined), [q, limit, cat]);
   useEffect(() => {
     void load();
     // While it reads the folders, show the count growing.
@@ -46,6 +48,12 @@ export function LibraryPage() {
               <SearchField.ClearButton />
             </SearchField.Group>
           </SearchField>
+          {(lib?.categories ?? []).length > 1 ? (
+            <Choice value={cat || "*"} onChange={(k) => { setCat(k === "*" ? "" : k); setLimit(PAGE); }} aria-label={L.categories} className="flex flex-wrap gap-2" data-testid="booth-library-categories">
+              <ToggleButton id="*">{L.allCategories}</ToggleButton>
+              {(lib?.categories ?? []).map((c) => <ToggleButton key={c.name} id={c.name}>{fmt(L.category, { name: c.name, n: c.count })}</ToggleButton>)}
+            </Choice>
+          ) : null}
           {!lib ? <Spinner aria-label={B.loading} /> : (lib.tracks ?? []).length === 0 ? (
             <p className="text-sm text-[var(--muted)]">{L.empty}</p>
           ) : (
@@ -55,7 +63,7 @@ export function LibraryPage() {
                   <span className="flex min-w-0 flex-1 basis-56 flex-col">
                     <span className="break-words text-sm font-semibold">{trackName(t)}</span>
                     <span className="break-all text-xs text-[var(--muted)]">
-                      {minutes(t.duration)}{t.album ? ` · ${t.album}` : ""}
+                      {minutes(t.duration)}{t.category ? ` · ${t.category}` : ""}{t.album ? ` · ${t.album}` : ""}
                       {t.analyzed && t.lufs !== undefined ? ` · ${fmt(L.measured, { lufs: num(t.lufs, 1) })}` : ""}
                     </span>
                   </span>

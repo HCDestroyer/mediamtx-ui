@@ -3,6 +3,7 @@ import { Button, Card, Chip, Label, ListBox, ProgressBar, Select, ToggleButton, 
 import { ArrowDown, ArrowUp, Download, Play, SkipForward, Square, X } from "lucide-react";
 import { api, logUrl, minutes, trackName, type AutoMode, type AutoStatus, type PlayingTrack, type QueueItem, type Settings } from "./api";
 import { MicCard } from "./MicCard";
+import { RotationCard } from "./RotationCard";
 import { B, clock, errorText, fmt, usePoll } from "./common";
 import { Choice } from "../components/Choice";
 import { boothAuto } from "../i18n/es/boothAuto";
@@ -44,6 +45,7 @@ export function AutoPage({ settings, onSaved }: Props) {
           <NowCard st={st} run={run} />
           <MicCard />
           <QueueCard st={st} run={run} />
+          <RotationCard />
           <LogCard st={st} />
         </>
       ) : null}

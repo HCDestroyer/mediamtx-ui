@@ -163,6 +163,18 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, map[string]bool{"ok": true})
+	case "GET /api/monitor":
+		writeJSON(w, s.b.Monitor())
+	case "PUT /api/monitor":
+		var v MonitorSettings
+		if !readJSON(w, r, &v) {
+			return
+		}
+		if err := s.b.SetMonitor(v); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, s.b.Monitor())
 	case "GET /api/devices":
 		ds, err := capture.Devices()
 		if err != nil && !errors.Is(err, capture.ErrUnsupported) {

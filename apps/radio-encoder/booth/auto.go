@@ -31,14 +31,21 @@ func (b *Booth) startAuto() {
 
 // openInput opens the engine's input: the automation, or a capture device.
 func (b *Booth) openInput(id string) (capture.Source, error) {
+	var src capture.Source
 	if id == AutoInput {
 		p := b.player.Load()
 		if p == nil {
 			return nil, errors.New("the automation is not running")
 		}
-		return p.Source(), nil
+		src = p.Source()
+	} else {
+		s, err := capture.Open(id)
+		if err != nil {
+			return nil, err
+		}
+		src = s
 	}
-	return capture.Open(id)
+	return teeSource{Source: src, m: b.mon}, nil
 }
 
 // autoTitle sends the song the automation starts as «now playing», while the automation is the input.
@@ -61,7 +68,7 @@ func (b *Booth) Auto() (*playout.Player, *playout.Library) {
 // autoAPI answers the automation's and the library's routes; false for any other path.
 func (s *Server) autoAPI(w http.ResponseWriter, r *http.Request) bool {
 	known := false
-	for _, prefix := range []string{"/api/auto", "/api/library", "/api/carts", "/api/mic", "/api/events"} {
+	for _, prefix := range []string{"/api/auto", "/api/library", "/api/carts", "/api/mic", "/api/events", "/api/clocks"} {
 		known = known || strings.HasPrefix(r.URL.Path, prefix)
 	}
 	if !known {
@@ -156,7 +163,7 @@ func (s *Server) autoAPI(w http.ResponseWriter, r *http.Request) bool {
 		if err != nil || limit <= 0 || limit > 500 {
 			limit = 100
 		}
-		writeJSON(w, lib.Status(q.Get("q"), max(offset, 0), limit))
+		writeJSON(w, lib.Status(q.Get("q"), q.Get("cat"), max(offset, 0), limit))
 	case "PUT /api/library":
 		var v struct {
 			Folders []string `json:"folders"`
@@ -169,7 +176,7 @@ func (s *Server) autoAPI(w http.ResponseWriter, r *http.Request) bool {
 			return true
 		}
 		go lib.Scan(s.b.ctx)
-		writeJSON(w, lib.Status("", 0, 0))
+		writeJSON(w, lib.Status("", "", 0, 0))
 	case "POST /api/library/scan":
 		go lib.Scan(s.b.ctx)
 		writeJSON(w, map[string]bool{"ok": true})

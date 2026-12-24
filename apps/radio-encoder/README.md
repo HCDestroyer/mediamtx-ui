@@ -58,6 +58,11 @@ Modos: automático (cuando la cola baja de tres temas elige al azar, sin repetir
 veces seguidas) y asistido (solo la cola del operador, y se detiene al terminarla). La cola, el modo y lo que sonaba
 quedan en `auto.json` junto a los ajustes, y la biblioteca en `library.json`: al reabrir sigue donde estaba.
 
+**Categorías y reloj de rotación** (`clocks.json`): cada subcarpeta de primer nivel de la biblioteca es una
+categoría (Éxitos, Baladas, Identificaciones…). Un reloj es una lista de categorías que el modo automático sigue en
+orden y repite, para unas horas del día o para las que no tiene otro reloj; dentro de cada categoría elige al azar sin
+repetir lo reciente. Una categoría vacía se salta. Sin relojes elige de toda la biblioteca.
+
 **Cartuchera** (`carts.json`): hasta 8 páginas de 12 teclas con cortinas, jingles y efectos que suenan sobre la
 música, medidos como los temas. Las teclas F1 a F12 tocan la página a la vista; tocar otra vez una tecla que suena la
 funde en 0,2 s. Cada tecla puede bajar la música (a un cuarto, en 0,3 s; vuelve en 0,8 s) mientras suena.
@@ -73,6 +78,12 @@ se recupera.
 
 **Registro de emisión** (`registro/AAAA-MM-DD.csv`): cada tema, cartucho y apertura del micrófono con su hora real, en
 CSV con «;» para la hoja de cálculo; se descarga por día desde la página Automatización.
+
+## Monitor
+
+En Audio, «Escuchar el aire» suena en los parlantes o audífonos de la computadora lo mismo que reciben las salidas
+(WASAPI en modo compartido, con unos 40 ms de búfer). Con el micrófono abierto se calla, salvo que se marque lo
+contrario (audífonos). En otros sistemas todavía no hay salida de sonido.
 
 ## Instalador de Windows
 

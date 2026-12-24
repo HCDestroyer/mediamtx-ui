@@ -89,6 +89,8 @@ export interface Track {
   title?: string;
   artist?: string;
   album?: string;
+  /** The first folder under the library's folder it is in. */
+  category?: string;
   /** Seconds. */
   duration: number;
   analyzed?: boolean;
@@ -154,7 +156,22 @@ export interface LibraryStatus {
   error?: string;
   tracks: Track[] | null;
   matches: number;
+  categories: { name: string; count: number }[] | null;
 }
+
+/** A rotation clock: the order of categories the auto mode follows, at some hours of the day. */
+export interface Clock {
+  id: string;
+  name: string;
+  /** 0 to 23; none is the hours no other clock takes. */
+  hours?: number[];
+  slots: string[];
+}
+
+export interface ClocksView { clocks: Clock[] | null; now?: string }
+
+export interface MonitorSettings { on: boolean; device?: string; keepOnMic?: boolean }
+export interface MonitorStatus extends MonitorSettings { name?: string; muted: boolean; error?: string }
 
 /** How people know a track: «Artist - Title», or the file's name. */
 export function trackName(t: Track): string {
@@ -225,7 +242,12 @@ export const api = {
   queueAdd: (path: string, at?: number) => call<AutoStatus>("POST", "/api/auto/queue", at === undefined ? { path } : { path, at }),
   queueMove: (id: string, to: number) => call<AutoStatus>("PUT", "/api/auto/queue", { id, to }),
   queueRemove: (id: string) => call<AutoStatus>("DELETE", "/api/auto/queue", { id }),
-  library: (q: string, limit: number) => call<LibraryStatus>("GET", `/api/library?q=${encodeURIComponent(q)}&limit=${limit}`),
+  library: (q: string, limit: number, cat = "") =>
+    call<LibraryStatus>("GET", `/api/library?q=${encodeURIComponent(q)}&cat=${encodeURIComponent(cat)}&limit=${limit}`),
+  clocks: () => call<ClocksView>("GET", "/api/clocks"),
+  saveClocks: (clocks: Clock[]) => call<ClocksView>("PUT", "/api/clocks", { clocks }),
+  monitor: () => call<MonitorStatus>("GET", "/api/monitor"),
+  setMonitor: (m: MonitorSettings) => call<MonitorStatus>("PUT", "/api/monitor", m),
   setFolders: (folders: string[]) => call<LibraryStatus>("PUT", "/api/library", { folders }),
   rescan: () => call<{ ok: boolean }>("POST", "/api/library/scan", {}),
   carts: () => call<CartsView>("GET", "/api/carts"),

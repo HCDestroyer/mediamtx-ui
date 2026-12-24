@@ -111,7 +111,10 @@ type Player struct {
 	openMic                    func(string) (capture.Source, error)
 	// events are the timed events; fired holds the minute each one last ran.
 	// outside holds the files played from outside the library (events, files added by path), with their measure.
-	outside   map[string]Track
+	outside map[string]Track
+	// clocks are the rotation clocks; slot is where each one goes on (by its id).
+	clocks    []Clock
+	slot      map[string]int
 	events    []Event
 	fired     map[string]string
 	lastEvent *EventFired
@@ -136,7 +139,7 @@ type playerFile struct {
 func NewPlayer(ctx context.Context, lib *Library, ffmpeg, statePath string, onTitle func(string)) *Player {
 	p := &Player{lib: lib, ffmpeg: ffmpeg, statePath: statePath, onTitle: onTitle, mode: ModeAuto,
 		busy: map[string]bool{}, saveCh: make(chan struct{}, 1), logCh: make(chan Played, 256), openMic: capture.Open,
-		fired: map[string]string{}, outside: map[string]Track{}}
+		fired: map[string]string{}, outside: map[string]Track{}, slot: map[string]int{}}
 	p.ctx, p.cancel = context.WithCancel(ctx)
 	if raw, err := os.ReadFile(statePath); err == nil {
 		var f playerFile
@@ -158,6 +161,7 @@ func NewPlayer(ctx context.Context, lib *Library, ffmpeg, statePath string, onTi
 	}
 	p.loadCarts()
 	p.loadEvents()
+	p.loadClocks()
 	p.wg.Add(3)
 	go p.saver()
 	go p.logWriter()
@@ -419,24 +423,27 @@ func (p *Player) fillLocked() {
 	for _, it := range p.queue {
 		mark(it.Track)
 	}
+	ahead := p.queuedSecondsLocked()
 	for ; n < keepAhead; n++ {
+		pool := p.rotationLocked(all, time.Now().Add(time.Duration(ahead*float64(time.Second))))
 		var pick []Track
-		for _, t := range all {
+		for _, t := range pool {
 			if !recent[t.Path] && (lastArtist == "" || strings.ToLower(t.Artist) != lastArtist) {
 				pick = append(pick, t)
 			}
 		}
 		if len(pick) == 0 {
-			for _, t := range all {
+			for _, t := range pool {
 				if !recent[t.Path] {
 					pick = append(pick, t)
 				}
 			}
 		}
 		if len(pick) == 0 {
-			pick = all
+			pick = pool
 		}
 		t := pick[rand.IntN(len(pick))]
+		ahead += t.Duration
 		p.queue = append(p.queue, p.item(t, true))
 		mark(t)
 		p.measureLocked(t)

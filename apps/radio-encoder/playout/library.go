@@ -31,6 +31,9 @@ type Track struct {
 	Duration float64 `json:"duration"` // seconds
 	Size     int64   `json:"size"`
 	Mod      int64   `json:"mod"` // modification time, Unix seconds: a changed file is read again
+	// Category is the first folder under the library's folder it is in (Rock in Música/Rock/…), or that folder's
+	// own name for a file right in it. Given when the track is listed, not kept.
+	Category string `json:"category,omitempty"`
 	Analysis
 }
 
@@ -122,24 +125,60 @@ type LibraryStatus struct {
 	Error    string   `json:"error,omitempty"`
 	Tracks   []Track  `json:"tracks"` // the page asked for, sorted by name
 	Matches  int      `json:"matches"`
+	// Categories are every category with how many tracks it has, by name.
+	Categories []Category `json:"categories"`
 }
 
-// Status lists the tracks whose name or path holds q (all with q ""), from offset, at most limit.
-func (l *Library) Status(q string, offset, limit int) LibraryStatus {
+// Category is a category of the library and how many tracks it holds.
+type Category struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+
+// categoryOf is the category of the file at path among the library's folders.
+func categoryOf(path string, folders []string) string {
+	for _, root := range folders {
+		rel, err := filepath.Rel(root, path)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			continue
+		}
+		if first, _, deeper := strings.Cut(rel, string(filepath.Separator)); deeper {
+			return first
+		}
+		return filepath.Base(root)
+	}
+	return ""
+}
+
+// Status lists the tracks of category cat (any with "") whose name or path holds q (all with q ""), from offset,
+// at most limit.
+func (l *Library) Status(q, cat string, offset, limit int) LibraryStatus {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	st := LibraryStatus{Folders: append([]string{}, l.folders...), Total: len(l.tracks), Scanning: l.scanning,
-		Scanned: l.scanned, Error: l.scanErr, Tracks: []Track{}}
+		Scanned: l.scanned, Error: l.scanErr, Tracks: []Track{}, Categories: []Category{}}
 	q = strings.ToLower(strings.TrimSpace(q))
 	var match []Track
+	count := map[string]int{}
 	for _, t := range l.tracks {
 		if t.Analyzed {
 			st.Analyzed++
 		}
-		if q == "" || strings.Contains(strings.ToLower(t.Name()+" "+t.Album+" "+t.Path), q) {
+		t.Category = categoryOf(t.Path, l.folders)
+		count[t.Category]++
+		if (cat == "" || strings.EqualFold(t.Category, cat)) &&
+			(q == "" || strings.Contains(strings.ToLower(t.Name()+" "+t.Album+" "+t.Path), q)) {
 			match = append(match, t)
 		}
 	}
+	for name, n := range count {
+		if name != "" {
+			st.Categories = append(st.Categories, Category{Name: name, Count: n})
+		}
+	}
+	sort.Slice(st.Categories, func(i, j int) bool {
+		return strings.ToLower(st.Categories[i].Name) < strings.ToLower(st.Categories[j].Name)
+	})
 	sort.Slice(match, func(i, j int) bool {
 		a, b := strings.ToLower(match[i].Name()), strings.ToLower(match[j].Name())
 		return a < b || a == b && match[i].Path < match[j].Path
@@ -156,6 +195,9 @@ func (l *Library) Track(path string) (Track, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	t, ok := l.tracks[path]
+	if ok {
+		t.Category = categoryOf(path, l.folders)
+	}
 	return t, ok
 }
 
@@ -165,6 +207,7 @@ func (l *Library) All() []Track {
 	defer l.mu.Unlock()
 	out := make([]Track, 0, len(l.tracks))
 	for _, t := range l.tracks {
+		t.Category = categoryOf(t.Path, l.folders)
 		out = append(out, t)
 	}
 	return out

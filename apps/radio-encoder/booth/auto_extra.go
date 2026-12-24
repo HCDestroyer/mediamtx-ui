@@ -66,6 +66,20 @@ func extraAPI(w http.ResponseWriter, r *http.Request, p *playout.Player, fail fu
 			return true
 		}
 		writeJSON(w, p.Mic())
+	case "GET /api/clocks":
+		writeJSON(w, p.Clocks())
+	case "PUT /api/clocks":
+		var v struct {
+			Clocks []playout.Clock `json:"clocks"`
+		}
+		if !readJSON(w, r, &v) {
+			return true
+		}
+		if err := p.SetClocks(v.Clocks); err != nil {
+			fail(err)
+			return true
+		}
+		writeJSON(w, p.Clocks())
 	case "GET /api/events":
 		writeJSON(w, p.Events())
 	case "PUT /api/events":

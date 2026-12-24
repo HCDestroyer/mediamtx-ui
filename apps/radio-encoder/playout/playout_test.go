@@ -87,16 +87,16 @@ func TestScanAndAnalyze(t *testing.T) {
 		t.Fatal(err)
 	}
 	lib.Scan(context.Background())
-	st := lib.Status("", 0, 10)
+	st := lib.Status("", "", 0, 10)
 	if st.Total != 2 || len(st.Tracks) != 2 || st.Tracks[0].Name() != "Artista A - Tema A" || math.Abs(st.Tracks[0].Duration-8) > 0.2 {
 		t.Fatalf("library %+v", st)
 	}
-	if st := lib.Status("tema b", 0, 10); st.Matches != 1 {
+	if st := lib.Status("tema b", "", 0, 10); st.Matches != 1 {
 		t.Fatalf("search: %+v", st)
 	}
 	// It is kept: a new library at the same file knows the tracks without reading them.
 	again, _ := OpenLibrary(filepath.Join(dir, "library.json"), "no-ffmpeg")
-	if again.Status("", 0, 10).Total != 2 {
+	if again.Status("", "", 0, 10).Total != 2 {
 		t.Fatal("not kept")
 	}
 

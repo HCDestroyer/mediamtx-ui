@@ -29,6 +29,8 @@ type Settings struct {
 	Login *Login `json:"login,omitempty"`
 	// Tunnel is the booth's WireGuard link to its Nodo server, with its private key.
 	Tunnel *wg.State `json:"tunnel,omitempty"`
+	// Monitor is the air on the booth's speakers.
+	Monitor *MonitorSettings `json:"monitor,omitempty"`
 }
 
 // Booth runs the engine for the saved settings and changes them.
@@ -52,6 +54,8 @@ type Booth struct {
 	auto *playout.Player
 	// player is auto for the engine's input, read without b.mu (Close holds it while the engine stops).
 	player atomic.Pointer[playout.Player]
+	// mon is the monitor, fed by the engine's input.
+	mon *monitor
 }
 
 // Open loads the settings at path (or starts empty) for an engine that encodes with ffmpeg.
@@ -68,6 +72,14 @@ func Open(path, ffmpeg, version string) (*Booth, error) {
 		}
 		b.onAir = b.set.OnAir
 	}
+	ms := MonitorSettings{}
+	if b.set.Monitor != nil {
+		ms = *b.set.Monitor
+	}
+	b.mon = newMonitor(ms, func() bool {
+		p := b.player.Load()
+		return p != nil && p.MicOn()
+	})
 	return b, nil
 }
 
@@ -104,6 +116,7 @@ func (b *Booth) Close() {
 	if b.auto != nil {
 		b.auto.Close()
 	}
+	b.mon.close()
 }
 
 // restart starts an engine for the current settings, keeping on air and the title. b.mu is held.
@@ -157,14 +170,14 @@ func (b *Booth) Settings() Settings {
 
 // Apply checks new settings and saves them. A running engine takes them without stopping what did not change (an
 // output that stays the same keeps its listeners); otherwise the engine starts with them. The login and on the
-// air and the tunnel stay as they were.
+// air, the tunnel and the monitor stay as they were.
 func (b *Booth) Apply(s Settings) error {
 	if err := s.Check(); err != nil {
 		return err
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	s.Login, s.OnAir, s.Tunnel = b.set.Login, b.set.OnAir, b.set.Tunnel
+	s.Login, s.OnAir, s.Tunnel, s.Monitor = b.set.Login, b.set.OnAir, b.set.Tunnel, b.set.Monitor
 	if err := b.save(s); err != nil {
 		return err
 	}

@@ -503,4 +503,10 @@ tarjeta del micrófono en «Automatización». Probado al aire contra el agente:
 la cuña del evento cortó el tema en su minuto y el micrófono entró sobre la música. Falta de la v1: salida de monitor
 (WASAPI render), marcas editables con forma de onda, categorías y rotación por reloj.
 
-Siguen: monitor y categorías de la automatización, y firmar el instalador.
+Automatización v1, tercera parte (2026-12-23): monitor (el aire en los parlantes o audífonos de la cabina, WASAPI
+render en modo compartido, en silencio con el micrófono abierto salvo que se pida lo contrario; `capture/render*.go`,
+`booth/monitor.go`), categorías (subcarpetas de primer nivel de la biblioteca, con filtro en Biblioteca) y relojes de
+rotación (`playout/rotation.go`: lista de categorías en orden, por horas). Probado al aire: la cola y el registro
+siguieron Éxitos → Baladas → Identificaciones. Falta de la v1: marcas editables con forma de onda.
+
+Siguen: marcas con forma de onda y firmar el instalador.
