@@ -3,51 +3,99 @@ package playout
 import (
 	"bytes"
 	"context"
-	_ "embed"
+	"embed"
 	"encoding/json"
+	"errors"
 	"io"
+	"maps"
 	"math"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 )
 
-// The voice that says the time comes with the booth: 24 hours and 60 minutes ("Son las diez de la mañana", "con
-// treinta minutos"), one after another in one Opus file, and where each one is. voice/build.sh makes them.
+// The voices that say the time come with the booth, a man's and a woman's, each: 24 hours and 60 minutes ("Son las diez de la mañana", "con
+// treinta minutos"), one after another in one Opus file, and where each one is. voice/README.md tells how they are made.
 
 // TimePath is the path of the time said by the booth's own voice, where a file's would be.
 const TimePath = "nodo:hora"
 
-// timeGain brings the voice to the station's loudness, like a measured track's gain (TestTimeVoiceIsLevel).
-const timeGain = 6.1
+// The voices: their names are those of their files in hora/.
+const (
+	VoiceMan   = "hombre"
+	VoiceWoman = "mujer"
+)
 
-//go:embed hora/hora.opus
-var hoursOpus []byte
-
-//go:embed hora/hora.json
-var hoursJSON []byte
+//go:embed hora/*.opus hora/*.json
+var hoursFiles embed.FS
 
 // span is a piece of the voice's file: where it starts and how long it is, in seconds.
 type span [2]float64
 
-var hours = sync.OnceValue(func() map[string]span {
-	m := map[string]span{}
-	_ = json.Unmarshal(hoursJSON, &m) // checked by TestTimeVoice
+// hours is where each piece of each voice is, of the voices that came with the booth.
+var hours = sync.OnceValue(func() map[string]map[string]span {
+	m := map[string]map[string]span{}
+	for _, v := range []string{VoiceMan, VoiceWoman} {
+		if b, err := hoursFiles.ReadFile("hora/" + v + ".json"); err == nil {
+			at := map[string]span{}
+			_ = json.Unmarshal(b, &at) // checked by TestTimeVoice
+			m[v] = at
+		}
+	}
 	return m
 })
 
-// timeTrack is the voice saying the time at.
-func timeTrack(at time.Time) Track {
-	say := [2]span{hours()["h"+at.Format("15")], hours()["m"+at.Format("04")]}
-	secs := say[0][1] + say[1][1]
-	return Track{Path: TimePath, Title: "La hora (" + at.Format("15:04") + ")", Duration: secs, say: say,
-		Analysis: Analysis{Analyzed: true, CueOut: secs, Mix: secs, Gain: timeGain}}
+// TimeVoice is which voice says the time.
+type TimeVoice struct {
+	Voice string `json:"voice"`
+	// Voices are the ones there are; not kept.
+	Voices []string `json:"voices,omitempty"`
 }
 
-// timeCommand decodes the voice's file, which it gets from memory.
-func timeCommand(ctx context.Context, ffmpeg string) *exec.Cmd {
+func (p *Player) voicePath() string { return filepath.Join(filepath.Dir(p.statePath), "time.json") }
+
+// TimeVoice is the voice chosen: the man's until then.
+func (p *Player) TimeVoice() TimeVoice {
+	v, _ := p.voice.Load().(string)
+	return TimeVoice{Voice: knownVoice(v), Voices: slices.Sorted(maps.Keys(hours()))}
+}
+
+// SetTimeVoice checks and saves it. What is already sounding goes on as it is.
+func (p *Player) SetTimeVoice(v TimeVoice) error {
+	if _, ok := hours()[v.Voice]; !ok {
+		return errors.New("the booth does not have that voice for the time")
+	}
+	if err := saveJSON(p.voicePath(), TimeVoice{Voice: v.Voice}); err != nil {
+		return err
+	}
+	p.voice.Store(v.Voice)
+	return nil
+}
+
+func knownVoice(v string) string {
+	if _, ok := hours()[v]; ok {
+		return v
+	}
+	return VoiceMan
+}
+
+// timeTrack is a voice saying the time at. The voices' files are at the station's loudness (TestTimeVoiceIsLevel).
+func timeTrack(at time.Time, voice string) Track {
+	voice = knownVoice(voice)
+	places := hours()[voice]
+	say := [2]span{places["h"+at.Format("15")], places["m"+at.Format("04")]}
+	secs := say[0][1] + say[1][1]
+	return Track{Path: TimePath, Title: "La hora (" + at.Format("15:04") + ")", Duration: secs, say: say, voice: voice,
+		Analysis: Analysis{Analyzed: true, CueOut: secs, Mix: secs}}
+}
+
+// timeCommand decodes a voice's file, which it gets from memory.
+func timeCommand(ctx context.Context, ffmpeg, voice string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, ffmpeg, decodeArgs("pipe:0", 0)...)
-	cmd.Stdin = bytes.NewReader(hoursOpus)
+	b, _ := hoursFiles.ReadFile("hora/" + knownVoice(voice) + ".opus")
+	cmd.Stdin = bytes.NewReader(b)
 	return cmd
 }
 
@@ -75,7 +123,7 @@ func (s *skip) Read([]byte) (int, error) {
 }
 
 // SayTime says the time now over the music, which goes down meanwhile.
-func (p *Player) SayTime() { p.over(timeTrack(time.Now())) }
+func (p *Player) SayTime() { p.over(timeTrack(time.Now(), p.TimeVoice().Voice)) }
 
 // over sounds a track over the music, like a key of the cart wall.
 func (p *Player) over(t Track) {

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"nodo/radioenc/capture"
@@ -157,6 +158,8 @@ type Player struct {
 	identLast  string
 	identOn    *deck
 	identTrack Track
+	// voice is who says the time (TimeVoice): a string, read with and without the lock.
+	voice atomic.Value
 	listing    sync.Mutex // one change of the lists at a time: they are written without mu
 	// isLive says whether any output is on the air (nil: always); live is its last answer.
 	isLive func() bool
@@ -210,6 +213,9 @@ func NewPlayer(ctx context.Context, lib *Library, ffmpeg, statePath string, onTi
 	loadJSON(p.adsPath(), &p.ads)
 	loadJSON(p.listsPath(), &p.lists)
 	loadJSON(p.identPath(), &p.ident)
+	var voice TimeVoice
+	loadJSON(p.voicePath(), &voice)
+	p.voice.Store(voice.Voice)
 	p.wg.Add(3)
 	go p.saver()
 	go p.logWriter()
@@ -400,7 +406,7 @@ func (p *Player) Add(path string, at int) (Item, error) {
 // announcements usually live outside the library, so the auto mode never picks them).
 func (p *Player) resolve(path string) (Track, error) {
 	if path == TimePath {
-		return timeTrack(time.Now()), nil
+		return timeTrack(time.Now(), p.TimeVoice().Voice), nil
 	}
 	if t, ok := relayTrack(path); ok {
 		return t, nil

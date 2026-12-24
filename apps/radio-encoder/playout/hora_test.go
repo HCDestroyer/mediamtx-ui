@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"maps"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -12,12 +14,17 @@ import (
 
 // TestTimeVoice: every minute of the day has its two pieces, in their order and inside the file.
 func TestTimeVoice(t *testing.T) {
-	if len(hours()) != 24+60 {
-		t.Fatalf("%d pieces", len(hours()))
+	voices := slices.Sorted(maps.Keys(hours()))
+	if !slices.Contains(voices, VoiceMan) {
+		t.Fatal("the man's voice is missing: it is the one of every booth until another is chosen")
 	}
-	for i := range 24 * 60 {
+	for i := range len(voices) * 24 * 60 {
+		voice := voices[i/(24*60)]
+		if n := len(hours()[voice]); n != 24+60 {
+			t.Fatalf("%s: %d pieces", voice, n)
+		}
 		at := time.Date(2026, 1, 1, 0, i, 0, 0, time.Local)
-		s := timeTrack(at).say
+		s := timeTrack(at, voice).say
 		if s[0][1] < 0.5 || s[1][1] < 0.3 || s[1][0] < s[0][0]+s[0][1] || s[0][1]+s[1][1] > 8 {
 			t.Fatalf("%s: %v", at.Format("15:04"), s)
 		}
@@ -27,9 +34,11 @@ func TestTimeVoice(t *testing.T) {
 // TestTimeVoiceIsLevel measures what is said, as a file would be, at some times of the day.
 func TestTimeVoiceIsLevel(t *testing.T) {
 	ff := ffmpegOr(t)
-	for _, hhmm := range [][2]int{{0, 0}, {1, 1}, {10, 30}, {13, 59}, {23, 45}} {
-		tr := timeTrack(time.Date(2026, 1, 1, hhmm[0], hhmm[1], 0, 0, time.Local))
-		cmd := timeCommand(context.Background(), ff)
+	voices, times := slices.Sorted(maps.Keys(hours())), [][2]int{{0, 0}, {1, 1}, {10, 30}, {13, 59}, {23, 45}}
+	for i := range len(voices) * len(times) {
+		voice, hhmm := voices[i/len(times)], times[i%len(times)]
+		tr := timeTrack(time.Date(2026, 1, 1, hhmm[0], hhmm[1], 0, 0, time.Local), voice)
+		cmd := timeCommand(context.Background(), ff, voice)
 		out, err := cmd.StdoutPipe()
 		if err != nil {
 			t.Fatal(err)
@@ -50,7 +59,7 @@ func TestTimeVoiceIsLevel(t *testing.T) {
 			t.Fatal(err)
 		}
 		a := m.result()
-		t.Logf("%v %.2f s, %.1f LUFS, peak %.1f", hhmm, tr.Duration, a.LUFS, a.Peak)
+		t.Logf("%s %v %.2f s, %.1f LUFS, peak %.1f", voice, hhmm, tr.Duration, a.LUFS, a.Peak)
 		if off := a.LUFS + tr.Gain - TargetLUFS; math.Abs(off) > 1.5 || a.Peak+tr.Gain > 0 {
 			t.Errorf("%v: %.1f LUFS and %.1f dB of gain, peak %.1f", hhmm, a.LUFS, tr.Gain, a.Peak)
 		}
@@ -101,7 +110,7 @@ func TestSayTime(t *testing.T) {
 	if n := st.Next; n != nil {
 		st.Now = n
 	}
-	if st.Now == nil || st.Now.Track.Path != TimePath || st.Now.Track.Name() != timeTrack(time.Now()).Name() && time.Now().Second() > 10 {
+	if st.Now == nil || st.Now.Track.Path != TimePath || st.Now.Track.Name() != timeTrack(time.Now(), "").Name() && time.Now().Second() > 10 {
 		t.Fatalf("now %+v", st.Now)
 	}
 }
@@ -119,5 +128,34 @@ func TestEventRepeats(t *testing.T) {
 		if n := nextEvent([]Event{half}, now); n == nil || !n.At.Equal(want) {
 			t.Errorf("after %s: %+v", now, n)
 		}
+	}
+}
+
+// TestTimeVoiceIsKept: the voice chosen is the one that speaks, also after opening the booth again.
+func TestTimeVoiceIsKept(t *testing.T) {
+	ff := ffmpegOr(t)
+	p, _ := newPlaying(t, ff, t.TempDir())
+	if v := p.TimeVoice().Voice; v != VoiceMan {
+		t.Fatalf("first voice %q", v)
+	}
+	if err := p.SetTimeVoice(TimeVoice{Voice: "robot"}); err == nil {
+		t.Fatal("an unknown voice was taken")
+	}
+	if _, ok := hours()[VoiceWoman]; !ok {
+		if p.SetTimeVoice(TimeVoice{Voice: VoiceWoman}) == nil {
+			t.Fatal("a voice the booth does not have was taken")
+		}
+		t.Skip("there is only one voice yet")
+	}
+	if err := p.SetTimeVoice(TimeVoice{Voice: VoiceWoman}); err != nil {
+		t.Fatal(err)
+	}
+	if tr, err := p.resolve(TimePath); err != nil || tr.voice != VoiceWoman {
+		t.Fatalf("%+v %v", tr, err)
+	}
+	var kept TimeVoice
+	loadJSON(p.voicePath(), &kept)
+	if kept.Voice != VoiceWoman {
+		t.Fatalf("kept %+v", kept)
 	}
 }

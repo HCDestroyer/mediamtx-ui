@@ -14,10 +14,10 @@ import (
 // phoneRoutes are the paths a phone may use, with "*" at the end for everything under one.
 var phoneRoutes = map[string][]string{
 	"GET": {"/api/state", "/api/settings", "/api/devices", "/api/monitor", "/api/talk", "/api/auto*", "/api/library*", "/api/carts", "/api/mic",
-		"/api/events", "/api/clocks", "/api/ident", "/api/lists*", "/api/ads*"},
+		"/api/events", "/api/clocks", "/api/ident", "/api/time", "/api/lists*", "/api/ads*"},
 	"POST": {"/api/onair", "/api/title", "/api/talk", "/api/talk/audio", "/api/auto*", "/api/carts*", "/api/mic", "/api/lists*", "/api/ads*",
 		"/api/library/scan"},
-	"PUT":    {"/api/monitor", "/api/auto*", "/api/carts", "/api/library/marks", "/api/events", "/api/clocks", "/api/ident", "/api/lists",
+	"PUT":    {"/api/monitor", "/api/auto*", "/api/carts", "/api/library/marks", "/api/events", "/api/clocks", "/api/ident", "/api/time", "/api/lists",
 		"/api/ads"},
 	"DELETE": {"/api/talk", "/api/auto*", "/api/lists"},
 }

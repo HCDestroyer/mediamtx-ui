@@ -145,6 +145,18 @@ func extraAPI(w http.ResponseWriter, r *http.Request, p *playout.Player, fail fu
 			return true
 		}
 		writeJSON(w, p.Ident())
+	case "GET /api/time":
+		writeJSON(w, p.TimeVoice())
+	case "PUT /api/time":
+		var v playout.TimeVoice
+		if !readJSON(w, r, &v) {
+			return true
+		}
+		if err := p.SetTimeVoice(v); err != nil {
+			fail(err)
+			return true
+		}
+		writeJSON(w, p.TimeVoice())
 	case "GET /api/events":
 		writeJSON(w, p.Events())
 	case "PUT /api/events":

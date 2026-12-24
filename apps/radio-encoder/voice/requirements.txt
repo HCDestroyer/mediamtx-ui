@@ -1,0 +1,5 @@
+# After PyTorch, which README.md tells how to install.
+qwen-tts==0.1.1
+faster-whisper>=1.2
+numpy
+soundfile

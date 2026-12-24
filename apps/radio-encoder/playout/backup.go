@@ -6,7 +6,7 @@ import (
 )
 
 // SettingsFiles are the automation's files a booth's backup carries, next to its settings.
-var SettingsFiles = []string{"library.json", "auto.json", "carts.json", "events.json", "clocks.json", "ads.json", "lists.json", "ident.json"}
+var SettingsFiles = []string{"library.json", "auto.json", "carts.json", "events.json", "clocks.json", "ads.json", "lists.json", "ident.json", "time.json"}
 
 // CheckSettingsFile reads one of them and gives it back with only what this program knows. The queue comes stopped and
 // without the log of what was played, which is this computer's.
@@ -29,6 +29,8 @@ func CheckSettingsFile(name string, raw []byte) ([]byte, error) {
 		v = &[]List{}
 	case "ident.json":
 		v = &Ident{}
+	case "time.json":
+		v = &TimeVoice{}
 	default:
 		return nil, fmt.Errorf("%s: unknown file", name)
 	}

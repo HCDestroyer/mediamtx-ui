@@ -106,7 +106,7 @@ func (p *Player) openNextLocked() {
 		if p.cur != nil {
 			wait = max(0, min(p.cur.mix, p.cur.out)-p.cur.pos)
 		}
-		it.Track = timeTrack(time.Now().Add(time.Duration(wait * float64(time.Second))))
+		it.Track = timeTrack(time.Now().Add(time.Duration(wait*float64(time.Second))), p.TimeVoice().Voice)
 	}
 	p.nextIt = it
 	p.next = openDeck(p.ctx, &p.wg, p.ffmpeg, it.Track, it.start)

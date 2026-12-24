@@ -125,6 +125,13 @@ const tone = (file, hz, secs, title) => {
     check('the identifications\' category is proposed', /Identificaciones/.test(await T('booth-ident-category').innerText()));
     await pick('booth-ident-after', 'Al empezar el tema');
     await until('it saved', async () => { const v = await api('GET', 'ident'); return v.every === 1 && v.after === 0 && v.category === 'Identificaciones'; });
+    if ((await api('GET', 'time')).voices.length > 1) {
+      await T('booth-time-voice-mujer').click();
+      await until('the woman says the time', async () => (await api('GET', 'time')).voice === 'mujer');
+      check('the voice of the time is chosen', true);
+    } else {
+      check('with one voice there is nothing to choose', !(await T('booth-time-voice').count()));
+    }
     await T('booth-auto-tab-player').click();
     await T('booth-auto-play').click();
     await T('booth-auto-now').waitFor();

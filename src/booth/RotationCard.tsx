@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Pencil, Plus, Trash2, X } from "lucide-react";
 import { api, type Clock } from "./api";
 import { B, errorText, usePoll } from "./common";
 import { IdentCard } from "./IdentCard";
+import { TimeVoiceCard } from "./TimeVoiceCard";
 import { moved } from "./lists";
 import { boothAuto } from "../i18n/es/boothAuto";
 
@@ -68,6 +69,7 @@ export function RotationCard() {
         </Card.Content>
       </Card>
       <IdentCard categories={categories} />
+      <TimeVoiceCard />
     </>
   );
 }

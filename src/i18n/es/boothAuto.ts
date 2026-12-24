@@ -76,6 +76,12 @@ export const boothAuto = {
     atStart: "Al empezar el tema",
     seconds: "A los {n} segundos",
   },
+  timeVoice: {
+    title: "Voz de la hora",
+    help: "Quién dice la hora, con el botón «Decir la hora» y en los eventos.",
+    voices: { hombre: "Locutor", mujer: "Locutora" },
+    saved: "La próxima hora la dice esta voz.",
+  },
   mic: {
     title: "Micrófono",
     help: "La voz entra sobre la automatización y la música baja mientras el micrófono está abierto.",

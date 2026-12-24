@@ -106,7 +106,7 @@ func (b *Booth) Auto() (*playout.Player, *playout.Library) {
 // autoAPI answers the automation's and the library's routes; false for any other path.
 func (s *Server) autoAPI(w http.ResponseWriter, r *http.Request) bool {
 	known := false
-	for _, prefix := range []string{"/api/auto", "/api/library", "/api/carts", "/api/mic", "/api/events", "/api/clocks", "/api/lists", "/api/ads", "/api/ident"} {
+	for _, prefix := range []string{"/api/auto", "/api/library", "/api/carts", "/api/mic", "/api/events", "/api/clocks", "/api/lists", "/api/ads", "/api/ident", "/api/time"} {
 		known = known || strings.HasPrefix(r.URL.Path, prefix)
 	}
 	if !known {

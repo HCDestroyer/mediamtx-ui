@@ -267,6 +267,10 @@ export interface Clock {
 /** The identification over the songs: after how many (0 is never), of which category, how many seconds in. */
 export interface Ident { every: number; category: string; after: number }
 
+/** Who says the time, of the voices the booth has. */
+export type VoiceName = "hombre" | "mujer";
+export interface TimeVoice { voice: VoiceName; voices?: VoiceName[] }
+
 export interface ClocksView { clocks: Clock[] | null; now?: string }
 
 export interface MonitorSettings { on: boolean; device?: string; keepOnMic?: boolean }
@@ -402,6 +406,8 @@ export const api = {
   saveClocks: (clocks: Clock[]) => call<ClocksView>("PUT", "/api/clocks", { clocks }),
   ident: () => call<Ident>("GET", "/api/ident"),
   saveIdent: (v: Ident) => call<Ident>("PUT", "/api/ident", v),
+  timeVoice: () => call<TimeVoice>("GET", "/api/time"),
+  saveTimeVoice: (voice: VoiceName) => call<TimeVoice>("PUT", "/api/time", { voice }),
   /** Another station on the air for some minutes: now, or when the song ends. */
   relay: (url: string, minutes: number, now: boolean) => call<AutoStatus>("POST", "/api/auto/relay", { url, minutes, now }),
   monitor: () => call<MonitorStatus>("GET", "/api/monitor"),
