@@ -125,6 +125,15 @@ otra vez entera al abrirla.
 los segundos que sonó y su estado: `Completa`, `Cortada` (se saltó o se detuvo) o `Sin salida al aire` (ninguna salida
 estaba conectada en algún momento de la cuña). Solo cuentan las completas. Se descarga en CSV por fechas y anunciante.
 
+**Otra radio** (`playout/relay.go`, `playout/hls.go`): un tema puede ser la transmisión de otra emisora por unos minutos, a
+mano o con un evento. La conexión la hace la cabina y le pasa el sonido a su FFmpeg, que no tiene red. Se abre 12 s antes de
+su turno. Toma MP3, AAC y Ogg por HTTP o HTTPS, el `ICY 200 OK` de los SHOUTcast viejos, listas M3U y PLS, y HLS: TS, AAC, MP3 o
+MP4 fragmentado, enteros o con AES-128, en vivo o grabados. De un HLS con varias calidades elige la de solo sonido. Si se corta
+la vuelve a abrir; a los 5 s sin sonido sigue la cola. Un archivo o un HLS grabado termina en su final.
+
+**Identificación** (`playout/ident.go`): cada N temas, un archivo de una categoría suena sobre el comienzo del tema, que baja.
+Con el micrófono abierto, o si al tema le quedan menos de 15 s, espera al siguiente.
+
 ## Sonido del aire
 
 En Audio, «Sonido del aire» trabaja sobre cualquier entrada, antes de las salidas y del monitor (`process/`, en Go):
