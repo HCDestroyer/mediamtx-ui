@@ -279,28 +279,6 @@
       "releases": []
     },
     {
-      "id": "play-lg",
-      "product": "play",
-      "icon": "tv",
-      "name": "LG webOS",
-      "text": "Televisores LG con webOS.",
-      "steps": ["Activa el modo desarrollador en la TV con la app Developer Mode de LG.", "Instala el archivo desde una computadora con las herramientas de webOS TV.", "Abre Nodo Play en la TV y escribe la dirección que te dio tu proveedor."],
-      "note": "Esta instalación la hace un técnico. Si prefieres, la hacemos nosotros.",
-      "active": true,
-      "releases": []
-    },
-    {
-      "id": "play-samsung",
-      "product": "play",
-      "icon": "tv",
-      "name": "Samsung Tizen",
-      "text": "Televisores Samsung con Tizen.",
-      "steps": [],
-      "note": "Samsung pide preparar la app para cada televisor: escríbenos y la instalamos.",
-      "active": true,
-      "releases": []
-    },
-    {
       "id": "radio-windows",
       "product": "radio",
       "icon": "audio",

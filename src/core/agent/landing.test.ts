@@ -73,15 +73,15 @@ describe("landing downloads", () => {
   it("publish and delete versions without losing the texts being written", async () => {
     const api = landingApi(createAgentClient({ baseUrl: DEMO_AGENT_URL, token: DEMO_AGENT_TOKEN, transport: createDemoAgentTransport() }));
     const list = await api.downloads();
-    expect(list.map((d) => d.id)).toEqual(["play-android", "play-windows", "play-lg", "play-samsung", "radio-windows", "radio-android"]);
+    expect(list.map((d) => d.id)).toEqual(["play-android", "play-windows", "radio-windows", "radio-android"]);
     const up = await api.uploadRelease("radio-android", "0.3.0", new File(["PK"], "nodo-radio-0.3.0.apk"));
     expect(up.releases.map((r) => r.version)).toEqual(["0.3.0"]);
     const draft = withReleases(list.map((d) => ({ ...d, text: "escribiendo" })), up);
-    expect(draft[5]).toMatchObject({ text: "escribiendo", releases: up.releases });
+    expect(draft[3]).toMatchObject({ text: "escribiendo", releases: up.releases });
     // The versions never come from the list that is saved.
     const kept = await api.saveDownloads([...draft.map((d) => ({ ...d, releases: [] })), { ...blankDownload(draft), name: "Otra" }]);
-    expect(kept[5]?.releases).toHaveLength(1);
-    expect(kept[6]).toMatchObject({ id: "app", releases: [] });
+    expect(kept[3]?.releases).toHaveLength(1);
+    expect(kept[4]).toMatchObject({ id: "app", releases: [] });
     expect((await api.removeRelease("play-android", "0.14.1")).releases[0]?.version).toBe("0.13.2");
   });
 });

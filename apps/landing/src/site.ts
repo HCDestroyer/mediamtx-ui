@@ -27,9 +27,8 @@ export async function loadSite(): Promise<PublicSite> {
 }
 
 /** The kind of device that is looking, as the downloads' ids end: its own app is offered first. */
-export function guessDevice(ua: string): "android" | "windows" | "lg" | "samsung" | "" {
-  if (/web0s|webos/i.test(ua)) return "lg";
-  if (/tizen/i.test(ua)) return "samsung";
+export function guessDevice(ua: string): "android" | "windows" | "" {
+  if (/web0s|tizen/i.test(ua)) return ""; // their apps come from the TV maker's store
   if (/android/i.test(ua)) return "android";
   if (/windows nt/i.test(ua)) return "windows";
   return "";
