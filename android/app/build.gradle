@@ -20,8 +20,22 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // The release signing key stays out of the repo, as in apps/android: NODO_KEYSTORE, NODO_KEYSTORE_PASS,
+    // NODO_KEY_ALIAS, NODO_KEY_PASS. Without them the release build is left unsigned.
+    signingConfigs {
+        def store = System.getenv("NODO_KEYSTORE")
+        if (store) {
+            release {
+                storeFile file(store)
+                storePassword System.getenv("NODO_KEYSTORE_PASS")
+                keyAlias System.getenv("NODO_KEY_ALIAS")
+                keyPassword System.getenv("NODO_KEY_PASS")
+            }
+        }
+    }
     buildTypes {
         release {
+            signingConfig signingConfigs.findByName("release")
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

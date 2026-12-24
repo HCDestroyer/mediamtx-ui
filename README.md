@@ -183,7 +183,15 @@ Not verified on a device or emulator: the native paths are covered by unit tests
 
 Pushing a tag `v*` runs `.github/workflows/release.yml`: it tests the agent, builds the Linux amd64/arm64 tarballs (with
 `SHA256SUMS`) and the debug APK, and attaches them to a **draft** release for you to review and publish. The agent tarballs
-include `install.sh`; the APK is signed with the debug key (a store release needs your own keystore).
+include `install.sh`; that APK is signed with a debug key that changes in every release, so it does not install over the
+one before. Before publishing, replace it with the signed one, built on the computer that has the key (`NODO_KEYSTORE`,
+`NODO_KEYSTORE_PASS`, `NODO_KEY_ALIAS` and `NODO_KEY_PASS`, as in `apps/android`); `appCode` must grow in every version:
+
+```bash
+npm run android:sync
+cd android && ./gradlew assembleRelease -PappVersion=0.14.0 -PappCode=1400
+# -> android/app/build/outputs/apk/release/app-release.apk, attached as nodo-panel-0.14.0.apk
+```
 
 ## Tested against a real MediaMTX
 
