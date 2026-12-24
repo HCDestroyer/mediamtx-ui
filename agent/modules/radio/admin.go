@@ -266,7 +266,7 @@ func newPassword() string {
 func (m *Module) cleanStationLocked(s *Station) error {
 	s.ID = strings.TrimSpace(s.ID)
 	low := strings.ToLower(s.ID)
-	if !mountRe.MatchString(s.ID) || reserved[low] || strings.HasSuffix(low, ".m3u") || strings.HasSuffix(low, ".pls") {
+	if !mountRe.MatchString(s.ID) || reserved[low] || strings.HasSuffix(low, ".m3u") || strings.HasSuffix(low, ".pls") || strings.HasSuffix(low, ".m3u8") {
 		return fmt.Errorf("%w: the mount point is letters, digits, '.', '_' or '-' (up to 64), e.g. live or stream.mp3", ErrInvalid)
 	}
 	s.Name = strings.TrimSpace(s.Name)

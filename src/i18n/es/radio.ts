@@ -330,6 +330,8 @@ export const radio = {
     rekeySure: "Tocar otra vez para cambiarla",
     rekeyHelp: "Si la dirección se filtró: la vieja deja de funcionar al instante y hay que dar la nueva a TuneIn y a la web.",
     rekeyed: "La emisora tiene dirección nueva",
+    hls: "HLS para celulares y apps",
+    hlsHelp: "No se corta al pasar de wifi a datos y elige sola la calidad según la conexión, si la emisora tiene varias. A cambio se oye unos 20 segundos después.",
     playlists: "Listas para reproductores",
     status: "Estado para widgets de la web",
     close: "Cerrar",

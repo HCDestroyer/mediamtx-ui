@@ -541,7 +541,11 @@ Esta es la lista cerrada, en orden; lo demás de este plan queda para después d
    `/mini` para poner en otra web (`?tema=claro|oscuro`), `/datos` y `/logo`. Apagada mientras no se active. Se
    reconecta sola y sus direcciones son relativas: sirve detrás de un proxy con https, que hace falta para ponerla en
    una web https. Los últimos temas viven en memoria: se vacían al reiniciar el agente.
-7. [ ] Servidor: HLS de audio.
+7. [x] Servidor: HLS de audio (`agent/modules/radio/hls.go`), siempre disponible para MP3 y AAC: `<dirección>.m3u8` con
+   la emisora y sus otras calidades. Los segmentos de 6 s son tramos del anillo («packed audio» con su hora en ID3): no
+   se recodifica ni se guarda nada aparte. Un oyente es quien pidió la lista en los últimos 25 s, y cuenta para los
+   límites, la licencia y la audiencia. La página pública lo usa en Safari y, si falla, pasa al stream normal. Probado
+   con FFmpeg, hls.js y el HLS propio de Chrome; falta un iPhone real.
 8. [ ] Servidor: avisos de silencio y de cabina caída; lista de emergencia de varios archivos.
 9. [ ] Cabina: aviso de versión nueva y copia de los ajustes.
 10. [ ] Revisión final: código, seguridad, carga, e2e del panel y de la cabina, guía de uso.

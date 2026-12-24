@@ -2,6 +2,7 @@ package radio
 
 import (
 	"bufio"
+	"context"
 	"crypto/subtle"
 	"errors"
 	"fmt"
@@ -40,6 +41,8 @@ type server struct {
 	closed   bool
 	live     atomic.Int64 // listeners on the whole server
 	started  time.Time
+	hls      hlsSessions
+	stopHLS  context.CancelFunc
 }
 
 // restartLocked (re)opens the radio port with the current settings.
@@ -48,7 +51,8 @@ func (m *Module) restartLocked() {
 		m.srv.close()
 		m.srv = nil
 	}
-	s := &server{m: m, conns: map[net.Conn]struct{}{}, srtConns: map[srt.Conn]struct{}{}, started: time.Now()}
+	s := &server{m: m, conns: map[net.Conn]struct{}{}, srtConns: map[srt.Conn]struct{}{}, started: time.Now(),
+		hls: hlsSessions{all: map[string]*hlsSession{}, addr: map[string]int{}}}
 	cfg := m.st.Settings
 	ln, err := net.Listen("tcp", m.addr(cfg.Port))
 	if err != nil {
@@ -79,7 +83,10 @@ func (m *Module) restartLocked() {
 		}
 	}
 	m.srv = s
-	s.wg.Add(1)
+	ctx, cancel := context.WithCancel(m.ctx)
+	s.stopHLS = cancel
+	s.wg.Add(2)
+	go s.runHLS(ctx)
 	go s.accept(s.main, s.handle)
 	if s.sc != nil {
 		s.wg.Add(1)
@@ -140,6 +147,7 @@ func (s *server) close() {
 		c.Close()
 	}
 	s.mu.Unlock()
+	s.stopHLS()
 	s.main.Close()
 	if s.sc != nil {
 		s.sc.Close()
@@ -205,6 +213,10 @@ func (s *server) handle(c net.Conn) {
 
 // respond writes a whole answer and closes the exchange.
 func respond(c net.Conn, code int, ctype string, extra http.Header, body string) {
+	respondBytes(c, code, ctype, extra, []byte(body))
+}
+
+func respondBytes(c net.Conn, code int, ctype string, extra http.Header, body []byte) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "HTTP/1.0 %d %s\r\n", code, http.StatusText(code))
 	if ctype != "" {
@@ -220,9 +232,10 @@ func respond(c net.Conn, code int, ctype string, extra http.Header, body string)
 			fmt.Fprintf(&b, "%s: %s\r\n", k, v)
 		}
 	}
-	fmt.Fprintf(&b, "Content-Length: %d\r\n\r\n%s", len(body), body)
-	_ = c.SetWriteDeadline(time.Now().Add(handshakeTimeout))
-	_, _ = io.WriteString(c, b.String())
+	fmt.Fprintf(&b, "Content-Length: %d\r\n\r\n", len(body))
+	// A slow phone (32 kbps) still gets a picture or a segment whole.
+	_ = c.SetWriteDeadline(time.Now().Add(handshakeTimeout + time.Duration(len(body)>>12)*time.Second))
+	_, _ = (&net.Buffers{[]byte(b.String()), body}).WriteTo(c)
 }
 
 const corsHeaders = "Access-Control-Allow-Origin: *\r\n" +
@@ -526,6 +539,18 @@ func (s *server) get(c net.Conn, req *http.Request) {
 					s.playlist(c, req, st, ext)
 					return
 				}
+			}
+		}
+		if base, ok := strings.CutSuffix(p, ".m3u8"); ok && strings.Count(p, "/") == 1 {
+			if st, mt, exists := s.m.listenLookup(base); exists {
+				s.hlsMaster(c, req, st, mt.id)
+				return
+			}
+		}
+		if base, file, ok := strings.Cut(strings.TrimPrefix(p, "/"), "/"); ok {
+			if st, mt, exists := s.m.listenLookup(base); exists {
+				s.hlsFile(c, req, st, mt, file)
+				return
 			}
 		}
 		st, mt, ok := s.m.listenLookup(p)

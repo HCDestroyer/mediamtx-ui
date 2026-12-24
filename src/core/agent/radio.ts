@@ -422,6 +422,11 @@ export function listenUrl(ep: RadioEndpoint, path: string): string {
   return `${ep.url}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
+/** Whether the station can go out as HLS: MP3 or AAC, its own or one of its qualities (Ogg has no place there). */
+export function hasHls(s: Pick<RadioStationView, "live" | "outputs">): boolean {
+  return s.live.format !== "ogg" || Boolean(s.outputs?.some((o) => !o.disabled && o.codec !== "opus"));
+}
+
 /** What each encoder program asks for, in its own words. */
 export type EncoderKind = "zara" | "butt" | "radioboss" | "mixxx" | "srt" | "ffmpeg";
 

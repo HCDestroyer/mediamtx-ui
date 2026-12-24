@@ -17,7 +17,12 @@
     get(k) { try { return localStorage.getItem("nodo-radio-" + k); } catch { return null; } },
     set(k, v) { try { localStorage.setItem("nodo-radio-" + k, v); } catch { /* a frame of another website may not keep anything */ } },
   };
-  const playable = () => state.streams.filter((s) => !s.type || audio.canPlayType(s.type) !== "");
+  // Safari follows HLS by itself, from one network to another and with the phone locked; the rest take the stream.
+  const apple = /apple/i.test(navigator.vendor) && audio.canPlayType("application/vnd.apple.mpegurl") !== "";
+  const me = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => (n % 36).toString(36)).join("");
+  let hlsFailed = false; // then the plain stream takes over, until the listener starts again
+  const hls = () => (apple && state.hls && !hlsFailed ? [{ path: state.hls, name: "Automática" }] : []);
+  const playable = () => hls().concat(state.streams.filter((s) => !s.type || audio.canPlayType(s.type) !== ""));
   const chosen = () => {
     const list = playable();
     return list.find((s) => s.path === store.get("quality")) || list[0];
@@ -31,7 +36,7 @@
     path = s.path;
     last = -1;
     moved = Date.now();
-    audio.src = root + path.slice(1);
+    audio.src = root + path.slice(1) + (path === state.hls ? "?s=" + me : "");
     audio.play().catch((e) => {
       if (e.name === "NotAllowedError") stop();
       else if (e.name !== "AbortError") again();
@@ -39,6 +44,7 @@
   }
   function again() {
     if (!want || retry) return;
+    if (path === state.hls && state.onAir) hlsFailed = true;
     const wait = [1, 2, 5, 10][Math.min(tries++, 3)] * 1000;
     retry = setTimeout(() => {
       retry = 0;
@@ -50,6 +56,7 @@
   function start() {
     want = true;
     tries = 0;
+    hlsFailed = false;
     open();
     draw();
   }
@@ -114,7 +121,7 @@
     const c = chosen();
     if (c) $("quality").value = c.path;
     const ext = $("external");
-    if (ext && c) ext.href = root + c.path.slice(1) + ".m3u";
+    if (ext && c) ext.href = root + (c.path === state.hls ? c.path.slice(1) : c.path.slice(1) + ".m3u");
     if (ext) ext.hidden = !c;
   }
   function media(title) {
@@ -136,14 +143,27 @@
       const res = await fetch(root + "escuchar/" + encodeURIComponent(document.body.dataset.id) + "/datos");
       if (!res.ok) return;
       const was = state.onAir;
-      state = await res.json();
+      const next = await res.json();
+      // With HLS the sound comes some seconds after the air, and the title waits for it.
+      if (want && path === state.hls && next.title !== state.title && was && next.onAir) {
+        const title = next.title;
+        next.title = state.title;
+        setTimeout(() => { if (state.onAir) { state.title = title; draw(); } }, late());
+      }
+      state = next;
       // Back on the air, or a new address for the audio: join at once.
-      if (want && state.onAir && ((!was && (audio.error || retry)) || !state.streams.some((s) => s.path === path))) {
+      if (want && state.onAir && ((!was && (audio.error || retry)) || !playable().some((s) => s.path === path))) {
         tries = 0;
         open();
       }
       draw();
     } catch { /* the network is away: the next one tells */ }
+  }
+
+  function late() {
+    const from = audio.getStartDate ? audio.getStartDate().getTime() : NaN;
+    const ms = Date.now() - from - audio.currentTime * 1000;
+    return ms > 0 && ms < 60000 ? ms : 15000;
   }
 
   $("play").addEventListener("click", () => (want ? stop() : start()));

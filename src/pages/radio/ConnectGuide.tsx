@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Button, Card, ToggleButton, toast, type UseOverlayStateReturn } from "@heroui/react";
 import { KeyRound } from "lucide-react";
-import { encoderSetup, listenUrl, byPriority, type EncoderKind, type RadioEndpoint, type RadioStationView } from "../../core/agent/radio";
+import { encoderSetup, hasHls, listenUrl, byPriority, type EncoderKind, type RadioEndpoint, type RadioStationView } from "../../core/agent/radio";
 import { Choice } from "../../components/Choice";
 import { ResponsiveOverlay } from "../../components/ResponsiveOverlay";
 import { fmt } from "../../i18n/es";
@@ -83,6 +83,12 @@ export function ConnectGuide({ state, station, ep, onRekey }: {
             <CopyRow label={`${G.playlists} (M3U)`} value={`${url}.m3u`} />
             <CopyRow label={`${G.playlists} (PLS)`} value={`${url}.pls`} />
           </div>
+          {hasHls(station) ? (
+            <div className="flex flex-col gap-1">
+              <CopyRow label={G.hls} value={`${url}.m3u8`} testId="radio-guide-hls" />
+              <p className="text-xs text-[var(--muted)]">{G.hlsHelp}</p>
+            </div>
+          ) : null}
           {station.shortUrl ? <p className="text-xs text-[var(--warning)]">{fmt(G.shortOn, { url: listenUrl(ep, station.id) })}</p> : null}
           {station.public ? <CopyRow label={G.status} value={`${ep.url}/status-json.xsl`} /> : <p className="text-xs text-[var(--muted)]">{G.privateHelp}</p>}
           <div className="flex flex-wrap items-center gap-2">

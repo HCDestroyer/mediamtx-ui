@@ -162,8 +162,7 @@ func (s *server) listen(c net.Conn, req *http.Request, st Station, mt *mount) {
 		respond(c, http.StatusNotFound, "text/plain", nil, "the station is off the air\n")
 		return
 	}
-	limits, _ := s.m.lic.limits()
-	if (cfg.MaxListeners > 0 && s.live.Load() >= int64(cfg.MaxListeners)) || (limits.Listeners > 0 && s.live.Load() >= int64(limits.Listeners)) {
+	if s.full() {
 		respond(c, http.StatusServiceUnavailable, "text/plain", nil, "the server is full\n")
 		return
 	}

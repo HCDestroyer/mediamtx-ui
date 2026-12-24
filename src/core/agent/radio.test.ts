@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byPriority, embedCode, pageColor, encoderSetup, listenUrl, mountOf, newPassword, radioEndpoint, silentSources, since, linkError, outputName, canAddStation, recordError, recordedBytes, recordedSpan, recordingUrl, type RadioLicense, type RadioInput } from "./radio";
+import { byPriority, hasHls, embedCode, pageColor, encoderSetup, listenUrl, mountOf, newPassword, radioEndpoint, silentSources, since, linkError, outputName, canAddStation, recordError, recordedBytes, recordedSpan, recordingUrl, type RadioLicense, type RadioInput } from "./radio";
 
 const input: RadioInput = { id: "main", name: "Estudio", password: "s3cretPass", priority: 0 };
 
@@ -60,6 +60,16 @@ describe("radio helpers", () => {
     expect(since("2026-12-23T11:59:30Z", now)).toBe("30 s");
     expect(since("2026-12-23T11:00:00Z", now)).toBe("1 h");
     expect(since(undefined, now)).toBe("");
+  });
+});
+
+describe("hasHls", () => {
+  it("needs MP3 or AAC somewhere", () => {
+    const live = (format: "mp3" | "ogg") => ({ onAir: true, format, listeners: 0, peak: 0, sessions: 0, bytesOut: 0, switches: 0, sources: [] });
+    expect(hasHls({ live: live("mp3") })).toBe(true);
+    expect(hasHls({ live: live("ogg") })).toBe(false);
+    expect(hasHls({ live: live("ogg"), outputs: [{ id: "a", codec: "opus", kbps: 48 }] })).toBe(false);
+    expect(hasHls({ live: live("ogg"), outputs: [{ id: "a", codec: "aac", kbps: 48 }] })).toBe(true);
   });
 });
 

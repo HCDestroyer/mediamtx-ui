@@ -303,7 +303,7 @@ func (m *Module) cleanOutputsLocked(s *Station) error {
 			o.ID = fmt.Sprintf("%s-%s%d", s.ID, o.Codec, o.Kbps)
 		}
 		low := strings.ToLower(o.ID)
-		if !mountRe.MatchString(o.ID) || reserved[low] || strings.HasSuffix(low, ".m3u") || strings.HasSuffix(low, ".pls") {
+		if !mountRe.MatchString(o.ID) || reserved[low] || strings.HasSuffix(low, ".m3u") || strings.HasSuffix(low, ".pls") || strings.HasSuffix(low, ".m3u8") {
 			return fmt.Errorf("%w: an output's mount point is letters, digits, '.', '_' or '-' (up to 64)", ErrInvalid)
 		}
 		if taken[low] {

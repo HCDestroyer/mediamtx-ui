@@ -136,6 +136,7 @@ type mount struct {
 	titleVer uint64
 	defTitle string // title when the feeder has none
 	songs    []song // the last titles on the air, the oldest first
+	hls      segmenter
 
 	feeders   []*feeder
 	active    *feeder
@@ -240,6 +241,7 @@ func (m *mount) pickLocked(now time.Time) {
 	close(m.changed)
 	m.changed = make(chan struct{})
 	if best == nil {
+		m.closeSegmentLocked()
 		m.log.Info("station off the air", "station", m.id)
 		m.setTitleLocked(m.defTitle)
 		return
@@ -380,6 +382,7 @@ func (m *mount) writeLocked(data []byte, dur time.Duration, sync bool) {
 		m.syncs[m.nsync%syncMax] = syncPoint{off: m.head, t: m.t}
 		m.nsync++
 		m.lastSync = m.t
+		m.cutLocked()
 	}
 	for len(data) > 0 {
 		i := int(m.head % ringSize)

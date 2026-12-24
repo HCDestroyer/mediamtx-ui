@@ -126,6 +126,8 @@ type pageState struct {
 	Title   string       `json:"title,omitempty"`
 	Songs   []song       `json:"songs"`
 	Streams []pageStream `json:"streams"`
+	// HLS is the station's playlist, for the phones that follow it better; empty when it has none.
+	HLS string `json:"hls,omitempty"`
 }
 
 func (m *Module) pageState(s Station) pageState {
@@ -152,6 +154,9 @@ func (m *Module) pageState(s Station) pageState {
 		}
 	}
 	stream(listenPath(s), v)
+	if v.OnAir && m.hlsReady(s) {
+		st.HLS = listenPath(s) + ".m3u8"
+	}
 	for _, o := range s.Outputs {
 		if _, omt, ok := m.lookup(o.ID); ok && !o.Disabled {
 			stream(outputPath(s, o), omt.view())
