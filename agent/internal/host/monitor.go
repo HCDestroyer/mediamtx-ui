@@ -239,3 +239,9 @@ func Encoders(ffmpeg string) []string {
 	}
 	return found
 }
+
+// DiskFreeMB is the free space of the disk path is on; false when the system does not say.
+func DiskFreeMB(path string) (uint64, bool) {
+	_, free, ok := statDisk(path)
+	return free, ok
+}

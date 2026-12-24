@@ -5,6 +5,7 @@ import { mountOf, newPassword, type RadioApi, type RadioInput, type RadioStation
 import { Choice } from "../../components/Choice";
 import { ForwardsEditor } from "./ForwardsEditor";
 import { OutputsEditor } from "./OutputsEditor";
+import { RecordEditor } from "./RecordEditor";
 import { ResponsiveOverlay } from "../../components/ResponsiveOverlay";
 import { SwitchField } from "../../components/SwitchField";
 import { fmt } from "../../i18n/es";
@@ -41,7 +42,7 @@ export function StationForm({ api, state, station, others, transcode, onSaved }:
   const [s, setS] = useState<RadioStation>(() => {
     if (!station) return blank();
     // Only the station itself goes back: the server refuses the view's own fields (live state, addresses).
-    const { live: _live, links: _links, outputsLive: _outputsLive, listenPath: _listenPath, outputPaths: _outputPaths, ...rest } = station;
+    const { live: _live, links: _links, outputsLive: _outputsLive, listenPath: _listenPath, outputPaths: _outputPaths, recording: _recording, ...rest } = station;
     return { ...rest, inputs: rest.inputs.map((i) => ({ ...i })) };
   });
   const [mountTouched, setMountTouched] = useState(editing);
@@ -157,6 +158,8 @@ export function StationForm({ api, state, station, others, transcode, onSaved }:
         </section>
 
         <SilenceChoice value={s.silenceSec ?? 0} onChange={(n) => set({ silenceSec: n })} />
+
+        <RecordEditor value={s.record} kbps={station?.live.kbps || 128} onChange={(v) => set({ record: v })} />
 
         <OutputsEditor station={s.id || mountOf(s.name)} value={s.outputs ?? []} transcode={transcode} onChange={(v) => set({ outputs: v })} />
 

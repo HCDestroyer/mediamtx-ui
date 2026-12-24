@@ -105,6 +105,86 @@ export interface RadioStation {
   silenceSec?: number;
   forwards?: RadioForward[];
   outputs?: RadioOutput[];
+  record?: RadioRecord;
+}
+
+/** How a station records what is on the air: files of one hour, the audio as it is. */
+export interface RadioRecord {
+  on: boolean;
+  /** Days the files are kept; absent or 0 is RECORD_DAYS. */
+  days?: number;
+  /** The most they may take in GB, the oldest go first; 0 is no limit. */
+  maxGB?: number;
+  /** Records the waiting audio too. */
+  hold?: boolean;
+}
+
+export const RECORD_DAYS = 30;
+
+/** How a station's recording is doing. */
+export interface RadioRecordState {
+  active: boolean;
+  /** The file being written, "2026-01-02/15-00-00.mp3", since `since`. */
+  file?: string;
+  since?: string;
+  error?: string;
+}
+
+export interface RadioRecordedDay {
+  /** "2026-01-02", in the server's time like every hour of the recordings. */
+  day: string;
+  files: number;
+  seconds: number;
+  bytes: number;
+}
+
+export interface RadioRecordings {
+  days: RadioRecordedDay[];
+  bytes: number;
+  /** Free space of the disk; absent when the server does not know it. */
+  free?: number;
+  /** Free space recording leaves alone. */
+  reserve: number;
+  /** Goes in a recording's address, which works until `until`. */
+  token: string;
+  until: string;
+}
+
+export interface RadioRecordedFile {
+  name: string;
+  /** "15:00:00" */
+  start: string;
+  seconds: number;
+  bytes: number;
+  /** Being written now. */
+  live?: boolean;
+}
+
+/** Bytes that recording takes at a bitrate, in days. */
+export function recordedBytes(kbps: number, days: number): number {
+  return kbps * 125 * 86400 * days;
+}
+
+/** "15:00" to "16:00": when a recording starts and ends on the server's clock. */
+export function recordedSpan(f: Pick<RadioRecordedFile, "start" | "seconds">): { from: string; to: string } {
+  const [h = 0, m = 0, s = 0] = f.start.split(":").map(Number);
+  const end = Math.round((h * 3600 + m * 60 + s + f.seconds) / 60) % 1440;
+  const two = (n: number) => String(n).padStart(2, "0");
+  return { from: `${two(h)}:${two(m)}`, to: `${two(Math.floor(end / 60))}:${two(end % 60)}` };
+}
+
+/** Where a recording plays (by parts) or downloads; the token stands in for the session, which a player cannot send. */
+export function recordingUrl(panelUrl: string, station: string, day: string, file: string, token: string, download = false): string {
+  const path = [station, day, file].map(encodeURIComponent).join("/");
+  return `${panelUrl}/api/v1/radio/recordings/${path}?${download ? "dl=1&" : ""}t=${encodeURIComponent(token)}`;
+}
+
+/** Why recording stopped, in the panel's language when it is a known reason. */
+export function recordError(err: string | undefined): string {
+  if (!err) return "";
+  if (/disk is almost full|no space left/i.test(err)) return "el disco está casi lleno";
+  if (/permission denied|read-only/i.test(err)) return "el agente no puede escribir en la carpeta de grabaciones";
+  return err;
 }
 
 export type RadioFormat = "" | "mp3" | "aac" | "ogg" | "raw";
@@ -164,6 +244,8 @@ export interface RadioStationView extends RadioStation {
   /** Where listeners play the station on the radio port (/<name>-<key>); outputPaths the same per output. */
   listenPath: string;
   outputPaths?: Record<string, string>;
+  /** Absent when the station does not record. */
+  recording?: RadioRecordState;
 }
 
 export interface RadioSettings {
@@ -216,6 +298,11 @@ export function radioApi(client: AgentClient) {
     setHold: (id: string, name: string, data: string) =>
       r<{ hold: string; seconds: number; format: RadioFormat }>("PUT", `${base}/stations/${enc(id)}/hold`, { name, data }, 180000),
     removeHold: (id: string) => r<void>("DELETE", `${base}/stations/${enc(id)}/hold`),
+    recordings: (id: string) => r<RadioRecordings>("GET", `${base}/stations/${enc(id)}/recordings`),
+    recordingDay: (id: string, day: string) => r<RadioRecordedFile[]>("GET", `${base}/stations/${enc(id)}/recordings/${enc(day)}`),
+    /** One file, or the whole day without `file`. */
+    removeRecordings: (id: string, day: string, file = "") =>
+      r<{ deleted: number }>("DELETE", `${base}/stations/${enc(id)}/recordings/${enc(day)}${file ? `/${enc(file)}` : ""}`),
     license: () => r<RadioLicense>("GET", `${base}/license`),
     setLicense: (key: string) => r<RadioLicense>("PUT", `${base}/license`, { key }),
     removeLicense: () => r<RadioLicense>("DELETE", `${base}/license`),

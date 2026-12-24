@@ -33,6 +33,7 @@ func (m *Module) routes(r module.Router) {
 	r.Mux.HandleFunc("GET "+base+"/stations/{id}/listeners", r.Operator(m.listListeners))
 	r.Mux.HandleFunc("PUT "+base+"/stations/{id}/hold", r.Operator(m.putHold))
 	r.Mux.HandleFunc("DELETE "+base+"/stations/{id}/hold", r.Operator(m.deleteHold))
+	m.recordRoutes(r, base)
 	m.licenseRoutes(r, base)
 }
 
@@ -208,6 +209,8 @@ type stationView struct {
 	// ListenPath is where listeners play the station on the radio port; OutputPaths the same for each output.
 	ListenPath  string            `json:"listenPath"`
 	OutputPaths map[string]string `json:"outputPaths,omitempty"`
+	// Recording is how the recording of the air is doing; absent when it is off.
+	Recording *recordState `json:"recording,omitempty"`
 }
 
 // viewOf is a station with its live state and its listeners' addresses.
@@ -217,6 +220,7 @@ func (m *Module) viewOf(s Station) stationView {
 		v.Live = mt.view()
 	}
 	v.Links = m.linkStates(s.ID)
+	v.Recording = m.recordState(s.ID)
 	for _, o := range s.Outputs {
 		if v.OutputPaths == nil {
 			v.OutputPaths = map[string]string{}
@@ -309,7 +313,7 @@ func (m *Module) cleanStationLocked(s *Station) error {
 			return fmt.Errorf("%w: a source password is 8 to 100 characters, without ':'", ErrInvalid)
 		}
 	}
-	if err := cleanForwards(s.Forwards); err != nil {
+	if err := errors.Join(cleanForwards(s.Forwards), cleanRecording(&s.Record)); err != nil {
 		return err
 	}
 	if err := m.cleanOutputsLocked(s); err != nil {
@@ -412,6 +416,7 @@ func (m *Module) putStation(w http.ResponseWriter, r *http.Request) {
 		mt.setSilence(time.Duration(s.SilenceSec) * time.Second)
 		m.syncLinksLocked(s, mt)
 		m.syncOutputsLocked(s, mt)
+		m.syncRecordLocked(s, mt)
 	}
 	httpx.WriteJSON(w, http.StatusOK, s)
 }
@@ -464,6 +469,9 @@ func (m *Module) deleteStation(w http.ResponseWriter, r *http.Request) {
 	}
 	m.closeLocked(id)
 	_ = os.Remove(m.holdPath(id))
+	if err := os.RemoveAll(m.recordPath(id)); err != nil {
+		m.log.Warn("cannot delete the station's recordings", "station", id, "err", err)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

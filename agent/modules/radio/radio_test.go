@@ -30,7 +30,9 @@ type suite struct {
 
 func newSuite(t *testing.T) *suite {
 	t.Helper()
-	s := &suite{t: t, m: &Module{addr: func(int) string { return "127.0.0.1:0" }}}
+	// The recordings do not depend on how full this machine's disk is.
+	s := &suite{t: t, m: &Module{addr: func(int) string { return "127.0.0.1:0" },
+		recFree: func(string) (uint64, bool) { return 1 << 40, true }}}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	if err := s.m.Setup(&module.Host{Ctx: s.ctx, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DataDir: t.TempDir()}); err != nil {
 		t.Fatal(err)

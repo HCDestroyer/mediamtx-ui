@@ -119,6 +119,8 @@ type Station struct {
 	Forwards []Forward `json:"forwards,omitempty"`
 	// Outputs are transcoded versions of the station, each on its own mount point.
 	Outputs []Output `json:"outputs,omitempty"`
+	// Record writes what is on the air to files of one hour.
+	Record Recording `json:"record,omitzero"`
 }
 
 // Limits of SilenceSec.
@@ -158,6 +160,14 @@ type Module struct {
 	outputs map[string]string
 	ffmpeg  string // FFmpeg's binary, for the outputs
 	lic     licenseState
+
+	recs map[string]*recorder // by station; guarded by mu
+	// recBlock is the clock block of a recording's file, one hour, recRetry the wait after a failed write and
+	// recFree the free space of a path's disk; tests change them.
+	recBlock time.Duration
+	recRetry time.Duration
+	recFree  func(path string) (uint64, bool)
+	recKey   []byte // signs the recordings' addresses, for as long as the agent runs
 }
 
 // Name is the module's id.
@@ -188,6 +198,7 @@ func (m *Module) Setup(h *module.Host) error {
 	if h.Media != nil && h.Media.FFmpeg != "" {
 		m.ffmpeg = h.Media.FFmpeg
 	}
+	m.setupRecordings()
 	m.mu.Lock()
 	if m.ensureKeysLocked() {
 		if err := m.save(); err != nil {
@@ -202,6 +213,7 @@ func (m *Module) Setup(h *module.Host) error {
 	m.tickerDone = make(chan struct{})
 	go m.tick(ctx)
 	go m.runLicense(ctx)
+	go m.runJanitor(ctx)
 	m.log.Info("radio ready", "stations", len(m.st.Stations), "port", m.st.Settings.Port)
 	return nil
 }
@@ -224,6 +236,9 @@ func (m *Module) Close() {
 		<-l.done
 	}
 	m.mu.Lock()
+	for id := range m.recs {
+		m.syncRecordLocked(Station{ID: id, Disabled: true}, nil)
+	}
 	srv := m.srv
 	m.srv = nil
 	mounts := m.mounts
@@ -273,6 +288,7 @@ func (m *Module) openLocked(s Station) {
 	m.syncLinksLocked(s, mt)
 	m.syncOutputsLocked(s, mt)
 	m.startHoldLocked(s, mt)
+	m.syncRecordLocked(s, mt)
 }
 
 // silenceNotice writes to the log and the history when an input of a station goes silent or gets its sound back.
@@ -302,6 +318,7 @@ func holdTitle(s Station) string {
 func (m *Module) closeLocked(id string) {
 	m.stopLinksLocked(id)
 	m.syncOutputsLocked(Station{ID: id, Disabled: true}, nil)
+	m.syncRecordLocked(Station{ID: id, Disabled: true}, nil)
 	if cancel := m.holds[id]; cancel != nil {
 		cancel()
 		delete(m.holds, id)

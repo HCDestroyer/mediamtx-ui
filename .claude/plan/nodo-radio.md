@@ -526,7 +526,11 @@ Esta es la lista cerrada, en orden; lo demás de este plan queda para después d
    fuerte entre -13 y -15, con el pico real en -1,2 dBFS.
 3. [x] Listas y tandas: guardar y cargar listas (M3U/PLS), cuñas con anunciante y vigencia, tandas por hora, todas o por
    turnos, e informe por anunciante sacado de lo que sonó. Medido en un oyente: cortina 2,0 s, cuñas 6,0 y 5,0 s.
-4. [ ] Servidor: grabación del aire en bloques de 1 h con retención y descarga.
+4. [x] Servidor: grabación del aire en bloques de 1 h con retención y descarga (`agent/modules/radio/record.go` y
+   `recordings.go`). El audio se guarda tal cual, sin recodificar, en `radio-rec/<emisora>/<día>/<hora>.<formato>`
+   dentro de los datos del agente (esa carpeta puede ser un disco aparte). Corta en la hora del servidor, al cambiar de
+   formato y tras 5 s sin audio; guarda 30 días si no se dice otra cosa, con tope de GB opcional, y deja de grabar con
+   aviso cuando quedan menos de 2 GB libres. Comprobado: la suma de los archivos es, byte a byte, lo que salió al aire.
 5. [ ] Servidor: estadísticas de oyentes en el tiempo, con CSV.
 6. [ ] Servidor: página pública de la emisora con reproductor, lo que suena y los últimos temas; para incrustar.
 7. [ ] Servidor: HLS de audio.

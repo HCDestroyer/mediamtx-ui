@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byPriority, encoderSetup, listenUrl, mountOf, newPassword, radioEndpoint, silentSources, since, linkError, outputName, canAddStation, type RadioLicense, type RadioInput } from "./radio";
+import { byPriority, encoderSetup, listenUrl, mountOf, newPassword, radioEndpoint, silentSources, since, linkError, outputName, canAddStation, recordError, recordedBytes, recordedSpan, recordingUrl, type RadioLicense, type RadioInput } from "./radio";
 
 const input: RadioInput = { id: "main", name: "Estudio", password: "s3cretPass", priority: 0 };
 
@@ -11,6 +11,18 @@ describe("radio helpers", () => {
     const pub = radioEndpoint({ port: 8000, shoutcastPort: -1, publicUrl: "https://radio.example" }, "http://10.0.0.1:9980");
     expect(pub).toEqual({ url: "https://radio.example", host: "radio.example", port: 443, shoutcastPort: 0, srtPort: 0 });
     expect(radioEndpoint({ port: 9000, shoutcastPort: 9100 }, "http://tv.example").shoutcastPort).toBe(9100);
+  });
+
+  it("show and address the recordings of the air", () => {
+    expect(recordedSpan({ start: "15:00:00", seconds: 3599.6 })).toEqual({ from: "15:00", to: "16:00" });
+    expect(recordedSpan({ start: "23:40:10", seconds: 1190 })).toEqual({ from: "23:40", to: "00:00" });
+    expect(recordedBytes(128, 1)).toBe(1_382_400_000);
+    expect(recordingUrl("http://10.0.0.1:9980", "live", "2026-01-02", "15-00-00.mp3", "9.ab")).toBe(
+      "http://10.0.0.1:9980/api/v1/radio/recordings/live/2026-01-02/15-00-00.mp3?t=9.ab");
+    expect(recordingUrl("", "live", "2026-01-02", "15-00-00.mp3", "9.ab", true)).toBe("/api/v1/radio/recordings/live/2026-01-02/15-00-00.mp3?dl=1&t=9.ab");
+    expect(recordError("the disk is almost full")).toBe("el disco está casi lleno");
+    expect(recordError("write /x: no space left on device")).toBe("el disco está casi lleno");
+    expect(recordError("otra cosa")).toBe("otra cosa");
   });
 
   it("give each encoder program what it asks for", () => {

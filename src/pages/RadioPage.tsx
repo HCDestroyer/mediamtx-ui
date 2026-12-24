@@ -2,7 +2,7 @@ import { useCallback, useMemo, type ReactNode } from "react";
 import { Button, Card } from "@heroui/react";
 import { NodoRadioMark } from "../components/NodoRadioMark";
 import { BadgeCheck, ChevronRight, Headphones, Mic, Plus, RadioTower, TriangleAlert } from "lucide-react";
-import { radioApi, silentSources, since } from "../core/agent/radio";
+import { radioApi, recordError, silentSources, since } from "../core/agent/radio";
 import { KpiCard } from "../components/KpiCard";
 import { LoadingView } from "../components/StateViews";
 import { useActiveAgent } from "../hooks/useAgentClient";
@@ -85,6 +85,9 @@ export function RadioHome() {
         {fmt(H.silent, { name: s.name, input: x.name || x.input, t: x.silentSince ? since(x.silentSince) : "—" })}
       </Attention>
     ))),
+    ...list.filter((s) => s.recording?.error).map((s) => (
+      <Attention key={`rec-${s.id}`} href={stationsHref}>{fmt(H.recordFailing, { name: s.name, error: recordError(s.recording?.error) })}</Attention>
+    )),
   ];
   return (
     <div className="flex flex-col gap-6" data-testid="radio-home">

@@ -140,6 +140,7 @@ type mount struct {
 	active    *feeder
 	onAirAt   time.Time // when the feeder on the air took it
 	switches  uint64
+	airOff    uint64 // where the ring was at the last switch
 	listeners map[*listener]struct{}
 	peak      int
 	// silence is how long an input may stay silent before the next one takes the air; 0 is off. notify tells the
@@ -234,6 +235,7 @@ func (m *mount) pickLocked(now time.Time) {
 	m.active = best
 	m.onAirAt = now
 	m.switches++
+	m.airOff = m.head
 	close(m.changed)
 	m.changed = make(chan struct{})
 	if best == nil {

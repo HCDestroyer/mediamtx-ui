@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
 import { Button, Card, Chip, toast, useOverlayState } from "@heroui/react";
-import { Headphones, Pencil, Plug, Plus, RadioTower, Send, Square, Trash2, TriangleAlert, Unplug, Users, VolumeX } from "lucide-react";
+import { CircleDot, Headphones, Pencil, Plug, Plus, RadioTower, Send, Square, Trash2, TriangleAlert, Unplug, Users, VolumeX } from "lucide-react";
 import {
-  byPriority, canAddStation, linkError, listenUrl, radioEndpoint, since, type RadioApi, type RadioEndpoint, type RadioSource, type RadioStationView,
+  byPriority, canAddStation, linkError, listenUrl, radioEndpoint, recordError, since, type RadioApi, type RadioEndpoint, type RadioSource, type RadioStationView,
 } from "../../core/agent/radio";
 import { RowMenu } from "../../components/RowMenu";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../../components/StateViews";
@@ -10,6 +10,7 @@ import { fmt } from "../../i18n/es";
 import { Confirm, R, errorText, formatName, useLoad } from "./common";
 import { ConnectGuide } from "./ConnectGuide";
 import { ListenersOverlay } from "./ListenersOverlay";
+import { RecordingsOverlay } from "./RecordingsOverlay";
 import { StationForm } from "./StationForm";
 import { Outputs } from "./StationOutputs";
 import { LicenseBanner } from "./LicenseCard";
@@ -42,10 +43,13 @@ export function StationsView({ api, panelUrl }: { api: RadioApi; panelUrl: strin
   const [people, setPeople] = useState<RadioStationView | null>(null);
   const [target, setTarget] = useState<RadioStationView | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
+  const [records, setRecords] = useState<string | null>(null);
   const form = useOverlayState();
+  const recordsState = useOverlayState();
   const guideState = useOverlayState();
   const peopleState = useOverlayState();
   const del = useOverlayState();
+  const recorded = data?.find((s) => s.id === records); // from the list, so its state keeps moving while it is open
   const ep = useMemo(() => (settings.data ? radioEndpoint(settings.data, panelUrl) : null), [settings.data, panelUrl]);
 
   const remove = async () => {
@@ -91,6 +95,7 @@ export function StationsView({ api, panelUrl }: { api: RadioApi; panelUrl: strin
                 onEdit={() => { setEditing(s); form.open(); }}
                 onGuide={() => { setGuide(s); guideState.open(); }}
                 onPeople={() => { setPeople(s); peopleState.open(); }}
+                onRecordings={() => { setRecords(s.id); recordsState.open(); }}
                 onRemove={() => { setTarget(s); del.open(); }}
                 onKick={(input) => void kick(s, input)} />
             </li>
@@ -104,14 +109,15 @@ export function StationsView({ api, panelUrl }: { api: RadioApi; panelUrl: strin
           onRekey={async () => { setGuide(await api.rekey(guide.id)); reload(); toast.success(R.guide.rekeyed); }} />
       ) : null}
       {peopleState.isOpen && people ? <ListenersOverlay api={api} state={peopleState} station={people} /> : null}
+      {recordsState.isOpen && recorded ? <RecordingsOverlay api={api} state={recordsState} station={recorded} panelUrl={panelUrl} /> : null}
       <Confirm state={del} title={fmt(S.removeTitle, { name: target?.name ?? "" })} body={S.removeText} action={S.remove} onConfirm={() => void remove()} />
     </section>
   );
 }
 
-function StationCard({ station: s, ep, playing, onPlay, onEdit, onGuide, onPeople, onRemove, onKick }: {
+function StationCard({ station: s, ep, playing, onPlay, onEdit, onGuide, onPeople, onRecordings, onRemove, onKick }: {
   station: RadioStationView; ep: RadioEndpoint | null; playing: boolean; onPlay: () => void; onEdit: () => void; onGuide: () => void;
-  onPeople: () => void; onRemove: () => void; onKick: (input: string) => void;
+  onPeople: () => void; onRecordings: () => void; onRemove: () => void; onKick: (input: string) => void;
 }) {
   const state = stationState(s);
   const mixed = mixedFormats(s.live.sources);
@@ -125,10 +131,12 @@ function StationCard({ station: s, ep, playing, onPlay, onEdit, onGuide, onPeopl
           <Card.Title className="break-words">{s.name}</Card.Title>
           <Card.Description className="break-all">/{s.id}{s.genre ? ` · ${s.genre}` : ""}</Card.Description>
         </div>
+        {s.recording?.active ? <Chip size="sm" variant="soft" color="danger" data-testid={`radio-recording-${s.id}`}><CircleDot size={12} aria-hidden /> {S.recording}</Chip> : null}
         <Chip size="sm" variant="soft" color={state.color} data-testid={`radio-state-${s.id}`}>{state.label}</Chip>
         <RowMenu label={fmt(S.menu, { name: s.name })} actions={[
           { id: "edit", label: S.edit, icon: Pencil, onAction: onEdit },
           { id: "people", label: S.people, icon: Users, onAction: onPeople },
+          { id: "recordings", label: S.recordings, icon: CircleDot, onAction: onRecordings },
           { id: "remove", label: S.remove, icon: Trash2, danger: true, onAction: onRemove },
         ]} />
       </Card.Header>
@@ -147,6 +155,9 @@ function StationCard({ station: s, ep, playing, onPlay, onEdit, onGuide, onPeopl
         {mixed.length ? (
           <p className="flex items-start gap-2 text-sm text-[var(--warning)]"><TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0" /> {fmt(S.mixedFormats, { list: mixed.join(", ") })}</p>
         ) : null}
+        {s.recording?.error ? (
+          <p className="flex items-start gap-2 text-sm text-[var(--danger)]"><TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0" /> <span className="min-w-0 break-words">{fmt(S.recordFailing, { error: recordError(s.recording.error) })}</span></p>
+        ) : null}
         {playing && ep ? (
           // A plain player is enough to check the station by ear; it is the one element HeroUI does not cover.
           <audio src={listenUrl(ep, s.listenPath)} autoPlay controls className="w-full" data-testid={`radio-player-${s.id}`} />
@@ -157,6 +168,7 @@ function StationCard({ station: s, ep, playing, onPlay, onEdit, onGuide, onPeopl
             {playing ? <Square size={16} aria-hidden /> : <Headphones size={16} aria-hidden />} {playing ? S.stopListen : S.listen}
           </Button>
           <Button variant="ghost" onPress={onPeople}><Users size={16} aria-hidden /> {S.people}</Button>
+          <Button variant="ghost" onPress={onRecordings} data-testid={`radio-recordings-${s.id}`}><CircleDot size={16} aria-hidden /> {S.recordings}</Button>
         </div>
       </Card.Content>
     </Card>
