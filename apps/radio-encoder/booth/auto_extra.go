@@ -11,7 +11,7 @@ import (
 )
 
 // extraAPI answers the cart wall's, the microphone's, the events' and the broadcast log's routes.
-func extraAPI(w http.ResponseWriter, r *http.Request, p *playout.Player, fail func(error)) bool {
+func (b *Booth) extraAPI(w http.ResponseWriter, r *http.Request, p *playout.Player, fail func(error)) bool {
 	route := r.Method + " " + r.URL.Path
 	if day, ok := strings.CutPrefix(r.URL.Path, "/api/auto/log/"); ok && r.Method == http.MethodGet {
 		b, err := p.LogFile(day)
@@ -91,20 +91,42 @@ func extraAPI(w http.ResponseWriter, r *http.Request, p *playout.Player, fail fu
 		p.StopCarts()
 		writeJSON(w, p.Carts())
 	case "GET /api/mic":
-		writeJSON(w, p.Mic())
+		writeJSON(w, b.micView(p))
 	case "POST /api/mic":
 		var v struct {
 			On     bool   `json:"on"`
+			Test   bool   `json:"test"` // open, and not on the air
 			Device string `json:"device"`
 		}
 		if !readJSON(w, r, &v) {
 			return true
 		}
-		if err := p.SetMic(v.On, v.Device); err != nil {
+		open := func() error { return p.SetMic(v.On, v.Device) }
+		if v.Test {
+			open = func() error { return p.TestMic(v.Device) }
+		}
+		if err := open(); err != nil {
 			fail(err)
 			return true
 		}
-		writeJSON(w, p.Mic())
+		writeJSON(w, b.micView(p))
+	case "POST /api/mic/mute":
+		var v struct{ Muted bool }
+		if !readJSON(w, r, &v) {
+			return true
+		}
+		p.MuteMic(v.Muted)
+		writeJSON(w, b.micView(p))
+	case "POST /api/mic/levels":
+		v := p.MicSettings() // what is left out stays
+		if !readJSON(w, r, &v) {
+			return true
+		}
+		if err := p.SetMicSettings(v); err != nil {
+			fail(err)
+			return true
+		}
+		writeJSON(w, b.micView(p))
 	case "GET /api/clocks":
 		writeJSON(w, p.Clocks())
 	case "PUT /api/clocks":

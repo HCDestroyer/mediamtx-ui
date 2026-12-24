@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Button, Card, Chip, Input, Label, TextField, toast } from "@heroui/react";
+import { Button, Card, Chip, Input, Label, TextField, ToggleButton, toast } from "@heroui/react";
 import { FolderOpen, Mic, Send } from "lucide-react";
 import { api, pickFile, type BoothState, type Settings } from "./api";
+import { Choice } from "../components/Choice";
 import { Meters } from "./Meters";
 import { airState, B, clock, engineError, errorText, fmt, num, outputState, useOnPhone } from "./common";
 import { boothRemote } from "../i18n/es/boothRemote";
@@ -110,6 +111,20 @@ function TitleCard({ current, settings, onSaved }: { current: string; settings: 
     try {
       await api.title(title);
       toast.success(O.titleSent);
+      onSaved();
+    } catch (e) {
+      toast.danger(B.failed, { description: errorText(e) });
+    }
+  };
+  const fixed = !!settings.titleFixed;
+  // Going manual keeps what is shown now, ready to be edited; going automatic brings the song back at once.
+  const choose = async (mode: "auto" | "manual") => {
+    const text = mode === "manual" ? current : settings.title ?? "";
+    try {
+      await api.title(text, mode === "manual");
+      setTitle(text);
+      toast.success(mode === "manual" ? O.titleIsManual : O.titleIsAuto);
+      onSaved();
     } catch (e) {
       toast.danger(B.failed, { description: errorText(e) });
     }
@@ -140,13 +155,18 @@ function TitleCard({ current, settings, onSaved }: { current: string; settings: 
         <span className="min-w-0 break-words text-sm text-[var(--muted)]" data-testid="booth-title-now">{current}</span>
       </Card.Header>
       <Card.Content className="flex flex-col gap-3">
+        <Choice value={fixed ? "manual" : "auto"} onChange={(k) => void choose(k)} aria-label={O.title} className="flex flex-wrap gap-2">
+          <ToggleButton id="auto" data-testid="booth-title-auto">{O.titleAuto}</ToggleButton>
+          <ToggleButton id="manual" data-testid="booth-title-manual">{O.titleManual}</ToggleButton>
+        </Choice>
+        <p className="text-xs text-[var(--muted)]">{fixed ? O.titleManualHelp : O.titleAutoHelp}</p>
         <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>
           <TextField value={title} onChange={setTitle} aria-label={O.title} className="min-w-0 flex-1 basis-56">
             <Input placeholder={O.titlePlaceholder} data-testid="booth-title" />
           </TextField>
           <Button type="submit" variant="secondary"><Send size={14} aria-hidden />{O.send}</Button>
         </form>
-        {phone ? null : <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void saveFile(); }}>
+        {phone || fixed ? null : <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void saveFile(); }}>
           <TextField value={file} onChange={setFile} className="min-w-0 flex-1 basis-56">
             <Label className="text-xs">{O.titleFile}</Label>
             <Input placeholder={O.titleFilePlaceholder} spellCheck={false} />

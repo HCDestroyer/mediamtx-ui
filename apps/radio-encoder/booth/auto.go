@@ -35,6 +35,7 @@ func (b *Booth) startAuto() {
 	b.lib = lib
 	b.auto = playout.NewPlayer(b.ctx, lib, b.ffmpeg, filepath.Join(dir, "auto.json"), b.autoTitle)
 	b.auto.SetLive(b.live)
+	b.auto.OnMicSound(b.listenMic(b.auto))
 	b.player.Store(b.auto)
 	ctx, cancel := context.WithCancel(b.ctx)
 	b.autoStop = cancel
@@ -60,6 +61,7 @@ func keepScanned(ctx context.Context, lib *playout.Library) {
 
 // openInput opens the engine's input: the automation, or a capture device.
 func (b *Booth) openInput(id string) (capture.Source, error) {
+	b.hearsAuto.Store(id == AutoInput)
 	if id == AutoInput {
 		p := b.player.Load()
 		if p == nil {
@@ -83,16 +85,13 @@ func (b *Booth) live() bool {
 }
 
 // autoTitle sends the song the automation starts as «now playing», while the automation is the input; with "" (a
-// spot, a jingle) the title written by hand goes back.
+// spot, a jingle) the title written by hand goes back. A fixed title stays.
 func (b *Booth) autoTitle(name string) {
 	b.mu.Lock()
-	e, on := b.eng, b.set.Input == AutoInput
-	if name == "" {
-		name = b.set.Title
-	}
-	b.mu.Unlock()
-	if e != nil && on {
-		e.SetTitle(b.ctx, name)
+	defer b.mu.Unlock()
+	b.song = name
+	if b.eng != nil && b.set.Input == AutoInput && !b.set.TitleFixed {
+		b.eng.SetTitle(b.ctx, b.titleNow())
 	}
 }
 
@@ -124,7 +123,7 @@ func (s *Server) autoAPI(w http.ResponseWriter, r *http.Request) bool {
 		}
 		http.Error(w, err.Error(), code)
 	}
-	if extraAPI(w, r, p, fail) || listsAPI(w, r, p, fail) {
+	if s.b.extraAPI(w, r, p, fail) || listsAPI(w, r, p, fail) {
 		return true
 	}
 	switch r.Method + " " + r.URL.Path {

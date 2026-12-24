@@ -15,9 +15,9 @@ import (
 var phoneRoutes = map[string][]string{
 	"GET": {"/api/state", "/api/settings", "/api/devices", "/api/monitor", "/api/talk", "/api/auto*", "/api/library*", "/api/carts", "/api/mic",
 		"/api/events", "/api/clocks", "/api/ident", "/api/time", "/api/lists*", "/api/ads*"},
-	"POST": {"/api/onair", "/api/title", "/api/talk", "/api/talk/audio", "/api/auto*", "/api/carts*", "/api/mic", "/api/lists*", "/api/ads*",
+	"POST": {"/api/onair", "/api/title", "/api/talk", "/api/talk/audio", "/api/auto*", "/api/carts*", "/api/mic", "/api/mic/mute", "/api/mic/levels", "/api/lists*", "/api/ads*",
 		"/api/library/scan"},
-	"PUT":    {"/api/monitor", "/api/auto*", "/api/carts", "/api/library/marks", "/api/events", "/api/clocks", "/api/ident", "/api/time", "/api/lists",
+	"PUT": {"/api/monitor", "/api/auto*", "/api/carts", "/api/library/marks", "/api/events", "/api/clocks", "/api/ident", "/api/time", "/api/lists",
 		"/api/ads"},
 	"DELETE": {"/api/talk", "/api/auto*", "/api/lists"},
 }
@@ -61,7 +61,7 @@ func (s *Server) serveFromPhone(w http.ResponseWriter, r *http.Request) {
 			o.URL = o.Redacted()
 			outs[i] = o
 		}
-		writeJSON(w, Settings{Config: engine.Config{Input: set.Input, Station: set.Station, Outputs: outs, Process: set.Process}, Title: set.Title})
+		writeJSON(w, Settings{Config: engine.Config{Input: set.Input, Station: set.Station, Outputs: outs, Process: set.Process}, Title: set.Title, TitleFixed: set.TitleFixed})
 	case r.Method == http.MethodPost && r.URL.Path == "/api/input/auto": // the one setting it changes: put the automation on the air
 		set := s.b.Settings()
 		set.Input = AutoInput

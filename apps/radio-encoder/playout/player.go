@@ -133,6 +133,8 @@ type Player struct {
 	duck    float32
 	// mic is the open microphone; openMic opens a device (capture.Open, or a test's).
 	mic                        *mic
+	micSet                     atomic.Pointer[MicSettings]
+	micTap                     atomic.Pointer[func([]float32)]
 	micTurn                    sync.Mutex // one opening or closing at a time
 	micDevice, micName, micErr string
 	openMic                    func(string) (capture.Source, error)
@@ -159,8 +161,8 @@ type Player struct {
 	identOn    *deck
 	identTrack Track
 	// voice is who says the time (TimeVoice): a string, read with and without the lock.
-	voice atomic.Value
-	listing    sync.Mutex // one change of the lists at a time: they are written without mu
+	voice   atomic.Value
+	listing sync.Mutex // one change of the lists at a time: they are written without mu
 	// isLive says whether any output is on the air (nil: always); live is its last answer.
 	isLive func() bool
 	live   bool
@@ -204,6 +206,7 @@ func NewPlayer(ctx context.Context, lib *Library, ffmpeg, statePath string, onTi
 		busy: map[string]bool{}, saveCh: make(chan struct{}, 1), logCh: make(chan Played, 256), openMic: capture.Open,
 		fired: map[string]string{}, outside: map[string]Track{}, slot: map[string]int{}, breakAt: map[string]int{}}
 	p.ctx, p.cancel = context.WithCancel(ctx)
+	p.loadMic()
 	var f playerFile
 	loadJSON(statePath, &f)
 	p.pickUp(f)
@@ -490,12 +493,12 @@ func (p *Player) Status() Status {
 	st := Status{Mode: p.mode, Playing: p.playing, StopAfter: p.stopAfter, Queue: []Item{}, Log: append([]Played{}, p.log...), Error: p.lastErr}
 	t := 0.0
 	if p.cur != nil {
-		st.Now = &Playing{Track: p.cur.t, Pos: p.cur.pos, Left: math.Max(0, p.cur.out-p.cur.pos), Fading: p.cur.fadeN > 0, Ad: p.cur.Ad}
+		st.Now = &Playing{Track: p.cur.shown(), Pos: p.cur.pos, Left: math.Max(0, p.cur.out-p.cur.pos), Fading: p.cur.fadeN > 0, Ad: p.cur.Ad}
 		t = math.Max(0, math.Min(p.cur.mix, p.cur.out)-p.cur.pos)
 	}
 	if p.next != nil {
 		if p.next.sounding {
-			st.Next = &Playing{Track: p.next.t, Pos: p.next.pos, Left: math.Max(0, p.next.out-p.next.pos), Ad: p.next.Ad}
+			st.Next = &Playing{Track: p.next.shown(), Pos: p.next.pos, Left: math.Max(0, p.next.out-p.next.pos), Ad: p.next.Ad}
 			t = math.Max(0, p.next.mix-p.next.pos)
 		} else {
 			it := p.nextIt

@@ -101,12 +101,14 @@ type relayReader struct {
 	body    io.ReadCloser
 	gave    bool
 	err     error // why it could not be opened
+	// heard gets what the station says of itself: its name when it answers, and each song.
+	heard relayHeard
 }
 
 func (r *relayReader) Read(b []byte) (int, error) {
 	for {
 		if r.body == nil {
-			body, err := openRelay(r.ctx, r.address, 0)
+			body, err := openRelay(r.ctx, r.address, 0, r.heard)
 			if err != nil {
 				if !r.gave {
 					r.err = err
@@ -158,12 +160,13 @@ var relayClient = &http.Client{Transport: &http.Transport{
 }}
 
 // openRelay opens a stream. A small list (.m3u, .pls) is read for the address inside.
-func openRelay(ctx context.Context, address string, depth int) (io.ReadCloser, error) {
+func openRelay(ctx context.Context, address string, depth int, heard relayHeard) (io.ReadCloser, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", relayAgent)
+	req.Header.Set("Icy-MetaData", "1") // the songs' names, between the sound
 	res, err := relayClient.Do(req)
 	if err != nil {
 		return nil, plainErr(err)
@@ -181,18 +184,23 @@ func openRelay(ctx context.Context, address string, depth int) (io.ReadCloser, e
 		defer res.Body.Close()
 		raw, _ := io.ReadAll(io.LimitReader(res.Body, hlsMaxList))
 		if bytes.Contains(raw, []byte("#EXT-X-")) {
-			return openHLS(ctx, res.Request.URL.String(), raw)
+			return openHLS(ctx, res.Request.URL.String(), raw, heard)
 		}
 		inside := listAddress(raw)
 		if inside == "" || depth > 1 {
 			return nil, errors.New("that list has no station's address")
 		}
-		return openRelay(ctx, inside, depth+1)
+		return openRelay(ctx, inside, depth+1, heard)
+	}
+	heard.tellStation(res.Header.Get("Icy-Name"))
+	body := res.Body
+	if every, _ := strconv.Atoi(res.Header.Get("Icy-Metaint")); every > 0 {
+		body = &icyBody{ReadCloser: res.Body, every: every, left: every, song: heard.tellSong}
 	}
 	if res.ContentLength > 0 {
-		return finiteBody{res.Body}, nil
+		return finiteBody{body}, nil
 	}
-	return res.Body, nil
+	return body, nil
 }
 
 // finiteBody is a file, and not a broadcast: it says how long it is.

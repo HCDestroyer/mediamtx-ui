@@ -39,6 +39,7 @@ type hlsPart struct {
 	off, size  int64 // a piece of a file; size 0 is all of it
 	key, iv    string
 	init       string // the header of fragmented MP4
+	song       string // what sounds in it, when the playlist says
 	ioff, isiz int64
 }
 
@@ -60,10 +61,11 @@ type hlsReader struct {
 	keys    map[string][]byte
 	buf     bytes.Reader
 	news    time.Time // when the playlist last had something new
+	heard   relayHeard
 }
 
 // openHLS opens a playlist just read from address.
-func openHLS(ctx context.Context, address string, raw []byte) (*hlsReader, error) {
+func openHLS(ctx context.Context, address string, raw []byte, heard relayHeard) (*hlsReader, error) {
 	if best := hlsPick(raw); best != "" {
 		at, err := hlsURL(address, best)
 		if err != nil {
@@ -74,7 +76,7 @@ func openHLS(ctx context.Context, address string, raw []byte) (*hlsReader, error
 		}
 		address = at
 	}
-	r := &hlsReader{ctx: ctx, address: address, keys: map[string][]byte{}, news: time.Now()}
+	r := &hlsReader{ctx: ctx, address: address, keys: map[string][]byte{}, news: time.Now(), heard: heard}
 	if r.list = parseHLS(address, raw); len(r.list.parts) == 0 {
 		return nil, errHLS
 	}
@@ -114,6 +116,7 @@ func (r *hlsReader) fill() error {
 				return err
 			}
 			r.next, r.news = p.seq+1, time.Now()
+			r.heard.tellSong(p.song)
 			r.buf.Reset(raw)
 			return nil
 		}
@@ -337,7 +340,7 @@ func parseHLS(base string, raw []byte) hlsList {
 		case tag == "#EXT-X-ENDLIST":
 			l.ended = true
 		case tag == "#EXTINF":
-			segment = true
+			segment, p.song = true, hlsSong(v)
 		case tag == "#EXT-X-BYTERANGE":
 			p.off, p.size = hlsRange(v, rangeEnd)
 		case tag == "#EXT-X-KEY":

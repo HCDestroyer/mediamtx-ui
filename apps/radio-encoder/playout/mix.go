@@ -123,7 +123,14 @@ func (p *Player) startLocked(d *deck) {
 // announceLocked sends a deck's title (none for a spot or a jingle: the station's own) and logs it once it has
 // given its first sound: a file that cannot be decoded never reaches the listeners' screens.
 func (p *Player) announceLocked(d *deck) {
-	if d.announced || d.given == 0 {
+	if d.given == 0 {
+		return
+	}
+	song, news := d.heard.due(d.given)
+	if d.announced {
+		if news {
+			p.relaySongLocked(d, song)
+		}
 		return
 	}
 	d.announced, d.began = true, time.Now()
@@ -133,7 +140,11 @@ func (p *Player) announceLocked(d *deck) {
 		if _, _, ok := relayURL(d.t.Path); ok {
 			kind = KindRelay
 		}
-		p.recordLocked(Played{Name: d.t.Name(), Path: d.t.Path, At: d.began, Kind: kind})
+		name := d.t.Name()
+		if kind == KindRelay {
+			name = d.heard.logName(name)
+		}
+		p.recordLocked(Played{Name: name, Path: d.t.Path, At: d.began, Kind: kind})
 		if !d.Quiet && !isOwn(d.t.Path) {
 			p.identLocked(d)
 		}
@@ -141,9 +152,25 @@ func (p *Player) announceLocked(d *deck) {
 	if p.onTitle != nil {
 		name := d.t.Name()
 		if d.Quiet {
-			name = ""
+			name = song // of another station; "" for the rest
 		}
 		go p.onTitle(name)
+	}
+}
+
+// relaySongLocked is a new song on the station that is connected: it goes out as this one's title, and to the log. With
+// no song (its news, a spot) this station's own title is back.
+func (p *Player) relaySongLocked(d *deck, song string) {
+	if d == p.cur && p.next != nil && p.next.announced {
+		return // it is going away: the title is the next one's
+	}
+	if song != "" {
+		p.recordLocked(Played{Name: song, Path: d.t.Path, At: time.Now(), Kind: KindRelay})
+	} else {
+		p.changed()
+	}
+	if p.onTitle != nil {
+		go p.onTitle(song)
 	}
 }
 

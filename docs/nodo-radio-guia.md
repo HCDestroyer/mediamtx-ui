@@ -50,7 +50,7 @@ sus puertos: revisa que el de SRT no sea el 8890.
 
 | Página | Qué hay |
 |---|---|
-| Al aire | El botón para salir al aire, los niveles y el título de lo que suena |
+| Al aire | El botón para salir al aire, los niveles y el título de lo que suena, automático o manual |
 | Automatización, Biblioteca, Listas | La música que la cabina pone sola, y el micrófono |
 | Cartuchera, Eventos, Publicidad | Cortinas, lo que pasa a hora fija, y las cuñas con su informe |
 | Audio | De dónde toma el sonido, el nivelador, el limitador y el monitor |
@@ -118,10 +118,27 @@ temas. El **limitador** conviene dejarlo encendido.
 - **Otra radio**: conecta con la transmisión de otra emisora (un noticiero en cadena, una misa, un partido) por los minutos
   que digas, en el momento o con un evento. Al terminar, o si la otra se corta, vuelve la música. Sirven las
   direcciones MP3, AAC y HLS (`.m3u8`), las listas `.m3u` y `.pls`, y también un audio grabado que esté en internet. Si
-  el HLS trae video, sale solo el sonido. No sirven los que llevan licencia (DRM). Pide antes el permiso de esa emisora.
+  el HLS trae video, sale solo el sonido. Si esa emisora dice qué canción suena, tus oyentes ven ese título; si no, ven su
+  nombre. No sirven los que llevan licencia (DRM). Pide antes el permiso de esa emisora.
 - **Identificación sobre la música** (Automatización → Rotación): cada tantos temas, una identificación de la categoría que
   elijas suena sobre el comienzo del tema.
 - **Parar al terminar**: el tema al aire suena entero y ahí se detiene, para empezar un programa en vivo.
+
+### Micrófono
+
+En **Automatización**, la tarjeta **Micrófono**:
+
+1. Elige la entrada y toca **Probar sin salir al aire**. Habla como en el programa y mueve **Nivel del micrófono** hasta que la
+   barra llegue a la zona amarilla. Si dice «Satura», bájalo.
+2. **Música bajo la voz** decide cuánto baja la música mientras hablas.
+3. **Escuchar mi voz** te la devuelve en los audífonos que elijas, con su propio volumen. Úsalo solo con audífonos: con
+   parlantes cerca se acopla. Funciona en la cabina de Windows.
+4. **Abrir micrófono** te pone al aire. **Silenciar** calla la voz un momento (para toser) sin que la música suba.
+
+### Lo que ven los oyentes
+
+En **Al aire**, «Suena ahora» tiene dos modos. **Automático** muestra el tema que suena. **Manual** deja fijo lo que
+escribas, por ejemplo el nombre del programa, hasta que vuelvas a Automático.
 
 Si la cabina se cierra o se va la luz, al abrirla sigue con la misma cola y por donde iba.
 

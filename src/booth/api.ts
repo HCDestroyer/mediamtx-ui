@@ -26,6 +26,8 @@ export interface Settings {
   outputs: Output[];
   title?: string;
   titleFile?: string;
+  /** The typed title stays whatever plays; without it the title follows the music. */
+  titleFixed?: boolean;
   process?: Process;
 }
 
@@ -193,7 +195,24 @@ export interface CartKey { label?: string; path?: string; duck?: boolean; /** It
 export interface CartPage { name: string; keys: CartKey[] }
 export interface CartsView { pages: CartPage[]; sounding: { page: number; key: number; left: number }[] }
 
-export interface MicStatus { on: boolean; device: string; name?: string; error?: string; peak: number }
+/** The microphone's levels: dB on the voice, dB of the music under it, and how the announcer hears it (percent). */
+export interface MicLevels { gain: number; duck: number; listen: boolean; listenDevice?: string; listenVolume: number }
+
+export interface MicStatus extends MicLevels {
+  /** On the air. */
+  on: boolean;
+  /** Open to set its level, with nothing of it on the air. */
+  test?: boolean;
+  muted?: boolean;
+  /** Its sound got to the top a moment ago. */
+  clip?: boolean;
+  device: string;
+  name?: string;
+  error?: string;
+  peak: number;
+  /** The straight listening: its device, or why it does not play; `air` when the monitor of the air has the voice already. */
+  ear?: { name?: string; error?: string; air?: boolean };
+}
 
 export type EventAction = "play" | "playlist" | "relay" | "time" | "start" | "stop" | "mode";
 
@@ -361,7 +380,8 @@ export const api = {
   settings: () => call<Settings>("GET", "/api/settings").then((s) => ({ ...s, outputs: s.outputs ?? [] })),
   save: (s: Settings) => call<{ ok: boolean }>("PUT", "/api/settings", s),
   onAir: (on: boolean) => call<{ ok: boolean }>("POST", "/api/onair", { on }),
-  title: (title: string) => call<{ ok: boolean }>("POST", "/api/title", { title }),
+  /** `fixed` changes whether the title is the typed one (true) or follows the music (false); left out, it stays. */
+  title: (title: string, fixed?: boolean) => call<{ ok: boolean }>("POST", "/api/title", { title, fixed }),
   devices: () => call<{ devices: Device[] | null; supported: boolean }>("GET", "/api/devices"),
   probe: (output: Output, speed: boolean) => call<ProbeResult>("POST", "/api/probe", { output, speed }),
   window: () => call<WindowView>("GET", "/api/window"),
@@ -419,7 +439,10 @@ export const api = {
   playCart: (page: number, key: number) => call<CartsView>("POST", "/api/carts/play", { page, key }),
   stopCarts: () => call<CartsView>("POST", "/api/carts/stop", {}),
   mic: () => call<MicStatus>("GET", "/api/mic"),
-  setMic: (on: boolean, device?: string) => call<MicStatus>("POST", "/api/mic", { on, device: device ?? "" }),
+  /** `test` opens it without putting it on the air. */
+  setMic: (on: boolean, device?: string, test = false) => call<MicStatus>("POST", "/api/mic", { on, test, device: device ?? "" }),
+  muteMic: (muted: boolean) => call<MicStatus>("POST", "/api/mic/mute", { muted }),
+  micLevels: (levels: Partial<MicLevels>) => call<MicStatus>("POST", "/api/mic/levels", levels),
   events: () => call<EventsView>("GET", "/api/events"),
   saveEvents: (events: BoothEvent[]) => call<EventsView>("PUT", "/api/events", { events }),
   lists: () => call<ListsView>("GET", "/api/lists"),

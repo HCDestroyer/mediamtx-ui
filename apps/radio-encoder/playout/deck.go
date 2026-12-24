@@ -38,7 +38,8 @@ type deck struct {
 	sounding      bool  // its turn came: it is mixed into the station
 	given         int64 // frames it gave; its title goes out with the first ones
 	announced     bool
-	starved       int // frames of silence since it last gave any
+	starved       int     // frames of silence since it last gave any
+	heard         heardOf // what another station says of itself
 	mu            sync.Mutex
 	err           string // FFmpeg's last words, when it could not decode the file
 }
@@ -67,7 +68,7 @@ func (d *deck) decode(ctx context.Context, ffmpeg string, start float64) {
 	if d.t.Path == TimePath {
 		cmd = timeCommand(ctx, ffmpeg, d.t.voice)
 	} else if address, _, ok := relayURL(d.t.Path); ok {
-		relay = &relayReader{ctx: ctx, address: address}
+		relay = &relayReader{ctx: ctx, address: address, heard: &d.heard}
 		cmd = relayCommand(ctx, ffmpeg, relay)
 	}
 	hideWindow(cmd)
@@ -106,6 +107,7 @@ func (d *deck) decode(ctx context.Context, ffmpeg string, start float64) {
 			}
 			select {
 			case d.chunks <- c:
+				d.heard.decoded.Add(int64(n / (4 * Channels)))
 			case <-ctx.Done():
 				return
 			}

@@ -11,7 +11,7 @@ export function Meters({ levels, clip }: { levels: Level[]; clip: boolean }) {
         const share = meterShare(l.peak);
         return (
           <div key={i} className="flex items-center gap-3">
-            <span className="w-4 text-xs font-bold text-[var(--muted)]">{names[i]}</span>
+            {levels.length > 1 ? <span className="w-4 text-xs font-bold text-[var(--muted)]">{names[i]}</span> : null}
             <div
               role="meter"
               aria-label={`${B.audio.levels} ${names[i]}`}

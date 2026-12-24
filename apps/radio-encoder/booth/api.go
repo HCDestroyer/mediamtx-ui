@@ -161,11 +161,21 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, map[string]bool{"ok": true})
 	case "POST /api/title":
-		var v struct{ Title string }
+		var v struct {
+			Title string
+			Fixed *bool // left out, it stays as it is
+		}
 		if !readJSON(w, r, &v) {
 			return
 		}
-		if err := s.b.SetTitle(strings.TrimSpace(v.Title)); err != nil {
+		title := strings.TrimSpace(v.Title)
+		err := error(nil)
+		if v.Fixed != nil {
+			err = s.b.FixTitle(title, *v.Fixed)
+		} else {
+			err = s.b.SetTitle(title)
+		}
+		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}

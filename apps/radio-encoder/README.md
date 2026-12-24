@@ -130,6 +130,17 @@ mano o con un evento. La conexión la hace la cabina y le pasa el sonido a su FF
 su turno. Toma MP3, AAC y Ogg por HTTP o HTTPS, el `ICY 200 OK` de los SHOUTcast viejos, listas M3U y PLS, y HLS: TS, AAC, MP3 o
 MP4 fragmentado, enteros o con AES-128, en vivo o grabados. De un HLS con varias calidades elige la de solo sonido. Si se corta
 la vuelve a abrir; a los 5 s sin sonido sigue la cola. Un archivo o un HLS grabado termina en su final.
+Trae además lo que la otra emisora dice que suena (`relaysong.go`): los títulos ICY de un MP3 o AAC y los `#EXTINF` de un HLS,
+que cambian a la vez que su sonido. Salen como título propio y quedan en el registro. Si no dice nada, queda el nombre de la
+emisora. No se leen los títulos dentro de un Ogg ni las etiquetas ID3 dentro de los segmentos HLS.
+
+**Suena ahora** (`Settings.TitleFixed`): automático, lo pone la automatización o el archivo de texto; manual, se queda lo que
+escribió el operador, también al reiniciar la cabina.
+
+**Micrófono** (`playout/mic.go`, `booth/ear.go`): nivel de la voz de −20 a +30 dB, cuánto baja la música debajo (0 a −40 dB),
+silencio, y prueba: el dispositivo queda abierto y medido sin que nada salga al aire. Con «Escuchar mi voz» suena directo en
+unos audífonos de esta computadora (Windows); si el monitor del aire ya lleva la voz, este se calla para que no se oiga
+doble. Los niveles están en `mic.json`. No se aplican a la voz que entra por «Hablar al aire», que nivela el navegador.
 
 **Identificación** (`playout/ident.go`): cada N temas, un archivo de una categoría suena sobre el comienzo del tema, que baja.
 Con el micrófono abierto, o si al tema le quedan menos de 15 s, espera al siguiente.

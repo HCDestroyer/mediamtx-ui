@@ -24,6 +24,8 @@ type Settings struct {
 	engine.Config
 	Title     string `json:"title,omitempty"`     // «now playing» typed in the window
 	TitleFile string `json:"titleFile,omitempty"` // or the file a playout program writes
+	// TitleFixed keeps the typed title: neither the automation's songs, nor another station's, nor the file change it.
+	TitleFixed bool `json:"titleFixed,omitempty"`
 	// OnAir is kept so the booth goes back on the air by itself after a restart (a power cut, an update): the
 	// station stays on line.
 	OnAir bool `json:"onAir,omitempty"`
@@ -52,6 +54,8 @@ type Booth struct {
 	engErr string // why the engine could not start (no FFmpeg, bad settings)
 	// titleStop ends the watch on the title file.
 	titleStop context.CancelFunc
+	// song is what the automation plays ("" in a spot or a jingle), known also while the title is a fixed one.
+	song string
 	// link is the running tunnel; tunErr why it could not start.
 	link   *wg.Link
 	tunErr string
@@ -62,6 +66,10 @@ type Booth struct {
 	player atomic.Pointer[playout.Player]
 	// mon is the monitor, fed with the engine's air.
 	mon *monitor
+	// ear is the announcer's own voice, straight from the microphone.
+	ear *monitor
+	// hearsAuto says the engine's input is the automation, whose microphone is then in the air.
+	hearsAuto atomic.Bool
 	// host is the computer of the booth's window; nil in the cloud booth.
 	host Host
 	// autoStop ends the library's scans, when another library takes its place.
@@ -93,6 +101,7 @@ func Open(path, ffmpeg, version string) (*Booth, error) {
 		return p != nil && p.MicOn()
 	}
 	b.voice = newVoice(ownMic)
+	b.ear = newMonitor(MonitorSettings{}, nil)
 	b.mon = newMonitor(ms, func() bool { return ownMic() || b.voice.on() })
 	return b, nil
 }
@@ -135,6 +144,7 @@ func (b *Booth) Close() {
 		b.eng = nil
 	}
 	b.mon.close()
+	b.ear.close()
 }
 
 // restart starts an engine for the current settings, keeping on air and the title. b.mu is held.
@@ -157,8 +167,8 @@ func (b *Booth) restart() {
 	ctx, cancel := context.WithCancel(b.ctx)
 	b.eng, b.stop = e, cancel
 	e.Start(ctx)
-	if b.set.Title != "" {
-		e.SetTitle(ctx, b.set.Title)
+	if title := b.titleNow(); title != "" {
+		e.SetTitle(ctx, title)
 	}
 	b.watchTitle()
 	e.SetOnAir(b.onAir)
@@ -170,7 +180,7 @@ func (b *Booth) watchTitle() {
 		b.titleStop()
 		b.titleStop = nil
 	}
-	if b.eng == nil || b.set.TitleFile == "" {
+	if b.eng == nil || b.set.TitleFile == "" || b.set.TitleFixed {
 		return
 	}
 	ctx, cancel := context.WithCancel(b.ctx)
@@ -196,6 +206,7 @@ func (b *Booth) Apply(s Settings) error {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	s.TitleFixed = b.set.TitleFixed
 	s.Login, s.OnAir, s.Tunnel, s.Monitor, s.Window, s.Remote = b.set.Login, b.set.OnAir, b.set.Tunnel, b.set.Monitor, b.set.Window, b.set.Remote
 	if err := b.save(s); err != nil {
 		return err
@@ -249,7 +260,33 @@ func (b *Booth) SetOnAir(on bool) error {
 // ErrNoOutputs: there is no server to send the sound to.
 var ErrNoOutputs = errors.New("the booth has no output to go on the air with")
 
-// SetTitle changes «now playing» and keeps it.
+// titleNow is «now playing»: the song of the automation, or the typed title when it is fixed or there is no song. b.mu
+// is held.
+func (b *Booth) titleNow() string {
+	if !b.set.TitleFixed && b.set.Input == AutoInput && b.song != "" {
+		return b.song
+	}
+	return b.set.Title
+}
+
+// FixTitle makes the typed title stay whatever plays, or lets it follow the music again, at once.
+func (b *Booth) FixTitle(title string, fixed bool) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	s := b.set
+	s.Title, s.TitleFixed = title, fixed
+	if err := b.save(s); err != nil {
+		return err
+	}
+	b.set = s
+	if b.eng != nil {
+		b.eng.SetTitle(b.ctx, b.titleNow())
+	}
+	b.watchTitle()
+	return nil
+}
+
+// SetTitle changes «now playing» and keeps it. Unless it is fixed, the next song takes its place.
 func (b *Booth) SetTitle(title string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()

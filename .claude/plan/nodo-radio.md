@@ -617,4 +617,6 @@ hace ZaraRadio (solo las ideas), la automatización suma:
   SHOUTcast viejo, listas y HLS (TS, AAC, MP4 fragmentado, AES-128; en vivo o grabado). La conexión la hace la cabina en Go; su
   FFmpeg sigue sin red y solo suma el lector de MPEG-TS. Reconecta en cortes de hasta 5 s; si no vuelve, sigue la música.
 - [x] Identificación sobre la música cada tantos temas (`playout/ident.go`) y teclas de cartuchera en bucle.
+- [x] Títulos de la otra radio (ICY y `#EXTINF`), «Suena ahora» automático o manual, y micrófono con nivel, música bajo la voz,
+  prueba sin salir al aire, silencio y escucha propia (`e2e/booth-mic.e2e.cjs`).
 - [ ] Para después: decir la temperatura (pide un servicio del tiempo), una entrada de línea por unos minutos y tonos DTMF.

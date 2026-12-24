@@ -39,6 +39,11 @@ func readTitle(b []byte) string {
 	if i := bytes.IndexAny(b, "\r\n"); i >= 0 {
 		b = b[:i]
 	}
+	return Text(b)
+}
+
+// Text reads a title that may be UTF-8 or, from old programs and servers, Windows-1252.
+func Text(b []byte) string {
 	s := string(b)
 	if !utf8.ValidString(s) {
 		s = fromCP1252(b)

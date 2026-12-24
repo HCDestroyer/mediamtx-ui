@@ -147,7 +147,7 @@ func TestOpenRelayKinds(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	for _, at := range []string{"/pagina", "/hls", "/nada"} {
-		if b, err := openRelay(context.Background(), srv.URL+at, 0); err == nil {
+		if b, err := openRelay(context.Background(), srv.URL+at, 0, nil); err == nil {
 			b.Close()
 			t.Errorf("%s was opened", at)
 		}
@@ -170,7 +170,7 @@ func TestOpenRelayKinds(t *testing.T) {
 		_, _ = io.WriteString(c, "ICY 200 OK\r\nicy-name: Vieja\r\ncontent-type: audio/mpeg\r\n\r\nsonido")
 		c.Close()
 	}()
-	b, err := openRelay(context.Background(), "http://"+l.Addr().String()+"/", 0)
+	b, err := openRelay(context.Background(), "http://"+l.Addr().String()+"/", 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

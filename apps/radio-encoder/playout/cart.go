@@ -20,7 +20,7 @@ const (
 	// CartKeys is the number of keys on a page; CartPages the most pages.
 	CartKeys  = 12
 	CartPages = 8
-	// duckGain is how far the music goes down under a cart or the microphone (-12 dB).
+	// duckGain is how far the music goes down under a cart (-12 dB); under the microphone, MicSettings says.
 	duckGain = 0.25
 	duckDown = 0.3 // seconds to go down
 	duckUp   = 0.8 // seconds to come back
@@ -256,13 +256,14 @@ func (p *Player) StopCarts() {
 // sounds, then the keys and the microphone are added.
 func (p *Player) overlayLocked(out []float32, frames int) {
 	p.identifyLocked()
-	duck := p.micOnLocked()
-	for _, c := range p.cartsOn {
-		duck = duck || c.duck && !c.d.done()
-	}
 	target := float32(1)
-	if duck {
-		target = duckGain
+	if p.micOnLocked() {
+		target = dbGain(p.micSet.Load().Duck)
+	}
+	for _, c := range p.cartsOn {
+		if c.duck && !c.d.done() {
+			target = min(target, duckGain)
+		}
 	}
 	down, up := float32((1-duckGain)/(duckDown*Rate)), float32((1-duckGain)/(duckUp*Rate))
 	if p.duck == 0 {
