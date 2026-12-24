@@ -71,7 +71,7 @@ func (in *udpInput) Run(ctx context.Context, emit func([]byte)) error {
 	defer conn.Close()
 	setReadBuffer(conn, 8<<20) // bursts of IPTV streams overrun the default kernel buffer
 
-	go func() { <-ctx.Done(); conn.Close() }()
+	defer context.AfterFunc(ctx, func() { conn.Close() })()
 	buf := make([]byte, 65536)
 	var align Aligner
 	for {

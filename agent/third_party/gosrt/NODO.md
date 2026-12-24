@@ -117,3 +117,15 @@ SRT sockets used the kernel default receive buffer (net.core.rmem_default, about
 connections counted UDP receive-buffer drops, each one a NAK and a retransmission. `rcvbuf_linux.go` asks every
 listener and caller socket for 4 MB with `SO_RCVBUFFORCE` (ignores net.core.rmem_max; needs root) and falls back to
 `SO_RCVBUF`. It is a limit, not memory taken up front. Test: `rcvbuf_linux_test.go` (as root).
+
+## A dial that fails leaves nothing behind
+
+A headend whose sources were refusing the connection grew from 2.3 to 12.5 GB in a week, at about 2.7 failed dials
+per second. Every rejected `Dial` left goroutines blocked for good: the connection timer was only stopped on success
+and then wrote to `connChan`, which nobody read any more; the socket's reader wrote its last error to `doneChan` the
+same way; and a handshake answered twice blocked the reader of a live connection.
+
+- `dial.go`: `respond` gives `Dial` one answer and drops the rest without blocking, the timer is always stopped, both
+  channels have room for their one value, and a handshake that arrives after the answer is ignored. A connection made
+  just as `Dial` gave up is closed.
+- Tests: `internal/media/srt_leak_test.go` (rejected, unanswered and ended connections, and a listener opened again).

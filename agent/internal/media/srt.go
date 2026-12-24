@@ -186,7 +186,7 @@ func (in *srtInput) serve(ctx context.Context, emit func([]byte)) error {
 		return err
 	}
 	defer ln.Close()
-	go func() { <-ctx.Done(); ln.Close() }()
+	defer context.AfterFunc(ctx, ln.Close)()
 
 	var busy atomic.Bool
 	done := make(chan error, 1)
@@ -233,7 +233,7 @@ func readSRT(ctx context.Context, conn srt.Conn, emit func([]byte), peers *peerS
 	peers.add(conn)
 	defer peers.remove(conn)
 	defer conn.Close()
-	go func() { <-ctx.Done(); conn.Close() }()
+	defer context.AfterFunc(ctx, func() { conn.Close() })()
 	var align Aligner
 	var last circular.Number
 	have, per := false, 7
@@ -405,7 +405,7 @@ func (o *srtOutput) Run(ctx context.Context, in <-chan []byte) error {
 	o.peers.add(conn)
 	defer o.peers.remove(conn)
 	defer conn.Close()
-	go func() { <-ctx.Done(); conn.Close() }()
+	defer context.AfterFunc(ctx, func() { conn.Close() })()
 	err = pump(ctx, in, o.delay, func(b []byte) error { return writeSRT(conn, b) })
 	if err != nil && ctx.Err() == nil {
 		return fmt.Errorf("SRT: %w", err)
@@ -434,7 +434,7 @@ func (o *srtOutput) serve(ctx context.Context, in <-chan []byte) error {
 		return err
 	}
 	defer ln.Close()
-	go func() { <-ctx.Done(); ln.Close() }()
+	defer context.AfterFunc(ctx, ln.Close)()
 
 	var (
 		mu    sync.Mutex
