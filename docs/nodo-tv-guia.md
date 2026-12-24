@@ -146,8 +146,12 @@ Canales y paquetes → **Radios** → Agregar emisora. Las emisoras salen en la 
 Samsung, Windows y navegador) y de la app Android (desde la próxima versión de la app).
 
 **Cada emisora** lleva nombre, la dirección de su transmisión (Icecast, SHOUTcast, Nodo Radio, HTTP, la .pls/.m3u
-que da su web o una HLS .m3u8), un género opcional, el logo (de la galería o una dirección), los paquetes que la escuchan (ninguno elegido:
-todos los abonados), «Para niños», «Visible en las TV» y el orden.
+que da su web o una HLS .m3u8), un género opcional, el logo (de la galería o una dirección), quién la escucha (todos los
+abonados, o solo los de algunos paquetes), «Para niños», «Visible en las TV» y el orden.
+
+**¿No aparece en la app?** Si la línea del abonado no tiene paquete (solo bouquets sueltos), ve la emisora solo con «Todos
+los abonados» encendido. La app necesita la versión 0.14.0 o posterior en Android, y vuelve a pedir la lista cada 10
+minutos o al abrirla. Las emisoras propias (Nodo Radio) también se agregan aquí, con su dirección de «Cómo conectar».
 
 **Probar** abre la emisora desde el Nodo un momento y dice qué encontró: el formato y la calidad («Se escucha: MP3
 64 kbit/s»), si es HLS, si manda el título de lo que suena, o por qué no se puede usar.

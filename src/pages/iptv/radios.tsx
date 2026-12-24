@@ -34,6 +34,9 @@ function RadioForm({ state, api, catalog, editing, next, onDone }: {
   const [logo, setLogo] = useState(editing?.logo ?? "");
   const [genre, setGenre] = useState(editing?.genre ?? "");
   const [packages, setPackages] = useState<number[]>(editing?.packages ?? []);
+  // No package saved means every subscriber, also the ones with no package: that is said, not left to an empty list.
+  const [everyone, setEveryone] = useState(!editing?.packages.length);
+  const nobody = !everyone && packages.length === 0;
   const [kids, setKids] = useState(Boolean(editing?.kids));
   const [active, setActive] = useState(editing?.active ?? true);
   const [pos, setPos] = useState(String(editing?.pos ?? next));
@@ -49,7 +52,7 @@ function RadioForm({ state, api, catalog, editing, next, onDone }: {
     }
     setPending(true);
     try {
-      await api.saveRadio({ ...(editing ? { id: editing.id } : {}), name: name.trim(), url: url.trim(), logo, genre: genre.trim(), packages, kids, active,
+      await api.saveRadio({ ...(editing ? { id: editing.id } : {}), name: name.trim(), url: url.trim(), logo, genre: genre.trim(), packages: everyone ? [] : packages, kids, active,
         pos: Math.max(0, Number.parseInt(pos, 10) || 0) });
       toast.success(T.saved);
       onDone();
@@ -62,7 +65,7 @@ function RadioForm({ state, api, catalog, editing, next, onDone }: {
 
   return (
     <ResponsiveOverlay state={state} title={editing ? `${T.edit}: ${editing.name}` : R.add} size="lg"
-      footer={<Button variant="primary" type="submit" form="iptv-radio" isPending={pending} isDisabled={!name.trim() || !url.trim() || badURL}>{T.save}</Button>}>
+      footer={<Button variant="primary" type="submit" form="iptv-radio" isPending={pending} isDisabled={!name.trim() || !url.trim() || badURL || nobody}>{T.save}</Button>}>
       <Form id="iptv-radio" onSubmit={submit} className="flex flex-col gap-4" validationBehavior="aria">
         {error ? <Danger>{error}</Danger> : null}
         <FormSteps label={T.form.parts} steps={[
@@ -74,9 +77,15 @@ function RadioForm({ state, api, catalog, editing, next, onDone }: {
               <LogoPicker api={api} name={name || R.name} value={logo} onChange={setLogo} />
             </FormGroup>
           ) },
-          { id: "who", title: R.partWho, icon: Users, content: (
+          { id: "who", title: R.partWho, icon: Users, invalid: nobody, content: (
             <FormGroup title={R.partWho} help={R.partWhoHelp} icon={Users} cols={1}>
-              <Checks label={R.packages} items={catalog.packages.map((p) => ({ id: p.id, text: p.name }))} selected={packages} onChange={setPackages} empty={T.pkg.empty} />
+              <SwitchField label={R.everyone} help={R.everyoneHelp} isSelected={everyone} onChange={setEveryone} />
+              {everyone ? null : (
+                <>
+                  <Checks label={R.packages} items={catalog.packages.map((p) => ({ id: p.id, text: p.name }))} selected={packages} onChange={setPackages} empty={T.pkg.empty} />
+                  <p className={`text-xs ${nobody ? "text-[var(--danger)]" : "text-[var(--warning)]"}`} data-testid="iptv-radio-left-out">{nobody ? R.pickOne : R.leftOut}</p>
+                </>
+              )}
               <SwitchField label={R.kids} help={R.kidsHelp} isSelected={kids} onChange={setKids} />
               <SwitchField label={R.active} help={R.activeHelp} isSelected={active} onChange={setActive} />
               <Field label={R.pos} mode="numeric" value={pos} onChange={setPos} help={R.posHelp} testId="iptv-radio-pos" />

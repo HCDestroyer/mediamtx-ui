@@ -87,6 +87,27 @@ const api = (method, p, body) => fetch(URL + 'api/v1/' + p, {
     await link('stations').waitFor();
     check('a tab that was open learns of the radio by itself', true);
 
+    // A station for Nodo Play: every subscriber unless it is said otherwise.
+    const pack = await api('POST', 'iptv/packages', { name: 'Básico', screens: 1, maxDevices: 1, active: true, bouquets: [] });
+    if (pack.status >= 300) throw new Error('package: ' + JSON.stringify(pack));
+    await page.goto(URL + '#/iptv/radios');
+    await page.getByTestId('iptv-radio-add').click();
+    await page.getByTestId('iptv-radio-name').fill('Radio Uno');
+    await page.getByTestId('iptv-radio-url').fill('http://radio.example:8000/vivo');
+    const dialog = page.getByRole('dialog');
+    await dialog.getByText('Quién la escucha', { exact: true }).first().click();
+    const save = dialog.getByRole('button', { name: 'Guardar', exact: true });
+    check('a new radio is for every subscriber', await dialog.getByRole('switch', { name: /Todos los abonados/ }).isChecked() && await save.isEnabled());
+    await dialog.getByText('Todos los abonados', { exact: true }).click();
+    check('with neither everybody nor a package there is nothing to save', await save.isDisabled() && /al menos un paquete/.test(await page.getByTestId('iptv-radio-left-out').innerText()));
+    await dialog.getByText('Básico', { exact: true }).click();
+    check('and choosing packages says who is left out', await save.isEnabled() && /sin paquete no la ven/.test(await page.getByTestId('iptv-radio-left-out').innerText()));
+    await shot('6-radio-who');
+    await dialog.getByText('Todos los abonados', { exact: true }).click();
+    await save.click();
+    await until('the radio saved', async () => (await api('GET', 'iptv/radios')).body.length === 1);
+    check('for everybody it is saved with no package', (await api('GET', 'iptv/radios')).body[0].packages.length === 0);
+
     // Every license in one page. The service is played here: this build knows an address where nobody answers, or none.
     await page.goto(URL + '#/licenses');
     await page.getByTestId('tv-license').waitFor(); await page.getByTestId('radio-license').waitFor();
