@@ -1,0 +1,143 @@
+import { useCallback, useEffect, useState } from "react";
+import { Button, Card, Input, Label, SearchField, Spinner, TextField, toast } from "@heroui/react";
+import { FolderOpen, ListEnd, ListStart, Plus, RefreshCw, X } from "lucide-react";
+import { api, minutes, trackName, type LibraryStatus } from "./api";
+import { B, errorText, fmt, num } from "./common";
+import { boothAuto } from "../i18n/es/boothAuto";
+
+const L = boothAuto.library;
+const PAGE = 100;
+
+/** The automation's library: its folders, and its tracks to queue. */
+export function LibraryPage() {
+  const [q, setQ] = useState("");
+  const [limit, setLimit] = useState(PAGE);
+  const [lib, setLib] = useState<LibraryStatus | null>(null);
+  const load = useCallback(() => api.library(q, limit).then(setLib, () => undefined), [q, limit]);
+  useEffect(() => {
+    void load();
+    // While it reads the folders, show the count growing.
+    const t = setInterval(() => void load(), lib?.scanning ? 1000 : 5000);
+    return () => clearInterval(t);
+  }, [load, lib?.scanning]);
+  const run = async (f: () => Promise<unknown>, done?: string) => {
+    try {
+      await f();
+      if (done) toast.success(done);
+      void load();
+    } catch (e) {
+      toast.danger(B.failed, { description: errorText(e) });
+    }
+  };
+  const folders = lib?.folders ?? [];
+  return (
+    <div className="flex flex-col gap-4">
+      <header>
+        <h1 className="text-2xl font-black">{L.title}</h1>
+        <p className="text-sm text-[var(--muted)]">{L.help}</p>
+      </header>
+      <Folders folders={folders} lib={lib} run={run} />
+      <Card>
+        <Card.Content className="flex flex-col gap-3">
+          <SearchField value={q} onChange={(v) => { setQ(v); setLimit(PAGE); }} aria-label={L.search} className="w-full min-w-0">
+            <SearchField.Group>
+              <SearchField.SearchIcon />
+              <SearchField.Input placeholder={L.searchPlaceholder} data-testid="booth-library-search" />
+              <SearchField.ClearButton />
+            </SearchField.Group>
+          </SearchField>
+          {!lib ? <Spinner aria-label={B.loading} /> : (lib.tracks ?? []).length === 0 ? (
+            <p className="text-sm text-[var(--muted)]">{L.empty}</p>
+          ) : (
+            <ul className="flex flex-col divide-y divide-[var(--border)]" data-testid="booth-library-tracks">
+              {(lib.tracks ?? []).map((t) => (
+                <li key={t.path} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                  <span className="flex min-w-0 flex-1 basis-56 flex-col">
+                    <span className="break-words text-sm font-semibold">{trackName(t)}</span>
+                    <span className="break-all text-xs text-[var(--muted)]">
+                      {minutes(t.duration)}{t.album ? ` · ${t.album}` : ""}
+                      {t.analyzed && t.lufs !== undefined ? ` · ${fmt(L.measured, { lufs: num(t.lufs, 1) })}` : ""}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 flex-wrap gap-1">
+                    <Button size="sm" variant="ghost" onPress={() => void run(() => api.queueAdd(t.path, 0), L.queued)}>
+                      <ListStart size={14} aria-hidden />{L.playNext}
+                    </Button>
+                    <Button size="sm" variant="secondary" onPress={() => void run(() => api.queueAdd(t.path), L.queued)} data-testid="booth-library-queue">
+                      <ListEnd size={14} aria-hidden />{L.queue}
+                    </Button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {lib && lib.matches > (lib.tracks ?? []).length ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xs text-[var(--muted)]">{fmt(L.shown, { n: (lib.tracks ?? []).length, total: lib.matches })}</span>
+              <Button size="sm" variant="ghost" onPress={() => setLimit((n) => n + PAGE)}>{L.more}</Button>
+            </div>
+          ) : null}
+        </Card.Content>
+      </Card>
+    </div>
+  );
+}
+
+type Run = (f: () => Promise<unknown>, done?: string) => Promise<void>;
+
+/** The folders the library comes from: add one (typed, or chosen in the window's dialog) or take one out. */
+function Folders({ folders, lib, run }: { folders: string[]; lib: LibraryStatus | null; run: Run }) {
+  const [path, setPath] = useState("");
+  const canBrowse = !!window.cabinaPickFolder;
+  const add = async (p: string) => {
+    if (!p.trim()) return;
+    await run(() => api.setFolders([...folders, p.trim()]), B.saved);
+    setPath("");
+  };
+  const browse = async () => {
+    const chosen = await window.cabinaPickFolder?.();
+    if (chosen) await add(chosen);
+  };
+  return (
+    <Card>
+      <Card.Header className="flex flex-row flex-wrap items-center gap-2">
+        <Card.Title className="min-w-0 flex-1">{L.folders}</Card.Title>
+        {lib ? (
+          <span className="text-xs text-[var(--muted)]" data-testid="booth-library-counts">
+            {lib.scanning ? fmt(L.scanning, { n: lib.scanned }) : fmt(L.counts, { total: lib.total, analyzed: lib.analyzed })}
+          </span>
+        ) : null}
+        <Button size="sm" variant="ghost" isDisabled={!folders.length || lib?.scanning} onPress={() => void run(api.rescan)}>
+          <RefreshCw size={14} aria-hidden />{L.rescan}
+        </Button>
+      </Card.Header>
+      <Card.Content className="flex flex-col gap-3">
+        {folders.length === 0 ? <p className="text-sm text-[var(--muted)]">{L.noFolders}</p> : (
+          <ul className="flex flex-col gap-1" data-testid="booth-library-folders">
+            {folders.map((f) => (
+              <li key={f} className="flex items-center gap-2 rounded-lg bg-[var(--surface-secondary)] px-3 py-1.5">
+                <FolderOpen size={14} aria-hidden className="shrink-0 text-[var(--muted)]" />
+                <span className="min-w-0 flex-1 break-all text-sm">{f}</span>
+                <Button isIconOnly size="sm" variant="ghost" aria-label={L.removeFolder}
+                  onPress={() => void run(() => api.setFolders(folders.filter((x) => x !== f)), B.saved)}>
+                  <X size={14} aria-hidden />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void add(path); }}>
+          <TextField value={path} onChange={setPath} className="min-w-0 flex-1 basis-56">
+            <Label className="text-xs">{L.folder}</Label>
+            <Input placeholder={L.folderPlaceholder} spellCheck={false} data-testid="booth-library-folder" />
+          </TextField>
+          {canBrowse ? (
+            <Button variant="secondary" onPress={() => void browse()}><FolderOpen size={14} aria-hidden />{L.browse}</Button>
+          ) : null}
+          <Button type="submit" variant="ghost" isDisabled={!path.trim()} data-testid="booth-library-add"><Plus size={14} aria-hidden />{L.add}</Button>
+        </form>
+        {lib?.error ? <p className="break-words text-sm text-[var(--warning)]">{lib.error}</p> : null}
+      </Card.Content>
+    </Card>
+  );
+}

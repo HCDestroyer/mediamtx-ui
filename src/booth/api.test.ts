@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inNetworks, meterShare, outputHost, parseTarget, targetUrl, totalKbps, withHost } from "./api";
+import { inNetworks, meterShare, minutes, outputHost, parseTarget, targetUrl, totalKbps, trackName, withHost } from "./api";
 
 describe("booth targets", () => {
   it("writes and reads back an SRT address", () => {
@@ -46,5 +46,18 @@ describe("booth tunnel", () => {
       .toBe("icecast://source:radio.example@10.255.0.1:8000/live");
     expect(withHost("icecast://source:x@radio.example.org:8000/live", "radio.example", "10.255.0.1"))
       .toBe("icecast://source:x@radio.example.org:8000/live");
+  });
+});
+
+describe("automation", () => {
+  it("names a track by its tags or its file", () => {
+    expect(trackName({ path: "D:\\Música\\a.mp3", artist: "Artista", title: "Tema", duration: 1 })).toBe("Artista - Tema");
+    expect(trackName({ path: "/srv/musica/Otro tema.flac", duration: 1 })).toBe("Otro tema");
+    expect(trackName({ path: "x.mp3", title: "Solo título", duration: 1 })).toBe("Solo título");
+  });
+  it("shows minutes and seconds", () => {
+    expect(minutes(0)).toBe("0:00");
+    expect(minutes(201.4)).toBe("3:21");
+    expect(minutes(-3)).toBe("0:00");
   });
 });

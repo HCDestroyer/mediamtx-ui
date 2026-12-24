@@ -86,13 +86,14 @@ func window(args []string) {
 		w.Dispatch(func() { w.Eval("window.__cabinaFrame && window.__cabinaFrame(" + strconv.Quote(state) + ")") })
 	})
 	binds := map[string]any{
-		"cabinaDrag":     win.drag,
-		"cabinaMinimize": win.minimize,
-		"cabinaMaximize": win.toggleMaximize,
-		"cabinaClose":    win.close,
-		"cabinaState":    win.state,
-		"cabinaLog":      func(line string) { lg.Print("page ", line) },
-		"cabinaPickFile": func(current string) string { return pickTextFile(win.hwnd, current) },
+		"cabinaDrag":       win.drag,
+		"cabinaMinimize":   win.minimize,
+		"cabinaMaximize":   win.toggleMaximize,
+		"cabinaClose":      win.close,
+		"cabinaState":      win.state,
+		"cabinaLog":        func(line string) { lg.Print("page ", line) },
+		"cabinaPickFile":   func(current string) string { return pickTextFile(win.hwnd, current) },
+		"cabinaPickFolder": func() string { return pickFolder(win.hwnd) },
 	}
 	for name, f := range binds {
 		if err := w.Bind(name, f); err != nil {

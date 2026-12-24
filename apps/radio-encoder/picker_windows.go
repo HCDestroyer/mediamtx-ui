@@ -79,3 +79,46 @@ func dialogFilter(pairs ...string) []uint16 {
 	}
 	return append(out, 0)
 }
+
+var (
+	procSHBrowseForFolderW   = windows.NewLazySystemDLL("shell32.dll").NewProc("SHBrowseForFolderW")
+	procSHGetPathFromIDListW = windows.NewLazySystemDLL("shell32.dll").NewProc("SHGetPathFromIDListW")
+	procCoTaskMemFree        = windows.NewLazySystemDLL("ole32.dll").NewProc("CoTaskMemFree")
+)
+
+// browseInfo is Windows' BROWSEINFOW.
+type browseInfo struct {
+	Owner       uintptr
+	Root        uintptr
+	DisplayName *uint16
+	Title       *uint16
+	Flags       uint32
+	Callback    uintptr
+	Param       uintptr
+	Image       int32
+}
+
+const (
+	bifReturnOnlyFSDirs = 0x0001
+	bifEditBox          = 0x0010
+	bifNewDialogStyle   = 0x0040
+)
+
+// pickFolder opens Windows' folder dialog over the window to choose a folder of the library; "" when nothing was
+// chosen.
+func pickFolder(owner uintptr) string {
+	name := make([]uint16, windows.MAX_PATH)
+	title, _ := windows.UTF16PtrFromString("Carpeta con la música de la emisora")
+	bi := browseInfo{Owner: owner, DisplayName: &name[0], Title: title,
+		Flags: bifReturnOnlyFSDirs | bifNewDialogStyle | bifEditBox}
+	pidl, _, _ := procSHBrowseForFolderW.Call(uintptr(unsafe.Pointer(&bi)))
+	if pidl == 0 {
+		return ""
+	}
+	defer procCoTaskMemFree.Call(pidl)
+	path := make([]uint16, 32768)
+	if ok, _, _ := procSHGetPathFromIDListW.Call(pidl, uintptr(unsafe.Pointer(&path[0]))); ok == 0 {
+		return ""
+	}
+	return windows.UTF16ToString(path)
+}

@@ -2,9 +2,11 @@
 export const booth = {
   app: "Nodo Radio Cabina",
   appCloud: "Cabina en la nube",
-  nav: { onAir: "Al aire", audio: "Audio", outputs: "Salidas", network: "Red" },
+  nav: { onAir: "Al aire", auto: "Automatización", library: "Biblioteca", audio: "Audio", outputs: "Salidas", network: "Red" },
   navHint: {
     onAir: "Botón, niveles y lo que suena",
+    auto: "La cola, lo que suena y lo que viene",
+    library: "Las carpetas con la música",
     audio: "De dónde toma el sonido",
     outputs: "Los servidores y la calidad",
     network: "Túnel y prueba de conexión",
@@ -61,6 +63,7 @@ export const booth = {
     defaultInput: "Grabación predeterminada de Windows",
     defaultLoopback: "Lo que suena en los parlantes",
     tone: "Tono de prueba (440 Hz)",
+    auto: "Automatización de la cabina",
     loopback: "Lo que suena en: {name}",
     unsupported: "Este equipo no tiene captura de sonido todavía: usa el tono de prueba.",
     console: "¿La radio tiene consola?",

@@ -83,6 +83,65 @@ export interface TunnelStatus {
 
 export interface TunnelView { joined: boolean; error?: string; status?: TunnelStatus }
 
+/** An audio file of the automation's library, with what was measured in it. */
+export interface Track {
+  path: string;
+  title?: string;
+  artist?: string;
+  album?: string;
+  /** Seconds. */
+  duration: number;
+  analyzed?: boolean;
+  lufs?: number;
+  cueIn?: number;
+  cueOut?: number;
+  mix?: number;
+  gain?: number;
+}
+
+export interface QueueItem { id: string; track: Track; eta: number; auto?: boolean }
+export interface PlayingTrack { track: Track; pos: number; left: number; fading?: boolean }
+export interface Played { name: string; path: string; at: string }
+
+export type AutoMode = "auto" | "assisted";
+
+export interface AutoStatus {
+  mode: AutoMode;
+  playing: boolean;
+  now?: PlayingTrack;
+  /** The track coming in while the current one fades. */
+  next?: PlayingTrack;
+  queue: QueueItem[];
+  log: Played[] | null;
+  /** Why the last track could not play. */
+  error?: string;
+}
+
+export interface LibraryStatus {
+  folders: string[] | null;
+  total: number;
+  analyzed: number;
+  scanning: boolean;
+  scanned: number;
+  error?: string;
+  tracks: Track[] | null;
+  matches: number;
+}
+
+/** How people know a track: «Artist - Title», or the file's name. */
+export function trackName(t: Track): string {
+  if (t.artist && t.title) return `${t.artist} - ${t.title}`;
+  if (t.title) return t.title;
+  const file = t.path.split(/[\\/]/).pop() ?? t.path;
+  return file.replace(/\.[^.]+$/, "");
+}
+
+/** m:ss of a number of seconds. */
+export function minutes(secs: number): string {
+  const s = Math.max(0, Math.round(secs));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
 export class BoothError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -104,6 +163,8 @@ declare global {
   interface Window {
     /** Only in the cabina's window on Windows: its file dialog; "" when nothing was chosen. */
     cabinaPickFile?: (current: string) => Promise<string>;
+    /** Only in the cabina's window on Windows: its folder dialog; "" when nothing was chosen. */
+    cabinaPickFolder?: () => Promise<string>;
   }
 }
 
@@ -127,6 +188,16 @@ export const api = {
   tunnel: () => call<TunnelView>("GET", "/api/tunnel"),
   joinTunnel: (code: string) => call<TunnelView>("POST", "/api/tunnel", { code }),
   leaveTunnel: () => call<{ ok: boolean }>("DELETE", "/api/tunnel", {}),
+  auto: () => call<AutoStatus>("GET", "/api/auto"),
+  autoAction: (action: "play" | "stop" | "next") => call<AutoStatus>("POST", "/api/auto", { action }),
+  autoMode: (mode: AutoMode) => call<AutoStatus>("POST", "/api/auto", { action: "mode", mode }),
+  /** at: 0 plays it next; absent, after the operator's other tracks. */
+  queueAdd: (path: string, at?: number) => call<AutoStatus>("POST", "/api/auto/queue", at === undefined ? { path } : { path, at }),
+  queueMove: (id: string, to: number) => call<AutoStatus>("PUT", "/api/auto/queue", { id, to }),
+  queueRemove: (id: string) => call<AutoStatus>("DELETE", "/api/auto/queue", { id }),
+  library: (q: string, limit: number) => call<LibraryStatus>("GET", `/api/library?q=${encodeURIComponent(q)}&limit=${limit}`),
+  setFolders: (folders: string[]) => call<LibraryStatus>("PUT", "/api/library", { folders }),
+  rescan: () => call<{ ok: boolean }>("POST", "/api/library/scan", {}),
 };
 
 /** The host an output's address points at ("" when it is not one). */

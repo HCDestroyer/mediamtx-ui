@@ -1,0 +1,173 @@
+package booth
+
+import (
+	"errors"
+	"log"
+	"net/http"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"nodo/radioenc/capture"
+	"nodo/radioenc/playout"
+)
+
+// AutoInput is the input id of the booth's automation.
+const AutoInput = "auto"
+
+// startAuto opens the library and the player, kept next to the settings. b.mu is held.
+func (b *Booth) startAuto() {
+	dir := filepath.Dir(b.path)
+	lib, err := playout.OpenLibrary(filepath.Join(dir, "library.json"), b.ffmpeg)
+	if err != nil {
+		log.Printf("library: %v (starting empty)", err)
+		lib, _ = playout.OpenLibrary(filepath.Join(dir, "library-new.json"), b.ffmpeg)
+	}
+	b.lib = lib
+	b.auto = playout.NewPlayer(b.ctx, lib, b.ffmpeg, filepath.Join(dir, "auto.json"), b.autoTitle)
+	b.player.Store(b.auto)
+	go lib.Scan(b.ctx) // files added or changed while the booth was closed
+}
+
+// openInput opens the engine's input: the automation, or a capture device.
+func (b *Booth) openInput(id string) (capture.Source, error) {
+	if id == AutoInput {
+		p := b.player.Load()
+		if p == nil {
+			return nil, errors.New("the automation is not running")
+		}
+		return p.Source(), nil
+	}
+	return capture.Open(id)
+}
+
+// autoTitle sends the song the automation starts as «now playing», while the automation is the input.
+func (b *Booth) autoTitle(name string) {
+	b.mu.Lock()
+	e, on := b.eng, b.set.Input == AutoInput
+	b.mu.Unlock()
+	if e != nil && on {
+		e.SetTitle(b.ctx, name)
+	}
+}
+
+// Auto is the automation's player and library (nil before Start).
+func (b *Booth) Auto() (*playout.Player, *playout.Library) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.auto, b.lib
+}
+
+// autoAPI answers the automation's and the library's routes; false for any other path.
+func (s *Server) autoAPI(w http.ResponseWriter, r *http.Request) bool {
+	if !strings.HasPrefix(r.URL.Path, "/api/auto") && !strings.HasPrefix(r.URL.Path, "/api/library") {
+		return false
+	}
+	p, lib := s.b.Auto()
+	if p == nil {
+		http.Error(w, "the automation is not running", http.StatusServiceUnavailable)
+		return true
+	}
+	fail := func(err error) {
+		code := http.StatusBadRequest
+		if errors.Is(err, playout.ErrNoItem) || errors.Is(err, playout.ErrNoTrack) {
+			code = http.StatusNotFound
+		}
+		http.Error(w, err.Error(), code)
+	}
+	switch r.Method + " " + r.URL.Path {
+	case "GET /api/auto":
+		writeJSON(w, p.Status())
+	case "POST /api/auto":
+		var v struct{ Action, Mode string }
+		if !readJSON(w, r, &v) {
+			return true
+		}
+		switch v.Action {
+		case "play":
+			p.Play()
+		case "stop":
+			p.Stop()
+		case "next":
+			p.Next()
+		case "mode":
+			if err := p.SetMode(v.Mode); err != nil {
+				fail(err)
+				return true
+			}
+		default:
+			http.Error(w, "the action is play, stop, next or mode", http.StatusBadRequest)
+			return true
+		}
+		writeJSON(w, p.Status())
+	case "POST /api/auto/queue":
+		var v struct {
+			Path string `json:"path"`
+			At   *int   `json:"at"`
+		}
+		if !readJSON(w, r, &v) {
+			return true
+		}
+		at := -1
+		if v.At != nil {
+			at = *v.At
+		}
+		if _, err := p.Add(v.Path, at); err != nil {
+			fail(err)
+			return true
+		}
+		writeJSON(w, p.Status())
+	case "PUT /api/auto/queue":
+		var v struct {
+			ID string `json:"id"`
+			To int    `json:"to"`
+		}
+		if !readJSON(w, r, &v) {
+			return true
+		}
+		if err := p.Move(v.ID, v.To); err != nil {
+			fail(err)
+			return true
+		}
+		writeJSON(w, p.Status())
+	case "DELETE /api/auto/queue":
+		var v struct {
+			ID string `json:"id"`
+		}
+		if !readJSON(w, r, &v) {
+			return true
+		}
+		if err := p.Remove(v.ID); err != nil {
+			fail(err)
+			return true
+		}
+		writeJSON(w, p.Status())
+	case "GET /api/library":
+		q := r.URL.Query()
+		offset, _ := strconv.Atoi(q.Get("offset"))
+		limit, err := strconv.Atoi(q.Get("limit"))
+		if err != nil || limit <= 0 || limit > 500 {
+			limit = 100
+		}
+		writeJSON(w, lib.Status(q.Get("q"), max(offset, 0), limit))
+	case "PUT /api/library":
+		var v struct {
+			Folders []string `json:"folders"`
+		}
+		if !readJSON(w, r, &v) {
+			return true
+		}
+		if err := lib.SetFolders(v.Folders); err != nil {
+			fail(err)
+			return true
+		}
+		go lib.Scan(s.b.ctx)
+		writeJSON(w, lib.Status("", 0, 0))
+	case "POST /api/library/scan":
+		go lib.Scan(s.b.ctx)
+		writeJSON(w, map[string]bool{"ok": true})
+	default:
+		http.NotFound(w, r)
+	}
+	return true
+}

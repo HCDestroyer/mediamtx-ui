@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button, Spinner, ToastProvider } from "@heroui/react";
 import { NodoRadioMark } from "../components/NodoRadioMark";
-import { AudioLines, Network, Radio, SlidersHorizontal, LogOut } from "lucide-react";
+import { AudioLines, Library, ListMusic, Network, Radio, SlidersHorizontal, LogOut } from "lucide-react";
 import { api, type Session } from "./api";
 import { B, usePoll } from "./common";
 import { LoginPage } from "./LoginPage";
@@ -9,11 +9,15 @@ import { OnAirPage } from "./OnAirPage";
 import { AudioPage } from "./AudioPage";
 import { OutputsPage } from "./OutputsPage";
 import { NetworkPage } from "./NetworkPage";
+import { AutoPage } from "./AutoPage";
+import { LibraryPage } from "./LibraryPage";
 
-type Page = "onAir" | "audio" | "outputs" | "network";
+type Page = "onAir" | "auto" | "library" | "audio" | "outputs" | "network";
 
 const PAGES: { id: Page; icon: typeof Radio }[] = [
   { id: "onAir", icon: Radio },
+  { id: "auto", icon: ListMusic },
+  { id: "library", icon: Library },
   { id: "audio", icon: AudioLines },
   { id: "outputs", icon: SlidersHorizontal },
   { id: "network", icon: Network },
@@ -98,6 +102,8 @@ function Booth({ cloud, onOut }: { cloud: boolean; onOut: () => void }) {
         {!st || !settings.data ? <Spinner aria-label={B.loading} /> : (
           <>
             {page === "onAir" ? <OnAirPage state={st} settings={settings.data} onSaved={settings.reload} /> : null}
+            {page === "auto" ? <AutoPage settings={settings.data} onSaved={settings.reload} /> : null}
+            {page === "library" ? <LibraryPage /> : null}
             {page === "audio" ? <AudioPage state={st} settings={settings.data} onSaved={settings.reload} /> : null}
             {page === "outputs" ? <OutputsPage state={st} settings={settings.data} onSaved={settings.reload} /> : null}
             {page === "network" ? <NetworkPage state={st} settings={settings.data} onSaved={settings.reload} /> : null}

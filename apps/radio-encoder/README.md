@@ -43,6 +43,21 @@ túnel la red del propio servidor visto desde fuera ni la red local del equipo. 
 Si escucha fuera de 127.0.0.1, ponle HTTPS delante (un proxy). La interfaz se compila desde la raíz del repositorio
 con `npm run build:booth` y queda en `web/dist`.
 
+## Automatización
+
+La cabina pone la música sola (`playout/`), sin otro programa: en Biblioteca se eligen las carpetas con la música
+(MP3, AAC/M4A, FLAC, Ogg Vorbis/Opus, WAV, AIFF) y en Audio la entrada «Automatización de la cabina». Su FFmpeg lee
+las etiquetas y la duración de cada archivo, y mide cada tema antes de que le toque: el volumen integrado (ITU-R
+BS.1770, con compuertas), dónde empieza y termina el sonido, y dónde entra el siguiente (donde el final ya bajó 12 dB,
+como mucho 12 s antes). Cada tema se lleva a -16 LUFS (entre -12 y +6 dB, sin pasar de 1 dB bajo el máximo). Dos
+platos: el siguiente se decodifica 5 s antes y entra en su punto mientras el actual se funde. El título sale a las
+salidas cuando el tema empieza a sonar; un archivo que no se puede decodificar no llega a los oyentes, y tras tres
+fallos seguidos la cabina espera unos segundos.
+
+Modos: automático (cuando la cola baja de tres temas elige al azar, sin repetir lo reciente ni el mismo artista dos
+veces seguidas) y asistido (solo la cola del operador, y se detiene al terminarla). La cola, el modo y lo que sonaba
+quedan en `auto.json` junto a los ajustes, y la biblioteca en `library.json`: al reabrir sigue donde estaba.
+
 ## Instalador de Windows
 
 ```bash

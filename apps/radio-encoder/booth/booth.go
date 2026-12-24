@@ -10,8 +10,10 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 
 	"nodo/radioenc/engine"
+	"nodo/radioenc/playout"
 	"nodo/radioenc/wg"
 )
 
@@ -45,6 +47,11 @@ type Booth struct {
 	// link is the running tunnel; tunErr why it could not start.
 	link   *wg.Link
 	tunErr string
+	// lib and auto are the automation: the library and its player, the input "auto".
+	lib  *playout.Library
+	auto *playout.Player
+	// player is auto for the engine's input, read without b.mu (Close holds it while the engine stops).
+	player atomic.Pointer[playout.Player]
 }
 
 // Open loads the settings at path (or starts empty) for an engine that encodes with ffmpeg.
@@ -70,6 +77,7 @@ func (b *Booth) Start(ctx context.Context) {
 	defer b.mu.Unlock()
 	b.ctx = ctx
 	b.startTunnel()
+	b.startAuto()
 	b.restart()
 }
 
@@ -93,6 +101,9 @@ func (b *Booth) Close() {
 		b.eng.Stop()
 		b.eng = nil
 	}
+	if b.auto != nil {
+		b.auto.Close()
+	}
 }
 
 // restart starts an engine for the current settings, keeping on air and the title. b.mu is held.
@@ -110,6 +121,7 @@ func (b *Booth) restart() {
 		return
 	}
 	b.engErr = ""
+	e.SetOpen(b.openInput)
 	ctx, cancel := context.WithCancel(b.ctx)
 	b.eng, b.stop = e, cancel
 	e.Start(ctx)

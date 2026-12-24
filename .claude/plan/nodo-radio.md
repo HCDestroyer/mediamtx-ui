@@ -486,4 +486,13 @@ servidor aún no ofrece «Fuentes solo por el túnel» ni ve el estado de la cab
 conexiones fuera del túnel siguen valiendo (pedido del usuario, 2026-12-23): la cabina manda directo lo que no apunta
 al túnel, y «Fuentes solo por el túnel» será una opción del servidor, apagada por defecto.
 
-Siguen: la automatización v1 (sección 4c) y firmar el instalador.
+Automatización v1, primera parte (sección 4c, 2026-12-23): paquete `playout/` en la cabina. Biblioteca por carpetas
+(etiquetas y duración con el FFmpeg de la cabina, guardada en `library.json`), medición de cada tema antes de su
+turno (BS.1770 con compuertas, entrada/final del sonido, punto de mezcla donde el final bajó 12 dB, ganancia a
+-16 LUFS), dos platos con mezcla en su punto, cola con hora prevista, modos automático y asistido, relleno al azar
+sin repetir lo reciente ni el artista, registro de lo que sonó, títulos a las salidas al empezar a sonar, y vuelta
+donde estaba al reabrir. Es la entrada «auto» del motor; páginas «Automatización» y «Biblioteca». El FFmpeg de la
+cabina ahora decodifica MP3, AAC/ALAC, FLAC, Vorbis, Opus y PCM. Falta de la v1: cartuchera, eventos a hora fija,
+micrófono con ducking, informe del registro y salida de monitor (WASAPI render); marcas editables con forma de onda.
+
+Siguen: el resto de la v1 de la automatización y firmar el instalador.

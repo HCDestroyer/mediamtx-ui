@@ -17,6 +17,7 @@ export function AudioPage({ state, settings, onSaved }: Props) {
       { id: "default", label: A.defaultInput },
       { id: "loopback", label: A.defaultLoopback },
       { id: "tone", label: A.tone },
+      { id: "auto", label: A.auto },
     ];
     for (const d of devices.data?.devices ?? []) list.push({ id: d.id, label: d.loopback ? fmt(A.loopback, { name: d.name }) : d.name });
     if (!list.some((o) => o.id === settings.input)) list.push({ id: settings.input, label: settings.input });

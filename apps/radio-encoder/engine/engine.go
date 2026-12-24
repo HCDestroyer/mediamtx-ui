@@ -166,6 +166,9 @@ func New(cfg Config, ffmpeg, version string) (*Engine, error) {
 	return e, nil
 }
 
+// SetOpen changes how the engine opens its input, before Start: the booth adds its automation ("auto").
+func (e *Engine) SetOpen(open func(string) (capture.Source, error)) { e.open = open }
+
 // Start opens the input and starts the outputs; they connect while the booth is on the air.
 func (e *Engine) Start(ctx context.Context) {
 	ctx, e.cancel = context.WithCancel(ctx)

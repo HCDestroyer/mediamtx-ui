@@ -50,7 +50,7 @@ PKG_CONFIG_LIBDIR=$D/lib/pkgconfig ./configure --target-os=mingw32 --arch=x86_64
   --enable-decoder=pcm_f32le,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f64le,pcm_u8,pcm_s16be,pcm_s24be,mp3float,mp2float,aac,alac,flac,vorbis,opus \
   --enable-parser=mpegaudio,aac,flac,vorbis,opus \
   --enable-encoder=aac,libmp3lame,libopus,pcm_f32le \
-  --enable-muxer=adts,mp3,ogg,mpegts,f32le,ffmetadata \
+  --enable-muxer=adts,mp3,ogg,mpegts,pcm_f32le,ffmetadata \
   --enable-filter=aresample,aformat,anull \
   --enable-swresample > /src/configure.log 2>&1 || { tail -n 30 /src/configure.log ffbuild/config.log; exit 1; }
 grep -E "^License|^External libraries" -A1 /src/configure.log

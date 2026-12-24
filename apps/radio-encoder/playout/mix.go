@@ -1,0 +1,184 @@
+package playout
+
+import (
+	"sync"
+	"time"
+
+	"nodo/radioenc/capture"
+)
+
+// render makes the next frames of the station: the current track, and the next one over it while the current
+// fades. It never waits: a deck that is not ready sounds as silence.
+func (p *Player) render(frames int) []float32 {
+	out := make([]float32, frames*Channels)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	done := 0
+	for done < frames {
+		if p.cur == nil {
+			if !p.playing || time.Now().Before(p.holdUntil) || !p.advanceLocked() {
+				break
+			}
+		}
+		// Decode the next track ahead of its turn.
+		if p.next == nil && p.playing && p.cur.mix-p.cur.pos < preload {
+			p.openNextLocked()
+		}
+		// Its turn: it comes in while the current one fades out over what is left of it.
+		if p.next != nil && !p.next.sounding && (p.cur.pos >= p.cur.mix || p.cur.done()) {
+			p.cur.fadeOut(p.cur.out - p.cur.pos)
+			p.startLocked(p.next)
+		}
+		n := frames - done
+		if p.next == nil || !p.next.sounding { // stop at the mix point, to bring the next track in exactly there
+			if left := int((p.cur.mix - p.cur.pos) * Rate); left > 0 && left < n {
+				n = left
+			}
+		}
+		dst := out[done*Channels : (done+n)*Channels]
+		p.cur.take(dst, n)
+		p.announceLocked(p.cur)
+		if p.next != nil && p.next.sounding {
+			p.next.take(dst, n)
+			p.announceLocked(p.next)
+		}
+		done += n
+		if p.cur.done() {
+			p.cur.close()
+			p.checkLocked(p.cur)
+			p.cur = nil
+			if p.next != nil && p.next.sounding {
+				p.cur, p.next = p.next, nil
+				p.fillLocked()
+			}
+			p.changed()
+		}
+	}
+	return out
+}
+
+// advanceLocked starts the next track when nothing plays; false when there is none (the assisted mode then stops).
+func (p *Player) advanceLocked() bool {
+	if p.next == nil {
+		p.openNextLocked()
+	}
+	if p.next == nil {
+		if p.mode == ModeAssisted {
+			p.playing = false
+			p.changed()
+		}
+		return false
+	}
+	p.startLocked(p.next)
+	p.cur, p.next = p.next, nil
+	p.fillLocked()
+	return true
+}
+
+// openNextLocked takes the head of the queue onto the free deck.
+func (p *Player) openNextLocked() {
+	p.fillLocked()
+	if len(p.queue) == 0 {
+		return
+	}
+	it := p.queue[0]
+	p.queue = p.queue[1:]
+	if t, ok := p.lib.Track(it.Track.Path); ok { // what was measured since it was queued
+		it.Track = t
+	}
+	p.nextIt = it
+	p.next = openDeck(p.ctx, &p.wg, p.ffmpeg, it.Track, it.start)
+	p.fillLocked()
+}
+
+// startLocked gives a deck its turn: it is mixed into the station from now on.
+func (p *Player) startLocked(d *deck) {
+	d.sounding = true
+	p.changed()
+}
+
+// announceLocked sends a deck's title and logs it once it has given its first sound: a file that cannot be
+// decoded never reaches the listeners' screens.
+func (p *Player) announceLocked(d *deck) {
+	if d.announced || d.given == 0 {
+		return
+	}
+	d.announced = true
+	p.log = append(p.log, Played{Name: d.t.Name(), Path: d.t.Path, At: time.Now()})
+	if len(p.log) > history {
+		p.log = p.log[len(p.log)-history:]
+	}
+	if p.onTitle != nil {
+		go p.onTitle(d.t.Name())
+	}
+	p.changed()
+}
+
+// checkLocked looks at a deck that ended: one that gave no sound failed. After three failures in a row the
+// player waits a few seconds before the next try, rather than running through the whole library.
+func (p *Player) checkLocked(d *deck) {
+	if d.given > 0 {
+		p.failures, p.lastErr = 0, ""
+		return
+	}
+	p.failures++
+	p.lastErr = d.t.Name()
+	if e := d.error(); e != "" {
+		p.lastErr += ": " + e
+	}
+	if p.failures >= 3 {
+		p.holdUntil = time.Now().Add(failWait)
+	}
+}
+
+// Source is the player as an input of the engine. The engine may close it (to open another input) without
+// stopping the automation.
+func (p *Player) Source() capture.Source {
+	return &source{p: p, closed: make(chan struct{})}
+}
+
+type source struct {
+	p      *Player
+	start  time.Time
+	sent   int64
+	once   sync.Once
+	closed chan struct{}
+}
+
+func (s *source) Format() capture.Format { return capture.Format{Rate: Rate, Channels: Channels} }
+func (s *source) Name() string           { return "Automatización" }
+
+func (s *source) Close() error {
+	s.once.Do(func() { close(s.closed) })
+	return nil
+}
+
+// Read gives the frames due by now, at least 10 ms of them, paced by the clock like a sound card.
+func (s *source) Read() ([]float32, error) {
+	if s.start.IsZero() {
+		s.start = time.Now()
+	}
+	block := int64(Rate / 100)
+	for {
+		select {
+		case <-s.closed:
+			return nil, capture.ErrClosed
+		default:
+		}
+		due := int64(time.Since(s.start).Seconds() * Rate)
+		if n := due - s.sent; n >= block {
+			n = min(n, block*10)
+			s.sent += n
+			if due-s.sent > Rate { // far behind (the computer slept): skip ahead rather than rush
+				s.sent = due
+			}
+			return s.p.render(int(n)), nil
+		}
+		wait := time.Duration(float64(s.sent+block-due) / Rate * float64(time.Second))
+		select {
+		case <-s.closed:
+			return nil, capture.ErrClosed
+		case <-time.After(wait):
+		}
+	}
+}
