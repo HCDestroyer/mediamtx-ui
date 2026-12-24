@@ -2,7 +2,8 @@
 
 El codificador de cabina de Nodo Radio. Toma el sonido de la cabina y lo manda a Nodo Radio, o a cualquier servidor
 Icecast o SRT. Instalado en Windows es «Nodo Radio Cabina», con su ventana (WebView2 + HeroUI); el mismo programa es
-la cabina en la nube y la línea de comandos.
+la cabina en la nube y la línea de comandos. Para usarla, está la
+[guía para el operador](../../docs/nodo-radio-guia.md); aquí va cómo funciona por dentro.
 
 - **Entrada**: una entrada de la tarjeta de sonido (micrófono, línea, consola USB) o **lo que suena** por una salida
   (*loopback* de WASAPI): se toma lo que reproduce ZaraRadio, RadioBOSS o cualquier programa sin cables ni «Mezcla

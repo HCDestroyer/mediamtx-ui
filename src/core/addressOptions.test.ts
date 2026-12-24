@@ -22,7 +22,7 @@ describe("splitAddress / joinAddress", () => {
 
   it("round-trips any address unchanged", () => {
     for (const url of [
-      "srt://172.27.2.3:20076#mode=caller&latency=2000",
+      "srt://10.0.0.1:20076#mode=caller&latency=2000",
       "udp://enp3s0@239.255.1.74:1234#no_sync",
       "srt://host:9000?streamid=x&latency=300#latency=500",
       "https://cdn/x/index.m3u8#headers=X-Token: a%26b|Origin: https://s&ua=Mozilla/5.0",
@@ -43,8 +43,8 @@ describe("applyOptions", () => {
   });
 
   it("changes values in place, removes cleared ones and keeps unknown options", () => {
-    const url = "srt://172.27.2.3:20076#foo=1&mode=caller&bar&latency=2000";
-    expect(applyOptions(url, { mode: "listener", latency: undefined, timeout: "5000" })).toBe("srt://172.27.2.3:20076#foo=1&mode=listener&bar&timeout=5000");
+    const url = "srt://10.0.0.1:20076#foo=1&mode=caller&bar&latency=2000";
+    expect(applyOptions(url, { mode: "listener", latency: undefined, timeout: "5000" })).toBe("srt://10.0.0.1:20076#foo=1&mode=listener&bar&timeout=5000");
   });
 
   it("drops the # when every option is removed", () => {

@@ -1,0 +1,203 @@
+# Nodo Radio: guía para el operador
+
+Cómo poner una emisora al aire con Nodo Radio y usar lo que trae: el servidor (con su panel) y **Nodo Radio Cabina**, el
+programa de la cabina. Los detalles técnicos de la cabina están en [su guía](../apps/radio-encoder/README.md) y el
+avance del proyecto en el [plan](../.claude/plan/nodo-radio.md).
+
+Las direcciones de esta guía son de ejemplo: `radio.example` es tu servidor de radio.
+
+## Dónde está cada cosa
+
+**En el panel del servidor**
+
+| Menú | Qué hay |
+|---|---|
+| Emisoras | Cada emisora con lo que suena, sus cabinas por prioridad, oyentes, grabaciones, página y «Cómo conectar» |
+| Audiencia | Cuánta gente escucha, a qué horas, con qué y en qué calidad; descarga para la hoja de cálculo |
+| Ajustes de radio | Puertos, dirección pública, licencia, avisos al celular y el instalador para las cabinas |
+
+**En la cabina**
+
+| Página | Qué hay |
+|---|---|
+| Al aire | El botón para salir al aire, los niveles y el título de lo que suena |
+| Automatización, Biblioteca, Listas | La música que la cabina pone sola, y el micrófono |
+| Cartuchera, Eventos, Publicidad | Cortinas, lo que pasa a hora fija, y las cuñas con su informe |
+| Audio | De dónde toma el sonido, el nivelador, el limitador y el monitor |
+| Salidas, Red | Los servidores a los que manda, la prueba de conexión y el túnel |
+| Ajustes | Cómo se comporta el programa, la versión nueva y la copia de los ajustes |
+
+## Primera emisora, paso a paso
+
+1. En el panel, **Emisoras → Nueva emisora**: escribe el nombre y guarda. Con eso ya tiene su punto de montaje y la
+   contraseña de su primera cabina.
+2. Toca **Cómo conectar** y elige el programa: ZaraRadio, BUTT, RadioBOSS, Mixxx, SRT u otro. Ahí están los datos para
+   copiar.
+3. Con **Nodo Radio Cabina**: en **Salidas → Agregar salida** pega o escribe esos datos. SRT es lo más estable por
+   internet. En **Red → Probar conexión** se ve si llega y si la clave es la correcta, sin salir al aire.
+4. En **Audio** elige la entrada (abajo) y en **Al aire** toca **SALIR AL AIRE**.
+5. De vuelta en **Cómo conectar**, copia la **dirección para los oyentes** y dásela a TuneIn, a los directorios y a tu
+   web. Lleva una clave al azar para que nadie la adivine por el nombre; si se filtra, «Cambiar la dirección» deja la
+   vieja sin efecto al instante.
+
+Usa el mismo formato y la misma calidad en todas las cabinas de una emisora: si cambian, algunos reproductores se
+cortan al pasar de una a otra. MP3 de 128 kbps lo entienden todos; AAC de 64 suena parecido con la mitad de datos.
+
+## De dónde toma el sonido la cabina
+
+| Si la radio tiene | Entrada en «Audio» |
+|---|---|
+| Consola | La entrada de línea, o el USB de la consola, conectada a su salida de programa |
+| ZaraRadio u otro programa, sin consola | «Lo que suena en los parlantes». Dale a ZaraRadio una salida de sonido solo para él, o también saldrán los sonidos de Windows |
+| Nada: la cabina pone la música | «Automatización de la cabina» |
+
+**Nivelar el volumen** sirve para la consola, una línea o ZaraRadio. Con la automatización no hace falta: ya iguala sus
+temas. El **limitador** conviene dejarlo encendido.
+
+## Que la radio nunca se calle
+
+- **Varias cabinas**: en **Editar → Cabinas y entradas** cada una tiene su contraseña y su prioridad. Va al aire la de
+  mayor prioridad que esté transmitiendo; al irse, la siguiente toma el aire sola. Así un estudio móvil se superpone a
+  la programación base.
+- **Relevo**: una entrada que toma el stream de otro servidor, como respaldo.
+- **Audio de espera**: uno o varios audios que suenan cuando no transmite nadie. Súbelos en el formato de la cabina.
+- **Detector de silencio**: si la cabina al aire manda silencio, toma el aire la siguiente o el audio de espera.
+- **Avisos al celular** (Ajustes de radio): por Telegram o a un webhook, cuando una emisora se queda sin cabina o en
+  silencio, y cuando vuelve. Guarda y usa **Mandar una prueba**. En cada emisora se pueden apagar, y en cada cabina
+  está «Avisar si se desconecta».
+
+## Automatización
+
+1. En **Biblioteca** agrega la carpeta de la música. Cada subcarpeta (Éxitos, Baladas, Identificaciones…) es una
+   categoría.
+2. En **Audio** elige «Automatización de la cabina» y en **Automatización** toca **Reproducir**. En modo **Automático**
+   nunca se detiene; en **Asistido** toca solo lo que pones en la cola.
+3. Opcional: el **reloj de rotación** dice en qué orden van las categorías a cada hora, y las **marcas** de un tema
+   ajustan dónde entra, dónde se mezcla y con qué volumen.
+
+- **Listas**: programas que preparas una vez y mandas a la cola a mano o con un evento. Importa y descarga M3U.
+- **Eventos**: a una hora, tocar un archivo, cargar una lista, decir la hora, arrancar o parar.
+- **Cartuchera**: las teclas F1 a F12 tocan cortinas y efectos sobre la música.
+
+Si la cabina se cierra o se va la luz, al abrirla sigue con la misma cola y por donde iba.
+
+## Publicidad y constancia
+
+1. **Publicidad → Cuñas**: anunciante, archivo y, si quieres, desde y hasta cuándo.
+2. **Tandas**: las horas, los días y qué cuñas suenan, todas o por turnos. La tanda espera el final del tema, salvo que
+   marques que lo corte.
+3. **Informe**: sale de lo que de verdad sonó. Una cuña cortada, o que sonó sin ninguna salida al aire, no cuenta como
+   emitida. Se descarga por fechas y anunciante.
+
+## Para los oyentes
+
+- **Página pública** (Editar → Página pública): un reproductor con tu logo, tu color y los últimos temas. En **Página**
+  están el enlace para compartir y el código para ponerlo dentro de tu web.
+- **HLS**: la dirección que termina en `.m3u8`, en «Cómo conectar». No se corta al pasar de wifi a datos; a cambio se
+  oye unos 20 segundos después.
+- **Otras calidades** (Editar): por ejemplo AAC de 48 kbps para celulares. Las hace el servidor y necesita FFmpeg.
+- **Página de estado** e índice del puerto de radio: solo muestran las emisoras marcadas como públicas.
+
+## Grabaciones y audiencia
+
+**Grabación del aire** (Editar) guarda lo que oyen los oyentes, en archivos de una hora, los días que elijas; pon un
+espacio máximo si el disco es chico. Se escuchan, descargan y borran en **Grabaciones**.
+
+**Audiencia** cuenta una escucha desde los diez segundos. No guarda la dirección de nadie. Las horas son las del servidor.
+
+## Puertos
+
+| Puerto | Para qué | Quién debe llegar |
+|---|---|---|
+| 8000 TCP | Oyentes, página pública, HLS y cabinas por Icecast | Todos |
+| 8001 TCP | Codificadores SHOUTcast v1 (ZaraRadio). Se puede apagar | Las cabinas |
+| 8890 UDP (SRT) | Cabinas por SRT | Las cabinas |
+| El del panel, TCP | Administrar | Solo tú |
+
+Los puertos se cambian en **Ajustes de radio**. Si una cabina está en una red que no quieres abrir, únela con el
+**túnel WireGuard** (Red → Túnel, con el código que da el servidor en Ajustes → Túneles): el audio va cifrado y no hace
+falta abrir puertos en la cabina.
+
+## Poner la radio en https
+
+Hace falta si tu web usa https: el navegador no deja sonar en ella un reproductor que llega por http. Pon un proxy con
+certificado **en la misma máquina** que la radio y escribe la dirección nueva en **Ajustes de radio → Dirección
+pública** (`https://radio.example`).
+
+Con nginx:
+
+```nginx
+server {
+  listen 443 ssl;
+  server_name radio.example;
+  ssl_certificate     /etc/letsencrypt/live/radio.example/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/radio.example/privkey.pem;
+
+  location / {
+    proxy_pass http://127.0.0.1:8000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off;            # el audio pasa al instante
+    proxy_request_buffering off;    # también el que manda una cabina
+    client_max_body_size 0;
+    proxy_read_timeout 1h;
+    proxy_send_timeout 1h;
+  }
+}
+```
+
+Con Caddy, que saca el certificado solo:
+
+```
+radio.example {
+  reverse_proxy 127.0.0.1:8000 {
+    flush_interval -1
+  }
+}
+```
+
+- **`X-Forwarded-For` tiene que llevar la dirección real del oyente.** Nodo Radio solo le cree a un proxy de la misma
+  máquina, y solo a la última dirección. Sin ella, todos los oyentes parecen uno solo: la audiencia sale mal y las
+  claves equivocadas de uno frenan a los demás.
+- nginx cuenta dos conexiones por oyente: sube `worker_connections` (y el límite de archivos abiertos) para miles.
+- **Las cabinas no van por el proxy**: ZaraRadio, BUTT y otros hablan el protocolo viejo de Icecast, que un proxy web
+  no entiende. Mándalas por SRT, o por Icecast directo al puerto 8000. Con una dirección pública https, «Cómo conectar»
+  muestra el puerto 443: en esos programas escribe 8000.
+
+## La cabina en la nube
+
+El mismo programa de la cabina corre en un servidor y se maneja desde el navegador, también en el celular. Es la forma
+de tener la automatización encendida sin una computadora en la radio.
+
+```
+nodo-radio-encoder password -settings cabina.json      # pide la clave
+nodo-radio-encoder serve -listen 127.0.0.1:8095 -settings cabina.json
+```
+
+Escucha solo en esa máquina: ponle delante el mismo proxy de arriba, con otro nombre (`cabina.example`) y el puerto
+8095. Los encabezados `X-Forwarded-For` y `X-Forwarded-Proto` valen igual: el primero para contar bien los intentos de
+clave, el segundo para que la sesión viaje solo por https. Necesita FFmpeg instalado.
+
+## Copias y versiones nuevas
+
+- **La cabina**: Ajustes → «Guardar una copia» baja un archivo con todo lo configurado. Lleva las claves de tus
+  emisoras, así que guárdalo bien. No lleva los audios.
+- **Versión nueva de la cabina**: sube el instalador en **Ajustes de radio → Programa de las cabinas**. Cada cabina lo
+  avisa y lo descarga cuando quiera el operador; al abrirlo la cabina se cierra y sale del aire hasta que vuelve.
+- **Dos emisoras en una computadora**: `nodo-radio-cabina.exe window -settings C:\Radio\segunda.json` abre otra cabina.
+  Cada archivo de ajustes va en su propia carpeta.
+
+## Si algo falla
+
+| Qué pasa | Qué mirar |
+|---|---|
+| La salida dice «Reintentando» | Red → Probar conexión: dice en qué paso falla (nombre, conexión o clave) |
+| Se corta por ratos | Red → Medir subida. Baja la calidad o pasa la salida a SRT |
+| Al aire, pero sin sonido | Los niveles en «Al aire»: si no se mueven, la entrada de Audio es otra |
+| Suena lo que no debía | Con «Lo que suena en los parlantes» sale todo lo de esa salida, también los avisos de Windows |
+| No salen los títulos por SRT | El «Puerto web de la emisora» en la salida: es el puerto de la radio (8000), y hay que llegar a él |
+| La página o el reproductor no suena en tu web | La web es https y la radio http: mira «Poner la radio en https» |
+| Una calidad no arranca | Falta FFmpeg en el servidor |
+| «Modo demo» | Sin licencia: 1 emisora, 10 oyentes y 1 calidad. Se pone en Ajustes de radio |

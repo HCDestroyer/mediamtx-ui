@@ -33,7 +33,7 @@ export function LoginPage({ session, onIn }: { session: Session; onIn: () => voi
         </Card.Header>
         <Card.Content>
           <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void enter(); }}>
-            <TextField type="password" value={password} onChange={setPassword} isInvalid={!!error} isDisabled={!session.password} autoFocus>
+            <TextField type="password" value={password} onChange={setPassword} validationBehavior="aria" isInvalid={!!error} isDisabled={!session.password} autoFocus>
               <Label>{L.password}</Label>
               <Input autoComplete="current-password" data-testid="booth-password" />
               <FieldError>{error}</FieldError>

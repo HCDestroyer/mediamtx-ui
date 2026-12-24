@@ -80,7 +80,7 @@ function PasswordCard() {
       </Card.Header>
       <Card.Content>
         <form className="flex max-w-sm flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void change(); }}>
-          <TextField type="password" value={current} onChange={setCurrent} isInvalid={!!error}>
+          <TextField type="password" value={current} onChange={setCurrent} validationBehavior="aria" isInvalid={!!error}>
             <Label>{S.current}</Label>
             <Input autoComplete="current-password" data-testid="booth-password-current" />
             <FieldError>{error}</FieldError>

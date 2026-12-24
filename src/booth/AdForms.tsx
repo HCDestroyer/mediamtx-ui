@@ -73,7 +73,7 @@ export function BreakForm({ value, spots, onSave, onCancel }: BreakProps) {
           <Input placeholder={T.namePlaceholder} data-testid="booth-break-name" />
         </TextField>
         <div className="flex flex-col gap-1">
-          <TextField value={times} onChange={setTimes} isInvalid={!!read.bad} className="max-w-xl">
+          <TextField value={times} onChange={setTimes} validationBehavior="aria" isInvalid={!!read.bad} className="max-w-xl">
             <Label className="text-xs">{T.times}</Label>
             <Input placeholder="08:00 08:30 09:00" data-testid="booth-break-times" />
           </TextField>

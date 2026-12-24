@@ -116,7 +116,7 @@ export const ADDRESS_KINDS: AddressKind[] = [
       PNR,
     ],
     examples: [
-      "srt://172.27.2.3:20001#mode=caller&latency=3000",
+      "srt://10.0.0.1:20001#mode=caller&latency=3000",
       "srt://@:9000#mode=listener&latency=500",
       "srt://203.0.113.10:9000#latency=1000&passphrase=0123456789",
       "srt://:9100#mode=listener&latency=200&pbkeylen=32&passphrase=0123456789",

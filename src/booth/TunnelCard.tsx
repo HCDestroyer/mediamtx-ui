@@ -77,7 +77,7 @@ export function TunnelCard({ settings, onSaved }: Props) {
         {!data ? null : !data.joined ? (
           <div className="flex flex-col gap-3">
             <p className="text-sm text-[var(--muted)]">{T.how}</p>
-            <TextField value={code} onChange={(v) => { setCode(v); setError(""); }} isInvalid={!!error}>
+            <TextField value={code} onChange={(v) => { setCode(v); setError(""); }} validationBehavior="aria" isInvalid={!!error}>
               <Label>{T.code}</Label>
               <TextArea rows={3} spellCheck={false} className="font-mono text-xs" placeholder="nodo-wg1:…" autoComplete="off" data-testid="booth-tunnel-code" />
               <FieldError>{error}</FieldError>

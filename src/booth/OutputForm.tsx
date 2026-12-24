@@ -89,7 +89,7 @@ export function OutputForm({ initial, onSave, onCancel }: { initial: Output; onS
             </div>
           ) : null}
           <div className="flex flex-wrap items-end gap-2 border-t border-[var(--border)] pt-3">
-            <TextField value={paste} onChange={(v) => { setPaste(v); setPasteError(false); }} isInvalid={pasteError} className="min-w-0 flex-1 basis-72">
+            <TextField value={paste} onChange={(v) => { setPaste(v); setPasteError(false); }} validationBehavior="aria" isInvalid={pasteError} className="min-w-0 flex-1 basis-72">
               <Label className="text-xs">{F.paste}</Label>
               <Input placeholder={F.pasteHelp} spellCheck={false} autoCapitalize="none" />
             </TextField>

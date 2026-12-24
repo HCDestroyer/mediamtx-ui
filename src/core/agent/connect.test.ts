@@ -101,18 +101,18 @@ describe("detectEmbeddedAgent", () => {
 
 describe("loopbackMismatch", () => {
   it("warns when the address means this device but the panel is not on the server", () => {
-    expect(loopbackMismatch("127.0.0.1:9980", "172.27.2.3", false)).toBe(true);
+    expect(loopbackMismatch("127.0.0.1:9980", "10.0.0.1", false)).toBe(true);
     expect(loopbackMismatch("http://localhost:9980", "panel.example.com", false)).toBe(true);
     expect(loopbackMismatch("127.0.0.1:9980", "127.0.0.1", true)).toBe(true); // the phone app is never on the server
   });
   it("stays quiet when the browser really is on the server, or the address is a real one", () => {
     expect(loopbackMismatch("127.0.0.1:9980", "127.0.0.1", false)).toBe(false);
     expect(loopbackMismatch("localhost:9980", "localhost", false)).toBe(false);
-    expect(loopbackMismatch("172.27.2.3:9980", "172.27.2.3", false)).toBe(false);
-    expect(loopbackMismatch("", "172.27.2.3", false)).toBe(false);
+    expect(loopbackMismatch("10.0.0.1:9980", "10.0.0.1", false)).toBe(false);
+    expect(loopbackMismatch("", "10.0.0.1", false)).toBe(false);
   });
   it("recognises the loopback spellings", () => {
     for (const h of ["localhost", "127.0.0.1", "127.1.2.3", "::1", "[::1]"]) expect(isLoopbackHost(h)).toBe(true);
-    expect(isLoopbackHost("172.27.2.3")).toBe(false);
+    expect(isLoopbackHost("10.0.0.1")).toBe(false);
   });
 });

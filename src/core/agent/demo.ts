@@ -151,7 +151,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
   let auditSeq = 3;
   const auditLog: AuditEntry[] = [
     { id: 3, at: new Date(now() - 60_000).toISOString(), kind: "service", level: "warn", service: "canal63", message: "Entrada 1 sin datos: se pasa a la entrada 2" },
-    { id: 2, at: new Date(now() - 3_600_000).toISOString(), kind: "change", level: "info", actor: "admin", ip: "172.27.2.10", service: "canal63", action: "service.update", message: "service edited", detail: ["outputs", "profile"] },
+    { id: 2, at: new Date(now() - 3_600_000).toISOString(), kind: "change", level: "info", actor: "admin", ip: "10.0.0.10", service: "canal63", action: "service.update", message: "service edited", detail: ["outputs", "profile"] },
     { id: 1, at: new Date(now() - 7_200_000).toISOString(), kind: "system", level: "info", action: "agent.start", message: "agent started" },
   ];
   const record = (e: Omit<AuditEntry, "id" | "at" | "level"> & { level?: AuditEntry["level"] }) =>

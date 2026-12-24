@@ -561,7 +561,7 @@ Esta es la lista cerrada, en orden; lo demás de este plan queda para después d
    - Copia: un archivo con los ajustes y los archivos de la automatización (`booth/backup.go`). Lleva las claves de las
      salidas; no lleva el túnel, la clave de la nube ni los audios. Restaurar pide estar fuera del aire, revisa todo
      antes de tocar nada y deja lo anterior en `cabina-antes.json`.
-10. [ ] Revisión final: código, seguridad, carga, e2e del panel y de la cabina, guía de uso.
+10. [x] Revisión final: código, seguridad, carga, e2e del panel y de la cabina, guía de uso.
     - [x] Revisión del servidor (2026-12-24). Corregido: cambiar el puerto de radio podía dejar colgado el módulo;
       cabeceras de petición sin límite de tamaño; probar claves sin decir la emisora no contaba como intento;
       `X-Forwarded-For` falseable detrás de un proxy (vale la última dirección, la que escribe el proxy); sin tope de
@@ -580,6 +580,8 @@ Esta es la lista cerrada, en orden; lo demás de este plan queda para después d
       SIGTERM, disco lleno al salir del aire, tema perdido al cerrar en la mezcla y otros menores.
     - [ ] Firma propia del instalador: hoy la cabina comprueba que llegó entero, no quién lo hizo. Va con el certificado,
       que lo pone el usuario.
-    - [ ] e2e y guía de uso.
+    - [x] e2e del panel (`e2e/radio.e2e.cjs`) y de la cabina (`e2e/booth.e2e.cjs`), y la guía de uso
+      ([docs/nodo-radio-guia.md](../../docs/nodo-radio-guia.md)). La prueba de la cabina encontró que, tras una clave
+      equivocada, la correcta no entraba hasta recargar la página: corregido.
 
 Necesita al usuario: certificado para firmar el instalador, la release y oír el monitor en una cabina real.
