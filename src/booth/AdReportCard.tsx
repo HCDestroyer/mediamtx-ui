@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Button, Card, Chip, Input, Label, ListBox, Select, Spinner, TextField } from "@heroui/react";
 import { Download } from "lucide-react";
 import { api, reportUrl, type AdReport } from "./api";
-import { B, errorText, fmt, num } from "./common";
+import { B, errorText, fmt, num, useCanSave } from "./common";
 import { dayText, rangeDays, type ReportRange } from "./lists";
 import { boothLists } from "../i18n/es/boothLists";
 
@@ -12,6 +12,7 @@ const PAGE = 100;
 
 /** What went out between two days, from the broadcast log: how often each spot, and each time it did. */
 export function AdReportCard() {
+  const canSave = useCanSave();
   const [days, setDays] = useState(() => rangeDays("month", new Date()));
   const [who, setWho] = useState("");
   const [rep, setRep] = useState<AdReport | null>(null);
@@ -49,9 +50,9 @@ export function AdReportCard() {
               </ListBox>
             </Select.Popover>
           </Select>
-          <Button variant="secondary" isDisabled={!plays.length} onPress={() => { window.location.href = reportUrl(days.from, days.to, who); }} data-testid="booth-report-download">
+          {!canSave ? null : <Button variant="secondary" isDisabled={!plays.length} onPress={() => { window.location.href = reportUrl(days.from, days.to, who); }} data-testid="booth-report-download">
             <Download size={14} aria-hidden />{R.download}
-          </Button>
+          </Button>}
         </div>
         {error ? <p className="text-sm text-[var(--warning)]">{error}</p> : !rep ? <Spinner aria-label={B.loading} /> : plays.length === 0 ? (
           <p className="text-sm text-[var(--muted)]">{R.none}</p>

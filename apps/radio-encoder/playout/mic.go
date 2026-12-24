@@ -113,6 +113,13 @@ func (p *Player) Mic() MicStatus {
 	return st
 }
 
+// LogMic writes in the broadcast log a microphone that is not the player's own (a phone's).
+func (p *Player) LogMic(name, from string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.recordLocked(Played{Name: "Micrófono: " + name, Path: from, At: time.Now(), Kind: KindMic})
+}
+
 func (p *Player) micOnLocked() bool { return p.mic != nil }
 
 // MicOn says whether the microphone is open.

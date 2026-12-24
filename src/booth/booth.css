@@ -3,6 +3,7 @@
 @import "../styles/index.css";
 @source "../components/Choice.tsx";
 @source "../components/NodoRadioLogo.tsx";
+@source "../components/NodoRadioMark.tsx";
 @source "../components/ResponsiveOverlay.tsx";
 @source "../components/SwitchField.tsx";
 

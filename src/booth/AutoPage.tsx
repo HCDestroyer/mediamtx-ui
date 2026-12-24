@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, Download, ListPlus, Play, SkipForward, Square, X } 
 import { api, logUrl, minutes, trackName, type AutoMode, type AutoStatus, type PlayingTrack, type QueueItem, type Settings } from "./api";
 import { MicCard } from "./MicCard";
 import { RotationCard } from "./RotationCard";
-import { B, clock, errorText, fmt, usePoll } from "./common";
+import { B, clock, errorText, fmt, useCanSave, useOnPhone, usePoll } from "./common";
 import { Choice } from "../components/Choice";
 import { boothAuto } from "../i18n/es/boothAuto";
 import { boothLists } from "../i18n/es/boothLists";
@@ -16,6 +16,7 @@ type Props = { settings: Settings; onSaved: () => void };
 /** The automation: what plays, what comes and when, and its buttons. */
 export function AutoPage({ settings, onSaved }: Props) {
   const auto = usePoll(api.auto, 500);
+  const phone = useOnPhone();
   const st = auto.data;
   const run = async (f: () => Promise<unknown>) => {
     try {
@@ -26,7 +27,7 @@ export function AutoPage({ settings, onSaved }: Props) {
     }
   };
   const useAsInput = () => run(async () => {
-    await api.save({ ...settings, input: "auto" });
+    await (phone ? api.inputAuto() : api.save({ ...settings, input: "auto" }));
     onSaved();
   });
   return (
@@ -192,6 +193,7 @@ function QueueTools({ run }: { run: Run }) {
 
 function LogCard({ st }: { st: AutoStatus }) {
   const log = [...(st.log ?? [])].reverse().slice(0, 10);
+  const canSave = useCanSave();
   const days = usePoll(api.logDays, 60000);
   const [day, setDay] = useState<string | null>(null);
   const list = days.data?.days ?? [];
@@ -212,7 +214,7 @@ function LogCard({ st }: { st: AutoStatus }) {
             ))}
           </ul>
         )}
-        <div className="mt-4 flex flex-col gap-2 border-t border-[var(--border)] pt-4">
+        {!canSave ? null : <div className="mt-4 flex flex-col gap-2 border-t border-[var(--border)] pt-4">
           <p className="text-xs text-[var(--muted)]">{A.downloadHelp}</p>
           {list.length === 0 ? <p className="text-xs text-[var(--muted)]">{A.noDays}</p> : (
             <div className="flex flex-wrap items-end gap-2">
@@ -228,7 +230,7 @@ function LogCard({ st }: { st: AutoStatus }) {
               </Button>
             </div>
           )}
-        </div>
+        </div>}
       </Card.Content>
     </Card>
   );

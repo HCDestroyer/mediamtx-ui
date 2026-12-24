@@ -4,7 +4,7 @@ import { Choice } from "../components/Choice";
 import { AudioWaveform, FolderOpen, ListEnd, ListStart, Plus, RefreshCw, X } from "lucide-react";
 import { api, minutes, trackName, type LibraryStatus, type Track } from "./api";
 import { MarksEditor } from "./MarksEditor";
-import { B, errorText, fmt, num } from "./common";
+import { B, errorText, fmt, num, useOnPhone } from "./common";
 import { boothAuto } from "../i18n/es/boothAuto";
 
 const L = boothAuto.library;
@@ -104,6 +104,7 @@ type Run = (f: () => Promise<unknown>, done?: string) => Promise<void>;
 function Folders({ folders, lib, run }: { folders: string[]; lib: LibraryStatus | null; run: Run }) {
   const [path, setPath] = useState("");
   const canBrowse = !!window.cabinaPickFolder;
+  const phone = useOnPhone();
   const add = async (p: string) => {
     if (!p.trim()) return;
     await run(() => api.setFolders([...folders, p.trim()]), B.saved);
@@ -133,15 +134,15 @@ function Folders({ folders, lib, run }: { folders: string[]; lib: LibraryStatus 
               <li key={f} className="flex items-center gap-2 rounded-lg bg-[var(--surface-secondary)] px-3 py-1.5">
                 <FolderOpen size={14} aria-hidden className="shrink-0 text-[var(--muted)]" />
                 <span className="min-w-0 flex-1 break-all text-sm">{f}</span>
-                <Button isIconOnly size="sm" variant="ghost" aria-label={L.removeFolder}
+                {phone ? null : <Button isIconOnly size="sm" variant="ghost" aria-label={L.removeFolder}
                   onPress={() => void run(() => api.setFolders(folders.filter((x) => x !== f)), B.saved)}>
                   <X size={14} aria-hidden />
-                </Button>
+                </Button>}
               </li>
             ))}
           </ul>
         )}
-        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void add(path); }}>
+        {phone ? null : <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void add(path); }}>
           <TextField value={path} onChange={setPath} className="min-w-0 flex-1 basis-56">
             <Label className="text-xs">{L.folder}</Label>
             <Input placeholder={L.folderPlaceholder} spellCheck={false} data-testid="booth-library-folder" />
@@ -150,7 +151,7 @@ function Folders({ folders, lib, run }: { folders: string[]; lib: LibraryStatus 
             <Button variant="secondary" onPress={() => void browse()}><FolderOpen size={14} aria-hidden />{L.browse}</Button>
           ) : null}
           <Button type="submit" variant="ghost" isDisabled={!path.trim()} data-testid="booth-library-add"><Plus size={14} aria-hidden />{L.add}</Button>
-        </form>
+        </form>}
         {lib?.error ? <p className="break-words text-sm text-[var(--warning)]">{lib.error}</p> : null}
       </Card.Content>
     </Card>

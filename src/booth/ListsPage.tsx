@@ -5,7 +5,7 @@ import { api, listUrl, minutes, trackName, type ListTrack, type SavedList, type 
 import { ResponsiveOverlay } from "../components/ResponsiveOverlay";
 import { ConfirmRemove } from "./ConfirmRemove";
 import { PathField } from "./PathField";
-import { B, errorText, fmt, usePoll } from "./common";
+import { B, errorText, fmt, useCanSave, usePoll } from "./common";
 import { moved } from "./lists";
 import { boothLists } from "../i18n/es/boothLists";
 
@@ -13,6 +13,7 @@ const L = boothLists.lists;
 
 /** The saved lists: programmes to queue whole, by hand or from an event. */
 export function ListsPage() {
+  const canSave = useCanSave();
   const lists = usePoll(api.lists, 15000);
   const [editing, setEditing] = useState<SavedList | null>(null);
   const [importing, setImporting] = useState(false);
@@ -68,7 +69,7 @@ export function ListsPage() {
                         <ListEnd size={14} aria-hidden />{L.queue}
                       </Button>
                       <Button isIconOnly size="sm" variant="ghost" aria-label={L.edit} onPress={() => setEditing(l)}><Pencil size={14} aria-hidden /></Button>
-                      <Button isIconOnly size="sm" variant="ghost" aria-label={L.download} onPress={() => { window.location.href = listUrl(l.id); }}><Download size={14} aria-hidden /></Button>
+                      {!canSave ? null : <Button isIconOnly size="sm" variant="ghost" aria-label={L.download} onPress={() => { window.location.href = listUrl(l.id); }}><Download size={14} aria-hidden /></Button>}
                       <Button isIconOnly size="sm" variant="ghost" aria-label={L.remove} onPress={() => setRemoving(l)}><Trash2 size={14} aria-hidden /></Button>
                     </span>
                   </li>

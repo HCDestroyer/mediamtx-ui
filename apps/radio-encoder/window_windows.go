@@ -75,6 +75,7 @@ func window(args []string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	b.SetHost(start)
+	b.ServeRemote(web.UI())
 	b.Start(ctx)
 	defer b.Close()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

@@ -1,10 +1,16 @@
-import { useCallback, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { booth as B } from "../i18n/es/booth";
 import { fmt } from "../i18n/es";
 import { boothLists } from "../i18n/es/boothLists";
 import { BoothError, type OutputStatus } from "./api";
 
 export { B, fmt };
+
+/** Whether this is a phone of the remote control: what is done on the computer is not shown. */
+export const OnPhone = createContext(false);
+export const useOnPhone = () => useContext(OnPhone);
+/** Files are saved from a browser or the computer's window, not from the app for phones. */
+export const useCanSave = () => !useContext(OnPhone) && !window.cabinaApp;
 
 /** Loads data and reloads it every `every` ms (0: once); `reload` asks again now. `load` must be stable (one of
  * api's calls). */
@@ -22,6 +28,24 @@ export function usePoll<V>(load: () => Promise<V>, every: number): { data: V | n
     return () => clearInterval(t);
   }, [run, every]);
   return { data, error, reload: run };
+}
+
+/** Whether the booth stopped answering: seconds pass, with the screen in sight, and nothing new comes. */
+export function useSilence(news: unknown, seconds: number): boolean {
+  const waited = useRef(0);
+  const [silent, setSilent] = useState(false);
+  useEffect(() => {
+    waited.current = 0;
+    setSilent(false);
+  }, [news]);
+  useEffect(() => {
+    const t = setInterval(() => {
+      waited.current = document.hidden ? 0 : waited.current + 1;
+      if (waited.current >= seconds) setSilent(true);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [seconds]);
+  return silent;
 }
 
 /** A message for what the program answered, in the interface's words where it is a known one. */

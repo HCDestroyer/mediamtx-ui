@@ -1,0 +1,31 @@
+#!/bin/bash
+# apps/radio-android/build.sh: builds Nodo Radio for Android (the remote control of a booth) and runs
+# its unit tests. Needs JDK 17, the Android SDK (platform 35) and Gradle; by default it takes them from ~/nodo-build,
+# where they can be installed without root. The APKs land in apps/radio-android/dist/.
+#   bash apps/radio-android/build.sh                 debug APK
+#   bash apps/radio-android/build.sh assembleRelease release APK: needs the NODO_KEYSTORE* variables (the signing key)
+set -euo pipefail
+cd "$(dirname "$0")"
+T=${NODO_BUILD_TOOLS:-$HOME/nodo-build}
+export JAVA_HOME=${JAVA_HOME:-$T/jdk}
+export ANDROID_HOME=${ANDROID_HOME:-$T/sdk}
+GRADLE=${GRADLE:-$T/gradle/bin/gradle}
+[ -x "$GRADLE" ] || GRADLE=./gradlew # no local Gradle: the wrapper downloads it
+TASK=${1:-assembleDebug}
+if [ "$TASK" = assembleRelease ] && [ ! -f "${NODO_KEYSTORE:-}" ]; then
+  echo "a release needs the signing key: NODO_KEYSTORE, NODO_KEYSTORE_PASS, NODO_KEY_ALIAS, NODO_KEY_PASS" >&2
+  exit 1
+fi
+SRC=$PWD
+# Gradle on a Windows drive seen from WSL is slow: build a Linux copy.
+if [[ "$SRC" == /mnt/* ]]; then
+  W=$T/radio-src
+  rm -rf "$W" && mkdir -p "$W"
+  tar -C "$SRC" --exclude=./build --exclude=./app/build --exclude=./.gradle --exclude=./dist -cf - . | tar -C "$W" -xf -
+  cd "$W"
+fi
+echo "sdk.dir=$ANDROID_HOME" > local.properties
+"$GRADLE" --no-daemon --console=plain -q "$TASK" testDebugUnitTest
+mkdir -p "$SRC/dist"
+find app/build/outputs/apk -name '*.apk' -exec cp {} "$SRC/dist/" \;
+ls -la "$SRC/dist"

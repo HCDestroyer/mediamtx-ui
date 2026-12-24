@@ -16,8 +16,8 @@ import (
 
 // A backup is one file with the booth's settings and its automation's (library, carts, lists, clocks, events,
 // advertising), to bring them back or take them to another computer. It carries the stations' passwords, which the
-// outputs need. It leaves out what belongs to this computer: the tunnel's private key, the cloud booth's password
-// and how the window behaves. The audio files and the broadcast log are not in it.
+// outputs need. It leaves out what belongs to this computer: the tunnel's private key, the cloud booth's password,
+// the remote control's phones and how the window behaves. The audio files and the broadcast log are not in it.
 
 const (
 	backupKind = "nodo-radio-cabina"
@@ -50,7 +50,7 @@ func (b *Booth) Backup() (Backup, error) {
 // backup is Backup with b.mu held.
 func (b *Booth) backup() (Backup, error) {
 	v := Backup{Kind: backupKind, Version: b.version, Saved: time.Now(), Settings: b.set, Files: map[string]json.RawMessage{}}
-	v.Settings.Login, v.Settings.Tunnel, v.Settings.Window, v.Settings.OnAir = nil, nil, nil, false
+	v.Settings.Login, v.Settings.Tunnel, v.Settings.Window, v.Settings.Remote, v.Settings.OnAir = nil, nil, nil, nil, false
 	for _, name := range playout.SettingsFiles {
 		raw, err := os.ReadFile(filepath.Join(filepath.Dir(b.path), name))
 		if errors.Is(err, os.ErrNotExist) {
@@ -132,7 +132,7 @@ func (b *Booth) Restore(raw []byte) error {
 		}
 	}
 	s := v.Settings
-	s.Login, s.Tunnel, s.Window, s.OnAir = b.set.Login, b.set.Tunnel, b.set.Window, b.onAir
+	s.Login, s.Tunnel, s.Window, s.Remote, s.OnAir = b.set.Login, b.set.Tunnel, b.set.Window, b.set.Remote, b.onAir
 	if serr := b.save(s); serr == nil {
 		b.set = s
 	} else {

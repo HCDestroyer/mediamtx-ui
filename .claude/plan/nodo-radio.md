@@ -230,6 +230,8 @@ dos tarjetas o una con entrada y salida aparte, o *loopback* si la consola mezcl
 por un relé USB o GPIO.
 
 **App del celular** (pedido del usuario, 2026-12-23), una sola app con dos modos:
+- [x] **Control remoto** en la misma red (2026-12-24): `apps/radio-android` y `booth/remote.go`. Falta desde fuera (túnel o
+  servidor Nodo).
 - **Control remoto** de la cabina de la PC (misma red, túnel WireGuard o desde fuera por el servidor Nodo): al aire,
   lista, cartuchera, eventos, red, y hablar al aire desde el celular (la voz entra por la cabina con *ducking*).
 - **Cabina móvil**: el celular transmite solo a Nodo Radio (Icecast/SRT) con su micrófono, su música y su

@@ -10,6 +10,7 @@ import (
 	"os"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"nodo/radioenc/engine"
 	"nodo/radioenc/keep"
@@ -33,6 +34,8 @@ type Settings struct {
 	Monitor *MonitorSettings `json:"monitor,omitempty"`
 	// Window is how the booth's window behaves on this computer.
 	Window *WindowSettings `json:"window,omitempty"`
+	// Remote is the phones' remote control, with its key.
+	Remote *RemoteSettings `json:"remote,omitempty"`
 }
 
 // Booth runs the engine for the saved settings and changes them.
@@ -63,12 +66,15 @@ type Booth struct {
 	// autoStop ends the library's scans, when another library takes its place.
 	autoStop  context.CancelFunc
 	restoring sync.Mutex
-	upd       updater
+	// rem is the remote control, and voice what a phone says on the air.
+	rem   *remote
+	voice *voice
+	upd   updater
 }
 
 // Open loads the settings at path (or starts empty) for an engine that encodes with ffmpeg.
 func Open(path, ffmpeg, version string) (*Booth, error) {
-	b := &Booth{path: path, ffmpeg: ffmpeg, version: version}
+	b := &Booth{path: path, ffmpeg: ffmpeg, version: version, rem: &remote{seen: map[string]time.Time{}}}
 	err := keep.Read(path, func(raw []byte) error {
 		b.set = Settings{}
 		return json.Unmarshal(raw, &b.set)
@@ -81,10 +87,12 @@ func Open(path, ffmpeg, version string) (*Booth, error) {
 	if b.set.Monitor != nil {
 		ms = *b.set.Monitor
 	}
-	b.mon = newMonitor(ms, func() bool {
+	ownMic := func() bool {
 		p := b.player.Load()
 		return p != nil && p.MicOn()
-	})
+	}
+	b.voice = newVoice(ownMic)
+	b.mon = newMonitor(ms, func() bool { return ownMic() || b.voice.on() })
 	return b, nil
 }
 
@@ -96,11 +104,13 @@ func (b *Booth) Start(ctx context.Context) {
 	b.startTunnel()
 	b.startAuto()
 	b.restart()
+	b.startRemote()
 	go b.watchUpdates(ctx)
 }
 
 // Close stops the engine and the tunnel.
 func (b *Booth) Close() {
+	b.rem.stop()
 	b.mu.Lock()
 	auto := b.auto
 	defer func() {
@@ -185,7 +195,7 @@ func (b *Booth) Apply(s Settings) error {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	s.Login, s.OnAir, s.Tunnel, s.Monitor, s.Window = b.set.Login, b.set.OnAir, b.set.Tunnel, b.set.Monitor, b.set.Window
+	s.Login, s.OnAir, s.Tunnel, s.Monitor, s.Window, s.Remote = b.set.Login, b.set.OnAir, b.set.Tunnel, b.set.Monitor, b.set.Window, b.set.Remote
 	if err := b.save(s); err != nil {
 		return err
 	}
@@ -254,6 +264,7 @@ type State struct {
 	OnAir   bool          `json:"onAir"`
 	Error   string        `json:"error,omitempty"`
 	Status  engine.Status `json:"status"`
+	Voice   VoiceStatus   `json:"voice"`
 }
 
 // State says how the booth is doing.
@@ -264,6 +275,7 @@ func (b *Booth) State() State {
 	mixed := b.set.Input == AutoInput && !b.set.Process.NoLimit
 	st := State{Version: b.version, OnAir: b.onAir, Error: b.engErr}
 	b.mu.Unlock()
+	st.Voice, _ = b.voice.peek()
 	if e != nil {
 		st.Status = e.Status()
 		st.Status.Input.Clip = st.Status.Input.Clip && !mixed

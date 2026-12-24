@@ -1,9 +1,13 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button, Spinner, ToastProvider } from "@heroui/react";
 import { NodoRadioLogo } from "../components/NodoRadioLogo";
 import { AudioLines, CalendarClock, Download, Grid3x3, Library, ListMusic, ListVideo, Megaphone, Network, Radio, Settings2, SlidersHorizontal, LogOut } from "lucide-react";
-import { api, type Session } from "./api";
-import { B, fmt, usePoll } from "./common";
+import { api, BoothError, type Session, type UpdateView } from "./api";
+import { B, fmt, OnPhone, usePoll, useSilence } from "./common";
+import { MobileNav } from "./MobileNav";
+import { NodoRadioMark } from "../components/NodoRadioMark";
+import { useMediaQuery } from "../hooks/useMediaQuery";
+import { boothRemote } from "../i18n/es/boothRemote";
 import { LoginPage } from "./LoginPage";
 import { OnAirPage } from "./OnAirPage";
 import { AudioPage } from "./AudioPage";
@@ -33,44 +37,77 @@ const PAGES: { id: Page; icon: typeof Radio }[] = [
   { id: "settings", icon: Settings2 },
 ];
 
+/** What only the computer does: a phone of the remote control does not show it. */
+const COMPUTER: Page[] = ["audio", "outputs", "network", "settings"];
+
 /** The booth app: the login of the cloud booth, then the menu and its pages. */
 export function BoothApp() {
   const [session, setSession] = useState<Session | null>(null);
   const [failed, setFailed] = useState(false);
-  const check = () => api.session().then(setSession, () => setFailed(true));
-  useEffect(() => { void check(); }, []);
+  const check = useCallback(() => { api.session().then(setSession, () => setFailed(true)); }, []);
+  useEffect(check, [check]);
+  // The app has its own screen for a phone that was taken out.
+  const out = !!session?.remote && !session.in;
+  useEffect(() => { if (out) window.cabinaApp?.lost?.(); }, [out]);
   return (
     <>
       <ToastProvider placement="bottom end" />
       {failed ? <Centered>{B.lost}</Centered>
         : !session ? <Centered><Spinner aria-label={B.loading} /></Centered>
-        : !session.in ? <LoginPage session={session} onIn={() => void check()} />
-        : <Booth cloud={session.cloud} onOut={() => void api.logout().then(check)} />}
+        : !session.in && session.remote ? <Centered>{boothRemote.phone.gone}</Centered>
+        : !session.in ? <LoginPage session={session} onIn={check} />
+        : <Booth cloud={session.cloud} remote={!!session.remote} onGone={check} onOut={() => void api.logout().then(check)} />}
     </>
   );
 }
+
+/** A phone does not ask for the program's versions: they are installed on the computer. */
+const noUpdate = async (): Promise<UpdateView | null> => null;
 
 function Centered({ children }: { children: React.ReactNode }) {
   return <div className="flex min-h-dvh items-center justify-center p-6 pt-[calc(var(--titlebar,0px)+1.5rem)] text-center text-[var(--muted)]">{children}</div>;
 }
 
-function Booth({ cloud, onOut }: { cloud: boolean; onOut: () => void }) {
+function Booth({ cloud, remote, onOut, onGone }: { cloud: boolean; remote: boolean; onOut: () => void; onGone: () => void }) {
   const [page, setPage] = useState<Page>("onAir");
   const state = usePoll(api.state, 250);
   const settings = usePoll(api.settings, 0);
-  const update = usePoll(api.update, page === "settings" ? 1000 : 60_000);
+  const update = usePoll<UpdateView | null>(remote ? noUpdate : api.update, remote ? 0 : page === "settings" ? 1000 : 60_000);
+  const wide = useMediaQuery("(min-width: 48rem)");
+  const pages = remote ? PAGES.filter((p) => !COMPUTER.includes(p.id)) : PAGES;
   const st = state.data;
   const onAir = !!st?.onAir;
+  // The computer took this phone out, or the cloud booth's password changed.
+  const signedOut = state.error instanceof BoothError && state.error.status === 401;
+  useEffect(() => { if (signedOut) onGone(); }, [signedOut, onGone]);
+  // The app looks for the booth again: the network changed, or the program closed.
+  const silent = useSilence(st, 6);
+  useEffect(() => { if (silent) window.cabinaApp?.lost?.(); }, [silent]);
+  // The app's back button closes what is open, then goes to the first page, and only then leaves.
+  useEffect(() => {
+    window.cabinaBack = () => {
+      const open = document.querySelector("[role=dialog]");
+      if (open) {
+        (open.contains(document.activeElement) ? document.activeElement! : open).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        return true;
+      }
+      if (page === "onAir") return false;
+      setPage("onAir");
+      return true;
+    };
+    return () => { delete window.cabinaBack; };
+  }, [page]);
   return (
+    <OnPhone value={remote}>
     <div className="flex h-dvh flex-col overflow-hidden bg-[var(--background)] pt-[var(--titlebar,0px)] md:flex-row">
-      <nav aria-label={B.app} className="flex shrink-0 flex-col gap-3 border-[var(--border)] p-3 md:w-60 md:overflow-y-auto md:border-r">
+      {wide ? <nav aria-label={B.app} className="flex shrink-0 flex-col gap-3 border-[var(--border)] p-3 md:w-60 md:overflow-y-auto md:border-r">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 pt-1">
           <NodoRadioLogo className="h-12 w-auto" />
           {cloud ? <span className="text-xs font-semibold text-[var(--muted)]">{B.appCloud}</span> : null}
         </div>
         <OnAirBadge on={onAir} />
         <div className="flex flex-wrap gap-1 md:flex-col">
-          {PAGES.map(({ id, icon: Icon }) => {
+          {pages.map(({ id, icon: Icon }) => {
             const here = page === id;
             return (
               <Button
@@ -111,12 +148,19 @@ function Booth({ cloud, onOut }: { cloud: boolean; onOut: () => void }) {
             </Button>
           ) : null}
         </div>
-      </nav>
+      </nav> : (
+        <header className="flex shrink-0 items-center gap-3 border-b border-[var(--border)] px-4 py-2">
+          <NodoRadioMark size={32} />
+          <span className="min-w-0 flex-1 truncate font-bold">{B.nav[page]}</span>
+          <OnAirBadge on={onAir} />
+        </header>
+      )}
       <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4 md:p-6">
+        {silent && st ? <p role="alert" className="mb-4 rounded-xl bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger)]">{B.lost}</p> : null}
         {state.error && !st ? <p className="text-[var(--danger)]">{B.lost}</p> : null}
         {!st || !settings.data ? <Spinner aria-label={B.loading} /> : (
           <>
-            {page === "onAir" ? <OnAirPage state={st} settings={settings.data} onSaved={settings.reload} /> : null}
+            {page === "onAir" ? <OnAirPage cloud={cloud} state={st} settings={settings.data} onSaved={settings.reload} /> : null}
             {page === "auto" ? <AutoPage settings={settings.data} onSaved={settings.reload} /> : null}
             {page === "carts" ? <CartsPage /> : null}
             {page === "events" ? <EventsPage /> : null}
@@ -130,7 +174,9 @@ function Booth({ cloud, onOut }: { cloud: boolean; onOut: () => void }) {
           </>
         )}
       </main>
+      {wide ? null : <MobileNav pages={pages} page={page} onPage={setPage} version={st?.version ?? ""} onOut={cloud ? onOut : undefined} />}
     </div>
+    </OnPhone>
   );
 }
 

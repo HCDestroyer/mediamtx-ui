@@ -34,6 +34,7 @@ func serve(args []string) {
 	listen := fs.String("listen", "127.0.0.1:8095", "address to serve on (put HTTPS in front when it is not 127.0.0.1)")
 	settings := fs.String("settings", "nodo-cabina.json", "the settings file")
 	ffmpeg := fs.String("ffmpeg", "", "FFmpeg program (default: next to this program, else on the PATH)")
+	remote := fs.Bool("remote", false, "also take the phones of the remote control, for a computer of the station without its window")
 	_ = fs.Parse(args)
 	b, err := booth.Open(*settings, findFFmpeg(*ffmpeg), version)
 	if err != nil {
@@ -47,6 +48,9 @@ func serve(args []string) {
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		fail(err)
+	}
+	if *remote {
+		b.ServeRemote(web.UI())
 	}
 	b.Start(ctx)
 	defer b.Close()

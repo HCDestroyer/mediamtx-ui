@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nodo Radio</string>
+    <string name="back">Volver</string>
+    <string name="cancel">Cancelar</string>
+    <string name="retry">Reintentar</string>
+
+    <string name="home_title">Tus cabinas</string>
+    <string name="home_empty_title">Maneja la cabina desde aquí</string>
+    <string name="home_empty_text">En la computadora de la cabina abre Ajustes, activa «Control remoto desde el celular» y toca «Vincular un celular».</string>
+    <string name="home_scan">Escanear el código</string>
+    <string name="home_typed">Escribir la dirección</string>
+    <string name="home_cloud">Cabina en la nube</string>
+    <string name="home_cloud_kind">En la nube</string>
+    <string name="home_lan_kind">En esta red</string>
+    <string name="home_remove">Quitar</string>
+    <string name="home_remove_title">¿Quitar «%1$s»?</string>
+    <string name="home_remove_text">Este celular olvidará la cabina. Para volver hay que vincularlo otra vez.</string>
+
+    <string name="scan_title">Escanear el código</string>
+    <string name="scan_help">Apunta al código que muestra la computadora</string>
+    <string name="scan_wrong">Ese código no es de una cabina de Nodo Radio</string>
+    <string name="scan_denied">Sin permiso para usar la cámara. Puedes escribir la dirección.</string>
+    <string name="scan_allow">Permitir la cámara</string>
+
+    <string name="pair_title">Vincular con la cabina</string>
+    <string name="pair_with">Este celular podrá manejar «%1$s» y hablar al aire.</string>
+    <string name="pair_address">Dirección</string>
+    <string name="pair_address_hint">192.168.1.20:8097</string>
+    <string name="pair_code">Clave</string>
+    <string name="pair_code_hint">ABCD-EFGH-JKLM</string>
+    <string name="pair_name">Nombre de este celular</string>
+    <string name="pair_go">Vincular</string>
+    <string name="pair_working">Vinculando…</string>
+    <string name="pair_bad_address">Escribe la dirección que muestra la computadora, con su puerto</string>
+    <string name="pair_bad_code">La clave tiene 12 letras y números</string>
+    <string name="pair_not_found">No se encontró la cabina. Revisa que el celular esté en la misma red que la computadora y que Windows haya permitido el acceso.</string>
+    <string name="pair_wrong">La clave no es la que muestra la computadora, o ya venció. Pide una nueva allá.</string>
+    <string name="pair_wait">Se probó demasiadas veces. Pide una clave nueva en la computadora.</string>
+
+    <string name="cloud_title">Cabina en la nube</string>
+    <string name="cloud_help">La dirección con la que la abres en el navegador. Te pedirá su clave.</string>
+    <string name="cloud_address">Dirección</string>
+    <string name="cloud_address_hint">https://cabina.tv.example</string>
+    <string name="cloud_name">Nombre</string>
+    <string name="cloud_add">Agregar</string>
+    <string name="cloud_bad">Tiene que ser una dirección con https</string>
+
+    <string name="booth_finding">Buscando «%1$s»…</string>
+    <string name="booth_lost">No se encuentra la cabina</string>
+    <string name="booth_lost_text">Revisa que el programa esté abierto en la computadora y que este celular esté en la misma red. Se sigue buscando.</string>
+    <string name="booth_lost_cloud">Revisa la conexión a internet. Se sigue intentando.</string>
+    <string name="booth_gone">Este celular ya no está vinculado</string>
+    <string name="booth_gone_text">Alguien lo quitó en la computadora. Vincúlalo otra vez para manejar la cabina.</string>
+    <string name="booth_old">Este celular necesita una versión más nueva de «Android System WebView». Actualízala en la tienda.</string>
+</resources>

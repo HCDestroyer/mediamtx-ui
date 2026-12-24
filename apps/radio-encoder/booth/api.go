@@ -38,6 +38,7 @@ type Server struct {
 	b     *Booth
 	ui    fs.FS
 	cloud bool
+	phone bool   // the remote control: paired phones only
 	key   string // the window's key
 
 	mu       sync.Mutex
@@ -56,6 +57,11 @@ func NewCloudServer(b *Booth, ui fs.FS) *Server {
 	return &Server{b: b, ui: ui, cloud: true, sessions: map[string]time.Time{}, fails: map[string][]time.Time{}, hashing: make(chan struct{}, 1)}
 }
 
+// newRemoteServer serves the phones of the remote control, each with its token.
+func newRemoteServer(b *Booth, ui fs.FS) *Server {
+	return &Server{b: b, ui: ui, phone: true}
+}
+
 // Enter is the window's first address on a server listening at addr.
 func (s *Server) Enter(addr string) string { return "http://" + addr + "/enter?k=" + s.key }
 
@@ -66,7 +72,7 @@ func randomHex(n int) string {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if !s.cloud && !localHost(r.Host) {
+	if !s.cloud && !s.phone && !localHost(r.Host) {
 		http.Error(w, "forbidden", http.StatusForbidden) // another name pointing at 127.0.0.1
 		return
 	}
@@ -78,7 +84,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
-	case r.URL.Path == "/enter" && !s.cloud:
+	case r.URL.Path == "/enter" && !s.cloud && !s.phone:
 		if subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("k")), []byte(s.key)) != 1 {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
@@ -86,7 +92,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.startSession(w, r)
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	case r.URL.Path == "/api/session":
+		if s.phone {
+			writeJSON(w, map[string]any{"cloud": false, "remote": true, "in": s.phoneSigned(r) != nil, "password": false})
+			return
+		}
 		writeJSON(w, map[string]any{"cloud": s.cloud, "in": s.signedIn(r), "password": s.b.HasPassword()})
+	case s.phone:
+		s.serveFromPhone(w, r)
 	case r.URL.Path == "/api/login" && s.cloud && r.Method == http.MethodPost:
 		s.login(w, r)
 	case r.URL.Path == "/api/logout" && r.Method == http.MethodPost:
@@ -103,7 +115,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) api(w http.ResponseWriter, r *http.Request) {
-	if s.autoAPI(w, r) || s.hostAPI(w, r) || s.updateAPI(w, r) || s.backupAPI(w, r) {
+	if s.autoAPI(w, r) || s.hostAPI(w, r) || s.updateAPI(w, r) || s.backupAPI(w, r) || s.voiceAPI(w, r) || s.remoteAPI(w, r) {
 		return
 	}
 	switch r.Method + " " + r.URL.Path {
@@ -111,7 +123,7 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, s.b.State())
 	case "GET /api/settings":
 		set := s.b.Settings()
-		set.Login, set.OnAir, set.Tunnel = nil, false, nil // on the air is in the state; passwords and keys never leave
+		set.Login, set.OnAir, set.Tunnel, set.Remote = nil, false, nil, nil // on the air is in the state; passwords and keys never leave
 		if set.Outputs == nil {
 			set.Outputs = []engine.Output{} // a list, also before the first output: the page reads its length
 		}
@@ -351,7 +363,11 @@ func sameOrigin(r *http.Request) bool {
 			return false
 		}
 	}
-	return r.URL.Path == "/api/logout" || strings.HasPrefix(r.Header.Get("Content-Type"), "application/json")
+	kind := r.Header.Get("Content-Type")
+	if r.URL.Path == "/api/talk/audio" {
+		return kind == "application/octet-stream"
+	}
+	return r.URL.Path == "/api/logout" || strings.HasPrefix(kind, "application/json")
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {

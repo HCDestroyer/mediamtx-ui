@@ -3,16 +3,19 @@ import { Button, Card, Chip, Input, Label, TextField, toast } from "@heroui/reac
 import { FolderOpen, Mic, Send } from "lucide-react";
 import { api, pickFile, type BoothState, type Settings } from "./api";
 import { Meters } from "./Meters";
-import { B, clock, engineError, errorText, fmt, num, outputState } from "./common";
+import { B, clock, engineError, errorText, fmt, num, outputState, useOnPhone } from "./common";
+import { boothRemote } from "../i18n/es/boothRemote";
+import { TalkCard } from "./TalkCard";
 
 const O = B.onAir;
 
-type Props = { state: BoothState; settings: Settings; onSaved: () => void };
+type Props = { cloud: boolean; state: BoothState; settings: Settings; onSaved: () => void };
 
 /** On the air: the big button, the input's levels, «now playing» and how each output is doing. */
-export function OnAirPage({ state, settings, onSaved }: Props) {
+export function OnAirPage({ cloud, state, settings, onSaved }: Props) {
   const [busy, setBusy] = useState(false);
   const on = state.onAir;
+  const phone = useOnPhone();
   const toggle = async () => {
     setBusy(true);
     try {
@@ -35,9 +38,15 @@ export function OnAirPage({ state, settings, onSaved }: Props) {
         className="h-auto min-h-24 w-full flex-col gap-1 rounded-3xl py-4"
         data-testid="booth-onair"
       >
-        <span className="text-2xl font-black tracking-wide">{on ? O.goOff : O.goOn}</span>
-        <span className="text-sm font-semibold opacity-85">{on ? O.goOffHelp : O.goOnHelp}</span>
+        <span className="max-w-full whitespace-normal text-2xl font-black tracking-wide">{on ? O.goOff : O.goOn}</span>
+        <span className="max-w-full whitespace-normal text-sm font-semibold opacity-85">{on ? O.goOffHelp : O.goOnHelp}</span>
       </Button>
+      {phone || cloud ? <TalkCard onAir={on} /> : null}
+      {!phone && !cloud && state.voice.on ? (
+        <p role="status" className="flex items-center gap-2 rounded-xl bg-[var(--surface-secondary)] p-3 text-sm font-semibold" data-testid="booth-voice">
+          <Mic size={16} aria-hidden className="shrink-0 text-[var(--danger)]" />{fmt(boothRemote.talk.other, { who: state.voice.who ?? "" })}
+        </p>
+      ) : null}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <Card.Header className="flex flex-row flex-wrap items-center gap-2">
@@ -55,7 +64,7 @@ export function OnAirPage({ state, settings, onSaved }: Props) {
       <Card>
         <Card.Header><Card.Title>{O.outputs}</Card.Title></Card.Header>
         <Card.Content className="flex flex-col gap-2">
-          {!settings.outputs.length ? <p className="text-sm text-[var(--muted)]">{O.noOutputs}</p> : null}
+          {!settings.outputs.length ? <p className="text-sm text-[var(--muted)]">{phone ? boothRemote.phone.noOutputs : O.noOutputs}</p> : null}
           {settings.outputs.map((cfg) => {
             const o = state.status.outputs?.find((x) => x.id === cfg.id);
             const st = o ? outputState(o, !!cfg.disabled) : { label: B.state.off, tone: "default" as const };
@@ -96,6 +105,7 @@ function TitleCard({ current, settings, onSaved }: { current: string; settings: 
     }
   };
   const canBrowse = !!window.cabinaPickFile;
+  const phone = useOnPhone();
   const saveFile = async (path = file) => {
     try {
       await api.save({ ...settings, titleFile: path.trim() });
@@ -126,7 +136,7 @@ function TitleCard({ current, settings, onSaved }: { current: string; settings: 
           </TextField>
           <Button type="submit" variant="secondary"><Send size={14} aria-hidden />{O.send}</Button>
         </form>
-        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void saveFile(); }}>
+        {phone ? null : <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void saveFile(); }}>
           <TextField value={file} onChange={setFile} className="min-w-0 flex-1 basis-56">
             <Label className="text-xs">{O.titleFile}</Label>
             <Input placeholder={O.titleFilePlaceholder} spellCheck={false} />
@@ -137,7 +147,7 @@ function TitleCard({ current, settings, onSaved }: { current: string; settings: 
             </Button>
           ) : null}
           <Button type="submit" variant="ghost" isDisabled={file.trim() === (settings.titleFile ?? "")}>{B.save}</Button>
-        </form>
+        </form>}
       </Card.Content>
     </Card>
   );

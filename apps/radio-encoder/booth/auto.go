@@ -65,9 +65,13 @@ func (b *Booth) openInput(id string) (capture.Source, error) {
 		if p == nil {
 			return nil, errors.New("the automation is not running")
 		}
-		return p.Source(), nil
+		return &voiceOver{Source: p.Source(), v: b.voice}, nil
 	}
-	return capture.Open(id)
+	src, err := capture.Open(id)
+	if err != nil {
+		return nil, err
+	}
+	return &voiceOver{Source: src, v: b.voice}, nil
 }
 
 // live says whether the automation is what some output has on the air.

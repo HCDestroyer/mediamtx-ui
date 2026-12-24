@@ -56,7 +56,7 @@ export function CartsPage() {
                 <Choice value={String(at)} onChange={(k) => setPage(Number(k))} aria-label={C.title} className="flex min-w-0 flex-1 flex-wrap gap-2">
                   {pages.map((p, i) => <ToggleButton key={i} id={String(i)}>{p.name || fmt(C.page, { n: i + 1 })}</ToggleButton>)}
                 </Choice>
-              ) : <span className="min-w-0 flex-1 font-semibold">{pages[0]?.name || fmt(C.page, { n: 1 })}</span>}
+              ) : <span className="flex-1 whitespace-nowrap font-semibold">{pages[0]?.name || fmt(C.page, { n: 1 })}</span>}
               <Button variant="danger" isDisabled={!v.sounding.length} onPress={() => void api.stopCarts().then(carts.reload)} data-testid="booth-carts-stop">
                 <Square size={14} aria-hidden />{C.stopAll}
               </Button>

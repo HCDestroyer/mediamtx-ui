@@ -39,6 +39,18 @@ nodo-radio-encoder password -settings cabina.json      # pide la clave por la en
 nodo-radio-encoder serve -listen 127.0.0.1:8095 -settings cabina.json
 ```
 
+## Control remoto
+
+`booth/remote.go` abre, solo si se activa en Ajustes, un segundo servidor HTTPS para los celulares, aparte del de la
+ventana (que sigue solo en 127.0.0.1). Su certificado lo hace la cabina; el celular lo reconoce al vincularse porque
+los dos prueban, con la clave de la pantalla, que ven el mismo (HMAC de la huella y dos números al azar). Cada celular
+tiene su propia ficha, de la que aquí solo queda el resumen, y se puede quitar. Lo que un celular puede pedir es una
+lista cerrada (`booth/remote_phone.go`): nada de salidas, claves, túnel, copias ni versiones.
+
+La voz del celular (`booth/voice.go`) entra sobre cualquier entrada, la automatización o la consola: PCM de 16 bits a
+48 kHz en trozos de 100 ms por HTTPS, con 200 ms de colchón, y baja 12 dB lo demás. Si el celular se pierde, se cierra
+a los 3 s. La app está en `apps/radio-android`. En un equipo sin ventana: `serve -remote`.
+
 ## Túnel WireGuard
 
 En Red → Túnel WireGuard se pega el código de unión que da el servidor Nodo (Ajustes → Túneles → Agregar sitio, «Otro

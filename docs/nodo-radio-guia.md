@@ -180,6 +180,23 @@ Escucha solo en esa máquina: ponle delante el mismo proxy de arriba, con otro n
 8095. Los encabezados `X-Forwarded-For` y `X-Forwarded-Proto` valen igual: el primero para contar bien los intentos de
 clave, el segundo para que la sesión viaje solo por https. Necesita FFmpeg instalado.
 
+## Control remoto desde el celular
+
+Con la app **Nodo Radio** para Android manejas la cabina de la computadora desde el celular: salir al aire o cortar, la
+música, la cartuchera, los eventos, las listas y la publicidad. Y con **Hablar al aire** tu voz entra desde el celular
+sobre lo que suena, mientras la música baja sola. El celular tiene que estar en la misma red que la computadora.
+
+1. En la cabina: **Ajustes → Control remoto desde el celular**, activa **Permitir celulares**. Si Windows pregunta,
+   permite el acceso en redes privadas.
+2. Toca **Vincular un celular** y escanea el código con la app. Sin cámara, escribe la dirección y la clave.
+3. El celular queda en la lista. Con **Quitar** deja de poder entrar en el momento.
+
+- La clave sirve para un solo celular y vence a los cinco minutos. La conexión va cifrada.
+- Desde el celular no se ven ni se cambian las salidas, sus claves, el túnel ni los ajustes: eso queda en la computadora.
+- Habla un celular a la vez. Si se corta el wifi, o sales de la app, tu voz deja de salir a los pocos segundos.
+- Usa audífonos: con la radio sonando cerca, el celular la vuelve a tomar.
+- La app también abre una cabina en la nube, con su dirección https.
+
 ## Copias y versiones nuevas
 
 - **La cabina**: Ajustes → «Guardar una copia» baja un archivo con todo lo configurado. Lleva las claves de tus

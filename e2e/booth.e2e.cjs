@@ -75,7 +75,11 @@ const tone = (file, hz, secs, title, artist = '') => {
     page.setDefaultTimeout(15000);
     const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
     const T = (id) => page.getByTestId(id);
-    const nav = (id) => T('booth-nav-' + id).click();
+    // On a phone, what is not at the thumb is under «Más».
+    const nav = async (id) => {
+      if (!(await T('booth-nav-' + id).isVisible()) && await T('booth-nav-more').isVisible()) await T('booth-nav-more').click();
+      await T('booth-nav-' + id).click();
+    };
 
     // The way in.
     await page.goto(URL);

@@ -70,6 +70,7 @@ export interface BoothState {
   version: string;
   onAir: boolean;
   error?: string;
+  voice: VoiceStatus;
   status: {
     onAir: boolean;
     title: string;
@@ -85,7 +86,25 @@ export interface ProbeStep { id: "dns" | "connect" | "password" | "speed"; ok: b
 
 export interface ProbeResult { output: string; steps: ProbeStep[]; rttMs: number; upKbps?: number; needKbps: number }
 
-export interface Session { cloud: boolean; in: boolean; password: boolean }
+export interface Session { cloud: boolean; in: boolean; password: boolean; /** A phone of the remote control. */ remote?: boolean }
+
+/** Who speaks on the air from a phone; peak in dBFS. */
+export interface VoiceStatus { on: boolean; who?: string; mine?: boolean; peak: number }
+
+export interface PhoneView { id: string; name: string; added: string; /** Since the booth opened. */ seen?: string }
+export interface PairView { code: string; link: string; until: string }
+
+/** The remote control; not supported in the cloud booth. */
+export interface RemoteView {
+  supported: boolean;
+  on: boolean;
+  running: boolean;
+  error?: string;
+  port: number;
+  addresses: string[];
+  phones: PhoneView[];
+  pair?: PairView;
+}
 
 export interface TunnelStatus {
   address: string;
@@ -304,6 +323,10 @@ declare global {
     cabinaPickFolder?: () => Promise<string>;
     /** Only in the cabina's window on Windows: an audio file or a playlist; "" when nothing was chosen. */
     cabinaPickAudio?: (current: string) => Promise<string>;
+    /** Only in the Nodo Radio app for phones. */
+    cabinaApp?: { keepAwake: (on: boolean) => void; /** The booth stopped answering: the app looks for it. */ lost?: () => void };
+    /** Set by the page for the app's back button: true when it had somewhere to go back to. */
+    cabinaBack?: () => boolean;
   }
 }
 
@@ -331,6 +354,23 @@ export const api = {
   updateAction: (action: "check" | "download" | "show") => call<UpdateView>("POST", "/api/update", { action }),
   /** copy: the file's text as it was saved. */
   restore: (copy: string) => send<{ before: string }>("POST", "/api/backup", copy),
+  remote: () => call<RemoteView>("GET", "/api/remote"),
+  setRemote: (on: boolean) => call<RemoteView>("PUT", "/api/remote", { on }),
+  remotePair: () => call<RemoteView>("POST", "/api/remote/pair", {}),
+  remotePairClose: () => call<RemoteView>("DELETE", "/api/remote/pair", {}),
+  removePhone: (id: string) => call<RemoteView>("DELETE", "/api/remote/phones", { id }),
+  /** From a phone, which may not change the other settings. */
+  inputAuto: () => call<{ ok: boolean }>("POST", "/api/input/auto", {}),
+  talk: () => call<VoiceStatus>("GET", "/api/talk"),
+  talkStart: () => call<{ session: string; rate: number }>("POST", "/api/talk", {}),
+  talkStop: (session: string) => call<{ ok: boolean }>("DELETE", "/api/talk", { session }),
+  talkAudio: async (session: string, body: Uint8Array<ArrayBuffer>) => {
+    const res = await fetch("/api/talk/audio", {
+      method: "POST", headers: { "Content-Type": "application/octet-stream", "X-Talk": session }, body, credentials: "same-origin",
+      signal: AbortSignal.timeout(2000),
+    });
+    if (!res.ok) throw new BoothError(res.status, (await res.text()).trim());
+  },
   tunnel: () => call<TunnelView>("GET", "/api/tunnel"),
   joinTunnel: (code: string) => call<TunnelView>("POST", "/api/tunnel", { code }),
   leaveTunnel: () => call<{ ok: boolean }>("DELETE", "/api/tunnel", {}),

@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Button, Card, Description, FieldError, Input, Label, TextField, toast } from "@heroui/react";
 import { api, BoothError, type UpdateView, type WindowView } from "./api";
-import { B, errorText, usePoll } from "./common";
+import { B, errorText, useCanSave, usePoll } from "./common";
 import { BackupCard } from "./BackupCard";
+import { RemoteCard } from "./RemoteCard";
 import { UpdateCard } from "./UpdateCard";
 import { SwitchField } from "../components/SwitchField";
 
@@ -12,6 +13,7 @@ type Props = { cloud: boolean; update: { data: UpdateView | null; reload: () => 
 
 /** The program itself: its window on this computer or the cloud booth's password, its version and its copies. */
 export function SettingsPage({ cloud, update, onRestored }: Props) {
+  const canSave = useCanSave();
   return (
     <div className="flex flex-col gap-4">
       <header>
@@ -19,8 +21,9 @@ export function SettingsPage({ cloud, update, onRestored }: Props) {
         <p className="text-sm text-[var(--muted)]">{S.help}</p>
       </header>
       {cloud ? <PasswordCard /> : <ProgramCard />}
+      <RemoteCard />
       {update.data ? <UpdateCard update={update.data} reload={update.reload} /> : null}
-      <BackupCard onRestored={onRestored} />
+      {canSave ? <BackupCard onRestored={onRestored} /> : null}
     </div>
   );
 }
