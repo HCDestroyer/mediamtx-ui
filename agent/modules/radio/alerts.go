@@ -349,7 +349,9 @@ func (m *Module) runAlerts(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			m.checkAlerts(ctx, time.Now())
+			if !m.Off() {
+				m.checkAlerts(ctx, time.Now())
+			}
 		}
 	}
 }

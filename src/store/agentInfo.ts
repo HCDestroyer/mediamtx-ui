@@ -11,6 +11,8 @@ interface AgentInfoState {
   edition: string | null;
   /** Optional modules of the agent; null while unknown or for an agent older than editions (it has them all). */
   modules: string[] | null;
+  /** Modules that are there but turned off: only the page that turns them on is shown. */
+  off: string[];
   /** Whether the agent reaches a MediaMTX; null while unknown. */
   mediamtx: boolean | null;
   /** The node's own name, set on the agent; null while unknown or when none was set. */
@@ -18,7 +20,14 @@ interface AgentInfoState {
   set: (s: Partial<AgentInfoState>) => void;
 }
 
-export const useAgentInfo = create<AgentInfoState>()((set) => ({ serverId: null, edition: null, modules: null, mediamtx: null, name: null, set }));
+export const useAgentInfo = create<AgentInfoState>()((set) => ({ serverId: null, edition: null, modules: null, off: [], mediamtx: null, name: null, set }));
+
+/** Marks a module of the server in use as turned on or off, right after its switch is saved. */
+export function setModuleOff(name: string, isOff: boolean): void {
+  const { off, set } = useAgentInfo.getState();
+  const rest = off.filter((m) => m !== name);
+  set({ off: isOff ? [...rest, name] : rest });
+}
 
 /** Loads the edition and modules of the active server. Mounted once; the rest reads `useAgentInfo`. */
 export function useAgentInfoLoader(): void {
@@ -26,14 +35,15 @@ export function useAgentInfoLoader(): void {
   useEffect(() => {
     const load = (c: AgentClient | undefined, serverId: string | undefined) => {
       const { set } = useAgentInfo.getState();
-      if (!c || !serverId) return set({ serverId: null, edition: null, modules: null, mediamtx: null, name: null });
-      set({ serverId, edition: null, modules: null, mediamtx: null, name: null });
+      if (!c || !serverId) return set({ serverId: null, edition: null, modules: null, off: [], mediamtx: null, name: null });
+      set({ serverId, edition: null, modules: null, off: [], mediamtx: null, name: null });
       c.info()
         .then((info) => {
           if (useAgentInfo.getState().serverId !== serverId) return;
           set({
             edition: info.edition ?? null,
             modules: Array.isArray(info.modules) ? info.modules : null,
+            off: Array.isArray(info.off) ? info.off : [],
             mediamtx: typeof info.mediamtx === "boolean" ? info.mediamtx : null,
             name: typeof info.name === "string" && info.name.trim() ? info.name.trim() : null,
           });
@@ -74,9 +84,9 @@ export function hasModule(modules: string[] | null, name: string | undefined): b
   return !name || modules === null || modules.includes(name);
 }
 
-/** The «Servicio» and «Radio» editions have no TV signals, MediaMTX or viewers. */
-export function withoutTv(modules: string[] | null): boolean {
-  return Boolean(modules?.includes("service") || modules?.includes("radio"));
+/** Whether the agent has a module and it is turned on. Unlike `hasModule`, an unknown list is a no. */
+export function moduleOn(modules: string[] | null, off: readonly string[], name: string): boolean {
+  return Boolean(modules?.includes(name)) && !off.includes(name);
 }
 
 /** Shortcut for components: does the active agent have this module? */

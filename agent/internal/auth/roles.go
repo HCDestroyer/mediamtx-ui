@@ -25,6 +25,7 @@ const (
 var Areas = []string{
 	"subscribers", "collections", "devices", "quality", "messages", "lineup", "audience", "iptvSettings",
 	"services", "channels", "multicast", "satellite", "softcam", "play", "connections", "system", "audit",
+	"radioStations",
 }
 
 // CustomRole is a role made by the administrator: a name and what each area allows.
@@ -293,6 +294,7 @@ var areaRoutes = []struct{ prefix, area string }{
 	{"/api/v1/mediamtx/config", "system"},
 	{"/api/v1/tunnels", "system"},
 	{"/api/v1/audit", "audit"},
+	{"/api/v1/radio", "radioStations"}, // the stations carry the passwords of their booths
 }
 
 // subscriberMoney are the parts of a subscriber that belong to collections, not to the subscriber's card.

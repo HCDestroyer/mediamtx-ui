@@ -1,0 +1,1 @@
+function e(e,t){return(e??t)===`radio`?`radio`:`nodo`}var t={nodo:`Nodo`,radio:`Nodo Radio`};function n(e){return!!(e?.includes(`service`)||e?.includes(`radio`)&&!e.includes(`iptv`))}export{e as n,n as r,t};

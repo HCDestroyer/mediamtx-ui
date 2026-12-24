@@ -30,6 +30,9 @@ type Host struct {
 	Media *media.Config
 	// Audit is the agent's history; a module records there the changes made outside the panel (a nil log discards).
 	Audit *audit.Log
+	// Edition is the build the module runs in ("tv", "radio"...): a module that is the product of one edition and an
+	// extra of another starts turned off in the second.
+	Edition string
 }
 
 // Router adds HTTP routes with the core API's access levels (and its history of changes): Auth lets any signed-in
@@ -136,6 +139,23 @@ type Starter interface {
 // Closer is a module that holds something to release when the agent stops.
 type Closer interface {
 	Close()
+}
+
+// Switcher is a module the administrator can turn off. /api/v1/info lists those that are, and the panel leaves out
+// their pages except the one that turns them on.
+type Switcher interface {
+	Off() bool
+}
+
+// SwitchedOff lists the names of the modules that are turned off.
+func SwitchedOff(list []Module) []string {
+	var out []string
+	for _, m := range list {
+		if s, ok := m.(Switcher); ok && s.Off() {
+			out = append(out, m.Name())
+		}
+	}
+	return out
 }
 
 // AstraImporter is a module that takes its part of an Astra JSON export (POST /api/v1/import/astra-config).

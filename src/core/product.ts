@@ -9,3 +9,8 @@ export function productOf(edition: string | null, served: string | undefined): P
 }
 
 export const PRODUCT_NAME: Record<Product, string> = { nodo: "Nodo", radio: "Nodo Radio" };
+
+/** The «Servicio» and «Radio» editions have no TV signals, MediaMTX or viewers. Beside IPTV the radio is an extra. */
+export function withoutTv(modules: readonly string[] | null): boolean {
+  return Boolean(modules?.includes("service") || (modules?.includes("radio") && !modules.includes("iptv")));
+}

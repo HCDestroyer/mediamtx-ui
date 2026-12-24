@@ -19,6 +19,23 @@ demo: 1 emisora, 10 oyentes y 1 calidad. En la misma página de la versión est�
 y la app para Android; el de la cabina se sube en **Ajustes de radio → Programa de las cabinas**, y desde ahí la
 descargan las cabinas.
 
+### En el mismo servidor que Nodo TV
+
+La edición **TV** ya trae Nodo Radio, **apagada**: no abre puertos ni hace nada hasta que la enciendas.
+
+1. En el panel, con la cuenta de administrador: **Administración → Radio** y enciende **Nodo Radio en este servidor**.
+2. En esa misma página pon la licencia de radio. Se escribe aparte de la de las TV, aunque una misma licencia
+   puede incluir las dos cosas; sin ella la radio queda en modo demo.
+3. Abre en el firewall los puertos de la tabla de [Puertos](#puertos). Aquí **SRT usa el 10890**, porque el 8890 es del
+   servidor de video.
+
+En el menú aparece el grupo **Nodo Radio** con **Emisoras** y **Oyentes**, y en el inicio un acceso directo y el aviso
+de las emisoras sin cabina. Si la apagas, se desconectan las cabinas y los oyentes, pero las emisoras y sus ajustes se
+conservan. En **Usuarios → Roles**, el permiso **Emisoras** decide quién las ve o las cambia.
+
+Un respaldo o un `radio.json` de un servidor de la edición Radio sigue encendido al pasarlo a la edición TV, y conserva
+sus puertos: revisa que el de SRT no sea el 8890.
+
 ## Dónde está cada cosa
 
 **En el panel del servidor**
@@ -138,7 +155,7 @@ espacio máximo si el disco es chico. Se escuchan, descargan y borran en **Graba
 |---|---|---|
 | 8000 TCP | Oyentes, página pública, HLS y cabinas por Icecast | Todos |
 | 8001 TCP | Codificadores SHOUTcast v1 (ZaraRadio). Se puede apagar | Las cabinas |
-| 8890 UDP (SRT) | Cabinas por SRT | Las cabinas |
+| 8890 UDP (SRT); 10890 en la edición TV | Cabinas por SRT | Las cabinas |
 | El del panel, TCP | Administrar | Solo tú |
 
 Los puertos se cambian en **Ajustes de radio**. Si una cabina está en una red que no quieres abrir, únela con el

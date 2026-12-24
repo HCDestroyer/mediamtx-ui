@@ -269,7 +269,7 @@ func run(log *slog.Logger, o runOptions) error {
 
 	// The edition's modules plug into the host before the services are built (dvb:// inputs, descrambling).
 	mods := module.All()
-	host := &module.Host{Ctx: ctx, Log: log, DataDir: dataDir, Media: &cfg, Audit: history}
+	host := &module.Host{Ctx: ctx, Log: log, DataDir: dataDir, Media: &cfg, Audit: history, Edition: edition.Name}
 	for _, m := range mods {
 		if err := m.Setup(host); err != nil {
 			return fmt.Errorf("module %s: %w", m.Name(), err)

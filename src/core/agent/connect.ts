@@ -1,5 +1,6 @@
 import { getInfo, createApiClient } from "../mediamtx/api";
 import { isMixedContentBlocked, normalizeApiUrl, type Transport } from "../http";
+import { withoutTv } from "../product";
 import { SERVER_COLORS, type ServerDraft } from "../types";
 import { AgentError, createAgentClient, MIXED_CONTENT } from "./api";
 
@@ -86,7 +87,7 @@ export async function checkAgent(
     const info = await agent.info();
     // A reseller works only with its lines: whether MediaMTX runs is none of its business, so it is not warned.
     const reseller = await agent.me().then((u) => u.role === "reseller", () => false);
-    if (reseller || info.edition === "service" || info.edition === "radio" || (Array.isArray(info.modules) && (info.modules.includes("service") || info.modules.includes("landing") || info.modules.includes("radio")))) {
+    if (reseller || info.edition === "service" || info.edition === "radio" || (Array.isArray(info.modules) && (info.modules.includes("landing") || withoutTv(info.modules)))) {
       return { ok: true, agentVersion: info.version, mediamtx: { state: "none" } };
     }
     let mediamtx: { state: "up"; version: string } | { state: "down" } = { state: "down" };

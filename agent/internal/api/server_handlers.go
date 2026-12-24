@@ -19,7 +19,7 @@ import (
 
 func (s *Server) info(w http.ResponseWriter, _ *http.Request) {
 	info := s.cfg.Info
-	info.Modules = module.Names(s.cfg.Modules)
+	info.Modules, info.Off = module.Names(s.cfg.Modules), module.SwitchedOff(s.cfg.Modules)
 	info.Name = s.nodeName()
 	writeJSON(w, http.StatusOK, info)
 }

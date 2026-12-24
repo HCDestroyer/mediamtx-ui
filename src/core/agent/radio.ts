@@ -321,6 +321,8 @@ export interface RadioStationView extends RadioStation {
 }
 
 export interface RadioSettings {
+  /** The whole radio is off: no port, no station on the air. Left out, the agent keeps it as it is. */
+  off?: boolean;
   port: number;
   /** 0: the radio port + 1; -1: off. */
   shoutcastPort: number;
@@ -333,6 +335,8 @@ export interface RadioSettings {
 }
 
 export interface RadioSettingsView extends RadioSettings {
+  /** The SRT port this edition uses unless told otherwise; absent on agents that always use 8890. */
+  srtDefault?: number;
   listening: string[];
   /** The SRT port's address; absent when it is off or could not open. */
   srt?: string;

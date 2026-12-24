@@ -35,7 +35,7 @@ if [ -z "$edition" ] && [ -r /dev/tty ] && [ -w /dev/tty ] && { : </dev/tty; } 2
   {
     echo "Which Nodo edition?"
     echo "  1) Full  - everything: satellite receivers, softcam, IPTV, multicast (default)"
-    echo "  2) TV    - IPTV for hotels and FTTH: subscribers, Xtream/M3U, multicast plan, udpxy gateway"
+    echo "  2) TV    - IPTV for hotels and FTTH: subscribers, Xtream/M3U, multicast plan, udpxy gateway; Nodo Radio, turned off"
     echo "  3) Site  - the core only: services, failover, UDP/RTP/SRT, HTTP play"
     echo "  4) Radio - Nodo Radio: stations, booths and listeners; no TV"
     printf "Choose [1-4, Enter = 1]: "

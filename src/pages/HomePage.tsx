@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, ListVideo, MonitorSmartphone, Radio, Users, Waypoints, type LucideIcon } from "lucide-react";
+import { ChevronRight, ListVideo, MonitorSmartphone, Radio, RadioTower, Users, Waypoints, type LucideIcon } from "lucide-react";
 import { iptvApi, type IptvSummary } from "../core/agent/iptv";
+import { radioApi } from "../core/agent/radio";
+import { withoutTv } from "../core/product";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt, t } from "../i18n/es";
 import { hrefFor } from "../router";
 import { useAccount } from "../store/account";
-import { useAgentInfo, useHasModule } from "../store/agentInfo";
+import { moduleOn, useAgentInfo, useHasModule } from "../store/agentInfo";
 import { ServiceHome } from "./ServicePage";
 import { RadioHome } from "./RadioPage";
 import { useChannelsFeed } from "../store/channels";
+import { useLoad } from "./radio/common";
 
 const T = t.home;
 
@@ -59,8 +62,8 @@ export default function HomePage() {
   const modules = useAgentInfo((s) => s.modules);
   // The «Servicio» edition has no subscribers or signals: its start page is the service's own.
   if (modules?.includes("service")) return <ServiceHome />;
-  // Nodo Radio: its start page is the stations at a glance.
-  if (modules?.includes("radio")) return <RadioHome />;
+  // Nodo Radio on its own: its start page is the stations at a glance. Beside the TV it is one more shortcut.
+  if (modules?.includes("radio") && withoutTv(modules)) return <RadioHome />;
   return <NodoHome />;
 }
 
@@ -76,6 +79,9 @@ function NodoHome() {
   const api = useMemo(() => (client && hasIptv ? iptvApi(client) : null), [client, hasIptv]);
   const [summary, setSummary] = useState<IptvSummary | null>(null);
   const { data } = useChannelsFeed();
+  const hasRadio = useAgentInfo((s) => moduleOn(s.modules, s.off, "radio")) && !support && !tech;
+  // A role that may not see the stations gets no answer, and then no shortcut either.
+  const stations = useLoad(useMemo(() => (client && hasRadio ? () => radioApi(client).stations() : null), [client, hasRadio]), 30_000).data;
 
   useEffect(() => {
     if (!api) return;
@@ -96,6 +102,9 @@ function NodoHome() {
     if (summary.zonesWorse) todos.push({ tone: "danger", count: summary.zonesWorse, text: T.todo.zonesWorse, href: hrefFor({ name: "iptv", tab: "quality" }) });
   }
   if (down) todos.push({ tone: "danger", count: down, text: T.todo.channelsDown, href: hrefFor({ name: "channels" }) });
+  const stationsHref = hrefFor({ name: "radio", tab: "stations" });
+  const quiet = (hasRadio ? stations ?? [] : []).filter((s) => !s.disabled && (!s.live.onAir || s.live.input === "hold")).length;
+  if (quiet) todos.push({ tone: "warning", count: quiet, text: T.todo.stationsDown, href: stationsHref });
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
@@ -114,6 +123,7 @@ function NodoHome() {
         ) : null}
         {!support ? <Action href={hrefFor({ name: "services" })} icon={Waypoints} title={T.services} text={T.servicesText} /> : null}
         {!hasIptv && !support ? <Action href={hrefFor({ name: "channels" })} icon={Radio} title={T.channels} text={T.channelsText} /> : null}
+        {hasRadio && stations ? <Action href={stationsHref} icon={RadioTower} title={T.radio} text={T.radioText} /> : null}
       </section>
 
       <section aria-labelledby="home-today" className="flex flex-col gap-3">

@@ -59,6 +59,8 @@ func fail(w http.ResponseWriter, err error) {
 
 type settingsView struct {
 	Settings
+	// SRTDefault is the SRT port this edition uses unless told otherwise.
+	SRTDefault int `json:"srtDefault"`
 	// Listening is the radio port's addresses; Error why it could not open.
 	Listening []string `json:"listening"`
 	// SRT is the SRT port's address (UDP); empty when it is off or could not open.
@@ -70,7 +72,7 @@ type settingsView struct {
 
 func (m *Module) settingsViewLocked() settingsView {
 	_, ffErr := exec.LookPath(m.ffmpeg)
-	v := settingsView{Settings: m.st.Settings, Listening: []string{}, Error: m.srvErr, Transcode: ffErr == nil}
+	v := settingsView{Settings: m.st.Settings, SRTDefault: m.def.SRTPort, Listening: []string{}, Error: m.srvErr, Transcode: ffErr == nil}
 	if m.srv != nil {
 		a, sc := m.srv.listening()
 		v.Listening = append(v.Listening, a)
@@ -89,7 +91,8 @@ func (m *Module) getSettings(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
-	s := defaultSettings()
+	s := m.def
+	s.Off = m.Off() // a panel that does not know the switch leaves it as it is
 	if !httpx.DecodeBodyMax(w, r, &s, 4<<10) {
 		return
 	}
@@ -109,9 +112,22 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	closed := m.srv == nil
+	if s.Off != prev.Off {
+		for _, st := range m.st.Stations {
+			if s.Off {
+				m.closeLocked(st.ID)
+			} else {
+				m.openLocked(st)
+			}
+		}
+		m.log.Info("radio switched", "off", s.Off)
+		if !s.Off {
+			go m.checkLicense(m.ctx) // the daily check waited while it was off
+		}
+	}
 	m.mu.Unlock()
 	switch {
-	case closed || s.Port != prev.Port || s.shoutcastPort() != prev.shoutcastPort():
+	case closed || s.Off || s.Port != prev.Port || s.shoutcastPort() != prev.shoutcastPort():
 		m.restart()
 	case s.SRTPort != prev.SRTPort:
 		m.restartSRT()

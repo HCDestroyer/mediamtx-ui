@@ -337,7 +337,9 @@ func (m *Module) runLicense(ctx context.Context) {
 			return
 		case <-t.C:
 		}
-		m.checkLicense(ctx)
+		if !m.Off() {
+			m.checkLicense(ctx)
+		}
 		t.Reset(licenseInterval)
 	}
 }

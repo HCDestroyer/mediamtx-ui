@@ -89,6 +89,10 @@ func (m *Module) restartSRT() {
 const srtErr = "SRT: "
 
 func (m *Module) openPortLocked() {
+	if m.st.Settings.Off {
+		m.srvErr = ""
+		return
+	}
 	s := &server{m: m, conns: map[net.Conn]string{}, addrs: map[string]int{}, srtConns: map[srt.Conn]struct{}{}, started: time.Now(),
 		hls: hlsSessions{all: map[string]*hlsSession{}, addr: map[string]int{}}}
 	cfg := m.st.Settings

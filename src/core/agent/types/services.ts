@@ -305,6 +305,8 @@ export interface AgentInfo {
   edition?: string;
   /** Optional modules of the agent ("dvb", "descramble"...). Absent on agents older than editions, which have them all. */
   modules?: string[];
+  /** Modules that are there but turned off (Nodo Radio in the TV edition, until it is turned on); absent when none is. */
+  off?: string[];
   /** The node's own name, set by an administrator; absent when none was set (and on older agents). */
   name?: string;
 }

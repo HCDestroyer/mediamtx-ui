@@ -282,7 +282,7 @@ export const users = {
     summary: "{write} ver y cambiar · {read} solo ver",
     users: "{n} cuenta(s)",
     customHelp: "Rol propio con {n} parte(s) abiertas.",
-    groups: { iptv: "IPTV", signal: "Señales", watch: "Monitoreo y sistema" },
+    groups: { iptv: "IPTV", radio: "Nodo Radio", signal: "Señales", watch: "Monitoreo y sistema" },
   },
 } as const;
 

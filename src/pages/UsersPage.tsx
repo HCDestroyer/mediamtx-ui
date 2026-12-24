@@ -17,8 +17,9 @@ const ROLES: AgentRole[] = ["admin", "operator", "support", "tech", "viewer", "r
 const MIN_PASSWORD = 8;
 
 /** The areas a custom role opens, grouped as the menu groups them. */
-const AREA_GROUPS: Array<{ id: "iptv" | "signal" | "watch"; areas: string[] }> = [
+const AREA_GROUPS: Array<{ id: "iptv" | "radio" | "signal" | "watch"; areas: string[] }> = [
   { id: "iptv", areas: ["subscribers", "collections", "devices", "quality", "messages", "lineup", "audience", "iptvSettings"] },
+  { id: "radio", areas: ["radioStations"] },
   { id: "signal", areas: ["services", "channels", "multicast", "satellite", "softcam", "play"] },
   { id: "watch", areas: ["connections", "system", "audit"] },
 ];

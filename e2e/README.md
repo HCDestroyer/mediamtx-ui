@@ -30,6 +30,7 @@ directory, test token. The token and password below are test values; never use t
 | `connections-agent` | started by the test | `NODO_AGENT_BIN=/path/to/nodo-agent node e2e/connections-agent.e2e.cjs` |
 | `connect` | `node scripts/mock-mediamtx.mjs --user panel --pass secret`, `nodo-agent passwd -data DIR admin`, then `NODO_MEDIAMTX_API_USER=panel NODO_MEDIAMTX_API_PASS=secret NODO_TOKEN=tok nodo-agent -listen 127.0.0.1:9980 -data DIR` | `NODO_URL=http://127.0.0.1:9980/ NODO_ADMIN_PASSWORD=... node e2e/connect.e2e.cjs` |
 | `radio` | started by the test (empty data, demo mode; radio port 18000): `go build -o nodo-radio ./cmd/nodo-radio`. With FFmpeg on the PATH it also checks the recordings, the public page, HLS and the waiting audios | `NODO_RADIO_BIN=/path/to/nodo-radio node e2e/radio.e2e.cjs` |
+| `tv-radio` | a fresh TV agent and a short MPEG-TS file it can read: `NODO_TOKEN=tok123 nodo-tv -listen 127.0.0.1:9986 -data DIR`. Radio port 18010 and SRT 10890. Needs FFmpeg on the PATH | `NODO_URL=http://127.0.0.1:9986/ NODO_AGENT_TOKEN=tok123 NODO_TS=/tmp/channel.ts node e2e/tv-radio.e2e.cjs` |
 | `booth` | Nodo Radio Cabina as its cloud booth, against a `radio` agent; both started by the test (ports 9988, 9989 and 18100). Build the booth in `apps/radio-encoder`: `go build -o nodo-radio-encoder .`. Needs FFmpeg on the PATH | `NODO_RADIO_BIN=/path/to/nodo-radio NODO_BOOTH_BIN=/path/to/nodo-radio-encoder node e2e/booth.e2e.cjs` |
 | `real` | real MediaMTX and an FFmpeg stream: `scripts/real-e2e.sh` does it all | (run by the script) |
 

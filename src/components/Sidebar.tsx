@@ -7,10 +7,10 @@ import {
   type LucideIcon,
   Store, RadioTower, Globe, Tags, Inbox, Receipt, Download,
 } from "lucide-react";
-import { PRODUCT_NAME } from "../core/product";
+import { PRODUCT_NAME, withoutTv } from "../core/product";
 import { t } from "../i18n/es";
 import { useAccount } from "../store/account";
-import { hasModule, useAgentInfo, useProduct, withoutTv } from "../store/agentInfo";
+import { hasModule, useAgentInfo, useProduct } from "../store/agentInfo";
 import { usePrefs } from "../store/prefs";
 import { hrefFor, useRoute, type Route } from "../router";
 import { NavLink } from "./NavLink";
@@ -18,10 +18,10 @@ import { ProductMark, ProductName } from "./ProductBrand";
 import { ServerSelector } from "./ServerSelector";
 
 /**
- * day: what the office does every day; signal: where the channels come from and where they go out; watch: what is
+ * day: what the office does every day; radio: Nodo Radio beside the TV (alone it is the day's work); signal: where the channels come from and where they go out; watch: what is
  * playing and how the server is; admin: people and servers; advanced: files few people should touch.
  */
-export type NavGroup = "day" | "signal" | "watch" | "admin" | "advanced";
+export type NavGroup = "day" | "radio" | "signal" | "watch" | "admin" | "advanced";
 
 export interface NavItem {
   /** Unique: IPTV has several entries on the same route, one per tab. */
@@ -46,6 +46,8 @@ export interface NavItem {
   secondary?: boolean;
   /** IPTV tabs listed under the entry while it is open: a submenu. */
   sub?: ReadonlyArray<{ tab: string; label: string }>;
+  /** The page that turns its module on: the only one shown while the module is off. */
+  switches?: boolean;
   /** The page publishes its own parts (Ajustes, Sistema…): listed under the entry while it is open. */
   parts?: boolean;
 }
@@ -92,7 +94,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "import", route: "iptv", tab: "import", label: t.nav.import, icon: Upload, group: "admin", module: "iptv" },
   { key: "svcSettings", route: "service", tab: "settings", label: t.nav.svcSettings, icon: Settings2, group: "admin", module: "service", adminOnly: true },
   { key: "siteSettings", route: "landing", tab: "settings", label: t.nav.siteSettings, icon: Settings2, group: "admin", module: "landing", adminOnly: true },
-  { key: "radioSettings", route: "radio", tab: "settings", label: t.nav.radioSettings, icon: Settings2, group: "admin", module: "radio", adminOnly: true },
+  { key: "radioSettings", route: "radio", tab: "settings", label: t.nav.radioSettings, icon: Settings2, group: "admin", module: "radio", adminOnly: true, switches: true },
   { key: "users", route: "users", label: t.nav.users, icon: UserCog, group: "admin", adminOnly: true },
   { key: "servers", route: "servers", label: t.nav.servers, icon: Server, group: "admin" },
   { key: "settings", route: "settings", label: t.nav.settings, icon: SlidersHorizontal, group: "admin", parts: true },
@@ -103,6 +105,7 @@ export const NAV_ITEMS: NavItem[] = [
 /** The menu's groups, in order; open says whether a folding group starts open. */
 export const GROUPS: Array<{ id: NavGroup; title: string; hint?: string; open?: boolean }> = [
   { id: "day", title: t.nav.groupDay },
+  { id: "radio", title: t.nav.groupRadio, hint: t.nav.groupRadioHint, open: true },
   { id: "signal", title: t.nav.groupSignal, hint: t.nav.groupSignalHint, open: true },
   { id: "watch", title: t.nav.groupWatch, hint: t.nav.groupWatchHint, open: true },
   { id: "admin", title: t.nav.groupAdmin, hint: t.nav.groupAdminHint },
@@ -159,17 +162,32 @@ export const SIGNED_OUT_KEYS: ReadonlySet<string> = new Set(["home", "servers", 
 /** The entries a role is limited to; undefined: no limit beyond admin-only entries. */
 export function navLimit(role: string | undefined, areas?: Record<string, string>): ReadonlySet<string> | undefined {
   // A custom role sees the start page and the areas it opens, nothing else.
-  if (role?.startsWith("custom:")) return new Set(["home", ...Object.entries(areas ?? {}).filter(([, v]) => v === "read" || v === "write").map(([k]) => k)]);
+  if (role?.startsWith("custom:")) return new Set(["home", ...Object.entries(areas ?? {}).filter(([, v]) => v === "read" || v === "write")
+    // One permission opens the stations and who listens to them.
+    .flatMap(([k]) => (k === "radioStations" ? [k, "radioAudience"] : [k]))]);
   // A reseller sees only its own lines, on the start page.
   if (role === "reseller") return RESELLER_KEYS;
   return role === "support" ? SUPPORT_KEYS : role === "tech" ? TECH_KEYS : undefined;
 }
 
+/**
+ * Beside the TV, Nodo Radio has a group of its own, never takes a tab of the phone from the TV's work, and its
+ * audience says whose it is: the IPTV has another «Audiencia».
+ */
+function besideTv(items: readonly NavItem[], modules: string[] | null): NavItem[] {
+  if (withoutTv(modules)) return [...items];
+  return items.map((item) => (item.module === "radio" && item.group === "day"
+    ? { ...item, group: "radio", secondary: true, label: item.key === "radioAudience" ? t.nav.radioListeners : item.label }
+    : item));
+}
+
 /** The entries this person may open, on this agent's edition. */
 export function filterNav(
   items: readonly NavItem[], modules: string[] | null, isAdmin: boolean, only?: ReadonlySet<string>, mediamtx: boolean | null = null,
+  off: readonly string[] = [],
 ): NavItem[] {
-  return items
+  return besideTv(items, modules)
+    .filter((item) => !item.module || !off.includes(item.module) || item.switches)
     .filter((item) => hasModule(modules, item.module))
     // The service's pages need an agent that says it has it: an agent older than editions is a Nodo, never the service.
     .filter((item) => (item.module !== "service" && item.module !== "landing" && item.module !== "radio") || Boolean(modules?.includes(item.module)))
@@ -183,14 +201,15 @@ export function useNavItems(): NavItem[] {
   const account = useAccount();
   const modules = useAgentInfo((s) => s.modules);
   const mediamtx = useAgentInfo((s) => s.mediamtx);
-  if (account.status === "rejected") return filterNav(NAV_ITEMS, modules, false, SIGNED_OUT_KEYS, mediamtx);
+  const off = useAgentInfo((s) => s.off);
+  if (account.status === "rejected") return filterNav(NAV_ITEMS, modules, false, SIGNED_OUT_KEYS, mediamtx, off);
   // The API token has no account to ask: it counts as an administrator. While the account loads, nothing is hidden yet.
   const admin = account.status !== "ready" || account.user?.role === "admin";
   // A reseller's start page is its lines: the entry says so.
   if (account.status === "ready" && account.user?.role === "reseller") {
-    return filterNav(NAV_ITEMS, modules, false, RESELLER_KEYS, mediamtx).map((item) => (item.key === "home" ? { ...item, label: t.resellers.title, icon: Users } : item));
+    return filterNav(NAV_ITEMS, modules, false, RESELLER_KEYS, mediamtx, off).map((item) => (item.key === "home" ? { ...item, label: t.resellers.title, icon: Users } : item));
   }
-  return filterNav(NAV_ITEMS, modules, admin, account.status === "ready" ? navLimit(account.user?.role, account.user?.areas) : undefined, mediamtx);
+  return filterNav(NAV_ITEMS, modules, admin, account.status === "ready" ? navLimit(account.user?.role, account.user?.areas) : undefined, mediamtx, off);
 }
 
 function Entry({ item, active, small, rail, route }: { item: NavItem; active: boolean; small?: boolean; rail?: boolean; route?: Route }) {

@@ -10,6 +10,9 @@
 //
 // The radio port (default 8000, SHOUTcast v1 sources on the next one) is separate from the panel's; the panel's API
 // is under /api/v1/radio.
+//
+// It is the product of the «Radio» edition and an extra of the TV one, where it starts turned off (Settings.Off): no
+// port, no stations on the air and no question to the license service until the administrator turns it on.
 package radio
 
 import (
@@ -49,6 +52,8 @@ var (
 
 // Settings are the radio port's.
 type Settings struct {
+	// Off turns the whole radio off: no port is open and no station runs; the stations and their settings stay.
+	Off bool `json:"off,omitempty"`
 	// Port is the radio port: Icecast sources, listeners, playlists and status.
 	Port int `json:"port"`
 	// ShoutcastPort takes SHOUTcast v1 sources; 0 means Port+1, -1 turns it off.
@@ -68,6 +73,18 @@ type Settings struct {
 
 func defaultSettings() Settings {
 	return Settings{Port: 8000, BurstMs: 2000, MetaInt: 16000, SRTPort: 8890}
+}
+
+// besideSRTPort is the SRT port where the radio is an extra: MediaMTX has 8890 there.
+const besideSRTPort = 10890
+
+// settingsFor is what a new radio starts with in an edition.
+func settingsFor(edition string) Settings {
+	s := defaultSettings()
+	if edition != "" && edition != "radio" {
+		s.Off, s.SRTPort = true, besideSRTPort
+	}
+	return s
 }
 
 func (s Settings) shoutcastPort() int {
@@ -154,6 +171,7 @@ type Module struct {
 	portMu sync.Mutex
 	mu     sync.Mutex
 	st     state
+	def    Settings // of a new radio in this edition
 	mounts map[string]*mount
 	holds  map[string]*holdRun
 	srv    *server
@@ -199,7 +217,8 @@ func (m *Module) Setup(h *module.Host) error {
 	m.log, m.dir, m.audit = h.Log.With("module", "radio"), h.DataDir, h.Audit
 	ctx, cancel := context.WithCancel(h.Ctx)
 	m.ctx, m.cancel = ctx, cancel
-	m.st.Settings, m.st.Alerts = defaultSettings(), defaultAlerts()
+	m.def = settingsFor(h.Edition)
+	m.st.Settings, m.st.Alerts = m.def, defaultAlerts()
 	if err := m.load(); err != nil {
 		return err
 	}
@@ -234,9 +253,12 @@ func (m *Module) Setup(h *module.Host) error {
 	go m.runJanitor(ctx)
 	go m.runStats(ctx)
 	go m.runAlerts(ctx)
-	m.log.Info("radio ready", "stations", len(m.st.Stations), "port", m.st.Settings.Port)
+	m.log.Info("radio ready", "off", m.Off(), "stations", len(m.st.Stations), "port", m.st.Settings.Port)
 	return nil
 }
+
+// Off says whether the administrator has the radio turned off (module.Switcher).
+func (m *Module) Off() bool { return m.settings().Off }
 
 // Routes adds the panel's API.
 func (m *Module) Routes(r module.Router) { m.routes(r) }
@@ -301,7 +323,7 @@ func (m *Module) tick(ctx context.Context) {
 
 // openLocked creates the live state of a station and starts its waiting audio.
 func (m *Module) openLocked(s Station) {
-	if s.Disabled {
+	if s.Disabled || m.st.Settings.Off {
 		return
 	}
 	mt := newMount(s.ID, m.log)
@@ -369,6 +391,9 @@ func (m *Module) load() error {
 	if err != nil {
 		return err
 	}
+	// A radio that already has a state is on unless it says otherwise: one that comes from the «Radio» edition keeps
+	// its stations on the air.
+	m.st.Settings.Off = false
 	st := m.st
 	if err = json.Unmarshal(data, &st); err == nil {
 		m.st = st

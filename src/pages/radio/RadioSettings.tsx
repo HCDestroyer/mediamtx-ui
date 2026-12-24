@@ -1,11 +1,13 @@
 import { useCallback, useState } from "react";
-import { Button, Card, Chip, ToggleButton, toast } from "@heroui/react";
+import { Button, Card, Chip, ToggleButton, toast, useOverlayState } from "@heroui/react";
 import type { RadioApi, RadioSettings, RadioSettingsView } from "../../core/agent/radio";
 import { Choice } from "../../components/Choice";
 import { ErrorView, LoadingView, problemOf } from "../../components/StateViews";
 import { SwitchField } from "../../components/SwitchField";
 import { fmt } from "../../i18n/es";
-import { Field, R, errorText, useLoad } from "./common";
+import { withoutTv } from "../../core/product";
+import { setModuleOff, useAgentInfo } from "../../store/agentInfo";
+import { Confirm, Field, R, errorText, useLoad } from "./common";
 import { LicenseCard } from "./LicenseCard";
 import { RadioAlertsCard } from "./RadioAlerts";
 import { CabinaCard } from "./CabinaCard";
@@ -14,7 +16,6 @@ const S = R.settings;
 const BURSTS = ["0", "1000", "2000", "5000"] as const;
 type ScMode = "next" | "other" | "off";
 type SrtMode = "default" | "other" | "off";
-const SRT_DEFAULT = 8890;
 
 function digits(v: string, n = 5) {
   return v.replace(/\D/g, "").slice(0, n);
@@ -22,15 +23,48 @@ function digits(v: string, n = 5) {
 
 export function RadioSettingsView({ api }: { api: RadioApi }) {
   const { data, error, reload } = useLoad(useCallback(() => api.settings(), [api]));
+  const extra = useAgentInfo((s) => !withoutTv(s.modules));
   if (error && !data) return <ErrorView title={R.failed} problem={problemOf(error)} onRetry={reload} />;
   if (!data) return <LoadingView label={R.loading} rows={3} />;
+  const power = extra || data.off ? <PowerCard api={api} data={data} onSaved={reload} /> : null;
+  if (data.off) return <div className="flex flex-col gap-4">{power}</div>;
   return (
     <div className="flex flex-col gap-4">
+      {power}
       <LicenseCard api={api} />
       <SettingsForm key={JSON.stringify(data)} api={api} data={data} onSaved={reload} />
       <RadioAlertsCard api={api} />
       <CabinaCard api={api} />
     </div>
+  );
+}
+
+/** The switch of the whole radio, for servers where it is an extra: in the TV edition it comes turned off. Turning it off asks first. */
+function PowerCard({ api, data, onSaved }: { api: RadioApi; data: RadioSettingsView; onSaved: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const asking = useOverlayState();
+  const turn = async (off: boolean) => {
+    setBusy(true);
+    try {
+      const { port, shoutcastPort, burstMs, metaInt, maxListeners, publicUrl, srtPort } = data;
+      await api.saveSettings({ port, shoutcastPort, burstMs, metaInt, maxListeners, publicUrl, srtPort, off });
+      setModuleOff("radio", off);
+      toast.success(off ? S.turnedOff : S.turnedOn);
+      onSaved();
+    } catch (e) {
+      toast.danger(R.failed, { description: errorText(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card className="max-w-2xl" data-testid="radio-power">
+      <Card.Content className="flex flex-col gap-3">
+        <SwitchField label={S.power} help={S.powerHelp} isSelected={!data.off} isPending={busy} onChange={(on) => { if (on) void turn(false); else asking.open(); }} />
+        {data.off ? <p className="text-sm text-[var(--muted)]">{S.powerOff}</p> : null}
+      </Card.Content>
+      <Confirm state={asking} title={S.turnOffTitle} body={S.turnOffText} action={S.turnOff} onConfirm={() => void turn(true)} />
+    </Card>
   );
 }
 
@@ -43,8 +77,9 @@ function SettingsForm({ api, data, onSaved }: { api: RadioApi; data: RadioSettin
   const [max, setMax] = useState(data.maxListeners ? String(data.maxListeners) : "");
   const [url, setUrl] = useState(data.publicUrl ?? "");
   const srtNow = data.srtPort ?? 0;
-  const [srtMode, setSrtMode] = useState<SrtMode>(srtNow === 0 ? "off" : srtNow === SRT_DEFAULT ? "default" : "other");
-  const [srtPort, setSrtPort] = useState(srtNow > 0 && srtNow !== SRT_DEFAULT ? String(srtNow) : "");
+  const srtDefault = data.srtDefault || 8890;
+  const [srtMode, setSrtMode] = useState<SrtMode>(srtNow === 0 ? "off" : srtNow === srtDefault ? "default" : "other");
+  const [srtPort, setSrtPort] = useState(srtNow > 0 && srtNow !== srtDefault ? String(srtNow) : "");
   const [busy, setBusy] = useState(false);
   const portN = Number.parseInt(port || "0", 10) || 0;
 
@@ -56,7 +91,7 @@ function SettingsForm({ api, data, onSaved }: { api: RadioApi; data: RadioSettin
       metaInt: meta ? (data.metaInt || 16000) : 0,
       maxListeners: Number.parseInt(max || "0", 10) || 0,
       publicUrl: url.trim(),
-      srtPort: srtMode === "off" ? 0 : srtMode === "default" ? SRT_DEFAULT : Number.parseInt(srtPort || "0", 10) || 0,
+      srtPort: srtMode === "off" ? 0 : srtMode === "default" ? srtDefault : Number.parseInt(srtPort || "0", 10) || 0,
     };
     setBusy(true);
     try {
@@ -105,7 +140,7 @@ function SettingsForm({ api, data, onSaved }: { api: RadioApi; data: RadioSettin
             <span className="text-sm font-medium">{S.srt}</span>
             <p className="text-xs text-[var(--muted)]">{S.srtHelp}</p>
             <Choice value={srtMode} onChange={setSrtMode} aria-label={S.srt} className="flex flex-wrap gap-2">
-              <ToggleButton id="default" data-testid="radio-srt-default">{fmt(S.srtOn, { port: SRT_DEFAULT })}</ToggleButton>
+              <ToggleButton id="default" data-testid="radio-srt-default">{fmt(S.srtOn, { port: srtDefault })}</ToggleButton>
               <ToggleButton id="other">{S.srtOther}</ToggleButton>
               <ToggleButton id="off" data-testid="radio-srt-off">{S.srtOffOption}</ToggleButton>
             </Choice>

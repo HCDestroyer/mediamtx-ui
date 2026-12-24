@@ -44,6 +44,25 @@ describe("bottom tabs on mobile", () => {
     for (const modules of [null, ["service"], ["iptv"]]) expect(filterNav(NAV_ITEMS, modules, true).map((i) => i.key)).not.toContain("siteOrders");
   });
 
+  it("give the radio a group of its own beside the TV, and only its switch while it is off", () => {
+    const tv = ["gateway", "iptv", "multicast", "radio"];
+    const on = filterNav(NAV_ITEMS, tv, true);
+    const off = filterNav(NAV_ITEMS, tv, true, undefined, null, ["radio"]);
+    const plain = filterNav(NAV_ITEMS, ["gateway", "iptv", "multicast"], true);
+    expect(on.filter((i) => i.group === "radio").map((i) => i.key)).toEqual(["radioStations", "radioAudience"]);
+    expect(on.map((i) => i.key)).toEqual(expect.arrayContaining(["services", "channels", "play", "subscribers", "radioSettings"]));
+    // Two entries of one menu never have the same name.
+    expect(new Set(on.map((i) => i.label)).size).toBe(on.length);
+    // The phone keeps the TV's tabs, and a radio that is off adds only the page that turns it on.
+    expect(tabItems(on).map((i) => i.key)).toEqual(tabItems(plain).map((i) => i.key));
+    expect(off.filter((i) => i.module === "radio").map((i) => i.key)).toEqual(["radioSettings"]);
+    expect(filterNav(NAV_ITEMS, tv, false, undefined, null, ["radio"]).filter((i) => i.module === "radio")).toEqual([]);
+    // One permission of a custom role opens the stations and their listeners; without it there are none.
+    const keysFor = (areas: Record<string, "read" | "write">) => filterNav(NAV_ITEMS, tv, false, navLimit("custom:x", areas)).filter((i) => i.module === "radio").map((i) => i.key);
+    expect(keysFor({ radioStations: "read" })).toEqual(["radioStations", "radioAudience"]);
+    expect(keysFor({ subscribers: "write" })).toEqual([]);
+  });
+
   it("show the stations and the server's own pages on the «Radio» edition", () => {
     const radio = filterNav(NAV_ITEMS, ["radio"], true);
     const keys = radio.map((i) => i.key);

@@ -134,6 +134,12 @@ filtro **Dueño**, junto a Estado, muestra solo las líneas propias, solo las de
   Nodo TV web (los TV LG y Samsung no decodifican un fotograma suelto). Sin FFmpeg, la ficha web muestra el logo y el
   programa de ahora.
 
+## Emisoras propias en este servidor
+
+La edición TV trae **Nodo Radio** apagada. Se enciende en **Administración → Radio**, y desde ahí el mismo servidor
+recibe las cabinas y sirve las emisoras: ver [la guía de radio](nodo-radio-guia.md#en-el-mismo-servidor-que-nodo-tv).
+Para que las TV las oigan, agrégalas en **Radios**, como se explica abajo.
+
 ## Radio en Nodo Play
 
 Canales y paquetes → **Radios** → Agregar emisora. Las emisoras salen en la sección **Radio** de Nodo TV web (LG,

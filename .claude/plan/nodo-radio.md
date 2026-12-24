@@ -279,6 +279,14 @@ lo reutiliza:
 - **Oyentes**: emisión pública por defecto; opcional, montajes privados con token (`?token=`) o usuario y
   contraseña, para radios internas de hotel o de empresa, y límite por IP.
 
+## 6b. En el mismo servidor que la TV (2026-12-24)
+
+La edición TV incluye el módulo `radio` **apagado** (`Settings.Off`): sin puertos, emisoras, avisos ni licencia hasta que
+el administrador lo enciende. SRT nace en 10890 porque MediaMTX usa 8890. `GET /api/v1/info` lista los módulos apagados en
+`off`; el panel muestra entonces solo la página que lo enciende. Un `radio.json` de la edición Radio sigue encendido. El
+panel decide «sin TV» por la ausencia de `iptv` (`withoutTv`), no por la presencia de `radio`. El permiso `radioStations`
+de los roles a medida cubre `/api/v1/radio` (las emisoras llevan las claves de sus cabinas).
+
 ## 7. Panel (edición radio)
 
 Menú: Inicio (emisoras al aire, oyentes ahora, pico del día, alertas), Emisoras, Estadísticas, Túnel, Ajustes,

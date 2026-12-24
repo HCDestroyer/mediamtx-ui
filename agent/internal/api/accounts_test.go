@@ -279,6 +279,7 @@ func TestAreaOf(t *testing.T) {
 		"/api/v1/iptv/subscribers/7/movements": "collections",
 		"/api/v1/iptv/packages/3":              "lineup",
 		"/api/v1/services/9/enable":            "services",
+		"/api/v1/radio/stations":               "radioStations",
 		"/api/v1/info":                         "",
 	} {
 		if got := auth.AreaOf(path); got != want {

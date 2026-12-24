@@ -36,6 +36,8 @@ type Info struct {
 	// pages of the modules present.
 	Edition string   `json:"edition,omitempty"`
 	Modules []string `json:"modules"`
+	// Off lists the modules that are there but turned off (Nodo Radio in the TV edition, until it is turned on).
+	Off []string `json:"off,omitempty"`
 	// Name is the node's own name, set by an administrator (PUT /api/v1/node); empty when none was set.
 	Name string `json:"name,omitempty"`
 }

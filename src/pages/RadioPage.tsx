@@ -8,6 +8,7 @@ import { LoadingView } from "../components/StateViews";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { fmt } from "../i18n/es";
 import { hrefFor, useRoute } from "../router";
+import { useAgentInfo } from "../store/agentInfo";
 import { AudienceView } from "./radio/AudienceView";
 import { R, useLoad } from "./radio/common";
 import { RadioSettingsView } from "./radio/RadioSettings";
@@ -40,7 +41,21 @@ export default function RadioPage() {
   const tab: RadioTab = route.name === "radio" && TABS.includes(route.tab as RadioTab) ? (route.tab as RadioTab) : "stations";
   const { client } = useActiveAgent();
   const api = useMemo(() => (client ? radioApi(client) : null), [client]);
+  const off = useAgentInfo((s) => s.off.includes("radio"));
   if (!api || !client) return <LoadingView label={R.loading} variant="page" />;
+  if (off && tab !== "settings") {
+    return (
+      <div className="flex flex-col gap-6" data-testid="radio-off">
+        <Head tab={tab} />
+        <Card className="max-w-2xl">
+          <Card.Content className="flex flex-wrap items-center gap-3">
+            <p className="min-w-0 flex-1 text-sm text-[var(--muted)]">{R.settings.powerOff}</p>
+            <Button variant="primary" onPress={() => { window.location.hash = hrefFor({ name: "radio", tab: "settings" }); }}>{R.heads.settings.title}</Button>
+          </Card.Content>
+        </Card>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-6" data-testid={`radio-${tab}`}>
       <Head tab={tab} />

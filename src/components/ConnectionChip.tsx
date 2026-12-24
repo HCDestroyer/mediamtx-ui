@@ -2,7 +2,8 @@ import { Chip, Spinner } from "@heroui/react";
 import { Wifi, WifiOff } from "lucide-react";
 import { fmt, t } from "../i18n/es";
 import { useActiveServer } from "../hooks/useActiveConnection";
-import { useAgentInfo, withoutTv } from "../store/agentInfo";
+import { withoutTv } from "../core/product";
+import { useAgentInfo } from "../store/agentInfo";
 import { useIsReseller } from "../hooks/useIsReseller";
 
 /** The chip's words: read on screen from sm up; on a phone the icon and the chip's colour say it, the words stay for
