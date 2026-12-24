@@ -5,21 +5,28 @@
     <string name="cancel">Cancelar</string>
     <string name="retry">Reintentar</string>
 
-    <string name="home_title">Tus cabinas</string>
-    <string name="home_empty_title">Maneja la cabina desde aquí</string>
-    <string name="home_empty_text">En la computadora de la cabina abre Ajustes, activa «Control remoto desde el celular» y toca «Vincular un celular».</string>
+    <string name="home_booths">Manejar una cabina</string>
+    <string name="home_booths_empty">En la computadora de la cabina abre Ajustes, activa «Control remoto desde el celular» y toca «Vincular un celular».</string>
+    <string name="home_stations">Transmitir desde este celular</string>
+    <string name="home_stations_empty">Tu voz y tu música salen directo a la emisora, sin computadora. En el panel de Nodo Radio abre la emisora, toca «Cómo conectar» y elige «Celular».</string>
+    <string name="home_station_kind">Este celular es la cabina</string>
+    <string name="home_station_on">En el aire</string>
+    <string name="home_add">Agregar</string>
+    <string name="home_add_title">¿Qué quieres agregar?</string>
     <string name="home_scan">Escanear el código</string>
-    <string name="home_typed">Escribir la dirección</string>
+    <string name="home_typed">Escribir la dirección de una cabina</string>
+    <string name="home_typed_station">Escribir los datos de una emisora</string>
     <string name="home_cloud">Cabina en la nube</string>
     <string name="home_cloud_kind">En la nube</string>
     <string name="home_lan_kind">En esta red</string>
     <string name="home_remove">Quitar</string>
     <string name="home_remove_title">¿Quitar «%1$s»?</string>
     <string name="home_remove_text">Este celular olvidará la cabina. Para volver hay que vincularlo otra vez.</string>
+    <string name="home_remove_station_text">Este celular olvidará la emisora y su clave.</string>
 
     <string name="scan_title">Escanear el código</string>
-    <string name="scan_help">Apunta al código que muestra la computadora</string>
-    <string name="scan_wrong">Ese código no es de una cabina de Nodo Radio</string>
+    <string name="scan_help">Apunta al código que muestra la cabina o el panel de Nodo Radio</string>
+    <string name="scan_wrong">Ese código no es de Nodo Radio</string>
     <string name="scan_denied">Sin permiso para usar la cámara. Puedes escribir la dirección.</string>
     <string name="scan_allow">Permitir la cámara</string>
 
@@ -53,4 +60,118 @@
     <string name="booth_gone">Este celular ya no está vinculado</string>
     <string name="booth_gone_text">Alguien lo quitó en la computadora. Vincúlalo otra vez para manejar la cabina.</string>
     <string name="booth_old">Este celular necesita una versión más nueva de «Android System WebView». Actualízala en la tienda.</string>
+
+    <string name="station_title">Transmitir a una emisora</string>
+    <string name="station_help">Son los datos de «Cómo conectar» en el panel. También sirve cualquier servidor Icecast.</string>
+    <string name="station_ask">Este celular podrá transmitir a «%1$s» en %2$s.</string>
+    <string name="station_address">Servidor y puerto</string>
+    <string name="station_address_hint">radio.tv.example:8000</string>
+    <string name="station_mount">Punto de montaje</string>
+    <string name="station_mount_hint">vivo</string>
+    <string name="station_password">Clave de la entrada</string>
+    <string name="station_name">Nombre para reconocerla</string>
+    <string name="station_add">Agregar</string>
+    <string name="station_checking">Comprobando…</string>
+    <string name="station_bad">Revisa el servidor, el punto de montaje y la clave</string>
+    <string name="station_unreachable">No se llega al servidor. Puedes agregarla igual y probar después.</string>
+    <string name="station_add_anyway">Agregar igual</string>
+
+    <string name="air_channel">En el aire</string>
+    <string name="air_on">En el aire</string>
+    <string name="air_retrying">Se cortó: reconectando…</string>
+    <string name="air_connecting">Conectando…</string>
+    <string name="air_mic_open">Abrir micrófono</string>
+    <string name="air_mic_close">Cerrar micrófono</string>
+    <string name="air_cut">Cortar</string>
+
+    <string name="cabin_go">Salir al aire</string>
+    <string name="cabin_cut">Cortar</string>
+    <string name="cabin_cut_title">¿Cortar la emisión?</string>
+    <string name="cabin_cut_text">Este celular dejará de transmitir. Si la emisora tiene otra cabina o un audio de espera, sigue sonando.</string>
+    <string name="cabin_cut_keep">Seguir al aire</string>
+    <string name="cabin_mic">Micrófono</string>
+    <string name="cabin_mic_open">Abierto</string>
+    <string name="cabin_mic_closed">Cerrado</string>
+    <string name="cabin_mic_opening">Abriendo…</string>
+    <string name="cabin_mic_silenced">En silencio</string>
+    <string name="cabin_mic_failed">No abre</string>
+    <string name="cabin_off">Fuera del aire</string>
+    <string name="cabin_off_now">Fuera del aire. Ahora suena «%1$s».</string>
+    <string name="cabin_connecting">Conectando…</string>
+    <string name="cabin_on">En el aire · %1$s</string>
+    <string name="cabin_waiting">Conectado, en espera: está al aire «%1$s»</string>
+    <string name="cabin_retrying">Reconectando: %1$s</string>
+    <plurals name="cabin_listeners">
+        <item quantity="one">%1$d oyente</item>
+        <item quantity="other">%1$d oyentes</item>
+    </plurals>
+    <string name="why_network">no hay conexión con el servidor</string>
+    <string name="why_slow">la red no alcanza</string>
+    <string name="why_busy">esa entrada ya tiene a alguien transmitiendo</string>
+    <string name="why_wait">el servidor pide esperar un minuto</string>
+    <string name="refused_password">La clave no es la de esa entrada. Cámbiala en Ajustes.</string>
+    <string name="refused_station">El servidor no tiene esa emisora. Revisa el punto de montaje.</string>
+    <string name="refused_icecast">El servidor no acepta esta emisión. Revisa la dirección y el puerto.</string>
+    <string name="refused_encoder">Este celular no pudo preparar el sonido en el formato de la emisora.</string>
+    <string name="refused_wait">Hubo varias claves equivocadas. Espera un minuto.</string>
+
+    <string name="tab_voice">Voz</string>
+    <string name="tab_music">Música</string>
+    <string name="tab_carts">Cartuchera</string>
+    <string name="tab_settings">Ajustes</string>
+
+    <string name="voice_level">Tu voz</string>
+    <string name="voice_air">Lo que sale</string>
+    <string name="voice_loud">Muy fuerte: aléjate un poco</string>
+    <string name="voice_silent">Está saliendo en silencio: abre el micrófono o pon música.</string>
+    <string name="voice_denied">Android no deja usar el micrófono a esta app.</string>
+    <string name="voice_allow">Abrir los permisos</string>
+    <string name="voice_silenced">Android silenció el micrófono: hay una llamada u otra app lo está usando.</string>
+    <string name="voice_failed">No se pudo abrir el micrófono. Cierra otras apps que lo usen y tócalo otra vez.</string>
+    <string name="voice_listen">Escuchar la emisora</string>
+    <string name="voice_listen_help">Para saber cuándo entrar. Se calla mientras sales tú.</string>
+    <string name="voice_no_headphones">Conecta audífonos para oír mientras hablas: por el altavoz haría eco.</string>
+    <string name="voice_song">Qué suena</string>
+    <string name="voice_song_hint">En vivo desde la plaza</string>
+    <string name="voice_song_help">Lo ven los oyentes. Con música, sale el nombre del tema.</string>
+    <string name="voice_song_send">Poner</string>
+    <string name="voice_slow">La red no alcanza y se pierden trozos. Prueba «Ahorrar datos» en Ajustes.</string>
+
+    <string name="music_empty">Elige música de este celular. Suena en orden y baja sola cuando hablas.</string>
+    <string name="music_add">Agregar música</string>
+    <string name="music_play">Reproducir</string>
+    <string name="music_pause">Pausar</string>
+    <string name="music_next">Siguiente</string>
+    <string name="music_volume">Volumen al aire</string>
+    <string name="music_duck">Bajar la música al hablar</string>
+    <string name="music_repeat">Repetir la lista</string>
+    <string name="music_remove">Quitar</string>
+    <string name="music_broken">No se pudo leer: ¿se movió o se borró?</string>
+    <string name="music_not_sound">Algunos archivos no son de audio y se dejaron fuera</string>
+
+    <string name="carts_help">Un toque lo lanza y otro lo corta. Mantén presionado para cambiarlo.</string>
+    <string name="carts_empty">Vacía</string>
+    <string name="carts_choose">Elegir el sonido</string>
+    <string name="carts_clear">Vaciar</string>
+    <string name="carts_change">Cartucho %1$d</string>
+
+    <string name="set_quality">Calidad</string>
+    <string name="set_same">Igual que la emisora</string>
+    <string name="set_same_help">Así ningún reproductor se corta cuando entras.</string>
+    <string name="set_high">Alta</string>
+    <string name="set_high_help">Gasta más datos.</string>
+    <string name="set_light">Ahorrar datos</string>
+    <string name="set_light_help">Para poca señal.</string>
+    <string name="set_format">%1$s, %2$d kbps, unos %3$d MB por hora</string>
+    <string name="set_later">Se aplica la próxima vez que salgas al aire.</string>
+    <string name="set_level">Nivelar la voz</string>
+    <string name="set_level_help">Mantiene el volumen aunque te acerques o te alejes.</string>
+    <string name="set_clean">Reducir el ruido de fondo</string>
+    <string name="set_clean_help">Para lugares con ruido. Usa el filtro del celular, si lo tiene.</string>
+    <string name="set_save">Guardar lo que sale al aire</string>
+    <string name="set_save_help">Queda en la carpeta Music/Nodo Radio de este celular.</string>
+    <string name="set_saved">Guardado: %1$s</string>
+    <string name="set_station">Datos de la emisora</string>
+    <string name="set_plain">La clave viaja sin cifrar. En una red que no es tuya, pide al operador entrar por el túnel.</string>
+    <string name="set_keep">Guardar</string>
 </resources>

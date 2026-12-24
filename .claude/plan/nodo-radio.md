@@ -234,7 +234,11 @@ por un relé USB o GPIO.
   servidor Nodo).
 - **Control remoto** de la cabina de la PC (misma red, túnel WireGuard o desde fuera por el servidor Nodo): al aire,
   lista, cartuchera, eventos, red, y hablar al aire desde el celular (la voz entra por la cabina con *ducking*).
-- **Cabina móvil**: el celular transmite solo a Nodo Radio (Icecast/SRT) con su micrófono, su música y su
+- [x] **Cabina móvil** (2026-12-24): `apps/radio-android/.../mobile`. Motor propio en Kotlin (mezcla, nivel de voz,
+  limitador), MP3 con LAME y Opus con libopus en dos bibliotecas aparte (`codecs/`), AAC del sistema, envío Icecast con
+  reconexión, servicio en primer plano, retorno con ExoPlayer y grabación local. `/nodo/check` dice cómo suena la
+  emisora, quién está al aire y su dirección, y `?burst=` baja el retardo del retorno. El panel da el QR. Falta SRT.
+- **Cabina móvil**, pedido: el celular transmite solo a Nodo Radio (Icecast/SRT) con su micrófono, su música y su
   cartuchera, «encima de la base» (multienlace: al cortar vuelve la base) o como emisión propia; retorno del
   programa por los audífonos con poco retardo. Para exteriores y locutores fuera del estudio.
 - Android primero (el repo ya tiene su base Android), con la interfaz web de la cabina; el motor de audio del

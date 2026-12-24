@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { byPriority, hasHls, embedCode, pageColor, encoderSetup, listenUrl, mountOf, newPassword, radioEndpoint, silentSources, since, linkError, outputName, canAddStation, recordError, recordedBytes, recordedSpan, recordingUrl, type RadioLicense, type RadioInput } from "./radio";
+import { byPriority, hasHls, embedCode, pageColor, encoderSetup, listenUrl, mountOf, newPassword, phoneLink, radioEndpoint, silentSources, since, linkError, outputName, canAddStation, recordError, recordedBytes, recordedSpan, recordingUrl, type RadioLicense, type RadioInput } from "./radio";
 
 const input: RadioInput = { id: "main", name: "Estudio", password: "s3cretPass", priority: 0 };
 
 describe("radio helpers", () => {
   it("reach the radio port on the panel's host, or at the public address", () => {
     const ep = radioEndpoint({ port: 8000, shoutcastPort: 0, srtPort: 8890 }, "http://10.0.0.1:9980");
-    expect(ep).toEqual({ url: "http://10.0.0.1:8000", host: "10.0.0.1", port: 8000, shoutcastPort: 8001, srtPort: 8890 });
+    expect(ep).toEqual({ url: "http://10.0.0.1:8000", host: "10.0.0.1", port: 8000, shoutcastPort: 8001, srtPort: 8890, direct: "http://10.0.0.1:8000" });
     expect(listenUrl(ep, "/radio-live-abcdefghijklmnop")).toBe("http://10.0.0.1:8000/radio-live-abcdefghijklmnop");
     const pub = radioEndpoint({ port: 8000, shoutcastPort: -1, publicUrl: "https://radio.example" }, "http://10.0.0.1:9980");
-    expect(pub).toEqual({ url: "https://radio.example", host: "radio.example", port: 443, shoutcastPort: 0, srtPort: 0 });
+    expect(pub).toEqual({ url: "https://radio.example", host: "radio.example", port: 443, shoutcastPort: 0, srtPort: 0, direct: "http://radio.example:8000" });
     expect(radioEndpoint({ port: 9000, shoutcastPort: 9100 }, "http://tv.example").shoutcastPort).toBe(9100);
   });
 
@@ -40,6 +40,14 @@ describe("radio helpers", () => {
     // SHOUTcast off: ZaraRadio uses Icecast 2.
     const off = radioEndpoint({ port: 8000, shoutcastPort: -1 }, "http://tv.example");
     expect(encoderSetup("zara", off, "live", input)).toMatchObject({ type: "Icecast 2", mount: "/live" });
+  });
+
+  it("give the phone app its link, straight to the radio port", () => {
+    const ep = radioEndpoint({ port: 8000, shoutcastPort: 0, publicUrl: "https://radio.example" }, "http://tv.example");
+    const u = new URL(phoneLink(ep, { id: "live", name: "Radio & Más" }, { ...input, password: "a+b&c d" }));
+    expect(`${u.protocol}//${u.host || u.pathname.replace(/^\/\//, "")}`).toBe("nodocabina://emisora");
+    expect(Object.fromEntries(u.searchParams)).toEqual({ v: "1", u: "http://radio.example:8000", m: "live", k: "a+b&c d", n: "Radio & Más" });
+    expect(radioEndpoint({ port: 8000, shoutcastPort: 0, publicUrl: "http://radio.example:9000" }, "http://tv.example").direct).toBe("http://radio.example:9000");
   });
 
   it("order inputs by priority, earlier first on a tie", () => {

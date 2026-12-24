@@ -12,8 +12,8 @@ android {
         applicationId = "com.nodo.radio"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     // The release signing key stays out of the repo, as in apps/android: NODO_KEYSTORE, NODO_KEYSTORE_PASS,
@@ -48,7 +48,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     testOptions { unitTests.isReturnDefaultValues = true }
 }
 
@@ -59,6 +59,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // The return: the station as its listeners hear it. Apache 2.0.
+    implementation("androidx.media3:media3-exoplayer:1.9.4")
     // The camera that reads the booth's QR. Apache 2.0.
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     testImplementation("junit:junit:4.13.2")

@@ -448,6 +448,8 @@ export interface RadioEndpoint {
   shoutcastPort: number;
   /** 0 when SRT is off. */
   srtPort: number;
+  /** Straight to the radio port, for the sources: a web proxy in front (https) does not pass them. */
+  direct: string;
 }
 
 export function radioEndpoint(settings: Pick<RadioSettings, "port" | "shoutcastPort" | "publicUrl" | "srtPort">, panelUrl: string): RadioEndpoint {
@@ -457,7 +459,7 @@ export function radioEndpoint(settings: Pick<RadioSettings, "port" | "shoutcastP
     try {
       const u = new URL(settings.publicUrl);
       const port = u.port ? Number(u.port) : u.protocol === "https:" ? 443 : 80;
-      return { url: `${u.protocol}//${u.host}`, host: u.hostname, port, shoutcastPort: sc, srtPort };
+      return { url: `${u.protocol}//${u.host}`, host: u.hostname, port, shoutcastPort: sc, srtPort, direct: `http://${u.hostname}:${u.protocol === "https:" ? settings.port : port}` };
     } catch {
       // fall back to the panel's host
     }
@@ -469,7 +471,8 @@ export function radioEndpoint(settings: Pick<RadioSettings, "port" | "shoutcastP
     // keep localhost
   }
   const shown = host.includes(":") ? `[${host}]` : host;
-  return { url: `http://${shown}:${settings.port}`, host, port: settings.port, shoutcastPort: sc, srtPort };
+  const url = `http://${shown}:${settings.port}`;
+  return { url, host, port: settings.port, shoutcastPort: sc, srtPort, direct: url };
 }
 
 /** The station's stream address, the one TuneIn, directories and players take: the radio port and the path the
@@ -531,6 +534,12 @@ export function encoderSetup(kind: EncoderKind, ep: RadioEndpoint, station: stri
     default:
       return icecast;
   }
+}
+
+/** What the phone app (apps/radio-android) reads to transmit as an input of the station: the QR of the guide. */
+export function phoneLink(ep: RadioEndpoint, station: Pick<RadioStationView, "id" | "name">, input: RadioInput): string {
+  const q = new URLSearchParams({ v: "1", u: ep.direct, m: station.id, k: input.password, n: station.name || station.id });
+  return `nodocabina://emisora?${q}`;
 }
 
 /** How long ago an ISO time was, short: "3 min", "2 h", "5 d". */

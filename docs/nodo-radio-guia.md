@@ -197,6 +197,29 @@ sobre lo que suena, mientras la música baja sola. El celular tiene que estar en
 - Usa audífonos: con la radio sonando cerca, el celular la vuelve a tomar.
 - La app también abre una cabina en la nube, con su dirección https.
 
+## Transmitir desde el celular, sin computadora
+
+La misma app hace del celular una cabina completa: tu voz, tu música y una cartuchera salen directo a la emisora. Sirve
+para exteriores y para locutores fuera del estudio.
+
+1. En el panel, edita la emisora y agrega una cabina para el celular. Con **más prioridad** que la principal entra por
+   encima de ella, y al cortar la principal vuelve sola. Con menos, queda de respaldo.
+2. En **Cómo conectar** elige esa cabina y **Celular**, y escanea el código con la app. Lleva la contraseña de la
+   cabina: no lo publiques. Sin cámara, en la app toca **Agregar → Escribir los datos de una emisora**.
+3. Toca **Salir al aire** y abre el **Micrófono**. La línea de arriba dice si suenas tú o si estás en espera porque hay
+   otra cabina con más prioridad.
+
+- El celular manda el mismo formato que la emisora (MP3, AAC u Opus), así los reproductores no se cortan al entrar.
+  Con poca señal, elige **Ahorrar datos** en Ajustes.
+- La música baja sola mientras hablas. Cada cartucho se lanza con un toque.
+- **Escuchar la emisora** te deja oír cuándo entrar y se calla mientras sales tú. Usa audífonos: con el micrófono
+  abierto no suena nada por el altavoz, para que no haga eco.
+- Sigue al aire con la pantalla apagada o en otra app. Si se cae la red, reconecta solo. Durante una llamada, Android
+  silencia el micrófono; la música sigue.
+- **Guardar lo que sale al aire** deja una copia en el celular (Android 10 o más nuevo).
+- También transmite a cualquier servidor Icecast.
+- Si Android apaga la app al rato, quítala del ahorro de batería en los ajustes del celular.
+
 ## Copias y versiones nuevas
 
 - **La cabina**: Ajustes → «Guardar una copia» baja un archivo con todo lo configurado. Lleva las claves de tus
@@ -217,4 +240,5 @@ sobre lo que suena, mientras la música baja sola. El celular tiene que estar en
 | No salen los títulos por SRT | El «Puerto web de la emisora» en la salida: es el puerto de la radio (8000), y hay que llegar a él |
 | La página o el reproductor no suena en tu web | La web es https y la radio http: mira «Poner la radio en https» |
 | Una calidad no arranca | Falta FFmpeg en el servidor |
+| El celular dice «en espera» | Hay una cabina con más prioridad al aire: súbele la prioridad a la del celular |
 | «Modo demo» | Sin licencia: 1 emisora, 10 oyentes y 1 calidad. Se pone en Ajustes de radio |

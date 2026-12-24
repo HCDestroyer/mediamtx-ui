@@ -1,13 +1,19 @@
 # Nodo Radio for Android
 
-The remote control of **Nodo Radio Cabina** (`apps/radio-encoder`): from a phone on the booth's network, put the
-station on the air, drive the music, fire carts, change events, and speak on the air with the phone's microphone. It
-also opens a booth in the cloud, by its https address.
+One app with two modes:
 
-The app is small on purpose: it finds the booth, proves both sides know each other, and opens the booth's own page in a
-WebView. What a phone may do is decided by the booth (`booth/remote_phone.go`), not here.
+- **Remote control** of **Nodo Radio Cabina** (`apps/radio-encoder`): from a phone on the booth's network, put the
+  station on the air, drive the music, fire carts, change events, and speak on the air with the phone's microphone. It
+  also opens a booth in the cloud, by its https address.
+- **A booth of its own**: the phone sends its microphone, its music and its carts straight to a station of Nodo Radio, or
+  to any Icecast server, without a computer.
 
-## Pairing
+## Remote control
+
+The app finds the booth, proves both sides know each other, and opens the booth's own page in a WebView. What a phone may
+do is decided by the booth (`booth/remote_phone.go`), not here.
+
+### Pairing
 
 1. On the computer: *Ajustes → Control remoto desde el celular → Vincular un celular*. It shows a QR and a code of 12
    letters that lasts five minutes and serves one phone.
@@ -24,15 +30,34 @@ certificate of who answers before sending anything.
 
 `CoreTest.kt` and `TestPairProof` (Go) share a test vector: change the proof in both.
 
+## A booth of its own (`mobile/`)
+
+- `Station.kt`: an input of a station, from the panel's QR (`nodocabina://emisora?v=1&u=&m=&k=&n=`) or typed.
+- `Cabin.kt`: the booth. There is one in the app; a thread makes the sound in blocks of 20 ms, paced by the microphone
+  while it is open and by the clock otherwise. `AirService.kt` keeps it alive with the screen off.
+- `Dsp.kt`: mixer with ducking, voice levelling, limiter and resampler, without anything of Android, so the tests hear it.
+- `Sounds.kt`, `Deck.kt`: the phone's files, decoded a little ahead by Android's codecs; the music list and the carts.
+- `Encoders.kt`, `Packing.kt`: MP3 (LAME), Opus (libopus) and AAC (Android's), with ADTS or Ogg around them.
+- `Sender.kt`: the Icecast source. It reconnects by itself, moves at once when the phone changes network, and throws away
+  what is late: this is live.
+- `RadioApi.kt`: `/nodo/check` tells how the station sounds (the phone sends the same codec, bitrate and rate, or some
+  players would stop) and whether this phone is the one on the air; titles go by `/admin/metadata`.
+- `Heard.kt`: what the person hears. The return stops while the phone itself is on the air, and nothing sounds in the
+  speaker while the microphone is open.
+- `Recorder.kt`: keeps what goes out in `Music/Nodo Radio` (Android 10 or newer).
+
 ## Build
 
 ```bash
 bash apps/radio-android/build.sh                  # debug APK in dist/, and the unit tests
 bash apps/radio-android/build.sh assembleRelease  # needs NODO_KEYSTORE*, see build.sh
+bash apps/radio-android/codecs/build.sh           # only to change the MP3 and Opus libraries, which are committed
 ```
 
-Android 7 or newer, with Android System WebView 111 or newer (it updates from the store).
+Android 7 or newer; the remote control needs Android System WebView 111 or newer (it updates from the store).
 
 ## Third-party code
 
-Jetpack Compose and Kotlin coroutines, ZXing and `zxing-android-embedded`: all Apache 2.0.
+Jetpack Compose, Media3 and Kotlin coroutines, ZXing and `zxing-android-embedded`: all Apache 2.0. LAME (LGPL 2 or later)
+and Opus (BSD), each in a library of its own: see `codecs/BUILD-INFO.txt` and the licences next to it. LAME's library can
+be replaced by another build of it with `codecs/build.sh`.

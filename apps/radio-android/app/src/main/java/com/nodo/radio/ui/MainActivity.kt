@@ -29,6 +29,10 @@ import com.nodo.radio.core.BoothStore
 import com.nodo.radio.core.Invite
 import com.nodo.radio.core.parseInvite
 import com.nodo.radio.core.with
+import com.nodo.radio.mobile.Station
+import com.nodo.radio.mobile.StationStore
+import com.nodo.radio.mobile.parseStation
+import com.nodo.radio.mobile.withStation
 
 sealed class Screen {
     data object Home : Screen()
@@ -36,6 +40,8 @@ sealed class Screen {
     data class Pair(val invite: Invite?) : Screen()
     data object Cloud : Screen()
     data class Open(val booth: Booth) : Screen()
+    data class AddStation(val found: Station?) : Screen()
+    data class Cabin(val id: String) : Screen()
 }
 
 class MainActivity : ComponentActivity() {
@@ -62,7 +68,8 @@ class MainActivity : ComponentActivity() {
 
     /** A QR read with the phone's camera: it opens the screen that asks, and pairs nothing by itself. */
     private fun follow(intent: Intent?) {
-        parseInvite(intent?.dataString ?: return)?.let { screen = Screen.Pair(it) }
+        val link = intent?.dataString ?: return
+        parseInvite(link)?.let { screen = Screen.Pair(it) } ?: parseStation(link)?.let { screen = Screen.AddStation(it) }
     }
 
     @Composable
@@ -70,13 +77,28 @@ class MainActivity : ComponentActivity() {
         val store = remember { BoothStore(this) }
         var booths by remember { mutableStateOf(store.load()) }
         val keep = { l: List<Booth> -> booths = l; store.save(l) }
-        val home = { screen = Screen.Home }
+        val radios = remember { StationStore(this) }
+        var stations by remember { mutableStateOf(radios.load()) }
+        val keepStations = { l: List<Station> -> stations = l; radios.save(l) }
+        val home = { stations = radios.load(); screen = Screen.Home } // the booth notes there how each station sounds
         val add = { b: Booth -> keep(booths.with(b)); screen = Screen.Open(b) }
-        BackHandler(screen != Screen.Home && screen !is Screen.Open) { home() }
+        BackHandler(screen != Screen.Home && screen !is Screen.Open && screen !is Screen.Cabin) { home() }
         when (val s = screen) {
-            Screen.Home -> HomeScreen(booths, { screen = Screen.Open(it) }, { b -> keep(booths.filterNot { it.id == b.id }) }) { screen = it }
-            Screen.Scan -> ScanScreen(home, { screen = Screen.Pair(null) }) { screen = Screen.Pair(it) }
+            Screen.Home -> HomeScreen(
+                booths, stations, { b -> keep(booths.filterNot { it.id == b.id }) }, { s -> keepStations(stations.filterNot { it.id == s.id }) },
+            ) { screen = it }
+            Screen.Scan -> ScanScreen(home, { screen = Screen.Pair(null) }, { screen = Screen.AddStation(it) }) { screen = Screen.Pair(it) }
             is Screen.Pair -> key(s) { PairScreen(s.invite, home, add) }
+            is Screen.AddStation -> key(s) {
+                AddStationScreen(s.found, home) { n ->
+                    val all = stations.withStation(n)
+                    keepStations(all)
+                    screen = Screen.Cabin(all.first { it.same == n.same }.id)
+                }
+            }
+            is Screen.Cabin -> stations.firstOrNull { it.id == s.id }?.let { st ->
+                CabinScreen(st, home) { n -> keepStations(stations.map { if (it.id == n.id) n else it }) }
+            } ?: home()
             Screen.Cloud -> CloudScreen(home, add)
             is Screen.Open -> key(s.booth.id) {
                 BoothScreen(s.booth, home, onMoved = { moved -> keep(booths.map { if (it.id == moved.id) moved else it }) }, onPairAgain = { screen = Screen.Scan })

@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { Button, Card, ToggleButton, toast, type UseOverlayStateReturn } from "@heroui/react";
 import { KeyRound } from "lucide-react";
-import { encoderSetup, hasHls, listenUrl, byPriority, type EncoderKind, type RadioEndpoint, type RadioStationView } from "../../core/agent/radio";
+import { encoderSetup, hasHls, listenUrl, byPriority, phoneLink, type EncoderKind, type RadioEndpoint, type RadioInput, type RadioStationView } from "../../core/agent/radio";
 import { Choice } from "../../components/Choice";
+import { QrImage } from "../../components/QrImage";
 import { ResponsiveOverlay } from "../../components/ResponsiveOverlay";
 import { fmt } from "../../i18n/es";
 import { CopyRow, errorText, R } from "./common";
 
 const G = R.guide;
-const KINDS: EncoderKind[] = ["zara", "butt", "radioboss", "mixxx", "srt", "ffmpeg"];
+type Kind = EncoderKind | "phone";
+const KINDS: Kind[] = ["phone", "zara", "butt", "radioboss", "mixxx", "srt", "ffmpeg"];
 
 /** What to type into each encoder program for one input of the station, and the address to give TuneIn. */
 export function ConnectGuide({ state, station, ep, onRekey }: {
@@ -33,9 +35,9 @@ export function ConnectGuide({ state, station, ep, onRekey }: {
   };
   const inputs = byPriority(station.inputs);
   const [inputId, setInputId] = useState(inputs[0]?.id ?? "");
-  const [kind, setKind] = useState<EncoderKind>("zara");
+  const [kind, setKind] = useState<Kind>("zara");
   const input = inputs.find((i) => i.id === inputId) ?? inputs[0];
-  const setup = input ? encoderSetup(kind, ep, station.id, input) : null;
+  const setup = input && kind !== "phone" ? encoderSetup(kind, ep, station.id, input) : null;
   const url = listenUrl(ep, station.listenPath);
   return (
     <ResponsiveOverlay state={state} size="xl" title={fmt(G.title, { name: station.name })} cancel={G.close} footer={null}>
@@ -73,6 +75,7 @@ export function ConnectGuide({ state, station, ep, onRekey }: {
             </Card.Content>
           </Card>
         ) : null}
+        {kind === "phone" && input ? <PhoneGuide ep={ep} station={station} input={input} /> : null}
         <section className="flex flex-col gap-3">
           <div>
             <h3 className="font-semibold">{G.listenTitle}</h3>
@@ -101,5 +104,25 @@ export function ConnectGuide({ state, station, ep, onRekey }: {
         </section>
       </div>
     </ResponsiveOverlay>
+  );
+}
+
+/** The QR the phone app reads, and the same to type. */
+function PhoneGuide({ ep, station, input }: { ep: RadioEndpoint; station: RadioStationView; input: RadioInput }) {
+  return (
+    <Card data-testid="radio-guide-phone-card">
+      <Card.Content className="flex flex-wrap items-start gap-5">
+        <QrImage text={phoneLink(ep, station, input)} label={G.phoneQr} testId="radio-guide-qr" />
+        <div className="flex min-w-0 flex-1 basis-64 flex-col gap-3">
+          <p className="font-semibold">{G.phoneScan}</p>
+          <p className="text-sm text-[var(--warning)]">{fmt(G.phoneSecret, { name: input.name || input.id })}</p>
+          <p className="text-sm text-[var(--muted)]">{G.phoneTyped}</p>
+          <CopyRow label={G.host} value={ep.direct.replace(/^http:\/\//, "")} testId="radio-guide-host" />
+          <CopyRow label={G.mount} value={station.id} testId="radio-guide-mount" />
+          <CopyRow label={G.password} value={input.password} testId="radio-guide-password" />
+          {station.inputs.length === 1 ? <p className="text-sm text-[var(--muted)]">{G.phoneOver}</p> : null}
+        </div>
+      </Card.Content>
+    </Card>
   );
 }

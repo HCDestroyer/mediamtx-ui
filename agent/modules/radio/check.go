@@ -1,11 +1,13 @@
 package radio
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -21,11 +23,56 @@ const (
 
 // checkAnswer is what /nodo/check says: whose password it was, and how fast the body came.
 type checkAnswer struct {
-	OK      bool   `json:"ok"`
-	Station string `json:"station"`
-	Input   string `json:"input"`
-	Bytes   int64  `json:"bytes"`
-	Millis  int64  `json:"ms"`
+	OK      bool     `json:"ok"`
+	Station string   `json:"station"`
+	Input   string   `json:"input"`
+	Bytes   int64    `json:"bytes"`
+	Millis  int64    `json:"ms"`
+	Air     checkAir `json:"air"`
+}
+
+// checkAir is how the station is now, for a booth that wants to sound like it, to know whether it is the one on the
+// air, and to hear it.
+type checkAir struct {
+	Mine      bool   `json:"mine"`            // this input is the one on the air
+	Name      string `json:"name,omitempty"`  // who is on the air, "" nobody
+	Codec     string `json:"codec,omitempty"` // mp3, aac or opus
+	Kbps      int    `json:"kbps,omitempty"`
+	Rate      int    `json:"rate,omitempty"`
+	Listeners int    `json:"listeners"`
+	Listen    string `json:"listen"` // the listeners' path
+}
+
+func (m *Module) checkAir(st Station, in Input) checkAir {
+	a := checkAir{Listen: m.listenPathOf(st.ID)}
+	_, mt, ok := m.lookup(st.ID)
+	if !ok {
+		return a
+	}
+	mt.mu.RLock()
+	defer mt.mu.RUnlock()
+	a.Listeners = len(mt.listeners)
+	if f := mt.active; f != nil {
+		a.Name, a.Mine = f.name, !f.hold && f.input == in.ID
+	}
+	switch mt.format { // what was last on the air, even when nobody is now
+	case FormatMP3, FormatAAC:
+		a.Codec = string(mt.format)
+	case FormatOgg:
+		if bytes.Contains(mt.hdr, []byte("OpusHead")) {
+			a.Codec = "opus"
+		}
+	}
+	if a.Codec == "" {
+		return a
+	}
+	a.Rate = mt.rate
+	if a.Codec == "mp3" {
+		a.Kbps = mt.kbps
+	} else if mt.active != nil { // these change at every frame: what the source says it sends
+		a.Kbps, _ = strconv.Atoi(mt.active.icy["bitrate"])
+	}
+	return a
 }
 
 // check lets a booth test its way here without going on the air: POST /nodo/check?mount=<station> with the
@@ -39,7 +86,7 @@ func (s *server) check(c net.Conn, req *http.Request) {
 	if strings.EqualFold(req.Header.Get("Expect"), "100-continue") {
 		_, _ = io.WriteString(c, "HTTP/1.1 100 Continue\r\n\r\n")
 	}
-	ans := checkAnswer{OK: true, Station: st.Name, Input: in.Name}
+	ans := checkAnswer{OK: true, Station: st.Name, Input: in.Name, Air: s.m.checkAir(st, in)}
 	if req.ContentLength != 0 {
 		_ = c.SetReadDeadline(time.Now().Add(checkTime))
 		body := io.LimitReader(req.Body, checkMax) // req.Body reads br, chunked or not

@@ -44,6 +44,7 @@ val Lime = Color(0xFFB8FF3D)
 val Ink = Color(0xFFF4F5F7)
 val Muted = Color(0xFF9DA3AE)
 val Warning = Color(0xFFFFB84D)
+val Danger = Color(0xFFD93A3A)
 
 @Composable
 fun Look(content: @Composable () -> Unit) = MaterialTheme(

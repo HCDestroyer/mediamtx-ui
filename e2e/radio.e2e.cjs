@@ -89,6 +89,10 @@ async function until(what, cond, ms = 15000) {
     await page.getByTestId('radio-guide-radio-prueba').click();
     await page.getByTestId('radio-guide').waitFor();
     await page.getByTestId('radio-guide-butt').click();
+    await page.getByTestId('radio-guide-phone').click();
+    await page.locator('[data-testid=radio-guide-qr] svg').waitFor();
+    check('the guide has the code for a phone', await page.getByTestId('radio-guide-phone-card').isVisible() && (await page.getByTestId('radio-guide-host').innerText()).trim().endsWith(':' + RADIO));
+    await page.getByTestId('radio-guide-butt').click();
     const port = await page.getByTestId('radio-guide-port').innerText();
     const mount = await page.getByTestId('radio-guide-mount').innerText();
     const password = (await page.getByTestId('radio-guide-password').innerText()).trim();

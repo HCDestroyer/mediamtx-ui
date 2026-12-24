@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Card, Chip, toast } from "@heroui/react";
 import { Smartphone } from "lucide-react";
+import { QrImage } from "../components/QrImage";
 import { SwitchField } from "../components/SwitchField";
 import { boothRemote } from "../i18n/es/boothRemote";
 import { api, minutes, type PairView, type PhoneView, type RemoteView } from "./api";
@@ -78,20 +79,14 @@ export function RemoteCard() {
 }
 
 function Pairing({ pair, address, onClose }: { pair: PairView; address: string; onClose: () => void }) {
-  const [qr, setQr] = useState("");
   const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    let gone = false;
-    void import("qrcode").then((q) => q.toString(pair.link, { type: "svg", margin: 1, width: 208 })).then((svg) => { if (!gone) setQr(svg); });
-    return () => { gone = true; };
-  }, [pair.link]);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
   return (
     <div className="flex flex-wrap items-center gap-5 rounded-2xl bg-[var(--surface-secondary)] p-4" data-testid="booth-remote-pairing">
-      <div className="size-56 shrink-0 rounded-xl bg-white p-2" role="img" aria-label={R.qr} dangerouslySetInnerHTML={{ __html: qr }} />
+      <QrImage text={pair.link} label={R.qr} />
       <div className="flex min-w-0 flex-1 basis-64 flex-col gap-3 text-sm">
         <p className="font-semibold">{R.scan}</p>
         <p className="text-[var(--muted)]">{R.typed}</p>

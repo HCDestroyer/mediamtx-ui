@@ -6,6 +6,7 @@ import (
 	"html"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -147,6 +148,15 @@ func metaBlock(title string) []byte {
 	return b
 }
 
+// burstFor is how much audio a new listener gets at once: the server's, or less when it asks for less delay
+// (?burst=<ms>, a booth hearing the station).
+func burstFor(req *http.Request, ms int) time.Duration {
+	if n, err := strconv.Atoi(req.URL.Query().Get("burst")); err == nil && n >= 0 {
+		ms = min(ms, n)
+	}
+	return time.Duration(ms) * time.Millisecond
+}
+
 // listen streams a station to a player.
 func (s *server) listen(c net.Conn, req *http.Request, st Station, mt *mount) {
 	cfg := s.m.settings()
@@ -226,7 +236,7 @@ func (s *server) listen(c net.Conn, req *http.Request, st Station, mt *mount) {
 			close(l.done)
 		})
 	}
-	if !mt.join(l, time.Duration(cfg.BurstMs)*time.Millisecond, st.MaxListeners) {
+	if !mt.join(l, burstFor(req, cfg.BurstMs), st.MaxListeners) {
 		return // the header is out: closing is the only answer left
 	}
 	s.m.lic.listened(s.live.Add(1))

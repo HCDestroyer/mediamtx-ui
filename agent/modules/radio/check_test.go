@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -47,6 +48,18 @@ func TestCheck(t *testing.T) {
 	// It does not go on the air.
 	if s.live("live").OnAir {
 		t.Fatal("the check put the station on the air")
+	}
+	// It says how the station sounds, so that a booth can sound the same, and who is on the air.
+	if a.Air.Mine || a.Air.Name != "" || a.Air.Codec != "" || a.Air.Listen != listenPath(st) {
+		t.Fatalf("off the air: %+v", a.Air)
+	}
+	defer startSource(t, addr, "live", st.Inputs[0].Password, 1).close()
+	waitFor(t, "the station on the air", func() bool { return s.live("live").OnAir })
+	if d, less := burstFor(&http.Request{URL: &url.URL{RawQuery: "burst=300"}}, 2000), burstFor(&http.Request{URL: &url.URL{RawQuery: "burst=9000"}}, 2000); d != 300*time.Millisecond || less != 2*time.Second {
+		t.Fatalf("a listener may ask for less delay, not for more: %v %v", d, less)
+	}
+	if _, a = post("live", st.Inputs[0].Password, nil); !a.Air.Mine || a.Air.Codec != "mp3" || a.Air.Kbps == 0 || a.Air.Rate == 0 {
+		t.Fatalf("on the air: %+v", a.Air)
 	}
 	r, err := http.Post("http://"+addr+"/other", "text/plain", strings.NewReader("x"))
 	if err != nil || r.StatusCode != 404 {
