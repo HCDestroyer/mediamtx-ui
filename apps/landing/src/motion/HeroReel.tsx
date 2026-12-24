@@ -1,6 +1,7 @@
 // The hero's motion graphic: the signals come in on the left, Nodo in the middle, and every screen on the right
 // lights up with live channels. 8 s at 30 fps, looping.
 import { AbsoluteFill, useCurrentFrame } from "remotion";
+import mark from "../../../../src/assets/brand/nodo-mark.svg";
 import { FONT, TAU, alpha, bezier, phase, sCurve, wave, type MotionProps, type Pt } from "./shared";
 
 export const HERO = { width: 1200, height: 760, fps: 30, durationInFrames: 240 } as const;
@@ -94,7 +95,7 @@ export function HeroReel({ accent }: MotionProps) {
         <g transform={`translate(${CORE.x} ${CORE.y}) rotate(${(f / 240) * 360})`}>
           <circle r={98} fill="none" stroke="rgba(255,255,255,0.12)" strokeDasharray="4 10" />
         </g>
-        <Hexagon cx={CORE.x} cy={CORE.y} r={70} accent={accent} f={f} />
+        <Core f={f} />
 
         {/* channels orbiting the core */}
         {CHIPS.map((label, i) => {
@@ -123,20 +124,10 @@ export function HeroReel({ accent }: MotionProps) {
   );
 }
 
-function Hexagon({ cx, cy, r, accent, f }: { cx: number; cy: number; r: number; accent: string; f: number }) {
-  const pts = Array.from({ length: 6 }, (_, i) => {
-    const a = TAU * (i / 6) - Math.PI / 2;
-    return `${cx + Math.cos(a) * r},${cy + Math.sin(a) * r}`;
-  }).join(" ");
-  const s = 1 + 0.04 * wave(f, 60);
-  return (
-    <g transform={`translate(${cx} ${cy}) scale(${s}) translate(${-cx} ${-cy})`}>
-      <polygon points={pts} fill="#0b1220" stroke={accent} strokeWidth={3} />
-      <text x={cx} y={cy + 17} textAnchor="middle" fontSize={50} fontWeight={800} fill={accent} letterSpacing={-2}>
-        N
-      </text>
-    </g>
-  );
+/** Core is the Nodo mark, breathing in the middle of the signals. */
+function Core({ f }: { f: number }) {
+  const size = 124 * (1 + 0.04 * wave(f, 60));
+  return <image href={mark} x={CORE.x - size / 2} y={CORE.y - size / 2} width={size} height={size} />;
 }
 
 function Source({ p, label, kind, accent, glow }: { p: Pt; label: string; kind: "dish" | "tower" | "cloud"; accent: string; glow: number }) {

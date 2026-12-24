@@ -1,6 +1,7 @@
 // The top of the page: the navigation bar, the hero with its motion graphic, and the sectors marquee.
 import { ArrowRight, Menu, X } from "lucide-react";
 import { lazy, Suspense, useEffect, useState, type CSSProperties } from "react";
+import mark from "../../../../src/assets/brand/nodo-mark.svg";
 import type { LandingContent } from "../site";
 import { btnGhost, btnPrimary } from "../ui";
 
@@ -15,9 +16,7 @@ export function Logo({ brand }: { brand: LandingContent["brand"] }) {
   if (brand.logo) return <img src={`/sitio/media/${encodeURIComponent(brand.logo)}`} alt={brand.name} className="h-8 w-auto max-w-40 object-contain" />;
   return (
     <span className="flex items-center gap-2.5">
-      <span className="relative flex size-9 items-center justify-center rounded-xl bg-accent text-lg font-black text-slate-950">
-        N<span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-ink bg-white" />
-      </span>
+      <img src={mark} alt="" width={36} height={36} className="size-9 shrink-0" draggable={false} />
       <span className="text-xl font-extrabold tracking-tight text-white">{brand.name}</span>
     </span>
   );

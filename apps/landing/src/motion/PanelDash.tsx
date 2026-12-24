@@ -1,5 +1,6 @@
 // The Nodo panel at a glance: counters, a chart that breathes and the activity feed. 8 s at 30 fps, looping.
 import { AbsoluteFill, useCurrentFrame } from "remotion";
+import mark from "../../../../src/assets/brand/nodo-mark.svg";
 import { FONT, alpha, ease, groupNum, wave, type MotionProps } from "./shared";
 
 export const PANEL = { width: 1280, height: 800, fps: 30, durationInFrames: 240 } as const;
@@ -30,7 +31,7 @@ export function PanelDash({ accent }: MotionProps) {
         {/* sidebar */}
         <div style={{ width: 250, padding: 24, background: "#070b14", borderRight: "1px solid rgba(255,255,255,0.07)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 30 }}>
-            <div style={{ width: 40, height: 40, borderRadius: 12, background: accent, color: "#0a0f1a", fontWeight: 900, fontSize: 24, display: "flex", alignItems: "center", justifyContent: "center" }}>N</div>
+            <img src={mark} width={40} height={40} alt="" />
             <div style={{ fontSize: 22, fontWeight: 800 }}>Nodo</div>
           </div>
           {NAV.map((n, i) => (

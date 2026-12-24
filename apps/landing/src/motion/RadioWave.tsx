@@ -1,6 +1,7 @@
 // Nodo Radio on the air: a round visualizer around the station, what is playing now, and the listeners. 8 s at
 // 30 fps, looping.
 import { AbsoluteFill, useCurrentFrame } from "remotion";
+import mark from "../../../../src/assets/brand/nodo-radio-mark.svg";
 import { FONT, TAU, alpha, ease, groupNum, phase, wave, type MotionProps } from "./shared";
 
 export const RADIO = { width: 1200, height: 760, fps: 30, durationInFrames: 240 } as const;
@@ -57,8 +58,7 @@ export function RadioWave({ accent }: MotionProps) {
           ))}
           <path d="M0,-130 A130,130 0 0 1 112,-65" stroke={alpha(accent, 0.5)} strokeWidth={4} fill="none" strokeLinecap="round" />
         </g>
-        <circle cx={cx} cy={cy} r={54} fill={accent} />
-        <path d={`M${cx - 14},${cy - 22} L${cx + 24},${cy} L${cx - 14},${cy + 22} Z`} fill="#0b1220" />
+        <image href={mark} x={cx - 62} y={cy - 62} width={124} height={124} />
       </svg>
 
       {/* on air badge */}
