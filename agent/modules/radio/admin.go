@@ -31,11 +31,15 @@ func (m *Module) routes(r module.Router) {
 	r.Mux.HandleFunc("GET "+base+"/stations/{id}/listeners", r.Operator(m.listListeners))
 	m.holdRoutes(r, base)
 	m.alertRoutes(r, base)
+	m.cabinaRoutes(r, base)
 	m.recordRoutes(r, base)
 	m.statsRoutes(r, base)
 	m.pageRoutes(r, base)
 	m.licenseRoutes(r, base)
 }
+
+// stationMax is the size of a station as the panel sends it: up to 20 inputs and 50 waiting audios.
+const stationMax = 64 << 10
 
 func fail(w http.ResponseWriter, err error) {
 	switch {
@@ -350,7 +354,7 @@ func (m *Module) cleanStationLocked(s *Station) error {
 
 func (m *Module) postStation(w http.ResponseWriter, r *http.Request) {
 	var s Station
-	if !httpx.DecodeBody(w, r, &s) {
+	if !httpx.DecodeBodyMax(w, r, &s, stationMax) {
 		return
 	}
 	s.Hold, s.Holds, s.Page.Logo = "", nil, ""
@@ -382,7 +386,7 @@ func (m *Module) postStation(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) putStation(w http.ResponseWriter, r *http.Request) {
 	var s Station
-	if !httpx.DecodeBody(w, r, &s) {
+	if !httpx.DecodeBodyMax(w, r, &s, stationMax) {
 		return
 	}
 	m.mu.Lock()

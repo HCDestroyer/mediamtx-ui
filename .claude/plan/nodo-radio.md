@@ -552,7 +552,15 @@ Esta es la lista cerrada, en orden; lo demás de este plan queda para después d
      vez al volver. Solo se avisa de lo que ya se vio funcionando; por defecto a los 2 minutos.
    - El audio de espera es una lista de hasta 50 audios (`hold.go`), en orden o al azar, con el nombre de cada uno como
      título. Cambiarla no corta el aire. El primero queda donde lo buscan las versiones viejas del agente.
-9. [ ] Cabina: aviso de versión nueva y copia de los ajustes.
+9. [x] Cabina: aviso de versión nueva y copia de los ajustes.
+   - Versión nueva: el administrador sube el instalador en Radio → Ajustes («Programa de las cabinas»,
+     `agent/modules/radio/cabina.go`); el servidor lee la versión del propio archivo y las cabinas la preguntan en
+     `/nodo/cabina` con la clave de su entrada (`booth/update.go`), al minuto de abrir y cada 6 h. La ventana lo
+     descarga a la carpeta de descargas, comprueba el SHA-256 y lo muestra; abrirlo lo decide la persona. La cabina en
+     la nube solo avisa. Una versión sin número (compilación de desarrollo) no avisa.
+   - Copia: un archivo con los ajustes y los archivos de la automatización (`booth/backup.go`). Lleva las claves de las
+     salidas; no lleva el túnel, la clave de la nube ni los audios. Restaurar pide estar fuera del aire, revisa todo
+     antes de tocar nada y deja lo anterior en `cabina-antes.json`.
 10. [ ] Revisión final: código, seguridad, carga, e2e del panel y de la cabina, guía de uso.
 
 Necesita al usuario: certificado para firmar el instalador, la release y oír el monitor en una cabina real.

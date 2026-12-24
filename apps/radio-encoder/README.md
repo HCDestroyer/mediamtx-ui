@@ -129,6 +129,18 @@ En Audio, «Escuchar el aire» suena en los parlantes o audífonos de la computa
 (WASAPI en modo compartido, con unos 40 ms de búfer). Con el micrófono abierto se calla, salvo que se marque lo
 contrario (audífonos). En otros sistemas todavía no hay salida de sonido.
 
+## Versión nueva y copia de los ajustes
+
+La cabina pregunta a los servidores Nodo Radio de sus salidas si ofrecen una versión más nueva (`GET /nodo/cabina`, con
+la clave de la salida), al minuto de abrir y cada 6 horas. El instalador lo sube el administrador en el panel, en Radio
+→ Ajustes. La ventana lo descarga a la carpeta de descargas, comprueba su SHA-256 y lo muestra en el Explorador: no lo
+ejecuta. Al abrirlo la cabina se cierra, así que sale del aire hasta que vuelve a abrirse.
+
+En Ajustes, «Guardar una copia» baja un solo archivo con los ajustes y la automatización (biblioteca, cola, listas,
+relojes, eventos, publicidad y cartuchera). **Lleva las claves de las emisoras.** No lleva los audios, el registro de
+emisión, el túnel, la clave de la cabina en la nube ni cómo se comporta la ventana. Se restaura fuera del aire, y lo que
+había queda en `cabina-antes.json`, que se restaura igual.
+
 ## Instalador de Windows
 
 ```bash

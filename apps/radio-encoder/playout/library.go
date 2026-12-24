@@ -95,6 +95,14 @@ type Library struct {
 	scanErr  string
 	saveSoon *time.Timer
 	saving   sync.Mutex // one write of the file at a time
+	closed   bool       // guarded by saving: the file is no longer this library's
+}
+
+// Close leaves the file as it is: a scan or a measure still going on writes nothing more.
+func (l *Library) Close() {
+	l.saving.Lock()
+	defer l.saving.Unlock()
+	l.closed = true
 }
 
 type libraryFile struct {
@@ -383,6 +391,9 @@ func (l *Library) setAnalysis(path string, a Analysis) {
 func (l *Library) save() error {
 	l.saving.Lock()
 	defer l.saving.Unlock()
+	if l.closed {
+		return nil
+	}
 	l.mu.Lock()
 	f := libraryFile{Folders: l.folders, Tracks: make([]Track, 0, len(l.tracks))}
 	for _, t := range l.tracks {

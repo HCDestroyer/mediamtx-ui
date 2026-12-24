@@ -98,7 +98,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) api(w http.ResponseWriter, r *http.Request) {
-	if s.autoAPI(w, r) || s.hostAPI(w, r) {
+	if s.autoAPI(w, r) || s.hostAPI(w, r) || s.updateAPI(w, r) || s.backupAPI(w, r) {
 		return
 	}
 	switch r.Method + " " + r.URL.Path {

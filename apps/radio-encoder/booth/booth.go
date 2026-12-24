@@ -60,6 +60,10 @@ type Booth struct {
 	mon *monitor
 	// host is the computer of the booth's window; nil in the cloud booth.
 	host Host
+	// autoStop ends the library's scans, when another library takes its place.
+	autoStop  context.CancelFunc
+	restoring sync.Mutex
+	upd       updater
 }
 
 // Open loads the settings at path (or starts empty) for an engine that encodes with ffmpeg.
@@ -95,6 +99,7 @@ func (b *Booth) Start(ctx context.Context) {
 	b.startTunnel()
 	b.startAuto()
 	b.restart()
+	go b.watchUpdates(ctx)
 }
 
 // Close stops the engine and the tunnel.

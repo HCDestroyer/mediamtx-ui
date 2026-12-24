@@ -373,6 +373,10 @@ export function radioApi(client: AgentClient) {
     alerts: () => r<RadioAlertsView>("GET", `${base}/alerts`),
     saveAlerts: (a: RadioAlerts) => r<RadioAlertsView>("PUT", `${base}/alerts`, a),
     testAlerts: () => r<void>("POST", `${base}/alerts/test`, undefined, 30000),
+    cabina: () => r<RadioCabina>("GET", `${base}/cabina`),
+    /** data: the installer in base64; the server reads its version from the file. */
+    setCabina: (data: string) => r<RadioCabina>("PUT", `${base}/cabina`, { data }, 300000),
+    removeCabina: () => r<void>("DELETE", `${base}/cabina`),
     /** data: the picture in base64 (PNG, JPEG or WebP, up to 2 MiB). */
     setLogo: (id: string, data: string) => r<{ logo: string }>("PUT", `${base}/stations/${enc(id)}/logo`, { data }, 60000),
     removeLogo: (id: string) => r<void>("DELETE", `${base}/stations/${enc(id)}/logo`),
@@ -388,6 +392,14 @@ export function radioApi(client: AgentClient) {
     removeLicense: () => r<RadioLicense>("DELETE", `${base}/license`),
     checkLicense: () => r<RadioLicense>("POST", `${base}/license/check`),
   };
+}
+
+/** The booth program's installer the server offers to its booths; empty when there is none. */
+export interface RadioCabina {
+  version?: string;
+  size?: number;
+  sha256?: string;
+  uploaded?: number;
 }
 
 /** What a radio license allows; 0 is no limit. */

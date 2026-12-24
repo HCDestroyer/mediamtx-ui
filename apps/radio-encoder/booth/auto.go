@@ -29,7 +29,9 @@ func (b *Booth) startAuto() {
 	b.auto = playout.NewPlayer(b.ctx, lib, b.ffmpeg, filepath.Join(dir, "auto.json"), b.autoTitle)
 	b.auto.SetLive(b.live)
 	b.player.Store(b.auto)
-	go keepScanned(b.ctx, lib)
+	ctx, cancel := context.WithCancel(b.ctx)
+	b.autoStop = cancel
+	go keepScanned(ctx, lib)
 }
 
 // scanEvery is how often the library looks for new, changed and deleted files by itself.

@@ -260,16 +260,39 @@ export class BoothError extends Error {
   }
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  return send<T>(method, path, body === undefined ? undefined : JSON.stringify(body));
+}
+
+/** send is call with the JSON already as text. */
+async function send<T>(method: string, path: string, body?: string): Promise<T> {
   const res = await fetch(path, {
     method,
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body,
     credentials: "same-origin",
   });
   if (!res.ok) throw new BoothError(res.status, (await res.text()).trim());
   return (await res.json()) as T;
 }
+
+/** The program's versions, as the booth knows them. */
+export interface UpdateView {
+  version: string;
+  /** The newest a server offers, only when it is newer than this one. */
+  latest?: string;
+  size?: number;
+  checked?: string;
+  error?: string;
+  /** Only in the window, on the computer the installer is for. */
+  canDownload: boolean;
+  downloading?: boolean;
+  got?: number;
+  file?: string;
+}
+
+/** The address that downloads the copy of the settings. */
+export const BACKUP_URL = "/api/backup";
 
 declare global {
   interface Window {
@@ -304,6 +327,10 @@ export const api = {
   window: () => call<WindowView>("GET", "/api/window"),
   setWindow: (w: WindowView) => call<WindowView>("PUT", "/api/window", w),
   password: (current: string, password: string) => call<{ ok: boolean }>("POST", "/api/password", { current, password }),
+  update: () => call<UpdateView>("GET", "/api/update"),
+  updateAction: (action: "check" | "download" | "show") => call<UpdateView>("POST", "/api/update", { action }),
+  /** copy: the file's text as it was saved. */
+  restore: (copy: string) => send<{ before: string }>("POST", "/api/backup", copy),
   tunnel: () => call<TunnelView>("GET", "/api/tunnel"),
   joinTunnel: (code: string) => call<TunnelView>("POST", "/api/tunnel", { code }),
   leaveTunnel: () => call<{ ok: boolean }>("DELETE", "/api/tunnel", {}),

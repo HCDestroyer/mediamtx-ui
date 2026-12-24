@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Button, Spinner, ToastProvider } from "@heroui/react";
 import { NodoRadioMark } from "../components/NodoRadioMark";
-import { AudioLines, CalendarClock, Grid3x3, Library, ListMusic, ListVideo, Megaphone, Network, Radio, Settings2, SlidersHorizontal, LogOut } from "lucide-react";
+import { AudioLines, CalendarClock, Download, Grid3x3, Library, ListMusic, ListVideo, Megaphone, Network, Radio, Settings2, SlidersHorizontal, LogOut } from "lucide-react";
 import { api, type Session } from "./api";
-import { B, usePoll } from "./common";
+import { B, fmt, usePoll } from "./common";
 import { LoginPage } from "./LoginPage";
 import { OnAirPage } from "./OnAirPage";
 import { AudioPage } from "./AudioPage";
@@ -58,6 +58,7 @@ function Booth({ cloud, onOut }: { cloud: boolean; onOut: () => void }) {
   const [page, setPage] = useState<Page>("onAir");
   const state = usePoll(api.state, 250);
   const settings = usePoll(api.settings, 0);
+  const update = usePoll(api.update, page === "settings" ? 1000 : 60_000);
   const st = state.data;
   const onAir = !!st?.onAir;
   return (
@@ -97,7 +98,13 @@ function Booth({ cloud, onOut }: { cloud: boolean; onOut: () => void }) {
             );
           })}
         </div>
-        <div className="flex items-center justify-between gap-2 px-2 md:mt-auto">
+        {update.data?.latest && page !== "settings" ? (
+          <Button size="sm" variant="secondary" className="h-auto whitespace-normal py-2 md:mt-auto" onPress={() => setPage("settings")} data-testid="booth-update-notice">
+            <Download size={14} aria-hidden />
+            {fmt(B.update.notice, { version: update.data.latest })}
+          </Button>
+        ) : null}
+        <div className={`flex items-center justify-between gap-2 px-2 ${update.data?.latest && page !== "settings" ? "" : "md:mt-auto"}`}>
           <span className="text-xs text-[var(--muted)]">{st ? `v${st.version}` : ""}</span>
           {cloud ? (
             <Button size="sm" variant="ghost" onPress={onOut}>
@@ -121,7 +128,7 @@ function Booth({ cloud, onOut }: { cloud: boolean; onOut: () => void }) {
             {page === "audio" ? <AudioPage state={st} settings={settings.data} onSaved={settings.reload} /> : null}
             {page === "outputs" ? <OutputsPage state={st} settings={settings.data} onSaved={settings.reload} /> : null}
             {page === "network" ? <NetworkPage state={st} settings={settings.data} onSaved={settings.reload} /> : null}
-            {page === "settings" ? <SettingsPage cloud={cloud} /> : null}
+            {page === "settings" ? <SettingsPage cloud={cloud} update={update} onRestored={settings.reload} /> : null}
           </>
         )}
       </main>

@@ -32,22 +32,8 @@ type checkAnswer struct {
 // input's password (Basic auth, like a source) checks the password; a body, read and thrown away, measures the
 // booth's upload. Wrong passwords count like a source's.
 func (s *server) check(c net.Conn, req *http.Request) {
-	ip := clientIP(c, req.Header)
-	if s.m.banned(ip) {
-		respond(c, http.StatusTooManyRequests, "text/plain", nil, "too many wrong passwords, wait a minute\n")
-		return
-	}
-	id := strings.TrimPrefix(req.URL.Query().Get("mount"), "/")
-	_, pass, _ := req.BasicAuth()
-	st, in, _, ok := s.m.byPassword(id, pass)
+	st, in, ok := s.boothInput(c, req)
 	if !ok {
-		if _, _, exists := s.m.lookup(id); !exists {
-			respond(c, http.StatusNotFound, "text/plain", nil, "no such station\n")
-			return
-		}
-		s.m.failed(ip)
-		respond(c, http.StatusUnauthorized, "text/plain", http.Header{"WWW-Authenticate": {`Basic realm="Icecast2 Server"`}},
-			"wrong password\n")
 		return
 	}
 	if strings.EqualFold(req.Header.Get("Expect"), "100-continue") {

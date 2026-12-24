@@ -1,13 +1,17 @@
 import { useState } from "react";
 import { Button, Card, Description, FieldError, Input, Label, TextField, toast } from "@heroui/react";
-import { api, BoothError, type WindowView } from "./api";
+import { api, BoothError, type UpdateView, type WindowView } from "./api";
 import { B, errorText, usePoll } from "./common";
+import { BackupCard } from "./BackupCard";
+import { UpdateCard } from "./UpdateCard";
 import { SwitchField } from "../components/SwitchField";
 
 const S = B.settings;
 
-/** The program itself: its window on this computer, or the cloud booth's password. */
-export function SettingsPage({ cloud }: { cloud: boolean }) {
+type Props = { cloud: boolean; update: { data: UpdateView | null; reload: () => void }; onRestored: () => void };
+
+/** The program itself: its window on this computer or the cloud booth's password, its version and its copies. */
+export function SettingsPage({ cloud, update, onRestored }: Props) {
   return (
     <div className="flex flex-col gap-4">
       <header>
@@ -15,6 +19,8 @@ export function SettingsPage({ cloud }: { cloud: boolean }) {
         <p className="text-sm text-[var(--muted)]">{S.help}</p>
       </header>
       {cloud ? <PasswordCard /> : <ProgramCard />}
+      {update.data ? <UpdateCard update={update.data} reload={update.reload} /> : null}
+      <BackupCard onRestored={onRestored} />
     </div>
   );
 }

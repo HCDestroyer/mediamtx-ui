@@ -18,6 +18,12 @@ type Host interface {
 	// Autostart says whether the booth opens with the session.
 	Autostart() bool
 	SetAutostart(on bool) error
+	// Downloads is the person's downloads folder.
+	Downloads() string
+	// MarkDownloaded tells the system that a file came from the network, so it asks before running it.
+	MarkDownloaded(path string)
+	// ShowFile opens a file's folder with the file chosen.
+	ShowFile(path string) error
 }
 
 // WindowView is the window's settings as the page shows them.

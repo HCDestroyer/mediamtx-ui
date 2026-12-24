@@ -37,6 +37,7 @@ export function engineError(raw: string): string {
   const auto = autoError(raw, m);
   if (auto) return auto;
   if (m.includes("ffmpeg is missing")) return E.ffmpeg;
+  if (m.includes("installer came damaged")) return B.update.damaged;
   if (m.includes("speed test failed") || m.includes("got nothing of the test")) return E.speed;
   if (m.includes("already has a source")) return E.busy;
   if (m.includes("too many wrong")) return E.tooMany;

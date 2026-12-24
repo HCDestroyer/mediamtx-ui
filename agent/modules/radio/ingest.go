@@ -530,6 +530,8 @@ func (s *server) get(c net.Conn, req *http.Request) {
 		s.status(c, req)
 	case p == "/" || p == "":
 		s.index(c, req)
+	case p == cabinaPath || strings.HasPrefix(p, cabinaPath+"/"):
+		s.cabina(c, req, strings.TrimPrefix(p, cabinaPath))
 	case strings.HasPrefix(p, pagePrefix):
 		s.page(c, req, strings.TrimPrefix(p, pagePrefix))
 	default:

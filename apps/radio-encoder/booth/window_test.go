@@ -10,9 +10,15 @@ import (
 	"testing/fstest"
 )
 
-type fakeHost struct{ on bool }
+type fakeHost struct {
+	on                 bool
+	dir, marked, shown string
+}
 
 func (h *fakeHost) Autostart() bool            { return h.on }
+func (h *fakeHost) Downloads() string          { return h.dir }
+func (h *fakeHost) MarkDownloaded(path string) { h.marked = path }
+func (h *fakeHost) ShowFile(path string) error { h.shown = path; return nil }
 func (h *fakeHost) SetAutostart(on bool) error { h.on = on; return nil }
 
 func TestWindowSettings(t *testing.T) {
