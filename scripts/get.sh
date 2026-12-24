@@ -5,7 +5,7 @@
 #   curl -fsSL .../get.sh | sudo NODO_VERSION=v0.1.1 bash -s -- 9980 nodo
 #   curl -fsSL .../get.sh | sudo NODO_EDITION=tv bash
 #
-# Environment: NODO_EDITION (full, site or tv; asked on the terminal when unset, full when there is none), NODO_VERSION
+# Environment: NODO_EDITION (full, site, tv or radio; asked on the terminal when unset, full when there is none), NODO_VERSION
 # (default latest), NODO_REPO (owner/name), NODO_BASE_URL (release mirror), plus everything install.sh understands.
 # Arguments are passed on to install.sh: [port] [name].
 set -euo pipefail
@@ -37,15 +37,16 @@ if [ -z "$edition" ] && [ -r /dev/tty ] && [ -w /dev/tty ] && { : </dev/tty; } 2
     echo "  1) Full  - everything: satellite receivers, softcam, IPTV, multicast (default)"
     echo "  2) TV    - IPTV for hotels and FTTH: subscribers, Xtream/M3U, multicast plan, udpxy gateway"
     echo "  3) Site  - the core only: services, failover, UDP/RTP/SRT, HTTP play"
-    printf "Choose [1-3, Enter = 1]: "
+    echo "  4) Radio - Nodo Radio: stations, booths and listeners; no TV"
+    printf "Choose [1-4, Enter = 1]: "
   } >/dev/tty
   read -r pick </dev/tty || pick=""
-  case "$pick" in 2|tv|TV) edition=tv;; 3|site|Site) edition=site;; *) edition=full;; esac
+  case "$pick" in 2|tv|TV) edition=tv;; 3|site|Site) edition=site;; 4|radio|Radio) edition=radio;; *) edition=full;; esac
 fi
 case "${edition:-full}" in
   full|"") file="nodo-agent_${version}_linux_${arch}.tar.gz"; edition=full;;
-  site|tv) file="nodo-agent-${edition}_${version}_linux_${arch}.tar.gz";;
-  *) die "unknown edition: $edition (full, site or tv)";;
+  site|tv|radio) file="nodo-agent-${edition}_${version}_linux_${arch}.tar.gz";;
+  *) die "unknown edition: $edition (full, site, tv or radio)";;
 esac
 
 tmp="$(mktemp -d)"

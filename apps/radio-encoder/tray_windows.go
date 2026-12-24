@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"runtime"
 	"sync"
@@ -81,6 +82,7 @@ type tray struct {
 
 	mu   sync.Mutex
 	on   bool // what its tip says
+	live bool
 	told bool // the balloon that says where the booth went was shown
 }
 
@@ -93,7 +95,7 @@ func newTray(hwnd uintptr, b *booth.Booth) *tray {
 	}
 	name, _ := windows.UTF16PtrFromString("TaskbarCreated")
 	t.created, _, _ = procRegisterWindowMsg.Call(uintptr(unsafe.Pointer(name)))
-	t.on = b.OnAir()
+	t.on, t.live = b.OnAir(), b.Live()
 	t.notify(nimAdd, "", "")
 	go t.follow()
 	return t
@@ -109,10 +111,10 @@ func (t *tray) follow() {
 			return
 		case <-tick.C:
 		}
-		on := t.b.OnAir()
+		on, live := t.b.OnAir(), t.b.Live()
 		t.mu.Lock()
-		same := on == t.on
-		t.on = on
+		same := on == t.on && live == t.live
+		t.on, t.live = on, live
 		t.mu.Unlock()
 		if !same {
 			t.notify(nimModify, "", "")
@@ -125,8 +127,10 @@ func (t *tray) notify(what uintptr, title, text string) {
 	d.Size = uint32(unsafe.Sizeof(d))
 	t.mu.Lock()
 	tip := windowTitle + " · Fuera del aire"
-	if t.on {
+	if t.live {
 		tip = windowTitle + " · Al aire"
+	} else if t.on {
+		tip = windowTitle + " · Sin conexión con el servidor"
 	}
 	t.mu.Unlock()
 	put(d.Tip[:], tip)
@@ -201,8 +205,12 @@ func (f *frame) trayMessage(msg, _, lp uintptr) (uintptr, bool) {
 					if ask("¿Cortar el aire? Los oyentes dejarán de recibir esta cabina.") {
 						go t.b.SetOnAir(false)
 					}
-				} else {
-					go t.b.SetOnAir(true)
+				} else if ask("¿Salir al aire? Los oyentes empezarán a recibir esta cabina.") {
+					go func() {
+						if errors.Is(t.b.SetOnAir(true), booth.ErrNoOutputs) {
+							t.notify(nimModify, windowTitle, "Falta el servidor al que transmitir: agrégalo en Salidas.")
+						}
+					}()
 				}
 			case menuQuit:
 				f.quit()
@@ -220,7 +228,7 @@ func (t *tray) sayWhere() {
 	}
 	t.told = true
 	text := "La cabina sigue abierta aquí. Para cerrarla del todo, clic derecho en este icono."
-	if t.b.OnAir() {
+	if t.b.Live() {
 		text = "La cabina sigue al aire. Para cerrarla del todo, clic derecho en este icono."
 	}
 	t.notify(nimModify, windowTitle, text)

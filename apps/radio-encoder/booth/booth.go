@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -232,6 +233,9 @@ func (b *Booth) SetOnAir(on bool) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	s := b.set
+	if on && !slices.ContainsFunc(s.Outputs, func(o engine.Output) bool { return !o.Disabled }) {
+		return ErrNoOutputs
+	}
 	s.OnAir = on
 	err := b.save(s) // a full disk must not keep the booth on the air, or off it
 	b.set = s
@@ -241,6 +245,9 @@ func (b *Booth) SetOnAir(on bool) error {
 	}
 	return err
 }
+
+// ErrNoOutputs: there is no server to send the sound to.
+var ErrNoOutputs = errors.New("the booth has no output to go on the air with")
 
 // SetTitle changes «now playing» and keeps it.
 func (b *Booth) SetTitle(title string) error {

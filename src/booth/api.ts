@@ -151,7 +151,7 @@ export interface Wave { track: Track; length: number; step: number; peaks: strin
 
 export interface QueueItem { id: string; track: Track; eta: number; auto?: boolean; event?: string; ad?: AdRef }
 export interface PlayingTrack { track: Track; pos: number; left: number; fading?: boolean; ad?: AdRef }
-export interface Played { name: string; path: string; at: string; kind?: "cart" | "mic" | "ad"; advertiser?: string; result?: "cut" | "off" }
+export interface Played { name: string; path: string; at: string; kind?: "cart" | "mic" | "ad" | "time" | "relay" | "ident"; advertiser?: string; result?: "cut" | "off" }
 
 /** Which spot a queued track is. */
 export interface AdRef { advertiser: string; name: string; break?: string }
@@ -189,27 +189,35 @@ export interface AdReport {
   plays: AdPlay[];
 }
 
-export interface CartKey { label?: string; path?: string; duck?: boolean }
+export interface CartKey { label?: string; path?: string; duck?: boolean; /** It repeats until it is pressed again. */ loop?: boolean }
 export interface CartPage { name: string; keys: CartKey[] }
 export interface CartsView { pages: CartPage[]; sounding: { page: number; key: number; left: number }[] }
 
 export interface MicStatus { on: boolean; device: string; name?: string; error?: string; peak: number }
 
-export type EventAction = "play" | "playlist" | "time" | "start" | "stop" | "mode";
+export type EventAction = "play" | "playlist" | "relay" | "time" | "start" | "stop" | "mode";
 
 export interface BoothEvent {
   id: string;
   name?: string;
   /** HH:MM */
   time: string;
+  /** Minutes after which it repeats through the day (15, 30 or 60); none is once a day. */
+  every?: number;
   /** 0 is Sunday; none is every day. */
   days?: number[];
   action: EventAction;
+  /** For "time", none is the booth's own voice. */
   path?: string;
   /** A saved list, instead of a list file in path. */
   list?: string;
   mode?: AutoMode;
+  /** For "relay": another station's address, and for how many minutes. */
+  url?: string;
+  minutes?: number;
   cut?: boolean;
+  /** Says the time over the song on the air, at once. */
+  over?: boolean;
   disabled?: boolean;
 }
 
@@ -224,6 +232,8 @@ export type AutoMode = "auto" | "assisted";
 export interface AutoStatus {
   mode: AutoMode;
   playing: boolean;
+  /** It stops when the song on the air ends. */
+  stopAfter?: boolean;
   now?: PlayingTrack;
   /** The track coming in while the current one fades. */
   next?: PlayingTrack;
@@ -253,6 +263,9 @@ export interface Clock {
   hours?: number[];
   slots: string[];
 }
+
+/** The identification over the songs: after how many (0 is never), of which category, how many seconds in. */
+export interface Ident { every: number; category: string; after: number }
 
 export interface ClocksView { clocks: Clock[] | null; now?: string }
 
@@ -375,7 +388,7 @@ export const api = {
   joinTunnel: (code: string) => call<TunnelView>("POST", "/api/tunnel", { code }),
   leaveTunnel: () => call<{ ok: boolean }>("DELETE", "/api/tunnel", {}),
   auto: () => call<AutoStatus>("GET", "/api/auto"),
-  autoAction: (action: "play" | "stop" | "next") => call<AutoStatus>("POST", "/api/auto", { action }),
+  autoAction: (action: "play" | "stop" | "after" | "next" | "time") => call<AutoStatus>("POST", "/api/auto", { action }),
   autoMode: (mode: AutoMode) => call<AutoStatus>("POST", "/api/auto", { action: "mode", mode }),
   /** at: 0 plays it next; absent, after the operator's other tracks. */
   queueAdd: (path: string, at?: number) => call<AutoStatus>("POST", "/api/auto/queue", at === undefined ? { path } : { path, at }),
@@ -387,6 +400,10 @@ export const api = {
   saveMarks: (path: string, marks: Marks | null) => call<Track>("PUT", "/api/library/marks", { path, marks }),
   clocks: () => call<ClocksView>("GET", "/api/clocks"),
   saveClocks: (clocks: Clock[]) => call<ClocksView>("PUT", "/api/clocks", { clocks }),
+  ident: () => call<Ident>("GET", "/api/ident"),
+  saveIdent: (v: Ident) => call<Ident>("PUT", "/api/ident", v),
+  /** Another station on the air for some minutes: now, or when the song ends. */
+  relay: (url: string, minutes: number, now: boolean) => call<AutoStatus>("POST", "/api/auto/relay", { url, minutes, now }),
   monitor: () => call<MonitorStatus>("GET", "/api/monitor"),
   setMonitor: (m: MonitorSettings) => call<MonitorStatus>("PUT", "/api/monitor", m),
   setFolders: (folders: string[]) => call<LibraryStatus>("PUT", "/api/library", { folders }),

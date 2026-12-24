@@ -66,6 +66,7 @@ func TestBackupWithADamagedFile(t *testing.T) {
 
 func TestOffTheAirWithAFullDisk(t *testing.T) {
 	b, path := newBooth(t)
+	withOutput(t, b)
 	if err := b.SetOnAir(true); err != nil {
 		t.Fatal(err)
 	}

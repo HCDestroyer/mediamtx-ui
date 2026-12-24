@@ -37,7 +37,7 @@ export function MicCard() {
       <Card.Content className="flex flex-col gap-3">
         <p className="text-sm text-[var(--muted)]">{M.help}</p>
         <div className="flex flex-wrap items-end gap-2">
-          <Select selectedKey={st.device || null} onSelectionChange={(k) => k !== null && void set(st.on, String(k))} className="flex min-w-0 flex-1 basis-56 flex-col gap-1.5" data-testid="booth-mic-device">
+          <Select placeholder={M.choosePlaceholder} selectedKey={st.device || null} onSelectionChange={(k) => k !== null && void set(st.on, String(k))} className="flex min-w-0 flex-1 basis-56 flex-col gap-1.5" data-testid="booth-mic-device">
             <Label>{M.device}</Label>
             <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
             <Select.Popover>

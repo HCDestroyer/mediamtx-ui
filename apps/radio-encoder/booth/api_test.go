@@ -56,6 +56,16 @@ func do(t *testing.T, c *http.Client, method, url, body string, header ...string
 	return res.StatusCode, string(b)
 }
 
+// withOutput gives a booth an output, to a server that does not answer.
+func withOutput(t *testing.T, b *Booth) {
+	t.Helper()
+	s := b.Settings()
+	s.Outputs = []engine.Output{{ID: "o1", Name: "Principal", URL: "icecast://source:x@127.0.0.1:9/vivo", Codec: "mp3", Kbps: 96}}
+	if err := b.Apply(s); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestWindowServer(t *testing.T) {
 	b, path := newBooth(t)
 	s := NewWindowServer(b, ui)
@@ -92,7 +102,12 @@ func TestWindowServer(t *testing.T) {
 	if res, _ := c.Do(req); res.StatusCode != 403 {
 		t.Fatalf("form post: %d", res.StatusCode)
 	}
-	if code, _ := do(t, c, "POST", srv.URL+"/api/onair", `{"on":true}`); code != 200 || !b.State().OnAir {
+	// With nowhere to send the sound it does not say it is on the air.
+	if code, _ := do(t, c, "POST", srv.URL+"/api/onair", `{"on":true}`); code != 409 || b.State().OnAir {
+		t.Fatalf("on air without outputs: %d", code)
+	}
+	withOutput(t, b)
+	if code, _ := do(t, c, "POST", srv.URL+"/api/onair", `{"on":true}`); code != 200 || !b.State().OnAir || b.Live() {
 		t.Fatalf("on air: %d", code)
 	}
 	set := Settings{Config: engine.Config{Input: "tone", Outputs: []engine.Output{{ID: "nodo", Name: "Nodo",

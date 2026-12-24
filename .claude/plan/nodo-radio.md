@@ -593,3 +593,19 @@ Esta es la lista cerrada, en orden; lo demás de este plan queda para después d
       equivocada, la correcta no entraba hasta recargar la página: corregido.
 
 Necesita al usuario: certificado para firmar el instalador, la release y oír el monitor en una cabina real.
+
+**Hora incluida y páginas por pestañas (24 de diciembre de 2026).** La cabina trae su propia voz para decir la hora
+(`playout/hora`, hecha con `voice/build.sh`: Piper, voz «ald», dominio público; solo se reparten los audios). Se arma al
+salir al aire, no al encolarse. Botón «Decir la hora», eventos que se repiten cada hora, media hora o 15 minutos, y
+la opción de que suene sobre la música. Las páginas Automatización, Publicidad, Biblioteca, Audio, Salidas, Red y Ajustes van por
+pestañas (`src/booth/PageTabs.tsx`), y el menú, las pestañas y las filas marcan dónde está el cursor.
+
+**Aire real y funciones nuevas (24 de diciembre de 2026).** Entrar y cortar el aire piden confirmación, y la cabina dice
+«Al aire» solo si un servidor recibe su sonido («Conectando», «Sin conexión»; sin salidas no deja entrar). Tras mirar qué
+hace ZaraRadio (solo las ideas), la automatización suma:
+- [x] Parar al terminar el tema (`Player.StopAfter`).
+- [x] Conectar con otra radio unos minutos, en el momento o por evento (`playout/relay.go`, `playout/hls.go`): MP3, AAC, Ogg,
+  SHOUTcast viejo, listas y HLS (TS, AAC, MP4 fragmentado, AES-128; en vivo o grabado). La conexión la hace la cabina en Go; su
+  FFmpeg sigue sin red y solo suma el lector de MPEG-TS. Reconecta en cortes de hasta 5 s; si no vuelve, sigue la música.
+- [x] Identificación sobre la música cada tantos temas (`playout/ident.go`) y teclas de cartuchera en bucle.
+- [ ] Para después: decir la temperatura (pide un servicio del tiempo), una entrada de línea por unos minutos y tonos DTMF.

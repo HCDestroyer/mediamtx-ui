@@ -59,6 +59,11 @@ func (p *Player) Lists() []ListView {
 		v := ListView{ID: l.ID, Name: l.Name, Tracks: make([]ListTrack, 0, len(l.Paths))}
 		for _, path := range l.Paths {
 			t, ok := p.lib.Track(path)
+			if !ok && isOwn(path) {
+				if own, err := p.resolve(path); err == nil {
+					t, ok = own, true
+				}
+			}
 			if !ok {
 				if t, ok = outside[path]; !ok {
 					t = Track{Path: path}
@@ -287,6 +292,9 @@ func (p *Player) insertEvent(items []Item, name string, cut bool, now time.Time)
 	}
 	p.insertLocked(items, at)
 	p.playing = true
+	if cut { // what cuts the song is wanted on the air more than the silence after it
+		p.stopAfter = false
+	}
 	if cut && p.cur != nil && p.cur.minute != minute && p.cur.fadeN == 0 && (p.next == nil || !p.next.sounding) {
 		p.cur.mix = p.cur.pos
 		p.cur.fadeOut(skipFade)

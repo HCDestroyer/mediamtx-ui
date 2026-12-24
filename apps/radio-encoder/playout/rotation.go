@@ -122,7 +122,7 @@ func clockFor(clocks []Clock, hour int) *Clock {
 func (p *Player) rotationLocked(all []Track, at time.Time) []Track {
 	c := clockFor(p.clocks, at.Hour())
 	if c == nil {
-		return all
+		return p.withoutIdentsLocked(all)
 	}
 	for range c.Slots {
 		cat := c.Slots[p.slot[c.ID]%len(c.Slots)]

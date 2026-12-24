@@ -45,6 +45,7 @@ sealed class Screen {
     data class AddStation(val found: Station?) : Screen()
     data class Cabin(val id: String) : Screen()
     data class Tunnel(val found: Joined?) : Screen()
+    data object Licenses : Screen()
 }
 
 class MainActivity : ComponentActivity() {
@@ -104,6 +105,7 @@ class MainActivity : ComponentActivity() {
                 CabinScreen(st, home) { n -> keepStations(stations.map { if (it.id == n.id) n else it }) }
             } ?: home()
             Screen.Cloud -> CloudScreen(home, add)
+            Screen.Licenses -> LicensesScreen(home)
             is Screen.Tunnel -> key(s) { TunnelScreen(s.found, { screen = Screen.Scan }, home) }
             is Screen.Open -> key(s.booth.id) {
                 BoothScreen(s.booth, home, onMoved = { moved -> keep(booths.map { if (it.id == moved.id) moved else it }) }, onPairAgain = { screen = Screen.Scan })

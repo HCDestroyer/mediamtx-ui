@@ -43,7 +43,7 @@ Límites (hecho): 30 pedidos por minuto por licencia, y una dirección que prueb
 minuto espera hasta que termine (`429` con `Retry-After`; detrás de un proxy en el mismo equipo cuenta el primer
 `X-Forwarded-For`). El uso se agrupa por día en la hora local del equipo del servicio.
 
-No va en las versiones públicas (`EDITIONS` por defecto es `full site tv`). Para el equipo del servicio:
+No va en las versiones públicas (`EDITIONS` por defecto es `full site tv radio`). Para el equipo del servicio:
 `EDITIONS=service scripts/release.sh <versión>`, y arrancar con `-mediamtx-rtsp "" -mediamtx-api ""` detrás de
 HTTPS (proxy con `X-Forwarded-Proto`), o con la dirección pública en sus ajustes.
 

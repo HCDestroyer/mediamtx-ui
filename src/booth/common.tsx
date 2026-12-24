@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { booth as B } from "../i18n/es/booth";
 import { fmt } from "../i18n/es";
 import { boothLists } from "../i18n/es/boothLists";
-import { BoothError, type OutputStatus } from "./api";
+import { BoothError, type BoothState, type OutputStatus } from "./api";
 
 export { B, fmt };
 
@@ -61,6 +61,7 @@ export function engineError(raw: string): string {
   const auto = autoError(raw, m);
   if (auto) return auto;
   if (m.includes("ffmpeg is missing")) return E.ffmpeg;
+  if (m.includes("no output to go on the air")) return B.onAir.needsOutput;
   if (m.includes("installer came damaged")) return B.update.damaged;
   if (m.includes("speed test failed") || m.includes("got nothing of the test")) return E.speed;
   if (m.includes("already has a source")) return E.busy;
@@ -97,6 +98,17 @@ function autoError(raw: string, m: string): string {
 }
 
 export type Tone = "default" | "success" | "warning" | "danger" | "accent";
+
+/** Where the booth is: put on the air it still has to reach a server, and may lose it. `up` of `all` outputs are taking it. */
+export type AirState = { is: "off" | "connecting" | "lost" | "live"; up: number; all: number };
+
+export function airState(st: Pick<BoothState, "onAir" | "status"> | null | undefined): AirState {
+  if (!st?.onAir) return { is: "off", up: 0, all: 0 };
+  const outs = (st.status.outputs ?? []).filter((o) => o.state !== "off");
+  const up = outs.filter((o) => o.state === "on air").length;
+  const is = up ? "live" : outs.length && outs.every((o) => o.state === "connecting" && !o.error) ? "connecting" : "lost";
+  return { is, up, all: outs.length };
+}
 
 export function outputState(o: OutputStatus, disabled: boolean): { label: string; tone: Tone } {
   if (disabled) return { label: B.state.disabled, tone: "default" };

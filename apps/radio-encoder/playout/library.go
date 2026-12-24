@@ -41,6 +41,7 @@ type Track struct {
 	// Marks are the cue points set by hand, which win over the measured ones.
 	Marks *Marks `json:"marks,omitempty"`
 	Analysis
+	say [2]span // the pieces of the booth's voice, for the time (TimePath)
 }
 
 // Analysis is what the player needs to mix a track well; zero until it is measured.

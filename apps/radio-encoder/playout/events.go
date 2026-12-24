@@ -19,7 +19,8 @@ import (
 const (
 	ActPlay     = "play"     // a file (an advert, an hourly ID)
 	ActPlaylist = "playlist" // an M3U or PLS list, in its order
-	ActTime     = "time"     // the time, from a folder of files named HHMM or HH (1500.mp3, 15.mp3)
+	ActRelay    = "relay"    // another station's stream, for some minutes
+	ActTime     = "time"     // the time, with the booth's voice or a folder's files named HHMM or HH (1500.mp3, 15.mp3)
 	ActStart    = "start"
 	ActStop     = "stop"
 	ActMode     = "mode"
@@ -29,15 +30,23 @@ const (
 type Event struct {
 	ID   string `json:"id"`
 	Name string `json:"name,omitempty"`
-	Time string `json:"time"`           // HH:MM
-	Days []int  `json:"days,omitempty"` // 0 is Sunday; none is every day
+	Time string `json:"time"` // HH:MM
+	// Every repeats it through the day, every so many minutes from Time backwards and forwards; 0 is once a day.
+	Every int   `json:"every,omitempty"`
+	Days  []int `json:"days,omitempty"` // 0 is Sunday; none is every day
 	// Action is one of the Act constants; Path its file, list or folder; Mode the mode for ActMode.
 	Action string `json:"action"`
-	Path   string `json:"path,omitempty"`
-	List   string `json:"list,omitempty"` // a saved list's id, instead of a list file in Path
-	Mode   string `json:"mode,omitempty"`
+	// For ActTime, no path is the booth's own voice.
+	Path string `json:"path,omitempty"`
+	List string `json:"list,omitempty"` // a saved list's id, instead of a list file in Path
+	Mode string `json:"mode,omitempty"`
+	// URL and Minutes are the station of ActRelay.
+	URL     string `json:"url,omitempty"`
+	Minutes int    `json:"minutes,omitempty"`
 	// Cut plays it now, fading the song on the air; otherwise it comes after that song.
-	Cut      bool `json:"cut,omitempty"`
+	Cut bool `json:"cut,omitempty"`
+	// Over says the time over the song on the air, at once.
+	Over     bool `json:"over,omitempty"`
 	Disabled bool `json:"disabled,omitempty"`
 }
 
@@ -101,8 +110,17 @@ func (p *Player) SetEvents(events []Event) error {
 		if err := checkDays(&e.Days); err != nil {
 			return err
 		}
+		if e.Every != 0 && !slices.Contains(everies, e.Every) {
+			return errors.New("it repeats every 15, 30 or 60 minutes")
+		}
 		if e.Action != ActPlaylist {
 			e.List = ""
+		}
+		if e.Action != ActTime {
+			e.Over = false
+		}
+		if e.Action != ActRelay {
+			e.URL, e.Minutes = "", 0
 		}
 		switch e.Action {
 		case ActPlay, ActPlaylist:
@@ -117,13 +135,21 @@ func (p *Player) SetEvents(events []Event) error {
 				return errors.New("the list is an M3U, M3U8 or PLS file")
 			}
 		case ActTime:
-			if st, err := os.Stat(e.Path); err == nil && !st.IsDir() || err != nil && (e.Path == "" || !known[e.Path]) {
+			if e.Path == "" {
+				break
+			}
+			if st, err := os.Stat(e.Path); err == nil && !st.IsDir() || err != nil && !known[e.Path] {
 				return errors.New("no folder at " + e.Path)
 			}
 		case ActMode:
 			if e.Mode != ModeAuto && e.Mode != ModeAssisted {
 				return errors.New("the mode is auto or assisted")
 			}
+		case ActRelay:
+			if _, err := RelayPath(e.URL, e.Minutes); err != nil {
+				return err
+			}
+			e.URL, e.Path = strings.TrimSpace(e.URL), ""
 		case ActStart, ActStop:
 		default:
 			return errors.New("unknown action " + e.Action)
@@ -153,7 +179,19 @@ func (p *Player) SetEvents(events []Event) error {
 
 // due says whether an event runs at the minute of now.
 func (e Event) due(now time.Time) bool {
-	return !e.Disabled && now.Format("15:04") == e.Time && (len(e.Days) == 0 || slices.Contains(e.Days, int(now.Weekday())))
+	return !e.Disabled && e.at(now) && (len(e.Days) == 0 || slices.Contains(e.Days, int(now.Weekday())))
+}
+
+// everies are the minutes after which an event may repeat.
+var everies = []int{15, 30, 60}
+
+// at says whether now's minute is one of the event's.
+func (e Event) at(now time.Time) bool {
+	if e.Every <= 0 {
+		return now.Format("15:04") == e.Time
+	}
+	t, err := time.Parse("15:04", e.Time)
+	return err == nil && (now.Minute()-t.Minute())%e.Every == 0
 }
 
 // nextEvent is the first event due after now, within a week.
@@ -164,8 +202,12 @@ func nextEvent(events []Event, now time.Time) *NextEvent {
 		if err != nil || e.Disabled {
 			continue
 		}
-		for d := 0; d <= 7; d++ {
-			t := time.Date(now.Year(), now.Month(), now.Day()+d, at.Hour(), at.Minute(), 0, 0, now.Location())
+		step, first, n := 24*60, at.Hour()*60+at.Minute(), 8
+		if e.Every > 0 {
+			step, first, n = e.Every, at.Minute()%e.Every, 8*24*60/e.Every
+		}
+		for i := range n {
+			t := time.Date(now.Year(), now.Month(), now.Day(), 0, first+i*step, 0, 0, now.Location())
 			if !t.After(now) || !e.due(t) {
 				continue
 			}
@@ -270,7 +312,17 @@ func (p *Player) runEvent(e Event, now time.Time) error {
 			return err
 		}
 		paths = list
+	case ActRelay:
+		at, err := RelayPath(e.URL, e.Minutes)
+		if err != nil {
+			return err
+		}
+		paths = []string{at}
 	case ActTime:
+		if e.Path == "" {
+			paths = []string{TimePath}
+			break
+		}
 		f := timeFile(e.Path, now)
 		if f == "" {
 			return errors.New("no file for " + now.Format("15:04") + " in " + e.Path)
@@ -285,6 +337,10 @@ func (p *Player) runEvent(e Event, now time.Time) error {
 	}
 	if len(items) == 0 {
 		return ErrNoTrack
+	}
+	if e.Action == ActTime && e.Over {
+		p.over(items[0].Track)
+		return nil
 	}
 	name := e.Name
 	if name == "" {

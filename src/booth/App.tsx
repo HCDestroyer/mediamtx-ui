@@ -3,7 +3,8 @@ import { Button, Spinner, ToastProvider } from "@heroui/react";
 import { NodoRadioLogo } from "../components/NodoRadioLogo";
 import { AudioLines, CalendarClock, Download, Grid3x3, Library, ListMusic, ListVideo, Megaphone, Network, Radio, Settings2, SlidersHorizontal, LogOut } from "lucide-react";
 import { api, BoothError, type Session, type UpdateView } from "./api";
-import { B, fmt, OnPhone, usePoll, useSilence } from "./common";
+import { airState, type AirState, B, fmt, OnPhone, usePoll, useSilence } from "./common";
+import { openTab } from "./PageTabs";
 import { MobileNav } from "./MobileNav";
 import { NodoRadioMark } from "../components/NodoRadioMark";
 import { useMediaQuery } from "../hooks/useMediaQuery";
@@ -76,7 +77,7 @@ function Booth({ cloud, remote, onOut, onGone }: { cloud: boolean; remote: boole
   const wide = useMediaQuery("(min-width: 48rem)");
   const pages = remote ? PAGES.filter((p) => !COMPUTER.includes(p.id)) : PAGES;
   const st = state.data;
-  const onAir = !!st?.onAir;
+  const air = airState(st);
   // The computer took this phone out, or the cloud booth's password changed.
   const signedOut = state.error instanceof BoothError && state.error.status === 401;
   useEffect(() => { if (signedOut) onGone(); }, [signedOut, onGone]);
@@ -105,7 +106,7 @@ function Booth({ cloud, remote, onOut, onGone }: { cloud: boolean; remote: boole
           <NodoRadioLogo className="h-12 w-auto" />
           {cloud ? <span className="text-xs font-semibold text-[var(--muted)]">{B.appCloud}</span> : null}
         </div>
-        <OnAirBadge on={onAir} />
+        <OnAirBadge air={air} />
         <div className="flex flex-wrap gap-1 md:flex-col">
           {pages.map(({ id, icon: Icon }) => {
             const here = page === id;
@@ -113,14 +114,14 @@ function Booth({ cloud, remote, onOut, onGone }: { cloud: boolean; remote: boole
               <Button
                 key={id}
                 variant="ghost"
-                className={`h-auto justify-start gap-3 whitespace-normal px-2 py-1 text-left md:w-full ${here ? "bg-[var(--surface)]" : ""}`}
+                className={`booth-nav h-auto justify-start gap-3 whitespace-normal px-2 py-1 text-left md:w-full ${here ? "bg-[var(--surface-secondary)]" : ""}`}
                 aria-current={here ? "page" : undefined}
                 onPress={() => setPage(id)}
                 data-testid={`booth-nav-${id}`}
               >
                 <span
                   aria-hidden
-                  className={`flex size-8 shrink-0 items-center justify-center rounded-xl ${here
+                  className={`booth-nav-icon flex size-8 shrink-0 items-center justify-center rounded-xl ${here
                     ? "bg-[var(--accent)] text-[var(--accent-foreground)]" : "bg-[var(--surface-secondary)] text-[var(--muted)]"}`}
                 >
                   <Icon size={16} />
@@ -134,7 +135,7 @@ function Booth({ cloud, remote, onOut, onGone }: { cloud: boolean; remote: boole
           })}
         </div>
         {update.data?.latest && page !== "settings" ? (
-          <Button size="sm" variant="secondary" className="h-auto whitespace-normal py-2 md:mt-auto" onPress={() => setPage("settings")} data-testid="booth-update-notice">
+          <Button size="sm" variant="secondary" className="h-auto whitespace-normal py-2 md:mt-auto" onPress={() => { openTab("settings", "update"); setPage("settings"); }} data-testid="booth-update-notice">
             <Download size={14} aria-hidden />
             {fmt(B.update.notice, { version: update.data.latest })}
           </Button>
@@ -152,7 +153,7 @@ function Booth({ cloud, remote, onOut, onGone }: { cloud: boolean; remote: boole
         <header className="flex shrink-0 items-center gap-3 border-b border-[var(--border)] px-4 py-2">
           <NodoRadioMark size={32} />
           <span className="min-w-0 flex-1 truncate font-bold">{B.nav[page]}</span>
-          <OnAirBadge on={onAir} />
+          <OnAirBadge air={air} />
         </header>
       )}
       <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4 md:p-6">
@@ -180,16 +181,18 @@ function Booth({ cloud, remote, onOut, onGone }: { cloud: boolean; remote: boole
   );
 }
 
-/** OnAirBadge says at a glance whether the booth is on the air. */
-function OnAirBadge({ on }: { on: boolean }) {
+/** OnAirBadge says at a glance whether a server is taking the booth's sound, not just whether the button was pressed. */
+function OnAirBadge({ air }: { air: AirState }) {
+  const on = air.is === "live";
+  const waiting = air.is === "connecting" || air.is === "lost";
   return (
     <div
       className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold ${on
-        ? "bg-[var(--danger)] text-white" : "bg-[var(--surface-secondary)] text-[var(--muted)]"}`}
+        ? "bg-[var(--danger)] text-white" : waiting ? "bg-[var(--warning-soft)] text-[var(--warning-soft-foreground)]" : "bg-[var(--surface-secondary)] text-[var(--muted)]"}`}
       data-testid="booth-onair-badge"
     >
-      <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${on ? "animate-pulse bg-white" : "bg-[var(--muted)]"}`} />
-      {on ? B.status.on : B.status.off}
+      <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${on ? "animate-pulse bg-white" : waiting ? "animate-pulse bg-[var(--warning)]" : "bg-[var(--muted)]"}`} />
+      {on && air.up < air.all ? fmt(B.status.some, { up: air.up, all: air.all }) : B.status[air.is]}
     </div>
   );
 }

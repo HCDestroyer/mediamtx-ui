@@ -21,7 +21,8 @@ import (
 var dayRe = regexp.MustCompile(`^\d{4}-\d\d-\d\d$`)
 
 // kindNames are the log's kinds in its files.
-var kindNames = map[string]string{"": "Tema", KindCart: "Cartucho", KindMic: "Micrófono", KindAd: "Cuña"}
+var kindNames = map[string]string{"": "Tema", KindCart: "Cartucho", KindMic: "Micrófono", KindAd: "Cuña", KindTime: "Hora", KindRelay: "Otra radio",
+	KindIdent: "Identificación"}
 
 // resultNames are how a spot went out, in its files.
 var resultNames = map[string]string{"": "Completa", ResultCut: "Cortada", ResultOff: "Sin salida al aire"}

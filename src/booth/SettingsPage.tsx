@@ -6,41 +6,45 @@ import { BackupCard } from "./BackupCard";
 import { RemoteCard } from "./RemoteCard";
 import { UpdateCard } from "./UpdateCard";
 import { SwitchField } from "../components/SwitchField";
+import { PageTabs, usePageTab } from "./PageTabs";
+import { boothAuto } from "../i18n/es/boothAuto";
 
 const S = B.settings;
+const T = boothAuto.tabs.settings;
 
 type Props = { cloud: boolean; update: { data: UpdateView | null; reload: () => void }; onRestored: () => void };
 
 /** The program itself: its window on this computer or the cloud booth's password, its version and its copies. */
 export function SettingsPage({ cloud, update, onRestored }: Props) {
   const canSave = useCanSave();
+  const win = usePoll(api.window, 0);
+  const [tab, setTab] = usePageTab<keyof typeof T>("settings");
   return (
     <div className="flex flex-col gap-4">
       <header>
         <h1 className="text-2xl font-black">{S.title}</h1>
         <p className="text-sm text-[var(--muted)]">{S.help}</p>
       </header>
-      {cloud ? <PasswordCard /> : <ProgramCard />}
-      <RemoteCard />
-      {update.data ? <UpdateCard update={update.data} reload={update.reload} /> : null}
-      {canSave ? <BackupCard onRestored={onRestored} /> : null}
+      <PageTabs page="settings" label={S.title} tab={tab} onTab={setTab} tabs={[
+        ...(cloud ? [{ id: "password" as const, label: T.password, content: <PasswordCard /> }] : []),
+        ...(!cloud && win.data?.supported ? [{ id: "program" as const, label: T.program, content: <ProgramCard st={win.data} reload={win.reload} /> }] : []),
+        { id: "remote", label: T.remote, content: <RemoteCard /> },
+        ...(update.data ? [{ id: "update" as const, label: T.update, mark: !!update.data.latest, content: <UpdateCard update={update.data} reload={update.reload} /> }] : []),
+        ...(canSave ? [{ id: "backup" as const, label: T.backup, content: <BackupCard onRestored={onRestored} /> }] : []),
+      ]} />
     </div>
   );
 }
 
-function ProgramCard() {
-  const win = usePoll(api.window, 0);
-  const st = win.data;
+function ProgramCard({ st, reload }: { st: WindowView; reload: () => void }) {
   const set = async (p: Partial<WindowView>) => {
-    if (!st) return;
     try {
       await api.setWindow({ ...st, ...p });
     } catch (e) {
       toast.danger(B.failed, { description: errorText(e) });
     }
-    win.reload();
+    reload();
   };
-  if (!st?.supported) return null;
   return (
     <Card>
       <Card.Header><Card.Title>{S.program}</Card.Title></Card.Header>

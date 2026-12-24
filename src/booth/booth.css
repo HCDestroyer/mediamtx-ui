@@ -21,3 +21,24 @@
   --border: #2b2d33;
   --separator: #2b2d33;
 }
+
+/* Where the cursor is: the menu, the tabs and the rows of a list answer to it. Not on a touch screen, where the last
+   thing touched would stay lit. */
+@media (hover: hover) {
+  .booth-nav:hover {
+    background: var(--surface-tertiary);
+  }
+  .booth-nav:not([aria-current]):hover .booth-nav-icon {
+    background: var(--accent-soft);
+    color: var(--accent-soft-foreground);
+  }
+  .booth-tab:not([aria-selected="true"]):hover {
+    background: var(--accent-soft);
+    color: var(--foreground);
+    opacity: 1;
+  }
+  main ul.divide-y > li:hover {
+    background: var(--surface-secondary);
+    box-shadow: -0.5rem 0 var(--surface-secondary), 0.5rem 0 var(--surface-secondary);
+  }
+}

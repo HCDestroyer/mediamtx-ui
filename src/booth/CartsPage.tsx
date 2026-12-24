@@ -87,7 +87,7 @@ function Wall({ view, page, onPress }: { view: CartsView; page: number; onPress:
             >
               <span className="flex w-full justify-between gap-2 text-xs opacity-70">
                 <span>F{i + 1}</span>
-                {on ? <span className="tabular-nums">{fmt(C.left, { s: Math.ceil(on.left) })}</span> : null}
+                {on ? <span className="tabular-nums">{k.loop ? C.looping : fmt(C.left, { s: Math.ceil(on.left) })}</span> : null}
               </span>
               <span className="line-clamp-2 w-full break-words text-sm font-semibold">{k.path ? k.label || fileName(k.path) : C.empty}</span>
             </Button>
@@ -181,6 +181,7 @@ function KeyEditor({ n, k, onChange }: { n: number; k: CartKey; onChange: (k: Ca
         {k.path ? <Button variant="ghost" onPress={() => onChange({})}>{C.clear}</Button> : null}
       </div>
       <SwitchField label={C.duck} isSelected={!!k.duck} onChange={(v) => onChange({ ...k, duck: v })} />
+      <SwitchField label={C.loop} isSelected={!!k.loop} onChange={(v) => onChange({ ...k, loop: v })} />
     </li>
   );
 }

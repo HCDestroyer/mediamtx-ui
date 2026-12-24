@@ -63,6 +63,13 @@ func openDeck(ctx context.Context, wg *sync.WaitGroup, ffmpeg string, t Track, s
 func (d *deck) decode(ctx context.Context, ffmpeg string, start float64) {
 	defer close(d.chunks)
 	cmd := exec.CommandContext(ctx, ffmpeg, decodeArgs(d.t.Path, start)...)
+	var relay *relayReader
+	if d.t.Path == TimePath {
+		cmd = timeCommand(ctx, ffmpeg)
+	} else if address, _, ok := relayURL(d.t.Path); ok {
+		relay = &relayReader{ctx: ctx, address: address}
+		cmd = relayCommand(ctx, ffmpeg, relay)
+	}
 	hideWindow(cmd)
 	var stderr lastLine
 	cmd.Stderr = &stderr
@@ -76,11 +83,18 @@ func (d *deck) decode(ctx context.Context, ffmpeg string, start float64) {
 		return
 	}
 	defer func() {
-		if err := cmd.Wait(); err != nil && ctx.Err() == nil {
+		err := cmd.Wait()
+		if ctx.Err() == nil && relay != nil && relay.err != nil {
+			d.setErr(relay.err.Error())
+		} else if ctx.Err() == nil && err != nil {
 			d.setErr(stderr.String())
 		}
 	}()
-	r := bufio.NewReaderSize(out, 64<<10)
+	var r io.Reader = bufio.NewReaderSize(out, 64<<10)
+	if d.t.Path == TimePath {
+		r = sayReader(r, d.t.say)
+		defer d.cancel() // before the wait: the rest of the voice's file is not needed
+	}
 	buf := make([]byte, chunkFrames*Channels*4)
 	for {
 		n, err := io.ReadFull(r, buf)

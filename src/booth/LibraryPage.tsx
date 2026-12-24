@@ -6,12 +6,15 @@ import { api, minutes, trackName, type LibraryStatus, type Track } from "./api";
 import { MarksEditor } from "./MarksEditor";
 import { B, errorText, fmt, num, useOnPhone } from "./common";
 import { boothAuto } from "../i18n/es/boothAuto";
+import { PageTabs, usePageTab } from "./PageTabs";
 
 const L = boothAuto.library;
+const T = boothAuto.tabs.library;
 const PAGE = 100;
 
 /** The automation's library: its folders, and its tracks to queue. */
 export function LibraryPage() {
+  const [tab, setTab] = usePageTab<keyof typeof T>("library");
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
   const [limit, setLimit] = useState(PAGE);
@@ -34,65 +37,70 @@ export function LibraryPage() {
     }
   };
   const folders = lib?.folders ?? [];
+  const tracks = (
+    <Card>
+      <Card.Content className="flex flex-col gap-3">
+        <SearchField value={q} onChange={(v) => { setQ(v); setLimit(PAGE); }} aria-label={L.search} className="w-full min-w-0">
+          <SearchField.Group>
+            <SearchField.SearchIcon />
+            <SearchField.Input placeholder={L.searchPlaceholder} data-testid="booth-library-search" />
+            <SearchField.ClearButton />
+          </SearchField.Group>
+        </SearchField>
+        {(lib?.categories ?? []).length > 1 ? (
+          <Choice value={cat || "*"} onChange={(k) => { setCat(k === "*" ? "" : k); setLimit(PAGE); }} aria-label={L.categories} className="flex flex-wrap gap-2" data-testid="booth-library-categories">
+            <ToggleButton id="*">{L.allCategories}</ToggleButton>
+            {(lib?.categories ?? []).map((c) => <ToggleButton key={c.name} id={c.name}>{fmt(L.category, { name: c.name, n: c.count })}</ToggleButton>)}
+          </Choice>
+        ) : null}
+        {!lib ? <Spinner aria-label={B.loading} /> : (lib.tracks ?? []).length === 0 ? (
+          <p className="text-sm text-[var(--muted)]">{L.empty}</p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-[var(--border)]" data-testid="booth-library-tracks">
+            {(lib.tracks ?? []).map((t) => (
+              <li key={t.path} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                <span className="flex min-w-0 flex-1 basis-56 flex-col">
+                  <span className="break-words text-sm font-semibold">{trackName(t)}</span>
+                  <span className="break-all text-xs text-[var(--muted)]">
+                    {minutes(t.duration)}{t.category ? ` · ${t.category}` : ""}{t.album ? ` · ${t.album}` : ""}
+                    {t.analyzed && t.lufs !== undefined ? ` · ${fmt(L.measured, { lufs: num(t.lufs, 1) })}` : ""}
+                    {t.marks ? ` · ${L.byHand}` : ""}
+                  </span>
+                </span>
+                <span className="flex flex-wrap gap-1">
+                  <Button size="sm" variant="ghost" onPress={() => setMarking(t)} data-testid="booth-library-marks">
+                    <AudioWaveform size={14} aria-hidden />{L.marks}
+                  </Button>
+                  <Button size="sm" variant="ghost" onPress={() => void run(() => api.queueAdd(t.path, 0), L.queued)}>
+                    <ListStart size={14} aria-hidden />{L.playNext}
+                  </Button>
+                  <Button size="sm" variant="secondary" onPress={() => void run(() => api.queueAdd(t.path), L.queued)} data-testid="booth-library-queue">
+                    <ListEnd size={14} aria-hidden />{L.queue}
+                  </Button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {lib && lib.matches > (lib.tracks ?? []).length ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-xs text-[var(--muted)]">{fmt(L.shown, { n: (lib.tracks ?? []).length, total: lib.matches })}</span>
+            <Button size="sm" variant="ghost" onPress={() => setLimit((n) => n + PAGE)}>{L.more}</Button>
+          </div>
+        ) : null}
+      </Card.Content>
+    </Card>
+  );
   return (
     <div className="flex flex-col gap-4">
       <header>
         <h1 className="text-2xl font-black">{L.title}</h1>
         <p className="text-sm text-[var(--muted)]">{L.help}</p>
       </header>
-      <Folders folders={folders} lib={lib} run={run} />
-      <Card>
-        <Card.Content className="flex flex-col gap-3">
-          <SearchField value={q} onChange={(v) => { setQ(v); setLimit(PAGE); }} aria-label={L.search} className="w-full min-w-0">
-            <SearchField.Group>
-              <SearchField.SearchIcon />
-              <SearchField.Input placeholder={L.searchPlaceholder} data-testid="booth-library-search" />
-              <SearchField.ClearButton />
-            </SearchField.Group>
-          </SearchField>
-          {(lib?.categories ?? []).length > 1 ? (
-            <Choice value={cat || "*"} onChange={(k) => { setCat(k === "*" ? "" : k); setLimit(PAGE); }} aria-label={L.categories} className="flex flex-wrap gap-2" data-testid="booth-library-categories">
-              <ToggleButton id="*">{L.allCategories}</ToggleButton>
-              {(lib?.categories ?? []).map((c) => <ToggleButton key={c.name} id={c.name}>{fmt(L.category, { name: c.name, n: c.count })}</ToggleButton>)}
-            </Choice>
-          ) : null}
-          {!lib ? <Spinner aria-label={B.loading} /> : (lib.tracks ?? []).length === 0 ? (
-            <p className="text-sm text-[var(--muted)]">{L.empty}</p>
-          ) : (
-            <ul className="flex flex-col divide-y divide-[var(--border)]" data-testid="booth-library-tracks">
-              {(lib.tracks ?? []).map((t) => (
-                <li key={t.path} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-                  <span className="flex min-w-0 flex-1 basis-56 flex-col">
-                    <span className="break-words text-sm font-semibold">{trackName(t)}</span>
-                    <span className="break-all text-xs text-[var(--muted)]">
-                      {minutes(t.duration)}{t.category ? ` · ${t.category}` : ""}{t.album ? ` · ${t.album}` : ""}
-                      {t.analyzed && t.lufs !== undefined ? ` · ${fmt(L.measured, { lufs: num(t.lufs, 1) })}` : ""}
-                      {t.marks ? ` · ${L.byHand}` : ""}
-                    </span>
-                  </span>
-                  <span className="flex flex-wrap gap-1">
-                    <Button size="sm" variant="ghost" onPress={() => setMarking(t)} data-testid="booth-library-marks">
-                      <AudioWaveform size={14} aria-hidden />{L.marks}
-                    </Button>
-                    <Button size="sm" variant="ghost" onPress={() => void run(() => api.queueAdd(t.path, 0), L.queued)}>
-                      <ListStart size={14} aria-hidden />{L.playNext}
-                    </Button>
-                    <Button size="sm" variant="secondary" onPress={() => void run(() => api.queueAdd(t.path), L.queued)} data-testid="booth-library-queue">
-                      <ListEnd size={14} aria-hidden />{L.queue}
-                    </Button>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {lib && lib.matches > (lib.tracks ?? []).length ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-xs text-[var(--muted)]">{fmt(L.shown, { n: (lib.tracks ?? []).length, total: lib.matches })}</span>
-              <Button size="sm" variant="ghost" onPress={() => setLimit((n) => n + PAGE)}>{L.more}</Button>
-            </div>
-          ) : null}
-        </Card.Content>
-      </Card>
+      <PageTabs page="library" label={L.title} tab={tab || (lib && !folders.length ? "folders" : "tracks")} onTab={setTab} tabs={[
+        { id: "tracks", label: T.tracks, content: tracks },
+        { id: "folders", label: T.folders, content: <Folders folders={folders} lib={lib} run={run} /> },
+      ]} />
       {marking ? <MarksEditor key={marking.path} track={marking} onClose={() => { setMarking(null); void load(); }} /> : null}
     </div>
   );

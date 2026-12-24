@@ -24,6 +24,8 @@ const (
 	duckGain = 0.25
 	duckDown = 0.3 // seconds to go down
 	duckUp   = 0.8 // seconds to come back
+	// loopAhead is how many seconds before a loop's end its next round starts decoding.
+	loopAhead = 3
 )
 
 // CartKey is one key of the wall.
@@ -31,7 +33,9 @@ type CartKey struct {
 	Label string `json:"label,omitempty"`
 	Path  string `json:"path,omitempty"`
 	// Duck lowers the music while the key sounds.
-	Duck    bool      `json:"duck,omitempty"`
+	Duck bool `json:"duck,omitempty"`
+	// Loop repeats it until the key is pressed again (a music bed).
+	Loop    bool      `json:"loop,omitempty"`
 	Measure *Analysis `json:"measure,omitempty"`
 }
 
@@ -54,11 +58,13 @@ type CartsView struct {
 	Sounding []CartSound `json:"sounding"`
 }
 
+// cartPlay is what sounds over the music: a key, the time or an identification (these two with page and key -1).
 type cartPlay struct {
-	page, key int
-	duck      bool
-	name      string
-	d         *deck
+	page, key  int
+	duck, loop bool
+	name, kind string
+	d          *deck
+	again      *deck // its next round, decoding ahead
 }
 
 // Errors of the cart wall.
@@ -96,6 +102,9 @@ func (p *Player) Carts() CartsView {
 	defer p.mu.Unlock()
 	v := CartsView{Pages: normalPages(p.carts), Sounding: []CartSound{}}
 	for _, c := range p.cartsOn {
+		if c.page < 0 {
+			continue // no key of the wall
+		}
 		v.Sounding = append(v.Sounding, CartSound{Page: c.page, Key: c.key, Left: math.Max(0, c.d.out-c.d.pos)})
 	}
 	return v
@@ -196,15 +205,42 @@ func (p *Player) PlayCart(page, key int) error {
 	if k.Measure != nil {
 		t.Analysis = *k.Measure
 	}
-	d := openDeck(p.ctx, &p.wg, p.ffmpeg, t, 0)
-	d.mix = math.Inf(1)
-	d.sounding = true
 	name := k.Label
 	if name == "" {
 		name = t.Name()
 	}
-	p.cartsOn = append(p.cartsOn, &cartPlay{page: page, key: key, duck: k.Duck, name: name, d: d})
+	p.overLocked(t, cartPlay{page: page, key: key, duck: k.Duck, loop: k.Loop, name: name, kind: KindCart})
 	return nil
+}
+
+// overLocked sounds a track over the music.
+func (p *Player) overLocked(t Track, c cartPlay) {
+	c.d = p.overDeckLocked(t)
+	p.cartsOn = append(p.cartsOn, &c)
+}
+
+func (p *Player) overDeckLocked(t Track) *deck {
+	d := openDeck(p.ctx, &p.wg, p.ffmpeg, t, 0)
+	d.mix = math.Inf(1)
+	d.sounding = true
+	return d
+}
+
+// takeLocked mixes what sounds over the music; a loop goes from one round into the next without a gap.
+func (c *cartPlay) takeLocked(p *Player, out []float32, frames int) {
+	n := c.d.take(out, frames)
+	if !c.loop || c.d.fadeN > 0 || c.d.given == 0 { // also a file that gives nothing: it would try for ever
+		return
+	}
+	if c.again == nil && (c.d.out-c.d.pos < loopAhead || c.d.done()) {
+		c.again = p.overDeckLocked(c.d.t)
+	}
+	if c.d.done() {
+		c.d.close()
+		c.again.announced = true
+		c.d, c.again = c.again, nil
+		c.d.take(out[n*Channels:], frames-n)
+	}
 }
 
 // StopCarts fades out every key that sounds.
@@ -219,6 +255,7 @@ func (p *Player) StopCarts() {
 // overlayLocked puts on the music what sounds over it: the music goes down while a ducking key or the microphone
 // sounds, then the keys and the microphone are added.
 func (p *Player) overlayLocked(out []float32, frames int) {
+	p.identifyLocked()
 	duck := p.micOnLocked()
 	for _, c := range p.cartsOn {
 		duck = duck || c.duck && !c.d.done()
@@ -246,13 +283,16 @@ func (p *Player) overlayLocked(out []float32, frames int) {
 	}
 	keep := p.cartsOn[:0]
 	for _, c := range p.cartsOn {
-		c.d.take(out, frames)
+		c.takeLocked(p, out, frames)
 		if !c.d.announced && c.d.given > 0 {
 			c.d.announced = true
-			p.recordLocked(Played{Name: c.name, Path: c.d.t.Path, At: time.Now(), Kind: KindCart})
+			p.recordLocked(Played{Name: c.name, Path: c.d.t.Path, At: time.Now(), Kind: c.kind})
 		}
 		if c.d.done() {
 			c.d.close()
+			if c.again != nil {
+				c.again.close()
+			}
 			continue
 		}
 		keep = append(keep, c)

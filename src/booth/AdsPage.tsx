@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Button, Card, Chip, Spinner, ToggleButton, toast } from "@heroui/react";
+import { Button, Card, Chip, Spinner, toast } from "@heroui/react";
 import { Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { api, type AdBreak, type AdSpot, type Ads } from "./api";
-import { Choice } from "../components/Choice";
+import { PageTabs, usePageTab } from "./PageTabs";
 import { AdReportCard } from "./AdReportCard";
 import { BreakForm, SpotForm } from "./AdForms";
 import { ConfirmRemove } from "./ConfirmRemove";
@@ -18,7 +18,7 @@ type Tab = "breaks" | "spots" | "report";
 /** The advertising: each advertiser's spots, the breaks that play them and the proof of when they went out. */
 export function AdsPage() {
   const ads = usePoll(api.ads, 10000);
-  const [tab, setTab] = useState<Tab>("breaks");
+  const [tab, setTab] = usePageTab<Tab>("ads");
   const v = ads.data;
   const save = async (next: Ads) => {
     try {
@@ -44,13 +44,13 @@ export function AdsPage() {
           {fmt(A.next, { name: v.next.name, when: isoDay(at) === isoDay(new Date()) ? fmt(A.today, { time }) : fmt(A.otherDay, { day: DAYS[at.getDay()] ?? "", time }) })}
         </p>
       ) : null}
-      <Choice value={tab} onChange={setTab} aria-label={A.title} className="flex flex-wrap gap-2">
-        {(["breaks", "spots", "report"] as const).map((t) => <ToggleButton key={t} id={t} data-testid={`booth-ads-tab-${t}`}>{A.tabs[t]}</ToggleButton>)}
-      </Choice>
-      {!v ? <Spinner aria-label={B.loading} />
-        : tab === "breaks" ? <Breaks ads={v} save={save} />
-        : tab === "spots" ? <Spots ads={v} save={save} />
-        : <AdReportCard />}
+      {!v ? <Spinner aria-label={B.loading} /> : (
+        <PageTabs page="ads" label={A.title} tab={tab} onTab={setTab} tabs={[
+          { id: "breaks", label: A.tabs.breaks, content: <Breaks ads={v} save={save} /> },
+          { id: "spots", label: A.tabs.spots, content: <Spots ads={v} save={save} /> },
+          { id: "report", label: A.tabs.report, content: <AdReportCard /> },
+        ]} />
+      )}
     </div>
   );
 }

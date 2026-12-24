@@ -78,6 +78,7 @@ fun CabinScreen(station: Station, onLeave: () -> Unit, onChange: (Station) -> Un
     val s by cabin.state.collectAsState()
     var tab by remember { mutableIntStateOf(0) }
     var cutting by remember { mutableStateOf(false) }
+    var starting by remember { mutableStateOf(false) }
     var denied by remember { mutableStateOf(false) }
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> denied = !ok; if (ok) cabin.setMic(true) }
     val askNote = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -96,7 +97,6 @@ fun CabinScreen(station: Station, onLeave: () -> Unit, onChange: (Station) -> Un
     }
 
     fun air() {
-        if (s.onAir) { cutting = true; return }
         cabin.goOnAir()
         // Without it the booth works the same; only its notification is missing.
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
@@ -137,7 +137,7 @@ fun CabinScreen(station: Station, onLeave: () -> Unit, onChange: (Station) -> Un
             MicButton(s, Modifier.weight(1f)) { mic() }
             val on = s.onAir
             Button(
-                { air() }, Modifier.weight(1f).heightIn(min = 72.dp), shape = RoundedCornerShape(20.dp),
+                { if (on) cutting = true else starting = true }, Modifier.weight(1f).heightIn(min = 72.dp), shape = RoundedCornerShape(20.dp),
                 colors = if (on) ButtonDefaults.buttonColors(Surface2, Ink) else ButtonDefaults.buttonColors(Lime, Black),
             ) { Text(stringResource(if (on) R.string.cabin_cut else R.string.cabin_go), fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
         }
@@ -149,6 +149,13 @@ fun CabinScreen(station: Station, onLeave: () -> Unit, onChange: (Station) -> Un
         title = { Text(stringResource(R.string.cabin_cut_title)) },
         text = { Text(stringResource(R.string.cabin_cut_text)) },
     ) else if (!s.onAir) cutting = false
+    if (starting && !s.onAir) AlertDialog(
+        { starting = false },
+        confirmButton = { TextButton({ starting = false; air() }) { Text(stringResource(R.string.cabin_go)) } },
+        dismissButton = { TextButton({ starting = false }) { Text(stringResource(R.string.cancel)) } },
+        title = { Text(stringResource(R.string.cabin_go_title)) },
+        text = { Text(stringResource(R.string.cabin_go_text)) },
+    ) else if (s.onAir) starting = false
 }
 
 @Composable

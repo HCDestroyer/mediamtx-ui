@@ -11,12 +11,15 @@
     <string name="home_stations_empty">Tu voz y tu música salen directo a la emisora, sin computadora. En el panel de Nodo Radio abre la emisora, toca «Cómo conectar» y elige «Celular».</string>
     <string name="home_station_kind">Este celular es la cabina</string>
     <string name="home_station_on">En el aire</string>
+    <string name="home_station_lost">Sin conexión con el servidor</string>
     <string name="home_add">Agregar</string>
     <string name="home_add_title">¿Qué quieres agregar?</string>
     <string name="home_scan">Escanear el código</string>
     <string name="home_typed">Escribir la dirección de una cabina</string>
     <string name="home_typed_station">Escribir los datos de una emisora</string>
     <string name="home_cloud">Cabina en la nube</string>
+    <string name="home_about">Versión %1$s · Licencias</string>
+    <string name="licenses">Licencias</string>
     <string name="home_tunnel">Unir este celular a un túnel</string>
     <string name="home_cloud_kind">En la nube</string>
     <string name="home_lan_kind">En una computadora</string>
@@ -86,6 +89,8 @@
     <string name="air_cut">Cortar</string>
 
     <string name="cabin_go">Salir al aire</string>
+    <string name="cabin_go_title">¿Salir al aire?</string>
+    <string name="cabin_go_text">Los oyentes empezarán a recibir este celular. Si otra cabina con más prioridad está al aire, quedas en espera.</string>
     <string name="cabin_cut">Cortar</string>
     <string name="cabin_cut_title">¿Cortar la emisión?</string>
     <string name="cabin_cut_text">Este celular dejará de transmitir. Si la emisora tiene otra cabina o un audio de espera, sigue sonando.</string>

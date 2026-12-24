@@ -94,7 +94,7 @@ const tone = (file, hz, secs, title, artist = '') => {
     check('the right one opens the booth', true);
 
     // The music, and the automation as what goes on the air.
-    await nav('library');
+    await nav('library'); // with no folders yet, it opens on them
     await T('booth-library-folder').fill(music);
     await T('booth-library-add').click();
     await until('the tracks', async () => (await T('booth-library-tracks').locator('li').count()) === 3, 30000);
@@ -118,6 +118,7 @@ const tone = (file, hz, secs, title, artist = '') => {
     await T('booth-output-save').click();
     await form.waitFor({ state: 'detached' });
     await nav('network');
+    await T('booth-network-tab-test').click();
     await T('booth-probe').click();
     await T('booth-probe-result').waitFor();
     check('the connection is tested without going on the air', !(await station()).live.onAir && !/no aceptó|no contesta|rechazó/.test(await T('booth-probe-result').innerText()));
@@ -126,6 +127,10 @@ const tone = (file, hz, secs, title, artist = '') => {
     await T('booth-auto-now').waitFor();
     await nav('onAir');
     await T('booth-onair').click();
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await sleep(1500);
+    check('a stray click does not go on the air', !(await station()).live.onAir);
+    await T('booth-onair').click(); await T('booth-confirm-remove').click();
     await until('the station on the air', async () => (await station()).live.onAir, 20000);
     check('the booth puts the station on the air', true);
     await until('the title', async () => /^(Ana|Beto|Caro) - (Uno|Dos|Tres)$/.test((await station()).live.title || ''), 20000);
@@ -172,6 +177,22 @@ const tone = (file, hz, secs, title, artist = '') => {
     await until('the spot in the report', async () => /La Espiga/.test(await T('booth-report-totals').innerText()), 15000);
     check('a spot that went out is in its advertiser\'s report', /1 emisión/.test(await T('booth-report-totals').innerText()), (await T('booth-report-totals').innerText()).replace(/\s+/g, ' ').slice(0, 100));
 
+    // The time: said now over the music, and every hour, with the booth's own voice.
+    await nav('auto');
+    await T('booth-auto-time').click();
+    await T('booth-auto-tab-log').click();
+    await until('the time in the log', async () => /La hora \(\d\d:\d\d\)/.test(await T('booth-auto-log').innerText()), 15000);
+    check('the booth says the time over the music', (await station()).live.onAir);
+    await T('booth-auto-tab-player').click();
+    await nav('events');
+    await T('booth-events-add').click();
+    await T('booth-event-action').getByRole('button').click();
+    await page.getByRole('option', { name: 'Decir la hora' }).click();
+    check('saying the time asks for no files', await T('booth-event-path').count() === 0);
+    await T('booth-event-save').click();
+    await T('booth-events').waitFor();
+    check('and is every hour', /10:00/.test(await T('booth-events').innerText()) && /Cada hora/.test(await T('booth-events').innerText()));
+
     // An event and a cart.
     await nav('events');
     await T('booth-events-add').click();
@@ -193,6 +214,7 @@ const tone = (file, hz, secs, title, artist = '') => {
 
     // The copy of the settings.
     await nav('settings');
+    await T('booth-settings-tab-backup').click();
     const [dl] = await Promise.all([page.waitForEvent('download'), T('booth-backup-save').click()]);
     const copy = path.join(dir, 'copia.json');
     await dl.saveAs(copy);
@@ -203,7 +225,7 @@ const tone = (file, hz, secs, title, artist = '') => {
     await page.getByText('sácala del aire antes').waitFor();
     check('it is not restored on the air', true);
     await nav('onAir');
-    await T('booth-onair').click();
+    await T('booth-onair').click(); await T('booth-confirm-remove').click();
     await until('off the air', async () => !(await station()).live.onAir, 20000);
     check('the booth leaves the air', true);
     await nav('settings');
@@ -215,8 +237,13 @@ const tone = (file, hz, secs, title, artist = '') => {
     await page.setViewportSize({ width: 375, height: 812 });
     for (const id of ['onAir', 'auto', 'carts', 'events', 'ads', 'library', 'lists', 'audio', 'outputs', 'network', 'settings']) {
       await nav(id);
-      await page.waitForTimeout(350);
-      const wide = await page.evaluate(() => Math.max(...[document.documentElement, ...document.querySelectorAll('main')].map((e) => e.scrollWidth - e.clientWidth)));
+      let wide = 0;
+      const tabs = page.locator('main').getByRole('tab');
+      for (let i = 0; i < Math.max(1, await tabs.count()); i++) {
+        if (await tabs.count()) await tabs.nth(i).click();
+        await page.waitForTimeout(300);
+        wide = Math.max(wide, await page.evaluate(() => Math.max(...[document.documentElement, ...document.querySelectorAll('main, [role=tablist]')].map((e) => e.scrollWidth - e.clientWidth))));
+      }
       check(`«${id}» fits a phone`, wide <= 0, `${wide}px`);
     }
 

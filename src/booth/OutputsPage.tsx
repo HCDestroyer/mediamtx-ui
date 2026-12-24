@@ -4,8 +4,11 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { api, type BoothState, type Output, type Settings } from "./api";
 import { B, errorText, outputState } from "./common";
 import { OutputForm } from "./OutputForm";
+import { PageTabs, usePageTab } from "./PageTabs";
+import { boothAuto } from "../i18n/es/boothAuto";
 
 const F = B.outputs;
+const T = boothAuto.tabs.outputs;
 
 type Props = { state: BoothState; settings: Settings; onSaved: () => void };
 
@@ -15,6 +18,7 @@ function nextId(outputs: Output[]): string {
 
 /** The station's name for the servers, and the outputs: one server and quality each. */
 export function OutputsPage({ state, settings, onSaved }: Props) {
+  const [tab, setTab] = usePageTab<keyof typeof T>("outputs");
   const [editing, setEditing] = useState<Output | null>(null);
   const [station, setStation] = useState(settings.station);
   useEffect(() => setStation(settings.station), [settings.station]);
@@ -47,51 +51,56 @@ export function OutputsPage({ state, settings, onSaved }: Props) {
           </Button>
         ) : null}
       </header>
-      {editing ? <OutputForm initial={editing} onSave={put} onCancel={() => setEditing(null)} /> : null}
-      <Card>
-        <Card.Content className="flex flex-col gap-2">
-          {!settings.outputs.length ? <p className="text-sm text-[var(--muted)]">{F.none}</p> : null}
-          {settings.outputs.map((o) => {
-            const live = state.status.outputs?.find((x) => x.id === o.id);
-            const st = live ? outputState(live, !!o.disabled) : null;
-            return (
-              <div key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[var(--border)] px-3 py-2">
-                <span className="min-w-0 flex-1 basis-56">
-                  <span className="block break-words font-semibold">{o.name || o.id}</span>
-                  <span className="block break-all text-xs text-[var(--muted)]">{live?.target ?? ""} · {o.codec.toUpperCase()} {o.kbps} k{o.mono ? " mono" : ""}</span>
-                </span>
-                {st ? <Chip size="sm" variant="soft" color={st.tone}>{st.label}</Chip> : null}
-                <Button size="sm" variant="ghost" onPress={() => setEditing(o)}><Pencil size={14} aria-hidden />{F.edit}</Button>
-                <Button size="sm" variant="danger-soft" onPress={() => void save({ ...settings, outputs: settings.outputs.filter((x) => x.id !== o.id) })}>
-                  <Trash2 size={14} aria-hidden />{F.remove}
-                </Button>
-              </div>
-            );
-          })}
-        </Card.Content>
-      </Card>
-      <Card>
-        <Card.Header><Card.Title>{F.station}</Card.Title></Card.Header>
-        <Card.Content>
-          <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save({ ...settings, station }); }}>
-            <TextField value={station.name ?? ""} onChange={(v) => setStation({ ...station, name: v })}>
-              <Label>{F.stationName}</Label>
-              <Input />
-            </TextField>
-            <TextField value={station.genre ?? ""} onChange={(v) => setStation({ ...station, genre: v })}>
-              <Label>{F.genre}</Label>
-              <Input />
-            </TextField>
-            <TextField value={station.description ?? ""} onChange={(v) => setStation({ ...station, description: v })} className="sm:col-span-2">
-              <Label>{F.description}</Label>
-              <Input />
-            </TextField>
-            <div className="flex justify-end sm:col-span-2">
-              <Button type="submit" variant="secondary" isDisabled={!stationChanged}>{B.save}</Button>
-            </div>
-          </form>
-        </Card.Content>
-      </Card>
+      {editing ? <OutputForm initial={editing} onSave={put} onCancel={() => setEditing(null)} /> : <PageTabs page="outputs" label={F.title} tab={tab} onTab={setTab} tabs={[
+        { id: "outputs", label: T.outputs, content: (
+          <Card>
+            <Card.Content className="flex flex-col gap-2">
+              {!settings.outputs.length ? <p className="text-sm text-[var(--muted)]">{F.none}</p> : null}
+              {settings.outputs.map((o) => {
+                const live = state.status.outputs?.find((x) => x.id === o.id);
+                const st = live ? outputState(live, !!o.disabled) : null;
+                return (
+                  <div key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[var(--border)] px-3 py-2">
+                    <span className="min-w-0 flex-1 basis-56">
+                      <span className="block break-words font-semibold">{o.name || o.id}</span>
+                      <span className="block break-all text-xs text-[var(--muted)]">{live?.target ?? ""} · {o.codec.toUpperCase()} {o.kbps} k{o.mono ? " mono" : ""}</span>
+                    </span>
+                    {st ? <Chip size="sm" variant="soft" color={st.tone}>{st.label}</Chip> : null}
+                    <Button size="sm" variant="ghost" onPress={() => setEditing(o)}><Pencil size={14} aria-hidden />{F.edit}</Button>
+                    <Button size="sm" variant="danger-soft" onPress={() => void save({ ...settings, outputs: settings.outputs.filter((x) => x.id !== o.id) })}>
+                      <Trash2 size={14} aria-hidden />{F.remove}
+                    </Button>
+                  </div>
+                );
+              })}
+            </Card.Content>
+          </Card>
+        ) },
+        { id: "station", label: T.station, content: (
+          <Card>
+            <Card.Header><Card.Title>{F.station}</Card.Title></Card.Header>
+            <Card.Content>
+              <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save({ ...settings, station }); }}>
+                <TextField value={station.name ?? ""} onChange={(v) => setStation({ ...station, name: v })}>
+                  <Label>{F.stationName}</Label>
+                  <Input />
+                </TextField>
+                <TextField value={station.genre ?? ""} onChange={(v) => setStation({ ...station, genre: v })}>
+                  <Label>{F.genre}</Label>
+                  <Input />
+                </TextField>
+                <TextField value={station.description ?? ""} onChange={(v) => setStation({ ...station, description: v })} className="sm:col-span-2">
+                  <Label>{F.description}</Label>
+                  <Input />
+                </TextField>
+                <div className="flex justify-end sm:col-span-2">
+                  <Button type="submit" variant="secondary" isDisabled={!stationChanged}>{B.save}</Button>
+                </div>
+              </form>
+            </Card.Content>
+          </Card>
+        ) },
+      ]} />}
     </div>
   );
 }

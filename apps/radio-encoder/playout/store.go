@@ -46,8 +46,8 @@ func loadJSON[T any](path string, v *T) {
 
 // cleanPath is a path as the library writes it, so the same file has one name however it was typed.
 func cleanPath(path string) string {
-	if path = strings.TrimSpace(path); path == "" {
-		return ""
+	if path = strings.TrimSpace(path); path == "" || isOwn(path) {
+		return path
 	}
 	return filepath.Clean(path)
 }

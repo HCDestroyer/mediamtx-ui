@@ -17,6 +17,10 @@ LAME (codificador MP3, dentro de ffmpeg.exe)
 Opus (codificador Opus, dentro de ffmpeg.exe)
   Licencia: BSD de 3 cláusulas. Aviso completo en OPUS-LICENSE.txt, junto a este archivo.
 
+Voz de la hora (los audios que vienen dentro de la cabina)
+  Hechos con la voz «ald» (español de México) del proyecto Piper, de dominio público (https://unlicense.org).
+  El programa y el modelo de voz no se incluyen: solo los audios.
+
 gosrt (github.com/datarhei/gosrt)
   Licencia: MIT. Copyright (c) 2020-2022 FOSS GmbH.
 

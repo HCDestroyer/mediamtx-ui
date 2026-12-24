@@ -1,10 +1,10 @@
 #!/bin/bash
 # Builds the small FFmpeg that Nodo Radio Cabina carries (ffmpeg.exe, LGPL 2.1): it turns the booth's sound
 # (32-bit float PCM on its standard input) into AAC, MP3 or Opus, in ADTS, MP3, Ogg or MPEG-TS, on its standard
-# output, and decodes the automation's audio files (MP3, AAC/M4A, FLAC, Ogg Vorbis/Opus, WAV) to PCM, with their
-# tags. The cabina does the network itself. MP3 comes from LAME (LGPL) and Opus from libopus (BSD), both built
-# static from Debian's signed source packages. Runs in Docker (Debian with MinGW), so nothing is installed on the
-# machine.
+# output, and decodes the automation's audio files (MP3, AAC/M4A, FLAC, Ogg Vorbis/Opus, WAV) and other stations'
+# streams (also MPEG-TS, of HLS) to PCM, with their tags. The cabina does the network itself. MP3 comes from LAME (LGPL)
+# and Opus from libopus (BSD), both built static from Debian's signed source packages. Runs in Docker (Debian with
+# MinGW), so nothing is installed on the machine.
 #
 #   bash apps/radio-encoder/ffmpeg/build.sh [ffmpeg source checkout]
 #
@@ -46,7 +46,7 @@ PKG_CONFIG_LIBDIR=$D/lib/pkgconfig ./configure --target-os=mingw32 --arch=x86_64
   --disable-ffplay --disable-ffprobe --enable-ffmpeg --enable-w32threads \
   --enable-libmp3lame --enable-libopus \
   --enable-protocol=pipe,file \
-  --enable-demuxer=pcm_f32le,mp3,aac,mov,flac,ogg,wav,w64,aiff \
+  --enable-demuxer=pcm_f32le,mp3,aac,mov,flac,ogg,wav,w64,aiff,mpegts \
   --enable-decoder=pcm_f32le,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f64le,pcm_u8,pcm_s16be,pcm_s24be,mp3float,mp2float,aac,alac,flac,vorbis,opus \
   --enable-parser=mpegaudio,aac,flac,vorbis,opus \
   --enable-encoder=aac,libmp3lame,libopus,pcm_f32le \

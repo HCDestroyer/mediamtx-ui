@@ -98,7 +98,6 @@ function ImportDialog({ onImport, onClose }: { onImport: (path: string) => Promi
   return (
     <ResponsiveOverlay state={state} title={L.importTitle} footer={
       <>
-        <Button variant="ghost" onPress={() => state.close()}>{B.cancel}</Button>
         <Button variant="primary" isDisabled={!path.trim()} onPress={() => void onImport(path).then((ok) => { if (ok) state.close(); })}>{L.import}</Button>
       </>
     }>

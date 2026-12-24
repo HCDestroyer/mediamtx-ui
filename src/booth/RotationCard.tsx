@@ -3,6 +3,7 @@ import { Button, Card, Chip, Input, Label, ListBox, Select, TextField, ToggleBut
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2, X } from "lucide-react";
 import { api, type Clock } from "./api";
 import { B, errorText, usePoll } from "./common";
+import { IdentCard } from "./IdentCard";
 import { moved } from "./lists";
 import { boothAuto } from "../i18n/es/boothAuto";
 
@@ -34,37 +35,40 @@ export function RotationCard() {
   const list = clocks.data?.clocks ?? [];
   const categories = (cats.data?.categories ?? []).map((c) => c.name);
   return (
-    <Card>
-      <Card.Header className="flex flex-row flex-wrap items-center gap-2">
-        <Card.Title className="min-w-0 flex-1">{R.title}</Card.Title>
-        {!editing ? (
-          <Button size="sm" variant="ghost" onPress={() => setEditing(list.map((c) => ({ ...c, slots: [...c.slots], hours: [...(c.hours ?? [])] })))} data-testid="booth-clocks-edit">
-            <Pencil size={14} aria-hidden />{R.edit}
-          </Button>
-        ) : null}
-      </Card.Header>
-      <Card.Content className="flex flex-col gap-3">
-        <p className="text-sm text-[var(--muted)]">{R.help}</p>
-        {editing ? (
-          <ClocksEditor initial={editing} categories={categories} onDone={() => { setEditing(null); clocks.reload(); }} />
-        ) : list.length === 0 ? <p className="text-sm">{R.none}</p> : (
-          <ul className="flex flex-col gap-3" data-testid="booth-clocks">
-            {list.map((c) => (
-              <li key={c.id} className="flex flex-col gap-1">
-                <span className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold">{c.name}</span>
-                  {clocks.data?.now === c.id ? <Chip size="sm" color="success">{R.now}</Chip> : null}
-                  <span className="text-xs text-[var(--muted)]">{hoursText(c.hours)}</span>
-                </span>
-                <span className="flex flex-wrap gap-1">
-                  {c.slots.map((s, i) => <Chip key={i} size="sm">{i + 1}. {s}</Chip>)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card.Content>
-    </Card>
+    <>
+      <Card>
+        <Card.Header className="flex flex-row flex-wrap items-center gap-2">
+          <Card.Title className="min-w-0 flex-1">{R.title}</Card.Title>
+          {!editing ? (
+            <Button size="sm" variant="ghost" onPress={() => setEditing(list.map((c) => ({ ...c, slots: [...c.slots], hours: [...(c.hours ?? [])] })))} data-testid="booth-clocks-edit">
+              <Pencil size={14} aria-hidden />{R.edit}
+            </Button>
+          ) : null}
+        </Card.Header>
+        <Card.Content className="flex flex-col gap-3">
+          <p className="text-sm text-[var(--muted)]">{R.help}</p>
+          {editing ? (
+            <ClocksEditor initial={editing} categories={categories} onDone={() => { setEditing(null); clocks.reload(); }} />
+          ) : list.length === 0 ? <p className="text-sm">{R.none}</p> : (
+            <ul className="flex flex-col gap-3" data-testid="booth-clocks">
+              {list.map((c) => (
+                <li key={c.id} className="flex flex-col gap-1">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold">{c.name}</span>
+                    {clocks.data?.now === c.id ? <Chip size="sm" color="success">{R.now}</Chip> : null}
+                    <span className="text-xs text-[var(--muted)]">{hoursText(c.hours)}</span>
+                  </span>
+                  <span className="flex flex-wrap gap-1">
+                    {c.slots.map((s, i) => <Chip key={i} size="sm">{i + 1}. {s}</Chip>)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card.Content>
+      </Card>
+      <IdentCard categories={categories} />
+    </>
   );
 }
 

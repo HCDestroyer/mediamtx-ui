@@ -76,6 +76,10 @@ const (
 	KindCart = "cart"
 	KindMic  = "mic"
 	KindAd   = "ad"
+	KindTime = "time" // the time, over the music
+	// KindRelay is another station's stream, and KindIdent an identification over a song.
+	KindRelay = "relay"
+	KindIdent = "ident"
 )
 
 // How a spot went out, when it did not go out whole.
@@ -86,12 +90,14 @@ const (
 
 // Status is the player as the page shows it.
 type Status struct {
-	Mode    string   `json:"mode"`
-	Playing bool     `json:"playing"`
-	Now     *Playing `json:"now,omitempty"`
-	Next    *Playing `json:"next,omitempty"` // the track coming in while the current one fades
-	Queue   []Item   `json:"queue"`
-	Log     []Played `json:"log"`
+	Mode    string `json:"mode"`
+	Playing bool   `json:"playing"`
+	// StopAfter: it stops when the song on the air ends.
+	StopAfter bool     `json:"stopAfter,omitempty"`
+	Now       *Playing `json:"now,omitempty"`
+	Next      *Playing `json:"next,omitempty"` // the track coming in while the current one fades
+	Queue     []Item   `json:"queue"`
+	Log       []Played `json:"log"`
 	// Error is why the last track could not play (a file FFmpeg cannot decode).
 	Error string `json:"error,omitempty"`
 }
@@ -109,15 +115,17 @@ type Player struct {
 	mu      sync.Mutex
 	mode    string
 	playing bool
-	cur     *deck
-	next    *deck // decoding ahead, or coming in (next.sounding)
-	nextIt  Item
-	queue   []Item
-	log     []Played
-	seq     int
-	busy    map[string]bool // tracks being measured
-	saveCh  chan struct{}
-	logCh   chan Played
+	// stopAfter stops it at the end of the song on the air.
+	stopAfter bool
+	cur       *deck
+	next      *deck // decoding ahead, or coming in (next.sounding)
+	nextIt    Item
+	queue     []Item
+	log       []Played
+	seq       int
+	busy      map[string]bool // tracks being measured
+	saveCh    chan struct{}
+	logCh     chan Played
 	// carts is the cart wall and cartsOn the keys that sound; duck is the music's gain under them.
 	carts   []CartPage
 	cartsOn []*cartPlay
@@ -142,7 +150,14 @@ type Player struct {
 	ads     Ads
 	breakAt map[string]int
 	lists   []List
-	listing sync.Mutex // one change of the lists at a time: they are written without mu
+	// ident is the identification over the songs: identSongs counts them since the last one (identLast), and identOn is
+	// the song that will have identTrack over it.
+	ident      Ident
+	identSongs int
+	identLast  string
+	identOn    *deck
+	identTrack Track
+	listing    sync.Mutex // one change of the lists at a time: they are written without mu
 	// isLive says whether any output is on the air (nil: always); live is its last answer.
 	isLive func() bool
 	live   bool
@@ -194,6 +209,7 @@ func NewPlayer(ctx context.Context, lib *Library, ffmpeg, statePath string, onTi
 	p.loadClocks()
 	loadJSON(p.adsPath(), &p.ads)
 	loadJSON(p.listsPath(), &p.lists)
+	loadJSON(p.identPath(), &p.ident)
 	p.wg.Add(3)
 	go p.saver()
 	go p.logWriter()
@@ -268,16 +284,23 @@ var (
 func (p *Player) Play() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.playing = true
+	p.playing, p.stopAfter = true, false
 	p.fillLocked()
 	p.changed()
+}
+
+// StopAfter stops the automation when the song on the air ends, whole; off takes it back.
+func (p *Player) StopAfter(on bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.stopAfter = on && p.playing && p.cur != nil
 }
 
 // Stop fades the song out and stays silent; Play goes on with the queue.
 func (p *Player) Stop() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.playing = false
+	p.playing, p.stopAfter = false, false
 	if p.next != nil {
 		p.dropNextLocked()
 	}
@@ -315,6 +338,7 @@ func (p *Player) checkLive() {
 func (p *Player) Next() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.stopAfter = false
 	if p.cur == nil {
 		return
 	}
@@ -375,6 +399,12 @@ func (p *Player) Add(path string, at int) (Item, error) {
 // resolve is a track by its path: the library's, or any audio file FFmpeg reads (jingles, ads and hourly
 // announcements usually live outside the library, so the auto mode never picks them).
 func (p *Player) resolve(path string) (Track, error) {
+	if path == TimePath {
+		return timeTrack(time.Now()), nil
+	}
+	if t, ok := relayTrack(path); ok {
+		return t, nil
+	}
 	if t, ok := p.lib.Track(path); ok {
 		return t, nil
 	}
@@ -451,7 +481,7 @@ func (p *Player) dropNextLocked() {
 func (p *Player) Status() Status {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	st := Status{Mode: p.mode, Playing: p.playing, Queue: []Item{}, Log: append([]Played{}, p.log...), Error: p.lastErr}
+	st := Status{Mode: p.mode, Playing: p.playing, StopAfter: p.stopAfter, Queue: []Item{}, Log: append([]Played{}, p.log...), Error: p.lastErr}
 	t := 0.0
 	if p.cur != nil {
 		st.Now = &Playing{Track: p.cur.t, Pos: p.cur.pos, Left: math.Max(0, p.cur.out-p.cur.pos), Fading: p.cur.fadeN > 0, Ad: p.cur.Ad}
@@ -632,8 +662,8 @@ func (p *Player) save() {
 	if p.cur != nil && p.playing {
 		f.Current, f.Pos = p.cur.t.Path, p.cur.pos
 		outside(p.cur.t)
-		if p.cur.Ad != nil {
-			f.Pos = 0 // a spot broken off is no spot: it plays again whole
+		if p.cur.Ad != nil || p.cur.t.Path == TimePath {
+			f.Pos = 0 // a spot broken off is no spot: it plays again whole; the time will be another
 		}
 		note("", p.cur.savedItem)
 	}

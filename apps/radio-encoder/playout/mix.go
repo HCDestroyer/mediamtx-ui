@@ -1,6 +1,7 @@
 package playout
 
 import (
+	"strings"
 	"sync"
 	"time"
 
@@ -21,11 +22,11 @@ func (p *Player) render(frames int) []float32 {
 			}
 		}
 		// Decode the next track ahead of its turn.
-		if p.next == nil && p.playing && p.cur.mix-p.cur.pos < preload {
+		if p.next == nil && p.playing && !p.stopAfter && p.cur.mix-p.cur.pos < p.aheadLocked() {
 			p.openNextLocked()
 		}
 		// Its turn: it comes in while the current one fades out over what is left of it.
-		if p.next != nil && !p.next.sounding && (p.cur.pos >= p.cur.mix || p.cur.done()) {
+		if p.next != nil && !p.next.sounding && !p.stopAfter && (p.cur.pos >= p.cur.mix || p.cur.done()) {
 			p.cur.fadeOut(p.cur.out - p.cur.pos)
 			p.startLocked(p.next)
 		}
@@ -50,6 +51,11 @@ func (p *Player) render(frames int) []float32 {
 			if p.next != nil && p.next.sounding {
 				p.cur, p.next = p.next, nil
 				p.fillLocked()
+			} else if p.stopAfter {
+				p.stopAfter, p.playing = false, false
+				if p.next != nil {
+					p.dropNextLocked()
+				}
 			}
 			p.changed()
 		}
@@ -76,6 +82,14 @@ func (p *Player) advanceLocked() bool {
 	return true
 }
 
+// aheadLocked is how many seconds before its turn the next track starts decoding.
+func (p *Player) aheadLocked() float64 {
+	if len(p.queue) > 0 && strings.HasPrefix(p.queue[0].Track.Path, relayPath) {
+		return relayAhead
+	}
+	return preload
+}
+
 // openNextLocked takes the head of the queue onto the free deck.
 func (p *Player) openNextLocked() {
 	p.fillLocked()
@@ -86,6 +100,13 @@ func (p *Player) openNextLocked() {
 	p.queue = p.queue[1:]
 	if t, ok := p.lib.Track(it.Track.Path); ok { // what was measured since it was queued
 		it.Track = t
+	}
+	if it.Track.Path == TimePath { // the time it will be, not the one it was when queued
+		wait := 0.0
+		if p.cur != nil {
+			wait = max(0, min(p.cur.mix, p.cur.out)-p.cur.pos)
+		}
+		it.Track = timeTrack(time.Now().Add(time.Duration(wait * float64(time.Second))))
 	}
 	p.nextIt = it
 	p.next = openDeck(p.ctx, &p.wg, p.ffmpeg, it.Track, it.start)
@@ -108,7 +129,14 @@ func (p *Player) announceLocked(d *deck) {
 	d.announced, d.began = true, time.Now()
 	d.off = d.off || p.isLive != nil && !p.live
 	if d.Ad == nil { // a spot is written when it ends, with how long it sounded
-		p.recordLocked(Played{Name: d.t.Name(), Path: d.t.Path, At: d.began})
+		kind := ""
+		if _, _, ok := relayURL(d.t.Path); ok {
+			kind = KindRelay
+		}
+		p.recordLocked(Played{Name: d.t.Name(), Path: d.t.Path, At: d.began, Kind: kind})
+		if !d.Quiet && !isOwn(d.t.Path) {
+			p.identLocked(d)
+		}
 	}
 	if p.onTitle != nil {
 		name := d.t.Name()

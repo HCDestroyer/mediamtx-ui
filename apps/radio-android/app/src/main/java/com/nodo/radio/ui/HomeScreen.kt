@@ -29,9 +29,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nodo.radio.BuildConfig
 import com.nodo.radio.R
 import com.nodo.radio.core.Booth
 import com.nodo.radio.mobile.Cabin
+import com.nodo.radio.mobile.Link
 import com.nodo.radio.mobile.Station
 import com.nodo.radio.tunnel.Tunnel
 
@@ -50,8 +52,10 @@ fun HomeScreen(booths: List<Booth>, stations: List<Station>, onRemove: (Booth) -
         if (stations.isEmpty()) Help(stringResource(R.string.home_stations_empty))
         for (s in stations) {
             val on = cabin.onAir && cabin.station?.id == s.id
+            val live = on && cabin.link is Link.On
             Item(
-                s.name, stringResource(if (on) R.string.home_station_on else R.string.home_station_kind), if (on) Lime else Muted, { go(Screen.Cabin(s.id)) },
+                s.name, stringResource(if (live) R.string.home_station_on else if (on) R.string.home_station_lost else R.string.home_station_kind),
+                if (live) Lime else if (on) Warning else Muted, { go(Screen.Cabin(s.id)) },
                 if (on) null else { { going = Going(s.name, R.string.home_remove_station_text) { onRemoveStation(s) } } }, // on the air it stays
             )
         }
@@ -68,6 +72,7 @@ fun HomeScreen(booths: List<Booth>, stations: List<Station>, onRemove: (Booth) -
             Item(it.endpoint.substringBeforeLast(':'), stringResource(text), color, { go(Screen.Tunnel(null)) }, null)
         }
         Other(stringResource(R.string.home_add)) { typing = true }
+        TextButton({ go(Screen.Licenses) }) { Text(stringResource(R.string.home_about, BuildConfig.VERSION_NAME), color = Muted) }
     }
     if (typing) AlertDialog(
         { typing = false },

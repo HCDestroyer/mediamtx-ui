@@ -119,6 +119,32 @@ func extraAPI(w http.ResponseWriter, r *http.Request, p *playout.Player, fail fu
 			return true
 		}
 		writeJSON(w, p.Clocks())
+	case "POST /api/auto/relay":
+		var v struct {
+			URL     string `json:"url"`
+			Minutes int    `json:"minutes"`
+			Now     bool   `json:"now"`
+		}
+		if !readJSON(w, r, &v) {
+			return true
+		}
+		if err := p.Relay(v.URL, v.Minutes, v.Now); err != nil {
+			fail(err)
+			return true
+		}
+		writeJSON(w, p.Status())
+	case "GET /api/ident":
+		writeJSON(w, p.Ident())
+	case "PUT /api/ident":
+		var v playout.Ident
+		if !readJSON(w, r, &v) {
+			return true
+		}
+		if err := p.SetIdent(v); err != nil {
+			fail(err)
+			return true
+		}
+		writeJSON(w, p.Ident())
 	case "GET /api/events":
 		writeJSON(w, p.Events())
 	case "PUT /api/events":

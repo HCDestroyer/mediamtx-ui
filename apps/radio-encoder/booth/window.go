@@ -79,7 +79,15 @@ func (b *Booth) SetWindow(closeExits, autostart bool) error {
 	return nil
 }
 
-// OnAir says whether the booth is on the air.
+// Live says whether some server is taking the booth's sound: put on the air, it may still be connecting or cut off.
+func (b *Booth) Live() bool {
+	b.mu.Lock()
+	e, on := b.eng, b.onAir
+	b.mu.Unlock()
+	return on && e != nil && e.Live()
+}
+
+// OnAir says whether the booth was put on the air; Live, whether it got there.
 func (b *Booth) OnAir() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()

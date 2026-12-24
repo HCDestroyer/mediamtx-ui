@@ -73,6 +73,8 @@ Android 7 or newer; the remote control needs Android System WebView 111 or newer
 
 ## Third-party code
 
+The app shows the notices in *Versión · Licencias* (`app/src/main/assets/licencias.txt`): a new library goes there too.
+
 Jetpack Compose, Media3 and Kotlin coroutines, ZXing and `zxing-android-embedded`: all Apache 2.0. WireGuard's tunnel
 library (`com.wireguard.android:tunnel`, Apache 2.0) with wireguard-go (MIT); its package also brings `libwg.so` and
 `libwg-quick.so`, which are GPL and only serve rooted phones: `build.gradle.kts` leaves them out, and they must stay out. LAME (LGPL 2 or later)

@@ -7,6 +7,7 @@ const { spawn, spawnSync } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const https = require('https');
+const net = require('net');
 const os = require('os');
 const path = require('path');
 
@@ -41,6 +42,9 @@ const proof = (code, side, finger, nonce, theirs) => crypto.createHmac('sha256',
 
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nodo-remote-'));
+  // A server that takes whatever it is sent: without one the booth is not on the air.
+  const sink = net.createServer((c) => { c.once('data', () => c.write('HTTP/1.0 200 OK\r\n\r\n')); c.on('data', () => {}); c.on('error', () => {}); });
+  await new Promise((r) => sink.listen(0, '127.0.0.1', r));
   const settings = path.join(dir, 'cabina.json');
   spawnSync(BOOTH, ['password', '-settings', settings], { input: PASSWORD + '\n' });
   const booth = spawn(BOOTH, ['serve', '-remote', '-listen', `127.0.0.1:${PORT}`, '-settings', settings, '-ffmpeg', 'ffmpeg'], { stdio: 'ignore' });
@@ -57,11 +61,13 @@ const proof = (code, side, finger, nonce, theirs) => crypto.createHmac('sha256',
     await T('booth-password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
     await T('booth-nav-settings').click();
+    await T('booth-settings-tab-remote').click();
     // Not this computer's microphone: a tone.
-    await page.evaluate(async () => {
+    await page.evaluate(async (port) => {
       const s = await (await fetch('/api/settings')).json();
-      await fetch('/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...s, input: 'tone' }) });
-    });
+      const outputs = [{ id: 'o1', name: 'Principal', url: `icecast://source:x@127.0.0.1:${port}/vivo`, codec: 'mp3', kbps: 96 }];
+      await fetch('/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...s, input: 'tone', outputs }) });
+    }, sink.address().port);
 
     // The computer shows a code.
     const card = T('booth-remote');
@@ -110,9 +116,9 @@ const proof = (code, side, finger, nonce, theirs) => crypto.createHmac('sha256',
       check(`«${id}» fits the phone`, (await p.evaluate(() => Math.max(...[document.documentElement, ...document.querySelectorAll('main')].map((e) => e.scrollWidth - e.clientWidth)))) <= 0);
     }
     check('the back button goes to the first page', await p.evaluate(() => window.cabinaBack()) === true);
-    await P('booth-onair').click();
+    await P('booth-onair').click(); await P('booth-confirm-remove').click();
     await T('booth-nav-onAir').click();
-    await until('the air', async () => /AL AIRE/.test(await T('booth-onair').innerText()));
+    await until('the air', async () => (await T('booth-onair-badge').first().innerText()) === 'Al aire');
     check('the phone puts the booth on the air', true);
     check('and there it leaves the app', await p.evaluate(() => window.cabinaBack()) === false);
 
@@ -132,6 +138,7 @@ const proof = (code, side, finger, nonce, theirs) => crypto.createHmac('sha256',
 
     // The computer takes it out.
     await T('booth-nav-settings').click();
+    await T('booth-settings-tab-remote').click();
     await T('booth-remote-phones').getByRole('button', { name: 'Quitar' }).click();
     await T('booth-confirm-remove').click();
     await p.getByText('ya no está vinculado').waitFor();

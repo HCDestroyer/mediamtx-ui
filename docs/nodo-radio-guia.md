@@ -6,6 +6,19 @@ avance del proyecto en el [plan](../.claude/plan/nodo-radio.md).
 
 Las direcciones de esta guía son de ejemplo: `radio.example` es tu servidor de radio.
 
+## Instalar el servidor
+
+En un Linux con systemd (amd64 o arm64):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/HCDestroyer/mediamtx-ui/main/scripts/get.sh | sudo NODO_EDITION=radio bash
+```
+
+Al terminar muestra la dirección del panel, el usuario `admin` y su contraseña, una sola vez. Sin licencia queda en modo
+demo: 1 emisora, 10 oyentes y 1 calidad. En la misma página de la versión están el instalador de la cabina para Windows
+y la app para Android; el de la cabina se sube en **Ajustes de radio → Programa de las cabinas**, y desde ahí la
+descargan las cabinas.
+
 ## Dónde está cada cosa
 
 **En el panel del servidor**
@@ -35,7 +48,9 @@ Las direcciones de esta guía son de ejemplo: `radio.example` es tu servidor de 
    copiar.
 3. Con **Nodo Radio Cabina**: en **Salidas → Agregar salida** pega o escribe esos datos. SRT es lo más estable por
    internet. En **Red → Probar conexión** se ve si llega y si la clave es la correcta, sin salir al aire.
-4. En **Audio** elige la entrada (abajo) y en **Al aire** toca **SALIR AL AIRE**.
+4. En **Audio** elige la entrada (abajo) y en **Al aire** toca **SALIR AL AIRE**. Entrar y cortar piden confirmación, por si
+   el toque fue sin querer. La cabina dice **Al aire** solo cuando un servidor está recibiendo su sonido; si no lo
+   logra dice **Sin conexión** y sigue probando.
 5. De vuelta en **Cómo conectar**, copia la **dirección para los oyentes** y dásela a TuneIn, a los directorios y a tu
    web. Lleva una clave al azar para que nadie la adivine por el nombre; si se filtra, «Cambiar la dirección» deja la
    vieja sin efecto al instante.
@@ -76,8 +91,20 @@ temas. El **limitador** conviene dejarlo encendido.
    ajustan dónde entra, dónde se mezcla y con qué volumen.
 
 - **Listas**: programas que preparas una vez y mandas a la cola a mano o con un evento. Importa y descarga M3U.
-- **Eventos**: a una hora, tocar un archivo, cargar una lista, decir la hora, arrancar o parar.
-- **Cartuchera**: las teclas F1 a F12 tocan cortinas y efectos sobre la música.
+- **Eventos**: a una hora, o cada hora, media hora o 15 minutos, tocar un archivo, cargar una lista, decir la hora,
+  arrancar o parar.
+- **Decir la hora**: la cabina trae la voz, no hay que preparar audios. Con el botón **Decir la hora** de
+  Automatización la dice en el momento; con un evento, sola, cada hora y sobre la música. Si prefieres la voz de tu
+  locutor, elige **Mis audios** y la carpeta con tus archivos (1030.mp3 para las 10:30, 10.mp3 para toda la hora).
+- **Cartuchera**: las teclas F1 a F12 tocan cortinas y efectos sobre la música. Una tecla puede repetirse hasta que la
+  toques otra vez, para un fondo mientras hablas.
+- **Otra radio**: conecta con la transmisión de otra emisora (un noticiero en cadena, una misa, un partido) por los minutos
+  que digas, en el momento o con un evento. Al terminar, o si la otra se corta, vuelve la música. Sirven las
+  direcciones MP3, AAC y HLS (`.m3u8`), las listas `.m3u` y `.pls`, y también un audio grabado que esté en internet. Si
+  el HLS trae video, sale solo el sonido. No sirven los que llevan licencia (DRM). Pide antes el permiso de esa emisora.
+- **Identificación sobre la música** (Automatización → Rotación): cada tantos temas, una identificación de la categoría que
+  elijas suena sobre el comienzo del tema.
+- **Parar al terminar**: el tema al aire suena entero y ahí se detiene, para empezar un programa en vivo.
 
 Si la cabina se cierra o se va la luz, al abrirla sigue con la misma cola y por donde iba.
 

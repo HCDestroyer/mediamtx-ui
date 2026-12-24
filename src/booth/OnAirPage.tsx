@@ -3,8 +3,9 @@ import { Button, Card, Chip, Input, Label, TextField, toast } from "@heroui/reac
 import { FolderOpen, Mic, Send } from "lucide-react";
 import { api, pickFile, type BoothState, type Settings } from "./api";
 import { Meters } from "./Meters";
-import { B, clock, engineError, errorText, fmt, num, outputState, useOnPhone } from "./common";
+import { airState, B, clock, engineError, errorText, fmt, num, outputState, useOnPhone } from "./common";
 import { boothRemote } from "../i18n/es/boothRemote";
+import { ConfirmRemove } from "./ConfirmRemove";
 import { TalkCard } from "./TalkCard";
 
 const O = B.onAir;
@@ -15,7 +16,10 @@ type Props = { cloud: boolean; state: BoothState; settings: Settings; onSaved: (
 export function OnAirPage({ cloud, state, settings, onSaved }: Props) {
   const [busy, setBusy] = useState(false);
   const on = state.onAir;
+  const air = airState(state);
   const phone = useOnPhone();
+  // Which of the two is being asked about; a change from elsewhere (the tray, a phone) takes the question away.
+  const [asking, setAsking] = useState<"on" | "off" | null>(null);
   const toggle = async () => {
     setBusy(true);
     try {
@@ -26,22 +30,28 @@ export function OnAirPage({ cloud, state, settings, onSaved }: Props) {
       setBusy(false);
     }
   };
-  const { input, air } = state.status;
+  const { input, air: sound } = state.status;
+  const canGo = on || settings.outputs.some((o) => !o.disabled);
   return (
     <div className="flex flex-col gap-4">
       {state.error ? <p role="alert" className="rounded-xl bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger)]">{engineError(state.error)}</p> : null}
       <Button
-        onPress={() => void toggle()}
+        onPress={() => setAsking(on ? "off" : "on")}
         isPending={busy}
-        variant={on ? "danger" : "primary"}
+        variant={air.is === "live" ? "danger" : on ? "secondary" : "primary"}
+        isDisabled={!canGo}
         aria-pressed={on}
         className="h-auto min-h-24 w-full flex-col gap-1 rounded-3xl py-4"
         data-testid="booth-onair"
       >
-        <span className="max-w-full whitespace-normal text-2xl font-black tracking-wide">{on ? O.goOff : O.goOn}</span>
-        <span className="max-w-full whitespace-normal text-sm font-semibold opacity-85">{on ? O.goOffHelp : O.goOnHelp}</span>
+        <span className="max-w-full whitespace-normal text-2xl font-black tracking-wide">{O.button[air.is]}</span>
+        <span className="max-w-full whitespace-normal text-sm font-semibold opacity-85">{!canGo ? O.needsOutput : air.is === "live" && air.up < air.all ? fmt(O.someHelp, { up: air.up, all: air.all }) : O.buttonHelp[air.is]}</span>
       </Button>
-      {phone || cloud ? <TalkCard onAir={on} /> : null}
+      {asking === (on ? "off" : "on") ? (
+        <ConfirmRemove key={asking} go={!on} title={on ? O.offTitle : O.onTitle} text={on ? O.offText : O.onText} action={on ? O.offAction : O.onAction}
+          onConfirm={() => void toggle()} onClose={() => setAsking(null)} />
+      ) : null}
+      {phone || cloud ? <TalkCard onAir={air.is === "live"} /> : null}
       {!phone && !cloud && state.voice.on ? (
         <p role="status" className="flex items-center gap-2 rounded-xl bg-[var(--surface-secondary)] p-3 text-sm font-semibold" data-testid="booth-voice">
           <Mic size={16} aria-hidden className="shrink-0 text-[var(--danger)]" />{fmt(boothRemote.talk.other, { who: state.voice.who ?? "" })}
@@ -55,7 +65,7 @@ export function OnAirPage({ cloud, state, settings, onSaved }: Props) {
             <span className="min-w-0 break-words text-sm text-[var(--muted)]">{input.running ? input.name : O.noInput}</span>
           </Card.Header>
           <Card.Content>
-            {input.running && air.levels?.length ? <Meters levels={air.levels} clip={input.clip} />
+            {input.running && sound.levels?.length ? <Meters levels={sound.levels} clip={input.clip} />
               : <p className="text-sm text-[var(--warning)]">{input.error ? engineError(input.error) : O.noInput}</p>}
           </Card.Content>
         </Card>

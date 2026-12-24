@@ -106,7 +106,7 @@ func (b *Booth) Auto() (*playout.Player, *playout.Library) {
 // autoAPI answers the automation's and the library's routes; false for any other path.
 func (s *Server) autoAPI(w http.ResponseWriter, r *http.Request) bool {
 	known := false
-	for _, prefix := range []string{"/api/auto", "/api/library", "/api/carts", "/api/mic", "/api/events", "/api/clocks", "/api/lists", "/api/ads"} {
+	for _, prefix := range []string{"/api/auto", "/api/library", "/api/carts", "/api/mic", "/api/events", "/api/clocks", "/api/lists", "/api/ads", "/api/ident"} {
 		known = known || strings.HasPrefix(r.URL.Path, prefix)
 	}
 	if !known {
@@ -142,13 +142,17 @@ func (s *Server) autoAPI(w http.ResponseWriter, r *http.Request) bool {
 			p.Stop()
 		case "next":
 			p.Next()
+		case "after": // at the end of the song on the air; again takes it back
+			p.StopAfter(!p.Status().StopAfter)
+		case "time":
+			p.SayTime()
 		case "mode":
 			if err := p.SetMode(v.Mode); err != nil {
 				fail(err)
 				return true
 			}
 		default:
-			http.Error(w, "the action is play, stop, next or mode", http.StatusBadRequest)
+			http.Error(w, "the action is play, stop, after, next, time or mode", http.StatusBadRequest)
 			return true
 		}
 		writeJSON(w, p.Status())

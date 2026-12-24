@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { Button, Card, Chip, Input, Label, ListBox, ProgressBar, Select, TextField, ToggleButton, toast } from "@heroui/react";
-import { ArrowDown, ArrowUp, Download, ListPlus, Play, SkipForward, Square, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Clock, Download, ListPlus, Play, RadioTower, SkipForward, Square, SquareCheck, X } from "lucide-react";
 import { api, logUrl, minutes, trackName, type AutoMode, type AutoStatus, type PlayingTrack, type QueueItem, type Settings } from "./api";
 import { MicCard } from "./MicCard";
+import { PageTabs, usePageTab } from "./PageTabs";
+import { RelayForm } from "./RelayForm";
 import { RotationCard } from "./RotationCard";
 import { B, clock, errorText, fmt, useCanSave, useOnPhone, usePoll } from "./common";
 import { Choice } from "../components/Choice";
@@ -10,6 +12,7 @@ import { boothAuto } from "../i18n/es/boothAuto";
 import { boothLists } from "../i18n/es/boothLists";
 
 const A = boothAuto.auto;
+const T = boothAuto.tabs.auto;
 
 type Props = { settings: Settings; onSaved: () => void };
 
@@ -17,6 +20,7 @@ type Props = { settings: Settings; onSaved: () => void };
 export function AutoPage({ settings, onSaved }: Props) {
   const auto = usePoll(api.auto, 500);
   const phone = useOnPhone();
+  const [tab, setTab] = usePageTab<keyof typeof T>("auto");
   const st = auto.data;
   const run = async (f: () => Promise<unknown>) => {
     try {
@@ -43,13 +47,19 @@ export function AutoPage({ settings, onSaved }: Props) {
         </div>
       ) : null}
       {st ? (
-        <>
-          <NowCard st={st} run={run} />
-          <MicCard />
-          <QueueCard st={st} run={run} />
-          <RotationCard />
-          <LogCard st={st} />
-        </>
+        <PageTabs page="auto" label={A.title} tab={tab} onTab={setTab} tabs={[
+          { id: "player", label: T.player, content: (
+            <>
+              <div className="grid items-start gap-4 lg:grid-cols-[3fr_2fr]">
+                <NowCard st={st} run={run} />
+                <MicCard />
+              </div>
+              <QueueCard st={st} run={run} />
+            </>
+          ) },
+          { id: "rotation", label: T.rotation, content: <RotationCard /> },
+          { id: "log", label: T.log, content: <LogCard st={st} /> },
+        ]} />
       ) : null}
     </div>
   );
@@ -58,6 +68,7 @@ export function AutoPage({ settings, onSaved }: Props) {
 type Run = (f: () => Promise<unknown>) => Promise<void>;
 
 function NowCard({ st, run }: { st: AutoStatus; run: Run }) {
+  const [relay, setRelay] = useState(false);
   return (
     <Card>
       <Card.Header className="flex flex-row flex-wrap items-center gap-2">
@@ -81,7 +92,18 @@ function NowCard({ st, run }: { st: AutoStatus; run: Run }) {
           <Button variant="ghost" isDisabled={!st.now} onPress={() => void run(() => api.autoAction("next"))} data-testid="booth-auto-next">
             <SkipForward size={14} aria-hidden />{A.next}
           </Button>
+          <Button variant="ghost" onPress={() => void run(() => api.autoAction("time"))} data-testid="booth-auto-time">
+            <Clock size={14} aria-hidden />{A.sayTime}
+          </Button>
+          <ToggleButton isSelected={!!st.stopAfter} isDisabled={!st.now || !st.playing} onChange={() => void run(() => api.autoAction("after"))} data-testid="booth-auto-after">
+            <SquareCheck size={14} aria-hidden />{A.stopAfter}
+          </ToggleButton>
+          <Button variant="ghost" isDisabled={relay} onPress={() => setRelay(true)} data-testid="booth-auto-relay">
+            <RadioTower size={14} aria-hidden />{A.relay}
+          </Button>
         </div>
+        {st.stopAfter ? <p className="text-sm text-[var(--warning)]" data-testid="booth-auto-stopping">{A.stoppingAfter}</p> : null}
+        {relay ? <RelayForm onDone={() => setRelay(false)} /> : null}
         <div className="flex flex-col gap-2">
           <Choice value={st.mode} onChange={(m: AutoMode) => void run(() => api.autoMode(m))} aria-label={A.mode} className="flex flex-wrap gap-2">
             {(["auto", "assisted"] as const).map((m) => <ToggleButton key={m} id={m} data-testid={`booth-auto-mode-${m}`}>{A.modes[m]}</ToggleButton>)}
@@ -161,32 +183,32 @@ function QueueCard({ st, run }: { st: AutoStatus; run: Run }) {
 
 /** Saves what the operator queued as a list, or empties the queue. */
 function QueueTools({ run }: { run: Run }) {
-  const T = boothLists.lists;
+  const L = boothLists.lists;
   const [name, setName] = useState<string | null>(null);
   if (name === null) {
     return (
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="ghost" onPress={() => setName("")} data-testid="booth-queue-save"><ListPlus size={14} aria-hidden />{T.saveQueue}</Button>
-        <Button size="sm" variant="ghost" onPress={() => void run(api.queueClear)} data-testid="booth-queue-clear"><X size={14} aria-hidden />{T.clearQueue}</Button>
+        <Button size="sm" variant="ghost" onPress={() => setName("")} data-testid="booth-queue-save"><ListPlus size={14} aria-hidden />{L.saveQueue}</Button>
+        <Button size="sm" variant="ghost" onPress={() => void run(api.queueClear)} data-testid="booth-queue-clear"><X size={14} aria-hidden />{L.clearQueue}</Button>
       </div>
     );
   }
   const save = () => run(async () => {
     await api.saveQueue(name);
-    toast.success(T.saved);
+    toast.success(L.saved);
     setName(null);
   });
   return (
     <form className="flex flex-col gap-1" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <div className="flex flex-wrap items-end gap-2">
         <TextField value={name} onChange={setName} autoFocus className="min-w-0 max-w-sm flex-1 basis-48">
-          <Label className="text-xs">{T.name}</Label>
-          <Input placeholder={T.namePlaceholder} data-testid="booth-queue-name" />
+          <Label className="text-xs">{L.name}</Label>
+          <Input placeholder={L.namePlaceholder} data-testid="booth-queue-name" />
         </TextField>
-        <Button type="submit" variant="primary" isDisabled={!name.trim()}>{T.save}</Button>
+        <Button type="submit" variant="primary" isDisabled={!name.trim()}>{L.save}</Button>
         <Button variant="ghost" onPress={() => setName(null)}>{B.cancel}</Button>
       </div>
-      <p className="text-xs text-[var(--muted)]">{T.saveQueueHelp}</p>
+      <p className="text-xs text-[var(--muted)]">{L.saveQueueHelp}</p>
     </form>
   );
 }
