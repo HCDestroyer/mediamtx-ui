@@ -64,6 +64,7 @@ export interface CatalogReport {
   bouquets: CatalogCounts;
   packages: CatalogCounts;
   logos: CatalogCounts;
+  radios: CatalogCounts;
   /** Channels whose service id is not here, given to the service of the most similar name. */
   matched: Array<{ serviceId: string; name: string; service: string; serviceName: string; score: number }>;
   /** Channels whose service is not here: left out. */
@@ -79,9 +80,10 @@ export interface CatalogFile {
   bouquets?: unknown[];
   packages?: unknown[];
   logos?: unknown[];
+  radios?: unknown[];
 }
 
-export const CATALOG_KINDS = ["categories", "channels", "bouquets", "packages", "logos"] as const;
+export const CATALOG_KINDS = ["categories", "channels", "bouquets", "packages", "logos", "radios"] as const;
 
 /** How many items a report would add, change or remove. */
 export function catalogChanges(rep: CatalogReport): number {

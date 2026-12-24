@@ -1,6 +1,6 @@
 // Radio stations for Nodo Play's «Radio» section. Part of the IPTV module of the agent (src/core/agent/iptv.ts).
 
-/** A station of the list. `url` is the stream (Icecast, SHOUTcast, HTTP, or a .pls/.m3u); the TVs never see it. */
+/** A station of the list. `url` is the stream (Icecast, SHOUTcast, HTTP, a .pls/.m3u or HLS); the TVs never see it. */
 export interface IptvRadio {
   id: number;
   name: string;
@@ -21,7 +21,11 @@ export interface RadioProbe {
   format?: string;
   bitrate?: number;
   name?: string;
-  code?: "hls" | "playlist" | "http" | "sin_audio" | "sin_respuesta";
+  /** An HLS playlist, which this Nodo follows live and sends as one stream. */
+  hls?: boolean;
+  /** The station sends the song's title (ICY), which the TVs show. */
+  titles?: boolean;
+  code?: "hls_cifrado" | "hls_fmp4" | "playlist" | "http" | "sin_audio" | "sin_respuesta";
   detail?: string;
 }
 

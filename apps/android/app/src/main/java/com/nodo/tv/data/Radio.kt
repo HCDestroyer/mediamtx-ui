@@ -23,4 +23,10 @@ object RadioJson {
             )
         }
     }
+
+    /** GET /nodo/v1/radios/now: `{"now":{"radio:3":"Artista - Tema"}}`, the song each station plays, by key. */
+    fun now(o: JSONObject): Map<String, String> {
+        val n = o.optJSONObject("now") ?: return emptyMap()
+        return n.keys().asSequence().associateWith { n.optString(it) }.filterValues { it.isNotBlank() }
+    }
 }

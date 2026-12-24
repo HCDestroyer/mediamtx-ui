@@ -168,7 +168,7 @@ describe("migration review", () => {
 describe("iptv catalog file", () => {
   const counts = (n = 0) => ({ created: n, updated: 0, unchanged: 3, skipped: 1, removed: 0 });
   const report = (o: Partial<CatalogReport> = {}): CatalogReport => ({
-    dryRun: true, mode: "merge", categories: counts(), channels: counts(), bouquets: counts(), packages: counts(), logos: counts(),
+    dryRun: true, mode: "merge", categories: counts(), channels: counts(), bouquets: counts(), packages: counts(), logos: counts(), radios: counts(),
     matched: [], missing: [], warnings: [], ...o,
   });
 

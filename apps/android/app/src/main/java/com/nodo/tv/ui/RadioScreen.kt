@@ -56,6 +56,7 @@ internal fun RadioScreen(vm: AppModel) {
     val all by r.list.collectAsState()
     val playing by r.playing.collectAsState()
     val phase by r.phase.collectAsState()
+    val title by r.title.collectAsState()
     val list = remember(all, vm.kids) { r.stations() }
     var sel by remember { mutableIntStateOf(maxOf(0, list.indexOfFirst { it.key == playing?.key })) }
     val focus = remember { FocusRequester() }
@@ -96,7 +97,7 @@ internal fun RadioScreen(vm: AppModel) {
         if (upright) {
             Column(Modifier.fillMaxSize().padding(horizontal = px(28), vertical = px(28)), verticalArrangement = Arrangement.spacedBy(px(20))) {
                 BackBar("Radio", { vm.closeRadio() }, null, vm.isTv)
-                NowPlaying(playing, phase, Modifier.fillMaxWidth().height(px(380)))
+                NowPlaying(playing, phase, title, Modifier.fillMaxWidth().height(px(380)))
                 rows(Modifier.fillMaxWidth().weight(1f))
             }
         } else {
@@ -104,7 +105,7 @@ internal fun RadioScreen(vm: AppModel) {
                 if (vm.isTv) T("Radio", 40, weight = FontWeight.Black) else BackBar("Radio", { vm.closeRadio() }, null, false)
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(px(28))) {
                     rows(Modifier.weight(1f).fillMaxHeight())
-                    NowPlaying(playing, phase, Modifier.width(px(420)).fillMaxHeight())
+                    NowPlaying(playing, phase, title, Modifier.width(px(420)).fillMaxHeight())
                 }
                 if (vm.isTv) T("▲ ▼ elegir · OK escuchar · CH+ CH− siguiente emisora · Atrás volver a la TV", 17, C.muted)
             }
@@ -132,7 +133,7 @@ private fun StationRow(s: RadioStation, picked: Boolean, on: Boolean, phase: Rad
 }
 
 @Composable
-private fun NowPlaying(s: RadioStation?, phase: RadioPhase, modifier: Modifier) {
+private fun NowPlaying(s: RadioStation?, phase: RadioPhase, title: String, modifier: Modifier) {
     Column(
         modifier.background(C.card, RoundedCornerShape(px(22))).padding(px(24)),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -142,6 +143,7 @@ private fun NowPlaying(s: RadioStation?, phase: RadioPhase, modifier: Modifier) 
         Logo(s.name, s.logo, 160)
         T(s.name, 30, weight = FontWeight.Black, maxLines = 2, lineHeight = 1.2f)
         if (s.genre.isNotEmpty()) T(s.genre, 19, C.muted)
+        if (phase == RadioPhase.On && title.isNotEmpty()) T(title, 22, weight = FontWeight.Black, maxLines = 3, lineHeight = 1.25f, align = androidx.compose.ui.text.style.TextAlign.Center)
         Bars(phase == RadioPhase.On)
         T(
             when (phase) {

@@ -302,13 +302,34 @@ paths:
                         kids: { type: boolean, description: También en modo niños }
                         url: { type: string, description: "Audio continuo a través de este servidor (/nodo/v1/radio/{token}/{id})" }
         "401": { $ref: "#/components/responses/Problema" }
+  /radios/now:
+    get:
+      summary: Lo que suena ahora en las emisoras
+      description: |
+        El título que manda cada emisora (metadatos ICY: Icecast, SHOUTcast, Nodo Radio), por `key`. Solo tienen
+        título las emisoras que alguien escucha a través de este servidor, que es la que suena en la TV que pregunta:
+        la app lo pide cada 15 segundos mientras la Radio está abierta. Las emisoras sin título no salen.
+      responses:
+        "200":
+          description: Los títulos.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [now]
+                properties:
+                  now:
+                    type: object
+                    additionalProperties: { type: string }
+                    example: { "radio:3": "Artista - Tema" }
+        "401": { $ref: "#/components/responses/Problema" }
   /radio/{token}/{id}:
     get:
       summary: Audio de una emisora, a través de este servidor
       security: []
       description: |
         La URL viene hecha en `url` de `/radios`. El audio llega tal como lo manda la emisora (MP3, AAC u Ogg), sin
-        títulos ICY. Cuenta sin acceso: `403 cuenta_sin_acceso`; emisora que no responde: `502 radio_sin_senal`.
+        títulos ICY (salen en `/radios/now`). Una emisora HLS llega igual, como audio continuo (AAC o MP3). Cuenta sin acceso: `403 cuenta_sin_acceso`; emisora que no responde: `502 radio_sin_senal`.
       parameters:
         - { name: token, in: path, required: true, description: Ticket firmado de la lista de canales., schema: { type: string } }
         - { name: id, in: path, required: true, schema: { type: integer } }

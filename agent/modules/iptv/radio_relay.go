@@ -2,6 +2,7 @@ package iptv
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -21,13 +22,15 @@ import (
 // What a station's address may be:
 //   - an Icecast or HTTP stream (MP3, AAC, Ogg): passed on as it is;
 //   - an old SHOUTcast server, which answers "ICY 200 OK" instead of HTTP: read as HTTP/1.0;
-//   - a .pls or .m3u playlist (what most radio websites give): the first stream it names is opened, and remembered.
-// HLS radios (.m3u8 with segments) are not taken yet: the probe says so.
+//   - a .pls or .m3u playlist (what most radio websites give): the first stream it names is opened, and remembered;
+//   - an HLS playlist (.m3u8 with segments): followed live and sent as one stream (radio_hls.go).
+// The song's title, when the station sends one, is taken out of the stream and kept (radio_icy.go).
 
 // radioState remembers the stream a playlist led to, so each listener does not fetch the playlist again.
 type radioState struct {
-	mu    sync.Mutex
-	where map[int64]string
+	mu      sync.Mutex
+	where   map[int64]string
+	playing map[int64]*radioPlaying // stations someone listens to, and their title (radio_icy.go)
 }
 
 func (s *radioState) get(id int64) string {
@@ -43,6 +46,12 @@ func (s *radioState) set(id int64, u string) {
 		s.where = map[int64]string{}
 	}
 	s.where[id] = u
+}
+
+func (s *radioState) forgetAll() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.where = nil
 }
 
 func (s *radioState) forget(id int64) {
@@ -106,10 +115,7 @@ var radioClient = &http.Client{
 	},
 }
 
-var (
-	errRadioHLS      = errors.New("hls")
-	errRadioPlaylist = errors.New("playlist without a stream")
-)
+var errRadioPlaylist = errors.New("playlist without a stream")
 
 // isPlaylist says whether an answer is a .pls/.m3u playlist rather than audio.
 func isPlaylist(u *url.URL, ctype string) bool {
@@ -124,9 +130,6 @@ func playlistStream(base *url.URL, body io.Reader) (string, error) {
 	sc := bufio.NewScanner(io.LimitReader(body, 64<<10))
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
-		if strings.HasPrefix(line, "#EXT-X-") {
-			return "", errRadioHLS
-		}
 		// .pls lines are Key=value: File1=http://… names a stream; NumberOfEntries, Title1, Length1… do not.
 		if i := strings.IndexByte(line, '='); i > 0 && strings.Trim(strings.ToLower(line[:i]), "abcdefghijklmnopqrstuvwxyz0123456789") == "" {
 			if !strings.HasPrefix(strings.ToLower(line), "file") {
@@ -150,7 +153,7 @@ func playlistStream(base *url.URL, body io.Reader) (string, error) {
 }
 
 // openStream opens a station's audio: its address, or the stream its playlist names (two levels at most). It returns
-// the answer and the address that gave audio.
+// the answer and the address that gave audio; an HLS playlist comes back as an *hlsPlaylist error.
 func openStream(ctx context.Context, raw string) (*http.Response, string, error) {
 	for range 3 {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
@@ -159,6 +162,7 @@ func openStream(ctx context.Context, raw string) (*http.Response, string, error)
 		}
 		req.Header.Set("User-Agent", "NodoTV/1 (radio)")
 		req.Header.Set("Accept", "*/*")
+		req.Header.Set("Icy-MetaData", "1") // the titles come between the audio; the relay takes them out
 		resp, err := radioClient.Do(req)
 		if err != nil {
 			return nil, "", err
@@ -170,14 +174,67 @@ func openStream(ctx context.Context, raw string) (*http.Response, string, error)
 		if !isPlaylist(resp.Request.URL, resp.Header.Get("Content-Type")) {
 			return resp, raw, nil
 		}
-		next, err := playlistStream(resp.Request.URL, resp.Body)
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 256<<10))
 		resp.Body.Close()
+		if err != nil {
+			return nil, "", err
+		}
+		if bytes.Contains(body, []byte("#EXT-X-")) {
+			return nil, raw, &hlsPlaylist{url: resp.Request.URL, body: body}
+		}
+		next, err := playlistStream(resp.Request.URL, bytes.NewReader(body))
 		if err != nil {
 			return nil, "", err
 		}
 		raw = next
 	}
 	return nil, "", errRadioPlaylist
+}
+
+// radioStream is a station opened as one audio stream.
+type radioStream struct {
+	io.Reader
+	close   func()
+	ctype   string
+	where   string // the address that gave audio (or the HLS playlist)
+	name    string // what the station calls itself
+	bitrate int
+	titles  bool // it sends the song's title
+	hls     bool
+}
+
+// openRadio opens a station: an Icecast or HTTP stream as it comes, without its title blocks (each title goes to
+// title), or an HLS playlist followed live.
+func openRadio(ctx context.Context, raw string, title func(string)) (*radioStream, error) {
+	resp, where, err := openStream(ctx, raw)
+	var found *hlsPlaylist
+	if errors.As(err, &found) {
+		h, err := openHLS(ctx, found)
+		if err != nil {
+			return nil, err
+		}
+		return &radioStream{Reader: h, close: func() {}, ctype: h.ctype, where: where, hls: true}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	st := &radioStream{Reader: resp.Body, close: func() { resp.Body.Close() }, where: where, name: resp.Header.Get("Icy-Name")}
+	if br, err := strconv.Atoi(strings.TrimSpace(strings.Split(resp.Header.Get("Icy-Br"), ",")[0])); err == nil {
+		st.bitrate = br
+	}
+	if n := icyMetaint(resp.Header); n > 0 {
+		st.titles = true
+		st.Reader = newICYReader(resp.Body, n, func(t string, ok bool) {
+			if ok && title != nil {
+				title(t)
+			}
+		})
+	}
+	st.ctype = resp.Header.Get("Content-Type")
+	if l := strings.ToLower(st.ctype); !strings.HasPrefix(l, "audio/") && !strings.HasPrefix(l, "application/ogg") {
+		st.ctype = "audio/mpeg" // SHOUTcast servers often say nothing or text/html
+	}
+	return st, nil
 }
 
 // deviceRadioStream passes a station's audio to a TV.
@@ -200,31 +257,30 @@ func (m *Module) deviceRadioStream(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	done := m.radio.listen(id)
+	defer done()
+	title := func(t string) { m.radio.heard(id, t) }
 	src := st.URL
 	if known := m.radio.get(id); known != "" {
 		src = known
 	}
-	resp, where, err := openStream(r.Context(), src)
+	in, err := openRadio(r.Context(), src, title)
 	if err != nil && src != st.URL {
 		// The stream a playlist led to moved: start again from the station's own address.
 		m.radio.forget(id)
-		resp, where, err = openStream(r.Context(), st.URL)
+		in, err = openRadio(r.Context(), st.URL, title)
 	}
 	if err != nil {
 		m.log.Info("radio station does not answer", "station", st.Name, "error", err)
 		problem(w, http.StatusBadGateway, "radio_sin_senal", "the station does not answer")
 		return
 	}
-	defer resp.Body.Close()
-	if where != st.URL {
-		m.radio.set(id, where)
-	}
-	ctype := resp.Header.Get("Content-Type")
-	if !strings.HasPrefix(strings.ToLower(ctype), "audio/") && !strings.HasPrefix(strings.ToLower(ctype), "application/ogg") {
-		ctype = "audio/mpeg" // SHOUTcast servers often say nothing or text/html
+	defer in.close()
+	if in.where != st.URL {
+		m.radio.set(id, in.where)
 	}
 	h := w.Header()
-	h.Set("Content-Type", ctype)
+	h.Set("Content-Type", in.ctype)
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
@@ -234,7 +290,7 @@ func (m *Module) deviceRadioStream(w http.ResponseWriter, r *http.Request) {
 	flusher, _ := w.(http.Flusher)
 	buf := make([]byte, 16<<10)
 	for {
-		n, err := resp.Body.Read(buf)
+		n, err := in.Read(buf)
 		if n > 0 {
 			if _, werr := w.Write(buf[:n]); werr != nil {
 				return // the TV went away
@@ -255,31 +311,35 @@ type RadioProbe struct {
 	Format  string `json:"format,omitempty"`  // the audio's type: audio/mpeg, audio/aac…
 	Bitrate int    `json:"bitrate,omitempty"` // kbit/s, when the station says
 	Name    string `json:"name,omitempty"`    // the name the station gives itself
-	Code    string `json:"code,omitempty"`    // why it failed: hls, playlist, http, sin_audio, sin_respuesta
-	Detail  string `json:"detail,omitempty"`
+	HLS     bool   `json:"hls,omitempty"`     // it is an HLS playlist, followed live
+	Titles  bool   `json:"titles,omitempty"`  // it sends the song's title
+	// Code says why it failed: hls_cifrado, hls_fmp4, playlist, http, sin_audio, sin_respuesta.
+	Code   string `json:"code,omitempty"`
+	Detail string `json:"detail,omitempty"`
 }
 
 // probeStream opens a station for a moment and reads its first audio.
 func (m *Module) probeStream(ctx context.Context, raw string) RadioProbe {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	resp, _, err := openStream(ctx, raw)
+	in, err := openRadio(ctx, raw, nil)
 	switch {
-	case errors.Is(err, errRadioHLS):
-		return RadioProbe{Code: "hls"}
+	case errors.Is(err, errRadioHLSKey):
+		return RadioProbe{HLS: true, Code: "hls_cifrado"}
+	case errors.Is(err, errRadioHLSFMP4):
+		return RadioProbe{HLS: true, Code: "hls_fmp4"}
 	case errors.Is(err, errRadioPlaylist):
 		return RadioProbe{Code: "playlist"}
 	case err != nil && strings.HasPrefix(err.Error(), "the station answered"):
 		return RadioProbe{Code: "http", Detail: strings.TrimPrefix(err.Error(), "the station answered ")}
+	case err != nil && strings.HasPrefix(err.Error(), "the segments carry"):
+		return RadioProbe{HLS: true, Code: "sin_audio"}
 	case err != nil:
 		return RadioProbe{Code: "sin_respuesta", Detail: err.Error()}
 	}
-	defer resp.Body.Close()
-	out := RadioProbe{Format: resp.Header.Get("Content-Type"), Name: resp.Header.Get("Icy-Name")}
-	if br, err := strconv.Atoi(strings.TrimSpace(strings.Split(resp.Header.Get("Icy-Br"), ",")[0])); err == nil {
-		out.Bitrate = br
-	}
-	n, _ := io.ReadFull(resp.Body, make([]byte, 4096))
+	defer in.close()
+	out := RadioProbe{Format: in.ctype, Name: in.name, Bitrate: in.bitrate, HLS: in.hls, Titles: in.titles}
+	n, _ := io.ReadFull(in, make([]byte, 4096))
 	if n < 4096 {
 		out.Code = "sin_audio"
 		return out

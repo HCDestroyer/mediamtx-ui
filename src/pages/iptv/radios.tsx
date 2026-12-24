@@ -16,8 +16,11 @@ export function probeText(p: RadioProbe): string {
   const R = T.radio;
   if (p.ok) {
     const kind = audioKind(p.format) || "audio";
-    const line = fmt(R.probeOk, { kind, bitrate: p.bitrate ? ` ${p.bitrate} kbit/s` : "" });
-    return p.name ? `${line}. ${fmt(R.probeName, { name: p.name })}` : line;
+    const parts = [fmt(R.probeOk, { kind, bitrate: p.bitrate ? ` ${p.bitrate} kbit/s` : "" }) + "."];
+    if (p.name) parts.push(fmt(R.probeName, { name: p.name }));
+    if (p.hls) parts.push(R.probeHls);
+    if (p.titles) parts.push(R.probeTitles);
+    return parts.join(" ");
   }
   return fmt(R.probeFail[p.code ?? "sin_respuesta"], { detail: p.detail ?? "" });
 }

@@ -2,11 +2,11 @@
   // The stations come from GET /nodo/v1/radios, each with an address on this Nodo (the station's own never reaches
   // the TV). While the radio plays the picture rests; Atrás stops it and goes back to the channel. In kids mode only
   // the stations the operator marked for kids are listed. Doors: Opciones, the mouse bar and, in kids mode, a button
-  // over the tiles.
+  // over the tiles. The song's title, when the station sends one, comes from GET /nodo/v1/radios/now.
 
   var KEY_RADIO = "nodo.radio.last";
   var radioAudio = $("radio-audio");
-  var radio = { list: [], sel: 0, playing: -1, current: null, phase: "", timer: 0, fails: 0 };
+  var radio = { list: [], sel: 0, playing: -1, current: null, phase: "", timer: 0, fails: 0, now: {} };
 
   function radioList() {
     var kids = kidsMode();
@@ -84,6 +84,7 @@
     radio.current = l[i];
     radio.phase = "connecting";
     radio.fails = 0;
+    radio.now = {};
     localStorage.setItem(KEY_RADIO, l[i].key);
     applyRadioVolume();
     radioAudio.src = l[i].url;
@@ -118,7 +119,24 @@
       });
     }, Math.min(30, 3 * radio.fails) * 1000);
   }
-  radioAudio.addEventListener("playing", function () { radio.phase = "on"; radio.fails = 0; if (state.view === "radio") renderRadio(); });
+  radioAudio.addEventListener("playing", function () {
+    radio.phase = "on";
+    radio.fails = 0;
+    if (state.view === "radio") renderRadio();
+    setTimeout(radioNow, 2500); // the first title comes with the first seconds of audio
+  });
+
+  // radioNow asks what the stations play; only the one this TV plays has a title.
+  function radioNow() {
+    if (state.view !== "radio" || !radio.current || DIRECT || state.xc) return;
+    call("GET", "/radios/now").then(function (r) {
+      if (r.status !== 200 || !r.data || !r.data.now) return;
+      var key = radio.current && radio.current.key, before = radio.now[key];
+      radio.now = r.data.now;
+      if (radio.now[key] !== before) renderRadio();
+    }).catch(function () {});
+  }
+  setInterval(radioNow, 15 * 1000);
   radioAudio.addEventListener("waiting", function () { if (radio.phase === "on") { radio.phase = "connecting"; renderRadio(); } });
   radioAudio.addEventListener("error", function () { if (radioAudio.getAttribute("src")) radioTrouble(); });
   radioAudio.addEventListener("ended", radioTrouble);
@@ -149,6 +167,7 @@
     now.appendChild(logoTile(st, "rbig"));
     now.appendChild(el("h2", "", st.name));
     if (st.genre) now.appendChild(el("p", "rgenre", st.genre));
+    if (radio.now[st.key] && radio.phase === "on") now.appendChild(el("p", "rtitle", radio.now[st.key]));
     var eq = el("div", "req" + (radio.phase === "on" && !state.prefs.mute ? " on" : ""));
     for (var b = 0; b < 5; b++) eq.appendChild(el("i"));
     now.appendChild(eq);

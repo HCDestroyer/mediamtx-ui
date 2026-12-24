@@ -60,7 +60,12 @@ func TestRadioStationsReachTheirSubscribersThroughNodo(t *testing.T) {
 			_, _ = io.WriteString(w, "[playlist]\nNumberOfEntries=1\nFile1=/stream\nTitle1=Radio\n")
 		case "/hls.m3u8":
 			w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-			_, _ = io.WriteString(w, "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nseg1.aac\n")
+			_, _ = io.WriteString(w, "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nseg1.aac\n#EXTINF:6,\nseg2.aac\n#EXT-X-ENDLIST\n")
+		case "/seg1.aac":
+			// Packed audio starts with an ID3 tag (its time), which the TV must not get.
+			_, _ = w.Write(append([]byte("ID3\x04\x00\x00\x00\x00\x00\x04time"), audio[:4096]...))
+		case "/seg2.aac":
+			_, _ = w.Write(audio[4096:])
 		default:
 			http.NotFound(w, r)
 		}
@@ -108,7 +113,7 @@ func TestRadioStationsReachTheirSubscribersThroughNodo(t *testing.T) {
 	if p := m.probeStream(t.Context(), icy.URL); !p.OK || p.Name != "Radio Vieja" || p.Bitrate != 64 {
 		t.Fatalf("icy %+v", p)
 	}
-	if p := m.probeStream(t.Context(), hls.URL); p.OK || p.Code != "hls" {
+	if p := m.probeStream(t.Context(), hls.URL); !p.OK || !p.HLS || p.Format != "audio/mpeg" {
 		t.Fatalf("hls %+v", p)
 	}
 	if p := m.probeStream(t.Context(), stations.URL+"/nada"); p.OK || p.Code != "http" || p.Detail != "404" {
@@ -162,8 +167,8 @@ func TestRadioStationsReachTheirSubscribersThroughNodo(t *testing.T) {
 	if m.radio.get(pls.ID) != stations.URL+"/stream" {
 		t.Fatalf("the playlist's stream is not remembered: %q", m.radio.get(pls.ID))
 	}
-	if w := listen(got[3]); w.Code != http.StatusBadGateway {
-		t.Fatalf("hls station: %d", w.Code)
+	if w := listen(got[3]); w.Code != http.StatusOK || w.Header().Get("Content-Type") != "audio/mpeg" || !bytes.Equal(w.Body.Bytes(), audio) {
+		t.Fatalf("hls station: %d %q %d bytes", w.Code, w.Header().Get("Content-Type"), w.Body.Len())
 	}
 	// Another package's station, a bad ticket, and a cut account.
 	if w := a.do(http.MethodGet, strings.Replace(mustPath(got[1].URL), fmt.Sprint(plain.ID), "99", 1), nil); w.Code != http.StatusNotFound {
@@ -210,9 +215,6 @@ func TestPlaylistStream(t *testing.T) {
 		if got, err := playlistStream(base, strings.NewReader(in)); err != nil || got != want {
 			t.Errorf("%q: %q %v", in, got, err)
 		}
-	}
-	if _, err := playlistStream(base, strings.NewReader("#EXTM3U\n#EXT-X-VERSION:3\nseg.ts\n")); !errors.Is(err, errRadioHLS) {
-		t.Errorf("hls: %v", err)
 	}
 	if _, err := playlistStream(base, strings.NewReader("[playlist]\nNumberOfEntries=0\n")); !errors.Is(err, errRadioPlaylist) {
 		t.Errorf("empty: %v", err)

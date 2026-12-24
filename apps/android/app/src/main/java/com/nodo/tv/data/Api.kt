@@ -143,6 +143,7 @@ class Api(val origin: String, private val base: String = "/nodo/v1") : NetProbe 
     suspend fun statement() = Json.statement(JSONObject(call("GET", "/equipo/cuenta").body))
     suspend fun messages() = Json.messages(JSONObject(call("GET", "/mensajes").body), origin)
     suspend fun radios() = RadioJson.stations(JSONObject(call("GET", "/radios").body), origin)
+    suspend fun radiosNow() = RadioJson.now(JSONObject(call("GET", "/radios/now").body))
 
     /** Counts a message for the panel: visto, cerrado or ver. */
     suspend fun messageSeen(id: Long, what: String) {

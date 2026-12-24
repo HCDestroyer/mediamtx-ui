@@ -92,11 +92,12 @@ fun T(
     modifier: Modifier = Modifier,
     maxLines: Int = Int.MAX_VALUE,
     lineHeight: Float = 1.3f,
+    align: androidx.compose.ui.text.style.TextAlign = androidx.compose.ui.text.style.TextAlign.Unspecified,
 ) {
     Text(
         text, modifier = modifier, maxLines = maxLines,
         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-        style = TextStyle(color = color, fontSize = tsp(size), fontWeight = weight, lineHeight = tsp((size * lineHeight).toInt())),
+        style = TextStyle(color = color, fontSize = tsp(size), fontWeight = weight, lineHeight = tsp((size * lineHeight).toInt()), textAlign = align),
     )
 }
 

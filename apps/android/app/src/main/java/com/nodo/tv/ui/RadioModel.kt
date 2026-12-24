@@ -23,7 +23,8 @@ enum class RadioPhase { Idle, Connecting, On, Failed }
  * Nodo Play's Radio: the node's stations (GET /nodo/v1/radios) and an audio player of its own, apart from the TV's,
  * so the channel can rest while a station plays. The addresses are on the node with the device's ticket: the station's
  * own never reaches the device. A station that stops is tried again by itself, a little later each time, after
- * asking the list again (the ticket of an address lasts a day or two).
+ * asking the list again (the ticket of an address lasts a day or two). The song's title, when the station sends one,
+ * comes from GET /nodo/v1/radios/now every 15 seconds while a station plays.
  */
 @UnstableApi
 class RadioModel(private val vm: AppModel, private val app: Application) {
@@ -34,9 +35,13 @@ class RadioModel(private val vm: AppModel, private val app: Application) {
     val playing: StateFlow<RadioStation?> = _playing
     private val _phase = MutableStateFlow(RadioPhase.Idle)
     val phase: StateFlow<RadioPhase> = _phase
+    private val _title = MutableStateFlow("")
+    /** What the station plays now, "" when it says nothing. */
+    val title: StateFlow<String> = _title
 
     private var exo: ExoPlayer? = null
     private var retry: Job? = null
+    private var titles: Job? = null
     private var fails = 0
     private var loadedAt = 0L
 
@@ -93,6 +98,15 @@ class RadioModel(private val vm: AppModel, private val app: Application) {
         p.setMediaItem(MediaItem.fromUri(st.url))
         p.prepare()
         p.playWhenReady = true
+        _title.value = ""
+        titles?.cancel()
+        titles = vm.viewModelScope.launch {
+            delay(4_000) // the first title comes with the first seconds of audio
+            while (true) {
+                vm.api?.let { api -> runCatching { api.radiosNow() }.onSuccess { _title.value = it[st.key].orEmpty() } }
+                delay(15_000)
+            }
+        }
     }
 
     /** The station plays first: the last one heard, else the first of the list. */
@@ -121,6 +135,8 @@ class RadioModel(private val vm: AppModel, private val app: Application) {
     /** Stops the station (Atrás, another screen, the app to the background); the player stays for the next one. */
     fun stop() {
         retry?.cancel()
+        titles?.cancel()
+        _title.value = ""
         _playing.value = null
         _phase.value = RadioPhase.Idle
         exo?.stop()

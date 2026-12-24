@@ -15,7 +15,7 @@ import (
 )
 
 // The catalog file moves the lineup between installations: categories, channels (stream id, category, guide id,
-// logo), bouquets in order, the packages Nodo owns and the logo gallery with its pictures. It never carries
+// logo), bouquets in order, the packages Nodo owns, the logo gallery with its pictures and the radio stations. It never carries
 // subscribers, devices, collections, Argos data or secrets: what an operator would hand to another node.
 
 // CatalogFormat names the file; CatalogVersion is its layout.
@@ -37,6 +37,8 @@ type CatalogDocument struct {
 	Bouquets   []Bouquet        `json:"bouquets"`
 	Packages   []CatalogPackage `json:"packages"`
 	Logos      []CatalogLogo    `json:"logos"`
+	// Radios is absent in the files of nodes from before the radios (radio_catalog.go).
+	Radios []CatalogRadio `json:"radios"`
 }
 
 // CatalogChannel is a channel's data with the service's name, to find the service on a node with other ids.
@@ -109,6 +111,7 @@ type CatalogReport struct {
 	Bouquets   CatalogCounts    `json:"bouquets"`
 	Packages   CatalogCounts    `json:"packages"`
 	Logos      CatalogCounts    `json:"logos"`
+	Radios     CatalogCounts    `json:"radios"`
 	Matched    []CatalogMatch   `json:"matched"`
 	Missing    []CatalogMissing `json:"missing"`
 	Warnings   []string         `json:"warnings"`
@@ -189,7 +192,10 @@ func (s *Store) ExportCatalog(services map[string]string) (CatalogDocument, erro
 		}
 		doc.Logos = append(doc.Logos, l)
 	}
-	return doc, lrows.Err()
+	if err := lrows.Err(); err != nil {
+		return doc, err
+	}
+	return doc, s.exportRadios(&doc)
 }
 
 // pairChannels decides which service here each channel of the file goes to: the same id, or (byName) the service
@@ -264,6 +270,7 @@ func (s *Store) ImportCatalog(doc CatalogDocument, services map[string]string, o
 	if opt.Packages {
 		steps = append(steps, im.packages)
 	}
+	steps = append(steps, im.radios)
 	if opt.Replace {
 		steps = append(steps, im.removeRest)
 	}
@@ -307,8 +314,8 @@ func (m *Module) exportCatalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.audit.Add(audit.Entry{Kind: audit.KindChange, Actor: module.Actor(r.Context()), IP: requestHost(r), Action: "iptv.catalog.export",
-		Message: fmt.Sprintf("IPTV catalog exported: %d categories, %d channels, %d bouquets, %d packages, %d logos",
-			len(doc.Categories), len(doc.Channels), len(doc.Bouquets), len(doc.Packages), len(doc.Logos))})
+		Message: fmt.Sprintf("IPTV catalog exported: %d categories, %d channels, %d bouquets, %d packages, %d logos, %d radios",
+			len(doc.Categories), len(doc.Channels), len(doc.Bouquets), len(doc.Packages), len(doc.Logos), len(doc.Radios))})
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Disposition", `attachment; filename="nodo-catalogo-`+time.Now().UTC().Format("2006-01-02")+`.json"`)
 	httpx.WriteJSON(w, http.StatusOK, doc)
@@ -357,7 +364,8 @@ func (m *Module) importCatalog(w http.ResponseWriter, r *http.Request) {
 		m.audit.Add(audit.Entry{Kind: audit.KindChange, Actor: module.Actor(r.Context()), IP: requestHost(r), Action: "iptv.catalog.import",
 			Message: fmt.Sprintf("IPTV catalog imported (%s): %d channels left out", rep.Mode, len(rep.Missing)),
 			Detail: []string{"categories " + count(rep.Categories), "channels " + count(rep.Channels), "bouquets " + count(rep.Bouquets),
-				"packages " + count(rep.Packages), "logos " + count(rep.Logos)}})
+				"packages " + count(rep.Packages), "logos " + count(rep.Logos), "radios " + count(rep.Radios)}})
+		m.radio.forgetAll() // a station's address may have changed
 	}
 	httpx.WriteJSON(w, http.StatusOK, rep)
 }

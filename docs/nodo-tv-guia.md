@@ -139,13 +139,25 @@ filtro **Dueño**, junto a Estado, muestra solo las líneas propias, solo las de
 Canales y paquetes → **Radios** → Agregar emisora. Las emisoras salen en la sección **Radio** de Nodo TV web (LG,
 Samsung, Windows y navegador) y de la app Android (desde la próxima versión de la app).
 
-**Cada emisora** lleva nombre, la dirección de su transmisión (Icecast, SHOUTcast, HTTP, o la .pls/.m3u que da su
-web), un género opcional, el logo (de la galería o una dirección), los paquetes que la escuchan (ninguno elegido:
+**Cada emisora** lleva nombre, la dirección de su transmisión (Icecast, SHOUTcast, Nodo Radio, HTTP, la .pls/.m3u
+que da su web o una HLS .m3u8), un género opcional, el logo (de la galería o una dirección), los paquetes que la escuchan (ninguno elegido:
 todos los abonados), «Para niños», «Visible en las TV» y el orden.
 
 **Probar** abre la emisora desde el Nodo un momento y dice qué encontró: el formato y la calidad («Se escucha: MP3
-64 kbit/s») o por qué no se puede usar. Las transmisiones HLS (.m3u8 con segmentos) todavía no sirven: hay que pedir
-a la emisora su dirección de Icecast o SHOUTcast.
+64 kbit/s»), si es HLS, si manda el título de lo que suena, o por qué no se puede usar.
+
+**Emisoras HLS:** el Nodo sigue la lista en vivo y entrega el audio a la TV como una sola transmisión (AAC o MP3), así
+que se oyen en todas las TV igual que una de Icecast. Sirven las de audio AAC o MP3, en segmentos de audio o MPEG-TS;
+de una lista con varias calidades toma la mejor hasta 320 kbit/s. No sirven las cifradas ni las de segmentos fMP4:
+Probar lo dice.
+
+**Lo que suena ahora:** si la emisora manda el título de la canción (Icecast, SHOUTcast y Nodo Radio lo hacen), la TV
+lo muestra debajo del nombre y lo cambia cuando cambia la canción.
+
+**Archivo del catálogo:** las emisoras viajan en el archivo del catálogo (Canales y paquetes → Exportar/Importar), con
+sus paquetes por nombre. Al importar, una emisora con la misma dirección o el mismo nombre se actualiza; «Reemplazar»
+quita las que no están en el archivo. Una emisora cuyos paquetes no existen en este Nodo se deja fuera (si no, la
+oirían todos), y un archivo de un Nodo anterior a las radios no las toca.
 
 **Cómo llega a la TV:** la TV escucha por el Nodo con un permiso del equipo que vence solo; nunca ve la dirección de
 la emisora. Una TV sin habilitar, un abonado en corte o una emisora de otro paquete no se oyen. Si la emisora se cae,

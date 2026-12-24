@@ -167,7 +167,7 @@ function ImportBody({ state, api, doc, error: initialError, pick, onDone }: {
         </div>
         {doc ? (
           <p className="text-xs text-[var(--muted)]">
-            {fmt(T.fileSummary, { categories: size("categories"), channels: size("channels"), bouquets: size("bouquets"), packages: size("packages"), logos: size("logos") })}
+            {fmt(T.fileSummary, { categories: size("categories"), channels: size("channels"), bouquets: size("bouquets"), packages: size("packages"), logos: size("logos"), radios: size("radios") })}
           </p>
         ) : null}
         {error ? <p role="alert" className="break-words text-sm text-[var(--danger)]">{error}</p> : null}
