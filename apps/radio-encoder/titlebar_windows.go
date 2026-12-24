@@ -25,6 +25,7 @@ const titleBar = `(function () {
     '" stroke-linecap="round"/><g fill="#b8ff3d"><circle cx="86" cy="80" r="2.6"/><circle cx="94" cy="80" r="2.6"/>' +
     '<circle cx="102" cy="80" r="2.6"/><circle cx="90" cy="87" r="2.6"/><circle cx="98" cy="87" r="2.6"/></g></g></' +
     'svg>';
+  // The page itself never scrolls (its content does, under the bar), so right:0 is the window's right edge.
   var place = "all:initial!important;position:fixed!important;top:0!important;left:0!important;right:0!important;" +
     "height:" + H + "px!important;z-index:2147483647!important;display:block!important;margin:0!important;padding:0!important;" +
     "font:600 13px/" + H + "px 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif!important;color:#f2f4f7!important;" +

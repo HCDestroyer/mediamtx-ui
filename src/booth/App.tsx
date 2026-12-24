@@ -47,8 +47,8 @@ function Booth({ cloud, onOut }: { cloud: boolean; onOut: () => void }) {
   const st = state.data;
   const onAir = !!st?.onAir;
   return (
-    <div className="flex min-h-dvh flex-col bg-[var(--background)] pt-[var(--titlebar,0px)] md:flex-row">
-      <nav aria-label={B.app} className="flex shrink-0 flex-col gap-3 border-[var(--border)] p-3 md:w-60 md:border-r">
+    <div className="flex h-dvh flex-col overflow-hidden bg-[var(--background)] pt-[var(--titlebar,0px)] md:flex-row">
+      <nav aria-label={B.app} className="flex shrink-0 flex-col gap-3 border-[var(--border)] p-3 md:w-60 md:overflow-y-auto md:border-r">
         {cloud ? (
           <div className="flex items-center gap-2 px-2 pt-1">
             <NodoRadioMark size={28} />
@@ -93,7 +93,7 @@ function Booth({ cloud, onOut }: { cloud: boolean; onOut: () => void }) {
           ) : null}
         </div>
       </nav>
-      <main className="flex min-w-0 flex-1 flex-col gap-4 p-4 md:p-6">
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4 md:p-6">
         {state.error && !st ? <p className="text-[var(--danger)]">{B.lost}</p> : null}
         {!st || !settings.data ? <Spinner aria-label={B.loading} /> : (
           <>
