@@ -89,6 +89,13 @@ la radio nunca quede fuera del aire. Hecho en el hito 1:
 | Reenvío (push) a otro Icecast/SHOUTcast/CDN | Redundancia, plataformas de terceros | 2 |
 | Directorios: YP de Icecast (dir.xiph.org), API de TuneIn AIR para «Ahora suena» | Que la emisora aparezca y muestre el tema | 2 |
 
+Dirección de los oyentes (2026-12-23, pedido del usuario): `/<nombre>-<clave>`, con una clave al azar de 16
+letras (80 bits) por emisora y por calidad, así nadie la adivina por el punto de montaje. El nombre es solo para la
+gente: la clave sola encuentra la emisora, aunque se cambie el nombre. Las cabinas siguen entrando por el punto de
+montaje con su contraseña. «Aceptar también la dirección corta» (`/mount`) queda encendida en las emisoras de antes,
+para no romper sus reproductores, y apagada en las nuevas. «Cambiar la dirección» da otra clave si se filtró. La
+página de estado y el índice solo muestran las emisoras públicas.
+
 TuneIn: acepta un enlace Icecast/SHOUTcast directo (MP3 o AAC), estable, sin redirecciones raras y con
 metadatos ICY. Para el título en la ficha usa su API «AIR» (partnerId, partnerKey, stationId): Nodo llama a esa
 API cuando cambia el tema, con los datos que el operador pega en el panel.
@@ -475,6 +482,8 @@ ya da a otro Nodo (Agregar sitio, «Otro Nodo o una cabina de Nodo Radio»); wir
 proceso, registro con clave propia, salidas, prueba de Red y títulos por el túnel cuando apuntan a la dirección del
 servidor en él, y «Pasar las salidas al túnel». Probado contra un agente Nodo Radio real como servidor de túnel: SRT
 AAC e Icecast MP3 al aire por el túnel, títulos, subida de 199 Mbit/s y vuelta sola al aire al reabrir. Falta: el
-servidor aún no ofrece «Fuentes solo por el túnel» ni ve el estado de la cabina por el túnel (punto 4).
+servidor aún no ofrece «Fuentes solo por el túnel» ni ve el estado de la cabina por el túnel (punto 4). Las
+conexiones fuera del túnel siguen valiendo (pedido del usuario, 2026-12-23): la cabina manda directo lo que no apunta
+al túnel, y «Fuentes solo por el túnel» será una opción del servidor, apagada por defecto.
 
 Siguen: la automatización v1 (sección 4c) y firmar el instalador.

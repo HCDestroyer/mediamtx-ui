@@ -1,22 +1,42 @@
 import { useState } from "react";
-import { Button, Card, ToggleButton, type UseOverlayStateReturn } from "@heroui/react";
+import { Button, Card, ToggleButton, toast, type UseOverlayStateReturn } from "@heroui/react";
+import { KeyRound } from "lucide-react";
 import { encoderSetup, listenUrl, byPriority, type EncoderKind, type RadioEndpoint, type RadioStationView } from "../../core/agent/radio";
 import { Choice } from "../../components/Choice";
 import { ResponsiveOverlay } from "../../components/ResponsiveOverlay";
 import { fmt } from "../../i18n/es";
-import { CopyRow, R } from "./common";
+import { CopyRow, errorText, R } from "./common";
 
 const G = R.guide;
 const KINDS: EncoderKind[] = ["zara", "butt", "radioboss", "mixxx", "srt", "ffmpeg"];
 
 /** What to type into each encoder program for one input of the station, and the address to give TuneIn. */
-export function ConnectGuide({ state, station, ep }: { state: UseOverlayStateReturn; station: RadioStationView; ep: RadioEndpoint }) {
+export function ConnectGuide({ state, station, ep, onRekey }: {
+  state: UseOverlayStateReturn; station: RadioStationView; ep: RadioEndpoint; onRekey: () => Promise<void>;
+}) {
+  const [sure, setSure] = useState(false);
+  const [rekeying, setRekeying] = useState(false);
+  const rekey = async () => {
+    if (!sure) {
+      setSure(true);
+      return;
+    }
+    setRekeying(true);
+    try {
+      await onRekey();
+    } catch (e) {
+      toast.danger(R.failed, { description: errorText(e) });
+    } finally {
+      setRekeying(false);
+      setSure(false);
+    }
+  };
   const inputs = byPriority(station.inputs);
   const [inputId, setInputId] = useState(inputs[0]?.id ?? "");
   const [kind, setKind] = useState<EncoderKind>("zara");
   const input = inputs.find((i) => i.id === inputId) ?? inputs[0];
   const setup = input ? encoderSetup(kind, ep, station.id, input) : null;
-  const url = listenUrl(ep, station.id);
+  const url = listenUrl(ep, station.listenPath);
   return (
     <ResponsiveOverlay state={state} size="xl" title={fmt(G.title, { name: station.name })} cancel={G.close} footer={null}>
       <div className="flex flex-col gap-5" data-testid="radio-guide">
@@ -63,9 +83,14 @@ export function ConnectGuide({ state, station, ep }: { state: UseOverlayStateRet
             <CopyRow label={`${G.playlists} (M3U)`} value={`${url}.m3u`} />
             <CopyRow label={`${G.playlists} (PLS)`} value={`${url}.pls`} />
           </div>
-          <CopyRow label={G.status} value={`${ep.url}/status-json.xsl`} />
-          <div>
+          {station.shortUrl ? <p className="text-xs text-[var(--warning)]">{fmt(G.shortOn, { url: listenUrl(ep, station.id) })}</p> : null}
+          {station.public ? <CopyRow label={G.status} value={`${ep.url}/status-json.xsl`} /> : <p className="text-xs text-[var(--muted)]">{G.privateHelp}</p>}
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="ghost" onPress={() => window.open(url, "_blank", "noopener")}>{R.stations.listen}</Button>
+            <Button variant={sure ? "danger" : "ghost"} isPending={rekeying} onPress={() => void rekey()} data-testid="radio-guide-rekey">
+              <KeyRound size={16} aria-hidden />{sure ? G.rekeySure : G.rekey}
+            </Button>
+            <span className="min-w-0 flex-1 basis-56 text-xs text-[var(--muted)]">{G.rekeyHelp}</span>
           </div>
         </section>
       </div>

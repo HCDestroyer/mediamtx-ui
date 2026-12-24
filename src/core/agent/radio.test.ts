@@ -7,7 +7,7 @@ describe("radio helpers", () => {
   it("reach the radio port on the panel's host, or at the public address", () => {
     const ep = radioEndpoint({ port: 8000, shoutcastPort: 0, srtPort: 8890 }, "http://10.0.0.1:9980");
     expect(ep).toEqual({ url: "http://10.0.0.1:8000", host: "10.0.0.1", port: 8000, shoutcastPort: 8001, srtPort: 8890 });
-    expect(listenUrl(ep, "live")).toBe("http://10.0.0.1:8000/live");
+    expect(listenUrl(ep, "/radio-live-abcdefghijklmnop")).toBe("http://10.0.0.1:8000/radio-live-abcdefghijklmnop");
     const pub = radioEndpoint({ port: 8000, shoutcastPort: -1, publicUrl: "https://radio.example" }, "http://10.0.0.1:9980");
     expect(pub).toEqual({ url: "https://radio.example", host: "radio.example", port: 443, shoutcastPort: 0, srtPort: 0 });
     expect(radioEndpoint({ port: 9000, shoutcastPort: 9100 }, "http://tv.example").shoutcastPort).toBe(9100);

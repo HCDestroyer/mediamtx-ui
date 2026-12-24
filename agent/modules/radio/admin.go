@@ -29,6 +29,7 @@ func (m *Module) routes(r module.Router) {
 	r.Mux.HandleFunc("PUT "+base+"/stations/{id}", r.Operator(m.putStation))
 	r.Mux.HandleFunc("DELETE "+base+"/stations/{id}", r.Operator(m.deleteStation))
 	r.Mux.HandleFunc("POST "+base+"/stations/{id}/kick", r.Operator(m.kickSource))
+	r.Mux.HandleFunc("POST "+base+"/stations/{id}/rekey", r.Operator(m.rekeyStation))
 	r.Mux.HandleFunc("GET "+base+"/stations/{id}/listeners", r.Operator(m.listListeners))
 	r.Mux.HandleFunc("PUT "+base+"/stations/{id}/hold", r.Operator(m.putHold))
 	r.Mux.HandleFunc("DELETE "+base+"/stations/{id}/hold", r.Operator(m.deleteHold))
@@ -204,25 +205,37 @@ type stationView struct {
 	Links map[string]linkState `json:"links,omitempty"`
 	// OutputsLive is what each running output serves, by its mount point.
 	OutputsLive map[string]liveView `json:"outputsLive,omitempty"`
+	// ListenPath is where listeners play the station on the radio port; OutputPaths the same for each output.
+	ListenPath  string            `json:"listenPath"`
+	OutputPaths map[string]string `json:"outputPaths,omitempty"`
+}
+
+// viewOf is a station with its live state and its listeners' addresses.
+func (m *Module) viewOf(s Station) stationView {
+	v := stationView{Station: s, Live: liveView{Sources: []sourceView{}}, ListenPath: listenPath(s)}
+	if _, mt, ok := m.lookup(s.ID); ok {
+		v.Live = mt.view()
+	}
+	v.Links = m.linkStates(s.ID)
+	for _, o := range s.Outputs {
+		if v.OutputPaths == nil {
+			v.OutputPaths = map[string]string{}
+		}
+		v.OutputPaths[o.ID] = outputPath(s, o)
+		if _, mt, ok := m.lookup(o.ID); ok {
+			if v.OutputsLive == nil {
+				v.OutputsLive = map[string]liveView{}
+			}
+			v.OutputsLive[o.ID] = mt.view()
+		}
+	}
+	return v
 }
 
 func (m *Module) listStations(w http.ResponseWriter, _ *http.Request) {
 	out := []stationView{}
 	for _, s := range m.stationsSorted() {
-		v := stationView{Station: s, Live: liveView{Sources: []sourceView{}}}
-		if _, mt, ok := m.lookup(s.ID); ok {
-			v.Live = mt.view()
-		}
-		v.Links = m.linkStates(s.ID)
-		for _, o := range s.Outputs {
-			if _, mt, ok := m.lookup(o.ID); ok {
-				if v.OutputsLive == nil {
-					v.OutputsLive = map[string]liveView{}
-				}
-				v.OutputsLive[o.ID] = mt.view()
-			}
-		}
-		out = append(out, v)
+		out = append(out, m.viewOf(s))
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
@@ -332,6 +345,7 @@ func (m *Module) postStation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Hold = ""
+	freshKeys(&s)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.cleanStationLocked(&s); err != nil {
@@ -370,6 +384,7 @@ func (m *Module) putStation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.ID, s.Hold = old.ID, old.Hold
+	keepKeys(&s, *old)
 	if err := m.cleanStationLocked(&s); err != nil {
 		fail(w, err)
 		return

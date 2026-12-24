@@ -6,7 +6,6 @@ import (
 	"html"
 	"net"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -353,6 +352,9 @@ func (s *server) status(c net.Conn, req *http.Request) {
 	var sources []map[string]any
 	var mounts []Station
 	for _, st := range s.m.stationsSorted() {
+		if !st.Public {
+			continue // a private station's address stays with whoever was given it
+		}
 		mounts = append(mounts, st)
 		for _, o := range st.Outputs {
 			out := st
@@ -370,7 +372,7 @@ func (s *server) status(c net.Conn, req *http.Request) {
 			continue
 		}
 		src := map[string]any{
-			"listenurl":            base + "/" + url.PathEscape(st.ID),
+			"listenurl":            base + s.m.listenPathOf(st.ID),
 			"server_name":          st.Name,
 			"server_description":   st.Description,
 			"genre":                st.Genre,
@@ -411,10 +413,10 @@ func (s *server) index(c net.Conn, req *http.Request) {
 		"overflow-wrap:anywhere}</style><h1>Nodo Radio</h1><ul>")
 	for _, st := range s.m.stationsSorted() {
 		_, mt, ok := s.m.lookup(st.ID)
-		if !ok || !mt.view().OnAir {
+		if !st.Public || !ok || !mt.view().OnAir {
 			continue
 		}
-		id := url.PathEscape(st.ID)
+		id := strings.TrimPrefix(s.m.listenPathOf(st.ID), "/")
 		fmt.Fprintf(&b, "<li><a href='/%s'>%s</a> · <a href='/%s.m3u'>M3U</a> · <a href='/%s.pls'>PLS</a><br><small>%s</small>",
 			id, html.EscapeString(st.Name), id, id, html.EscapeString(mt.view().Title))
 	}

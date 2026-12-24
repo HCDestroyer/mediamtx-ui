@@ -84,7 +84,7 @@ func (s *suite) addrs() (string, string) {
 func (s *suite) station(id string, inputs ...Input) Station {
 	s.t.Helper()
 	var st Station
-	if code := s.call("POST", "/api/v1/radio/stations", Station{ID: id, Name: "Radio " + id, Genre: "Pop", Inputs: inputs}, &st); code != 201 {
+	if code := s.call("POST", "/api/v1/radio/stations", Station{ID: id, Name: "Radio " + id, Genre: "Pop", Inputs: inputs, ShortURL: true}, &st); code != 201 {
 		s.t.Fatalf("create station: %d", code)
 	}
 	return st
@@ -490,6 +490,11 @@ func TestOggListenerGetsHeaders(t *testing.T) {
 func TestStatusAndPlaylists(t *testing.T) {
 	s := newSuite(t)
 	st := s.station("live")
+	st.Public = true // only a public station is on the status page and the index
+	if code := s.call("PUT", "/api/v1/radio/stations/live", st, nil); code != 200 {
+		t.Fatalf("make public: %d", code)
+	}
+	path := listenPath(st)
 	addr, _ := s.addrs()
 	src := startSource(t, addr, "live", st.Inputs[0].Password, 1)
 	defer src.close()
@@ -516,17 +521,97 @@ func TestStatusAndPlaylists(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &status); err != nil || res.Header.Get("Access-Control-Allow-Origin") != "*" {
 		t.Fatalf("status %s: %v", body, err)
 	}
-	if src := status.Icestats.Source; src.ServerName != "Radio live" || src.Bitrate != 128 || !strings.HasSuffix(src.Listenurl, "/live") {
-		t.Fatalf("status source %+v", src)
+	if src := status.Icestats.Source; src.ServerName != "Radio live" || src.Bitrate != 128 || !strings.HasSuffix(src.Listenurl, path) {
+		t.Fatalf("status source %+v, want %s", src, path)
 	}
-	if _, body := get("/live.m3u"); !strings.Contains(body, "http://"+addr+"/live") {
-		t.Fatalf("m3u %q", body)
+	// The playlists give the address with the key, whichever address they were asked at.
+	for _, p := range []string{path + ".m3u", "/live.m3u"} {
+		if _, body := get(p); !strings.Contains(body, "http://"+addr+path) {
+			t.Fatalf("m3u at %s: %q", p, body)
+		}
 	}
-	if _, body := get("/live.pls"); !strings.Contains(body, "File1=http://"+addr+"/live") {
+	if _, body := get(path + ".pls"); !strings.Contains(body, "File1=http://"+addr+path) {
 		t.Fatalf("pls %q", body)
 	}
-	if _, body := get("/"); !strings.Contains(body, "Radio live") {
+	if _, body := get("/"); !strings.Contains(body, "Radio live") || !strings.Contains(body, path) {
 		t.Fatalf("index %q", body)
+	}
+}
+
+func TestListenerAddresses(t *testing.T) {
+	s := newSuite(t)
+	addr, _ := s.addrs()
+	var st Station
+	if code := s.call("POST", "/api/v1/radio/stations", Station{ID: "secreta", Name: "Radio Canción Ñandú", Key: "elegida-por-el-cliente",
+		Inputs: []Input{{ID: "main"}}}, &st); code != 201 {
+		t.Fatalf("create: %d", code)
+	}
+	if len(st.Key) != keyLen || st.ShortURL {
+		t.Fatalf("a new station: key %q short %v", st.Key, st.ShortURL)
+	}
+	path := listenPath(st)
+	if !strings.HasPrefix(path, "/radio-cancion-nandu-") {
+		t.Fatalf("listen path %s", path)
+	}
+	src := startSource(t, addr, "secreta", st.Inputs[0].Password, 3)
+	defer src.close()
+	waitFor(t, "on the air", func() bool { return s.live("secreta").OnAir })
+	listen(t, addr, strings.TrimPrefix(path, "/"), false).until(t, 3)
+	// The name part is only for people: after a rename the old address still plays.
+	listen(t, addr, "otro-nombre-"+st.Key, false).until(t, 3)
+	for _, bad := range []string{"secreta", "secreta.m3u", "radio-cancion-nandu-" + strings.Repeat("a", keyLen)} {
+		if res := listen(t, addr, bad, false).res; res.StatusCode != 404 {
+			t.Fatalf("%s: %d", bad, res.StatusCode)
+		}
+	}
+	// A private station is neither on the status page nor on the index.
+	res, err := http.Get("http://" + addr + "/status-json.xsl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if strings.Contains(string(b), st.Key) || strings.Contains(string(b), "secreta") {
+		t.Fatalf("status shows a private station: %s", b)
+	}
+	// Saving keeps the key; the short address can be turned on.
+	st.ShortURL = true
+	var saved Station
+	if code := s.call("PUT", "/api/v1/radio/stations/secreta", st, &saved); code != 200 || saved.Key != st.Key {
+		t.Fatalf("save: %d key %q", code, saved.Key)
+	}
+	listen(t, addr, "secreta", false).until(t, 3)
+	// A new key stops the old address at once.
+	var view stationView
+	if code := s.call("POST", "/api/v1/radio/stations/secreta/rekey", nil, &view); code != 200 || view.Key == st.Key || view.ListenPath == path {
+		t.Fatalf("rekey: %d %+v", code, view.ListenPath)
+	}
+	if res := listen(t, addr, strings.TrimPrefix(path, "/"), false).res; res.StatusCode != 404 {
+		t.Fatalf("old address after rekey: %d", res.StatusCode)
+	}
+	listen(t, addr, strings.TrimPrefix(view.ListenPath, "/"), false).until(t, 3)
+}
+
+func TestOldStationsKeepTheirShortAddress(t *testing.T) {
+	m := &Module{st: state{Stations: []Station{{ID: "vieja", Outputs: []Output{{ID: "vieja-aac"}}}, {ID: "nueva", Key: "k", ShortURL: false}}}}
+	if !m.ensureKeysLocked() {
+		t.Fatal("nothing changed")
+	}
+	old, kept := m.st.Stations[0], m.st.Stations[1]
+	if len(old.Key) != keyLen || !old.ShortURL || len(old.Outputs[0].Key) != keyLen || kept.Key != "k" || kept.ShortURL {
+		t.Fatalf("after: %+v %+v", old, kept)
+	}
+	if m.ensureKeysLocked() {
+		t.Fatal("changed twice")
+	}
+}
+
+func TestSlug(t *testing.T) {
+	for in, want := range map[string]string{"Radio Canción Ñandú": "radio-cancion-nandu", "  ¡Éxitos 100%!  ": "exitos-100", "日本": "radio",
+		"FM 98.5 La Nueva": "fm-98-5-la-nueva"} {
+		if got := slug(in); got != want {
+			t.Fatalf("slug(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

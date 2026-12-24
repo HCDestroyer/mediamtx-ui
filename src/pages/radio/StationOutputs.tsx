@@ -33,7 +33,7 @@ export function Outputs({ station: s, ep }: { station: RadioStationView; ep: Rad
                 </span>
                 <Chip size="sm" variant="soft" color={color} data-testid={`radio-output-state-${s.id}-${o.id}`}>{label}</Chip>
               </div>
-              {ep && !o.disabled ? <CopyRow label={S.listenAt} value={listenUrl(ep, o.id)} /> : null}
+              {ep && !o.disabled ? <CopyRow label={S.listenAt} value={listenUrl(ep, s.outputPaths?.[o.id] ?? `/${o.id}`)} /> : null}
             </li>
           );
         })}

@@ -94,14 +94,18 @@ type Input struct {
 
 // Station is a radio station: one mount point.
 type Station struct {
-	ID          string  `json:"id"` // the mount point
-	Name        string  `json:"name"`
-	Description string  `json:"description,omitempty"`
-	Genre       string  `json:"genre,omitempty"`
-	URL         string  `json:"url,omitempty"`
-	Public      bool    `json:"public,omitempty"` // may be listed in directories
-	Disabled    bool    `json:"disabled,omitempty"`
-	Inputs      []Input `json:"inputs"`
+	ID          string `json:"id"` // the mount point
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Genre       string `json:"genre,omitempty"`
+	URL         string `json:"url,omitempty"`
+	Public      bool   `json:"public,omitempty"` // may be listed in directories, the status page and the index
+	// Key makes the listeners' address /<name>-<key> (listenurl.go); the server makes it.
+	Key string `json:"key,omitempty"`
+	// ShortURL also takes listeners at /<mount point>, which anyone can guess.
+	ShortURL bool    `json:"shortUrl,omitempty"`
+	Disabled bool    `json:"disabled,omitempty"`
+	Inputs   []Input `json:"inputs"`
 	// MaxListeners of this station; 0 is no limit.
 	MaxListeners int `json:"maxListeners,omitempty"`
 	// Hold is the name of the uploaded waiting audio (radio-hold/<id>); empty when there is none.
@@ -185,6 +189,11 @@ func (m *Module) Setup(h *module.Host) error {
 		m.ffmpeg = h.Media.FFmpeg
 	}
 	m.mu.Lock()
+	if m.ensureKeysLocked() {
+		if err := m.save(); err != nil {
+			m.log.Warn("cannot save the listener keys", "err", err)
+		}
+	}
 	for _, s := range m.st.Stations {
 		m.openLocked(s)
 	}

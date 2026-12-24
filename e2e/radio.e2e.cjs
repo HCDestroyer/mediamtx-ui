@@ -85,11 +85,17 @@ async function until(what, cond, ms = 15000) {
         `icecast://source:${password}@127.0.0.1:${RADIO}/radio-prueba`], { stdio: 'ignore' });
       await until('the booth on the air', async () => /Al aire/.test(await page.getByTestId('radio-state-radio-prueba').innerText()));
       check('a booth with the guide\'s details puts the station on the air', true);
-      const listen = await fetch(`http://127.0.0.1:${RADIO}/radio-prueba`);
+      // Listeners use the address with the station's key; the short one (the mount point) is off for a new station.
+      const { body: list } = await api('GET', 'radio/stations');
+      const path = list.find((x) => x.id === 'radio-prueba').listenPath;
+      check('the listeners\' address carries a key', /^\/radio-prueba-[a-z2-7]{16}$/.test(path), path);
+      const listen = await fetch(`http://127.0.0.1:${RADIO}${path}`);
       const reader = listen.body.getReader();
       const first = await reader.read();
       reader.cancel();
       check('listeners get audio on the radio port', listen.status === 200 && first.value && first.value.length > 0);
+      const short = await fetch(`http://127.0.0.1:${RADIO}/radio-prueba`);
+      check('the short address is closed', short.status === 404);
     } else {
       log.push('SKIP no ffmpeg: the booth and listening checks did not run');
     }

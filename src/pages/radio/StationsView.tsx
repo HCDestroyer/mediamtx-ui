@@ -99,7 +99,10 @@ export function StationsView({ api, panelUrl }: { api: RadioApi; panelUrl: strin
       ) : null}
       {form.isOpen ? <StationForm api={api} state={form} station={editing} others={data ?? []}
         transcode={settings.data?.transcode ?? true} onSaved={() => { reload(); license.reload(); }} /> : null}
-      {guideState.isOpen && guide && ep ? <ConnectGuide state={guideState} station={guide} ep={ep} /> : null}
+      {guideState.isOpen && guide && ep ? (
+        <ConnectGuide state={guideState} station={guide} ep={ep}
+          onRekey={async () => { setGuide(await api.rekey(guide.id)); reload(); toast.success(R.guide.rekeyed); }} />
+      ) : null}
       {peopleState.isOpen && people ? <ListenersOverlay api={api} state={peopleState} station={people} /> : null}
       <Confirm state={del} title={fmt(S.removeTitle, { name: target?.name ?? "" })} body={S.removeText} action={S.remove} onConfirm={() => void remove()} />
     </section>
@@ -146,7 +149,7 @@ function StationCard({ station: s, ep, playing, onPlay, onEdit, onGuide, onPeopl
         ) : null}
         {playing && ep ? (
           // A plain player is enough to check the station by ear; it is the one element HeroUI does not cover.
-          <audio src={listenUrl(ep, s.id)} autoPlay controls className="w-full" data-testid={`radio-player-${s.id}`} />
+          <audio src={listenUrl(ep, s.listenPath)} autoPlay controls className="w-full" data-testid={`radio-player-${s.id}`} />
         ) : null}
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" onPress={onGuide} data-testid={`radio-guide-${s.id}`}><Plug size={16} aria-hidden /> {S.connect}</Button>

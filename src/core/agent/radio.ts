@@ -91,6 +91,10 @@ export interface RadioStation {
   genre?: string;
   url?: string;
   public?: boolean;
+  /** Made by the server: the random part of the listeners' address (/<name>-<key>). */
+  key?: string;
+  /** Listeners may also use /<mount point>, which anyone can guess (stations made before the key keep it on). */
+  shortUrl?: boolean;
   disabled?: boolean;
   inputs: RadioInput[];
   maxListeners?: number;
@@ -157,6 +161,9 @@ export interface RadioStationView extends RadioStation {
   links?: Record<string, RadioLinkState>;
   /** What each running output serves, by its mount point. */
   outputsLive?: Record<string, RadioLive>;
+  /** Where listeners play the station on the radio port (/<name>-<key>); outputPaths the same per output. */
+  listenPath: string;
+  outputPaths?: Record<string, string>;
 }
 
 export interface RadioSettings {
@@ -202,6 +209,8 @@ export function radioApi(client: AgentClient) {
     removeStation: (id: string) => r<void>("DELETE", `${base}/stations/${enc(id)}`),
     /** Disconnects the source of one input, or every source with input "". */
     kick: (id: string, input = "") => r<{ kicked: number }>("POST", `${base}/stations/${enc(id)}/kick`, { input }),
+    /** New listeners' addresses for the station and its outputs: the old ones stop at once. */
+    rekey: (id: string) => r<RadioStationView>("POST", `${base}/stations/${enc(id)}/rekey`),
     listeners: async (id: string) => (await r<RadioListener[] | null>("GET", `${base}/stations/${enc(id)}/listeners`)) ?? [],
     /** data: the file in base64 (MP3, AAC or Ogg, up to 20 MiB). */
     setHold: (id: string, name: string, data: string) =>
@@ -284,9 +293,10 @@ export function radioEndpoint(settings: Pick<RadioSettings, "port" | "shoutcastP
   return { url: `http://${shown}:${settings.port}`, host, port: settings.port, shoutcastPort: sc, srtPort };
 }
 
-/** The station's stream address, the one TuneIn, directories and players take. */
-export function listenUrl(ep: RadioEndpoint, station: string): string {
-  return `${ep.url}/${enc(station)}`;
+/** The station's stream address, the one TuneIn, directories and players take: the radio port and the path the
+ * server gives (/<name>-<key>). */
+export function listenUrl(ep: RadioEndpoint, path: string): string {
+  return `${ep.url}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
 /** What each encoder program asks for, in its own words. */

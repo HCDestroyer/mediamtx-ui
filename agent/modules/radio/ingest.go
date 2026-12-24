@@ -8,7 +8,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -516,16 +515,15 @@ func (s *server) get(c net.Conn, req *http.Request) {
 	case p == "/" || p == "":
 		s.index(c, req)
 	default:
-		id := strings.TrimPrefix(p, "/")
 		for _, ext := range []string{".m3u", ".pls"} {
-			if base, ok := strings.CutSuffix(id, ext); ok {
-				if _, _, exists := s.m.lookup(base); exists {
-					s.playlist(c, req, base, ext)
+			if base, ok := strings.CutSuffix(p, ext); ok {
+				if st, _, exists := s.m.listenLookup(base); exists {
+					s.playlist(c, req, st, ext)
 					return
 				}
 			}
 		}
-		st, mt, ok := s.m.lookup(id)
+		st, mt, ok := s.m.listenLookup(p)
 		if !ok {
 			respond(c, http.StatusNotFound, "text/plain", nil, "no such station\n")
 			return
@@ -542,9 +540,9 @@ func (s *server) baseURL(req *http.Request) string {
 	return "http://" + req.Host
 }
 
-func (s *server) playlist(c net.Conn, req *http.Request, id, ext string) {
-	st, _, _ := s.m.lookup(id)
-	u := s.baseURL(req) + "/" + url.PathEscape(id)
+// playlist answers <address>.m3u and .pls with the listeners' address (the one with the key).
+func (s *server) playlist(c net.Conn, req *http.Request, st Station, ext string) {
+	u := s.baseURL(req) + s.m.listenPathOf(st.ID)
 	if ext == ".m3u" {
 		respond(c, http.StatusOK, "audio/x-mpegurl", nil, "#EXTM3U\n#EXTINF:-1,"+st.Name+"\n"+u+"\n")
 		return

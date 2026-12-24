@@ -40,7 +40,8 @@ export function StationForm({ api, state, station, others, transcode, onSaved }:
   const editing = Boolean(station);
   const [s, setS] = useState<RadioStation>(() => {
     if (!station) return blank();
-    const { live: _live, ...rest } = station;
+    // Only the station itself goes back: the server refuses the view's own fields (live state, addresses).
+    const { live: _live, links: _links, outputsLive: _outputsLive, listenPath: _listenPath, outputPaths: _outputPaths, ...rest } = station;
     return { ...rest, inputs: rest.inputs.map((i) => ({ ...i })) };
   });
   const [mountTouched, setMountTouched] = useState(editing);
@@ -133,6 +134,7 @@ export function StationForm({ api, state, station, others, transcode, onSaved }:
           <Field label={F.maxListeners} value={maxText} onChange={(v) => setMaxText(v.replace(/\D/g, "").slice(0, 6))} help={F.maxListenersHelp} mode="numeric" placeholder="0" />
           <div className="flex flex-col gap-3">
             <SwitchField label={F.public} help={F.publicHelp} isSelected={Boolean(s.public)} onChange={(v) => set({ public: v })} />
+            <SwitchField label={F.shortUrl} help={fmt(F.shortUrlHelp, { mount: s.id || "emisora" })} isSelected={Boolean(s.shortUrl)} onChange={(v) => set({ shortUrl: v })} />
             {editing ? <SwitchField label={F.disabled} help={F.disabledHelp} isSelected={Boolean(s.disabled)} onChange={(v) => set({ disabled: v })} /> : null}
           </div>
         </div>

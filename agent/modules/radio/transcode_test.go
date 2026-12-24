@@ -107,6 +107,7 @@ func TestTranscodedOutputs(t *testing.T) {
 	addr, _ := s.addrs()
 	st := s.station("live", Input{ID: "main", Priority: 0}, Input{ID: "booth", Priority: 10})
 	st.Outputs = []Output{{ID: "live-aac", Codec: "aac", Kbps: 48}, {ID: "live-opus", Codec: "opus", Kbps: 32, Mono: true}}
+	st.Public = true // listed on the status page
 	if code := s.call("PUT", "/api/v1/radio/stations/live", st, nil); code != 200 {
 		t.Fatalf("save: %d", code)
 	}
@@ -156,7 +157,8 @@ func TestTranscodedOutputs(t *testing.T) {
 	for _, src := range status.Icestats.Source {
 		mounts = append(mounts, src["listenurl"].(string))
 	}
-	if j := strings.Join(mounts, " "); !strings.Contains(j, "/live-aac") || !strings.Contains(j, "/live-opus") {
+	// Each output has its own listeners' address, with its own key.
+	if j := strings.Join(mounts, " "); !strings.Contains(j, "/radio-live-aac-48-") || !strings.Contains(j, "/radio-live-opus-32-") {
 		t.Fatalf("status lacks the outputs: %v", mounts)
 	}
 }

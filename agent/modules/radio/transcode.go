@@ -26,6 +26,8 @@ type Output struct {
 	Mono  bool   `json:"mono,omitempty"`
 	// Disabled keeps the output configured without running it.
 	Disabled bool `json:"disabled,omitempty"`
+	// Key makes the listeners' address of the output, like the station's.
+	Key string `json:"key,omitempty"`
 }
 
 const maxOutputs = 5
