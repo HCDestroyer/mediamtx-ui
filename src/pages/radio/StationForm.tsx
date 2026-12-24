@@ -5,24 +5,16 @@ import { mountOf, newPassword, type RadioApi, type RadioInput, type RadioStation
 import { Choice } from "../../components/Choice";
 import { ForwardsEditor } from "./ForwardsEditor";
 import { OutputsEditor } from "./OutputsEditor";
+import { PageEditor } from "./PageEditor";
 import { RecordEditor } from "./RecordEditor";
 import { ResponsiveOverlay } from "../../components/ResponsiveOverlay";
 import { SwitchField } from "../../components/SwitchField";
 import { fmt } from "../../i18n/es";
-import { Field, R, errorText } from "./common";
+import { Field, R, errorText, readBase64 } from "./common";
 
 const F = R.form;
 const HOLD_MAX = 20 << 20;
 const SILENCES = ["0", "10", "30", "60", "120"] as const;
-
-function readBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ""));
-    r.onerror = () => reject(r.error);
-    r.readAsDataURL(file);
-  });
-}
 
 /** A new station starts with the base studio; a booth over it is one button away. */
 function blank(): RadioStation {
@@ -42,7 +34,7 @@ export function StationForm({ api, state, station, others, transcode, onSaved }:
   const [s, setS] = useState<RadioStation>(() => {
     if (!station) return blank();
     // Only the station itself goes back: the server refuses the view's own fields (live state, addresses).
-    const { live: _live, links: _links, outputsLive: _outputsLive, listenPath: _listenPath, outputPaths: _outputPaths, recording: _recording, ...rest } = station;
+    const { live: _live, links: _links, outputsLive: _outputsLive, listenPath: _listenPath, outputPaths: _outputPaths, pagePath: _pagePath, recording: _recording, ...rest } = station;
     return { ...rest, inputs: rest.inputs.map((i) => ({ ...i })) };
   });
   const [mountTouched, setMountTouched] = useState(editing);
@@ -158,6 +150,8 @@ export function StationForm({ api, state, station, others, transcode, onSaved }:
         </section>
 
         <SilenceChoice value={s.silenceSec ?? 0} onChange={(n) => set({ silenceSec: n })} />
+
+        <PageEditor api={api} station={station?.id} value={s.page} onChange={(patch) => setS((x) => ({ ...x, page: { ...x.page, ...patch } }))} onSaved={onSaved} />
 
         <RecordEditor value={s.record} kbps={station?.live.kbps || 128} onChange={(v) => set({ record: v })} />
 

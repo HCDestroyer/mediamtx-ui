@@ -121,6 +121,8 @@ type Station struct {
 	Outputs []Output `json:"outputs,omitempty"`
 	// Record writes what is on the air to files of one hour.
 	Record Recording `json:"record,omitzero"`
+	// Page is the station's public page (page.go).
+	Page Page `json:"page,omitzero"`
 }
 
 // Limits of SilenceSec.

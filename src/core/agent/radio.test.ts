@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byPriority, encoderSetup, listenUrl, mountOf, newPassword, radioEndpoint, silentSources, since, linkError, outputName, canAddStation, recordError, recordedBytes, recordedSpan, recordingUrl, type RadioLicense, type RadioInput } from "./radio";
+import { byPriority, embedCode, pageColor, encoderSetup, listenUrl, mountOf, newPassword, radioEndpoint, silentSources, since, linkError, outputName, canAddStation, recordError, recordedBytes, recordedSpan, recordingUrl, type RadioLicense, type RadioInput } from "./radio";
 
 const input: RadioInput = { id: "main", name: "Estudio", password: "s3cretPass", priority: 0 };
 
@@ -60,6 +60,19 @@ describe("radio helpers", () => {
     expect(since("2026-12-23T11:59:30Z", now)).toBe("30 s");
     expect(since("2026-12-23T11:00:00Z", now)).toBe("1 h");
     expect(since(undefined, now)).toBe("");
+  });
+});
+
+describe("a station's public page", () => {
+  it("takes a color however it is typed", () => {
+    expect(pageColor("B8FF3D")).toBe("#b8ff3d");
+    expect(pageColor(" #abc ")).toBe("#aabbcc");
+    expect(["", "#12", "rojo", "#12345g"].map(pageColor)).toEqual(["", "", "", ""]);
+  });
+  it("goes into another website with its name safe inside the code", () => {
+    expect(embedCode("http://radio.example:8000/escuchar/live", 'Radio "Uno" <1>', "oscuro"))
+      .toBe('<iframe src="http://radio.example:8000/escuchar/live/mini?tema=oscuro" title="Radio &quot;Uno&quot; &lt;1>" width="100%" height="96" style="border:0;border-radius:20px" allow="autoplay"></iframe>');
+    expect(embedCode("http://radio.example/escuchar/live", "Uno", "")).toContain('src="http://radio.example/escuchar/live/mini"');
   });
 });
 

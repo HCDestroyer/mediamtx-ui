@@ -34,6 +34,16 @@ export function useLoad<V>(load: (() => Promise<V>) | null, every = 0): { data: 
   return { data, error, reload: useCallback(() => setN((x) => x + 1), []) };
 }
 
+/** A file's contents in base64, as the uploads take them. */
+export function readBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ""));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
+}
+
 export function copy(text: string) {
   void copyText(text).then((ok) => (ok ? toast.success(R.copied) : toast.danger(R.failed)));
 }

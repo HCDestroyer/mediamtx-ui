@@ -18,7 +18,7 @@ import (
 )
 
 // reserved are paths of the radio port that cannot be a station.
-var reserved = map[string]bool{"admin": true, "admin.cgi": true, "status-json.xsl": true, "status.json": true}
+var reserved = map[string]bool{"admin": true, "admin.cgi": true, "status-json.xsl": true, "status.json": true, "escuchar": true}
 
 func (m *Module) routes(r module.Router) {
 	const base = "/api/v1/radio"
@@ -35,6 +35,7 @@ func (m *Module) routes(r module.Router) {
 	r.Mux.HandleFunc("DELETE "+base+"/stations/{id}/hold", r.Operator(m.deleteHold))
 	m.recordRoutes(r, base)
 	m.statsRoutes(r, base)
+	m.pageRoutes(r, base)
 	m.licenseRoutes(r, base)
 }
 
@@ -210,6 +211,8 @@ type stationView struct {
 	// ListenPath is where listeners play the station on the radio port; OutputPaths the same for each output.
 	ListenPath  string            `json:"listenPath"`
 	OutputPaths map[string]string `json:"outputPaths,omitempty"`
+	// PagePath is the station's public page on the radio port; empty when it is off.
+	PagePath string `json:"pagePath,omitempty"`
 	// Recording is how the recording of the air is doing; absent when it is off.
 	Recording *recordState `json:"recording,omitempty"`
 }
@@ -219,6 +222,9 @@ func (m *Module) viewOf(s Station) stationView {
 	v := stationView{Station: s, Live: liveView{Sources: []sourceView{}}, ListenPath: listenPath(s)}
 	if _, mt, ok := m.lookup(s.ID); ok {
 		v.Live = mt.view()
+	}
+	if s.Page.On && !s.Disabled {
+		v.PagePath = pagePrefix + s.ID
 	}
 	v.Links = m.linkStates(s.ID)
 	v.Recording = m.recordState(s.ID)
@@ -314,7 +320,7 @@ func (m *Module) cleanStationLocked(s *Station) error {
 			return fmt.Errorf("%w: a source password is 8 to 100 characters, without ':'", ErrInvalid)
 		}
 	}
-	if err := errors.Join(cleanForwards(s.Forwards), cleanRecording(&s.Record)); err != nil {
+	if err := errors.Join(cleanForwards(s.Forwards), cleanRecording(&s.Record), cleanPage(&s.Page)); err != nil {
 		return err
 	}
 	if err := m.cleanOutputsLocked(s); err != nil {
@@ -349,7 +355,7 @@ func (m *Module) postStation(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeBody(w, r, &s) {
 		return
 	}
-	s.Hold = ""
+	s.Hold, s.Page.Logo = "", ""
 	freshKeys(&s)
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -388,7 +394,7 @@ func (m *Module) putStation(w http.ResponseWriter, r *http.Request) {
 		fail(w, ErrNotFound)
 		return
 	}
-	s.ID, s.Hold = old.ID, old.Hold
+	s.ID, s.Hold, s.Page.Logo = old.ID, old.Hold, old.Page.Logo
 	keepKeys(&s, *old)
 	if err := m.cleanStationLocked(&s); err != nil {
 		fail(w, err)
@@ -470,6 +476,7 @@ func (m *Module) deleteStation(w http.ResponseWriter, r *http.Request) {
 	}
 	m.closeLocked(id)
 	_ = os.Remove(m.holdPath(id))
+	_ = os.Remove(m.logoPath(id))
 	if err := os.RemoveAll(m.recordPath(id)); err != nil {
 		m.log.Warn("cannot delete the station's recordings", "station", id, "err", err)
 	}

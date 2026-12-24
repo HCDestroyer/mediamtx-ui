@@ -107,6 +107,34 @@ export interface RadioStation {
   forwards?: RadioForward[];
   outputs?: RadioOutput[];
   record?: RadioRecord;
+  page?: RadioPage;
+}
+
+/** A station's public page on the radio port, with a player. */
+export interface RadioPage {
+  on?: boolean;
+  /** Its accent, "#rrggbb"; PAGE_COLOR when absent. */
+  color?: string;
+  /** Leaves the last songs out. */
+  hideSongs?: boolean;
+  /** The uploaded logo's version; absent without one. The server keeps it. */
+  logo?: string;
+}
+
+export const PAGE_COLOR = "#b8ff3d";
+
+/** "#b8ff3d" out of what someone types ("B8FF3D", "#B8F"); "" when it is not a color. */
+export function pageColor(text: string): string {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text.trim());
+  if (!m?.[1]) return "";
+  const hex = m[1].toLowerCase();
+  return `#${hex.length === 3 ? hex.replace(/./g, "$&$&") : hex}`;
+}
+
+/** The code that puts the station's player in another website. */
+export function embedCode(url: string, name: string, theme: "" | "claro" | "oscuro"): string {
+  const title = name.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  return `<iframe src="${url}/mini${theme ? `?tema=${theme}` : ""}" title="${title}" width="100%" height="96" style="border:0;border-radius:20px" allow="autoplay"></iframe>`;
 }
 
 /** How a station records what is on the air: files of one hour, the audio as it is. */
@@ -245,6 +273,8 @@ export interface RadioStationView extends RadioStation {
   /** Where listeners play the station on the radio port (/<name>-<key>); outputPaths the same per output. */
   listenPath: string;
   outputPaths?: Record<string, string>;
+  /** Its public page on the radio port; absent when it is off. */
+  pagePath?: string;
   /** Absent when the station does not record. */
   recording?: RadioRecordState;
 }
@@ -299,6 +329,9 @@ export function radioApi(client: AgentClient) {
     setHold: (id: string, name: string, data: string) =>
       r<{ hold: string; seconds: number; format: RadioFormat }>("PUT", `${base}/stations/${enc(id)}/hold`, { name, data }, 180000),
     removeHold: (id: string) => r<void>("DELETE", `${base}/stations/${enc(id)}/hold`),
+    /** data: the picture in base64 (PNG, JPEG or WebP, up to 2 MiB). */
+    setLogo: (id: string, data: string) => r<{ logo: string }>("PUT", `${base}/stations/${enc(id)}/logo`, { data }, 60000),
+    removeLogo: (id: string) => r<void>("DELETE", `${base}/stations/${enc(id)}/logo`),
     /** The audience of some days, "2026-01-02" to "2026-01-31" of the server's calendar (up to a year). */
     stats: (id: string, from: string, to: string) => r<RadioStats>("GET", `${base}/stations/${enc(id)}/stats?from=${enc(from)}&to=${enc(to)}`),
     recordings: (id: string) => r<RadioRecordings>("GET", `${base}/stations/${enc(id)}/recordings`),

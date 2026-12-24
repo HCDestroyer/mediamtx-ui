@@ -210,7 +210,10 @@ func respond(c net.Conn, code int, ctype string, extra http.Header, body string)
 	if ctype != "" {
 		fmt.Fprintf(&b, "Content-Type: %s\r\n", ctype)
 	}
-	b.WriteString("Server: Nodo Radio\r\nConnection: close\r\nCache-Control: no-cache\r\n")
+	b.WriteString("Server: Nodo Radio\r\nConnection: close\r\n")
+	if extra.Get("Cache-Control") == "" {
+		b.WriteString("Cache-Control: no-cache\r\n")
+	}
 	b.WriteString(corsHeaders)
 	for k, vs := range extra {
 		for _, v := range vs {
@@ -514,6 +517,8 @@ func (s *server) get(c net.Conn, req *http.Request) {
 		s.status(c, req)
 	case p == "/" || p == "":
 		s.index(c, req)
+	case strings.HasPrefix(p, pagePrefix):
+		s.page(c, req, strings.TrimPrefix(p, pagePrefix))
 	default:
 		for _, ext := range []string{".m3u", ".pls"} {
 			if base, ok := strings.CutSuffix(p, ext); ok {

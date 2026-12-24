@@ -536,7 +536,11 @@ Esta es la lista cerrada, en orden; lo demás de este plan queda para después d
    Una escucha vale desde los 10 s. Los oyentes distintos se separan con una huella con sal propia de cada día, que se
    borra al terminar: no se guarda ninguna dirección. Medido con oyentes reales: 89 de 105 s escuchados, porque a cada
    escucha se le pierden al irse hasta 10 s (unos 5 en promedio).
-6. [ ] Servidor: página pública de la emisora con reproductor, lo que suena y los últimos temas; para incrustar.
+6. [x] Servidor: página pública de la emisora con reproductor, lo que suena y los últimos temas; para incrustar
+   (`agent/modules/radio/page.go`, `page.html`, `page.css`, `page.js`). En el puerto de radio: `/escuchar/<montaje>`,
+   `/mini` para poner en otra web (`?tema=claro|oscuro`), `/datos` y `/logo`. Apagada mientras no se active. Se
+   reconecta sola y sus direcciones son relativas: sirve detrás de un proxy con https, que hace falta para ponerla en
+   una web https. Los últimos temas viven en memoria: se vacían al reiniciar el agente.
 7. [ ] Servidor: HLS de audio.
 8. [ ] Servidor: avisos de silencio y de cabina caída; lista de emergencia de varios archivos.
 9. [ ] Cabina: aviso de versión nueva y copia de los ajustes.

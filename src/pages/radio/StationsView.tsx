@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { Button, Card, Chip, toast, useOverlayState } from "@heroui/react";
-import { CircleDot, Headphones, Pencil, Plug, Plus, RadioTower, Send, Square, Trash2, TriangleAlert, Unplug, Users, VolumeX } from "lucide-react";
+import { CircleDot, Globe, Headphones, Pencil, Plug, Plus, RadioTower, Send, Square, Trash2, TriangleAlert, Unplug, Users, VolumeX } from "lucide-react";
 import {
   byPriority, canAddStation, linkError, listenUrl, radioEndpoint, recordError, since, type RadioApi, type RadioEndpoint, type RadioSource, type RadioStationView,
 } from "../../core/agent/radio";
@@ -10,6 +10,7 @@ import { fmt } from "../../i18n/es";
 import { Confirm, R, errorText, formatName, useLoad } from "./common";
 import { ConnectGuide } from "./ConnectGuide";
 import { ListenersOverlay } from "./ListenersOverlay";
+import { PageOverlay } from "./PageOverlay";
 import { RecordingsOverlay } from "./RecordingsOverlay";
 import { StationForm } from "./StationForm";
 import { Outputs } from "./StationOutputs";
@@ -44,11 +45,14 @@ export function StationsView({ api, panelUrl }: { api: RadioApi; panelUrl: strin
   const [target, setTarget] = useState<RadioStationView | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
   const [records, setRecords] = useState<string | null>(null);
+  const [page, setPage] = useState<string | null>(null);
   const form = useOverlayState();
+  const pageOverlay = useOverlayState();
   const recordsState = useOverlayState();
   const guideState = useOverlayState();
   const peopleState = useOverlayState();
   const del = useOverlayState();
+  const paged = data?.find((s) => s.id === page);
   const recorded = data?.find((s) => s.id === records); // from the list, so its state keeps moving while it is open
   const ep = useMemo(() => (settings.data ? radioEndpoint(settings.data, panelUrl) : null), [settings.data, panelUrl]);
 
@@ -96,6 +100,7 @@ export function StationsView({ api, panelUrl }: { api: RadioApi; panelUrl: strin
                 onGuide={() => { setGuide(s); guideState.open(); }}
                 onPeople={() => { setPeople(s); peopleState.open(); }}
                 onRecordings={() => { setRecords(s.id); recordsState.open(); }}
+                onPage={() => { setPage(s.id); pageOverlay.open(); }}
                 onRemove={() => { setTarget(s); del.open(); }}
                 onKick={(input) => void kick(s, input)} />
             </li>
@@ -109,15 +114,18 @@ export function StationsView({ api, panelUrl }: { api: RadioApi; panelUrl: strin
           onRekey={async () => { setGuide(await api.rekey(guide.id)); reload(); toast.success(R.guide.rekeyed); }} />
       ) : null}
       {peopleState.isOpen && people ? <ListenersOverlay api={api} state={peopleState} station={people} /> : null}
+      {pageOverlay.isOpen && paged && ep ? (
+        <PageOverlay state={pageOverlay} station={paged} ep={ep} onEdit={() => { pageOverlay.close(); setEditing(paged); form.open(); }} />
+      ) : null}
       {recordsState.isOpen && recorded ? <RecordingsOverlay api={api} state={recordsState} station={recorded} panelUrl={panelUrl} /> : null}
       <Confirm state={del} title={fmt(S.removeTitle, { name: target?.name ?? "" })} body={S.removeText} action={S.remove} onConfirm={() => void remove()} />
     </section>
   );
 }
 
-function StationCard({ station: s, ep, playing, onPlay, onEdit, onGuide, onPeople, onRecordings, onRemove, onKick }: {
+function StationCard({ station: s, ep, playing, onPlay, onEdit, onGuide, onPeople, onRecordings, onPage, onRemove, onKick }: {
   station: RadioStationView; ep: RadioEndpoint | null; playing: boolean; onPlay: () => void; onEdit: () => void; onGuide: () => void;
-  onPeople: () => void; onRecordings: () => void; onRemove: () => void; onKick: (input: string) => void;
+  onPeople: () => void; onRecordings: () => void; onPage: () => void; onRemove: () => void; onKick: (input: string) => void;
 }) {
   const state = stationState(s);
   const mixed = mixedFormats(s.live.sources);
@@ -137,6 +145,7 @@ function StationCard({ station: s, ep, playing, onPlay, onEdit, onGuide, onPeopl
           { id: "edit", label: S.edit, icon: Pencil, onAction: onEdit },
           { id: "people", label: S.people, icon: Users, onAction: onPeople },
           { id: "recordings", label: S.recordings, icon: CircleDot, onAction: onRecordings },
+          { id: "page", label: S.page, icon: Globe, onAction: onPage },
           { id: "remove", label: S.remove, icon: Trash2, danger: true, onAction: onRemove },
         ]} />
       </Card.Header>
@@ -169,6 +178,7 @@ function StationCard({ station: s, ep, playing, onPlay, onEdit, onGuide, onPeopl
           </Button>
           <Button variant="ghost" onPress={onPeople}><Users size={16} aria-hidden /> {S.people}</Button>
           <Button variant="ghost" onPress={onRecordings} data-testid={`radio-recordings-${s.id}`}><CircleDot size={16} aria-hidden /> {S.recordings}</Button>
+          <Button variant="ghost" onPress={onPage} data-testid={`radio-page-${s.id}`}><Globe size={16} aria-hidden /> {S.page}</Button>
         </div>
       </Card.Content>
     </Card>

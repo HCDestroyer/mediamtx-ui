@@ -135,6 +135,7 @@ type mount struct {
 	title    string
 	titleVer uint64
 	defTitle string // title when the feeder has none
+	songs    []song // the last titles on the air, the oldest first
 
 	feeders   []*feeder
 	active    *feeder
@@ -274,6 +275,7 @@ func (m *mount) setTitleLocked(t string) {
 		m.title = t
 		m.titleVer++
 	}
+	m.noteSongLocked()
 }
 
 // setTitle is a title sent by a feeder; listeners get it when that feeder is on the air.

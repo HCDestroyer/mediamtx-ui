@@ -421,8 +421,12 @@ func (s *server) index(c net.Conn, req *http.Request) {
 			continue
 		}
 		id := strings.TrimPrefix(s.m.listenPathOf(st.ID), "/")
+		to := id
+		if st.Page.On {
+			to = strings.TrimPrefix(pagePrefix, "/") + st.ID
+		}
 		fmt.Fprintf(&b, "<li><a href='/%s'>%s</a> · <a href='/%s.m3u'>M3U</a> · <a href='/%s.pls'>PLS</a><br><small>%s</small>",
-			id, html.EscapeString(st.Name), id, id, html.EscapeString(mt.view().Title))
+			to, html.EscapeString(st.Name), id, id, html.EscapeString(mt.view().Title))
 	}
 	b.WriteString("</ul>")
 	respond(c, http.StatusOK, "text/html; charset=utf-8", nil, b.String())

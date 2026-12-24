@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es"{{if .Theme}} data-theme="{{.Theme}}"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Name}}</title>
+<meta name="description" content="{{or .Description .Name}}">
+{{if or .Mini (not .Public)}}<meta name="robots" content="noindex">{{end}}
+<meta property="og:type" content="music.radio_station">
+<meta property="og:title" content="{{.Name}}">
+<meta property="og:description" content="{{or .Description "Escúchala en vivo."}}">
+<meta property="og:url" content="{{.Self}}">
+{{if .Logo}}<meta property="og:image" content="{{.Self}}/logo">
+<link rel="icon" href="{{.Root}}{{.Logo}}">{{else}}<link rel="icon" href="data:,">{{end}}
+<style nonce="{{.Nonce}}">:root{--accent:{{.Color}};--ink:{{.Ink}}}{{.CSS}}</style>
+</head>
+<body{{if .Mini}} class="mini"{{end}} data-root="{{.Root}}" data-id="{{.ID}}">
+<main>
+  <section class="player" aria-label="Reproductor de {{.Name}}">
+    {{if .Logo}}<img class="logo" id="logo" src="{{.Root}}{{.Logo}}" alt="">{{else}}<div class="logo letter" aria-hidden="true">{{.Initial}}</div>{{end}}
+    <div class="who">
+      {{if .Mini}}<p class="name">{{.Name}}</p>{{else}}<h1 class="name">{{.Name}}</h1>
+      {{if .Genre}}<p class="genre">{{.Genre}}</p>{{end}}
+      {{if .Description}}<p class="about">{{.Description}}</p>{{end}}{{end}}
+    </div>
+    <div class="now">
+      <p class="state" id="state" role="status"></p>
+      <p class="title" id="title" aria-live="polite"></p>
+    </div>
+    <button class="play" id="play" type="button" aria-label="Escuchar" disabled>
+      <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.6v14.8a1 1 0 0 0 1.5.9l12-7.4a1 1 0 0 0 0-1.8l-12-7.4a1 1 0 0 0-1.5.9Z"/></svg>
+      <svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+      <span class="spin" aria-hidden="true"></span>
+    </button>
+    <div class="tools">
+      <label class="volume" id="volumeBox"><span>Volumen</span><input id="volume" type="range" min="0" max="100" value="100"></label>
+      <label class="quality" id="qualityBox" hidden><span>Calidad</span><select id="quality"></select></label>
+    </div>
+    <noscript><p class="about">Para escuchar aquí hace falta JavaScript. También puedes abrir la emisora en tu reproductor.</p></noscript>
+  </section>
+  {{if not .Mini}}
+  {{if not .Page.HideSongs}}<section class="songs" id="songsBox" hidden>
+    <h2>Lo último que sonó</h2>
+    <ol id="songs"></ol>
+  </section>{{end}}
+  <footer>
+    {{if .Site}}<a href="{{.Site}}" target="_blank" rel="noopener">{{.SiteName}}</a>{{end}}
+    <a id="external" href="#" hidden>Abrir en otro reproductor</a>
+    <button id="share" type="button">Compartir</button>
+  </footer>
+  {{end}}
+</main>
+<script id="data" type="application/json" nonce="{{.Nonce}}">{{.State}}</script>
+<script nonce="{{.Nonce}}">{{.JS}}</script>
+</body>
+</html>
