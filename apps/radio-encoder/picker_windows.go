@@ -49,12 +49,23 @@ const (
 // song in; current, if set, is where it starts. It answers "" when nothing was chosen. The page calls it (bound
 // functions run on the window's thread, which the dialog needs).
 func pickTextFile(owner uintptr, current string) string {
+	return pickOpen(owner, current, "Archivo de lo que suena",
+		dialogFilter("Archivos de texto (*.txt)", "*.txt", "Todos los archivos (*.*)", "*.*"))
+}
+
+// pickAudioFile chooses an audio file or a playlist, for a cart key or a timed event.
+func pickAudioFile(owner uintptr, current string) string {
+	return pickOpen(owner, current, "Archivo de audio o lista",
+		dialogFilter("Audio y listas", "*.mp3;*.m4a;*.aac;*.mp4;*.flac;*.ogg;*.oga;*.opus;*.wav;*.aif;*.aiff;*.m3u;*.m3u8;*.pls",
+			"Todos los archivos (*.*)", "*.*"))
+}
+
+func pickOpen(owner uintptr, current, dialogTitle string, filter []uint16) string {
 	buf := make([]uint16, 1024)
 	if current != "" {
 		copy(buf[:len(buf)-1], windows.StringToUTF16(filepath.Base(current)))
 	}
-	filter := dialogFilter("Archivos de texto (*.txt)", "*.txt", "Todos los archivos (*.*)", "*.*")
-	title, _ := windows.UTF16PtrFromString("Archivo de lo que suena")
+	title, _ := windows.UTF16PtrFromString(dialogTitle)
 	ofn := openFileName{
 		Owner: owner, Filter: &filter[0], FilterIndex: 1, File: &buf[0], MaxFile: uint32(len(buf)), Title: title,
 		Flags: ofnExplorer | ofnFileMustExist | ofnPathMustExist | ofnNoChangeDir | ofnDontAddToRecent,

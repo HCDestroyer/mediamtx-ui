@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"nodo/radioenc/capture"
 )
 
 // Modes of the player.
@@ -37,8 +39,9 @@ type Item struct {
 	ID    string  `json:"id"`
 	Track Track   `json:"track"`
 	ETA   float64 `json:"eta"` // seconds until it starts sounding
-	// Auto: the player chose it to fill the queue.
+	// Auto: the player chose it to fill the queue; Event: a timed event put it there.
 	Auto  bool    `json:"auto,omitempty"`
+	Event string  `json:"event,omitempty"`
 	start float64 // where it resumes, after a restart
 }
 
@@ -55,7 +58,14 @@ type Played struct {
 	Name string    `json:"name"`
 	Path string    `json:"path"`
 	At   time.Time `json:"at"`
+	Kind string    `json:"kind,omitempty"` // "" a track, KindCart a cart, KindMic the microphone
 }
+
+// Kinds of the log's lines besides tracks.
+const (
+	KindCart = "cart"
+	KindMic  = "mic"
+)
 
 // Status is the player as the page shows it.
 type Status struct {
@@ -90,6 +100,21 @@ type Player struct {
 	seq     int
 	busy    map[string]bool // tracks being measured
 	saveCh  chan struct{}
+	logCh   chan Played
+	// carts is the cart wall and cartsOn the keys that sound; duck is the music's gain under them.
+	carts   []CartPage
+	cartsOn []*cartPlay
+	duck    float32
+	// mic is the open microphone; openMic opens a device (capture.Open, or a test's).
+	mic                        *mic
+	micDevice, micName, micErr string
+	openMic                    func(string) (capture.Source, error)
+	// events are the timed events; fired holds the minute each one last ran.
+	// outside holds the files played from outside the library (events, files added by path), with their measure.
+	outside   map[string]Track
+	events    []Event
+	fired     map[string]string
+	lastEvent *EventFired
 	// failures counts the tracks in a row that gave no sound; lastErr says why the last one did not.
 	failures  int
 	lastErr   string
@@ -103,13 +128,15 @@ type playerFile struct {
 	Pos     float64  `json:"pos,omitempty"`
 	Queue   []string `json:"queue"`
 	Log     []Played `json:"log,omitempty"`
+	Mic     string   `json:"mic,omitempty"` // the microphone's device (it always starts closed)
 }
 
 // NewPlayer makes the player of a library; it keeps its queue at statePath and tells each new song to onTitle.
 // It picks up where it was: the same queue, and the song that was playing from where it stopped.
 func NewPlayer(ctx context.Context, lib *Library, ffmpeg, statePath string, onTitle func(string)) *Player {
 	p := &Player{lib: lib, ffmpeg: ffmpeg, statePath: statePath, onTitle: onTitle, mode: ModeAuto,
-		busy: map[string]bool{}, saveCh: make(chan struct{}, 1)}
+		busy: map[string]bool{}, saveCh: make(chan struct{}, 1), logCh: make(chan Played, 256), openMic: capture.Open,
+		fired: map[string]string{}, outside: map[string]Track{}}
 	p.ctx, p.cancel = context.WithCancel(ctx)
 	if raw, err := os.ReadFile(statePath); err == nil {
 		var f playerFile
@@ -117,20 +144,24 @@ func NewPlayer(ctx context.Context, lib *Library, ffmpeg, statePath string, onTi
 			if f.Mode == ModeAssisted {
 				p.mode = ModeAssisted
 			}
-			p.playing, p.log = f.Playing, f.Log
-			if t, ok := lib.Track(f.Current); ok {
+			p.playing, p.log, p.micDevice = f.Playing, f.Log, f.Mic
+			if t, err := p.resolve(f.Current); err == nil && f.Current != "" {
 				p.queue = append(p.queue, p.item(t, false))
 				p.queue[0].start = f.Pos
 			}
 			for _, path := range f.Queue {
-				if t, ok := lib.Track(path); ok {
+				if t, err := p.resolve(path); err == nil {
 					p.queue = append(p.queue, p.item(t, false))
 				}
 			}
 		}
 	}
-	p.wg.Add(1)
+	p.loadCarts()
+	p.loadEvents()
+	p.wg.Add(3)
 	go p.saver()
+	go p.logWriter()
+	go p.eventLoop()
 	p.mu.Lock()
 	p.fillLocked()
 	p.mu.Unlock()
@@ -150,7 +181,7 @@ func (p *Player) item(t Track, auto bool) Item {
 
 // Errors of the player's controls.
 var (
-	ErrNoTrack = errors.New("that file is not in the library")
+	ErrNoTrack = errors.New("no audio file FFmpeg can read at that path")
 	ErrNoItem  = errors.New("that track is no longer in the queue")
 )
 
@@ -218,9 +249,9 @@ func (p *Player) SetMode(mode string) error {
 
 // Add queues a track of the library at position at (0 is next; past the end or -1 is last).
 func (p *Player) Add(path string, at int) (Item, error) {
-	t, ok := p.lib.Track(path)
-	if !ok {
-		return Item{}, ErrNoTrack
+	t, err := p.resolve(path)
+	if err != nil {
+		return Item{}, err
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -243,6 +274,32 @@ func (p *Player) Add(path string, at int) (Item, error) {
 	p.measureLocked(t)
 	p.changed()
 	return it, nil
+}
+
+// resolve is a track by its path: the library's, or any audio file FFmpeg reads (jingles, ads and hourly
+// announcements usually live outside the library, so the auto mode never picks them).
+func (p *Player) resolve(path string) (Track, error) {
+	if t, ok := p.lib.Track(path); ok {
+		return t, nil
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		return Track{}, ErrNoTrack
+	}
+	p.mu.Lock()
+	known, ok := p.outside[path]
+	p.mu.Unlock()
+	if ok && known.Size == info.Size() && known.Mod == info.ModTime().Unix() {
+		return known, nil
+	}
+	t := Track{Path: path, Size: info.Size(), Mod: info.ModTime().Unix()}
+	if probe(p.ctx, p.ffmpeg, &t) != nil {
+		return Track{}, ErrNoTrack
+	}
+	p.mu.Lock()
+	p.outside[path] = t
+	p.mu.Unlock()
+	return t, nil
 }
 
 // Remove takes a track out of the queue.
@@ -345,7 +402,9 @@ func (p *Player) fillLocked() {
 	recent := map[string]bool{}
 	lastArtist := ""
 	for i := len(p.log) - 1; i >= 0 && len(recent) < len(all)/2; i-- {
-		recent[p.log[i].Path] = true
+		if p.log[i].Kind == "" { // songs only: carts and the microphone do not count
+			recent[p.log[i].Path] = true
+		}
 	}
 	mark := func(t Track) {
 		recent[t.Path] = true
@@ -403,6 +462,10 @@ func (p *Player) measureLocked(t Track) {
 			return
 		}
 		p.lib.setAnalysis(t.Path, a)
+		if o, ok := p.outside[t.Path]; ok { // a file outside the library (an event's): kept while the booth runs
+			o.Analysis = a
+			p.outside[t.Path] = o
+		}
 		for i := range p.queue {
 			if p.queue[i].Track.Path == t.Path {
 				p.queue[i].Track.Analysis = a
@@ -450,7 +513,7 @@ func (p *Player) saver() {
 
 func (p *Player) save() {
 	p.mu.Lock()
-	f := playerFile{Mode: p.mode, Playing: p.playing, Queue: []string{}, Log: p.log}
+	f := playerFile{Mode: p.mode, Playing: p.playing, Queue: []string{}, Log: p.log, Mic: p.micDevice}
 	if p.cur != nil && p.playing {
 		f.Current, f.Pos = p.cur.t.Path, p.cur.pos
 	}

@@ -94,6 +94,7 @@ func window(args []string) {
 		"cabinaLog":        func(line string) { lg.Print("page ", line) },
 		"cabinaPickFile":   func(current string) string { return pickTextFile(win.hwnd, current) },
 		"cabinaPickFolder": func() string { return pickFolder(win.hwnd) },
+		"cabinaPickAudio":  func(current string) string { return pickAudioFile(win.hwnd, current) },
 	}
 	for name, f := range binds {
 		if err := w.Bind(name, f); err != nil {

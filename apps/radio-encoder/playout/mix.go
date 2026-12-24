@@ -54,6 +54,7 @@ func (p *Player) render(frames int) []float32 {
 			p.changed()
 		}
 	}
+	p.overlayLocked(out, frames)
 	return out
 }
 
@@ -104,14 +105,10 @@ func (p *Player) announceLocked(d *deck) {
 		return
 	}
 	d.announced = true
-	p.log = append(p.log, Played{Name: d.t.Name(), Path: d.t.Path, At: time.Now()})
-	if len(p.log) > history {
-		p.log = p.log[len(p.log)-history:]
-	}
+	p.recordLocked(Played{Name: d.t.Name(), Path: d.t.Path, At: time.Now()})
 	if p.onTitle != nil {
 		go p.onTitle(d.t.Name())
 	}
-	p.changed()
 }
 
 // checkLocked looks at a deck that ended: one that gave no sound failed. After three failures in a row the

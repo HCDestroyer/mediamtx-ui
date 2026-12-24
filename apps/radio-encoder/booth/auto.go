@@ -60,7 +60,11 @@ func (b *Booth) Auto() (*playout.Player, *playout.Library) {
 
 // autoAPI answers the automation's and the library's routes; false for any other path.
 func (s *Server) autoAPI(w http.ResponseWriter, r *http.Request) bool {
-	if !strings.HasPrefix(r.URL.Path, "/api/auto") && !strings.HasPrefix(r.URL.Path, "/api/library") {
+	known := false
+	for _, prefix := range []string{"/api/auto", "/api/library", "/api/carts", "/api/mic", "/api/events"} {
+		known = known || strings.HasPrefix(r.URL.Path, prefix)
+	}
+	if !known {
 		return false
 	}
 	p, lib := s.b.Auto()
@@ -74,6 +78,9 @@ func (s *Server) autoAPI(w http.ResponseWriter, r *http.Request) bool {
 			code = http.StatusNotFound
 		}
 		http.Error(w, err.Error(), code)
+	}
+	if extraAPI(w, r, p, fail) {
+		return true
 	}
 	switch r.Method + " " + r.URL.Path {
 	case "GET /api/auto":

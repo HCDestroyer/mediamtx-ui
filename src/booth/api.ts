@@ -99,9 +99,37 @@ export interface Track {
   gain?: number;
 }
 
-export interface QueueItem { id: string; track: Track; eta: number; auto?: boolean }
+export interface QueueItem { id: string; track: Track; eta: number; auto?: boolean; event?: string }
 export interface PlayingTrack { track: Track; pos: number; left: number; fading?: boolean }
-export interface Played { name: string; path: string; at: string }
+export interface Played { name: string; path: string; at: string; kind?: "cart" | "mic" }
+
+export interface CartKey { label?: string; path?: string; duck?: boolean }
+export interface CartPage { name: string; keys: CartKey[] }
+export interface CartsView { pages: CartPage[]; sounding: { page: number; key: number; left: number }[] }
+
+export interface MicStatus { on: boolean; device: string; name?: string; error?: string; peak: number }
+
+export type EventAction = "play" | "playlist" | "time" | "start" | "stop" | "mode";
+
+export interface BoothEvent {
+  id: string;
+  name?: string;
+  /** HH:MM */
+  time: string;
+  /** 0 is Sunday; none is every day. */
+  days?: number[];
+  action: EventAction;
+  path?: string;
+  mode?: AutoMode;
+  cut?: boolean;
+  disabled?: boolean;
+}
+
+export interface EventsView {
+  events: BoothEvent[] | null;
+  next?: { id: string; name: string; at: string };
+  last?: { id: string; name: string; at: string; error?: string };
+}
 
 export type AutoMode = "auto" | "assisted";
 
@@ -165,6 +193,8 @@ declare global {
     cabinaPickFile?: (current: string) => Promise<string>;
     /** Only in the cabina's window on Windows: its folder dialog; "" when nothing was chosen. */
     cabinaPickFolder?: () => Promise<string>;
+    /** Only in the cabina's window on Windows: an audio file or a playlist; "" when nothing was chosen. */
+    cabinaPickAudio?: (current: string) => Promise<string>;
   }
 }
 
@@ -198,7 +228,21 @@ export const api = {
   library: (q: string, limit: number) => call<LibraryStatus>("GET", `/api/library?q=${encodeURIComponent(q)}&limit=${limit}`),
   setFolders: (folders: string[]) => call<LibraryStatus>("PUT", "/api/library", { folders }),
   rescan: () => call<{ ok: boolean }>("POST", "/api/library/scan", {}),
+  carts: () => call<CartsView>("GET", "/api/carts"),
+  saveCarts: (pages: CartPage[]) => call<CartsView>("PUT", "/api/carts", { pages }),
+  playCart: (page: number, key: number) => call<CartsView>("POST", "/api/carts/play", { page, key }),
+  stopCarts: () => call<CartsView>("POST", "/api/carts/stop", {}),
+  mic: () => call<MicStatus>("GET", "/api/mic"),
+  setMic: (on: boolean, device?: string) => call<MicStatus>("POST", "/api/mic", { on, device: device ?? "" }),
+  events: () => call<EventsView>("GET", "/api/events"),
+  saveEvents: (events: BoothEvent[]) => call<EventsView>("PUT", "/api/events", { events }),
+  logDays: () => call<{ days: string[] | null }>("GET", "/api/auto/log"),
 };
+
+/** The address that downloads a day's broadcast log. */
+export function logUrl(day: string): string {
+  return `/api/auto/log/${encodeURIComponent(day)}`;
+}
 
 /** The host an output's address points at ("" when it is not one). */
 export function outputHost(url: string): string {

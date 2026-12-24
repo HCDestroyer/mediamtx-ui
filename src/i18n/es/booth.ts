@@ -2,10 +2,12 @@
 export const booth = {
   app: "Nodo Radio Cabina",
   appCloud: "Cabina en la nube",
-  nav: { onAir: "Al aire", auto: "Automatización", library: "Biblioteca", audio: "Audio", outputs: "Salidas", network: "Red" },
+  nav: { onAir: "Al aire", auto: "Automatización", carts: "Cartuchera", events: "Eventos", library: "Biblioteca", audio: "Audio", outputs: "Salidas", network: "Red" },
   navHint: {
     onAir: "Botón, niveles y lo que suena",
     auto: "La cola, lo que suena y lo que viene",
+    carts: "Cortinas y efectos sobre la música",
+    events: "Lo que pasa a hora fija",
     library: "Las carpetas con la música",
     audio: "De dónde toma el sonido",
     outputs: "Los servidores y la calidad",

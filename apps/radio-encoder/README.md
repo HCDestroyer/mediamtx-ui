@@ -58,6 +58,22 @@ Modos: automático (cuando la cola baja de tres temas elige al azar, sin repetir
 veces seguidas) y asistido (solo la cola del operador, y se detiene al terminarla). La cola, el modo y lo que sonaba
 quedan en `auto.json` junto a los ajustes, y la biblioteca en `library.json`: al reabrir sigue donde estaba.
 
+**Cartuchera** (`carts.json`): hasta 8 páginas de 12 teclas con cortinas, jingles y efectos que suenan sobre la
+música, medidos como los temas. Las teclas F1 a F12 tocan la página a la vista; tocar otra vez una tecla que suena la
+funde en 0,2 s. Cada tecla puede bajar la música (a un cuarto, en 0,3 s; vuelve en 0,8 s) mientras suena.
+
+**Micrófono**: una entrada de grabación (la de la consola, un micrófono USB) que entra sobre la automatización con la
+música baja mientras está abierto. Se lleva a 48 kHz estéreo con su propio búfer de como mucho un cuarto de segundo,
+para que la voz no se atrase aunque las dos tarjetas de sonido deriven. Al reabrir la cabina queda cerrado.
+
+**Eventos** (`events.json`): a una hora (HH:MM), todos los días o algunos, la automatización toca un archivo, carga una
+lista M3U/PLS en su orden, dice la hora (de una carpeta con archivos `1030.mp3` o `10.mp3`), arranca, para o cambia de
+modo. Un archivo entra al terminar el tema al aire o lo corta con un fundido corto. Un minuto con la cabina cerrada no
+se recupera.
+
+**Registro de emisión** (`registro/AAAA-MM-DD.csv`): cada tema, cartucho y apertura del micrófono con su hora real, en
+CSV con «;» para la hoja de cálculo; se descarga por día desde la página Automatización.
+
 ## Instalador de Windows
 
 ```bash

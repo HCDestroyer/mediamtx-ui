@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button, Spinner, ToastProvider } from "@heroui/react";
 import { NodoRadioMark } from "../components/NodoRadioMark";
-import { AudioLines, Library, ListMusic, Network, Radio, SlidersHorizontal, LogOut } from "lucide-react";
+import { AudioLines, CalendarClock, Grid3x3, Library, ListMusic, Network, Radio, SlidersHorizontal, LogOut } from "lucide-react";
 import { api, type Session } from "./api";
 import { B, usePoll } from "./common";
 import { LoginPage } from "./LoginPage";
@@ -11,12 +11,16 @@ import { OutputsPage } from "./OutputsPage";
 import { NetworkPage } from "./NetworkPage";
 import { AutoPage } from "./AutoPage";
 import { LibraryPage } from "./LibraryPage";
+import { CartsPage } from "./CartsPage";
+import { EventsPage } from "./EventsPage";
 
-type Page = "onAir" | "auto" | "library" | "audio" | "outputs" | "network";
+type Page = "onAir" | "auto" | "carts" | "events" | "library" | "audio" | "outputs" | "network";
 
 const PAGES: { id: Page; icon: typeof Radio }[] = [
   { id: "onAir", icon: Radio },
   { id: "auto", icon: ListMusic },
+  { id: "carts", icon: Grid3x3 },
+  { id: "events", icon: CalendarClock },
   { id: "library", icon: Library },
   { id: "audio", icon: AudioLines },
   { id: "outputs", icon: SlidersHorizontal },
@@ -103,6 +107,8 @@ function Booth({ cloud, onOut }: { cloud: boolean; onOut: () => void }) {
           <>
             {page === "onAir" ? <OnAirPage state={st} settings={settings.data} onSaved={settings.reload} /> : null}
             {page === "auto" ? <AutoPage settings={settings.data} onSaved={settings.reload} /> : null}
+            {page === "carts" ? <CartsPage /> : null}
+            {page === "events" ? <EventsPage /> : null}
             {page === "library" ? <LibraryPage /> : null}
             {page === "audio" ? <AudioPage state={st} settings={settings.data} onSaved={settings.reload} /> : null}
             {page === "outputs" ? <OutputsPage state={st} settings={settings.data} onSaved={settings.reload} /> : null}

@@ -495,4 +495,12 @@ donde estaba al reabrir. Es la entrada «auto» del motor; páginas «Automatiza
 cabina ahora decodifica MP3, AAC/ALAC, FLAC, Vorbis, Opus y PCM. Falta de la v1: cartuchera, eventos a hora fija,
 micrófono con ducking, informe del registro y salida de monitor (WASAPI render); marcas editables con forma de onda.
 
-Siguen: el resto de la v1 de la automatización y firmar el instalador.
+Automatización v1, segunda parte (2026-12-23): cartuchera (8 páginas de 12 teclas, F1–F12, cada tecla con o sin
+bajar la música), micrófono sobre la automatización con la música baja (cualquier entrada, remuestreada a 48 kHz,
+búfer acotado a 0,25 s), eventos a hora fija (archivo, lista M3U/PLS, hora locutada, arrancar, parar, modo; esperar
+el final del tema o cortarlo) y registro de emisión diario en CSV descargable. Páginas «Cartuchera» y «Eventos», y
+tarjeta del micrófono en «Automatización». Probado al aire contra el agente: la cortina bajó la música 12 dB y volvió,
+la cuña del evento cortó el tema en su minuto y el micrófono entró sobre la música. Falta de la v1: salida de monitor
+(WASAPI render), marcas editables con forma de onda, categorías y rotación por reloj.
+
+Siguen: monitor y categorías de la automatización, y firmar el instalador.

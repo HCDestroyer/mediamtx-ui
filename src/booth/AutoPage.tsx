@@ -1,6 +1,8 @@
-import { Button, Card, Chip, ProgressBar, ToggleButton, toast } from "@heroui/react";
-import { ArrowDown, ArrowUp, Play, SkipForward, Square, X } from "lucide-react";
-import { api, minutes, trackName, type AutoMode, type AutoStatus, type PlayingTrack, type QueueItem, type Settings } from "./api";
+import { useState } from "react";
+import { Button, Card, Chip, Label, ListBox, ProgressBar, Select, ToggleButton, toast } from "@heroui/react";
+import { ArrowDown, ArrowUp, Download, Play, SkipForward, Square, X } from "lucide-react";
+import { api, logUrl, minutes, trackName, type AutoMode, type AutoStatus, type PlayingTrack, type QueueItem, type Settings } from "./api";
+import { MicCard } from "./MicCard";
 import { B, clock, errorText, fmt, usePoll } from "./common";
 import { Choice } from "../components/Choice";
 import { boothAuto } from "../i18n/es/boothAuto";
@@ -40,6 +42,7 @@ export function AutoPage({ settings, onSaved }: Props) {
       {st ? (
         <>
           <NowCard st={st} run={run} />
+          <MicCard />
           <QueueCard st={st} run={run} />
           <LogCard st={st} />
         </>
@@ -127,7 +130,7 @@ function QueueCard({ st, run }: { st: AutoStatus; run: Run }) {
                 <span className="flex min-w-0 flex-1 basis-48 flex-col">
                   <span className="break-words text-sm font-semibold">{trackName(it.track)}</span>
                   <span className="text-xs text-[var(--muted)]">
-                    {minutes(it.track.duration)}{it.auto ? ` · ${A.chosen}` : ""}
+                    {minutes(it.track.duration)}{it.auto ? ` · ${A.chosen}` : ""}{it.event ? ` · ${fmt(A.event, { name: it.event })}` : ""}
                   </span>
                 </span>
                 <span className="flex shrink-0 gap-1">
@@ -152,6 +155,10 @@ function QueueCard({ st, run }: { st: AutoStatus; run: Run }) {
 
 function LogCard({ st }: { st: AutoStatus }) {
   const log = [...(st.log ?? [])].reverse().slice(0, 10);
+  const days = usePoll(api.logDays, 60000);
+  const [day, setDay] = useState<string | null>(null);
+  const list = days.data?.days ?? [];
+  const chosen = day && list.includes(day) ? day : list[0] ?? null;
   return (
     <Card>
       <Card.Header><Card.Title>{A.log}</Card.Title></Card.Header>
@@ -162,10 +169,28 @@ function LogCard({ st }: { st: AutoStatus }) {
               <li key={p.at + p.path} className="flex flex-wrap gap-x-3 text-sm">
                 <span className="w-16 shrink-0 tabular-nums text-[var(--muted)]">{clock(p.at).slice(0, 5)}</span>
                 <span className="min-w-0 flex-1 basis-48 break-words">{p.name}</span>
+                {p.kind ? <Chip size="sm">{A.kinds[p.kind]}</Chip> : null}
               </li>
             ))}
           </ul>
         )}
+        <div className="mt-4 flex flex-col gap-2 border-t border-[var(--border)] pt-4">
+          <p className="text-xs text-[var(--muted)]">{A.downloadHelp}</p>
+          {list.length === 0 ? <p className="text-xs text-[var(--muted)]">{A.noDays}</p> : (
+            <div className="flex flex-wrap items-end gap-2">
+              <Select selectedKey={chosen} onSelectionChange={(k) => k !== null && setDay(String(k))} className="flex w-44 flex-col gap-1.5">
+                <Label className="text-xs">{A.day}</Label>
+                <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                <Select.Popover>
+                  <ListBox>{list.map((d) => <ListBox.Item key={d} id={d} textValue={d}>{d}</ListBox.Item>)}</ListBox>
+                </Select.Popover>
+              </Select>
+              <Button variant="secondary" isDisabled={!chosen} onPress={() => { if (chosen) window.location.href = logUrl(chosen); }} data-testid="booth-auto-download">
+                <Download size={14} aria-hidden />{A.download}
+              </Button>
+            </div>
+          )}
+        </div>
       </Card.Content>
     </Card>
   );
