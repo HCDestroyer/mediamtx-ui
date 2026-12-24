@@ -142,6 +142,7 @@ class Api(val origin: String, private val base: String = "/nodo/v1") : NetProbe 
         Json.channelGuide(JSONObject(call("GET", "/guia/" + java.net.URLEncoder.encode(key, "UTF-8") + "?horas=$hours").body))
     suspend fun statement() = Json.statement(JSONObject(call("GET", "/equipo/cuenta").body))
     suspend fun messages() = Json.messages(JSONObject(call("GET", "/mensajes").body), origin)
+    suspend fun radios() = RadioJson.stations(JSONObject(call("GET", "/radios").body), origin)
 
     /** Counts a message for the panel: visto, cerrado or ver. */
     suspend fun messageSeen(id: Long, what: String) {

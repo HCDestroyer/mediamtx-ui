@@ -137,7 +137,7 @@ filtro **Dueño**, junto a Estado, muestra solo las líneas propias, solo las de
 ## Radio en Nodo Play
 
 Canales y paquetes → **Radios** → Agregar emisora. Las emisoras salen en la sección **Radio** de Nodo TV web (LG,
-Samsung, Windows y navegador). La app Android la tendrá en la etapa siguiente.
+Samsung, Windows y navegador) y de la app Android (desde la próxima versión de la app).
 
 **Cada emisora** lleva nombre, la dirección de su transmisión (Icecast, SHOUTcast, HTTP, o la .pls/.m3u que da su
 web), un género opcional, el logo (de la galería o una dirección), los paquetes que la escuchan (ninguno elegido:
@@ -151,7 +151,8 @@ a la emisora su dirección de Icecast o SHOUTcast.
 la emisora. Una TV sin habilitar, un abonado en corte o una emisora de otro paquete no se oyen. Si la emisora se cae,
 la TV lo dice y lo reintenta sola.
 
-**En la TV:** Opciones → Radio, Ajustes → Radio, o el botón Radio de la barra con el ratón. ▲ ▼ elige, OK escucha,
+**En la TV:** Opciones → Radio (en Android, al final de Opciones), Ajustes → Radio, o el botón Radio de la barra con
+el ratón. ▲ ▼ elige, OK escucha,
 CH+ CH− pasa a la siguiente, Atrás vuelve al canal. Mientras suena la radio la imagen descansa. En modo niños hay un
 botón **Radio** arriba de los mosaicos y solo salen las emisoras marcadas «Para niños». La TV recuerda la última
 emisora.

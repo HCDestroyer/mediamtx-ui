@@ -155,23 +155,38 @@ internal fun Banner(ch: Channel, g: com.nodo.tv.data.GuideEntry?, st: PlayState,
 /** The operator's black-and-white logos (the lineup's monoLogos): the logos at outside addresses are greyed here. */
 var monoLogos by androidx.compose.runtime.mutableStateOf(false)
 
+/** The picture formats of Opciones → Formato. */
+internal val FITS = listOf("fit" to "Ajustar", "zoom" to "Llenar", "fill" to "Estirar")
+
+private val LANGS = mapOf(
+    "spa" to "Español", "es" to "Español", "eng" to "Inglés", "en" to "Inglés", "por" to "Portugués", "pt" to "Portugués",
+    "fra" to "Francés", "fre" to "Francés", "fr" to "Francés", "deu" to "Alemán", "ger" to "Alemán", "ita" to "Italiano",
+    "qaa" to "Original", "und" to "Original", "mul" to "Varios",
+)
+
+fun langName(code: String) = LANGS[code.lowercase()] ?: code.uppercase()
+
 private val greyLogo = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) })
 
 /** The channel's logo when it has one and it loads, else its initials (logos are kept on the device: data/Logos). */
 @Composable
-fun Logo(ch: Channel, sizePx: Int) {
-    var bmp by remember(ch.logo) { mutableStateOf(Logos.cached(ch.logo)?.asImageBitmap()) }
-    LaunchedEffect(ch.logo) {
-        if (bmp != null || !ch.logo.startsWith("http")) return@LaunchedEffect
-        bmp = Logos.get(ch.logo)?.asImageBitmap()
+fun Logo(ch: Channel, sizePx: Int) = Logo(ch.name, ch.logo, sizePx)
+
+/** A logo by its address (a channel's, a radio station's), with the name's initials while it loads or without one. */
+@Composable
+fun Logo(name: String, logo: String, sizePx: Int) {
+    var bmp by remember(logo) { mutableStateOf(Logos.cached(logo)?.asImageBitmap()) }
+    LaunchedEffect(logo) {
+        if (bmp != null || !logo.startsWith("http")) return@LaunchedEffect
+        bmp = Logos.get(logo)?.asImageBitmap()
     }
     val b = bmp
     if (b != null) {
         Box(Modifier.size(px(sizePx)).background(C.tile, RoundedCornerShape(px(sizePx / 4))).padding(px(sizePx / 10))) {
-            Image(b, ch.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, colorFilter = if (monoLogos) greyLogo else null)
+            Image(b, name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, colorFilter = if (monoLogos) greyLogo else null)
         }
     } else {
-        Mono(ch.name, sizePx)
+        Mono(name, sizePx)
     }
 }
 

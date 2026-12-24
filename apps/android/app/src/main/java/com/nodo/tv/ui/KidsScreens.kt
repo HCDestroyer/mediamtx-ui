@@ -50,7 +50,10 @@ internal val KIDS_PALETTE = listOf(0xFFFF9F43, 0xFFFF8A8A, 0xFF5EC8F2, 0xFFC9A0F
 
 /** Kids mode: big coloured tiles, six to a page, with a photo of what each channel shows and what is on now. */
 @Composable
-internal fun KidsScreen(channels: List<Channel>, selected: Int, guide: Map<String, GuideEntry>, tv: Boolean, leftSec: Int, onPick: (Channel) -> Unit, onExit: () -> Unit) {
+internal fun KidsScreen(
+    channels: List<Channel>, selected: Int, guide: Map<String, GuideEntry>, tv: Boolean, leftSec: Int, onPick: (Channel) -> Unit, onExit: () -> Unit,
+    onRadio: (() -> Unit)? = null, // the kids' stations of Radio, beside the way out (selected -2)
+) {
     val per = 6
     val from = (selected.coerceAtLeast(0) / per) * per
     // The server cuts a new photo every minute and a half; the tiles ask for it as often.
@@ -68,11 +71,24 @@ internal fun KidsScreen(channels: List<Channel>, selected: Int, guide: Map<Strin
                 }
                 Spacer(Modifier.width(px(16)))
             }
-            // For the grown-ups, always in reach: it asks for the family PIN (selected with ▲ from the first row).
             val shape = RoundedCornerShape(px(26))
+            if (onRadio != null) {
+                Row(
+                    Modifier.background(Color(0x33FFFFFF), shape)
+                        .then(if (selected == -2) Modifier.border(px(5), Color.White, shape) else Modifier)
+                        .clickable(onClick = onRadio).padding(horizontal = px(22), vertical = px(12)),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(px(10)),
+                ) {
+                    T("📻", 22)
+                    T("Radio", 22, weight = FontWeight.Black)
+                }
+                Spacer(Modifier.width(px(16)))
+            }
+            // For the grown-ups, always in reach: it asks for the family PIN (selected with ▲ from the first row).
             Row(
                 Modifier.background(Color(0x33FFFFFF), shape)
-                    .then(if (selected < 0) Modifier.border(px(5), Color.White, shape) else Modifier)
+                    .then(if (selected == -1) Modifier.border(px(5), Color.White, shape) else Modifier)
                     .clickable(onClick = onExit).padding(horizontal = px(22), vertical = px(12)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(px(10)),
