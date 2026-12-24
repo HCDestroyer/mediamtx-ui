@@ -19,6 +19,7 @@ import { fmt } from "../i18n/es";
 import { hrefFor, useRoute } from "../router";
 import { Confirm, DAY, EntryLogo, Field, T, copy, day, errorText, licenseState, useLoad, when } from "./service/common";
 import { LicensesView } from "./service/LicensesView";
+import { LandingHomeCards } from "./landing/HomeCards";
 
 export type ServiceTab = "catalog" | "licenses" | "nodos" | "usage" | "settings";
 const TABS: ServiceTab[] = ["catalog", "licenses", "nodos", "usage", "settings"];
@@ -520,6 +521,7 @@ export function ServiceHome() {
               <KpiCard icon={<ChartColumn size={16} aria-hidden />} label={H.today} value={humanBytes(today.bytes)} hint={fmt(H.todayHint, { n: today.sessions })} />
             </a>
           </div>
+          <LandingHomeCards />
           <Card>
             <Card.Header><Card.Title>{H.attention}</Card.Title></Card.Header>
             <Card.Content className="flex flex-col gap-1">

@@ -9,6 +9,7 @@ import { iptv } from "./es/iptv";
 import { resellers, users, audit } from "./es/admin";
 import { svc } from "./es/svc";
 import { radio } from "./es/radio";
+import { landing } from "./es/landing";
 
 /**
  * All user-facing text lives here so the UI can be translated later.
@@ -69,6 +70,7 @@ export const es = {
   addressOptions,
   svc,
   radio,
+  landing,
 } as const;
 
 export const t = es;

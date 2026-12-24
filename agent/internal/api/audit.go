@@ -216,6 +216,8 @@ func describe(method, path string) (action, service, msg string) {
 		return "dvb." + strings.ToLower(method), "", "satellite adapter: " + strings.Join(parts[1:], "/")
 	case parts[0] == "iptv" && len(parts) >= 2:
 		return describeIPTV(method, parts[1:])
+	case parts[0] == "landing" && len(parts) >= 2:
+		return describeLanding(method, parts[1:])
 	case parts[0] == "auth" && len(parts) == 2 && parts[1] == "password":
 		return "auth.password", "", "password changed"
 	case parts[0] == "auth" && len(parts) >= 2 && parts[1] == "users":
@@ -344,4 +346,33 @@ func describeIPTV(method string, parts []string) (action, service, msg string) {
 		return "iptv." + strings.ReplaceAll(parts[0], "-", "_") + ".create", "", noun + " created"
 	}
 	return "iptv." + strings.ReplaceAll(parts[0], "-", "_") + "." + strings.ToLower(method), "", noun + id + " " + verb
+}
+
+// describeLanding names a change made in the «Sitio web» pages (module landing).
+func describeLanding(method string, parts []string) (action, service, msg string) {
+	id := ""
+	if len(parts) >= 2 {
+		id = " " + parts[1]
+	}
+	switch {
+	case len(parts) == 1 && method == http.MethodPut && (parts[0] == "content" || parts[0] == "plans" || parts[0] == "settings"):
+		return "landing." + parts[0], "", "website " + parts[0] + " saved"
+	case len(parts) == 2 && parts[0] == "settings" && parts[1] == "test":
+		return "landing.notify_test", "", "website test notice sent"
+	case len(parts) == 2 && parts[0] == "leads" && method == http.MethodPut:
+		return "landing.lead.update", "", "website request" + id + " changed"
+	case len(parts) == 2 && parts[0] == "leads" && method == http.MethodDelete:
+		return "landing.lead.delete", "", "website request" + id + " deleted"
+	case len(parts) == 2 && parts[0] == "orders" && method == http.MethodPut:
+		return "landing.order.update", "", "website order" + id + " changed"
+	case len(parts) == 2 && parts[0] == "orders" && method == http.MethodDelete:
+		return "landing.order.delete", "", "website order" + id + " deleted"
+	case len(parts) == 1 && parts[0] == "media" && method == http.MethodPost:
+		return "landing.media.upload", "", "website image uploaded"
+	case len(parts) == 2 && parts[0] == "media" && method == http.MethodDelete:
+		return "landing.media.delete", "", "website image" + id + " deleted"
+	case len(parts) == 1 && parts[0] == "reset":
+		return "landing.reset", "", "website content or plans back to the factory ones"
+	}
+	return "", "", ""
 }

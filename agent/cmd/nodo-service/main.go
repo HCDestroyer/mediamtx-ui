@@ -7,6 +7,7 @@ package main
 import (
 	"nodo/agent/internal/app"
 
+	_ "nodo/agent/modules/landing" // the public website at the root: plans, requests, orders and their payments
 	_ "nodo/agent/modules/nodosvc" // catalog, licenses and the signed relay API
 )
 

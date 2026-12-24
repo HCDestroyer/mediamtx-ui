@@ -77,6 +77,11 @@ export interface AgentClient {
   softcamSave(servers: SoftcamServerInput[]): Promise<SoftcamState>;
   /** Any call of the agent's API, for modules with their own client (core/agent/iptv.ts). */
   request<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown, timeoutMs?: number): Promise<T>;
+  /**
+   * A call that sends raw bytes or reads them (uploads, receipts), with the same sign-in as `request`. It goes
+   * straight through fetch, never the JSON transport; a failed answer throws AgentError like `request`.
+   */
+  binary(method: "GET" | "POST" | "PUT", path: string, body?: Blob, timeoutMs?: number): Promise<Response>;
   dvbDevices(): Promise<DvbDetected[]>;
   dvbList(): Promise<DvbView[]>;
   dvbSave(adapter: DvbAdapter, isNew: boolean): Promise<DvbView>;
@@ -334,8 +339,40 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     }
   }
 
+  async function fetchBinary(method: "GET" | "POST" | "PUT", path: string, body: Blob | undefined, bearer: string, timeoutMs: number): Promise<Response> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const headers: Record<string, string> = bearer ? { Authorization: `Bearer ${bearer}` } : {};
+    if (body?.type) headers["Content-Type"] = body.type;
+    try {
+      return await fetch(`${base}${path}`, { method, headers, body, signal: controller.signal, cache: "no-store" });
+    } catch {
+      throw new AgentError(UNREACHABLE, "agent unreachable", null);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function binary(method: "GET" | "POST" | "PUT", path: string, body?: Blob, timeoutMs = 60000): Promise<Response> {
+    if (isMixedContentBlocked(base, options.pageProtocol)) throw new AgentError(MIXED_CONTENT, "mixed content", null);
+    const useSession = Boolean(options.credentials) && !options.token;
+    if (useSession && !session) await startSession();
+    let response = await fetchBinary(method, path, body, useSession ? session : (options.token ?? ""), timeoutMs);
+    if (useSession && response.status === 401) {
+      await startSession(); // the session expired or the password changed elsewhere
+      response = await fetchBinary(method, path, body, session, timeoutMs);
+    }
+    if (!response.ok) {
+      const data: unknown = await response.json().catch(() => null);
+      const detail = data && typeof data === "object" && "error" in data && typeof data.error === "string" ? data.error : null;
+      throw new AgentError(response.status, `HTTP ${response.status} on ${method} ${path}`, detail);
+    }
+    return response;
+  }
+
   return {
     baseUrl: base,
+    binary,
     authStatus: () => send<AgentAuthStatus>("GET", "/api/v1/auth/status", undefined, ""),
     setup: async (username, password) => {
       const reply = await send<{ token: string }>("POST", "/api/v1/auth/setup", { username, password }, options.token ?? "");

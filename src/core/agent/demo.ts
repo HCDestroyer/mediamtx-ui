@@ -1,6 +1,7 @@
 import type { HttpRequest, HttpResponse, Transport } from "../http";
 import { DEFAULT_PLAY_CONFIG, validatePlayConfig } from "./play";
 import { createDemoTunnels } from "./demoTunnels";
+import { createDemoLanding } from "./demoLanding";
 import type {
   AgentUser,
   SoftcamServerInput,
@@ -270,6 +271,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
   // Waiting screen: off unless turned on, like the real agent.
   const SLATE_BACKGROUNDS = ["dark", "bars", "gradient", "grid"];
   const tunnelRoutes = createDemoTunnels(now);
+  const landingRoutes = createDemoLanding(now);
   let slateDefault: SlateSettings = { enabled: false };
   /** Uploaded pictures and videos: the thumbnail each shows (a video's is a drawn poster). */
   const slateImages = new Map<string, { contentType: string; data: string }>();
@@ -480,7 +482,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
     const path = new URL(request.url).pathname;
     if (request.headers?.Authorization !== `Bearer ${DEMO_AGENT_TOKEN}`) return fail(401, "missing or wrong token");
 
-    if (path === "/api/v1/info") return ok({ version: "0.1.0-demo", ffmpeg: "ffmpeg version 6.1.1", mediamtx: true, startedAt: Math.floor(now() / 1000), edition: "full", modules: ["descramble", "dvb"] });
+    if (path === "/api/v1/info") return ok({ version: "0.1.0-demo", ffmpeg: "ffmpeg version 6.1.1", mediamtx: true, startedAt: Math.floor(now() / 1000), edition: "full", modules: ["descramble", "dvb", "landing"] });
     if (path === "/api/v1/play/config" && method === "GET") return ok(play);
     if (path === "/api/v1/play/config" && method === "PUT") {
       const next = request.body as PlayConfig;
@@ -493,6 +495,8 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
     if (path === "/api/v1/softcam") return softcamRoute(method, request.body);
     if (path === "/api/v1/tunnels" || path.startsWith("/api/v1/tunnels/")) return tunnelRoutes(method, path, request.body);
     if (path === "/api/v1/slate" || path.startsWith("/api/v1/slate/")) return slateRoutes(method, path, request.body);
+    // «Sitio web»: in the demo next to the Nodo pages, so its screens can be tried without a service.
+    if (path.startsWith("/api/v1/landing/")) return landingRoutes(method, path, request.url, request.body);
     if (path === "/api/v1/probe" && method === "POST") {
       const url = String((request.body as { url?: string }).url ?? "").trim();
       if (!/^[a-z]+:\/\//.test(url)) return fail(422, "invalid input address");

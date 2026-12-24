@@ -32,6 +32,18 @@ describe("bottom tabs on mobile", () => {
     expect(filterNav(NAV_ITEMS, ["iptv"], true).map((i) => i.key)).not.toContain("svcCatalog");
   });
 
+  it("show the website pages next to the service, only to administrators", () => {
+    const svc = filterNav(NAV_ITEMS, ["service", "landing"], true);
+    const keys = svc.map((i) => i.key);
+    expect(keys).toEqual(expect.arrayContaining(["siteContent", "sitePlans", "siteLeads", "siteOrders", "siteSettings"]));
+    // The service keeps its four tabs; the website waits behind "Más".
+    expect(tabItems(svc).map((i) => i.key)).toEqual(["home", "svcCatalog", "svcLicenses", "svcNodos"]);
+    expect(moreGroups(svc).flatMap((g) => g.items.map((i) => i.key))).toContain("siteLeads");
+    expect(filterNav(NAV_ITEMS, ["service", "landing"], false).map((i) => i.key)).not.toContain("siteContent");
+    // A Nodo without the module, or older than editions, never shows them.
+    for (const modules of [null, ["service"], ["iptv"]]) expect(filterNav(NAV_ITEMS, modules, true).map((i) => i.key)).not.toContain("siteOrders");
+  });
+
   it("show the stations and the server's own pages on the «Radio» edition", () => {
     const radio = filterNav(NAV_ITEMS, ["radio"], true);
     const keys = radio.map((i) => i.key);

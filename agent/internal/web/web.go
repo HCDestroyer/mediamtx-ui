@@ -13,20 +13,35 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 //go:embed all:dist
 var embedded embed.FS
 
-// Handler serves the panel embedded in the binary, dressed as the edition's product.
+// Handler serves the panel embedded in the binary, dressed as the edition's product. Every call for an edition
+// returns the same handler, so a module that also answers a panel path (the landing's /panel) does not load the
+// files twice.
 func Handler(edition string) http.Handler {
+	handlersMu.Lock()
+	defer handlersMu.Unlock()
+	if h, ok := handlers[edition]; ok {
+		return h
+	}
 	sub, err := fs.Sub(embedded, "dist")
 	if err != nil {
 		panic(err) // the directory is part of the embed pattern
 	}
-	return newHandler(sub, edition)
+	h := newHandler(sub, edition)
+	handlers[edition] = h
+	return h
 }
+
+var (
+	handlersMu sync.Mutex
+	handlers   = map[string]http.Handler{}
+)
 
 // dress gives index.html the name and icon of an edition with a brand of its own; the panel reads data-product to
 // show that brand before it knows the server's edition.

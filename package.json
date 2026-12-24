@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:booth": "tsc -b && vite build --config vite.booth.config.ts",
+    "build:landing": "tsc -b && vite build --config vite.landing.config.ts",
+    "dev:landing": "vite --config vite.landing.config.ts",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
@@ -24,12 +26,14 @@
     "@heroui/styles": "^3.2.8",
     "@noble/ciphers": "^2.4.0",
     "@noble/hashes": "^2.4.0",
+    "@remotion/player": "^4.0.551",
     "capacitor-secure-storage-plugin": "^0.12.0",
     "hls.js": "^1.7.4",
     "lucide-react": "^1.80.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "remotion": "^4.0.551",
     "zustand": "^5.1.0"
   },
   "devDependencies": {

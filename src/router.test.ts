@@ -23,6 +23,14 @@ describe("parseHash", () => {
     expect(hrefFor({ name: "iptv", tab: "subscribers" })).toBe("#/iptv/subscribers");
   });
 
+  it("opens a page of the website by its address", () => {
+    expect(parseHash("#/landing")).toEqual({ name: "landing" });
+    expect(parseHash("#/landing/orders")).toEqual({ name: "landing", tab: "orders" });
+    expect(parseHash("#/landing/orders/x")).toEqual({ name: "not-found" });
+    expect(hrefFor({ name: "landing", tab: "plans" })).toBe("#/landing/plans");
+    expect(hrefFor({ name: "landing" })).toBe("#/landing");
+  });
+
   it("falls back to not-found", () => {
     expect(parseHash("#/nope")).toEqual({ name: "not-found" });
     expect(parseHash("#/servers/extra")).toEqual({ name: "not-found" });

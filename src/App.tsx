@@ -33,6 +33,7 @@ const SatellitePage = lazy(() => import("./pages/SatellitePage"));
 const IptvPage = lazy(() => import("./pages/IptvPage"));
 const ServicePage = lazy(() => import("./pages/ServicePage"));
 const RadioPage = lazy(() => import("./pages/RadioPage"));
+const LandingPage = lazy(() => import("./pages/LandingPage"));
 const MulticastPage = lazy(() => import("./pages/MulticastPage"));
 const SoftcamPage = lazy(() => import("./pages/SoftcamPage"));
 const UsersPage = lazy(() => import("./pages/UsersPage"));
@@ -85,6 +86,8 @@ function Page() {
       return <ModulePage module="service"><ServicePage /></ModulePage>;
     case "radio":
       return <ModulePage module="radio"><RadioPage /></ModulePage>;
+    case "landing":
+      return <ModulePage module="landing"><LandingPage /></ModulePage>;
     case "users":
       return <UsersPage />;
     case "profile":

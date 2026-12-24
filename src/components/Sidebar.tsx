@@ -5,7 +5,7 @@ import {
   ChevronDown, Cpu, PlayCircle, FileCog, Package, Radio, Link2, Server, Waypoints, ScrollText, Users, SlidersHorizontal, Satellite, KeyRound, Tv,
   Network, House, MonitorSmartphone, ListVideo, UserCog, PanelLeftClose, PanelLeftOpen, Wallet, Megaphone, ChartColumn, Gauge, Upload, HardDrive, Settings2,
   type LucideIcon,
-  Store, RadioTower,
+  Store, RadioTower, Globe, Tags, Inbox, Receipt,
 } from "lucide-react";
 import { PRODUCT_NAME } from "../core/product";
 import { t } from "../i18n/es";
@@ -68,6 +68,11 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "svcLicenses", route: "service", tab: "licenses", label: t.nav.svcLicenses, icon: KeyRound, group: "day", module: "service", adminOnly: true },
   { key: "svcNodos", route: "service", tab: "nodos", label: t.nav.svcNodos, short: t.nav.svcNodos, icon: HardDrive, group: "day", module: "service", adminOnly: true },
   { key: "svcUsage", route: "service", tab: "usage", label: t.nav.svcUsage, icon: ChartColumn, group: "day", module: "service", adminOnly: true },
+  // The public website of the service (Servicio edition): what it says, its prices, and what it brings in.
+  { key: "siteContent", route: "landing", tab: "content", label: t.nav.siteContent, icon: Globe, group: "day", module: "landing", adminOnly: true, secondary: true },
+  { key: "sitePlans", route: "landing", tab: "plans", label: t.nav.sitePlans, icon: Tags, group: "day", module: "landing", adminOnly: true, secondary: true },
+  { key: "siteLeads", route: "landing", tab: "leads", label: t.nav.siteLeads, icon: Inbox, group: "day", module: "landing", adminOnly: true, secondary: true },
+  { key: "siteOrders", route: "landing", tab: "orders", label: t.nav.siteOrders, icon: Receipt, group: "day", module: "landing", adminOnly: true, secondary: true },
   { key: "radioStations", route: "radio", tab: "stations", label: t.nav.radioStations, icon: RadioTower, group: "day", module: "radio" },
   { key: "radioAudience", route: "radio", tab: "audience", label: t.nav.radioAudience, icon: ChartColumn, group: "day", module: "radio" },
   { key: "services", route: "services", label: t.nav.services, icon: Waypoints, group: "signal", media: true },
@@ -85,6 +90,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "iptvSettings", route: "iptv", tab: "settings", label: t.nav.iptvSettings, icon: Tv, group: "admin", module: "iptv", parts: true },
   { key: "import", route: "iptv", tab: "import", label: t.nav.import, icon: Upload, group: "admin", module: "iptv" },
   { key: "svcSettings", route: "service", tab: "settings", label: t.nav.svcSettings, icon: Settings2, group: "admin", module: "service", adminOnly: true },
+  { key: "siteSettings", route: "landing", tab: "settings", label: t.nav.siteSettings, icon: Settings2, group: "admin", module: "landing", adminOnly: true },
   { key: "radioSettings", route: "radio", tab: "settings", label: t.nav.radioSettings, icon: Settings2, group: "admin", module: "radio", adminOnly: true },
   { key: "users", route: "users", label: t.nav.users, icon: UserCog, group: "admin", adminOnly: true },
   { key: "servers", route: "servers", label: t.nav.servers, icon: Server, group: "admin" },
@@ -125,7 +131,8 @@ export function hrefOf(item: NavItem): string {
   if (item.route === "iptv") return hrefFor({ name: "iptv", tab: item.tab });
   if (item.route === "service") return hrefFor({ name: "service", tab: item.tab });
   if (item.route === "radio") return hrefFor({ name: "radio", tab: item.tab });
-  return hrefFor({ name: item.route } as Exclude<Route, { name: "not-found" | "channel" | "iptv" | "service" | "radio" }>);
+  if (item.route === "landing") return hrefFor({ name: "landing", tab: item.tab });
+  return hrefFor({ name: item.route } as Exclude<Route, { name: "not-found" | "channel" | "iptv" | "service" | "radio" | "landing" }>);
 }
 
 /** A channel detail page keeps "Rutas" highlighted; an IPTV tab, the entry that owns it. */
@@ -133,6 +140,7 @@ export function isActive(item: NavItem, route: Route): boolean {
   if (item.route === "iptv") return route.name === "iptv" && IPTV_TAB_OWNER[route.tab ?? "subscribers"] === item.key;
   if (item.route === "service") return route.name === "service" && (route.tab ?? "catalog") === item.tab;
   if (item.route === "radio") return route.name === "radio" && (route.tab ?? "stations") === item.tab;
+  if (item.route === "landing") return route.name === "landing" && (route.tab ?? "content") === item.tab;
   return route.name === item.route || (item.route === "channels" && route.name === "channel");
 }
 
@@ -163,7 +171,7 @@ export function filterNav(
   return items
     .filter((item) => hasModule(modules, item.module))
     // The service's pages need an agent that says it has it: an agent older than editions is a Nodo, never the service.
-    .filter((item) => (item.module !== "service" && item.module !== "radio") || Boolean(modules?.includes(item.module)))
+    .filter((item) => (item.module !== "service" && item.module !== "landing" && item.module !== "radio") || Boolean(modules?.includes(item.module)))
     .filter((item) => !item.media || !withoutTv(modules))
     .filter((item) => !item.mediamtx || mediamtx !== false)
     .filter((item) => !item.adminOnly || isAdmin)
