@@ -18,6 +18,8 @@ import (
 	"unicode/utf8"
 
 	srt "github.com/datarhei/gosrt"
+
+	"nodo/agent/internal/auth"
 )
 
 const (
@@ -28,6 +30,7 @@ const (
 	failLimit     = 5
 	failWindow    = time.Minute
 	failBan       = time.Minute
+	failMax       = 10000 // addresses remembered at once
 )
 
 // server is the radio port: one listener for Icecast sources, listeners, playlists and status, and one for
@@ -43,6 +46,8 @@ type server struct {
 	addrs    map[string]int      // connections by addrKey
 	closed   bool
 	live     atomic.Int64 // listeners on the whole server
+	seatMu   sync.Mutex
+	seats    map[string]int // and by their key (seats.go)
 	started  time.Time
 	hls      hlsSessions
 	stopHLS  context.CancelFunc
@@ -93,7 +98,7 @@ func (m *Module) openPortLocked() {
 		m.srvErr = ""
 		return
 	}
-	s := &server{m: m, conns: map[net.Conn]string{}, addrs: map[string]int{}, srtConns: map[srt.Conn]struct{}{}, started: time.Now(),
+	s := &server{m: m, conns: map[net.Conn]string{}, addrs: map[string]int{}, seats: map[string]int{}, srtConns: map[srt.Conn]struct{}{}, started: time.Now(),
 		hls: hlsSessions{all: map[string]*hlsSession{}, addr: map[string]int{}}}
 	cfg := m.st.Settings
 	ln, err := net.Listen("tcp", m.addr(cfg.Port))
@@ -320,35 +325,52 @@ type authFail struct {
 	until time.Time
 }
 
-// banned says whether an address must wait after too many wrong passwords.
+// banned says whether an address must wait after wrong passwords. Whoever has IPv6 has a whole /64 to guess from: it
+// counts as one.
 func (m *Module) banned(ip string) bool {
 	m.failsMu.Lock()
 	defer m.failsMu.Unlock()
-	f := m.fails[ip]
+	f := m.fails[auth.NetKey(ip)]
 	return f != nil && time.Now().Before(f.until)
 }
 
 func (m *Module) failed(ip string) {
 	m.failsMu.Lock()
 	defer m.failsMu.Unlock()
-	now := time.Now()
-	f := m.fails[ip]
+	now, key := time.Now(), auth.NetKey(ip)
+	f := m.fails[key]
 	if f == nil || now.Sub(f.first) > failWindow {
+		if f == nil && len(m.fails) >= failMax && !m.failRoomLocked(now) {
+			return // every place is of someone who waits
+		}
 		f = &authFail{first: now}
-		m.fails[ip] = f
+		m.fails[key] = f
 	}
 	f.n++
 	if f.n >= failLimit {
 		f.until = now.Add(failBan)
 		m.log.Warn("too many wrong source passwords", "ip", ip)
 	}
-	if len(m.fails) > 10000 { // forget old entries so the map stays small
-		for k, v := range m.fails {
-			if now.After(v.until) && now.Sub(v.first) > failWindow {
+}
+
+// failRoomLocked forgets the old failures and, if that is not enough, those of whoever does not wait yet. It looks at
+// most once a second, and says whether there is a place. m.failsMu is held.
+func (m *Module) failRoomLocked(now time.Time) bool {
+	if now.Sub(m.failsSwept) < time.Second {
+		return false
+	}
+	m.failsSwept = now
+	for _, all := range []bool{false, true} {
+		for k, f := range m.fails {
+			if now.After(f.until) && (all || now.Sub(f.first) > failWindow) {
 				delete(m.fails, k)
 			}
 		}
+		if len(m.fails) < failMax {
+			return true
+		}
 	}
+	return false
 }
 
 // source takes an Icecast source: SOURCE (Icecast 1/2) or PUT (Icecast 2.4+) with Basic auth.

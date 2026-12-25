@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -79,6 +81,11 @@ type Booth struct {
 	rem   *remote
 	voice *voice
 	upd   updater
+	// cloud says it is reached with a browser, from anywhere (setCloud).
+	cloud bool
+	// loginMod and loginSize are the settings file's when its password was last read (login).
+	loginMod  time.Time
+	loginSize int64
 }
 
 // Open loads the settings at path (or starts empty) for an engine that encodes with ffmpeg.
@@ -197,11 +204,29 @@ func (b *Booth) Settings() Settings {
 	return s
 }
 
+// setCloud says the booth is a cloud one, whose settings anybody signed in changes from far.
+func (b *Booth) setCloud() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.cloud = true
+}
+
+// check validates settings from outside, new or from a copy, and fills their defaults.
+func (b *Booth) check(s *Settings) error {
+	b.mu.Lock()
+	cloud := b.cloud
+	b.mu.Unlock()
+	if f := s.TitleFile; cloud && f != "" && !strings.EqualFold(filepath.Ext(f), ".txt") {
+		return errors.New("the title file of a cloud booth is a .txt") // its first line is shown to everybody
+	}
+	return s.Check()
+}
+
 // Apply checks new settings and saves them. A running engine takes them without stopping what did not change (an
 // output that stays the same keeps its listeners); otherwise the engine starts with them. The login and on the
 // air, the tunnel, the monitor and the window stay as they were.
 func (b *Booth) Apply(s Settings) error {
-	if err := s.Check(); err != nil {
+	if err := b.check(&s); err != nil {
 		return err
 	}
 	b.mu.Lock()

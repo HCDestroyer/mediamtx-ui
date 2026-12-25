@@ -5,21 +5,13 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"net"
 	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 	"unicode"
 
 	"nodo/agent/internal/httpx"
-)
-
-const (
-	writesPerMinute = 10
-	readsPerMinute  = 120
-	rateWindow      = time.Minute
 )
 
 var (
@@ -27,65 +19,6 @@ var (
 	idRe    = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
 	colorRe = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 )
-
-type window struct {
-	start time.Time
-	n     int
-}
-
-// hit counts one event for key and tells whether it is within max for the current minute, and if not, how long until
-// the next one. The caller holds mu.
-func (m *Module) hit(key string, max int, now time.Time) (bool, time.Duration) {
-	if len(m.rate) > 20000 {
-		for k, w := range m.rate {
-			if now.Sub(w.start) > rateWindow {
-				delete(m.rate, k)
-			}
-		}
-	}
-	w := m.rate[key]
-	if w == nil || now.Sub(w.start) >= rateWindow {
-		w = &window{start: now}
-		m.rate[key] = w
-	}
-	w.n++
-	if w.n > max {
-		return false, rateWindow - now.Sub(w.start)
-	}
-	return true, 0
-}
-
-// allow counts a public request of the caller's address; false has already answered 429.
-func (m *Module) allow(w http.ResponseWriter, r *http.Request, write bool) bool {
-	kind, max := "r:", readsPerMinute
-	if write {
-		kind, max = "w:", writesPerMinute
-	}
-	m.mu.Lock()
-	ok, wait := m.hit(kind+clientIP(r), max, m.now())
-	m.mu.Unlock()
-	if !ok {
-		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-		httpx.WriteError(w, http.StatusTooManyRequests, "demasiados envíos, espera un minuto")
-	}
-	return ok
-}
-
-// clientIP is the caller's address. Behind a reverse proxy on this machine or on the private network it is the last
-// X-Forwarded-For hop: the one the proxy itself wrote, so a visitor cannot dodge the limit by sending the header.
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	if ip := net.ParseIP(host); ip != nil && (ip.IsLoopback() || ip.IsPrivate()) {
-		hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
-		if f := net.ParseIP(strings.TrimSpace(hops[len(hops)-1])); f != nil {
-			return f.String()
-		}
-	}
-	return host
-}
 
 // decodePublic reads a visitor's JSON body of at most publicBody bytes. Unknown fields are ignored: an older or newer
 // landing still gets through. On failure it has already answered 400.

@@ -24,7 +24,7 @@ const (
 	connPerAddr = 2000
 )
 
-var errHead = errors.New("the request is too long")
+var errHead = errors.New("the headers are too long")
 
 // headLimit reads a connection and stops after left bytes; a negative left is no limit.
 type headLimit struct {

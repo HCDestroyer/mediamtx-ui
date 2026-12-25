@@ -1,6 +1,7 @@
 package radio
 
 import (
+	"cmp"
 	"context"
 	"encoding/binary"
 	"fmt"
@@ -13,6 +14,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"nodo/agent/internal/auth"
 )
 
 // HLS: the same audio as a list of short files, which phones follow from one network to another and web caches can
@@ -28,7 +31,8 @@ const (
 	hlsList   = 6               // segments in a playlist
 	hlsKept   = hlsList + 4     // segments served: slow players still ask for the ones that left the list
 	hlsIdle   = 25 * time.Second
-	// hlsPerAddr is the players of one address: phone companies put many behind the same one.
+	// hlsPerAddr is the players of one address (a /64 in IPv6): phone companies put many behind the same one. The
+	// places left decide before that (seats.go).
 	hlsPerAddr = 500
 )
 
@@ -321,7 +325,8 @@ func (s *server) hlsFile(c net.Conn, req *http.Request, st Station, mt *mount, f
 // playlist once and leaving takes no place.
 type hlsSession struct {
 	l    *listener
-	in   bool // counted as a listener of mt
+	from string // the address it counts for in hlsSessions
+	in   bool   // counted as a listener of mt
 	mt   *mount
 	seen time.Time
 	seq  uint64 // the last segment listed to it
@@ -337,7 +342,8 @@ type hlsSessions struct {
 // hlsListener notes that a player asked for a playlist; false when there is no room for one more.
 func (s *server) hlsListener(c net.Conn, req *http.Request, st Station, mt *mount) bool {
 	id := req.URL.Query().Get("s")
-	ip, agent := clientIP(c, req.Header), req.Header.Get("User-Agent")
+	ip, agent, key := clientIP(c, req.Header), req.Header.Get("User-Agent"), listenerKey(c, req.Header)
+	from := cmp.Or(key, auth.NetKey(ip))
 	if !hlsSessionRe.MatchString(id) {
 		id = ip + " " + agent // whoever opened the playlist itself
 	}
@@ -346,21 +352,24 @@ func (s *server) hlsListener(c net.Conn, req *http.Request, st Station, mt *moun
 	defer h.mu.Unlock()
 	x := h.all[id]
 	if x == nil {
-		if h.addr[ip] >= hlsPerAddr || s.full() {
+		if h.addr[from] >= hlsPerAddr || !s.hasSeat(key) {
 			return false
 		}
-		if !mt.room(st.MaxListeners) || len(h.all) >= connMax {
+		if !mt.room(key, st.MaxListeners) || len(h.all) >= connMax {
 			return false
 		}
-		x = &hlsSession{l: &listener{addr: ip, agent: agent, since: time.Now(), kick: func() {}}, mt: mt}
+		x = &hlsSession{from: from, l: &listener{addr: ip, key: key, agent: agent, since: time.Now(), kick: func() {}}, mt: mt}
 		h.all[id] = x
-		h.addr[ip]++
+		h.addr[from]++
 	} else if !x.in {
-		if s.full() || !mt.follow(x.l, true, st.MaxListeners) {
+		if !s.sit(x.l.key) {
+			return false
+		}
+		if !mt.follow(x.l, true, st.MaxListeners) {
+			s.stand(x.l.key)
 			return false
 		}
 		x.in, x.mt = true, mt
-		s.m.lic.listened(s.live.Add(1))
 	} else if x.mt != mt { // the player changed quality
 		if !mt.follow(x.l, false, 0) {
 			return false
@@ -382,25 +391,17 @@ func (s *server) hlsListener(c net.Conn, req *http.Request, st Station, mt *moun
 	return true
 }
 
-// room says whether one more listener fits.
-func (m *mount) room(limit int) bool {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	return !m.closed && (limit <= 0 || len(m.listeners) < limit)
-}
-
 // follow adds a listener that asks for files instead of reading the ring.
 func (m *mount) follow(l *listener, first bool, limit int) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.closed || (limit > 0 && len(m.listeners) >= limit) {
+	if !m.roomLocked(l.key, limit) {
 		return false
 	}
-	m.listeners[l] = struct{}{}
+	m.addLocked(l)
 	if first {
 		m.sessions++
 	}
-	m.peak = max(m.peak, len(m.listeners))
 	return true
 }
 
@@ -431,18 +432,11 @@ func (s *server) dropHLS(since time.Time) {
 		}
 		if x.in {
 			x.mt.leave(x.l)
-			s.live.Add(-1)
+			s.stand(x.l.key)
 		}
 		delete(h.all, id)
-		if h.addr[x.l.addr]--; h.addr[x.l.addr] <= 0 {
-			delete(h.addr, x.l.addr)
+		if h.addr[x.from]--; h.addr[x.from] <= 0 {
+			delete(h.addr, x.from)
 		}
 	}
-}
-
-// full says whether the server's or the license's listeners are all taken.
-func (s *server) full() bool {
-	live, cfg := s.live.Load(), s.m.settings()
-	limits, _ := s.m.lic.limits()
-	return (cfg.MaxListeners > 0 && live >= int64(cfg.MaxListeners)) || (limits.Listeners > 0 && live >= int64(limits.Listeners))
 }

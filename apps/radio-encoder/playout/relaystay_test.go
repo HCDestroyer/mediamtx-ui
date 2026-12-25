@@ -100,9 +100,16 @@ func TestRelayWithNoEnd(t *testing.T) {
 	until("the spot", 4*time.Second, onAir(spot))
 	until("the station after the spot", 6*time.Second, onAir(at))
 	// What it had on the air survives a restart.
-	p.save()
+	// The station may be between songs of its own for an instant, kept in the queue instead: it is asked again.
 	var kept playerFile
-	loadJSON(p.statePath, &kept)
+	for range 20 {
+		p.save()
+		kept = playerFile{}
+		if loadJSON(p.statePath, &kept); kept.Current == at {
+			break
+		}
+		readFor(t, src, 100*time.Millisecond, nil)
+	}
 	if kept.Current != at || !kept.Items[""].Again {
 		t.Errorf("kept %q %+v", kept.Current, kept.Items)
 	}

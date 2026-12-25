@@ -71,6 +71,20 @@ func (b *Booth) HasPassword() bool {
 	return b.set.Login != nil
 }
 
+// login is the cloud booth's password now, also when the command changed it a moment ago.
+func (b *Booth) login() Login {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if st, err := os.Stat(b.path); err == nil && (!st.ModTime().Equal(b.loginMod) || st.Size() != b.loginSize) {
+		b.readLogin()
+		b.loginMod, b.loginSize = st.ModTime(), st.Size()
+	}
+	if b.set.Login == nil {
+		return Login{}
+	}
+	return *b.set.Login
+}
+
 func (b *Booth) checkPassword(password string) bool {
 	b.mu.Lock()
 	b.readLogin()

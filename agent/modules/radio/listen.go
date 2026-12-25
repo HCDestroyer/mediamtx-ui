@@ -44,6 +44,7 @@ var (
 // listener is someone playing a station.
 type listener struct {
 	addr, agent string
+	key         string // whom its place counts for (seats.go)
 	since       time.Time
 	bytes       atomic.Uint64
 	skips       atomic.Int64
@@ -63,25 +64,16 @@ type listener struct {
 func (m *mount) join(l *listener, burst time.Duration, max int) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.closed || (max > 0 && len(m.listeners) >= max) {
+	if !m.roomLocked(l.key, max) {
 		return false
 	}
 	l.pos = m.startLocked(burst)
 	if m.format == FormatOgg && len(m.hdr) > 0 && l.pos > m.hdrOff {
 		l.pend = append([]byte(nil), m.hdr...)
 	}
-	m.listeners[l] = struct{}{}
+	m.addLocked(l)
 	m.sessions++
-	if len(m.listeners) > m.peak {
-		m.peak = len(m.listeners)
-	}
 	return true
-}
-
-func (m *mount) leave(l *listener) {
-	m.mu.Lock()
-	delete(m.listeners, l)
-	m.mu.Unlock()
 }
 
 // readState is what a listener's read found besides the bytes.
@@ -160,7 +152,7 @@ func burstFor(req *http.Request, ms int) time.Duration {
 // listen streams a station to a player.
 func (s *server) listen(c net.Conn, req *http.Request, st Station, mt *mount) {
 	cfg := s.m.settings()
-	ip := clientIP(c, req.Header)
+	ip, key := clientIP(c, req.Header), listenerKey(c, req.Header)
 	mt.mu.RLock()
 	onAir, ctype, kbps, rate := mt.active != nil, mt.ctype, mt.kbps, mt.rate
 	var icy map[string]string
@@ -172,10 +164,11 @@ func (s *server) listen(c net.Conn, req *http.Request, st Station, mt *mount) {
 		respond(c, http.StatusNotFound, "text/plain", nil, "the station is off the air\n")
 		return
 	}
-	if s.full() {
+	if !mt.room(key, st.MaxListeners) || !s.sit(key) {
 		respond(c, http.StatusServiceUnavailable, "text/plain", nil, "the server is full\n")
 		return
 	}
+	defer s.stand(key)
 	metaint := 0
 	// Ogg carries its titles in its own pages; ICY blocks inside it would break the players.
 	if req.Header.Get("Icy-MetaData") == "1" && cfg.MetaInt > 0 && !strings.Contains(ctype, "ogg") {
@@ -229,7 +222,7 @@ func (s *server) listen(c net.Conn, req *http.Request, st Station, mt *mount) {
 		_ = tc.SetNoDelay(true)
 	}
 	var once sync.Once
-	l := &listener{addr: ip, agent: req.Header.Get("User-Agent"), since: time.Now(), done: make(chan struct{})}
+	l := &listener{addr: ip, key: key, agent: req.Header.Get("User-Agent"), since: time.Now(), done: make(chan struct{})}
 	l.kick = func() {
 		once.Do(func() {
 			c.Close()
@@ -239,8 +232,6 @@ func (s *server) listen(c net.Conn, req *http.Request, st Station, mt *mount) {
 	if !mt.join(l, burstFor(req, cfg.BurstMs), st.MaxListeners) {
 		return // the header is out: closing is the only answer left
 	}
-	s.m.lic.listened(s.live.Add(1))
-	defer s.live.Add(-1)
 	defer mt.leave(l)
 	go func() { // a player that hangs up is seen at once, not at the next write
 		var one [1]byte

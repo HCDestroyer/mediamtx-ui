@@ -41,13 +41,13 @@ async function send<T>(method: string, url: string, body: unknown): Promise<T> {
 }
 
 async function failure(r: Response): Promise<string> {
-  if (r.status === 429) return "Has enviado muchos datos seguidos. Espera un minuto y vuelve a intentarlo.";
   try {
     const j = (await r.json()) as { error?: string };
     if (j.error) return j.error;
   } catch {
     /* not JSON */
   }
+  if (r.status === 429) return "Has enviado muchos datos seguidos. Espera un poco y vuelve a intentarlo.";
   return "No se pudo enviar. Revisa tu conexión y vuelve a intentarlo.";
 }
 

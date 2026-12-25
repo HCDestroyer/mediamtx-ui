@@ -38,6 +38,15 @@ const (
 	skew      = 10 * time.Minute
 	// usageDays is how long the daily use is kept.
 	usageDays = 400
+	// maxSeen is the most Nodo of a license without a cap of its own: far more than any client has, and an end to what
+	// one that makes up Nodo can leave here.
+	maxSeen = 1000
+	// maxUsage is the most rows of use kept per license (20 Nodo with 6 servers fill it in 400 days); the oldest days go
+	// first.
+	maxUsage = 50000
+	// maxDayBytes and maxDaySessions are the most one Nodo may add to a server's day: 1 PiB is 100 Gbit/s all day long.
+	maxDayBytes    = 1 << 50
+	maxDaySessions = 100_000_000
 )
 
 var (
@@ -153,9 +162,10 @@ type Module struct {
 	// nonces seen lately, so a replayed request gets nothing new.
 	nonces map[string]time.Time
 	// rate counts requests per license and failed licenses per address, a minute at a time.
-	rate map[string]*window
-	now  func() time.Time
-	// dirty is use counted but not written yet (the apps' connections); saveTimer writes it within saveDelay.
+	rate  map[string]*window
+	swept time.Time // when a full rate was last looked through (rate.go)
+	now   func() time.Time
+	// dirty is use counted but not written yet (the apps' and the Nodo's); saveTimer writes it within saveDelay.
 	dirty     bool
 	saveTimer *time.Timer
 }

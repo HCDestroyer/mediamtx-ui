@@ -40,8 +40,9 @@ Panel (hecho): en esa edición el menú muestra Inicio (resumen y lo que hay que
 Equipos Nodo, Uso (con CSV) y Ajustes → Servicio; esconde señales, reproducción, conexiones y MediaMTX.
 
 Límites (hecho): 30 pedidos por minuto por licencia, y una dirección que prueba 10 licencias desconocidas en un
-minuto espera hasta que termine (`429` con `Retry-After`; detrás de un proxy en el mismo equipo cuenta el primer
-`X-Forwarded-For`). El uso se agrupa por día en la hora local del equipo del servicio.
+minuto espera hasta que termine (`429` con `Retry-After`; detrás de un proxy en el mismo equipo o en la red privada
+cuenta el último `X-Forwarded-For`, el que escribe el proxy: los anteriores los pone el cliente). El uso se agrupa por
+día en la hora local del equipo del servicio.
 
 No va en las versiones públicas (`EDITIONS` por defecto es `full site tv radio`). Para el equipo del servicio:
 `EDITIONS=service scripts/release.sh <versión>`, y arrancar con `-mediamtx-rtsp "" -mediamtx-api ""` detrás de

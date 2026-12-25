@@ -134,10 +134,19 @@ func (m *Module) postLead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.mu.Lock()
+	if !m.allowNew(w, r, "leads") {
+		m.mu.Unlock()
+		return
+	}
+	if !m.leadRoom() {
+		m.mu.Unlock()
+		m.log.Warn("no room for another request: close or delete some", "max", maxLeads)
+		refuse(w, http.StatusServiceUnavailable, 0, "ahora no podemos recibir más solicitudes por aquí, escríbenos por los datos de contacto")
+		return
+	}
 	l := Lead{ID: randomHex(8), Created: m.now().Unix(), Name: c.Name, Company: c.Company, Email: c.Email, Phone: c.Phone,
 		Interest: c.Interest, Message: c.Message, Status: "new"}
 	m.st.Leads = append(m.st.Leads, l)
-	m.pruneLeads()
 	err = m.save()
 	n := m.st.Settings.Notify
 	m.mu.Unlock()
@@ -238,6 +247,16 @@ func (m *Module) postOrder(w http.ResponseWriter, r *http.Request) {
 		fail(w, fmt.Errorf("%w: esa forma de pago no está disponible", ErrInvalid))
 		return
 	}
+	if !m.allowNew(w, r, "orders") {
+		m.mu.Unlock()
+		return
+	}
+	if !m.orderRoom() {
+		m.mu.Unlock()
+		m.log.Warn("no room for another order: delete the ones not needed", "max", maxOrders)
+		refuse(w, http.StatusServiceUnavailable, 0, "ahora no podemos recibir más pedidos por aquí, escríbenos por los datos de contacto")
+		return
+	}
 	now := m.now().Unix()
 	yearly := in.Yearly && p.Period == "month"
 	token := randomHex(24)
@@ -246,7 +265,6 @@ func (m *Module) postOrder(w http.ResponseWriter, r *http.Request) {
 		Method: in.Method, Customer: Customer{Name: c.Name, Company: c.Company, Email: c.Email, Phone: c.Phone}, Message: c.Message,
 		Status: "pending", History: []OrderEvent{{At: now, Status: "pending", By: "cliente"}}}
 	m.st.Orders = append(m.st.Orders, storedOrder{Order: o, TokenHash: hashToken(token)})
-	m.pruneOrders()
 	err = m.save()
 	v := m.view(o)
 	n := m.st.Settings.Notify
@@ -344,6 +362,11 @@ func (m *Module) putReceipt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o := &m.st.Orders[i].Order
+	if !m.receiptRoom(o.ID, int64(len(body))) {
+		m.log.Warn("no room for another receipt: delete orders not needed", "maxBytes", int64(receiptsMax))
+		refuse(w, http.StatusServiceUnavailable, 0, "ahora no podemos guardar más comprobantes, envíalo por los datos de contacto con la referencia "+o.Ref)
+		return
+	}
 	p := filepath.Join(m.dir, receiptDir, o.ID)
 	if err := os.WriteFile(p+".tmp", body, 0o600); err != nil {
 		fail(w, err)

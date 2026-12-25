@@ -69,8 +69,11 @@ type Module struct {
 
 	mu   sync.Mutex
 	st   state
-	rate map[string]*window
+	rate map[string]*window // what each address sent (limits.go)
+	hour map[string]*window // and what everybody did, by kind
 	now  func() time.Time
+	// swept is when a full rate was last looked through for room.
+	swept time.Time
 
 	// index is the landing's index.html with the SEO of the content, rendered again when it changes.
 	index indexCache
@@ -80,7 +83,7 @@ func (m *Module) Name() string { return "landing" }
 
 func (m *Module) Setup(h *module.Host) error {
 	m.log, m.dir = h.Log.With("module", "landing"), h.DataDir
-	m.rate = map[string]*window{}
+	m.rate, m.hour = map[string]*window{}, map[string]*window{}
 	if m.now == nil {
 		m.now = time.Now
 	}
@@ -249,34 +252,4 @@ func orderTotal(p Plan, yearly bool, yearlyDiscount float64) float64 {
 		base = p.Price * 12 * (1 - min(max(yearlyDiscount, 0), 90)/100)
 	}
 	return roundCents(base + p.Setup)
-}
-
-// pruneLeads keeps at most maxLeads, dropping the oldest closed ones first. The caller holds mu.
-func (m *Module) pruneLeads() {
-	for len(m.st.Leads) > maxLeads {
-		drop := 0
-		for i, l := range m.st.Leads {
-			if l.Status == "closed" {
-				drop = i
-				break
-			}
-		}
-		m.st.Leads = append(m.st.Leads[:drop], m.st.Leads[drop+1:]...)
-	}
-}
-
-// pruneOrders keeps at most maxOrders, dropping the oldest finished ones first (and their receipts). The caller
-// holds mu.
-func (m *Module) pruneOrders() {
-	for len(m.st.Orders) > maxOrders {
-		drop := 0
-		for i, o := range m.st.Orders {
-			if o.Status == "paid" || o.Status == "rejected" || o.Status == "cancelled" {
-				drop = i
-				break
-			}
-		}
-		_ = os.Remove(filepath.Join(m.dir, receiptDir, m.st.Orders[drop].ID))
-		m.st.Orders = append(m.st.Orders[:drop], m.st.Orders[drop+1:]...)
-	}
 }

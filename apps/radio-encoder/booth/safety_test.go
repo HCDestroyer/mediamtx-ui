@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"nodo/radioenc/engine"
 )
@@ -160,5 +161,48 @@ func TestCloudReadsOnlyLists(t *testing.T) {
 	do(t, c, "POST", srv.URL+"/api/login", `{"password":"una clave larga"}`)
 	if code, _ := do(t, c, "PUT", srv.URL+"/api/settings", `{"input":"tone","titleFile":"/etc/passwd"}`); code != 400 {
 		t.Fatalf("title file: %d", code)
+	}
+	// A copy that somebody changed goes through the same rule.
+	for file, want := range map[string]int{"/etc/passwd": 400, "/srv/radio/Ahora.TXT": 200, "": 200} {
+		copied := `{"kind":"nodo-radio-cabina","settings":{"input":"tone","titleFile":"` + file + `"}}`
+		if code, body := do(t, c, "POST", srv.URL+"/api/backup", copied); code != want || b.Settings().TitleFile != file && want == 200 {
+			t.Fatalf("a copy with the title file %q: %d %s", file, code, body)
+		}
+	}
+}
+
+func TestThePasswordCommandEndsTheSessions(t *testing.T) {
+	b, path := newBooth(t)
+	if err := b.SetPassword("the first one"); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(NewCloudServer(b, ui))
+	defer srv.Close()
+	c := client()
+	if code, _ := do(t, c, "POST", srv.URL+"/api/login", `{"password":"the first one"}`); code != 200 {
+		t.Fatalf("sign in: %d", code)
+	}
+	if err := b.SetTitle("algo"); err != nil { // the settings change all the time
+		t.Fatal(err)
+	}
+	if code, _ := do(t, c, "GET", srv.URL+"/api/state", ""); code != 200 {
+		t.Fatalf("signed in: %d", code)
+	}
+	time.Sleep(20 * time.Millisecond) // the command is another program: later than the last save
+	other, err := Open(path, "", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := other.SetPassword("the second one"); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := do(t, c, "GET", srv.URL+"/api/state", ""); code != 401 {
+		t.Fatalf("the old session after the command: %d", code)
+	}
+	if code, _ := do(t, c, "POST", srv.URL+"/api/login", `{"password":"the second one"}`); code != 200 {
+		t.Fatalf("sign in again: %d", code)
+	}
+	if code, _ := do(t, c, "GET", srv.URL+"/api/state", ""); code != 200 {
+		t.Fatalf("with the new password: %d", code)
 	}
 }

@@ -273,17 +273,20 @@ func TestServiceRateLimits(t *testing.T) {
 		t.Fatalf("next minute: %d", code)
 	}
 
-	// An address that tries unknown licenses waits, even with a good one, until the minute ends.
+	// An address that tries unknown licenses waits until the minute ends; the good license behind it does not.
 	for i := 0; i < failuresPerMinute; i++ {
 		if code, _ := s.ask(fmt.Sprintf("NODO-GUESS-%d", i), "/api/v1/relay/catalog", nodoB, nil); code != 401 {
 			t.Fatalf("guess %d: %d", i, code)
 		}
 	}
-	if code, _ := s.ask(lic.Key, "/api/v1/relay/catalog", nodoA, nil); code != http.StatusTooManyRequests {
+	if code, _ := s.ask("NODO-GUESS-X", "/api/v1/relay/catalog", nodoB, nil); code != http.StatusTooManyRequests {
 		t.Fatalf("address after too many guesses: %d", code)
 	}
-	s.now = s.now.Add(time.Minute)
 	if code, _ := s.ask(lic.Key, "/api/v1/relay/catalog", nodoA, nil); code != 200 {
+		t.Fatalf("a good license behind that address: %d", code)
+	}
+	s.now = s.now.Add(time.Minute)
+	if code, _ := s.ask("NODO-GUESS-X", "/api/v1/relay/catalog", nodoB, nil); code != 401 {
 		t.Fatalf("address after the minute: %d", code)
 	}
 }

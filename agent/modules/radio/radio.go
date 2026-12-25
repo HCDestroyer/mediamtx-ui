@@ -179,8 +179,9 @@ type Module struct {
 	// addr builds the listen address of a port; tests listen on 127.0.0.1:0.
 	addr func(port int) string
 
-	fails   map[string]*authFail
-	failsMu sync.Mutex
+	fails      map[string]*authFail
+	failsSwept time.Time // when a full fails was last looked through for room
+	failsMu    sync.Mutex
 
 	cancel     context.CancelFunc
 	tickerDone chan struct{}

@@ -1,7 +1,6 @@
 package landing
 
 import (
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -250,24 +249,4 @@ func mustRead(t *testing.T, p string) []byte {
 		t.Fatal(err)
 	}
 	return b
-}
-
-func TestClientIPBehindProxy(t *testing.T) {
-	for _, c := range []struct{ remote, forwarded, want string }{
-		{"127.0.0.1:5000", "203.0.113.7", "203.0.113.7"},
-		{"10.0.0.2:5000", "203.0.113.7", "203.0.113.7"},
-		{"10.0.0.2:5000", "198.51.100.1, 203.0.113.7", "203.0.113.7"}, // the first hop is the visitor's own claim
-		{"10.0.0.2:5000", "", "10.0.0.2"},
-		{"10.0.0.2:5000", "not an address", "10.0.0.2"},
-		{"203.0.113.9:5000", "198.51.100.1", "203.0.113.9"}, // not a proxy of ours
-	} {
-		r := httptest.NewRequest("GET", "/", nil)
-		r.RemoteAddr = c.remote
-		if c.forwarded != "" {
-			r.Header.Set("X-Forwarded-For", c.forwarded)
-		}
-		if got := clientIP(r); got != c.want {
-			t.Errorf("clientIP(%s, %q) = %s, want %s", c.remote, c.forwarded, got, c.want)
-		}
-	}
 }

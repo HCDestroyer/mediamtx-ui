@@ -3,6 +3,8 @@ package engine
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -20,7 +22,7 @@ func (e *Engine) WatchTitleFile(ctx context.Context, path string) {
 	t := time.NewTicker(titleEvery)
 	defer t.Stop()
 	for {
-		if b, err := os.ReadFile(path); err == nil {
+		if b, err := readTitleFile(path); err == nil {
 			if title := readTitle(b); title != "" && title != last {
 				last = title
 				e.SetTitle(ctx, title)
@@ -32,6 +34,26 @@ func (e *Engine) WatchTitleFile(ctx context.Context, path string) {
 		case <-t.C:
 		}
 	}
+}
+
+// titleFileMax is how much of the file is read: a title is its first line.
+const titleFileMax = 4 << 10
+
+// readTitleFile reads the beginning of a plain file: a device or a pipe could last for ever.
+func readTitleFile(path string) ([]byte, error) {
+	st, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, errors.New("the title file is not a file")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, titleFileMax))
 }
 
 func readTitle(b []byte) string {

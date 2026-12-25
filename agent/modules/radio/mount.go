@@ -144,6 +144,7 @@ type mount struct {
 	switches  uint64
 	airOff    uint64 // where the ring was at the last switch
 	listeners map[*listener]struct{}
+	seats     map[string]int // listeners by their key (seats.go)
 	peak      int
 	// silence is how long an input may stay silent before the next one takes the air; 0 is off. notify tells the
 	// module when an input goes silent or gets its sound back.
@@ -155,7 +156,7 @@ type mount struct {
 
 func newMount(id string, log *slog.Logger) *mount {
 	return &mount{id: id, log: log, data: make([]byte, ringSize), wake: make(chan struct{}), changed: make(chan struct{}),
-		listeners: map[*listener]struct{}{}}
+		listeners: map[*listener]struct{}{}, seats: map[string]int{}}
 }
 
 // addFeeder puts a source on the station; it takes the air when it has the highest priority among those alive.

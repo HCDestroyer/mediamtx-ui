@@ -32,6 +32,7 @@ type indexCache struct {
 	key       string
 	body, gz  []byte
 	etag      string
+	policy    string
 	loaded    bool
 	src       []byte
 	fileFound bool
@@ -103,6 +104,7 @@ func (m *Module) serveIndex(w http.ResponseWriter, r *http.Request) {
 	if key := title + "\x00" + desc; c.body == nil || c.key != key {
 		c.key, c.body = key, renderIndex(c.src, title, desc)
 		c.etag = `"` + hashToken(string(c.body))[:16] + `"`
+		c.policy = web.Policy(c.body)
 		c.gz = nil
 		if len(c.body) > 512 {
 			var buf bytes.Buffer
@@ -112,13 +114,14 @@ func (m *Module) serveIndex(w http.ResponseWriter, r *http.Request) {
 			c.gz = buf.Bytes()
 		}
 	}
-	body, gz, etag := c.body, c.gz, c.etag
+	body, gz, etag, policy := c.body, c.gz, c.etag, c.policy
 	c.mu.Unlock()
 
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-cache")
 	h.Set("X-Content-Type-Options", "nosniff")
+	web.SecurePage(h, policy)
 	h.Set("ETag", etag)
 	if r.Header.Get("If-None-Match") == etag {
 		w.WriteHeader(http.StatusNotModified)

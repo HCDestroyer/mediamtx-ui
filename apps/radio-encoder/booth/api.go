@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -42,19 +41,20 @@ type Server struct {
 	key   string // the window's key
 
 	mu       sync.Mutex
-	sessions map[string]time.Time
+	sessions map[string]session
 	fails    map[string][]time.Time
 	hashing  chan struct{} // one password checked at a time: each takes a while of processor, which the mixer needs
 }
 
 // NewWindowServer serves the window; Enter is the first address the window opens.
 func NewWindowServer(b *Booth, ui fs.FS) *Server {
-	return &Server{b: b, ui: ui, key: randomHex(32), sessions: map[string]time.Time{}, fails: map[string][]time.Time{}}
+	return &Server{b: b, ui: ui, key: randomHex(32), sessions: map[string]session{}, fails: map[string][]time.Time{}}
 }
 
 // NewCloudServer serves the cloud booth, behind its password.
 func NewCloudServer(b *Booth, ui fs.FS) *Server {
-	return &Server{b: b, ui: ui, cloud: true, sessions: map[string]time.Time{}, fails: map[string][]time.Time{}, hashing: make(chan struct{}, 1)}
+	b.setCloud()
+	return &Server{b: b, ui: ui, cloud: true, sessions: map[string]session{}, fails: map[string][]time.Time{}, hashing: make(chan struct{}, 1)}
 }
 
 // newRemoteServer serves the phones of the remote control, each with its token.
@@ -89,7 +89,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
-		s.startSession(w, r)
+		s.startSession(w, r, Login{})
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	case r.URL.Path == "/api/session":
 		if s.phone {
@@ -135,10 +135,6 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 	case "PUT /api/settings":
 		var set Settings
 		if !readJSON(w, r, &set) {
-			return
-		}
-		if f := set.TitleFile; s.cloud && f != "" && !strings.EqualFold(filepath.Ext(f), ".txt") {
-			http.Error(w, "the title file of a cloud booth is a .txt", http.StatusBadRequest) // its first line is shown
 			return
 		}
 		if err := s.b.Apply(set); err != nil {
@@ -322,23 +318,30 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &v) {
 		return
 	}
+	login := s.b.login() // before the check: were it changed meanwhile, the session would not outlive the change
 	if !s.rightPassword(w, r, v.Password, http.StatusUnauthorized) {
 		return
 	}
-	s.startSession(w, r)
+	s.startSession(w, r, login)
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
-func (s *Server) startSession(w http.ResponseWriter, r *http.Request) {
+// session is a signed-in browser.
+type session struct {
+	until time.Time
+	login Login // the cloud booth's password it signed in with: a new one, from here or the command, ends it
+}
+
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, login Login) {
 	id := randomHex(32)
 	s.mu.Lock()
 	now := time.Now()
-	for k, t := range s.sessions {
-		if now.After(t) {
+	for k, v := range s.sessions {
+		if now.After(v.until) {
 			delete(s.sessions, k)
 		}
 	}
-	s.sessions[id] = now.Add(sessionLife)
+	s.sessions[id] = session{now.Add(sessionLife), login}
 	s.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: id, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode,
 		Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", MaxAge: int(sessionLife.Seconds())})
@@ -350,9 +353,9 @@ func (s *Server) signedIn(r *http.Request) bool {
 		return false
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	t, ok := s.sessions[c.Value]
-	return ok && time.Now().Before(t)
+	v, ok := s.sessions[c.Value]
+	s.mu.Unlock()
+	return ok && time.Now().Before(v.until) && (!s.cloud || v.login == s.b.login())
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {

@@ -296,7 +296,8 @@ func dialStream(ctx context.Context, raw string) (net.Conn, *bufio.Reader, textp
 			c.Close()
 			return nil, nil, nil, err
 		}
-		br := bufio.NewReaderSize(c, readSize)
+		in := &headLimit{r: c, left: headMax}
+		br := bufio.NewReaderSize(in, readSize)
 		tp := textproto.NewReader(br)
 		line, err := tp.ReadLine()
 		if err != nil {
@@ -304,10 +305,14 @@ func dialStream(ctx context.Context, raw string) (net.Conn, *bufio.Reader, textp
 			return nil, nil, nil, fmt.Errorf("no answer: %w", err)
 		}
 		h, err := tp.ReadMIMEHeader()
-		if err != nil && len(h) == 0 && !strings.HasPrefix(line, "ICY") {
+		if err != nil && in.left == 0 { // the cut may fall inside a line, which then looks like a bad one
+			err, h = errHead, nil
+		}
+		if errors.Is(err, errHead) || err != nil && len(h) == 0 && !strings.HasPrefix(line, "ICY") {
 			c.Close()
 			return nil, nil, nil, fmt.Errorf("bad answer: %w", err)
 		}
+		in.left = -1
 		_ = c.SetDeadline(time.Time{})
 		code := 0
 		if f := strings.Fields(line); len(f) >= 2 {
@@ -454,7 +459,8 @@ func (m *Module) push(ctx context.Context, l *link, st Station, fw Forward, mt *
 		m.linkDown(l, "forward", key, err)
 		return
 	}
-	tp := textproto.NewReader(bufio.NewReader(c))
+	in := &headLimit{r: c, left: headMax}
+	tp := textproto.NewReader(bufio.NewReader(in))
 	line, err := tp.ReadLine()
 	if err != nil {
 		m.linkDown(l, "forward", key, fmt.Errorf("no answer: %w", err))
@@ -472,7 +478,10 @@ func (m *Module) push(ctx context.Context, l *link, st Station, fw Forward, mt *
 		m.linkDown(l, "forward", key, err)
 		return
 	}
-	_, _ = tp.ReadMIMEHeader()
+	if _, err := tp.ReadMIMEHeader(); err != nil && in.left == 0 {
+		m.linkDown(l, "forward", key, fmt.Errorf("bad answer: %w", errHead))
+		return
+	}
 	_ = c.SetDeadline(time.Time{})
 	l.up()
 	m.log.Info("forward connected", "link", key)

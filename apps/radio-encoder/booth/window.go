@@ -3,7 +3,6 @@ package booth
 import (
 	"errors"
 	"net/http"
-	"time"
 )
 
 // WindowSettings are the booth window's own, kept with the booth's settings.
@@ -135,8 +134,8 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	s.sessions = map[string]time.Time{}
+	s.sessions = map[string]session{}
 	s.mu.Unlock()
-	s.startSession(w, r)
+	s.startSession(w, r, s.b.login())
 	writeJSON(w, map[string]bool{"ok": true})
 }

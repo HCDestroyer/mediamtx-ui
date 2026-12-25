@@ -19,7 +19,7 @@ const (
 	AppsLicense = "apps"
 	// appsPerMinute is what one address may ask: a TV checks its server when it starts or the viewer types one.
 	appsPerMinute = 30
-	// saveDelay gathers the apps' connections into one write: many TVs turning on at once write the state once.
+	// saveDelay gathers the use into one write: many TVs turning on at once write the state once.
 	saveDelay = 30 * time.Second
 )
 
@@ -155,7 +155,7 @@ func (m *Module) flush() {
 		return
 	}
 	if err := m.save(); err != nil {
-		m.log.Warn("could not save the apps' use", "error", err)
+		m.log.Warn("could not save the use", "error", err)
 	}
 }
 

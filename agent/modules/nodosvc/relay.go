@@ -1,6 +1,7 @@
 package nodosvc
 
 import (
+	"cmp"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
@@ -77,6 +78,9 @@ type call struct {
 	refused string // a refusal that applies to every server (license expired, too many Nodo)
 	base    string // the service's address, for the logo links
 	now     time.Time
+	// save says the answer changed what the service must not forget (a new Nodo, an authorization): it is written at
+	// once. The rest, use and last seen, can wait saveDelay.
+	save bool
 }
 
 // relay checks a request (license, Nodo, nonce, time), runs the answer under the lock and signs it.
@@ -98,10 +102,17 @@ func (m *Module) relay(answer func(c *call) map[string]any) http.HandlerFunc {
 		}
 		m.mu.Lock()
 		now := m.now()
-		ip := clientIP(r)
-		if over, wait := m.over("ip:"+ip, failuresPerMinute, now); over {
+		// The failure limit is for unknown licenses only: a good one behind the same address must still get its answer.
+		// The keys are random and long, so telling them apart helps nobody to guess one.
+		lic, ok := m.licenseByKey(key)
+		if !ok {
+			allowed, wait := m.hit("ip:"+clientIP(r), failuresPerMinute, now)
 			m.mu.Unlock()
-			tooMany(w, wait)
+			if !allowed {
+				tooMany(w, wait)
+				return
+			}
+			httpx.WriteError(w, http.StatusUnauthorized, "unknown license")
 			return
 		}
 		if d := now.Sub(time.Unix(req.Time, 0)); d > skew || d < -skew {
@@ -119,14 +130,7 @@ func (m *Module) relay(answer func(c *call) map[string]any) http.HandlerFunc {
 			httpx.WriteError(w, http.StatusConflict, "nonce already used")
 			return
 		}
-		lic, ok := m.licenseByKey(key)
-		if !ok {
-			m.hit("ip:"+ip, failuresPerMinute, now)
-			m.mu.Unlock()
-			httpx.WriteError(w, http.StatusUnauthorized, "unknown license")
-			return
-		}
-		if allowed, wait := m.hit("lic:"+m.st.Licenses[lic].ID, licensePerMinute, now); !allowed {
+		if allowed, wait := m.hit(licenseRate+m.st.Licenses[lic].ID, licensePerMinute, now); !allowed {
 			m.mu.Unlock()
 			tooMany(w, wait)
 			return
@@ -138,20 +142,23 @@ func (m *Module) relay(answer func(c *call) map[string]any) http.HandlerFunc {
 		switch {
 		case !l.active(now):
 			c.refused = "licencia_vencida"
-		case !known && l.MaxNodos > 0 && m.nodosOf(l.ID) >= l.MaxNodos:
+		case !known && m.nodosOf(l.ID) >= cmp.Or(l.MaxNodos, maxSeen):
 			c.refused = "limite_nodos"
 		}
 		if c.refused == "" {
 			if !known {
 				m.st.Seen = append(m.st.Seen, Seen{License: l.ID, Nodo: req.Nodo, First: now.Unix()})
 				seen = len(m.st.Seen) - 1
+				c.save = true
 			}
 			s := &m.st.Seen[seen]
 			s.Last, s.Version = now.Unix(), cleanText(req.Version, 40)
 		}
 		c.seen = seen
 		out := answer(c)
-		if err := m.save(); err != nil {
+		if !c.save {
+			m.saveSoon()
+		} else if err := m.save(); err != nil {
 			m.log.Warn("could not save the service state", "error", err)
 		}
 		m.mu.Unlock()
@@ -245,6 +252,7 @@ func (m *Module) answerAuthorize(c *call) map[string]any {
 			s.Servers = map[string]int64{}
 		}
 		s.Servers[id] = v.Until
+		c.save = true
 	}
 	out := map[string]any{"id": v.ID, "allowed": v.Allowed, "code": v.Code, "message": v.Message}
 	if v.Allowed {
@@ -256,6 +264,11 @@ func (m *Module) answerAuthorize(c *call) map[string]any {
 func (m *Module) answerCheck(c *call) map[string]any {
 	list := []verdict{}
 	now := map[string]int64{}
+	var had map[string]int64 // what this Nodo was authorized for until this check
+	if c.seen >= 0 {
+		had = m.st.Seen[c.seen].Servers
+	}
+	counted := map[string]bool{}
 	for _, s := range c.req.Servers {
 		if !idRe.MatchString(s.ID) {
 			continue
@@ -265,8 +278,10 @@ func (m *Module) answerCheck(c *call) map[string]any {
 		if v.Allowed {
 			now[s.ID] = v.Until
 		}
-		// The use counts even when the server is refused now: it went through while it was authorized.
-		if c.refused != "limite_nodos" && (s.Bytes > 0 || s.Sessions > 0) {
+		// The use counts even when the server is refused now, if it went through while it was authorized; that of any
+		// other server is made up. Each server once.
+		if _, was := had[s.ID]; (was || v.Allowed) && !counted[s.ID] && (s.Bytes > 0 || s.Sessions > 0) {
+			counted[s.ID] = true
 			m.addUsage(c, s)
 		}
 	}
@@ -276,25 +291,38 @@ func (m *Module) answerCheck(c *call) map[string]any {
 	return map[string]any{"servers": list}
 }
 
+// addUsage adds what a Nodo reports for a server to its day. The caller holds mu.
 func (m *Module) addUsage(c *call, s relayServer) {
 	// Days in the service's own time zone: what the operator calls "today".
 	day := c.now.Format("2006-01-02")
 	lic := m.st.Licenses[c.lic].ID
-	found := false
-	for i := range m.st.Usage {
+	add := func(u *Usage) {
+		u.Bytes += min(max(s.Bytes, 0), maxDayBytes-min(u.Bytes, maxDayBytes))
+		u.Sessions += min(max(s.Sessions, 0), maxDaySessions-min(u.Sessions, maxDaySessions))
+	}
+	for i := len(m.st.Usage) - 1; i >= 0 && m.st.Usage[i].Day >= day; i-- { // today's are the last ones
 		u := &m.st.Usage[i]
 		if u.Day == day && u.License == lic && u.Nodo == c.req.Nodo && u.Server == s.ID {
-			u.Bytes += max(s.Bytes, 0)
-			u.Sessions += max(s.Sessions, 0)
-			found = true
-			break
+			add(u)
+			return
 		}
 	}
-	if !found {
-		m.st.Usage = append(m.st.Usage, Usage{Day: day, License: lic, Nodo: c.req.Nodo, Server: s.ID, Bytes: max(s.Bytes, 0), Sessions: max(s.Sessions, 0)})
+	oldest, rows := c.now.AddDate(0, 0, -usageDays).Format("2006-01-02"), 0
+	for _, u := range m.st.Usage {
+		if u.License == lic {
+			rows++
+		}
 	}
-	oldest := c.now.AddDate(0, 0, -usageDays).Format("2006-01-02")
-	m.st.Usage = slices.DeleteFunc(m.st.Usage, func(u Usage) bool { return u.Day < oldest })
+	m.st.Usage = slices.DeleteFunc(m.st.Usage, func(u Usage) bool {
+		if u.License == lic && rows >= maxUsage {
+			rows--
+			return true
+		}
+		return u.Day < oldest
+	})
+	u := Usage{Day: day, License: lic, Nodo: c.req.Nodo, Server: s.ID}
+	add(&u)
+	m.st.Usage = append(m.st.Usage, u)
 }
 
 func (m *Module) publicLogo(w http.ResponseWriter, r *http.Request) {

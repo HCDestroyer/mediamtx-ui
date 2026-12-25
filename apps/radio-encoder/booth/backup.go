@@ -74,7 +74,7 @@ func (b *Booth) Restore(raw []byte) error {
 	if json.Unmarshal(raw, &v) != nil || v.Kind != backupKind {
 		return errors.New("that file is not a copy of a booth's settings")
 	}
-	if err := v.Settings.Check(); err != nil {
+	if err := b.check(&v.Settings); err != nil {
 		return fmt.Errorf("the copy's settings: %w", err)
 	}
 	files := map[string][]byte{}
