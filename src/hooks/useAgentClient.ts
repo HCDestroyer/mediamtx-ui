@@ -4,6 +4,7 @@ import { DEMO_AGENT_TOKEN, DEMO_AGENT_URL } from "../core/agent/demo";
 import { agentTransportFor } from "../core/transport";
 import type { AgentConfig, Server } from "../core/types";
 import { selectActiveServer, useServers } from "../store/servers";
+import { requestPassword } from "../store/confirmPassword";
 import { requestTwoFactorCode } from "../store/twoFactor";
 
 /** Demo servers always use the built-in simulated agent. */
@@ -19,6 +20,7 @@ export function clientFor(server: Server, agent: AgentConfig): AgentClient {
       ? { credentials: { username: agent.username, password: agent.password ?? "" } }
       : { token: agent.token }),
     promptCode: requestTwoFactorCode,
+    promptPassword: requestPassword,
     transport: agentTransportFor(server),
   });
 }

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { ApiClient } from "./mediamtx/api";
 import { detectHookKeys } from "./mediamtx/pathConf";
@@ -16,6 +17,19 @@ describe("buildFfmpegCommand", () => {
         "-b:v 2500k -maxrate 2500k -bufsize 5000k -g 60 -c:a copy " +
         "-f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/canal63_720",
     );
+  });
+
+  it("is the one command the agent lets an operator set", () => {
+    // The agent refuses any other command from an operator (agent/internal/api/pathguard.go). Change both together.
+    const go = readFileSync("agent/internal/api/pathguard.go", "utf8").replace(/\r/g, "");
+    const block = /transcodeCommand = regexp\.MustCompile\(([\s\S]*?)\)\n\n/.exec(go)![1]!;
+    const name = /const safeName = `([^`]+)`/.exec(go)![1]!;
+    const allowed = new RegExp(block.replace(/safeName/g, `\`${name}\``).match(/`[^`]*`/g)!.map((p) => p.slice(1, -1)).join(""));
+    for (const encoder of ["libx264", "h264_nvenc"] as const)
+      for (const resolution of RESOLUTIONS)
+        for (const origin of ["canal63", "cams/patio.1"])
+          expect(buildFfmpegCommand({ origin, resolution, encoder, rtspPort: 8554 })).toMatch(allowed);
+    expect("touch /tmp/x").not.toMatch(allowed);
   });
 
   it("defaults to 720p", () => {

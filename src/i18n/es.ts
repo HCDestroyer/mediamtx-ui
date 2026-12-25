@@ -3,7 +3,7 @@ import { channels, detail, edit, transcode, del, forward, unsaved } from "./es/c
 import { connections, entry, connect, servers, addressOptions } from "./es/connections";
 import { services, astraImport, agentAccount } from "./es/services";
 import { play, system, binaries, config, help, nodeName, settings } from "./es/system";
-import { slate, tunnels, nodeConfig, auth, twoFactor, account, profile } from "./es/node";
+import { slate, tunnels, nodeConfig, auth, twoFactor, confirmPassword, account, profile } from "./es/node";
 import { softcam, multicast, satellite, inputPids } from "./es/sources";
 import { iptv } from "./es/iptv";
 import { resellers, users, audit } from "./es/admin";
@@ -57,6 +57,7 @@ export const es = {
   nodeConfig,
   auth,
   twoFactor,
+  confirmPassword,
   account,
   profile,
   softcam,

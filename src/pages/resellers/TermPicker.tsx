@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ToggleButton } from "@heroui/react";
 import { Choice } from "../../components/Choice";
 import { fromDateInput } from "../../core/agent/iptv/subscribers";
-import { termPrice, type Term } from "../../core/agent/resellers";
+import { termPrice, upgradePrice, type Price, type Term } from "../../core/agent/resellers";
 import { fmt } from "../../i18n/es";
 import { credits, day, Field, R } from "./shared";
 
@@ -32,7 +32,7 @@ const option = (selected: boolean) =>
  * expires is the current end of a line being renewed. It says what is wrong instead of a price when it cannot be sold.
  */
 export function TermPicker({ state, price, have, now, expires = 0 }: {
-  state: TermState; price: { credits: number; forever?: number } | undefined; have: number; now: number; expires?: number;
+  state: TermState; price: Price | undefined; have: number; now: number; expires?: number;
 }) {
   const { kind, setKind, months, setMonths, until, setUntil, term } = state;
   const forever = Boolean(price?.forever);
@@ -49,6 +49,7 @@ export function TermPicker({ state, price, have, now, expires = 0 }: {
     const ends = quote.ends ? fmt(R.endsOn, { date: day(quote.ends) }) : `${R.endsNever} ${R.foreverOnce}`;
     status = { text: `${fmt(R.cost, { credits: credits(quote.cost), left: have - quote.cost })} ${ends}`, bad: false };
   }
+  const extra = price && quote && kind !== "forever" ? upgradePrice(price.was, price.credits, now, expires) : 0;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-2">
@@ -60,12 +61,13 @@ export function TermPicker({ state, price, have, now, expires = 0 }: {
       {kind === "other" ? <Field label={R.monthsCount} value={months} onChange={setMonths} help={R.monthsCountHelp} mode="numeric" autoFocus testId="term-months" /> : null}
       {kind === "until" ? <Field label={R.untilDate} value={until} onChange={setUntil} help={R.untilHelp} type="date" testId="term-until" /> : null}
       <p className={`text-sm ${status.bad ? "text-[var(--danger)]" : ""}`} role="status" data-testid="term-status">{status.text}</p>
+      {extra > 0 ? <p className="text-xs text-[var(--muted)]">{fmt(R.upgradeNote, { credits: credits(extra) })}</p> : null}
     </div>
   );
 }
 
 /** Whether the picked term can be paid: a price, a valid term and enough credits. */
-export function termOk(state: TermState, price: { credits: number; forever?: number } | undefined, have: number, now: number, expires = 0): boolean {
+export function termOk(state: TermState, price: Price | undefined, have: number, now: number, expires = 0): boolean {
   const q = price && state.term ? termPrice(price, state.term, now, expires) : null;
   return Boolean(q && q.cost <= have);
 }

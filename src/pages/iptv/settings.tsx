@@ -375,7 +375,7 @@ export function SettingsSection({ api, client, channels, config, isAdmin, host, 
   const saved = settingsPayload(base, settingsText(base));
   // Which parts hold a change, for the dots of the menu.
   const pick = (x: IptvConfig): Record<SettingsPart, unknown> => ({
-    server: [x.listen, x.extraPorts ?? [], (x.publicUrls ?? []).map((u) => u.trim()).filter(Boolean), x.serverName, x.supportPhone, !!x.monoLogos], payment: x.payment, guide: x.guideSources, alerts: x.alerts, cut: x.cutChannel,
+    server: [x.listen, x.extraPorts ?? [], (x.publicUrls ?? []).map((u) => u.trim()).filter(Boolean), (x.proxies ?? []).map((u) => u.trim()).filter(Boolean), x.serverName, x.supportPhone, !!x.monoLogos], payment: x.payment, guide: x.guideSources, alerts: x.alerts, cut: x.cutChannel,
     app: [x.multicastNetworks, x.wirelessNetworks, x.xtreamRelay ?? [], x.license ?? ""],
     blocks: [(x.blocks?.ips ?? []).map((s) => s.trim()).filter(Boolean), (x.blocks?.agents ?? []).map((s) => s.trim()).filter(Boolean)],
     argos: [x.argos.enabled, x.argos.allowIps, x.argos.url, x.argos.companyId, x.argos.outToken, x.argos.outSecret],
@@ -448,6 +448,13 @@ export function SettingsSection({ api, client, channels, config, isAdmin, host, 
               <Label>{T.set.publicUrls}</Label>
               <TextArea fullWidth rows={2} placeholder="https://tv.example" className="font-mono text-sm" />
               <p className="text-xs text-[var(--muted)]">{T.set.publicUrlsHelp}</p>
+            </TextField>
+          </div>
+          <div className="sm:col-span-2">
+            <TextField value={(c.proxies ?? []).join("\n")} onChange={(v) => setC({ ...c, proxies: v.split("\n") })} isDisabled={!isAdmin}>
+              <Label>{T.set.proxies}</Label>
+              <TextArea fullWidth rows={2} placeholder="10.0.0.5" className="font-mono text-sm" data-testid="iptv-proxies" />
+              <p className="text-xs text-[var(--muted)]">{T.set.proxiesHelp}</p>
             </TextField>
           </div>
           <div className="sm:col-span-2">

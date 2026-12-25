@@ -113,7 +113,8 @@ export function ExtendForm({ api, me, line, state, onDone, trial }: { api: MyApi
   const term = useTerm();
   const [busy, setBusy] = useState(false);
   const now = Date.now() / 1000;
-  const price = me.packages.find((p) => p.id === pkg);
+  const chosen = me.packages.find((p) => p.id === pkg);
+  const price = chosen && { ...chosen, was: trial ? undefined : me.packages.find((p) => p.id === line.packageId)?.credits };
   const save = async () => {
     setBusy(true);
     try {

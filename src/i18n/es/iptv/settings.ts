@@ -270,6 +270,8 @@ export const set = {
   relayOff: "No autorizado",
   relayUntil: "hasta el {date}",
   relayUnchecked: "Todavía sin revisar",
+  proxies: "Proxies de confianza",
+  proxiesHelp: "Dirección o red de tu proxy inverso (Nginx Proxy Manager), una por línea. Así Nodo ve la dirección real de cada abonado y los errores de contraseña de uno no frenan a los demás. No pongas aquí redes de abonados. Un proxy en este mismo equipo no hace falta anotarlo.",
   publicUrlsHelp: "Si entran por un proxy (Nginx Proxy Manager) o un NAT: una por línea, como https://tv.tuempresa.com o http://203.0.113.5:25461. Con ellas se arman las listas que descargas. Los reproductores reciben siempre los enlaces por la dirección que usaron.",
   ports: {
     label: "Puertos adicionales",

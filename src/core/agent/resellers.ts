@@ -95,7 +95,15 @@ export function monthsUntil(base: number, until: number): number {
  * What a term costs for a package of the reseller, for a line ending at expires (0: a new one), and when the line will
  * end (0: never). null when it cannot be sold: no price for good, a date already past or past the longest term.
  */
-export function termPrice(p: { credits: number; forever?: number }, term: Term, now: number, expires = 0): { cost: number; ends: number; months: number } | null {
+export function termPrice(p: Price, term: Term, now: number, expires = 0): { cost: number; ends: number; months: number } | null {
+  const q = plainPrice(p, term, now, expires);
+  return q && !("forever" in term) ? { ...q, cost: q.cost + upgradePrice(p.was, p.credits, now, expires) } : q;
+}
+
+/** The price of a package; was, when renewing onto another one, is the price per month of the one the line has. */
+export interface Price { credits: number; forever?: number; was?: number }
+
+function plainPrice(p: Price, term: Term, now: number, expires: number): { cost: number; ends: number; months: number } | null {
   const base = expires > now ? expires : now;
   if ("forever" in term) return p.forever ? { cost: p.forever, ends: 0, months: 0 } : null;
   if ("until" in term) {
@@ -107,6 +115,18 @@ export function termPrice(p: { credits: number; forever?: number }, term: Term, 
   const d = new Date(base * 1000);
   d.setMonth(d.getMonth() + term.months);
   return { cost: p.credits * term.months, ends: Math.floor(d.getTime() / 1000), months: term.months };
+}
+
+/**
+ * What moving a line to a dearer package adds for the time it already has paid: the difference for each month begun,
+ * as the agent charges it. was is the price of the package it has; without one (no longer sold) nothing is added.
+ */
+export function upgradePrice(was: number | undefined, is: number, now: number, expires: number): number {
+  if (was === undefined || is <= was || expires <= now) return 0;
+  let n = 1;
+  const at = (m: number) => { const d = new Date(now * 1000); d.setMonth(d.getMonth() + m); return d.getTime() / 1000; };
+  while (at(n) < expires && n < 1200) n++;
+  return (is - was) * n;
 }
 
 /** A password easy to read out over the phone: no look-alike characters, 12 long, from the browser's random source. */

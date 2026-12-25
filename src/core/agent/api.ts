@@ -9,11 +9,14 @@ export class AgentError extends Error {
   readonly status: number;
   /** Text sent by the agent, when there is one. */
   readonly detail: string | null;
-  constructor(status: number, message: string, detail: string | null) {
+  /** The agent wants the person's password again before this change. */
+  readonly confirm: boolean;
+  constructor(status: number, message: string, detail: string | null, confirm = false) {
     super(message);
     this.name = "AgentError";
     this.status = status;
     this.detail = detail;
+    this.confirm = confirm;
   }
 }
 
@@ -32,6 +35,11 @@ export interface AgentClientOptions {
    * previous code was wrong. Resolve with null to give up.
    */
   promptCode?: (retry: boolean) => Promise<string | null>;
+  /**
+   * Asked for the account's password when the agent wants it again for a change that hands over the whole server.
+   * `retry` is true when the previous one was wrong. Resolve with null to give up.
+   */
+  promptPassword?: (retry: boolean) => Promise<string | null>;
   transport?: Transport;
   timeoutMs?: number;
   /** For tests; defaults to the protocol of the page. */
@@ -276,7 +284,8 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
       const data = response.data;
       const detail =
         data && typeof data === "object" && "error" in data && typeof data.error === "string" ? data.error : null;
-      throw new AgentError(response.status, `HTTP ${response.status} on ${method} ${path}`, detail);
+      const confirm = Boolean(data && typeof data === "object" && "confirm" in data && data.confirm === true);
+      throw new AgentError(response.status, `HTTP ${response.status} on ${method} ${path}`, detail, confirm);
     }
     return response.data as T;
   }
@@ -321,8 +330,38 @@ export function createAgentClient(options: AgentClientOptions): AgentClient {
     throw new AgentError(401, "too many wrong codes", null);
   }
 
-  /** Authenticated call: session first, the API token as the alternative; one re-login on 401. */
+  /** Asks for the password and confirms the session with it; false when the person gives up. */
+  async function confirmSession(): Promise<boolean> {
+    if (!options.promptPassword) return false;
+    for (let retry = false; ; retry = true) {
+      const password = await options.promptPassword(retry);
+      if (password === null) return false;
+      try {
+        await send("POST", "/api/v1/auth/confirm", { password }, session);
+        return true;
+      } catch (error) {
+        if (!(error instanceof AgentError) || error.status !== 422) throw error; // 422: wrong password, again
+      }
+    }
+  }
+
+  /** Authenticated call; when the agent wants the password again, it is asked for and the call repeated once. */
   async function call<T>(
+    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
+    path: string,
+    body?: unknown,
+    timeoutMs?: number,
+  ): Promise<T> {
+    try {
+      return await signedCall<T>(method, path, body, timeoutMs);
+    } catch (error) {
+      if (!(error instanceof AgentError && error.confirm) || !(await confirmSession())) throw error;
+      return signedCall<T>(method, path, body, timeoutMs);
+    }
+  }
+
+  /** Session first, the API token as the alternative; one re-login on 401. */
+  async function signedCall<T>(
     method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
     path: string,
     body?: unknown,

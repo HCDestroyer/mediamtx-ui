@@ -266,6 +266,15 @@ export const auth = {
   biometricsFailed: "No se pudo verificar la huella o el rostro.",
 } as const;
 
+export const confirmPassword = {
+  title: "Confirma con tu contraseña",
+  body: "Este cambio da acceso a todo el servidor. Escribe la contraseña de tu cuenta; no se vuelve a pedir en 5 minutos.",
+  label: "Contraseña",
+  wrong: "Contraseña incorrecta.",
+  ok: "Confirmar",
+  cancel: "Cancelar",
+} as const;
+
 export const twoFactor = {
   promptTitle: "Verificación en dos pasos",
   promptBody: "Escribe el código de 6 dígitos de tu aplicación de autenticación para entrar.",

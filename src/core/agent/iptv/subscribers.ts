@@ -83,6 +83,8 @@ export interface IptvConfig { listen: string;
   extraPorts?: number[];
   /** How subscribers reach this server from outside (reverse proxy, NAT): lists and links are built with them. */
   publicUrls?: string[];
+  /** Reverse proxies in front of this server whose word about the caller's address is believed. */
+  proxies?: string[];
   /** Catalog ids of the servers «Otro servidor» may open through this Nodo (each authorized by the Nodo service). */
   xtreamRelay?: string[];
   /** What the Nodo service said about each relay server (answers only). */

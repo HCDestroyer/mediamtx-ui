@@ -25,6 +25,7 @@ const ConfigPage = lazy(() => import("./pages/ConfigPage"));
 const BinariesPage = lazy(() => import("./pages/BinariesPage"));
 const SystemPage = lazy(() => import("./pages/SystemPage"));
 const PlayPage = lazy(() => import("./pages/PlayPage"));
+import { ConfirmPasswordPrompt } from "./components/ConfirmPasswordPrompt";
 import { TwoFactorPrompt } from "./components/TwoFactorPrompt";
 import { useAccount, useAccountLoader } from "./store/account";
 import { useAgentInfoLoader, useHasModule, useNodeTitle } from "./store/agentInfo";
@@ -182,6 +183,7 @@ export default function App() {
         <Panel />
       </Gate>
       <TwoFactorPrompt />
+      <ConfirmPasswordPrompt />
       <ToastProvider placement="bottom end" />
     </ErrorBoundary>
   );

@@ -183,6 +183,36 @@ describe("agent client with username and password", () => {
     expect(logins()).toBe(3);
   });
 
+  it("asks for the password again when the agent wants it, and repeats the change once", async () => {
+    const calls: HttpRequest[] = [];
+    let confirmed = false;
+    const answers: Array<string | null> = ["mala", "buena"];
+    const retries: boolean[] = [];
+    const transport: Transport = async (r) => {
+      calls.push(r);
+      const at = r.url.replace("http://10.0.0.7:9998", "");
+      const reply = (status: number, data: unknown) => ({ status, ok: status < 300, data });
+      if (at === "/api/v1/auth/login") return reply(200, { token: "ses" });
+      if (at === "/api/v1/auth/confirm") {
+        confirmed = (r.body as { password: string }).password === "buena";
+        return confirmed ? reply(200, { until: 1 }) : reply(422, { error: "wrong password" });
+      }
+      return confirmed ? reply(200, {}) : reply(403, { error: "confirm this change with your password", confirm: true });
+    };
+    const make = () => createAgentClient({
+      baseUrl: "http://10.0.0.7:9998", credentials: { username: "ana", password: "x" }, transport, pageProtocol: "http:",
+      promptPassword: async (retry) => { retries.push(retry); return answers.shift() ?? null; },
+    });
+    await make().exportConfig(true);
+    expect(retries).toEqual([false, true]);
+    expect(calls.map((c) => c.url.split("/api/v1/")[1])).toEqual([
+      "auth/login", "config/export?secrets=1", "auth/confirm", "auth/confirm", "config/export?secrets=1",
+    ]);
+    // Giving up leaves the change undone, with the agent's reason.
+    confirmed = false;
+    await expect(make().exportConfig(true)).rejects.toMatchObject({ status: 403, confirm: true });
+  });
+
   it("prefers the API token when both are given", async () => {
     const calls: HttpRequest[] = [];
     const client = createAgentClient({

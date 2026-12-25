@@ -71,6 +71,15 @@ describe("sale terms", () => {
     expect(termPrice(p, { until: at(2027, 1, 20) }, now, ends)).toMatchObject({ months: 1, cost: 2 });
   });
 
+  it("a dearer package also charges the difference for the time left, as the agent does", () => {
+    const ends = at(2029, 0, 1); // about three years left
+    const months = monthsUntil(now, ends);
+    expect(termPrice({ credits: 10, was: 1 }, { months: 1 }, now, ends)?.cost).toBe(10 + 9 * months);
+    expect(termPrice({ credits: 1, was: 10 }, { months: 1 }, now, ends)?.cost).toBe(1);
+    expect(termPrice({ credits: 10, was: 1 }, { months: 1 }, now, now - 60)?.cost).toBe(10);
+    expect(termPrice({ credits: 10, forever: 40, was: 1 }, { forever: true }, now, ends)?.cost).toBe(40);
+  });
+
   it("history lines and passwords", () => {
     expect(moveLine("ana · 1 mes(es)")).toBe("ana · 1 mes");
     expect(moveLine("ana · 3 mes(es)")).toBe("ana · 3 meses");

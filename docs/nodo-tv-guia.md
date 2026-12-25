@@ -51,6 +51,12 @@ listas M3U y la guía XMLTV. Sirve para que una grilla con logos de mil colores 
 - Los reproductores guardan los logos un tiempo: tras cambiar el interruptor, puede hacer falta refrescar la lista en
   TiviMate o Smarters.
 
+## Detrás de un proxy
+
+Si los abonados entran por un proxy inverso en otro equipo (Nginx Proxy Manager), anota su dirección en **IPTV →
+Ajustes → Proxies de confianza**. Sin eso, Nodo ve a todos los abonados con la dirección del proxy, y los errores de
+contraseña de uno frenan a los demás. Un proxy en el mismo equipo no hace falta anotarlo. No pongas redes de abonados.
+
 ## Revendedores
 
 Un revendedor vende líneas por ti con créditos que le cargas, y en el panel solo ve las suyas.
@@ -86,6 +92,10 @@ un código al encenderse; el revendedor lo escribe (con o sin guion, en mayúscu
 quiere (Sala, Cuarto) y el TV entra solo con esa línea. La ventana lista los equipos de la línea con su tipo y cuándo se
 conectaron, y **Quitar** libera uno: deja de ver y vuelve a mostrar un código. Respeta el máximo de equipos del paquete
 y solo encuentra TVs que están esperando; varios códigos equivocados seguidos lo hacen esperar un momento.
+
+Al renovar con un paquete más caro se cobra también la diferencia de cada mes que la línea ya tenía pagado; la pantalla
+lo dice antes de confirmar. Una línea que cortó o dio de baja el operador, solo él la vuelve a activar, y un revendedor
+desactivado no puede cambiar nada.
 
 **Líneas de prueba** (desde la versión siguiente a v0.9.1): en el revendedor, **Líneas de prueba por día** dice cuántas
 líneas gratis de 24 horas puede abrir en cualquier periodo de 24 horas (0 = ninguna). El revendedor ve el botón
