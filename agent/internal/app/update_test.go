@@ -133,3 +133,44 @@ func TestUpdateSendsTheServiceEditionToItsPackage(t *testing.T) {
 		t.Fatalf("service update: %v", err)
 	}
 }
+
+func TestUpdateRefusesAPlainHTTPMirrorUnlessAccepted(t *testing.T) {
+	for _, c := range []struct {
+		base     string
+		insecure bool
+		ok       bool
+	}{
+		{defaultReleases, false, true},
+		{"https://mirror.example/nodo", false, true},
+		{"http://127.0.0.1:8080/nodo", false, true},
+		{"http://[::1]:8080", false, true},
+		{"http://localhost:8080", false, true},
+		{"http://192.0.2.10/nodo", false, false},
+		{"http://192.0.2.10/nodo", true, true},
+		{"HTTP://mirror.example/nodo", false, false},
+		{"http://127.0.0.1.mirror.example/nodo", false, false},
+		{"ftp://mirror.example", true, false},
+		{"mirror.example/nodo", true, false},
+	} {
+		if err := checkMirror(c.base, c.insecure); (err == nil) != c.ok {
+			t.Errorf("checkMirror(%q, %v) = %v", c.base, c.insecure, err)
+		}
+	}
+	defer func(e Edition) { edition = e }(edition)
+	edition = Edition{Name: "full"}
+	// Refused before anything is asked of the mirror, and the message carries the command that accepts it.
+	err := runUpdate([]string{"-check", "-base", "http://192.0.2.10/nodo"}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "update -base http://192.0.2.10/nodo -insecure-base") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestUpdateDoesNotFollowARedirectToPlainHTTP(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://192.0.2.10/tag/v9.9.9", http.StatusFound)
+	}))
+	defer srv.Close()
+	if _, err := latestVersion(updateClient(false), srv.URL); err == nil || !strings.Contains(err.Error(), "plain http") {
+		t.Fatalf("err = %v", err)
+	}
+}

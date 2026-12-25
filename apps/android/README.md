@@ -158,4 +158,4 @@ panel (Equipos de TV → informe de red).
 
 ## Licencias
 
-AndroidX, Jetpack Compose y Media3: Apache 2.0. ZXing (QR): Apache 2.0. Bouncy Castle (Ed25519): MIT. Sin código GPL.
+AndroidX, Jetpack Compose y Media3: Apache 2.0. ZXing (QR): Apache 2.0. Sin código GPL.

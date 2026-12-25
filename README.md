@@ -182,9 +182,10 @@ Not verified on a device or emulator: the native paths are covered by unit tests
 ## Releases
 
 Pushing a tag `v*` runs `.github/workflows/release.yml`: it tests the agent, builds the Linux amd64/arm64 tarballs (with
-`SHA256SUMS`) and the debug APK, and attaches them to a **draft** release for you to review and publish. The agent tarballs
-include `install.sh`; that APK is signed with a debug key that changes in every release, so it does not install over the
-one before. Before publishing, replace it with the signed one, built on the computer that has the key (`NODO_KEYSTORE`,
+`SHA256SUMS`) and attaches them to a **draft** release for you to review and publish. The agent tarballs include
+`install.sh`. The panel's debug APK is built too, but it stays as an artifact of the run (`nodo-debug-apk`) and never goes
+to the release: it is debuggable, so anyone with USB debugging on the phone reads the credentials it keeps, and its key
+changes every time. Before publishing, attach the signed one, built on the computer that has the key (`NODO_KEYSTORE`,
 `NODO_KEYSTORE_PASS`, `NODO_KEY_ALIAS` and `NODO_KEY_PASS`, as in `apps/android`); `appCode` must grow in every version:
 
 ```bash

@@ -76,6 +76,14 @@ func (o Options) extraFlags() string {
 }
 
 // Unit renders the systemd unit.
+//
+// The agent runs as root (network interfaces, DVB receivers, host tuning), so the unit takes away what neither it nor
+// its MediaMTX and FFmpeg need. Left out on purpose, because they break something it does:
+//   - ProtectClock: it implies a DeviceAllow, which closes every other device: /dev/dvb and the GPU of /dev/dri.
+//   - ProtectKernelTunables: the host tuning writes in /proc/sys and /sys.
+//   - UMask=0077: MediaMTX's recordings would stop being readable by whoever serves or copies them. The agent's own
+//     secrets are created 0600 one by one.
+//   - ProtectSystem=strict: MediaMTX records, and services write, wherever the operator says.
 func Unit(o Options) string {
 	return fmt.Sprintf(`[Unit]
 Description=Nodo agent (%[1]s)
@@ -91,6 +99,15 @@ LimitNOFILE=65536
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectHome=true
+# /usr, /boot and /etc are read-only, except the data of the agent.
+ProtectSystem=full
+ReadWritePaths=-/etc/nodo
+ProtectControlGroups=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native
 
 [Install]
 WantedBy=multi-user.target

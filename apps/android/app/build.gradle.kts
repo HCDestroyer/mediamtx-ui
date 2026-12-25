@@ -92,7 +92,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     // The splash screen on every Android version. Apache 2.0.
     implementation("androidx.core:core-splashscreen:1.0.1")
-    // Ed25519 for the signed site descriptor (Android has it only from API 33). MIT licence.
     // QR of the payment screen. Apache 2.0.
     implementation("com.google.zxing:core:3.5.3")
     testImplementation("junit:junit:4.13.2")

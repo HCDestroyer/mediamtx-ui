@@ -109,7 +109,24 @@ missing or incomplete.
 
 Open `http://<server>:9980`, add this server and fill in "Agente (opcional)" with `<server>:9980` and the
 token. `nodo-agent init 9981 nodo2` adds a second, independent instance; `init -print` shows the unit
-without installing it. To update: `sudo nodo-agent update` (checks the SHA-256, replaces the binary, saves the old binary as `nodo-agent.prev` and the state files in `<data>/backups/` (last 3 kept; the SQLite databases, `nodo.db` and `iptv.db`, are saved as consistent snapshots of any size, any other file over 8 MiB is left out), restarts the service and, if it does not stay running for ~30 s, goes back to the previous version by itself; `-check` only reports; `sudo nodo-agent rollback` undoes an update by hand) or re-run the installer. To back up:
+without installing it. To update: `sudo nodo-agent update` (checks the SHA-256, replaces the binary, saves the old binary as `nodo-agent.prev` and the state files in `<data>/backups/` (last 3 kept; the SQLite databases, `nodo.db` and `iptv.db`, are saved as consistent snapshots of any size, any other file over 8 MiB is left out), restarts the service and, if it does not stay running for ~30 s, goes back to the previous version by itself; `-check` only reports; `sudo nodo-agent rollback` undoes an update by hand) or re-run the installer. The checksum list comes from the same release, so it finds a damaged download but trusts the
+server. `-base <url>` updates from your own mirror (same layout as the GitHub project); it must be https, or an address of
+this machine: for a mirror over plain http add `-insecure-base`, knowing that whoever is on that network can replace the update.
+
+**The unit of an existing node.** Updates and the installer never rewrite `/etc/systemd/system/<name>.service`, so a node
+keeps the unit it was installed with. Newer units are more confined: `/usr`, `/boot` and `/etc` are read-only for the
+agent, MediaMTX, FFmpeg and MediaMTX's hooks, except `/etc/nodo`. To move a node to the new unit:
+
+```bash
+systemctl cat nodo                                # see the port and flags in use, and any change of your own
+sudo cp /etc/systemd/system/nodo.service /root/nodo.service.before
+nodo-agent init -print 9980 nodo                  # what would be written: add the same -listen, -mediamtx-conf and -mediamtx-bin
+sudo nodo-agent init 9980 nodo                    # with those same flags; accounts, services and token stay
+sudo systemctl daemon-reload && sudo systemctl restart nodo   # cuts the node's outputs for a moment
+```
+
+To go back, copy the saved file over it, `daemon-reload` and restart. If MediaMTX records (or a hook writes) under `/etc` or
+`/usr`, allow that directory with `sudo systemctl edit nodo`: `[Service]` and `ReadWritePaths=/etc/your-directory`.
 
 **Database copies.** When an update changes the schema of the IPTV database (`iptv.db`), the agent first writes a
 consistent copy next to it, `iptv.db.bak-v<N>` (mode 0600, `N` is the schema version it was taken at; the newest three
@@ -118,7 +135,8 @@ are kept). Each migration runs in one transaction, so a failed one leaves the da
 `sudo systemctl start nodo`. The database it replaces is kept as `iptv.db.before-restore`, and on the next start the
 agent migrates the copy forward again (taking a new copy first). `restore-db` refuses while the service runs (`-force`
 overrides) and refuses anything that is not a SQLite file.
-`tar -Pzcf nodo-backup.tar.gz /usr/bin/nodo-agent /etc/nodo`.
+
+To back up: `tar -Pzcf nodo-backup.tar.gz /usr/bin/nodo-agent /etc/nodo`.
 
 ## Run by hand
 

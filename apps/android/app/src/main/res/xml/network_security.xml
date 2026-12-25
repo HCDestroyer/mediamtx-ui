@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nodo servers live on the operator's own network and speak plain HTTP on the subscriber port; the site descriptor
-     is signed instead (Ed25519), so the app only talks to a server that proves it is the operator's. -->
+<!-- Nodo servers live on the operator's own network and speak plain HTTP on the subscriber port, so
+     cleartext is allowed. Nothing replaces TLS there: the app connects to any Nodo server and does not check the signature
+     of the site descriptor, so over http the network can read the session and what the subscriber types. An operator who
+     serves the port over https gets the usual certificate check. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

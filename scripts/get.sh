@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# One-line installer: downloads the latest Nodo release for this machine, verifies its checksum and installs it.
+# One-line installer: downloads the latest Nodo release for this machine, checks it against the
+# SHA256SUMS of the same release (that finds a damaged download; it does not prove who published it) and installs it.
 #
 #   curl -fsSL https://raw.githubusercontent.com/HCDestroyer/mediamtx-ui/main/scripts/get.sh | sudo bash
 #   curl -fsSL .../get.sh | sudo NODO_VERSION=v0.1.1 bash -s -- 9980 nodo
@@ -57,7 +58,7 @@ curl -fsSL -o "$tmp/SHA256SUMS" "$base/download/$version/SHA256SUMS" || die "cou
 
 # The list holds one line per tarball; check only the one we downloaded.
 ( cd "$tmp" && grep -E "[ *]\.?/?$file\$" SHA256SUMS | sed -E 's#( [* ]?)\./#\1#' | sha256sum -c - >/dev/null ) \
-  || die "checksum mismatch for $file: the download is corrupt or was altered. Nothing was installed."
+  || die "checksum mismatch: $file is not the file its SHA256SUMS lists (damaged or altered on the way, or a mirror whose files do not match). Nothing was installed."
 echo "Checksum OK."
 
 tar -xzf "$tmp/$file" -C "$tmp"

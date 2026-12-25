@@ -10,7 +10,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,14 +23,17 @@ import (
 
 const defaultReleases = "https://github.com/HCDestroyer/mediamtx-ui/releases"
 
-// runUpdate implements `nodo-agent update [-check] [-version vX.Y.Z] [name]`: downloads the release tarball, verifies
-// its SHA-256 against the release's SHA256SUMS, replaces this binary atomically and restarts the service. Data stays.
+// runUpdate implements `nodo-agent update [-check] [-version vX.Y.Z] [name]`: downloads the release tarball, checks its
+// SHA-256 against the release's SHA256SUMS, replaces this binary atomically and restarts the service. Data stays.
+// The list comes from the same place as the tarball: it finds a damaged download, it does not prove who published it.
+// That trust is the server's, reached over https, which is why a plain http mirror has to be asked for (checkMirror).
 func runUpdate(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("update", flag.ContinueOnError)
 	fs.SetOutput(out)
 	check := fs.Bool("check", false, "only say whether a newer version exists")
 	want := fs.String("version", "latest", "version to install, for example v0.3.0")
-	base := fs.String("base", defaultReleases, "release mirror (default: the project's GitHub releases)")
+	base := fs.String("base", defaultReleases, "release mirror, https (default: the project's GitHub releases)")
+	insecure := fs.Bool("insecure-base", false, "accept a -base over plain http: anyone on the network between it and this server can replace the update")
 	noRestart := fs.Bool("no-restart", false, "replace the binary but do not restart the service")
 	fs.Usage = func() {
 		fmt.Fprintln(out, "Usage: nodo-agent update [flags] [name]\n\nUpdates this agent to the latest release (service name defaults to \"nodo\"). Accounts, services and data are kept.\n\nFlags:")
@@ -45,7 +50,10 @@ func runUpdate(args []string, out io.Writer) error {
 	if edition.Name == "service" && *base == defaultReleases {
 		return fmt.Errorf("the Servicio edition is not published with the releases: update it with its package (sudo ./install.sh <port> <name> keeps the data), or give -base with a mirror that has nodo-agent-service tarballs")
 	}
-	client := &http.Client{Timeout: 5 * time.Minute}
+	if err := checkMirror(*base, *insecure); err != nil {
+		return err
+	}
+	client := updateClient(*insecure)
 	target := *want
 	if target == "latest" {
 		v, err := latestVersion(client, *base)
@@ -116,6 +124,37 @@ func runUpdate(args []string, out io.Writer) error {
 	return nil
 }
 
+// checkMirror refuses a mirror over plain http, except on this machine or when the operator accepts the risk: what comes
+// from it runs as root, and over http whoever is on the way can change the tarball and its checksum alike.
+func checkMirror(base string, insecure bool) error {
+	u, err := url.Parse(base)
+	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return fmt.Errorf("-base must be an http(s) address, like %s", defaultReleases)
+	}
+	if u.Scheme == "https" || insecure || isLoopback(u.Hostname()) {
+		return nil
+	}
+	return fmt.Errorf("the mirror %s is plain http: anyone on the network could replace the update, which runs as root. Use https, or add -insecure-base to accept it: sudo nodo-agent update -base %s -insecure-base", u.Redacted(), u.Redacted())
+}
+
+func isLoopback(host string) bool {
+	ip := net.ParseIP(host)
+	return host == "localhost" || (ip != nil && ip.IsLoopback())
+}
+
+// updateClient is the client of the downloads. A redirect may not leave https either.
+func updateClient(insecure bool) *http.Client {
+	return &http.Client{Timeout: 5 * time.Minute, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("too many redirects")
+		}
+		if err := checkMirror(req.URL.String(), insecure); err != nil {
+			return fmt.Errorf("redirected: %w", err)
+		}
+		return nil
+	}}
+}
+
 // latestVersion follows <base>/latest, which redirects to <base>/tag/<version>.
 func latestVersion(client *http.Client, base string) (string, error) {
 	resp, err := client.Get(strings.TrimRight(base, "/") + "/latest")
@@ -164,7 +203,7 @@ func fetchBinary(client *http.Client, base, ver, arch string) (string, error) {
 		return "", err
 	}
 	if got := hex.EncodeToString(sum.Sum(nil)); got != want {
-		return "", errors.New("checksum mismatch: the download is corrupt or was altered; nothing was changed")
+		return "", fmt.Errorf("checksum mismatch: %s is not the file its SHA256SUMS lists (damaged or altered on the way, or a mirror whose files do not match); nothing was changed", file)
 	}
 	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
 		return "", err
@@ -172,8 +211,8 @@ func fetchBinary(client *http.Client, base, ver, arch string) (string, error) {
 	return extractBinary(tmp)
 }
 
-func httpBytes(client *http.Client, url string) ([]byte, error) {
-	resp, err := client.Get(url)
+func httpBytes(client *http.Client, addr string) ([]byte, error) {
+	resp, err := client.Get(addr)
 	if err != nil {
 		return nil, err
 	}

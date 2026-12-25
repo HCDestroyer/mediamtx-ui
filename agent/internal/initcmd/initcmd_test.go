@@ -114,3 +114,18 @@ func TestMediaMTXFlagsReachTheUnit(t *testing.T) {
 		t.Fatal("path with a space accepted")
 	}
 }
+
+func TestUnitIsConfinedWithoutClosingWhatTheAgentUses(t *testing.T) {
+	unit := Unit(opts())
+	for _, want := range []string{"NoNewPrivileges=true", "ProtectSystem=full", "ReadWritePaths=-/etc/nodo", "RestrictSUIDSGID=true", "LockPersonality=true"} {
+		if !strings.Contains(unit, "\n"+want+"\n") {
+			t.Errorf("missing %q in\n%s", want, unit)
+		}
+	}
+	// Each of these takes away DVB receivers, the GPU, the host tuning, WireGuard or the recordings (see Unit).
+	for _, bad := range []string{"ProtectClock", "PrivateDevices", "DeviceAllow", "DevicePolicy", "ProtectKernelTunables", "RestrictAddressFamilies", "CapabilityBoundingSet", "UMask", "ProtectSystem=strict"} {
+		if strings.Contains(unit, bad) {
+			t.Errorf("%s breaks something the agent does", bad)
+		}
+	}
+}
