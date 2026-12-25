@@ -2,6 +2,8 @@ package web
 
 import (
 	"compress/gzip"
+	"crypto/sha256"
+	"encoding/base64"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -137,5 +139,30 @@ func TestRadioEditionHasItsOwnBrand(t *testing.T) {
 	}
 	if page := get(full, "/", nil).Body.String(); strings.Contains(page, "adio") {
 		t.Error("the full edition shows the radio brand")
+	}
+}
+
+func TestThePageCarriesItsPolicy(t *testing.T) {
+	index := "<html><script>\r\n  var a = 1;\r\n</script><script type=\"module\" src=\"/assets/a.js\"></script></html>"
+	h := NewHandler(fstest.MapFS{"index.html": {Data: []byte(index)}, "assets/a.js": {Data: []byte("1")}})
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/canales", nil))
+	csp := w.Header().Get("Content-Security-Policy")
+	sum := sha256.Sum256([]byte("\n  var a = 1;\n"))
+	if !strings.Contains(csp, "script-src 'self' 'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"';") {
+		t.Fatalf("the page's own script would not run: %s", csp)
+	}
+	if script := strings.Split(strings.Split(csp, "script-src")[1], ";")[0]; strings.Contains(script, "unsafe") || strings.Contains(script, "*") {
+		t.Fatalf("anything runs: %s", script)
+	}
+	for k, v := range map[string]string{"X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"} {
+		if w.Header().Get(k) != v {
+			t.Errorf("%s: %q", k, w.Header().Get(k))
+		}
+	}
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/assets/a.js", nil))
+	if w.Header().Get("Content-Security-Policy") != "" {
+		t.Error("a script needs no policy of its own")
 	}
 }

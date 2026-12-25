@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -86,6 +87,7 @@ type Store struct {
 	secret   []byte
 	revoked  map[string]int64 // ended sessions (logout) until their natural expiry
 	dummy    account          // verified against when the user does not exist, so timing does not reveal it
+	hashing  chan struct{}    // a slot per password being checked (see passwordSlots)
 }
 
 // Open opens <dir>/nodo.db (creating it, and importing users.json once if present) and loads the signing secret,
@@ -94,7 +96,7 @@ func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	s := &Store{dir: dir, now: time.Now}
+	s := &Store{dir: dir, now: time.Now, hashing: make(chan struct{}, passwordSlots())}
 	// A corrupt users.json must fail before the database is touched.
 	if data, err := os.ReadFile(filepath.Join(dir, usersFile)); err == nil {
 		var doc usersDoc
@@ -246,6 +248,10 @@ func (s *Store) Epoch(name string) (int, bool) {
 	return s.accounts[i].Epoch, true
 }
 
+// passwordSlots is how many passwords are checked at once. Each check is slow on purpose, and anyone who reaches the
+// panel can ask for one: without a cap, a burst of logins would take every core from the channels on the air.
+func passwordSlots() int { return min(max(runtime.NumCPU()/4, 1), 4) }
+
 // Verify checks a login and returns the account's session epoch.
 func (s *Store) Verify(name, pw string) (epoch int, err error) {
 	s.mu.Lock()
@@ -256,7 +262,9 @@ func (s *Store) Verify(name, pw string) (epoch int, err error) {
 		acc = s.accounts[i]
 	}
 	s.mu.Unlock()
+	s.hashing <- struct{}{}
 	ok := acc.matches(pw)
+	<-s.hashing
 	if i < 0 || !ok {
 		return 0, ErrBadLogin
 	}
@@ -365,101 +373,6 @@ func (s *Store) Revoke(token string) {
 	if _, err := s.db.Exec(`DELETE FROM revoked WHERE expires <= ?`, now); err == nil {
 		_, _ = s.db.Exec(`INSERT OR REPLACE INTO revoked (id, expires) VALUES (?, ?)`, c.ID, c.Expiry)
 	}
-}
-
-// ---- rate limiter ----
-
-// Limiter slows down password guessing per key (for example the client address): the first failures are
-// free, then the wait doubles up to a maximum.
-type Limiter struct {
-	mu       sync.Mutex
-	now      func() time.Time
-	free     int
-	base     time.Duration
-	max      time.Duration
-	attempts map[string]*attempt
-}
-
-type attempt struct {
-	failures int
-	until    time.Time
-	guesses  []string // fingerprints of the last wrong credentials, so a repeat is not charged again
-}
-
-// guessMemory is how many wrong credentials per key are remembered.
-const guessMemory = 8
-
-// NewLimiter allows `free` failures, then waits base, 2*base, 4*base… up to max.
-func NewLimiter(free int, base, max time.Duration) *Limiter {
-	return &Limiter{now: time.Now, free: free, base: base, max: max, attempts: map[string]*attempt{}}
-}
-
-// Wait returns how long the key must wait before trying again; zero means go ahead.
-func (l *Limiter) Wait(key string) time.Duration {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if a := l.attempts[key]; a != nil {
-		if d := a.until.Sub(l.now()); d > 0 {
-			return d
-		}
-	}
-	return 0
-}
-
-// Fail records a wrong password.
-func (l *Limiter) Fail(key string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if len(l.attempts) > 10_000 { // bounded memory under a scan from many addresses
-		l.attempts = map[string]*attempt{}
-	}
-	a := l.attempts[key]
-	if a == nil {
-		a = &attempt{}
-		l.attempts[key] = a
-	}
-	a.failures++
-	if over := a.failures - l.free; over > 0 {
-		wait := l.base << min(over-1, 20)
-		if wait > l.max || wait <= 0 {
-			wait = l.max
-		}
-		a.until = l.now().Add(wait)
-	}
-}
-
-// FailGuess records wrong credentials, charging them only the first time: a client that keeps sending the same
-// stale password (another tab or device after a password change, retrying on every refresh) learns nothing new
-// with each repeat and must not lock everyone behind the same address out. A new guess is charged as Fail does.
-func (l *Limiter) FailGuess(key, user, password string) {
-	sum := sha256.Sum256([]byte(user + "\x00" + password))
-	fp := encode(sum[:12])
-	l.mu.Lock()
-	if a := l.attempts[key]; a != nil {
-		for _, g := range a.guesses {
-			if g == fp {
-				l.mu.Unlock()
-				return
-			}
-		}
-	}
-	l.mu.Unlock()
-	l.Fail(key)
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if a := l.attempts[key]; a != nil {
-		if len(a.guesses) >= guessMemory {
-			a.guesses = a.guesses[1:]
-		}
-		a.guesses = append(a.guesses, fp)
-	}
-}
-
-// Succeed forgets the key's failures.
-func (l *Limiter) Succeed(key string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	delete(l.attempts, key)
 }
 
 func encode(b []byte) string          { return base64.RawURLEncoding.EncodeToString(b) }

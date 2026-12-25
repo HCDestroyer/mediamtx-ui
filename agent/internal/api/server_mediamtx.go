@@ -124,6 +124,12 @@ func (s *Server) mtxPath(op string) http.HandlerFunc {
 				writeError(w, http.StatusBadRequest, "conf is required")
 				return
 			}
+			if _, role, _ := s.principal(r); !managesHost(role) {
+				if msg := pathConfProblem(body.Conf); msg != "" {
+					writeError(w, http.StatusForbidden, msg)
+					return
+				}
+			}
 			if op == "set" {
 				err = s.cfg.MediaMTX.SetPath(name, body.Conf)
 			} else {

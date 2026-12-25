@@ -46,6 +46,9 @@ type Document struct {
 	Sections map[string]json.RawMessage `json:"-"`
 }
 
+// HasAccounts reports whether importing the file can add or change accounts of the panel.
+func (d Document) HasAccounts() bool { return d.Accounts != nil && len(*d.Accounts) > 0 }
+
 // Step is one change an import makes once every section is valid.
 type Step = func() error
 

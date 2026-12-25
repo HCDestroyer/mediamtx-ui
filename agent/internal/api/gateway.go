@@ -27,7 +27,13 @@ const (
 type basicCache struct {
 	mu      sync.Mutex
 	entries map[[32]byte]basicEntry
+	turn    map[[32]byte]*turn // credentials being checked, so the panel's parallel requests pay for one check
 	now     func() time.Time
+}
+
+type turn struct {
+	sync.Mutex
+	users int
 }
 
 type basicEntry struct {
@@ -37,10 +43,32 @@ type basicEntry struct {
 }
 
 func newBasicCache() *basicCache {
-	return &basicCache{entries: map[[32]byte]basicEntry{}, now: time.Now}
+	return &basicCache{entries: map[[32]byte]basicEntry{}, turn: map[[32]byte]*turn{}, now: time.Now}
 }
 
 func cacheKey(user, pass string) [32]byte { return sha256.Sum256([]byte(user + "\x00" + pass)) }
+
+// wait takes the turn of these credentials; call the result when done.
+func (c *basicCache) wait(user, pass string) func() {
+	key := cacheKey(user, pass)
+	c.mu.Lock()
+	t := c.turn[key]
+	if t == nil {
+		t = &turn{}
+		c.turn[key] = t
+	}
+	t.users++
+	c.mu.Unlock()
+	t.Lock()
+	return func() {
+		t.Unlock()
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if t.users--; t.users == 0 {
+			delete(c.turn, key)
+		}
+	}
+}
 
 func (c *basicCache) hit(accounts *auth.Store, user, pass string) bool {
 	c.mu.Lock()
@@ -90,16 +118,26 @@ func (s *Server) gatewayRole(r *http.Request) string {
 	if s.basic.hit(s.cfg.Accounts, user, pass) {
 		return s.cfg.Accounts.Role(user)
 	}
-	key := clientKey(r)
-	if s.cfg.Limiter.Wait(key) > 0 {
+	defer s.basic.wait(user, pass)()
+	if s.basic.hit(s.cfg.Accounts, user, pass) { // another request just checked them
+		return s.cfg.Accounts.Role(user)
+	}
+	key := auth.NetKey(clientKey(r))
+	wait, leave := s.cfg.Limiter.Enter(key)
+	if wait > 0 {
+		return ""
+	}
+	defer leave()
+	version, _ := s.cfg.Accounts.Epoch(user)
+	if s.cfg.Limiter.KnownBad(key, user, pass, version) {
 		return ""
 	}
 	epoch, err := s.cfg.Accounts.Verify(user, pass)
 	if err != nil {
-		s.cfg.Limiter.FailGuess(key, user, pass)
+		s.cfg.Limiter.FailAt(key, user, pass, version)
 		return ""
 	}
-	s.cfg.Limiter.Succeed(key)
+	s.cfg.Limiter.SucceedAs(key, user)
 	s.basic.store(user, pass, epoch)
 	return s.cfg.Accounts.Role(user)
 }
@@ -122,6 +160,7 @@ func (s *Server) gateway() http.Handler {
 				pr.Out.SetBasicAuth(s.cfg.MediaMTXAPIUser, s.cfg.MediaMTXAPIPass)
 			}
 			pr.Out.Header.Set("X-Forwarded-For", clientKey(pr.In))
+			pr.Out.Header.Del("Accept-Encoding") // the answer may have to be read (see redactResponse)
 		},
 		Transport: &http.Transport{
 			DialContext:           (&net.Dialer{Timeout: 3 * time.Second}).DialContext,
@@ -133,6 +172,8 @@ func (s *Server) gateway() http.Handler {
 			writeError(w, http.StatusBadGateway, "MediaMTX no responde: ¿está en marcha y con la API activada?")
 		},
 	}
+	hiding := *proxy // the same way there, with the secrets of the answers hidden
+	hiding.ModifyResponse = redactResponse
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		role := s.gatewayRole(r)
 		if role == "" {
@@ -158,12 +199,34 @@ func (s *Server) gateway() http.Handler {
 			writeError(w, http.StatusForbidden, "your role is read only")
 			return
 		}
-		if !strings.HasPrefix(strings.TrimPrefix(r.URL.Path, gatewayPrefix), "/v3/") {
+		// The path is judged as it will be sent: "/v3/config/paths/../global/patch" must not pass for a path.
+		path := strings.TrimPrefix(r.URL.Path, gatewayPrefix)
+		if !strings.HasPrefix(path, "/v3/") || hasDotSegment(path) {
 			writeError(w, http.StatusNotFound, "only the /v3/ API is available through the gateway")
 			return
 		}
-		proxy.ServeHTTP(w, r)
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !managesHost(role) {
+			if status, msg := gatewayWriteProblem(w, r, path); status != 0 {
+				writeError(w, status, msg)
+				return
+			}
+		}
+		if s.roleSeesSecrets(role, "channels") {
+			proxy.ServeHTTP(w, r)
+			return
+		}
+		hiding.ServeHTTP(w, r)
 	})
+}
+
+// hasDotSegment finds "." and ".." segments and empty ones, which a server may resolve to another path.
+func hasDotSegment(path string) bool {
+	for _, seg := range strings.Split(strings.Trim(path, "/"), "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return true
+		}
+	}
+	return false
 }
 
 // NewGatewayURL parses the MediaMTX API address ("http://127.0.0.1:9997"); empty disables the gateway.

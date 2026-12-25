@@ -142,7 +142,7 @@ func TestEveryChangeIsRecordedWithASpanishLabel(t *testing.T) {
 	}
 	notChanges := map[string]bool{
 		"POST /api/v1/auth/login": true, "POST /api/v1/auth/login/2fa": true, "POST /api/v1/auth/setup": true, // auth entries
-		"POST /api/v1/auth/logout": true, "POST /api/v1/auth/logout-all": true,
+		"POST /api/v1/auth/confirm": true, "POST /api/v1/auth/logout": true, "POST /api/v1/auth/logout-all": true,
 		"POST /api/v1/auth/2fa/setup": true, "POST /api/v1/auth/2fa/enable": true, "POST /api/v1/auth/2fa/disable": true,
 		"POST /api/v1/auth/2fa/recovery": true,
 		"POST /api/v1/probe":             true, "POST /api/v1/mediamtx/validate": true, "POST /api/v1/host/benchmark": true, // checks

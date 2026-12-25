@@ -28,6 +28,9 @@ func (s *Server) node() configbundle.Node {
 // without secrets), never the values.
 func (s *Server) configExport(w http.ResponseWriter, r *http.Request) {
 	secrets := r.URL.Query().Get("secrets") != "0"
+	if secrets && !s.confirmed(w, r) {
+		return
+	}
 	doc := s.node().Export(secrets)
 	if s.cfg.Audit != nil {
 		user, _, _ := s.principal(r)
@@ -71,6 +74,10 @@ func (s *Server) configImport(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := doc.Check(); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	// Accounts in the file (or the lack of them, when replacing) decide who runs this node.
+	if !opt.DryRun && (opt.Replace || doc.HasAccounts()) && !s.confirmed(w, r) {
 		return
 	}
 	user, _, _ := s.principal(r)

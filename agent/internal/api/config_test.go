@@ -371,6 +371,9 @@ func TestOnlyAdministratorsCanExportOrImport(t *testing.T) {
 	if resp, _ := do(t, srv, "GET", "/api/v1/config/export", "", ""); resp.StatusCode != 401 {
 		t.Fatalf("anonymous export: %d", resp.StatusCode)
 	}
+	if resp, _ := do(t, srv, "POST", "/api/v1/auth/confirm", admin, `{"password":"correct horse"}`); resp.StatusCode != 200 {
+		t.Fatalf("confirm: %d", resp.StatusCode)
+	}
 	resp, out := do(t, srv, "GET", "/api/v1/config/export", admin, "")
 	if resp.StatusCode != 200 {
 		t.Fatalf("admin export: %d %s", resp.StatusCode, out)

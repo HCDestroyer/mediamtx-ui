@@ -6,11 +6,14 @@ package web
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
 	"embed"
+	"encoding/base64"
 	"io/fs"
 	"mime"
 	"net/http"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -53,6 +56,33 @@ func dress(index []byte, edition string) []byte {
 		"/favicon.svg", "/favicon-radio.svg").Replace(string(index)))
 }
 
+// inlineScript finds the scripts written in the page itself (the theme, set before the first paint).
+var inlineScript = regexp.MustCompile(`(?s)<script>(.*?)</script>`)
+
+// Policy is the Content-Security-Policy of a page built by Vite. Only its own files run, and the inline scripts it was
+// built with, by their hash: text that some day got into the page as HTML would not run as code. Pictures, video and
+// requests go anywhere, since the panel talks to other servers and shows their channels and logos.
+func Policy(index []byte) string {
+	scripts := "'self'"
+	// A browser reads \r\n in a page as \n, and hashes what it read.
+	for _, m := range inlineScript.FindAllSubmatch(bytes.ReplaceAll(index, []byte("\r\n"), []byte("\n")), -1) {
+		sum := sha256.Sum256(m[1])
+		scripts += " 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+	}
+	return "default-src 'self'; script-src " + scripts + "; style-src 'self' 'unsafe-inline'; img-src * data: blob:; " +
+		"media-src * data: blob:; font-src 'self' data:; connect-src * data: blob:; worker-src 'self' blob:; " +
+		"object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+}
+
+// SecurePage sets the headers of a page: its policy, no frames around it, no address of the panel sent to other sites
+// and none of the devices it has no use for.
+func SecurePage(h http.Header, policy string) {
+	h.Set("Content-Security-Policy", policy)
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+}
+
 type asset struct {
 	body    []byte
 	gzipped []byte // nil when compression does not pay off
@@ -62,6 +92,7 @@ type asset struct {
 
 type handler struct {
 	assets  map[string]*asset
+	policy  string // of index.html
 	started time.Time
 }
 
@@ -81,6 +112,7 @@ func newHandler(files fs.FS, edition string) http.Handler {
 		}
 		if name == "index.html" {
 			body = dress(body, edition)
+			h.policy = Policy(body)
 		}
 		a := &asset{body: body, ctype: contentType(name), etag: etagOf(body)}
 		if compressible(a.ctype) && len(body) > 512 {
@@ -126,6 +158,9 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	hdr.Set("Content-Type", a.ctype)
 	hdr.Set("ETag", a.etag)
 	hdr.Set("X-Content-Type-Options", "nosniff")
+	if name == "index.html" {
+		SecurePage(hdr, h.policy)
+	}
 	// Vite names files under assets/ with a content hash; everything else must be revalidated.
 	if strings.HasPrefix(name, "assets/") {
 		hdr.Set("Cache-Control", "public, max-age=31536000, immutable")

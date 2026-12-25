@@ -9,7 +9,6 @@ import (
 	"nodo/agent/internal/astra"
 	"nodo/agent/internal/audit"
 	"nodo/agent/internal/module"
-	"strconv"
 	"time"
 
 	"nodo/agent/internal/auth"
@@ -24,8 +23,14 @@ func (s *Server) info(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, info)
 }
 
-func (s *Server) list(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, s.mgr.List())
+func (s *Server) list(w http.ResponseWriter, r *http.Request) {
+	views := s.mgr.List()
+	if !s.seesSecrets(r, "services") {
+		for i := range views {
+			views[i] = hideServiceSecrets(views[i])
+		}
+	}
+	writeJSON(w, http.StatusOK, views)
 }
 
 func (s *Server) get(w http.ResponseWriter, r *http.Request) {
@@ -33,6 +38,9 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		failure(w, err)
 		return
+	}
+	if !s.seesSecrets(r, "services") {
+		v = hideServiceSecrets(v)
 	}
 	writeJSON(w, http.StatusOK, v)
 }
@@ -272,34 +280,44 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 	if !s.accountsEnabled(w) {
 		return
 	}
-	key := clientKey(r)
-	if wait := s.cfg.Limiter.Wait(key); wait > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-		writeError(w, http.StatusTooManyRequests, "too many attempts, try again later")
-		return
-	}
 	var c credentials
-	if !decodeBody(w, r, &c) {
+	if !decodeBody(w, r, &c) { // before taking a turn: a body sent slowly must not hold it
 		return
 	}
-	epoch, challenge, err := s.cfg.Accounts.Login(c.Username, c.Password)
+	ip := clientKey(r)
+	key := auth.NetKey(ip)
+	wait, leave := s.cfg.Limiter.Enter(key)
+	if wait > 0 {
+		tooMany(w, wait)
+		return
+	}
+	defer leave()
+	version, _ := s.cfg.Accounts.Epoch(c.Username)
+	var (
+		epoch     int
+		challenge string
+		err       error = auth.ErrBadLogin
+	)
+	if !s.cfg.Limiter.KnownBad(key, c.Username, c.Password, version) {
+		epoch, challenge, err = s.cfg.Accounts.Login(c.Username, c.Password)
+	}
 	switch {
 	case errors.Is(err, auth.ErrNeeds2FA):
 		// The password was right: the limiter is not charged, but the code will be.
 		writeJSON(w, http.StatusOK, map[string]any{"needs2fa": true, "challenge": challenge})
 		return
 	case errors.Is(err, auth.ErrDisabled):
-		s.cfg.Audit.Add(audit.Entry{Kind: audit.KindAuth, Level: "warn", Actor: c.Username, IP: key, Action: "auth.login.failed", Message: "login of a disabled account"})
+		s.cfg.Audit.Add(audit.Entry{Kind: audit.KindAuth, Level: "warn", Actor: c.Username, IP: ip, Action: "auth.login.failed", Message: "login of a disabled account"})
 		writeError(w, http.StatusForbidden, err.Error())
 		return
 	case err != nil:
-		s.cfg.Limiter.FailGuess(key, c.Username, c.Password)
-		s.cfg.Audit.Add(audit.Entry{Kind: audit.KindAuth, Level: "warn", Actor: c.Username, IP: key, Action: "auth.login.failed", Message: "failed login"})
+		s.cfg.Limiter.FailAt(key, c.Username, c.Password, version)
+		s.cfg.Audit.Add(audit.Entry{Kind: audit.KindAuth, Level: "warn", Actor: c.Username, IP: ip, Action: "auth.login.failed", Message: "failed login"})
 		writeError(w, http.StatusUnauthorized, "wrong username or password")
 		return
 	}
-	s.cfg.Limiter.Succeed(key)
-	s.cfg.Audit.Add(audit.Entry{Kind: audit.KindAuth, Actor: c.Username, IP: key, Action: "auth.login", Message: "login"})
+	s.cfg.Limiter.SucceedAs(key, c.Username)
+	s.cfg.Audit.Add(audit.Entry{Kind: audit.KindAuth, Actor: c.Username, IP: ip, Action: "auth.login", Message: "login"})
 	s.newSession(w, http.StatusOK, c.Username, epoch)
 }
 
@@ -313,12 +331,6 @@ func (s *Server) authPassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "log in first")
 		return
 	}
-	key := clientKey(r)
-	if wait := s.cfg.Limiter.Wait(key); wait > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-		writeError(w, http.StatusTooManyRequests, "too many attempts, try again later")
-		return
-	}
 	var body struct {
 		Current string `json:"current"`
 		New     string `json:"new"`
@@ -326,8 +338,13 @@ func (s *Server) authPassword(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &body) {
 		return
 	}
+	g, ok := s.limited(w, r, user)
+	if !ok {
+		return
+	}
+	defer g.leave()
 	if _, err := s.cfg.Accounts.Verify(user, body.Current); err != nil {
-		s.cfg.Limiter.Fail(key)
+		g.fail()
 		writeError(w, http.StatusUnauthorized, "the current password is not correct")
 		return
 	}

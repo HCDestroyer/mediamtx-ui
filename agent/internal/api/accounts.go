@@ -3,7 +3,6 @@ package api
 import (
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -15,6 +14,7 @@ func (s *Server) accountRoutes() {
 	m := s.mux
 	m.HandleFunc("POST /api/v1/auth/login/2fa", s.authLogin2FA)
 	m.HandleFunc("POST /api/v1/auth/logout", s.authLogout)
+	m.HandleFunc("POST /api/v1/auth/confirm", s.authConfirm)
 	m.HandleFunc("POST /api/v1/auth/logout-all", s.authLogoutAll)
 	m.HandleFunc("GET /api/v1/auth/me", s.authMe)
 	m.HandleFunc("POST /api/v1/auth/2fa/setup", s.twoFactorSetup)
@@ -52,23 +52,8 @@ func (s *Server) record(r *http.Request, user, action, msg string, level string)
 	s.cfg.Audit.Add(audit.Entry{Kind: audit.KindAuth, Level: level, Actor: user, IP: clientKey(r), Action: action, Message: msg})
 }
 
-// limited applies the shared guessing limiter to the second factor and the password checks.
-func (s *Server) limited(w http.ResponseWriter, r *http.Request) (string, bool) {
-	key := clientKey(r)
-	if wait := s.cfg.Limiter.Wait(key); wait > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-		writeError(w, http.StatusTooManyRequests, "too many attempts, try again later")
-		return key, false
-	}
-	return key, true
-}
-
 func (s *Server) authLogin2FA(w http.ResponseWriter, r *http.Request) {
 	if !s.accountsEnabled(w) {
-		return
-	}
-	key, ok := s.limited(w, r)
-	if !ok {
 		return
 	}
 	var body struct {
@@ -78,18 +63,24 @@ func (s *Server) authLogin2FA(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &body) {
 		return
 	}
+	who := s.cfg.Accounts.ChallengeUser(body.Challenge)
+	g, ok := s.limited(w, r, who)
+	if !ok {
+		return
+	}
+	defer g.leave()
 	name, epoch, err := s.cfg.Accounts.Login2FA(body.Challenge, body.Code)
 	switch {
 	case errors.Is(err, auth.ErrBadChalleng):
 		writeError(w, http.StatusUnauthorized, err.Error())
 		return
 	case err != nil:
-		s.cfg.Limiter.Fail(key)
-		s.record(r, name, "auth.login.failed", "wrong verification code", "warn")
+		g.fail()
+		s.record(r, who, "auth.login.failed", "wrong verification code", "warn")
 		writeError(w, http.StatusUnauthorized, err.Error())
 		return
 	}
-	s.cfg.Limiter.Succeed(key)
+	g.succeed()
 	s.record(r, name, "auth.login", "login with a verification code", "info")
 	s.newSession(w, http.StatusOK, name, epoch)
 }
@@ -161,10 +152,11 @@ func (s *Server) twoFactorEnable(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	key, ok := s.limited(w, r)
+	g, ok := s.limited(w, r, user)
 	if !ok {
 		return
 	}
+	defer g.leave()
 	var body struct {
 		Code string `json:"code"`
 	}
@@ -174,7 +166,7 @@ func (s *Server) twoFactorEnable(w http.ResponseWriter, r *http.Request) {
 	codes, err := s.cfg.Accounts.EnableTOTP(user, body.Code)
 	if err != nil {
 		if errors.Is(err, auth.ErrBad2FA) {
-			s.cfg.Limiter.Fail(key)
+			g.fail()
 		}
 		twoFactorError(w, err)
 		return
@@ -197,17 +189,18 @@ func (s *Server) twoFactorDisable(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	key, ok := s.limited(w, r)
+	g, ok := s.limited(w, r, user)
 	if !ok {
 		return
 	}
+	defer g.leave()
 	var body passwordCode
 	if !decodeBody(w, r, &body) {
 		return
 	}
 	if err := s.cfg.Accounts.DisableTOTP(user, body.Password, body.Code); err != nil {
 		if errors.Is(err, auth.ErrBad2FA) || errors.Is(err, auth.ErrBadLogin) {
-			s.cfg.Limiter.Fail(key)
+			g.fail()
 		}
 		twoFactorError(w, err)
 		return
@@ -224,10 +217,11 @@ func (s *Server) twoFactorRecovery(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	key, ok := s.limited(w, r)
+	g, ok := s.limited(w, r, user)
 	if !ok {
 		return
 	}
+	defer g.leave()
 	var body passwordCode
 	if !decodeBody(w, r, &body) {
 		return
@@ -235,7 +229,7 @@ func (s *Server) twoFactorRecovery(w http.ResponseWriter, r *http.Request) {
 	codes, err := s.cfg.Accounts.NewRecoveryCodes(user, body.Password, body.Code)
 	if err != nil {
 		if errors.Is(err, auth.ErrBad2FA) || errors.Is(err, auth.ErrBadLogin) {
-			s.cfg.Limiter.Fail(key)
+			g.fail()
 		}
 		twoFactorError(w, err)
 		return
@@ -346,15 +340,25 @@ func (s *Server) approved(w http.ResponseWriter, r *http.Request, password strin
 		return true
 	}
 	if password == "" {
-		writeError(w, http.StatusForbidden, "confirm this change with your password")
+		return s.confirmed(w, r)
+	}
+	g, ok := s.limited(w, r, self)
+	if !ok {
 		return false
 	}
+	defer g.leave()
 	if _, err := s.cfg.Accounts.Verify(self, password); err != nil {
-		time.Sleep(300 * time.Millisecond) // slows down guessing
+		g.fail()
 		writeError(w, http.StatusForbidden, "wrong password: the change was not made")
 		return false
 	}
 	return true
+}
+
+// isAdminAccount: setting its password or taking away its second factor is a way to become an administrator.
+func (s *Server) isAdminAccount(name string) bool {
+	u, found := s.cfg.Accounts.Get(name)
+	return found && u.Role == auth.RoleAdmin
 }
 
 func (s *Server) usersRemove(w http.ResponseWriter, r *http.Request) {
@@ -383,7 +387,11 @@ func (s *Server) usersPassword(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &body) {
 		return
 	}
-	if err := s.cfg.Accounts.ResetPassword(r.PathValue("name"), body.Password); err != nil {
+	name := r.PathValue("name")
+	if s.isAdminAccount(name) && !s.confirmed(w, r) {
+		return
+	}
+	if err := s.cfg.Accounts.ResetPassword(name, body.Password); err != nil {
 		accountError(w, err)
 		return
 	}
@@ -394,7 +402,11 @@ func (s *Server) usersReset2FA(w http.ResponseWriter, r *http.Request) {
 	if !s.accountsEnabled(w) {
 		return
 	}
-	if err := s.cfg.Accounts.ResetTOTP(r.PathValue("name")); err != nil {
+	name := r.PathValue("name")
+	if s.isAdminAccount(name) && !s.confirmed(w, r) {
+		return
+	}
+	if err := s.cfg.Accounts.ResetTOTP(name); err != nil {
 		accountError(w, err)
 		return
 	}

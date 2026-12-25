@@ -212,6 +212,19 @@ func WithActor(ctx context.Context, name string) context.Context {
 	return context.WithValue(ctx, actorKey{}, name)
 }
 
+type roleKey struct{}
+
+// WithRole records the role of who makes a request, for an answer that shows more to an administrator.
+func WithRole(ctx context.Context, role string) context.Context {
+	return context.WithValue(ctx, roleKey{}, role)
+}
+
+// Role is the role WithRole recorded; "" when unknown.
+func Role(ctx context.Context) string {
+	role, _ := ctx.Value(roleKey{}).(string)
+	return role
+}
+
 // Actor is who makes the request, as WithActor recorded it; "" when unknown.
 func Actor(ctx context.Context) string {
 	name, _ := ctx.Value(actorKey{}).(string)

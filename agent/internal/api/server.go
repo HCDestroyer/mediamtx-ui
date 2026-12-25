@@ -87,10 +87,11 @@ type Config struct {
 
 // Server holds the routes.
 type Server struct {
-	basic *basicCache
-	cfg   Config
-	mgr   *service.Manager
-	mux   *http.ServeMux
+	basic    *basicCache
+	confirms *confirmations
+	cfg      Config
+	mgr      *service.Manager
+	mux      *http.ServeMux
 }
 
 const maxBody = 1 << 20
@@ -100,7 +101,7 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 	if cfg.Limiter == nil {
 		cfg.Limiter = auth.NewLimiter(5, 2*time.Second, 10*time.Minute)
 	}
-	s := &Server{cfg: cfg, mgr: mgr, mux: http.NewServeMux(), basic: newBasicCache()}
+	s := &Server{cfg: cfg, mgr: mgr, mux: http.NewServeMux(), basic: newBasicCache(), confirms: newConfirmations()}
 	if gw := s.gateway(); gw != nil {
 		s.mux.Handle(gatewayPrefix+"/", gw)
 	} else {
@@ -312,7 +313,7 @@ func (s *Server) guard(min string, next http.HandlerFunc) http.HandlerFunc {
 			writeError(w, http.StatusForbidden, "your role ("+role+") cannot do this")
 			return
 		}
-		r = r.WithContext(module.WithActor(r.Context(), user))
+		r = r.WithContext(module.WithRole(module.WithActor(r.Context(), user), role))
 		if r.Method == http.MethodGet || r.Method == http.MethodHead || s.cfg.Audit == nil {
 			next(w, r)
 			return

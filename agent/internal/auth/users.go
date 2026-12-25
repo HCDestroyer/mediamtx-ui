@@ -321,6 +321,15 @@ func (s *Store) openChallenge(token string) (claims, bool) {
 	return c, true
 }
 
+// ChallengeUser is the account a login challenge belongs to, "" when it is not valid.
+func (s *Store) ChallengeUser(challenge string) string {
+	c, ok := s.openChallenge(challenge)
+	if !ok {
+		return ""
+	}
+	return c.User
+}
+
 // Login2FA completes a login with a TOTP code or an unused recovery code. It returns the account and its
 // epoch. A TOTP code works once; a recovery code is burnt.
 func (s *Store) Login2FA(challenge, code string) (name string, epoch int, err error) {

@@ -273,6 +273,8 @@ var areaRoutes = []struct{ prefix, area string }{
 	{"/api/v1/iptv/guide", "lineup"},
 	{"/api/v1/iptv/logos", "lineup"},
 	{"/api/v1/iptv/catalog", "lineup"},
+	{"/api/v1/iptv/radios", "lineup"},
+	{"/api/v1/iptv/blocks", "iptvSettings"},
 	{"/api/v1/iptv/audience", "audience"},
 	{"/api/v1/iptv/config", "iptvSettings"},
 	{"/api/v1/iptv/argos", "iptvSettings"},
@@ -328,6 +330,9 @@ func CustomAllows(r CustomRole, need, method, path string) bool {
 	area := AreaOf(path)
 	if area == "" {
 		return !write
+	}
+	if area == "subscribers" && strings.Contains(path, "/lists") {
+		write = true // the links of a line play it: reading them is as good as having its password
 	}
 	switch r.Areas[area] {
 	case AccessWrite:
