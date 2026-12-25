@@ -10,6 +10,8 @@ import {
 import { getPathConf, listForwardDests, patchPathConf, type RawForwardDest } from "../core/mediamtx/api";
 import { apiErrorMessage, usePathApi } from "../hooks/usePathApi";
 import { fmt, t } from "../i18n/es";
+import { hrefFor } from "../router";
+import { useAgentInfo } from "../store/agentInfo";
 import { ResponsiveOverlay } from "./ResponsiveOverlay";
 
 const STATE_COLOR = { forwarding: "success", idle: "default", error: "danger" } as const;
@@ -22,6 +24,7 @@ interface ForwardCardProps {
 /** Destinations MediaMTX copies the channel to (`forward` list), with their live state. */
 export function ForwardCard({ channel, dynamic }: ForwardCardProps) {
   const api = usePathApi();
+  const restream = useAgentInfo((s) => Boolean(s.modules?.includes("restream")));
   const [list, setList] = useState<ForwardEntry[] | null>(null);
   const [runtime, setRuntime] = useState<RawForwardDest[]>([]);
   const addDialog = useOverlayState();
@@ -72,6 +75,7 @@ export function ForwardCard({ channel, dynamic }: ForwardCardProps) {
         <div>
           <Card.Title>{t.forward.title}</Card.Title>
           <p className="mt-0.5 text-xs text-[var(--muted)]">{t.forward.help}</p>
+          {restream ? <p className="mt-1 text-xs text-[var(--muted)]">{t.restream.channelLink} <a className="font-medium text-[var(--foreground)] underline" href={hrefFor({ name: "restream" })}>{t.restream.channelOpen}</a></p> : null}
         </div>
         {dynamic ? null : (
           <Button size="sm" variant="secondary" onPress={addDialog.open} isDisabled={!api.client}>

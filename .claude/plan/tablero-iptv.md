@@ -360,6 +360,12 @@ Hecho cuando: **un espectador OTT se reparte entre dos bordes según la carga, y
 - [ ] Portal para MAG (`iptv/stalker`) y Vega OS, si hay demanda
 - [ ] Catch-up y timeshift
 
+## Retransmisión (2026-12-25)
+- [x] Módulo `agent/modules/restream` y grupo «Retransmisión» del panel (En vivo con sala de control, Destinos, Estadísticas): cada destino por separado, calidad por destino, título y descripción, respaldo (canal, cartel, imagen o video), horario, espectadores e historial. [Guía](../../docs/nodo-retransmision-guia.md)
+- [x] YouTube y Facebook con cuenta (código en otro dispositivo) y publicación cruzada de Facebook: probado contra servidores simulados
+- [ ] Probar YouTube y Facebook con cuentas reales (el operador crea sus aplicaciones)
+- [ ] Medir una conversión UHD en el servidor donde se vaya a usar
+
 ## Pedidos del panel (2026-12-18), en orden
 1. Galería de logos: subir (PNG/JPEG/WebP, sin SVG), elegir desde el formulario del canal, conectar una galería externa por URL base con asignación automática por nombre, asignación masiva y vista clara/oscura.
 2. Servidor IPTV con funciones al estilo de un panel Xtream, diseño propio (nunca copiar código de XC_VM):

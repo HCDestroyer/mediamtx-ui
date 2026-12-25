@@ -19,7 +19,8 @@ curl -fsSL https://raw.githubusercontent.com/HCDestroyer/mediamtx-ui/main/script
 
 On a terminal it asks which edition to install: **Full** (everything, the default), **TV** (IPTV for hotels and FTTH:
 subscribers, Xtream/M3U, multicast plan, udpxy gateway), **Site** (the core alone) or **Radio** (Nodo Radio: stations,
-booths and listeners, without TV; [guide in Spanish](docs/nodo-radio-guia.md)). Without a terminal, or to skip the
+booths and listeners, without TV; [guide in Spanish](docs/nodo-radio-guia.md)). Full, TV and Site also
+send channels to video platforms ([guide in Spanish](docs/nodo-retransmision-guia.md)). Without a terminal, or to skip the
 question, set it: `curl -fsSL …/get.sh | sudo NODO_EDITION=tv bash`.
 
 It downloads the latest release for your machine (amd64 or arm64), **checks its SHA-256 and installs nothing if it does not match**,

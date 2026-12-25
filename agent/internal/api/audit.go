@@ -153,6 +153,8 @@ func describe(method, path string) (action, service, msg string) {
 		case len(parts) == 2 && parts[1] == "token":
 			return "gateway.token", "", "new udpxy gateway token"
 		}
+	case parts[0] == "restream":
+		return describeRestream(method, parts[1:])
 	case parts[0] == "slate":
 		switch {
 		case len(parts) == 1 && method == http.MethodPut:
@@ -233,6 +235,31 @@ func describe(method, path string) (action, service, msg string) {
 		case len(parts) == 5 && parts[3] == "2fa":
 			return "users.2fa.reset", "", "two-factor of " + parts[2] + " reset"
 		}
+	}
+	return "", "", ""
+}
+
+// describeRestream names what is done to the broadcasts and their destinations. Looking at a channel changes nothing.
+func describeRestream(method string, parts []string) (action, service, msg string) {
+	verb := map[string]string{http.MethodPost: "create", http.MethodPut: "update", http.MethodDelete: "delete"}[method]
+	switch {
+	case len(parts) == 0 || verb == "":
+	case parts[0] == "destinations" && len(parts) <= 2:
+		return "restream.destination." + verb, "", "restream destination " + verb + "d"
+	case parts[0] == "broadcasts" && len(parts) <= 2:
+		return "restream.broadcast." + verb, "", "restream broadcast " + verb + "d"
+	case parts[0] == "broadcasts" && len(parts) == 3 && parts[2] == "start":
+		return "restream.start", "", "restream broadcast started"
+	case parts[0] == "broadcasts" && len(parts) == 3 && parts[2] == "stop":
+		return "restream.stop", "", "restream broadcast stopped"
+	case parts[0] == "broadcasts" && len(parts) == 4 && parts[2] == "targets":
+		return "restream.target", "", "restream destination turned on or off"
+	case parts[0] == "apps":
+		return "restream.apps", "", "restream platform applications changed"
+	case parts[0] == "accounts" && method == http.MethodDelete:
+		return "restream.account.delete", "", "restream account disconnected"
+	case parts[0] == "accounts" || parts[0] == "connect":
+		return "restream.account.connect", "", "restream account connected"
 	}
 	return "", "", ""
 }

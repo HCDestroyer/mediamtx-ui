@@ -12,7 +12,7 @@ Built panel served by `npm run build && npm run preview` (port 4173). The tests 
 
 ```bash
 node e2e/run.cjs        # dashboard, auth, services, write, connections, play, preview, binaries, config, system,
-                        # astra, audit, nodeconfig, satellite, slate, softcam, switching, users
+                        # astra, audit, nodeconfig, restream, satellite, slate, softcam, switching, users
 ```
 
 `NODO_URL` changes the address (default `http://127.0.0.1:4173/`).

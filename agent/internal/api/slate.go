@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 
+	"nodo/agent/internal/module"
 	"nodo/agent/internal/slate"
 )
 
@@ -92,6 +93,12 @@ func (s *Server) slateDeleteImage(w http.ResponseWriter, r *http.Request) {
 	if !slate.IsImageID(id) {
 		writeError(w, http.StatusBadRequest, "the picture id is not valid")
 		return
+	}
+	for _, m := range module.All() {
+		if u, ok := m.(module.SlateUser); ok && u.UsesSlate(id) {
+			writeError(w, http.StatusConflict, "a restream uses this picture; change its backup first")
+			return
+		}
 	}
 	if s.mgr.SlateInUse(id) {
 		writeError(w, http.StatusConflict, "a service uses this picture; change its waiting screen first")

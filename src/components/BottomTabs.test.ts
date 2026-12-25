@@ -20,6 +20,16 @@ describe("bottom tabs on mobile", () => {
     expect(site.map((i) => i.key)).not.toContain("subscribers");
   });
 
+  it("keep the restreams in a group of their own, behind «Más», only where the server has them", () => {
+    const tv = filterNav(NAV_ITEMS, ["iptv", "restream"], false);
+    const keys = ["restream", "restreamDestinations", "restreamStats"];
+    expect(tv.filter((i) => i.group === "restream").map((i) => i.key)).toEqual(keys);
+    expect(tabItems(tv).map((i) => i.key)).toEqual(["home", "subscribers", "devices", "lineup"]);
+    expect(filterNav(NAV_ITEMS, null, true).map((i) => i.key)).not.toContain("restream");
+    // One permission opens the three pages.
+    expect(filterNav(NAV_ITEMS, ["iptv", "restream"], false, navLimit("custom:x", { restream: "write" })).map((i) => i.key)).toEqual(["home", ...keys]);
+  });
+
   it("show only the service and the server's own pages on the «Servicio» edition", () => {
     const svc = filterNav(NAV_ITEMS, ["service"], true);
     const keys = svc.map((i) => i.key);

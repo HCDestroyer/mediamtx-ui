@@ -17,6 +17,7 @@ export type Route =
   | { name: "service"; tab?: string }
   | { name: "landing"; tab?: string }
   | { name: "radio"; tab?: string }
+  | { name: "restream"; tab?: string; id?: string }
   | { name: "multicast" }
   | { name: "softcam" }
   | { name: "profile" }
@@ -47,6 +48,9 @@ export function parseHash(hash: string): Route {
   if (parts.length === 2 && first === "landing" && /^[a-z]+$/.test(second ?? "")) return { name: "landing", tab: second };
   if (parts.length === 1 && first === "radio") return { name: "radio" };
   if (parts.length === 2 && first === "radio" && /^[a-z]+$/.test(second ?? "")) return { name: "radio", tab: second };
+  if (parts.length === 1 && first === "restream") return { name: "restream" };
+  if (parts.length === 2 && first === "restream" && /^[a-z]+$/.test(second ?? "")) return { name: "restream", tab: second };
+  if (parts.length === 3 && first === "restream" && second === "live") return { name: "restream", tab: "live", id: parts[2] };
   if (parts.length === 1 && first === "multicast") return { name: "multicast" };
   if (parts.length === 1 && first === "users") return { name: "users" };
   if (parts.length === 1 && first === "licenses") return { name: "licenses" };
@@ -83,6 +87,8 @@ export function hrefFor(route: Exclude<Route, { name: "not-found" }>): string {
       return route.tab ? `#/service/${route.tab}` : "#/service";
     case "radio":
       return route.tab ? `#/radio/${route.tab}` : "#/radio";
+    case "restream":
+      return route.id ? `#/restream/live/${encodeURIComponent(route.id)}` : route.tab ? `#/restream/${route.tab}` : "#/restream";
     case "landing":
       return route.tab ? `#/landing/${route.tab}` : "#/landing";
     case "multicast":

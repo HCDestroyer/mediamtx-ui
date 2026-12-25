@@ -25,7 +25,7 @@ const (
 var Areas = []string{
 	"subscribers", "collections", "devices", "quality", "messages", "lineup", "audience", "iptvSettings",
 	"services", "channels", "multicast", "satellite", "softcam", "play", "connections", "system", "audit",
-	"radioStations",
+	"radioStations", "restream",
 }
 
 // CustomRole is a role made by the administrator: a name and what each area allows.
@@ -281,6 +281,7 @@ var areaRoutes = []struct{ prefix, area string }{
 	{"/api/v1/iptv/app", "iptvSettings"},
 	{"/api/v1/iptv/site-key", "iptvSettings"},
 	{"/api/v1/iptv/sessions", "connections"},
+	{"/api/v1/restream", "restream"},
 	{"/api/v1/services", "services"},
 	{"/api/v1/probe", "services"},
 	{"/api/v1/slate", "services"},

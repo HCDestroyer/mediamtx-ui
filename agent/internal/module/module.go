@@ -18,6 +18,7 @@ import (
 
 	"nodo/agent/internal/audit"
 	"nodo/agent/internal/media"
+	"nodo/agent/internal/slate"
 )
 
 // Host is what a module receives when the agent starts, before the services are restored.
@@ -33,6 +34,8 @@ type Host struct {
 	// Edition is the build the module runs in ("tv", "radio"...): a module that is the product of one edition and an
 	// extra of another starts turned off in the second.
 	Edition string
+	// Slates makes the waiting screens (cards, uploaded pictures and videos); nil in a host without them.
+	Slates *slate.Store
 }
 
 // Router adds HTTP routes with the core API's access levels (and its history of changes): Auth lets any signed-in
@@ -105,6 +108,13 @@ type GuideSource interface {
 	NowNext(id string) (now, next *Programme)
 }
 
+// RawStreams is a Streams that also hands a channel's MPEG-TS to a module that sends it somewhere else.
+type RawStreams interface {
+	// OpenTS subscribes to a running channel. The chunks are shared: they are only read. Whoever falls behind is cut,
+	// so they must be taken at once; data is closed when the channel stops. stop ends the subscription.
+	OpenTS(id string) (data <-chan []byte, stop func(), err error)
+}
+
 // SignalSource is a Streams that tells which running channels get their source: id → true when at least one input
 // brings data. Channels stopped on purpose are left out.
 type SignalSource interface {
@@ -128,6 +138,11 @@ type Group struct {
 // multicast to HTTP gateway) find it among All() and ask it which groups exist.
 type GroupSource interface {
 	Groups() []Group
+}
+
+// SlateUser is a module that plays the waiting screens' pictures: one in use is not deleted.
+type SlateUser interface {
+	UsesSlate(id string) bool
 }
 
 // Starter is a module that needs the services: Start runs once they are restored and the streaming is ready,

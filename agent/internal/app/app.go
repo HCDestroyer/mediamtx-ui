@@ -269,7 +269,11 @@ func run(log *slog.Logger, o runOptions) error {
 
 	// The edition's modules plug into the host before the services are built (dvb:// inputs, descrambling).
 	mods := module.All()
-	host := &module.Host{Ctx: ctx, Log: log, DataDir: dataDir, Media: &cfg, Audit: history, Edition: edition.Name}
+	slates, err := slate.Open(dataDir, ffmpeg)
+	if err != nil {
+		return err
+	}
+	host := &module.Host{Ctx: ctx, Log: log, DataDir: dataDir, Media: &cfg, Audit: history, Edition: edition.Name, Slates: slates}
 	for _, m := range mods {
 		if err := m.Setup(host); err != nil {
 			return fmt.Errorf("module %s: %w", m.Name(), err)
@@ -285,10 +289,6 @@ func run(log *slog.Logger, o runOptions) error {
 		history.Add(audit.Entry{Kind: audit.KindService, Level: level, Service: id, Message: msg})
 	}
 	mgr := service.NewManager(ctx, cfg, log, st)
-	slates, err := slate.Open(dataDir, ffmpeg)
-	if err != nil {
-		return err
-	}
 	mgr.SetSlates(slates)
 	tunnelDB, err := tunnel.OpenDB(dataDir)
 	if err != nil {
@@ -457,6 +457,14 @@ func (s moduleStreams) Schedule(id string) []module.Programme {
 		out = append(out, module.Programme{Title: e.Name, Description: e.Text, Lang: e.Lang, Start: e.Start, Duration: e.Duration})
 	}
 	return out
+}
+
+func (s moduleStreams) OpenTS(id string) (<-chan []byte, func(), error) {
+	sub, err := s.mgr.Subscribe(id)
+	if err != nil {
+		return nil, nil, err
+	}
+	return sub.Data, sub.Close, nil
 }
 
 func (s moduleStreams) ServeTS(w http.ResponseWriter, r *http.Request, id, user string) {

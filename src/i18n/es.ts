@@ -9,6 +9,7 @@ import { iptv } from "./es/iptv";
 import { resellers, users, audit } from "./es/admin";
 import { svc } from "./es/svc";
 import { radio } from "./es/radio";
+import { restream } from "./es/restream";
 import { licenses } from "./es/licenses";
 import { landing } from "./es/landing";
 
@@ -72,6 +73,7 @@ export const es = {
   addressOptions,
   svc,
   radio,
+  restream,
   licenses,
   landing,
 } as const;

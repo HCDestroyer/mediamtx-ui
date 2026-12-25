@@ -12,6 +12,7 @@ import (
 	_ "nodo/agent/modules/gateway"    // multicast to HTTP, udpxy addresses
 	_ "nodo/agent/modules/iptv"       // subscriber IPTV server: lines, bouquets, Xtream API
 	_ "nodo/agent/modules/multicast"  // multicast plan: a group per channel, exports
+	_ "nodo/agent/modules/restream"   // a channel to several video platforms at once
 )
 
 // version is overridden at build time: go build -ldflags "-X main.version=1.2.3".

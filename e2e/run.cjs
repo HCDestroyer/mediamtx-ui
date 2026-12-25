@@ -5,7 +5,7 @@ const { spawnSync } = require('child_process');
 const path = require('path');
 
 const DEMO = ['dashboard', 'auth', 'services', 'write', 'connections', 'play', 'preview', 'binaries', 'config', 'system',
-  'astra', 'audit', 'nodeconfig', 'satellite', 'slate', 'softcam', 'switching', 'users'].map((n) => `e2e/${n}.e2e.cjs`);
+  'astra', 'audit', 'nodeconfig', 'restream', 'satellite', 'slate', 'softcam', 'switching', 'users'].map((n) => `e2e/${n}.e2e.cjs`);
 
 const files = process.argv.slice(2).length ? process.argv.slice(2) : DEMO;
 let failed = 0;

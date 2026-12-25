@@ -5,7 +5,7 @@ import {
   ChevronDown, Cpu, PlayCircle, FileCog, Package, Radio, Link2, Server, Waypoints, ScrollText, Users, SlidersHorizontal, Satellite, KeyRound, Tv,
   Network, House, MonitorSmartphone, ListVideo, UserCog, PanelLeftClose, PanelLeftOpen, Wallet, Megaphone, ChartColumn, Gauge, Upload, HardDrive, Settings2,
   type LucideIcon,
-  Store, RadioTower, Globe, Tags, Inbox, Receipt, Download,
+  Store, Podcast, Send, RadioTower, Globe, Tags, Inbox, Receipt, Download,
 } from "lucide-react";
 import { PRODUCT_NAME, withoutTv } from "../core/product";
 import { t } from "../i18n/es";
@@ -18,10 +18,10 @@ import { ProductMark, ProductName } from "./ProductBrand";
 import { ServerSelector } from "./ServerSelector";
 
 /**
- * day: what the office does every day; radio: Nodo Radio beside the TV (alone it is the day's work); signal: where the channels come from and where they go out; watch: what is
+ * day: what the office does every day; restream: channels sent to video platforms; radio: Nodo Radio beside the TV (alone it is the day's work); signal: where the channels come from and where they go out; watch: what is
  * playing and how the server is; admin: people and servers; advanced: files few people should touch.
  */
-export type NavGroup = "day" | "radio" | "signal" | "watch" | "admin" | "advanced";
+export type NavGroup = "day" | "restream" | "radio" | "signal" | "watch" | "admin" | "advanced";
 
 export interface NavItem {
   /** Unique: IPTV has several entries on the same route, one per tab. */
@@ -78,6 +78,9 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "siteOrders", route: "landing", tab: "orders", label: t.nav.siteOrders, icon: Receipt, group: "day", module: "landing", adminOnly: true, secondary: true },
   { key: "radioStations", route: "radio", tab: "stations", label: t.nav.radioStations, icon: RadioTower, group: "day", module: "radio" },
   { key: "radioAudience", route: "radio", tab: "audience", label: t.nav.radioAudience, icon: ChartColumn, group: "day", module: "radio" },
+  { key: "restream", route: "restream", tab: "live", label: t.nav.restream, icon: Podcast, group: "restream", module: "restream", secondary: true },
+  { key: "restreamDestinations", route: "restream", tab: "destinations", label: t.nav.restreamDestinations, icon: Send, group: "restream", module: "restream", secondary: true },
+  { key: "restreamStats", route: "restream", tab: "stats", label: t.nav.restreamStats, icon: ChartColumn, group: "restream", module: "restream", secondary: true },
   { key: "services", route: "services", label: t.nav.services, icon: Waypoints, group: "signal", media: true },
   { key: "channels", route: "channels", label: t.nav.channels, icon: Radio, group: "signal", mediamtx: true, media: true },
   { key: "satellite", route: "satellite", label: t.nav.satellite, icon: Satellite, group: "signal", module: "dvb" },
@@ -107,6 +110,7 @@ export const NAV_ITEMS: NavItem[] = [
 /** The menu's groups, in order; open says whether a folding group starts open. */
 export const GROUPS: Array<{ id: NavGroup; title: string; hint?: string; open?: boolean }> = [
   { id: "day", title: t.nav.groupDay },
+  { id: "restream", title: t.nav.groupRestream, hint: t.nav.groupRestreamHint, open: true },
   { id: "radio", title: t.nav.groupRadio, hint: t.nav.groupRadioHint, open: true },
   { id: "signal", title: t.nav.groupSignal, hint: t.nav.groupSignalHint, open: true },
   { id: "watch", title: t.nav.groupWatch, hint: t.nav.groupWatchHint, open: true },
@@ -137,8 +141,9 @@ export function hrefOf(item: NavItem): string {
   if (item.route === "iptv") return hrefFor({ name: "iptv", tab: item.tab });
   if (item.route === "service") return hrefFor({ name: "service", tab: item.tab });
   if (item.route === "radio") return hrefFor({ name: "radio", tab: item.tab });
+  if (item.route === "restream") return hrefFor({ name: "restream", tab: item.tab });
   if (item.route === "landing") return hrefFor({ name: "landing", tab: item.tab });
-  return hrefFor({ name: item.route } as Exclude<Route, { name: "not-found" | "channel" | "iptv" | "service" | "radio" | "landing" }>);
+  return hrefFor({ name: item.route } as Exclude<Route, { name: "not-found" | "channel" | "iptv" | "service" | "radio" | "restream" | "landing" }>);
 }
 
 /** A channel detail page keeps "Rutas" highlighted; an IPTV tab, the entry that owns it. */
@@ -146,6 +151,7 @@ export function isActive(item: NavItem, route: Route): boolean {
   if (item.route === "iptv") return route.name === "iptv" && IPTV_TAB_OWNER[route.tab ?? "subscribers"] === item.key;
   if (item.route === "service") return route.name === "service" && (route.tab ?? "catalog") === item.tab;
   if (item.route === "radio") return route.name === "radio" && (route.tab ?? "stations") === item.tab;
+  if (item.route === "restream") return route.name === "restream" && (route.tab ?? "live") === item.tab;
   if (item.route === "landing") return route.name === "landing" && (route.tab ?? "content") === item.tab;
   return route.name === item.route || (item.route === "channels" && route.name === "channel");
 }
@@ -166,7 +172,7 @@ export function navLimit(role: string | undefined, areas?: Record<string, string
   // A custom role sees the start page and the areas it opens, nothing else.
   if (role?.startsWith("custom:")) return new Set(["home", ...Object.entries(areas ?? {}).filter(([, v]) => v === "read" || v === "write")
     // One permission opens the stations and who listens to them.
-    .flatMap(([k]) => (k === "radioStations" ? [k, "radioAudience"] : [k]))]);
+    .flatMap(([k]) => (k === "radioStations" ? [k, "radioAudience"] : k === "restream" ? [k, "restreamDestinations", "restreamStats"] : [k]))]);
   // A reseller sees only its own lines, on the start page.
   if (role === "reseller") return RESELLER_KEYS;
   return role === "support" ? SUPPORT_KEYS : role === "tech" ? TECH_KEYS : undefined;
@@ -195,7 +201,7 @@ export function filterNav(
     .filter((item) => !item.module || !off.includes(item.module) || item.switches)
     .filter((item) => hasModule(modules, item.module))
     // The service's pages need an agent that says it has it: an agent older than editions is a Nodo, never the service.
-    .filter((item) => (item.module !== "service" && item.module !== "landing" && item.module !== "radio") || Boolean(modules?.includes(item.module)))
+    .filter((item) => (item.module !== "service" && item.module !== "landing" && item.module !== "radio" && item.module !== "restream") || Boolean(modules?.includes(item.module)))
     .filter((item) => item.key !== "licenses" || Boolean(modules?.includes("iptv") || modules?.includes("radio")))
     .filter((item) => !item.media || !withoutTv(modules))
     .filter((item) => !item.mediamtx || mediamtx !== false)
@@ -215,6 +221,8 @@ export function useNavItems(): NavItem[] {
   if (account.status === "ready" && account.user?.role === "reseller") {
     return filterNav(NAV_ITEMS, modules, false, RESELLER_KEYS, mediamtx, off).map((item) => (item.key === "home" ? { ...item, label: t.resellers.title, icon: Users } : item));
   }
+  // Restreams are for whoever may change them: their keys and accounts are not for a role that only looks.
+  if (account.status === "ready" && account.user?.role === "viewer") return filterNav(NAV_ITEMS, modules, false, undefined, mediamtx, off).filter((i) => i.module !== "restream");
   return filterNav(NAV_ITEMS, modules, admin, account.status === "ready" ? navLimit(account.user?.role, account.user?.areas) : undefined, mediamtx, off);
 }
 

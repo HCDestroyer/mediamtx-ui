@@ -1,0 +1,91 @@
+// «Retransmisión»: its three pages, the control room and the forms, on a computer and on a phone (demo server).
+const { chromium } = require('playwright');
+const URL = process.env.NODO_URL || 'http://127.0.0.1:4173/';
+const SHOTS = process.env.NODO_SHOTS || '/tmp';
+const log = [];
+const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
+
+async function walk(browser, name, viewport) {
+  const ctx = await browser.newContext({ viewport });
+  await ctx.addInitScript(() => localStorage.setItem('nodo:auth-skipped', '1'));
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(12000);
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  const wide = (what) => page.evaluate(() => {
+    const w = document.documentElement.clientWidth;
+    const over = [...document.querySelectorAll('main *, [role=dialog] *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > w + 1 && !e.closest('.sr-only, svg'); });
+    return document.documentElement.scrollWidth > w || over.length ? over.slice(0, 3).map((e) => `${e.tagName}.${String(e.className).slice(0, 60)}`).join(' | ') || 'page' : '';
+  }).then((bad) => check(`${name}: ${what} fits the width`, !bad, bad));
+  const shot = (n, full = true) => page.screenshot({ path: `${SHOTS}/restream-${name}-${n}.png`, fullPage: full });
+  const dialog = () => page.getByRole('dialog').last();
+
+  await page.goto(URL + '#/channels');
+  await page.getByRole('button', { name: 'Probar con datos de ejemplo' }).click();
+  await page.waitForSelector('text=/en vivo/');
+
+  await page.goto(URL + '#/restream');
+  await page.getByTestId('restream-card').first().waitFor();
+  check(`${name}: shows each broadcast`, (await page.getByTestId('restream-card').count()) === 2);
+  if (name === 'desktop') for (const n of ['En vivo', 'Destinos', 'Estadísticas']) check(`the menu has «${n}»`, (await page.getByRole('link', { name: n, exact: true }).count()) > 0);
+  await wide('live'); await shot('live');
+
+  await page.getByRole('button', { name: 'Sala de control' }).first().click();
+  await page.getByTestId('restream-room').waitFor();
+  await page.waitForTimeout(700);
+  check(`${name}: the room lists the three destinations`, (await page.getByTestId('restream-target').count()) === 3);
+  await wide('room'); await shot('room');
+  await page.getByTestId('restream-title').fill('Edición especial');
+  await page.getByTestId('restream-words-save').click();
+  await page.getByText('Guardado', { exact: false }).first().waitFor();
+  check(`${name}: the title is saved`, (await page.getByTestId('restream-title').inputValue()) === 'Edición especial');
+  const tw = page.getByTestId('restream-target').filter({ hasText: 'Twitch' });
+  await tw.getByRole('switch').locator('xpath=ancestor-or-self::label').first().click();
+  await tw.getByText('Apagado').waitFor();
+  check(`${name}: a destination is turned off alone`, (await page.getByTestId('restream-room').getByText('En vivo', { exact: true }).count()) >= 2);
+
+  await page.getByTestId('restream-edit').click();
+  await page.getByTestId('restream-form').waitFor();
+  for (const [i, n] of ['Canal', 'Destinos', 'Título', 'Calidad', 'Respaldo', 'Horario'].entries()) {
+    await dialog().getByRole('tab', { name: new RegExp(`^${n}`) }).click();
+    await page.waitForTimeout(350);
+    await wide(`form, ${n}`); await shot(`form${i + 1}`, false);
+  }
+  await page.keyboard.press('Escape');
+
+  await page.goto(URL + '#/restream/destinations');
+  await page.getByTestId('restream-destination-list').waitFor();
+  await wide('destinations'); await shot('destinations');
+  await page.getByTestId('restream-add-destination').click();
+  await page.getByTestId('restream-destination-form').waitFor(); await page.waitForTimeout(350);
+  await wide('destination form'); await shot('destination', false);
+  await dialog().getByRole('radio', { name: 'Kick' }).click();
+  await page.getByTestId('restream-destination-save').click();
+  check(`${name}: a destination without its key is not saved`, await page.getByTestId('restream-destination-form').isVisible());
+  await page.getByTestId('restream-url').fill('rtmps://live.example/app');
+  await page.getByTestId('restream-key').fill('example-key-1234');
+  await page.getByTestId('restream-destination-save').click();
+  await page.getByTestId('restream-destination-list').getByText('1234').waitFor();
+  check(`${name}: a new destination shows only the end of its key`, !(await page.content()).includes('example-key-1234'));
+  await page.getByRole('button', { name: 'Conectar Facebook' }).click();
+  await page.getByTestId('restream-connect').waitFor(); await page.waitForTimeout(350); await wide('connect'); await shot('connect', false);
+  await page.keyboard.press('Escape');
+  await page.getByTestId('restream-apps').click();
+  await page.getByTestId('restream-apps-form').waitFor(); await page.waitForTimeout(350); await wide('apps'); await shot('apps', false);
+  await page.keyboard.press('Escape');
+
+  await page.goto(URL + '#/restream/stats');
+  await page.getByTestId('restream-session').first().waitFor();
+  await page.getByTestId('restream-session').first().getByRole('button').click();
+  await page.waitForTimeout(500);
+  await wide('stats'); await shot('stats');
+  check(`${name}: no page errors`, errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  await Promise.all([['desktop', { width: 1360, height: 900 }], ['phone', { width: 375, height: 812 }]].map(([n, v]) => walk(browser, n, v).catch((e) => check(`${n}: finished`, false, String(e).split('\n').slice(0, 4).join(' ')))));
+  await browser.close();
+  console.log(log.join('\n'));
+  process.exit(log.some((l) => l.startsWith('FAIL')) ? 1 : 0);
+})();
