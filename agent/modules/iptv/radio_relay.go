@@ -8,10 +8,12 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -90,13 +92,17 @@ func (c *icyConn) Read(p []byte) (int, error) {
 	return c.Conn.Read(p)
 }
 
+// radioStall is how long a listener may go without taking any audio.
+const radioStall = 30 * time.Second
+
 // radioClient opens stations. No overall timeout: a radio plays for hours. The operator chose the address, so a
-// station on the operator's own network (its Nodo Radio) is allowed.
+// station on the operator's own network (its Nodo Radio) or this machine is allowed; where a station's playlist or
+// redirect sends Nodo is not the operator's choice, so from outside it never leads to this machine (radioDial).
 var radioClient = &http.Client{
 	Transport: &http.Transport{
 		Proxy: http.ProxyFromEnvironment,
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			c, err := (&net.Dialer{Timeout: 8 * time.Second, KeepAlive: 30 * time.Second}).DialContext(ctx, network, addr)
+			c, err := (&net.Dialer{Timeout: 8 * time.Second, KeepAlive: 30 * time.Second, ControlContext: radioDial}).DialContext(ctx, network, addr)
 			if err != nil {
 				return nil, err
 			}
@@ -113,6 +119,39 @@ var radioClient = &http.Client{
 		}
 		return nil
 	},
+}
+
+type stationHost struct{}
+
+func hostOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
+}
+
+// radioDial refuses link-local addresses (where clouds keep their machine's secrets) and, unless the station the
+// operator wrote is on this machine, this machine's.
+func radioDial(ctx context.Context, _, address string, _ syscall.RawConn) error {
+	host, _, _ := net.SplitHostPort(address)
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return err
+	}
+	ip = ip.Unmap().WithZone("")
+	if ip.IsLinkLocalUnicast() || ip.IsMulticast() {
+		return errRelayHost
+	}
+	if ip.IsLoopback() || ip.IsUnspecified() {
+		if from, set := ctx.Value(stationHost{}).(string); set {
+			a, err := netip.ParseAddr(from)
+			if from != "localhost" && (err != nil || !a.Unmap().IsLoopback()) {
+				return errRelayHost
+			}
+		}
+	}
+	return nil
 }
 
 var errRadioPlaylist = errors.New("playlist without a stream")
@@ -155,6 +194,7 @@ func playlistStream(base *url.URL, body io.Reader) (string, error) {
 // openStream opens a station's audio: its address, or the stream its playlist names (two levels at most). It returns
 // the answer and the address that gave audio; an HLS playlist comes back as an *hlsPlaylist error.
 func openStream(ctx context.Context, raw string) (*http.Response, string, error) {
+	ctx = context.WithValue(ctx, stationHost{}, hostOf(raw))
 	for range 3 {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
 		if err != nil {
@@ -239,7 +279,7 @@ func openRadio(ctx context.Context, raw string, title func(string)) (*radioStrea
 
 // deviceRadioStream passes a station's audio to a TV.
 func (m *Module) deviceRadioStream(w http.ResponseWriter, r *http.Request) {
-	sub, _, ok := m.deviceSubscriber(w, r)
+	sub, who, ok := m.deviceSubscriber(w, r)
 	if !ok {
 		return
 	}
@@ -257,6 +297,9 @@ func (m *Module) deviceRadioStream(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	device, _ := strconv.ParseInt(strings.TrimPrefix(who, devicePrefix), 10, 64)
+	ctx, end := m.listeners.add(r.Context(), device, listenRadio, maxRadios)
+	defer end()
 	done := m.radio.listen(id)
 	defer done()
 	title := func(t string) { m.radio.heard(id, t) }
@@ -264,11 +307,11 @@ func (m *Module) deviceRadioStream(w http.ResponseWriter, r *http.Request) {
 	if known := m.radio.get(id); known != "" {
 		src = known
 	}
-	in, err := openRadio(r.Context(), src, title)
+	in, err := openRadio(ctx, src, title)
 	if err != nil && src != st.URL {
 		// The stream a playlist led to moved: start again from the station's own address.
 		m.radio.forget(id)
-		in, err = openRadio(r.Context(), st.URL, title)
+		in, err = openRadio(ctx, st.URL, title)
 	}
 	if err != nil {
 		m.log.Info("radio station does not answer", "station", st.Name, "error", err)
@@ -288,10 +331,13 @@ func (m *Module) deviceRadioStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	flusher, _ := w.(http.Flusher)
+	rc := http.NewResponseController(w)
 	buf := make([]byte, 16<<10)
 	for {
 		n, err := in.Read(buf)
 		if n > 0 {
+			// A TV that stops reading does not hold the station open for ever.
+			_ = rc.SetWriteDeadline(time.Now().Add(radioStall))
 			if _, werr := w.Write(buf[:n]); werr != nil {
 				return // the TV went away
 			}

@@ -191,7 +191,7 @@ func (m *Module) deviceSubscriber(w http.ResponseWriter, r *http.Request) (sub S
 	if r.PathValue("seg") == "" {
 		m.store.Touch(d.ID, remoteIP(r)) // the start of a stream, not each HLS segment
 	}
-	return sub, "device:" + strconv.FormatInt(d.ID, 10), true
+	return sub, deviceViewer(d.ID), true
 }
 
 func (m *Module) deviceLive(w http.ResponseWriter, r *http.Request) {

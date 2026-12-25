@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"nodo/agent/internal/auth"
 )
 
 // ---- devices ----
@@ -163,12 +165,12 @@ func statusPrint(st DeviceStatus) string {
 
 func (m *Module) registerDevice(w http.ResponseWriter, r *http.Request) {
 	ip := remoteIP(r)
-	if d := m.limits.registrations.Wait(ip); d > 0 {
+	if d := m.limits.registrations.Wait(auth.NetKey(ip)); d > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
 		problem(w, http.StatusTooManyRequests, "demasiados_registros", "too many registrations from this address")
 		return
 	}
-	m.limits.registrations.Fail(ip)
+	m.limits.registrations.Fail(auth.NetKey(ip))
 	var reg Registration
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<13)).Decode(&reg); err != nil {
 		problem(w, http.StatusBadRequest, "cuerpo_invalido", "the body is not the JSON of a registration")
@@ -235,7 +237,12 @@ func (m *Module) deviceLogin(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusConflict, "ya_habilitado", "the device is already enabled")
 		return
 	}
-	sub, err := m.store.Login(body.Username, body.Password)
+	sub, wait, err := m.checkLogin(r.Context(), remoteIP(r), body.Username, body.Password)
+	if wait > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		problem(w, http.StatusTooManyRequests, "bloqueado", "too many wrong passwords from this address: wait a moment")
+		return
+	}
 	if err != nil {
 		m.limits.logins.Fail(key)
 		problem(w, http.StatusUnauthorized, "acceso_incorrecto", "wrong user or password")
@@ -262,25 +269,29 @@ func (m *Module) pairByCode(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadRequest, "cuerpo_invalido", "send code, username and password")
 		return
 	}
-	ip := remoteIP(r)
-	if d := guesses.Wait(ip); d > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
+	// Codes are guessable one by one: the misses are charged too, apart from the passwords.
+	codes := "code:" + auth.NetKey(remoteIP(r))
+	wait := guesses.Wait(codes)
+	var sub Subscriber
+	var err error
+	if wait == 0 {
+		sub, wait, err = m.checkLogin(r.Context(), remoteIP(r), body.Username, body.Password)
+	}
+	if wait > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
 		problem(w, http.StatusTooManyRequests, "bloqueado", "too many attempts")
 		return
 	}
-	sub, err := m.store.Login(body.Username, body.Password)
 	if err != nil {
-		guesses.FailGuess(ip, body.Username, body.Password)
 		problem(w, http.StatusUnauthorized, "acceso_incorrecto", "wrong user or password")
 		return
 	}
 	d, err := m.store.DeviceByCode(body.Code)
 	if err != nil || d.State != DevPending {
-		guesses.Fail(ip) // codes are guessable one by one: charge the misses too
+		guesses.Fail(codes)
 		problem(w, http.StatusNotFound, "codigo_desconocido", "no device is waiting with that code")
 		return
 	}
-	guesses.Succeed(ip)
 	d, err = m.store.Configure(d.ID, DeviceConfig{SubscriberID: sub.ID, Label: body.Label})
 	if m.deviceFail(w, err) {
 		return

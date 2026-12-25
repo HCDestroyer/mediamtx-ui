@@ -49,6 +49,9 @@ type Config struct {
 	XtreamRelay []string `json:"xtreamRelay,omitempty"`
 	// XtreamRelayState is what the Nodo service said about each relay server: only in the panel's answers.
 	XtreamRelayState []RelayAuth `json:"xtreamRelayState,omitempty"`
+	// Proxies are the addresses or networks of the reverse proxies in front of this server whose word about the
+	// caller's address is believed (one on this same machine always is).
+	Proxies []string `json:"proxies,omitempty"`
 	// License is this Nodo's license from the Nodo service (service.go), which authorizes the relay's servers.
 	License string `json:"license,omitempty"`
 	// Blocks keep addresses and players out of the subscribers' listener (blocks.go).
@@ -210,6 +213,8 @@ type Module struct {
 	store   *Store
 	streams module.Streams
 	screens *screens
+	// listeners are the radio and live-event answers each device has open (cuts.go).
+	listeners listeners
 	// webhooks are the X-Webhook-Id values Argos sent lately (replay guard).
 	webhooks replays
 	limits   deviceLimits
@@ -310,6 +315,11 @@ func (m *Module) Start(s module.Streams) error {
 		go func() {
 			defer wg.Done()
 			m.runAudience(ctx)
+		}()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			m.runCuts(ctx)
 		}()
 		m.runOutbox(ctx)
 		wg.Wait()
@@ -427,6 +437,9 @@ func (m *Module) setConfig(c Config) (Config, error) {
 	if c.WirelessNetworks, err = normalizeNetworks(c.WirelessNetworks); err != nil {
 		return c, err
 	}
+	if c.Proxies, err = normalizeNetworks(c.Proxies); err != nil {
+		return c, err
+	}
 	for _, e := range c.Argos.AllowIPs {
 		if !allowedIP([]string{e}, strings.Split(e, "/")[0]) {
 			return c, fmt.Errorf("%w: %q is not an address or network", ErrInvalid, e)
@@ -456,202 +469,6 @@ func (m *Module) setConfig(c Config) (Config, error) {
 		m.kickGuide()
 	}
 	return c, nil
-}
-
-// ---- screens: streams at the same time per subscriber ----
-
-// Session is one stream of a subscriber as the API reports it.
-type Session struct {
-	Subscriber int64  `json:"subscriberId"`
-	Username   string `json:"username"`
-	Channel    string `json:"channel"`
-	IP         string `json:"ip"`
-	// Agent is the player's User-Agent (IPTV Smarters, VLC, a TV), to tell players apart and block one.
-	Agent string `json:"agent,omitempty"`
-	Kind  string `json:"kind"` // ts, hls or multicast
-	Since int64  `json:"since"`
-}
-
-type session struct {
-	Session
-	who    string // the viewer: a Nodo TV device ("device:<id>"), else the address
-	seen   time.Time
-	cancel context.CancelFunc // ts only: ends the connection
-}
-
-// screens counts the streams of each subscriber. A TS stream counts while its connection is open; an HLS stream
-// while its playlist or segments keep being asked for; a multicast one, which Nodo sends once to the network for
-// everyone, per device, while the app keeps renewing its permit.
-type screens struct {
-	mu   sync.Mutex
-	now  func() time.Time
-	byID map[int64]map[string]*session
-}
-
-const (
-	hlsIdle   = 30 * time.Second
-	mcastIdle = 150 * time.Second // the app renews every 60 s
-)
-
-func newScreens() *screens {
-	return &screens{now: time.Now, byID: map[int64]map[string]*session{}}
-}
-
-func (s *screens) expire(list map[string]*session, now time.Time) {
-	for k, v := range list {
-		if (v.Kind == "hls" && now.Sub(v.seen) > hlsIdle) || (v.Kind == kindMulticast && now.Sub(v.seen) > mcastIdle) {
-			delete(list, k)
-		}
-	}
-}
-
-// acquire records a stream of sub on channel from ip, by viewer who (see viewerOf). When the subscriber is at its
-// limit, the oldest stream of the same viewer gives way (a TV that changes channel); otherwise it is refused. A Nodo
-// TV device plays one channel at a time: its new HLS channel replaces the one before at once, so zapping never uses
-// up the plan's screens. release must be called for TS.
-func (s *screens) acquire(sub Subscriber, limit int, channel, ip, who, kind string, cancel context.CancelFunc) (release func(), ok bool) {
-	key := kind + "\x00" + channel + "\x00" + who
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	now := s.now()
-	list := s.byID[sub.ID]
-	if list == nil {
-		list = map[string]*session{}
-		s.byID[sub.ID] = list
-	}
-	s.expire(list, now)
-	if cur, ok := list[key]; ok && kind == "hls" {
-		cur.seen, cur.IP = now, ip
-		return func() {}, true
-	}
-	if kind == "hls" && strings.HasPrefix(who, "device:") {
-		for k, v := range list {
-			if v.who == who && v.Kind == "hls" {
-				delete(list, k)
-			}
-		}
-	}
-	if len(list) >= limit {
-		var oldest string
-		for k, v := range list {
-			if v.who == who && (oldest == "" || v.Since < list[oldest].Since) {
-				oldest = k
-			}
-		}
-		if oldest == "" {
-			return nil, false
-		}
-		if c := list[oldest].cancel; c != nil {
-			c()
-		}
-		delete(list, oldest)
-	}
-	v := &session{Session: Session{Subscriber: sub.ID, Username: sub.Username, Channel: channel, IP: ip, Kind: kind, Since: now.Unix()}, who: who, seen: now, cancel: cancel}
-	list[key] = v
-	return func() {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if l := s.byID[sub.ID]; l != nil && l[key] == v {
-			delete(l, key)
-			if len(l) == 0 {
-				delete(s.byID, sub.ID)
-			}
-		}
-	}, true
-}
-
-const kindMulticast = "multicast"
-
-func mcastKey(device int64) string { return kindMulticast + "\x00" + strconv.FormatInt(device, 10) }
-
-// lease is a device's permit to play a channel by multicast. It is one screen per device: changing channel on the
-// same device keeps it, and renewing it keeps it alive. At the limit it is refused; it never pushes out another
-// device, since a multicast player cannot be stopped from here.
-// tagAgent records the player's User-Agent on the subscriber's sessions from that address.
-func (s *screens) tagAgent(sub int64, ip, agent string) {
-	if agent == "" {
-		return
-	}
-	if len(agent) > 160 {
-		agent = agent[:160]
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, v := range s.byID[sub] {
-		if v.IP == ip {
-			v.Agent = agent
-		}
-	}
-}
-
-func (s *screens) lease(sub Subscriber, limit int, device int64, channel, ip string) bool {
-	key := mcastKey(device)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	now := s.now()
-	list := s.byID[sub.ID]
-	if list == nil {
-		list = map[string]*session{}
-		s.byID[sub.ID] = list
-	}
-	s.expire(list, now)
-	if cur, ok := list[key]; ok {
-		cur.seen, cur.Channel, cur.IP = now, channel, ip
-		return true
-	}
-	if len(list) >= limit {
-		return false
-	}
-	list[key] = &session{Session: Session{Subscriber: sub.ID, Username: sub.Username, Channel: channel, IP: ip, Kind: kindMulticast, Since: now.Unix()}, seen: now}
-	return true
-}
-
-// unlease gives a device's multicast screen back (the app stopped or moved to HTTP).
-func (s *screens) unlease(sub int64, device int64) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if l := s.byID[sub]; l != nil {
-		delete(l, mcastKey(device))
-		if len(l) == 0 {
-			delete(s.byID, sub)
-		}
-	}
-}
-
-// count is the number of streams of a subscriber now.
-func (s *screens) count(id int64) int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	list := s.byID[id]
-	s.expire(list, s.now())
-	return len(list)
-}
-
-// list reports every stream.
-func (s *screens) list() []Session {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	now := s.now()
-	out := []Session{}
-	for _, l := range s.byID {
-		s.expire(l, now)
-		for _, v := range l {
-			out = append(out, v.Session)
-		}
-	}
-	return out
-}
-
-// kick ends every stream of a subscriber (cut off, deleted, new password).
-func (s *screens) kick(id int64) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, v := range s.byID[id] {
-		if v.cancel != nil {
-			v.cancel()
-		}
-	}
-	delete(s.byID, id)
 }
 
 // serverName is the name players, apps and alerts give this server: the IPTV setting, else the node's own name

@@ -65,7 +65,9 @@ func problem(w http.ResponseWriter, status int, code, detail string, fields ...m
 	_ = json.NewEncoder(w).Encode(body)
 }
 
-// replays remembers the X-Webhook-Id of recent calls, so a captured call cannot be sent again.
+// replays remembers the X-Webhook-Id of recent calls, so a call cannot be sent twice.
+// The v1 signature covers the time and the body, not the method or the address: the integration's token must travel
+// over TLS or a private network, and its allowed addresses should be filled in.
 type replays struct {
 	mu   sync.Mutex
 	seen map[string]time.Time

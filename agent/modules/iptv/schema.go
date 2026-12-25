@@ -127,6 +127,7 @@ var migrations = []string{
 	resellerTrialsColumn,
 	subscriberTrialColumn,
 	radioStationsTable,
+	subscriberPausedColumn,
 }
 
 // backupsKept is how many pre-migration copies stay on disk (the newest ones).

@@ -315,7 +315,7 @@ func (s *Store) CountMessage(id int64, what string) error {
 	if col == "" {
 		return fmt.Errorf("%w: the action is visto, cerrado or ver", ErrInvalid)
 	}
-	res, err := s.exec(`UPDATE messages SET `+col+` = `+col+` + 1 WHERE id = ?`, id)
+	res, err := s.db.Exec(`UPDATE messages SET `+col+` = `+col+` + 1 WHERE id = ?`, id)
 	if err != nil {
 		return err
 	}

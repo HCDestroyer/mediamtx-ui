@@ -266,10 +266,14 @@ func (m *Module) configureDevice(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeBodyMax(w, r, &c, 1<<12) {
 		return
 	}
+	before, _ := m.store.Device(id)
 	d, err := m.store.Configure(id, c)
 	if err != nil {
 		deviceFail(w, err)
 		return
+	}
+	if before.SubscriberID != d.SubscriberID {
+		m.kickDevice(id)
 	}
 	httpx.WriteJSON(w, http.StatusOK, d)
 }
@@ -284,6 +288,7 @@ func (m *Module) deleteDevice(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	m.kickDevice(id)
 	w.WriteHeader(http.StatusNoContent)
 }
 

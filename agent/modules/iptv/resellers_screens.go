@@ -60,7 +60,7 @@ func (m *Module) myLineScreens(w http.ResponseWriter, r *http.Request) {
 
 // activateScreen enables the waiting screen that shows the code, for the reseller's line.
 func (m *Module) activateScreen(w http.ResponseWriter, r *http.Request) {
-	cur, ok := m.mine(w, r)
+	cur, ok := m.mineToChange(w, r)
 	if !ok {
 		return
 	}
@@ -72,7 +72,7 @@ func (m *Module) activateScreen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if cur.State == StateGone {
-		httpx.WriteError(w, http.StatusConflict, "the line is cancelled: renew it before adding screens")
+		httpx.WriteError(w, http.StatusConflict, "the line is cancelled: only the operator can turn it on again")
 		return
 	}
 	// Codes are short: a reseller guessing them one by one is slowed down like anyone else.
@@ -104,7 +104,7 @@ func (m *Module) activateScreen(w http.ResponseWriter, r *http.Request) {
 
 // removeScreen takes a screen off the reseller's line: it stops playing and shows a new code to be activated again.
 func (m *Module) removeScreen(w http.ResponseWriter, r *http.Request) {
-	cur, ok := m.mine(w, r)
+	cur, ok := m.mineToChange(w, r)
 	if !ok {
 		return
 	}

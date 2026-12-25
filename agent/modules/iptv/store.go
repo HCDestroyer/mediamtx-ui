@@ -139,6 +139,8 @@ type Subscriber struct {
 	Defaults DeviceDefaults `json:"deviceDefaults"`
 	// Owner is the reseller (a panel account) that sold the line; empty for the operator's own.
 	Owner string `json:"owner,omitempty"`
+	// Paused is a cut the reseller made on its own line, which it may undo; the operator's cuts it may not.
+	Paused bool `json:"paused,omitempty"`
 	// Trial is a reseller's free 24-hour line not renewed yet; Nodo removes it a few days after it ends.
 	Trial bool `json:"trial,omitempty"`
 }

@@ -42,7 +42,7 @@ func (m *Module) resellerRoutes(mux *http.ServeMux, op, res func(http.HandlerFun
 
 func resellerFail(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, ErrNoCredits), errors.Is(err, ErrLineCap), errors.Is(err, ErrResellerOff), errors.Is(err, ErrTrialCap):
+	case errors.Is(err, ErrNoCredits), errors.Is(err, ErrLineCap), errors.Is(err, ErrResellerOff), errors.Is(err, ErrTrialCap), errors.Is(err, ErrOperatorLine):
 		httpx.WriteError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, ErrNotForSale), errors.Is(err, ErrNoForever), errors.Is(err, ErrForeverLine):
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
@@ -145,6 +145,28 @@ func (m *Module) mine(w http.ResponseWriter, r *http.Request) (Subscriber, bool)
 	return v, true
 }
 
+// mineToChange is mine for a change: a reseller that is switched off only looks, and a line that Argos bills is the
+// operator's.
+func (m *Module) mineToChange(w http.ResponseWriter, r *http.Request) (Subscriber, bool) {
+	v, ok := m.mine(w, r)
+	if !ok {
+		return v, false
+	}
+	me, err := m.store.Reseller(module.Actor(r.Context()))
+	switch {
+	case err != nil:
+	case me.Disabled:
+		err = ErrResellerOff
+	case v.Linked():
+		err = ErrOperatorLine
+	}
+	if err != nil {
+		resellerFail(w, err)
+		return v, false
+	}
+	return v, true
+}
+
 func (m *Module) resellerMe(w http.ResponseWriter, r *http.Request) {
 	me, err := m.store.Reseller(module.Actor(r.Context()))
 	if err != nil {
@@ -227,7 +249,7 @@ func (m *Module) trialLine(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) extendLine(w http.ResponseWriter, r *http.Request) {
-	cur, ok := m.mine(w, r)
+	cur, ok := m.mineToChange(w, r)
 	if !ok {
 		return
 	}
@@ -248,7 +270,7 @@ func (m *Module) extendLine(w http.ResponseWriter, r *http.Request) {
 
 // editMyLine changes the name, contact, note and whether the line is on (activo) or paused (corte).
 func (m *Module) editMyLine(w http.ResponseWriter, r *http.Request) {
-	cur, ok := m.mine(w, r)
+	cur, ok := m.mineToChange(w, r)
 	if !ok {
 		return
 	}
@@ -265,8 +287,17 @@ func (m *Module) editMyLine(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "the state must be activo or corte")
 		return
 	}
+	// It pauses and resumes what it paused itself; a line the operator cut or cancelled stays so.
+	if in.State != cur.State && !(cur.State == StateActive || cur.State == StateCut && cur.Paused) {
+		resellerFail(w, ErrOperatorLine)
+		return
+	}
+	pausing := cur.State == StateActive && in.State == StateCut
 	cur.Name, cur.Contact, cur.Note, cur.State = in.Name, in.Contact, in.Note, in.State
 	v, err := m.store.UpdateSubscriber(cur)
+	if err == nil && pausing {
+		err = m.store.PauseLine(v.ID)
+	}
 	if err != nil {
 		fail(w, err)
 		return
@@ -278,7 +309,7 @@ func (m *Module) editMyLine(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) myLinePassword(w http.ResponseWriter, r *http.Request) {
-	cur, ok := m.mine(w, r)
+	cur, ok := m.mineToChange(w, r)
 	if !ok {
 		return
 	}
@@ -302,7 +333,7 @@ func (m *Module) myLinePassword(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) deleteMyLine(w http.ResponseWriter, r *http.Request) {
-	cur, ok := m.mine(w, r)
+	cur, ok := m.mineToChange(w, r)
 	if !ok {
 		return
 	}

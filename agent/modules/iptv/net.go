@@ -151,6 +151,7 @@ func (m *Module) deviceLogout(w http.ResponseWriter, r *http.Request) {
 	if m.deviceFail(w, err) {
 		return
 	}
+	m.kickDevice(d.ID)
 	m.log.Info("device signed out by the subscriber", "device", d.Code, "subscriber", d.Username)
 	writeJSON(w, m.statusOf(nd, ""))
 }

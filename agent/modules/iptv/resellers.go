@@ -44,6 +44,11 @@ const resellerTrialsColumn = `ALTER TABLE resellers ADD COLUMN trials_per_day IN
 // subscriberTrialColumn marks a reseller's trial line until it is renewed (or handed over by the operator).
 const subscriberTrialColumn = `ALTER TABLE subscribers ADD COLUMN trial INTEGER NOT NULL DEFAULT 0;`
 
+// subscriberPausedColumn tells the cut a reseller made on its own line from the operator's: only the first is the
+// reseller's to undo. The cuts of resellers' lines from before cannot be told apart and stay theirs.
+const subscriberPausedColumn = `ALTER TABLE subscribers ADD COLUMN paused INTEGER NOT NULL DEFAULT 0;
+	UPDATE subscribers SET paused = 1 WHERE owner != '' AND state = 'corte';`
+
 // trialHours is how long a trial line works; renewing it turns it into a paid line.
 const trialHours = 24
 
@@ -417,9 +422,9 @@ func (s *Store) EndedTrials() ([]Subscriber, error) {
 	return gone, nil
 }
 
-// Extend adds months to a reseller's line and pays for them; the package stays the line's.
 // Extend renews a line of the reseller for a term, optionally moving it to another of the packages it sells (the
-// term is charged at that package's price). A trial becomes a paid line.
+// term is charged at that package's price, and so is the difference for the time still left when it costs more). A trial becomes
+// a paid line. A line the operator cut or cancelled, or that Argos bills, is not the reseller's to renew.
 func (s *Store) Extend(reseller string, id int64, t Term, newPkg int64) (Subscriber, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -442,20 +447,32 @@ func (s *Store) Extend(reseller string, id int64, t Term, newPkg int64) (Subscri
 	if err != nil {
 		return Subscriber{}, err
 	}
-	var trial int
-	_ = tx.QueryRow(`SELECT trial FROM subscribers WHERE id = ?`, id).Scan(&trial)
+	var trial, paused int
+	var state, service string
+	if err := tx.QueryRow(`SELECT trial, paused, state, COALESCE(argos_service, '') FROM subscribers WHERE id = ?`, id).Scan(&trial, &paused, &state, &service); err != nil {
+		return Subscriber{}, err
+	}
+	if service != "" || state == StateGone || state == StateCut && paused == 0 {
+		return Subscriber{}, ErrOperatorLine
+	}
 	if expires == 0 && trial == 0 {
 		return Subscriber{}, ErrForeverLine
 	}
+	now, old := s.now(), pkg
 	if newPkg > 0 {
 		pkg = newPkg
 	}
-	now := s.now()
 	cost, ends, label, err := r.charge(pkg, now, expires, t)
 	if err != nil {
 		return Subscriber{}, err
 	}
-	if _, err := tx.Exec(`UPDATE subscribers SET expires_at = ?, package_id = ?, state = CASE WHEN state = 'baja' THEN state ELSE 'activo' END, trial = 0, updated = ? WHERE id = ?`,
+	if trial == 0 && !t.Forever {
+		if extra := r.upgrade(old, pkg, now, expires); extra > 0 {
+			cost += extra
+			label += " + cambio de paquete"
+		}
+	}
+	if _, err := tx.Exec(`UPDATE subscribers SET expires_at = ?, package_id = ?, state = 'activo', paused = 0, trial = 0, updated = ? WHERE id = ?`,
 		ends, pkg, now.Unix(), id); err != nil {
 		return Subscriber{}, err
 	}

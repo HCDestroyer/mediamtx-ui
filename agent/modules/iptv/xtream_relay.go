@@ -12,14 +12,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+
+	"nodo/agent/internal/auth"
 )
 
 // The web app's relay to another Xtream server. A browser reads another server's answers only when that server
@@ -75,18 +81,35 @@ func relayAEAD() cipher.AEAD {
 	return aead
 }
 
-// relayClient refuses to connect to this machine or link-local addresses, whatever name or redirect led there.
+type relayFrom struct{}
+
+// relayPrivate reports whether the authorized server a request is for is itself on a private network: only then may
+// its links lead to one. A server outside could otherwise ask, through this Nodo, for what only the inside can see.
+func relayPrivate(ctx context.Context) bool {
+	host, _ := ctx.Value(relayFrom{}).(string)
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.IsPrivate()
+	}
+	addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+	return err == nil && slices.ContainsFunc(addrs, func(a netip.Addr) bool { return a.Unmap().IsPrivate() })
+}
+
+// relayClient refuses to connect to this machine or link-local addresses, whatever name or redirect led there, and to
+// private ones unless the server is there.
 var relayClient = &http.Client{
 	Timeout: 30 * time.Second,
 	Transport: &http.Transport{
 		Proxy: nil,
-		DialContext: (&net.Dialer{Timeout: 6 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
+		DialContext: (&net.Dialer{Timeout: 6 * time.Second, ControlContext: func(ctx context.Context, _, address string, _ syscall.RawConn) error {
 			host, _, err := net.SplitHostPort(address)
 			if err != nil {
 				return err
 			}
 			ip := net.ParseIP(host)
 			if ip == nil || (ip.IsLoopback() && !relayLoopbackOK) || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() {
+				return errRelayHost
+			}
+			if ip.IsPrivate() && !relayPrivate(ctx) {
 				return errRelayHost
 			}
 			return nil
@@ -123,8 +146,15 @@ func (m *Module) relayOrigin(w http.ResponseWriter, r *http.Request) (id, origin
 	return "", "", false
 }
 
-func relayFailed(w http.ResponseWriter, err error) {
-	tvProblem(w, http.StatusBadGateway, "xtream_sin_respuesta", err.Error(), "No se pudo llegar a ese servidor. Revise la dirección y el puerto.")
+// relayFailed answers without the reason's address: Go's errors carry the whole link, with the server the TV must not
+// learn and the viewer's password.
+func (m *Module) relayFailed(w http.ResponseWriter, sid string, err error) {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = ue.Err
+	}
+	m.log.Info("the relayed server does not answer", "server", sid, "error", err)
+	tvProblem(w, http.StatusBadGateway, "xtream_sin_respuesta", "the server does not answer", "No se pudo llegar a ese servidor. Revise la dirección y el puerto.")
 }
 
 // relayAPI asks the server's player_api.php with the viewer's fields, and only those an Xtream player sends.
@@ -139,23 +169,50 @@ func (m *Module) relayAPI(w http.ResponseWriter, r *http.Request) {
 			q.Set(k, v)
 		}
 	}
-	req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, origin+"/player_api.php?"+q.Encode(), nil)
+	// Passwords of the other server guessed from here would be charged to this Nodo's address there.
+	key := "relay:" + auth.NetKey(remoteIP(r))
+	if wait := guesses.Wait(key); wait > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		tvProblem(w, http.StatusTooManyRequests, "bloqueado", "too many wrong passwords", "Demasiados intentos con datos equivocados. Espere un momento.")
+		return
+	}
+	ctx := context.WithValue(r.Context(), relayFrom{}, hostOf(origin))
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, origin+"/player_api.php?"+q.Encode(), nil)
 	req.Header.Set("Accept", "application/json")
 	resp, err := relayClient.Do(req)
 	if err != nil {
-		relayFailed(w, err)
+		m.relayFailed(w, sid, err)
 		return
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, relayAPIMax))
 	if err != nil {
-		relayFailed(w, err)
+		m.relayFailed(w, sid, err)
 		return
+	}
+	if refusedLogin(resp.StatusCode, body) {
+		guesses.FailGuess(key, q.Get("username"), q.Get("password"))
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(resp.StatusCode)
 	_, _ = w.Write(hideServer(body, sid))
+}
+
+// refusedLogin tells an answer that says the user or password is wrong.
+func refusedLogin(status int, body []byte) bool {
+	if status == http.StatusUnauthorized || status == http.StatusForbidden {
+		return true
+	}
+	if len(body) > 4<<10 {
+		return false
+	}
+	var v struct {
+		Info struct {
+			Auth json.RawMessage `json:"auth"`
+		} `json:"user_info"`
+	}
+	return json.Unmarshal(body, &v) == nil && strings.Trim(string(v.Info.Auth), `"`) == "0"
 }
 
 // Fields of an Xtream answer that name the server, or links on it: the TV gets none of them.
@@ -224,7 +281,7 @@ func (m *Module) relayLive(w http.ResponseWriter, r *http.Request) {
 	}
 	target := fmt.Sprintf("%s/live/%s/%s/%s.m3u8", origin, url.PathEscape(q.Get("username")), url.PathEscape(q.Get("password")), id)
 	m.relayCount(sid, 0, 1)
-	m.relayFetch(w, r, sid, target, true)
+	m.relayFetch(w, r, sid, origin, target, true)
 }
 
 // relaySegment fetches a link a relayed playlist named: a segment, a key or another playlist.
@@ -235,15 +292,16 @@ func (m *Module) relaySegment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// An authorization that ended, or a server taken off the list, stops the channels already playing too.
-	if _, ok := m.relayOriginOf(sid); !ok {
+	origin, ok := m.relayOriginOf(sid)
+	if !ok {
 		http.Error(w, "not authorized", http.StatusForbidden)
 		return
 	}
-	m.relayFetch(w, r, sid, u, false)
+	m.relayFetch(w, r, sid, origin, u, false)
 }
 
-func (m *Module) relayFetch(w http.ResponseWriter, r *http.Request, sid, target string, playlist bool) {
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+func (m *Module) relayFetch(w http.ResponseWriter, r *http.Request, sid, origin, target string, playlist bool) {
+	ctx, cancel := context.WithTimeout(context.WithValue(r.Context(), relayFrom{}, hostOf(origin)), 30*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
@@ -252,10 +310,13 @@ func (m *Module) relayFetch(w http.ResponseWriter, r *http.Request, sid, target 
 	}
 	resp, err := relayClient.Do(req)
 	if err != nil {
-		relayFailed(w, err)
+		m.relayFailed(w, sid, err)
 		return
 	}
 	defer resp.Body.Close()
+	// What comes is somebody else's and leaves from this origin: it is never a page, whatever it says it is.
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
 	ct := resp.Header.Get("Content-Type")
 	isList := playlist || strings.Contains(strings.ToLower(ct), "mpegurl") || strings.HasSuffix(strings.ToLower(resp.Request.URL.Path), ".m3u8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -264,9 +325,7 @@ func (m *Module) relayFetch(w http.ResponseWriter, r *http.Request, sid, target 
 		return
 	}
 	if !isList {
-		if ct != "" {
-			w.Header().Set("Content-Type", ct)
-		}
+		w.Header().Set("Content-Type", relayType(ct))
 		if n := resp.Header.Get("Content-Length"); n != "" {
 			w.Header().Set("Content-Length", n)
 		}
@@ -276,11 +335,22 @@ func (m *Module) relayFetch(w http.ResponseWriter, r *http.Request, sid, target 
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, relayPlaylistMax))
 	if err != nil {
-		relayFailed(w, err)
+		m.relayFailed(w, sid, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 	_, _ = w.Write(rewritePlaylist(body, resp.Request.URL, sid))
+}
+
+// relayType is the type a relayed file is served with: the server's own for media and pictures, else plain bytes.
+func relayType(ct string) string {
+	kind, _, err := mime.ParseMediaType(ct)
+	for _, p := range []string{"video/", "audio/", "image/", "text/vtt"} {
+		if err == nil && strings.HasPrefix(kind, p) {
+			return kind
+		}
+	}
+	return "application/octet-stream"
 }
 
 // rewritePlaylist points every link of an HLS playlist (lines and URI="" attributes) at relaySegment, resolved

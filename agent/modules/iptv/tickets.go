@@ -10,7 +10,7 @@ import (
 
 // Stream tickets: the playback URLs of the lineup carry a ticket instead of the device's token. A URL that leaks
 // (a log, a shared link) stops working within two days and never gives the device's token away; revoking the device
-// stops it at once, since each request still looks the device up.
+// stops it at once: each request looks the device up, and the streams already open are cut (cuts.go).
 //
 // A ticket is "t" + base64url(device id, expiry, HMAC-SHA256 of both truncated to 16 bytes). The HMAC key comes from
 // the site key, so every node of the operator that carries the same key accepts the same tickets.

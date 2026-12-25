@@ -4,24 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/xml"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
-	"nodo/agent/internal/auth"
 	"nodo/agent/internal/module"
 )
 
 // The Xtream Codes API as players speak it. Everything is GET with the user and password in the query or the path,
 // which is why the listener is separate from the panel and should go behind TLS when it leaves the LAN.
-
-// guesses slows down password guessing per address. A player that keeps sending a stale password is charged once.
-var guesses = auth.NewLimiter(10, time.Second, 2*time.Minute)
 
 // Handler serves the subscribers' listener.
 func (m *Module) Handler() http.Handler {
@@ -58,30 +52,18 @@ func anyOrigin(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func remoteIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
-}
-
 // login checks the credentials with the limiter. It answers the request itself when the address must wait.
 func (m *Module) login(w http.ResponseWriter, r *http.Request, user, pass string) (Subscriber, bool) {
 	ip := remoteIP(r)
-	if d := guesses.Wait(ip); d > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
+	sub, wait, err := m.checkLogin(r.Context(), ip, user, pass)
+	if wait > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
 		http.Error(w, "too many attempts", http.StatusTooManyRequests)
 		return Subscriber{}, false
 	}
-	sub, err := m.store.Login(user, pass)
 	if err != nil {
-		if errors.Is(err, ErrBadLogin) {
-			guesses.FailGuess(ip, user, pass)
-		}
 		return Subscriber{}, false
 	}
-	guesses.Succeed(ip)
 	if first, _ := m.store.Seen(sub.ID, ip); first {
 		m.firstLogin(sub)
 	}

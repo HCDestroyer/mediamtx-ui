@@ -327,7 +327,7 @@ func (s *Store) setBillingState(id int64, state string, overdue, autoCut bool) e
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`UPDATE subscribers SET state = ?, overdue = ?, updated = ? WHERE id = ?`, state, b2i(overdue), s.now().Unix(), id); err != nil {
+	if _, err := tx.Exec(`UPDATE subscribers SET paused = CASE WHEN state = ? THEN paused ELSE 0 END, state = ?, overdue = ?, updated = ? WHERE id = ?`, state, state, b2i(overdue), s.now().Unix(), id); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`UPDATE billing SET auto_cut = ? WHERE subscriber_id = ?`, b2i(autoCut), id); err != nil {

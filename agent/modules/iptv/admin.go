@@ -11,7 +11,9 @@ import (
 	"strings"
 	"time"
 
+	"nodo/agent/internal/auth"
 	"nodo/agent/internal/httpx"
+	"nodo/agent/internal/media"
 	"nodo/agent/internal/module"
 )
 
@@ -210,8 +212,19 @@ func (m *Module) shownConfig(c Config) Config {
 	return out
 }
 
-func (m *Module) getConfig(w http.ResponseWriter, _ *http.Request) {
-	httpx.WriteJSON(w, http.StatusOK, m.shownConfig(m.config()))
+func (m *Module) getConfig(w http.ResponseWriter, r *http.Request) {
+	c := m.shownConfig(m.config())
+	if role := module.Role(r.Context()); role != "" && role != auth.RoleAdmin {
+		// Only administrators change the settings; these addresses often carry a password or a key.
+		if c.Alerts.Webhook != "" {
+			c.Alerts.Webhook = "set"
+		}
+		c.GuideSources = append([]string(nil), c.GuideSources...)
+		for i, u := range c.GuideSources {
+			c.GuideSources[i] = media.Redact(u)
+		}
+	}
+	httpx.WriteJSON(w, http.StatusOK, c)
 }
 
 // putConfig saves the settings. The token and secret Nodo generates keep their values ("set" or empty in the

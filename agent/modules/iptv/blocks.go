@@ -3,7 +3,7 @@ package iptv
 import (
 	"context"
 	"fmt"
-
+	"net"
 	"net/http"
 	"net/netip"
 	"sort"
@@ -122,8 +122,8 @@ func (b *blocker) set(bl Blocks) {
 	b.hits = keep
 }
 
-// match says which rule, if any, keeps this request out. Behind a reverse proxy on the LAN the client is the first
-// address of X-Forwarded-For; both it and the proxy are checked.
+// match says which rule, if any, keeps this request out. Behind a reverse proxy on the LAN the client is the last
+// address of X-Forwarded-For (the ones before it are what the client wrote); both it and the proxy are checked.
 func (b *blocker) match(r *http.Request) (kind, rule, from string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -132,8 +132,11 @@ func (b *blocker) match(r *http.Request) (kind, rule, from string) {
 	}
 	addrs := []string{remoteIP(r)}
 	if peer, err := netip.ParseAddr(addrs[0]); err == nil && (peer.IsPrivate() || peer.IsLoopback()) {
-		if xff := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-For"), ",")[0]); xff != "" {
-			addrs = append(addrs, xff)
+		if all := r.Header.Values("X-Forwarded-For"); len(all) > 0 {
+			last := all[len(all)-1]
+			if xff := strings.TrimSpace(last[strings.LastIndexByte(last, ',')+1:]); xff != "" {
+				addrs = append(addrs, xff)
+			}
 		}
 	}
 	for _, s := range addrs {
@@ -184,7 +187,11 @@ func (b *blocker) report() []BlockHit {
 	return out
 }
 
-// guard turns blocked requests away before they reach the players' routes.
+// bodyWithin is how long a client may take to send the body of a request.
+const bodyWithin = time.Minute
+
+// guard turns blocked requests away before they reach the players' routes, and gives the rest the address of the
+// real caller when it comes through a proxy. Argos's calls keep the peer's: its allowed addresses are written so.
 func (m *Module) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/integracion") {
@@ -193,6 +200,14 @@ func (m *Module) guard(next http.Handler) http.Handler {
 				http.Error(w, "blocked", http.StatusForbidden)
 				return
 			}
+			if ip := clientAddr(r, m.config().Proxies); ip != remoteIP(r) {
+				r2 := *r
+				r2.RemoteAddr = net.JoinHostPort(ip, "0")
+				r = &r2
+			}
+		}
+		if r.ContentLength != 0 {
+			_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(bodyWithin))
 		}
 		next.ServeHTTP(w, r)
 	})

@@ -47,13 +47,19 @@ func TestAResellerSellsByMonthsUpToADateOrWithoutAnEnd(t *testing.T) {
 	if _, err := m.store.Extend("pedro", c.ID, Term{Months: 1}, 0); !errors.Is(err, ErrForeverLine) {
 		t.Fatalf("renewing a line that never ends: %v", err)
 	}
-	// Renewing onto another package charges that package and moves the line to it.
+	// Renewing onto a dearer package charges that package, plus the difference for the two months begun still left.
+	if _, err := m.store.Extend("pedro", b.ID, Term{Months: 1}, full.ID); !errors.Is(err, ErrNoCredits) {
+		t.Fatalf("11 credits with 8: %v", err)
+	}
+	if _, err := m.store.TopUp("pedro", 6, "", "sara"); err != nil {
+		t.Fatal(err)
+	}
 	moved, err := m.store.Extend("pedro", b.ID, Term{Months: 1}, full.ID)
 	if err != nil || moved.PackageID != full.ID || moved.ExpiresAt != time.Unix(until, 0).AddDate(0, 1, 0).Unix() || credits() != 3 {
 		t.Fatalf("renewing onto another package: %v %+v %d", err, moved, credits())
 	}
 	moves, _ := m.store.ResellerMoves("pedro", 10)
-	if moves[0].Line != "hasta-fecha · 1 mes" || moves[1].Line != "sin-fin-2 · sin vencimiento" || moves[3].Line != "dos-anios · 24 meses" {
-		t.Fatalf("history: %+v", moves[:4])
+	if moves[0].Line != "hasta-fecha · 1 mes + cambio de paquete" || moves[2].Line != "sin-fin-2 · sin vencimiento" || moves[4].Line != "dos-anios · 24 meses" {
+		t.Fatalf("history: %+v", moves)
 	}
 }

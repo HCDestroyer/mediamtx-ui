@@ -15,6 +15,10 @@ var ErrNoForever = errors.New("that package is not sold without an end date")
 // ErrForeverLine is a renewal of a line that never ends.
 var ErrForeverLine = errors.New("the line does not end")
 
+// ErrOperatorLine is a change to a line that is no longer the reseller's to make: the operator cut or cancelled it, or
+// Argos bills it.
+var ErrOperatorLine = errors.New("the operator cut or cancelled this line: only the operator can change it")
+
 // Term is how long a sale or a renewal lasts: whole months, up to a date (every month begun is charged), or for
 // good (a one-time price the operator sets per package; only offered when it set one).
 type Term struct {
@@ -77,4 +81,31 @@ func (r Reseller) charge(pkg int64, now time.Time, expires int64, t Term) (cost,
 		}
 		return p.Credits * int64(t.Months), base.AddDate(0, t.Months, 0).Unix(), monthsLabel(t.Months), nil
 	}
+}
+
+// upgrade is what moving a line to a dearer package costs for the time it already has paid: the difference for each
+// month begun. Without it, years of the cheap package would become years of the dear one for the price of a month.
+// Moving to a cheaper one gives nothing back, and a package the reseller no longer sells has no price to compare.
+func (r Reseller) upgrade(from, to int64, now time.Time, expires int64) int64 {
+	if from == to || expires <= now.Unix() {
+		return 0
+	}
+	price := func(id int64) (int64, bool) {
+		for _, p := range r.Packages {
+			if p.ID == id {
+				return p.Credits, true
+			}
+		}
+		return 0, false
+	}
+	was, ok1 := price(from)
+	is, ok2 := price(to)
+	if !ok1 || !ok2 || is <= was {
+		return 0
+	}
+	months := int64(1)
+	for now.AddDate(0, int(months), 0).Unix() < expires && months < 1200 {
+		months++
+	}
+	return (is - was) * months
 }

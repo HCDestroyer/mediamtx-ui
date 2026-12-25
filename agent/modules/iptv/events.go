@@ -61,6 +61,8 @@ func (m *Module) deviceEvents(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusForbidden, "pendiente", "the device is not enabled")
 		return
 	}
+	ctx, done := m.listeners.add(r.Context(), d.ID, listenEvents, maxEvents)
+	defer done()
 	rc := http.NewResponseController(w)
 	_ = rc.SetWriteDeadline(time.Time{}) // the stream lasts for hours; each write gets its own deadline
 	h := w.Header()
@@ -84,7 +86,7 @@ func (m *Module) deviceEvents(w http.ResponseWriter, r *http.Request) {
 	for {
 		var now time.Time
 		select {
-		case <-r.Context().Done():
+		case <-ctx.Done():
 			return
 		case now = <-tick.C:
 		}

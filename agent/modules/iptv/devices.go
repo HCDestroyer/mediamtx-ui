@@ -45,7 +45,8 @@ var ErrMACInUse = errors.New("this MAC belongs to an enabled device")
 // ErrLimit refuses a device beyond the subscriber's limit.
 var ErrLimit = errors.New("the subscriber has no devices left")
 
-// maxPending caps the devices waiting to be enabled, so a script cannot fill the table.
+// maxPending caps the devices waiting to be enabled, so a script cannot fill the table: at the cap a new one takes the
+// place of another (dropPending).
 const maxPending = 500
 
 // Device is one TV, box or phone.
@@ -381,14 +382,14 @@ func (s *Store) KidsDevicesSeen(since time.Time) (int, error) {
 	return n, err
 }
 
-// Touch records that a device was seen.
+// Touch records that a device was seen. Like SetAppVersion it does not go through exec: no TV shows it.
 func (s *Store) Touch(id int64, ip string) {
-	_, _ = s.exec(`UPDATE devices SET last_seen = ?, last_ip = ? WHERE id = ?`, s.now().Unix(), clean(ip, 64), id)
+	_, _ = s.db.Exec(`UPDATE devices SET last_seen = ?, last_ip = ? WHERE id = ?`, s.now().Unix(), clean(ip, 64), id)
 }
 
 // SetAppVersion records the app version a device reports, so the panel sees which TVs still run an older app.
 func (s *Store) SetAppVersion(id int64, version string) {
-	_, _ = s.exec(`UPDATE devices SET app_version = ? WHERE id = ?`, clean(version, 32), id)
+	_, _ = s.db.Exec(`UPDATE devices SET app_version = ? WHERE id = ?`, clean(version, 32), id)
 }
 
 // Register records a device that contacted the server. A device already waiting gets a new token; a MAC the operator
@@ -456,7 +457,9 @@ func (s *Store) Register(reg Registration, ip string) (Device, string, error) {
 		return Device{}, "", err
 	}
 	if pending >= maxPending {
-		return Device{}, "", fmt.Errorf("%w: too many devices are waiting; enable or delete some first", ErrInUse)
+		if err := s.dropPending(); err != nil {
+			return Device{}, "", err
+		}
 	}
 	for try := 0; try < 5; try++ {
 		res, err := s.exec(`INSERT INTO devices (code, mac, install_id, serial, kind, model, app_version, mode, state, tests, ip, last_ip,
@@ -474,6 +477,16 @@ func (s *Store) Register(reg Registration, ip string) (Device, string, error) {
 		return d, tok, err
 	}
 	return Device{}, "", errors.New("could not make a pairing code")
+}
+
+// dropPending makes room among the waiting devices: out goes the one seen longest ago of the address with the most, so
+// a script that registers hundreds pushes out its own and not the TV somebody is installing. A TV dropped by mistake
+// registers again by itself and shows a new code.
+func (s *Store) dropPending() error {
+	_, err := s.db.Exec(`DELETE FROM devices WHERE id = (SELECT d.id FROM devices d
+		JOIN (SELECT ip, COUNT(*) AS n FROM devices WHERE state = ? GROUP BY ip) a ON a.ip = d.ip
+		WHERE d.state = ? ORDER BY a.n DESC, d.last_seen, d.id LIMIT 1)`, DevPending, DevPending)
+	return err
 }
 
 // fillDefaults gives a device that was enabled without choices (preset MAC, code, password) its mode and deliveries.

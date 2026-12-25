@@ -17,15 +17,15 @@ import (
 
 const subscriberCols = `id, username, name, contact, zone, note, kind, state, overdue, COALESCE(package_id, 0), screens, expires_at,
 	COALESCE(argos_service, ''), argos_client, argos_company, version, created, updated, first_login, last_seen, last_ip, access,
-	device_mode, device_delivery, device_fallback, owner, trial`
+	device_mode, device_delivery, device_fallback, owner, trial, paused`
 
 func scanSubscriber(sc interface{ Scan(...any) error }) (Subscriber, error) {
 	var v Subscriber
-	var overdue, trial int
+	var overdue, trial, paused int
 	err := sc.Scan(&v.ID, &v.Username, &v.Name, &v.Contact, &v.Zone, &v.Note, &v.Kind, &v.State, &overdue, &v.PackageID, &v.Screens,
 		&v.ExpiresAt, &v.ArgosService, &v.ArgosClient, &v.ArgosCompany, &v.Version, &v.Created, &v.Updated, &v.FirstLogin, &v.LastSeen, &v.LastIP, &v.Access,
-		&v.Defaults.Mode, &v.Defaults.Delivery, &v.Defaults.Fallback, &v.Owner, &trial)
-	v.Overdue, v.Trial = overdue == 1, trial == 1
+		&v.Defaults.Mode, &v.Defaults.Delivery, &v.Defaults.Fallback, &v.Owner, &trial, &paused)
+	v.Overdue, v.Trial, v.Paused = overdue == 1, trial == 1, paused == 1
 	return v, err
 }
 
@@ -268,6 +268,9 @@ func (s *Store) UpdateSubscriber(v Subscriber) (Subscriber, error) {
 	v.Username, v.Created, v.FirstLogin, v.LastSeen, v.LastIP = cur.Username, cur.Created, cur.FirstLogin, cur.LastSeen, cur.LastIP
 	v.Password = ""
 	v.Updated = s.now().Unix()
+	// Saving a line that is cut already does not change whose cut it is; PauseLine is the only way to make it the
+	// reseller's.
+	v.Paused = v.State == StateCut && cur.State == StateCut && cur.Paused
 	tx, err := s.db.Begin()
 	if err != nil {
 		return v, err
@@ -281,9 +284,9 @@ func (s *Store) UpdateSubscriber(v Subscriber) (Subscriber, error) {
 		pkg = v.PackageID
 	}
 	if _, err := tx.Exec(`UPDATE subscribers SET name = ?, contact = ?, zone = ?, note = ?, kind = ?, state = ?, overdue = ?, package_id = ?,
-		screens = ?, expires_at = ?, argos_service = ?, argos_client = ?, argos_company = ?, version = ?, updated = ?, access = ? WHERE id = ?`,
+		screens = ?, expires_at = ?, argos_service = ?, argos_client = ?, argos_company = ?, version = ?, updated = ?, access = ?, paused = ? WHERE id = ?`,
 		v.Name, v.Contact, v.Zone, v.Note, v.Kind, v.State, b2i(v.Overdue), pkg, v.Screens, v.ExpiresAt,
-		nullable(v.ArgosService), v.ArgosClient, v.ArgosCompany, v.Version, v.Updated, v.Access, v.ID); err != nil {
+		nullable(v.ArgosService), v.ArgosClient, v.ArgosCompany, v.Version, v.Updated, v.Access, b2i(v.Paused), v.ID); err != nil {
 		if strings.Contains(err.Error(), "FOREIGN KEY") {
 			return v, fmt.Errorf("%w: the package does not exist", ErrInvalid)
 		}
@@ -305,6 +308,12 @@ func (s *Store) UpdateSubscriber(v Subscriber) (Subscriber, error) {
 	}
 	s.forgetLogins()
 	return v, nil
+}
+
+// PauseLine marks the cut of a line as its reseller's own.
+func (s *Store) PauseLine(id int64) error {
+	_, err := s.exec(`UPDATE subscribers SET paused = 1 WHERE id = ? AND state = ?`, id, StateCut)
+	return err
 }
 
 // SetPassword gives a subscriber a new password (and, when the user changes, a new user too: Argos may restore
@@ -350,24 +359,37 @@ func (s *Store) DeleteSubscriber(id int64) error {
 	return nil
 }
 
-// Login checks a user and password. A good pair is remembered for a few minutes, since players repeat it with every
-// request. It does not look at the state: the caller decides what each state may do.
-func (s *Store) Login(username, pw string) (Subscriber, error) {
-	key := sha256.Sum256([]byte(strings.ToLower(username) + "\x00" + pw))
-	now := s.now()
+// Remembered is the subscriber of a user and password that were right a few minutes ago.
+func (s *Store) Remembered(username, pw string) (Subscriber, bool) {
+	key := loginKey(username, pw)
 	s.mu.Lock()
 	c, ok := s.logins[key]
 	s.mu.Unlock()
-	if ok && now.Before(c.expires) {
-		return s.Subscriber(c.id)
+	if !ok || !s.now().Before(c.expires) {
+		return Subscriber{}, false
 	}
+	sub, err := s.Subscriber(c.id)
+	return sub, err == nil
+}
+
+func loginKey(username, pw string) [32]byte {
+	return sha256.Sum256([]byte(strings.ToLower(username) + "\x00" + pw))
+}
+
+// Login checks a user and password. A good pair is remembered for a few minutes, since players repeat it with every
+// request. It does not look at the state: the caller decides what each state may do.
+func (s *Store) Login(username, pw string) (Subscriber, error) {
+	if sub, ok := s.Remembered(username, pw); ok {
+		return sub, nil
+	}
+	key, now := loginKey(username, pw), s.now()
 	var id int64
 	var salt, sum []byte
 	var iter int
 	var listKey string
 	err := s.db.QueryRow(`SELECT id, salt, iterations, hash, list_key FROM subscribers WHERE username = ?`, strings.ToLower(username)).Scan(&id, &salt, &iter, &sum, &listKey)
 	if errors.Is(err, sql.ErrNoRows) {
-		_, _ = pbkdf2.Key(sha256.New, pw, make([]byte, 16), passwordIterations, 32) // same time as a wrong password
+		_, _ = derive(pw, make([]byte, 16), passwordIterations, 32) // same time as a wrong password
 		return Subscriber{}, ErrBadLogin
 	}
 	if err != nil {
@@ -375,7 +397,7 @@ func (s *Store) Login(username, pw string) (Subscriber, error) {
 	}
 	// The list key stands in for the password in a downloaded playlist (lists.go); it never opens anything else.
 	if !(listKey != "" && strings.HasPrefix(pw, listKeyPrefix) && subtle.ConstantTimeCompare([]byte(pw), []byte(listKey)) == 1) {
-		got, err := pbkdf2.Key(sha256.New, pw, salt, iter, len(sum))
+		got, err := derive(pw, salt, iter, len(sum))
 		if err != nil || subtle.ConstantTimeCompare(got, sum) != 1 {
 			return Subscriber{}, ErrBadLogin
 		}
@@ -389,15 +411,23 @@ func (s *Store) Login(username, pw string) (Subscriber, error) {
 	return s.Subscriber(id)
 }
 
+// derive is the slow half of checking a password, a few at a time (see hashing).
+func derive(pw string, salt []byte, iter, size int) ([]byte, error) {
+	hashing <- struct{}{}
+	defer func() { <-hashing }()
+	return pbkdf2.Key(sha256.New, pw, salt, iter, size)
+}
+
 // Seen records that a subscriber used the service from ip; it reports true on the first login ever.
 func (s *Store) Seen(id int64, ip string) (first bool, err error) {
 	now := s.now().Unix()
-	res, err := s.exec(`UPDATE subscribers SET first_login = ? WHERE id = ? AND first_login = 0`, now, id)
+	// Not through exec: nothing a TV shows changes, and every TV would look again for each request of any player.
+	res, err := s.db.Exec(`UPDATE subscribers SET first_login = ? WHERE id = ? AND first_login = 0`, now, id)
 	if err != nil {
 		return false, err
 	}
 	n, _ := res.RowsAffected()
-	_, err = s.exec(`UPDATE subscribers SET last_seen = ?, last_ip = ? WHERE id = ?`, now, ip, id)
+	_, err = s.db.Exec(`UPDATE subscribers SET last_seen = ?, last_ip = ? WHERE id = ?`, now, ip, id)
 	return n == 1, err
 }
 
