@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -51,17 +52,8 @@ func (r *Runtime) startOutput(out *outputRun, after []<-chan struct{}) {
 		defer close(out.done)
 		defer cancel()
 		defer r.guard("output")
-		limit := time.NewTimer(leaveWait)
-		defer limit.Stop()
-		for _, gone := range after {
-			select {
-			case <-gone:
-				continue
-			case <-ctx.Done():
-				return
-			case <-limit.C:
-			}
-			break
+		if !waitGone(ctx, after) {
+			return
 		}
 		out.begun.Store(true)
 		out.write(ctx)
@@ -91,57 +83,44 @@ func (out *outputRun) write(ctx context.Context) {
 	}
 }
 
-// UpdateOutputs changes where the service sends, while it runs. What stays the same goes on without noticing, and so do
-// the inputs and the viewers.
-func (r *Runtime) UpdateOutputs(outs []Output) error {
-	return r.command(command{kind: "outputs", outputs: outs})
+// planOutputs pairs the new list with what runs. It changes nothing.
+func (r *Runtime) planOutputs(outs []Output) ([]*outputRun, error) {
+	have := slices.Clone(r.outputs)
+	next := make([]*outputRun, len(outs))
+	for i, o := range outs {
+		if j := slices.IndexFunc(have, func(x *outputRun) bool { return x.cfg == o }); j >= 0 {
+			next[i] = have[j]
+			have = slices.Delete(have, j, j+1)
+			continue
+		}
+		x, err := newOutputRun(o, r.media)
+		if err != nil {
+			return nil, fmt.Errorf("output %d: %w", i+1, err)
+		}
+		next[i] = x
+	}
+	return next, nil
 }
 
-// setOutputs runs in the loop, the owner of the list. If one of the new ones is not valid nothing changes.
-func (r *Runtime) setOutputs(outs []Output) error {
-	have := append([]*outputRun(nil), r.outputs...)
-	next := make([]*outputRun, len(outs))
-	var fresh []*outputRun
-	for i, o := range outs {
-		for j, x := range have {
-			if x != nil && x.cfg == o {
-				next[i], have[j] = x, nil
-				break
-			}
-		}
-		if next[i] == nil {
-			x, err := newOutputRun(o, r.media)
-			if err != nil {
-				return fmt.Errorf("output %d: %w", i+1, err)
-			}
-			next[i] = x
-			fresh = append(fresh, x)
-		}
-	}
-	var leaving []<-chan struct{}
-	for _, gone := range r.leaving { // of a change just before this one
-		select {
-		case <-gone:
-		default:
-			leaving = append(leaving, gone)
-		}
-	}
-	left := 0
-	for _, x := range have {
-		if x != nil {
+// setOutputs puts the list planOutputs made in place. What stays the same goes on without noticing.
+func (r *Runtime) setOutputs(next []*outputRun) {
+	r.leaving = closing(r.leaving) // of a change just before this one
+	left, fresh := 0, 0
+	for _, x := range r.outputs {
+		if !slices.Contains(next, x) {
 			x.stop()
-			leaving = append(leaving, x.done)
+			r.leaving = append(r.leaving, x.done)
 			left++
 		}
 	}
-	r.outputs, r.leaving = next, leaving
-	for _, x := range fresh {
-		r.startOutput(x, leaving)
+	r.outputs = next
+	for _, x := range next {
+		if x.stop == nil {
+			r.startOutput(x, r.leaving)
+			fresh++
+		}
 	}
-	saved := append([]Output{}, outs...)
-	r.saved.Store(&saved)
-	if left+len(fresh) > 0 {
-		r.note("info", fmt.Sprintf("Salidas cambiadas sin cortar el canal: %d siguen, %d nuevas, %d quitadas", len(outs)-len(fresh), len(fresh), left))
+	if left+fresh > 0 {
+		r.note("info", fmt.Sprintf("Salidas cambiadas sin cortar el canal: %d siguen, %d nuevas, %d quitadas", len(next)-fresh, fresh, left))
 	}
-	return nil
 }

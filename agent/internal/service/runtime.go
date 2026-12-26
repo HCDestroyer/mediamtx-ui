@@ -46,20 +46,20 @@ func putChunk(b []byte) {
 }
 
 type chunk struct {
-	idx  int
+	in   *inputRun
 	data []byte
 	at   time.Time
 }
 
 type inputErr struct {
-	idx int
+	in  *inputRun
 	err error
 }
 
 type command struct {
-	kind    string // "switch", "release", "profile", "slate" or "outputs"
+	kind    string // "switch", "release", "profile", "slate" or "service"
 	index   int
-	outputs []Output
+	svc     *Service
 	profile stabilizer.Profile
 	slate   *slate.Spec
 	reply   chan error
@@ -93,6 +93,14 @@ type inputRun struct {
 	compat    stabilizer.Compat
 	// isSlate marks the hidden waiting-screen input (always the last one); it is not a source of the service.
 	isSlate bool
+	stop    context.CancelFunc // nil until it starts
+	done    chan struct{}      // closed when it has let go of everything
+	gone    bool               // it was taken out: what it still brings is not used
+	// old marks the input that was replaced while on the air. It stays until the one at pos, which takes its place, is
+	// ready, or until then (see retire).
+	old   bool
+	pos   int
+	until time.Time
 	// Structure-change notices are rare for a healthy source. A source that flips between layouts many times a second
 	// (two senders on one multicast group) would flood the history, so they are summed up.
 	changeAt    time.Time
@@ -109,7 +117,7 @@ type Runtime struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 	media  media.Config
-	saved  atomic.Pointer[[]Output] // the outputs after a change while it runs; nil before
+	saved  atomic.Pointer[Service] // the definition in use, for who is not the loop
 
 	inputs  []*inputRun
 	outputs []*outputRun // owned by the loop once it runs
@@ -125,6 +133,10 @@ type Runtime struct {
 
 	// owned by the loop
 	leaving    []<-chan struct{} // outputs that were taken out and may still be closing
+	leavingIn  []<-chan struct{} // the same for the inputs
+	orphan     bool              // the input on the air was taken out: the next one takes over from it
+	drainer    *time.Ticker      // only a buffered service plays out on its own clock
+	drainC     <-chan time.Time
 	active     int
 	events     *ring
 	notify     func(service, level, msg string)
@@ -187,25 +199,9 @@ func StartWithSlate(parent context.Context, svc Service, cfg media.Config, log *
 		active: -1, events: newRing(eventsKept), notify: cfg.Notify, slateIdx: -1, media: cfg,
 	}
 	for _, in := range svc.Inputs {
-		a, err := addr.Parse(in.URL)
+		run, err := newInputRun(in, svc, cfg)
 		if err != nil {
 			return nil, err
-		}
-		src, err := media.NewInput(a, cfg)
-		if err != nil {
-			return nil, err
-		}
-		pnr, _ := a.Int("pnr", 0)
-		run := &inputRun{cfg: in, addr: a, source: src, an: ts.NewAnalyzer(uint16(pnr)), timeout: in.InputTimeout(a)}
-		run.liveFrom, run.liveTo, _ = in.Live.window() // validated when the service was saved
-		if svc.Descramble && cfg.Descramble != nil {
-			run.desc = cfg.Descramble.NewDescrambler(uint16(pnr), svc.Cam)
-		}
-		if svc.QualityFailover {
-			run.qual = &qualityMonitor{}
-		}
-		if svc.BufferMs > 0 {
-			run.play = newPlayout(time.Duration(svc.BufferMs) * time.Millisecond)
 		}
 		r.inputs = append(r.inputs, run)
 	}
@@ -213,7 +209,7 @@ func StartWithSlate(parent context.Context, svc Service, cfg media.Config, log *
 		// The waiting screen is the last input: it only exists to be chosen by checkHealth when nothing else works.
 		r.slateIdx = len(r.inputs)
 		r.slateSpec = feed.Spec
-		r.inputs = append(r.inputs, &inputRun{isSlate: true, source: newSlateSource(feed.Store, feed.Spec), an: ts.NewAnalyzer(0), timeout: slateFresh})
+		r.inputs = append(r.inputs, &inputRun{isSlate: true, source: newSlateSource(feed.Store, feed.Spec), an: ts.NewAnalyzer(0), timeout: slateFresh, done: make(chan struct{})})
 	}
 	for _, out := range svc.Outputs {
 		run, err := newOutputRun(out, cfg)
@@ -227,8 +223,9 @@ func StartWithSlate(parent context.Context, svc Service, cfg media.Config, log *
 	r.ctx, r.cancel = ctx, cancel
 	r.startedAt = time.Now()
 	r.note("info", "Servicio iniciado")
-	for i := range r.inputs {
-		go r.readInput(ctx, i)
+	r.saved.Store(&svc)
+	for _, in := range r.inputs {
+		r.startInput(in, nil)
 	}
 	for _, out := range r.outputs {
 		r.startOutput(out, nil)
@@ -281,11 +278,7 @@ func (r *Runtime) Status() Status {
 	case <-r.done:
 	case <-time.After(time.Second):
 	}
-	svc := r.svc
-	if outs := r.saved.Load(); outs != nil {
-		svc.Outputs = *outs
-	}
-	return stoppedStatus(svc)
+	return stoppedStatus(*r.saved.Load())
 }
 
 // SwitchTo moves the service to another input.

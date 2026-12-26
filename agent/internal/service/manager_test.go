@@ -75,7 +75,7 @@ func TestDisabledServiceStaysStopped(t *testing.T) {
 	}
 }
 
-func TestProfileChangeIsHotButInputChangeRestarts(t *testing.T) {
+func TestProfileAndInputChangesAreHot(t *testing.T) {
 	m, _ := newManager(t)
 	svc := testService(freePort(t), freePort(t), freePort(t))
 	if _, err := m.Create(svc); err != nil {
@@ -106,8 +106,8 @@ func TestProfileChangeIsHotButInputChangeRestarts(t *testing.T) {
 	if _, err := m.Update(cold); err != nil {
 		t.Fatal(err)
 	}
-	if m.items["deportes"].rt == first {
-		t.Fatal("an input change must restart the service")
+	if m.items["deportes"].rt != first || first.inputs[0].timeout != 3*time.Second {
+		t.Fatal("an input change must not restart the service, and it has to be applied")
 	}
 }
 

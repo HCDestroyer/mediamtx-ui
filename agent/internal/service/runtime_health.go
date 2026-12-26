@@ -30,6 +30,10 @@ func (r *Runtime) checkHealth(now time.Time) {
 			in.up = up // the waiting screen is not a source: no history entries, no quality check
 			continue
 		}
+		if in.old {
+			in.up = up
+			continue
+		}
 		if up != in.up {
 			in.up = up
 			live := r.isLive(i) // an event input is not always there: its absence is no fault, only its coming and going are news
@@ -65,6 +69,9 @@ func (r *Runtime) checkHealth(now time.Time) {
 			}
 		}
 	}
+	if r.retire(now) {
+		return
+	}
 	best := r.firstUsable(now)
 	if r.slateStep(now, best) {
 		return
@@ -90,6 +97,9 @@ func (r *Runtime) checkHealth(now time.Time) {
 		// better comes back, so two bad inputs never take turns.
 		if best >= 0 && best != r.active {
 			why := "arranque"
+			if r.orphan {
+				why = "se quitó la que estaba al aire"
+			}
 			if active {
 				if r.inputs[r.active].up {
 					why = fmt.Sprintf("calidad de la entrada %d: %s", r.active+1, r.inputs[r.active].qual.reason)
@@ -151,7 +161,8 @@ func (r *Runtime) leastBad(now time.Time) int {
 
 func (r *Runtime) switchTo(idx int, why string) {
 	r.pinned = false
-	first := r.active < 0
+	first := r.active < 0 && !r.orphan
+	r.orphan = false
 	leavingSlate := r.slateIdx >= 0 && r.active == r.slateIdx && idx != r.slateIdx
 	if old := r.active; old >= 0 && old != idx && r.inputs[old].play != nil {
 		r.inputs[old].play.reset() // what the old input had waiting belongs to a stream that is no longer played
@@ -232,8 +243,8 @@ func (r *Runtime) handle(c command) error {
 	case "slate":
 		r.setSlate(c.slate)
 		return nil
-	case "outputs":
-		return r.setOutputs(c.outputs)
+	case "service":
+		return r.reconfigure(*c.svc)
 	case "release":
 		if r.pinned {
 			r.pinned = false
@@ -254,18 +265,7 @@ func (r *Runtime) handle(c command) error {
 		r.pinned = true // an operator's choice holds until that input fails; failback must not undo it
 		return nil
 	case "profile":
-		if err := r.stab.SetProfile(c.profile); err != nil {
-			return err
-		}
-		r.svc.Profile = c.profile
-		for _, in := range r.inputs {
-			in.compatFor = nil // the output structure changed: every input is checked again
-		}
-		if c.profile.CBRAuto {
-			r.stab.SetCBR(r.auto.cur) // the profile carries no rate of its own; keep the one already assigned
-		}
-		r.note("info", "Perfil de salida actualizado en caliente")
-		return nil
+		return r.setProfile(c.profile)
 	}
 	return fmt.Errorf("unknown command")
 }
@@ -317,8 +317,11 @@ func (r *Runtime) snapshot(now time.Time) Status {
 		}
 		st.Slate = sl
 	}
+	if r.active >= 0 && r.inputs[r.active].old {
+		st.ActiveInput = -1 // neither is the one that was replaced
+	}
 	for i, in := range r.inputs {
-		if in.isSlate {
+		if in.hidden() {
 			continue
 		}
 		st.Inputs = append(st.Inputs, InputStatus{

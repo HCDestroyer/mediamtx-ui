@@ -61,7 +61,7 @@ func describeMissing(c stabilizer.Compat) string {
 // liveOpen reports whether the window of input i is open at now. Inputs that are not live are never "open".
 func (r *Runtime) liveOpen(i int, now time.Time) bool {
 	in := r.inputs[i]
-	if in.isSlate || in.cfg.Live == nil || !in.cfg.Live.Enabled {
+	if in.hidden() || in.cfg.Live == nil || !in.cfg.Live.Enabled {
 		return false
 	}
 	return (in.liveFrom.IsZero() || !now.Before(in.liveFrom)) && (in.liveTo.IsZero() || now.Before(in.liveTo))
@@ -70,7 +70,7 @@ func (r *Runtime) liveOpen(i int, now time.Time) bool {
 // isLive reports whether input i is an event input with its priority turned on.
 func (r *Runtime) isLive(i int) bool {
 	in := r.inputs[i]
-	return !in.isSlate && in.cfg.Live != nil && in.cfg.Live.Enabled
+	return !in.hidden() && in.cfg.Live != nil && in.cfg.Live.Enabled
 }
 
 // liveHolding reports whether input i is an event input whose window is closed but whose hold time is still running.
@@ -113,7 +113,7 @@ func (r *Runtime) liveWanted(now time.Time) int {
 // kept standby.
 func (r *Runtime) eligible(i int, now time.Time) bool {
 	in := r.inputs[i]
-	if in.isSlate || !in.up || in.an.Current() == nil {
+	if in.hidden() || !in.up || in.an.Current() == nil {
 		return false
 	}
 	if r.isLive(i) && !r.liveOpen(i, now) && !r.liveHolding(i, now) {

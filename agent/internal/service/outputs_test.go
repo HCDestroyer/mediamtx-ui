@@ -193,7 +193,9 @@ func TestAnOutputThatFailsStaysAlone(t *testing.T) {
 	}
 	waitFor(t, "the error of the new one", 4*time.Second, func() bool { return first.Status().Outputs[1].LastError != "" })
 	ca.flows(t, "the good one")
-	if err := first.UpdateOutputs([]Output{udpOut(a), {URL: "nothing://x"}}); err == nil {
+	bad := svc
+	bad.Outputs = []Output{udpOut(a), {URL: "nothing://x"}}
+	if err := first.Reconfigure(bad); err == nil {
 		t.Error("an output that does not exist was taken")
 	}
 	if st := first.Status(); len(st.Outputs) != 2 || st.Outputs[0].Dropped != 0 {

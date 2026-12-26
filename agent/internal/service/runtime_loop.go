@@ -3,42 +3,11 @@ package service
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"nodo/agent/internal/ts"
 )
-
-// ---- goroutines that touch the network ----
-
-func (r *Runtime) readInput(ctx context.Context, idx int) {
-	defer r.guard("input")
-	in := r.inputs[idx]
-	for ctx.Err() == nil {
-		err := in.source.Run(ctx, func(data []byte) {
-			c := chunk{idx: idx, data: getChunk(data), at: time.Now()}
-			select {
-			case r.chunks <- c:
-			default: // the loop is behind: drop rather than grow without bound
-				putChunk(c.data)
-			}
-		})
-		if ctx.Err() != nil {
-			return
-		}
-		if err == nil {
-			err = fmt.Errorf("input ended")
-		}
-		select {
-		case r.errs <- inputErr{idx, err}:
-		default:
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(restartBackoff):
-		}
-	}
-}
 
 // ---- the loop ----
 
@@ -49,12 +18,8 @@ func (r *Runtime) loop(ctx context.Context) {
 	defer r.hub.Shutdown() // ends the HTTP viewers when the service stops
 	tick := time.NewTicker(loopTick)
 	health := time.NewTicker(healthTick)
-	var drainC <-chan time.Time // only a buffered service plays out on its own clock
-	if r.svc.BufferMs > 0 {
-		drain := time.NewTicker(drainTick)
-		defer drain.Stop()
-		drainC = drain.C
-	}
+	r.setDrain(r.svc.BufferMs > 0)
+	defer func() { r.setDrain(false) }()
 	defer tick.Stop()
 	defer health.Stop()
 	r.rateAt = time.Now()
@@ -68,7 +33,7 @@ func (r *Runtime) loop(ctx context.Context) {
 			return
 		case c := <-r.chunks:
 			r.onChunk(c)
-			if r.inputs[c.idx].desc == nil { // a descrambler may keep the data while it waits for a key
+			if c.in.desc == nil { // a descrambler may keep the data while it waits for a key
 				putChunk(c.data)
 			}
 		case now := <-tick.C:
@@ -76,18 +41,19 @@ func (r *Runtime) loop(ctx context.Context) {
 				r.stab.Tick(now, r.emit)
 			}
 			r.flush(now, false)
-		case now := <-drainC:
+		case now := <-r.drainC:
 			r.drain(now)
 			r.flush(now, false)
 		case now := <-health.C:
 			r.checkHealth(now)
 			r.updateRates(now)
 		case e := <-r.errs:
-			r.inputs[e.idx].lastErr = redactURL(e.err.Error())
-			if r.isLive(e.idx) && !r.inputs[e.idx].up {
+			e.in.lastErr = redactURL(e.err.Error())
+			i := slices.Index(r.inputs, e.in)
+			if i < 0 || e.in.hidden() || r.isLive(i) && !e.in.up {
 				break // an event input that is simply not there yet keeps retrying quietly
 			}
-			r.note("warn", fmt.Sprintf("Entrada %d: %s", e.idx+1, r.inputs[e.idx].lastErr))
+			r.note("warn", fmt.Sprintf("Entrada %d: %s", i+1, e.in.lastErr))
 		case reply := <-r.statusReq:
 			reply <- r.snapshot(time.Now())
 		case c := <-r.cmds:
@@ -97,7 +63,11 @@ func (r *Runtime) loop(ctx context.Context) {
 }
 
 func (r *Runtime) onChunk(c chunk) {
-	in := r.inputs[c.idx]
+	in := c.in
+	if in.gone {
+		return
+	}
+	playing := r.active >= 0 && r.inputs[r.active] == in
 	in.lastData = c.at
 	in.bytes += uint64(len(c.data))
 	data := c.data
@@ -109,7 +79,7 @@ func (r *Runtime) onChunk(c chunk) {
 	for off := 0; off+ts.PacketSize <= len(data); off += ts.PacketSize {
 		p := data[off : off+ts.PacketSize]
 		changedProgram := in.an.Feed(p)
-		if c.idx == r.active && c.idx != r.slateIdx && ts.PID(p) == ts.PIDEIT {
+		if playing && !in.isSlate && ts.PID(p) == ts.PIDEIT {
 			r.feedEIT(in, p)
 		}
 		if in.qual != nil {
@@ -118,7 +88,7 @@ func (r *Runtime) onChunk(c chunk) {
 			}
 			in.qual.feed(p, c.at)
 		}
-		if changedProgram && c.idx == r.active && !pass {
+		if changedProgram && playing && !pass {
 			// The source changed its PIDs or languages: follow it. The output does not change.
 			if in.play != nil {
 				changed = in.an.Current()
@@ -127,15 +97,15 @@ func (r *Runtime) onChunk(c chunk) {
 			}
 			in.changeCount++
 			if now := time.Now(); now.Sub(in.changeAt) >= 10*time.Second {
-				msg := fmt.Sprintf("La entrada %d cambió su estructura; la salida sigue igual", c.idx+1)
+				msg := fmt.Sprintf("La entrada %d cambió su estructura; la salida sigue igual", r.active+1)
 				if in.changeCount > 1 {
-					msg = fmt.Sprintf("La entrada %d cambió su estructura %d veces en los últimos segundos; la salida sigue igual. Si se repite, hay dos emisores distintos en la misma dirección.", c.idx+1, in.changeCount)
+					msg = fmt.Sprintf("La entrada %d cambió su estructura %d veces en los últimos segundos; la salida sigue igual. Si se repite, hay dos emisores distintos en la misma dirección.", r.active+1, in.changeCount)
 				}
 				r.note("info", msg)
 				in.changeAt, in.changeCount = now, 0
 			}
 		}
-		if in.play == nil && c.idx == r.active && !pass {
+		if in.play == nil && playing && !pass {
 			r.stab.Process(p, c.at, r.emit)
 		}
 	}
@@ -145,7 +115,7 @@ func (r *Runtime) onChunk(c chunk) {
 		in.play.push(data[:n], c.at, changed)
 		return
 	}
-	if pass && c.idx == r.active && c.idx == r.slateIdx {
+	if pass && playing && in.isSlate {
 		if r.slatePass == nil {
 			r.slatePass = newSlatePass(r.passTarget, in.an.Current())
 		}
@@ -159,7 +129,7 @@ func (r *Runtime) onChunk(c chunk) {
 		}
 		return
 	}
-	if pass && c.idx == r.active {
+	if pass && playing {
 		r.batch = append(r.batch, data[:n]...)
 		r.passPackets += uint64(n / ts.PacketSize)
 		if len(r.batch) >= batchPackets*ts.PacketSize {

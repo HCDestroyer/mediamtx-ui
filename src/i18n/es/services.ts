@@ -195,7 +195,7 @@ export const services = {
     slateAfterPlaceholder: "10",
     slateAfterHelp: "Cuenta desde que la última entrada se da por caída; entre 3 y 300 s. Con búfer de continuidad espera además a que se vacíe.",
     buffer: "Búfer de continuidad (s)",
-    bufferHelp: "Retrasa el canal ese tiempo y lo entrega a ritmo constante: si la fuente se corta menos que eso (un HLS que se reconecta, por ejemplo) las salidas no lo notan. Vacío = sin búfer. Prueba con 5 a 10 s en canales HLS.",
+    bufferHelp: "Retrasa el canal ese tiempo y lo entrega a ritmo constante: si la fuente se corta menos que eso (un HLS que se reconecta, por ejemplo) las salidas no lo notan. Vacío = sin búfer. Prueba con 5 a 10 s en canales HLS. Se aplica al guardar; al ponerlo o subirlo, la imagen se detiene ese mismo tiempo mientras se llena.",
     profile: "Estructura de salida",
     profileHelp: "Estos valores no cambian aunque la fuente cambie de PID o de idioma.",
     serviceId: "Servicio (ID)",
