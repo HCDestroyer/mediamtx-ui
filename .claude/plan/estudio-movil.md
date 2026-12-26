@@ -97,11 +97,10 @@ como página).
    `ConnectTo` con la dirección vacía conecta solo por USB; sin ese programa, solo por red), mando desde el móvil, cámaras por separado y repetición.
 4. Radio con imagen, importar escenas de OBS, DeckLink y NDI según sus licencias.
 
-### Propuestas habladas el 2026-12-26 (sin empezar; esperan el visto bueno del usuario)
+### Propuestas habladas el 2026-12-26 (sin empezar)
 
-- **Cámaras del ATEM**: el programa por USB en 1080p (los cortes y fundidos los hace el ATEM a pedido del estudio) y el
-  mosaico por HDMI con una capturadora, recortado para la vista previa de cada cámara. Sin capturadora, el mosaico se ve en
-  un monitor. El ATEM Mini básico no tiene mosaico: por HDMI solo la cámara siguiente. Sin probar con un equipo.
+- **ATEM, decidido por el usuario:** se usa de forma normal, como una cámara más por USB. Nada de separar sus cámaras ni de
+  recortar su mosaico. Quizá, más adelante, solo el control: elegir cámara, cortar, fundir y ver cuál está al aire.
 - **Grabación**: cada cámara en su archivo, limpia, y el sonido en pistas; medir antes cuántas aguanta la tarjeta de video.
   Repetición (normal o lenta, desde cualquier cámara) y clips sobre esas grabaciones. Las cámaras del ATEM no se pueden
   separar por USB.
