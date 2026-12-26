@@ -3,7 +3,7 @@
 Pedido del usuario (2026-12-26): mejorar lo probado con Moblin, con modo estudio como el de OBS, elección del audio
 (consola, micrófonos y otros equipos), interfaz parecida a Switcher Studio, cámaras de otros iPhone, ATEM y otras
 capturadoras, y Accsoon SeeMo. El mismo día pidió **empezar por el escritorio** y tomar como base las ideas de midulive y
-OBS Rust. Estado: la versión 0.1.0 para Windows está hecha en su repositorio (`nodo-estudio`, privado hasta publicarla), con
+OBS Rust. Estado: la versión 0.2.0 para Windows está hecha en su repositorio (`nodo-estudio`, privado hasta publicarla), con
 instalador de 20 MB. Falta probarla con cámaras, consolas y teléfonos de verdad.
 
 ## Escritorio primero
@@ -71,6 +71,21 @@ se recuperan solos, grabación que sobrevive a un corte de luz, importar escenas
   desenchufa, cero errores.
 - La red va fuera del motor: la salida SRT de OBS se quedaba colgada al reconectar. Un solo intento de conexión a la vez.
 - Falta de lo decidido: exigir en el servidor la licencia de varias conexiones (`nodosvc` y la recepción).
+
+### Hecho en la 0.2.0 (2026-12-26)
+
+Pedido del usuario, con su ReelStore (publicidad en pantallas) como referencia:
+
+- Biblioteca de gráficos encima de la imagen: tercios inferiores en diez estilos, logo, publicidad (imágenes y videos con
+  orden, tiempo y transición, y pausa entre vueltas), texto que corre, reloj y páginas web. Se colocan arrastrando, con nueve
+  lugares rápidos o con las flechas; se encienden desde la pantalla en vivo y desde el teléfono.
+- Página web como toma. El instalador pasa de 20 a 110 MB por el componente que las dibuja (Chromium, el mismo de OBS).
+- Ventanas con el estilo del programa: apertura, barra de título, aviso al cerrar, elegir archivos e instalador.
+- Prueba larga de la 0.1.0: 25 minutos al aire y grabando con 300 cambios de toma, sin perder un cuadro y con la memoria
+  estable.
+
+Siguiente con ReelStore: traer sus listas de reproducción a la publicidad del estudio (hoy se puede poner su reproductor web
+como página).
 
 ### Etapas del escritorio
 
