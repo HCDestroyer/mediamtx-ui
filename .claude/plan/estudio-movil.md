@@ -3,7 +3,7 @@
 Pedido del usuario (2026-12-26): mejorar lo probado con Moblin, con modo estudio como el de OBS, elección del audio
 (consola, micrófonos y otros equipos), interfaz parecida a Switcher Studio, cámaras de otros iPhone, ATEM y otras
 capturadoras, y Accsoon SeeMo. El mismo día pidió **empezar por el escritorio** y tomar como base las ideas de midulive y
-OBS Rust. Estado: la versión 0.2.0 para Windows está hecha en su repositorio (`nodo-estudio`, privado hasta publicarla), con
+OBS Rust. Estado: la versión 0.3.0 para Windows está hecha en su repositorio (`nodo-estudio`, privado hasta publicarla), con
 instalador de 20 MB. Falta probarla con cámaras, consolas y teléfonos de verdad.
 
 ## Escritorio primero
@@ -87,6 +87,17 @@ Pedido del usuario, con su ReelStore (publicidad en pantallas) como referencia:
 
 Siguiente con ReelStore: traer sus listas de reproducción a la publicidad del estudio (hoy se puede poner su reproductor web
 como página).
+
+### Hecho en la 0.3.0 (2026-12-26)
+
+- **Con un servidor Nodo:** enlace de un solo uso desde el panel; título, descripción, destinos y su estado en el estudio;
+  servidores RTMP o SRT propios con su clave (se guarda en el servidor y no vuelve). Las cuentas de YouTube y Facebook
+  siguen en el panel. «Salir al aire» abre los destinos y al terminar los cierra.
+- **Licencia de varias conexiones** en el servidor (`servicio-nodo.md`). Sin ella entra una sola conexión.
+- **ATEM por USB y por red:** cámaras, cortar, fundir, cuál está al aire y el nombre en pantalla de cada una. Probado con un
+  mezclador simulado; por USB, con un ATEM de verdad, falta.
+- Corregido: conectar con el servidor tardaba 5 s y ahora 1 s.
+- Sigue: grabar cada cámara aparte, repetición y clips; después, vertical con su propio encuadre.
 
 ### Etapas del escritorio
 
