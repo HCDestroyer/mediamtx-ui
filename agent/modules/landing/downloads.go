@@ -32,7 +32,7 @@ var (
 	versionRe  = regexp.MustCompile(`^[0-9][0-9A-Za-z.+-]{0,30}$`)
 	fileNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,100}\.(apk|exe|msi|ipk|wgt|zip|dmg|deb)$`)
 	badNameRe  = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
-	products   = []string{"play", "radio"}
+	products   = []string{"play", "radio", "enlace"}
 )
 
 // installerMagic are the first bytes of each kind of installer: a wrong file is refused before it is published.
@@ -53,7 +53,7 @@ type Release struct {
 // Download is an app for a kind of device. Without releases the landing offers to ask for it.
 type Download struct {
 	ID       string    `json:"id"`
-	Product  string    `json:"product"` // play | radio
+	Product  string    `json:"product"` // play | radio | enlace
 	Icon     string    `json:"icon"`
 	Name     string    `json:"name"`
 	Text     string    `json:"text"`
@@ -91,7 +91,7 @@ func cleanDownloads(in []Download, current []Download) ([]Download, error) {
 			return nil, fmt.Errorf("%w: two downloads with the id %q", ErrInvalid, d.ID)
 		}
 		if !slices.Contains(products, d.Product) {
-			return nil, fmt.Errorf("%w: the product of %q is play or radio", ErrInvalid, d.ID)
+			return nil, fmt.Errorf("%w: the product of %q is play, radio or enlace", ErrInvalid, d.ID)
 		}
 		d.Icon = strings.ToLower(strings.TrimSpace(d.Icon))
 		if !iconRe.MatchString(d.Icon) {

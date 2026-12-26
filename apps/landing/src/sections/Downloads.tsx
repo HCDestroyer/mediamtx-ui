@@ -1,15 +1,17 @@
-// The apps to download: Nodo Play and Nodo Radio, one card per kind of device, with how to install them and the
+// The apps to download: Nodo Play, Nodo Radio and Nodo Enlace, one card per kind of device, with how to install them and the
 // versions published in the panel («Descargas»).
 import { Check, ChevronDown, Copy, Download as DownloadIcon, MessageSquare } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import playMark from "../../../../src/assets/brand/nodo-mark.svg";
 import radioMark from "../../../../src/assets/brand/nodo-radio-mark.svg";
+import enlaceMark from "../../../../brand/nodo-enlace/nodo-enlace.svg";
 import { guessDevice, type Download, type LandingContent } from "../site";
 import { btnGhost, btnPrimary, GlowCard, IconBadge, Reveal, SectionHead } from "../ui";
 
 const PRODUCTS = [
   { key: "play", name: "Nodo Play", text: "Para ver la televisión", mark: playMark },
   { key: "radio", name: "Nodo Radio", text: "Para salir al aire", mark: radioMark },
+  { key: "enlace", name: "Nodo Enlace", text: "Para transmitir por varias conexiones a la vez", mark: enlaceMark },
 ] as const;
 
 const size = (n: number) => `${(n / 1_000_000).toLocaleString("es-GT", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`;

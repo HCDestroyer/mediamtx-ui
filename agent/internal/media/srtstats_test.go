@@ -299,3 +299,20 @@ func BenchmarkSampleAll100Peers(b *testing.B) {
 		p.sampleAll()
 	}
 }
+
+// The total of missing packets goes up and down with those that come late: only what stays missing counts.
+func TestLatePacketsDoNotAddUpAsLoss(t *testing.T) {
+	var st peerState
+	for i := uint64(0); i <= 60; i++ {
+		s := &srt.Statistics{}
+		s.Accumulated.PktRecv = 1000 * i
+		s.Accumulated.PktRecvLoss = 5 * (i % 2) // five on their way at every other reading
+		if i > 30 {
+			s.Accumulated.PktRecvLoss += 100
+		}
+		st.record(s)
+	}
+	if c := st.counts(60, false); c.lost != 105 {
+		t.Fatalf("%d lost, want the 100 that never came and the 5 of the mark", c.lost)
+	}
+}

@@ -44,7 +44,7 @@ func TestDownloadsPublishAndServe(t *testing.T) {
 	}
 	var ps PublicSite
 	s.call("GET", "/api/sitio/site", nil, &ps)
-	if len(ps.Downloads) != 4 || len(ps.Downloads[0].Releases) != 2 || ps.Downloads[3].Releases == nil {
+	if len(ps.Downloads) != 6 || len(ps.Downloads[0].Releases) != 2 || ps.Downloads[3].Releases == nil {
 		t.Fatalf("public: %+v", ps.Downloads)
 	}
 
@@ -143,7 +143,7 @@ func TestDownloadsReachAnOlderState(t *testing.T) {
 	if err := m.Setup(&module.Host{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DataDir: s.dir}); err != nil {
 		t.Fatal(err)
 	}
-	if len(m.st.Downloads) != 4 || m.st.Content.Downloads.Title == "" || m.st.Content.Brand.Name != "Mi Nodo" || len(m.st.Plans) != 8 {
+	if len(m.st.Downloads) != 6 || m.st.Content.Downloads.Title == "" || m.st.Content.Brand.Name != "Mi Nodo" || len(m.st.Plans) != 8 {
 		t.Fatalf("%d downloads, %q, %q, %d plans", len(m.st.Downloads), m.st.Content.Downloads.Title, m.st.Content.Brand.Name, len(m.st.Plans))
 	}
 	for _, d := range m.st.Downloads {

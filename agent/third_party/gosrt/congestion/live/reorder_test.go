@@ -128,3 +128,36 @@ func TestRecvReorderStillReportsLoss(t *testing.T) {
 		require.LessOrEqual(t, perSeq[s], 4, "lost %d NAK'd %d times", s, perSeq[s])
 	}
 }
+
+// A packet that comes late, as almost every one does over several links, is not a lost one. One that had to be sent
+// again, or never came, is.
+func TestRecvLatePacketsAreNotLost(t *testing.T) {
+	r := NewReceiver(ReceiveConfig{
+		InitialSequenceNumber: circular.New(0, packet.MAX_SEQUENCENUMBER),
+		PeriodicACKInterval:   10_000,
+		PeriodicNAKInterval:   20_000,
+		ReorderMax:            30_000,
+	})
+	addr, _ := net.ResolveIPAddr("ip", "127.0.0.1")
+	push := func(seq uint32, again bool) {
+		p := packet.NewPacket(addr)
+		p.Header().PacketSequenceNumber = circular.New(seq, packet.MAX_SEQUENCENUMBER)
+		p.Header().PktTsbpdTime = 1_000_000
+		p.Header().RetransmittedPacketFlag = again
+		r.Push(p)
+	}
+	push(0, false)
+	for s := uint32(1); s < 1000; s += 2 { // each pair the other way round
+		push(s+1, false)
+		push(s, false)
+	}
+	require.Equal(t, uint64(0), r.Stats().PktLoss)
+	require.Equal(t, uint64(1001), r.Stats().PktUnique)
+
+	push(1004, false) // 1001, 1002 and 1003 are missing
+	require.Equal(t, uint64(3), r.Stats().PktLoss)
+	push(1002, false)
+	push(1002, false) // a copy changes nothing
+	push(1001, true)
+	require.Equal(t, uint64(2), r.Stats().PktLoss, "one sent again and one that never came")
+}

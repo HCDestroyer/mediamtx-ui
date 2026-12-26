@@ -115,7 +115,7 @@ export const landing = {
     add: "Agregar app",
     empty: "No hay descargas",
     emptyHint: "Agregue una app para que el sitio la ofrezca.",
-    products: { play: "Nodo Play", radio: "Nodo Radio" },
+    products: { play: "Nodo Play", radio: "Nodo Radio", enlace: "Nodo Enlace" },
     product: "Producto",
     name: "Equipo",
     text: "Descripción",

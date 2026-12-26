@@ -76,7 +76,7 @@ export interface Release {
   at: number; // unix seconds
 }
 
-export type DownloadProduct = "play" | "radio";
+export type DownloadProduct = "play" | "radio" | "enlace";
 
 /** An app for a kind of device. Without releases the landing offers to ask for it. */
 export interface Download {

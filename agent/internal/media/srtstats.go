@@ -75,6 +75,11 @@ func (s *peerState) record(st *srt.Statistics) {
 		rttMs: float32(st.Instantaneous.MsRTT),
 	}
 	s.prev = cur
+	if cur.PktRecv >= p.PktRecv {
+		// The total goes down when a late packet comes. The highest one stays as the mark, so the few packets on
+		// their way at each reading do not count again every second.
+		s.prev.PktRecvLoss = max(cur.PktRecvLoss, p.PktRecvLoss)
+	}
 	s.push(smp)
 }
 

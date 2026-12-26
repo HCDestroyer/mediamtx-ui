@@ -14,7 +14,7 @@ import { Confirm, IconSelect, ICONS, StringList, T, Text, dateTime, errorText, u
 import { SaveBar } from "./ContentView";
 
 const D = T.downloads;
-const PRODUCTS: DownloadProduct[] = ["play", "radio"];
+const PRODUCTS: DownloadProduct[] = ["play", "radio", "enlace"];
 const VERSION = /^[0-9][0-9A-Za-z.+-]{0,30}$/;
 
 function DownloadForm({ item, set }: { item: Download; set: (d: Download) => void }) {

@@ -299,6 +299,28 @@
       "note": "",
       "active": true,
       "releases": []
+    },
+    {
+      "id": "enlace-windows",
+      "product": "enlace",
+      "icon": "monitor",
+      "name": "Windows",
+      "text": "Se abre junto a tu programa de transmisión y suma cable, Wi‑Fi y datos móviles. Windows 10 u 11.",
+      "steps": ["Descarga el instalador y ábrelo.", "Si Windows muestra un aviso, elige «Más información» y «Ejecutar de todas formas».", "En Nodo, crea una recepción de varios enlaces y copia su dirección en Nodo Enlace.", "Elige tu programa y transmite."],
+      "note": "",
+      "active": true,
+      "releases": []
+    },
+    {
+      "id": "enlace-linux",
+      "product": "enlace",
+      "icon": "server",
+      "name": "Linux",
+      "text": "Para un equipo pequeño sin pantalla. Incluye las versiones de 64 bits para Intel, AMD y ARM.",
+      "steps": ["Descarga el archivo y descomprímelo en el equipo.", "Dale permiso de ejecución al programa de tu procesador: amd64 o arm64.", "Ábrelo con run -to y la dirección de tu recepción."],
+      "note": "",
+      "active": true,
+      "releases": []
     }
   ],
   "payments": {

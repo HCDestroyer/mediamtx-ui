@@ -47,6 +47,11 @@ round trip), and the sender retransmits on every NAK. A packet that is only late
   "every gap on every periodic NAK" to "once per round trip". The load test is unchanged (20 % loss, 40 × 4 Mbit/s:
   0.67 cores before and after).
 
+A late packet is not a lost one either: `Push` adds a gap to `PktLoss`, and `insertLate` takes back each packet that
+fills it without being a retransmission. A stream by two links at once, where nothing was lost, showed 98 % "loss". Upstream also
+counted the packet after the gap as missing, so a single lost packet was two.
+Test: `TestRecvLatePacketsAreNotLost`.
+
 ## Retransmissions are capped at OverheadBW of the input
 
 Live mode has no congestion control: upstream answered every NAK at once, at any rate. When the loss comes from a

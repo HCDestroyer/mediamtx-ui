@@ -285,7 +285,7 @@ func (r *receiver) Push(pkt packet.Packet) {
 		}
 		r.gaps[start.Val()] = g
 
-		len := uint64(pkt.Header().PacketSequenceNumber.Distance(r.maxSeenSequenceNumber))
+		len := uint64(end.Distance(start)) + 1 // upstream counted this packet too, which did come
 		r.statistics.PktLoss += len
 		r.statistics.ByteLoss += len * uint64(r.avgPayloadSize)
 
@@ -328,6 +328,11 @@ func (r *receiver) insertLate(pkt packet.Packet, pktLen uint64) {
 
 	// Late arrival, this fills a gap
 	r.fillGap(seq, !pkt.Header().RetransmittedPacketFlag)
+	if !pkt.Header().RetransmittedPacketFlag && r.statistics.PktLoss > 0 {
+		// It was late, not lost: over several links almost every packet is late, and all of them showed as lost.
+		r.statistics.PktLoss--
+		r.statistics.ByteLoss -= min(r.statistics.ByteLoss, uint64(r.avgPayloadSize))
+	}
 
 	r.statistics.PktBuf++
 	r.statistics.PktUnique++
