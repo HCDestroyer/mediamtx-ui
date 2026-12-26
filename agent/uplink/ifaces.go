@@ -25,6 +25,8 @@ type Iface struct {
 	Gateway bool      // it has a way out to other networks
 	Next    net.IP    // the router that the system uses by it, when it is known
 	More    []Address // the other addresses it has
+
+	nets []*net.IPNet
 }
 
 // Address is one more address of an interface.
@@ -60,8 +62,21 @@ func (i Iface) Lost() []string {
 	return out
 }
 
+// To is the interface with the address that shares a network with the server, if it has one: a server at the other end of a
+// cable is reached with no router at all.
+func (i Iface) To(server net.IP) (Iface, bool) {
+	for _, n := range i.nets {
+		if server != nil && n.Contains(server) {
+			i.IP = n.IP.To4()
+			return i, true
+		}
+	}
+	return i, false
+}
+
 // choose takes the address that goes with the router in use, or the first one when that is not known.
 func (i *Iface) choose(all []*net.IPNet) {
+	i.nets = all
 	at := 0
 	for k, n := range all {
 		if i.Next != nil && n.Contains(i.Next) {

@@ -31,6 +31,15 @@ func TestTheAddressesOfACard(t *testing.T) {
 	if x.IP.String() != "192.168.1.50" || len(o) != 2 || o[1].ID != "Ethernet 192.168.1.52" || o[1].IP.String() != "192.168.1.52" || !slices.Equal(x.Lost(), []string{"192.168.100.50"}) {
 		t.Errorf("%+v %+v", x, o)
 	}
+	if near, ok := x.To(net.IPv4(192, 168, 100, 9)); !ok || near.IP.String() != "192.168.100.50" {
+		t.Errorf("a server on its other network: %+v", near)
+	}
+	if _, ok := x.To(net.IPv4(8, 8, 8, 8)); ok {
+		t.Error("a server that is far")
+	}
+	if _, ok := x.To(nil); ok {
+		t.Error("a server with a name")
+	}
 	y := Iface{ID: "eth0"} // the router is not known
 	y.choose(all)
 	if y.IP.String() != "192.168.100.50" || len(y.Others()) != 0 {

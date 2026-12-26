@@ -3,8 +3,8 @@
 Pedido del usuario (2026-12-26): mejorar lo probado con Moblin, con modo estudio como el de OBS, elección del audio
 (consola, micrófonos y otros equipos), interfaz parecida a Switcher Studio, cámaras de otros iPhone, ATEM y otras
 capturadoras, y Accsoon SeeMo. El mismo día pidió **empezar por el escritorio** y tomar como base las ideas de midulive y
-OBS Rust. Estado: la versión 0.4.0 para Windows está hecha en su repositorio (`nodo-estudio`, privado hasta publicarla), con
-instalador de 20 MB. Falta probarla con cámaras, consolas y teléfonos de verdad.
+OBS Rust. Estado: la versión 0.5.0 para Windows está hecha en su repositorio (`nodo-estudio`, privado hasta publicarla), con
+instalador de 110 MB. Falta probarla con cámaras, consolas y teléfonos de verdad.
 
 ## Escritorio primero
 
@@ -115,6 +115,26 @@ como página).
 - **Varios proveedores por un switch:** el programa usa una dirección por tarjeta de red. Hace falta un adaptador por proveedor,
   o un switch con VLAN y una red por VLAN en Windows. Varias IP fijas con varias puertas de enlace en una sola tarjeta no se
   aprovechan todavía: propuesta.
+
+### Hecho en la 0.5.0 (2026-12-26)
+
+- **Regreso al aire:** un vigilante reabre el programa si cae o se congela estando al aire (tras cinco seguidas se queda
+  cerrado) y, si se le pide, sigue al encender la computadora. Lo que cierra la persona no se reabre.
+- **Varias IP en una sola tarjeta** por un mismo router: cada dirección cuenta como una conexión. El router tiene que mandar
+  cada una por su proveedor. Sin probar en una red real.
+- **Repeticiones**, **marcador** con cronómetro, cuenta atrás y patrocinadores (debajo, al lado, por turnos, en cada
+  anotación), también desde el teléfono.
+- **Paneles preparados:** Deportes, Noticias, Canal, En la calle, Concierto, Entrevista o podcast, Iglesia o conferencia.
+  «En la calle» no pone todavía el mapa ni la velocidad en pantalla.
+- **Cámaras por música o por voz**, **apuntador** en otra pantalla y **letras** por páginas.
+- **Panel de botones** propio (varios pasos, color, tecla, teléfono) y **ReelStore**: su salida encima de la imagen, sus capas
+  con botones y el programa acomodado en el hueco de la L.
+- **Páginas web** que se pueden tocar y con su sonido; cámaras web y USB.
+- **Barra de estadísticas** abajo, una línea con iconos: computadora, programa y transmisión; con srtla, cada conexión con su
+  velocidad, demora y pérdida. El detalle sale al pasar el ratón o con un clic.
+- Corregido: por srtla no se llegaba a un servidor en un cable directo, sin router.
+- **Consumo:** escalado nítido automático, miniaturas solo cuando se miran y modo ligero (720p a 30, 0,66 núcleos sin usar la
+  tarjeta para codificar; 1,38 a 1080p30). Las repeticiones suman 0,03 núcleos y 140 MB con el programa, 0,13 y 570 MB con cuatro señales.
 
 ### Etapas del escritorio
 
