@@ -6,7 +6,7 @@ describe("address types", () => {
   it("every template is a valid address of its role and is detected as its own type", () => {
     const schemes = {
       input: ["udp", "rtp", "http", "https", "mediamtx", "rtsp", "rtsps", "rtmp", "rtmps", "srt", "srtla", "file", "dvb"],
-      output: ["udp", "rtp", "http", "mediamtx", "rtmp", "rtmps", "srt", "rtsp", "rtsps", "file"],
+      output: ["udp", "rtp", "http", "mediamtx", "rtmp", "rtmps", "srt", "srtla", "rtsp", "rtsps", "file"],
     } as const;
     for (const role of ["input", "output"] as const) {
       for (const type of addressTypes(role)) {
@@ -27,7 +27,10 @@ describe("address types", () => {
     expect(detectAddressType("srt://@:9000", "input")).toBe("srt-listener");
     expect(detectAddressType("srt://1.2.3.4:9000#mode=listener", "input")).toBe("srt-listener");
     expect(detectAddressType("srtla://:5000#latency=2000", "input")).toBe("srtla");
-    expect(detectAddressType("srtla://:5000", "output")).toBeNull();
+    expect(detectAddressType("srtla://tv.example:5000#links=eth0,wan2", "output")).toBe("srtla");
+    expect(detectAddressType("rtmp://:1945/live/unidad1", "input")).toBe("rtmp-listener");
+    expect(detectAddressType("rtmp://tv.example/live/unidad1", "input")).toBe("rtmp");
+    expect(detectAddressType("rtmp://:1945/live/unidad1", "output")).toBe("rtmp");
     expect(detectAddressType("rtsps://cam/x", "input")).toBe("rtsp");
     expect(detectAddressType("dvb://rx1", "output")).toBeNull();
     expect(detectAddressType("https://x/y", "output")).toBeNull();
@@ -49,5 +52,7 @@ describe("address types", () => {
     expect(applyAddressType("srt://10.0.0.5:5000#latency=800", "srt-listener", "input").value).toBe("srt://10.0.0.5:5000#latency=800&mode=listener");
     expect(applyAddressType("http://cdn/x/index.m3u8#ua=VLC", "hls", "input").value).toBe("https://cdn/x/index.m3u8#ua=VLC");
     expect(applyAddressType("rtsp://cam:554/s1", "rtmp", "input").value).toBe("rtmp://cam:554/s1");
+    expect(applyAddressType("rtmp://cam/live/unidad1", "rtmp-listener", "input").value).toBe("rtmp://:1945/live/unidad1");
+    expect(applyAddressType("rtsp://cam:554/s1", "rtmp-listener", "input").value).toBe("rtmp://:1945/live/clave-del-canal");
   });
 });

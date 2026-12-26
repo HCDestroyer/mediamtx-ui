@@ -1,0 +1,20 @@
+/* The panel's styles. Tailwind only looks for classes under this folder (it is the build's root), so the panel's
+   components used here are named: without this their classes would be missing. */
+@import "../styles/index.css";
+@source "../components/Choice.tsx";
+@source "../components/SwitchField.tsx";
+@source "../pages/radio/common.tsx";
+
+/* The same palette as the booth: a screen that is watched in the dark of a control room or a van. */
+.dark,
+[data-theme="dark"] {
+  --background: #0b0c0f;
+  --surface: #15171b;
+  --surface-secondary: #1f2126;
+  --surface-tertiary: #2b2d33;
+  --overlay: #1a1c21;
+  --field-background: #1f2126;
+  --default: #2b2d33;
+  --border: #2b2d33;
+  --separator: #2b2d33;
+}

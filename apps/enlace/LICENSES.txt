@@ -1,0 +1,16 @@
+Nodo Enlace
+===========
+
+Nodo Enlace es software de Nodo. Incluye estos componentes de terceros, cada uno con su licencia:
+
+go-webview2 (github.com/jchv/go-webview2) y go-winloader (github.com/jchv/go-winloader)
+  Licencia: MIT. Copyright (c) 2020 John Chadwick.
+
+golang.org/x/sys, x/net y Go (biblioteca estándar)
+  Licencia: BSD de 3 cláusulas. Copyright 2009 The Go Authors.
+
+React, HeroUI, Tailwind CSS y Lucide (la página)
+  Licencia: MIT; Lucide, ISC. Cada uno, de sus autores.
+
+Nunito (la letra)
+  Licencia: SIL Open Font License 1.1 (texto en NUNITO-OFL.txt, junto a este archivo).

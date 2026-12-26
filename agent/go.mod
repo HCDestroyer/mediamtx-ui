@@ -5,6 +5,8 @@ go 1.26.0
 toolchain go1.27.5
 
 require (
+	github.com/bluenviron/gortmplib v1.0.7
+	github.com/bluenviron/mediacommon/v2 v2.11.0
 	github.com/datarhei/gosrt v0.10.0
 	github.com/google/pprof v0.0.0-20250208200701-d0013a598941
 	github.com/vishvananda/netlink v1.3.1
@@ -18,6 +20,9 @@ require (
 )
 
 require (
+	github.com/abema/go-mp4 v1.8.0 // indirect
+	github.com/asticode/go-astikit v0.30.0 // indirect
+	github.com/asticode/go-astits v1.17.0 // indirect
 	github.com/benburkert/openpgp v0.0.0-20160410205803-c2471f86866c // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/google/go-cmp v0.6.0 // indirect

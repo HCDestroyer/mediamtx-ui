@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:booth": "tsc -b && vite build --config vite.booth.config.ts",
+    "build:enlace": "tsc -b && vite build --config vite.enlace.config.ts",
     "build:landing": "tsc -b && vite build --config vite.landing.config.ts",
     "dev:landing": "vite --config vite.landing.config.ts",
     "preview": "vite preview",

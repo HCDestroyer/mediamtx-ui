@@ -1,0 +1,5 @@
+/dist/
+*.syso
+/enlace.exe
+/nodo-enlace.exe
+/winres/winres.gen.json

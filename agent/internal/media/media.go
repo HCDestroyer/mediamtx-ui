@@ -103,6 +103,7 @@ func (c Config) mediaMTXPublishURL(path string) (string, error) {
 //	mediamtx://<path>   a MediaMTX path, read over RTSP through FFmpeg: MediaMTX pulls any protocol
 //	srt://             native SRT (caller or listener, encryption, latency); #engine=ffmpeg keeps the FFmpeg path
 //	srtla://:port      native SRT that a sender spreads over several network links at once (see package bond)
+//	rtmp://:port/app/key  native: an app or OBS publishes here, if it knows the key
 //	rtsp://, rtmp://, rtsps://…  read through FFmpeg
 //	card://<name>       no signal at all: a channel the operator builds from its waiting screen (card, picture or video)
 func NewInput(a addr.Address, cfg Config) (Input, error) {
@@ -154,7 +155,12 @@ func NewInput(a addr.Address, cfg Config) (Input, error) {
 		return newSRTInput(a)
 	case "srtla":
 		return newBondedInput(a)
-	case "rtsp", "rtsps", "rtmp", "rtmps":
+	case "rtmp":
+		if rtmpWaits(a) {
+			return newRTMPInput(a)
+		}
+		return newFFmpegInput(a.WithoutOptions(), cfg)
+	case "rtsp", "rtsps", "rtmps":
 		return newFFmpegInput(a.WithoutOptions(), cfg)
 	}
 	return nil, fmt.Errorf("unsupported input type %q", a.Scheme)
@@ -168,6 +174,7 @@ func NewInput(a addr.Address, cfg Config) (Input, error) {
 //	mediamtx://<path>  publishes into a MediaMTX path over SRT through FFmpeg; MediaMTX then offers it as
 //	                   RTSP, RTMP, SRT, HLS and WebRTC, and can forward it to other servers
 //	srt://             native SRT; as listener it serves any number of receivers
+//	srtla://           native SRT that leaves by several of the server's interfaces at once (see package uplink)
 //	rtmp://, rtmps://, rtsp://  published through FFmpeg
 func NewOutput(a addr.Address, cfg Config) (Output, error) {
 	switch a.Scheme {
@@ -190,6 +197,8 @@ func NewOutput(a addr.Address, cfg Config) (Output, error) {
 			return newFFmpegOutput(a.WithoutOptions(), "mpegts", cfg)
 		}
 		return newSRTOutput(a)
+	case "srtla":
+		return newBondedOutput(a)
 	case "rtsp", "rtsps":
 		return newFFmpegOutput(a.WithoutOptions(), "rtsp", cfg)
 	}

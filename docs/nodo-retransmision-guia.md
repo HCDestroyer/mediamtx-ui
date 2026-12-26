@@ -5,7 +5,7 @@ LinkedIn, Trovo) o a cualquier servidor RTMP, RTMPS o SRT. Cada destino se encie
 los demás. Está en las ediciones Full, TV y Site, en el grupo **Retransmisión** del menú, con cuatro páginas:
 
 - **En vivo**: tus transmisiones. **Sala de control** abre una, con su imagen, destinos, título, respaldo y gráficas.
-- **Recibir**: señales que llegan de fuera por varias conexiones a la vez (abajo).
+- **Recibir**: señales que llegan de fuera, por varias conexiones a la vez o por una sola (abajo).
 - **Destinos**: las cuentas conectadas y los destinos guardados. Se crean una vez y sirven para todas las transmisiones.
 - **Estadísticas**: horas, datos enviados, espectadores y reconexiones, por día, por plataforma y por transmisión.
 
@@ -91,28 +91,80 @@ Cuando el canal vuelve y lleva unos segundos estable, regresa solo.
   restaurarla, las transmisiones quedan apagadas.
 - Transmite solo lo que tengas derecho a mostrar: las plataformas cortan o bloquean las cuentas que emiten contenido ajeno.
 
-## Recibir por varios enlaces a la vez
+## Recibir una señal
 
-Una unidad móvil puede transmitir por Wi‑Fi, datos móviles y satélite al mismo tiempo. La app o el codificador reparte los
-paquetes entre los enlaces, y Nodo los junta, los ordena y pide de nuevo lo que falte. Si un enlace se cae, la señal sigue
-por los otros; cuando vuelve, se usa otra vez.
+En **Recibir → Nueva recepción** eliges cómo llega:
 
-1. **Recibir → Nueva recepción**. Ponle nombre y deja el puerto que propone. La clave y el identificador se crean solos.
-2. Abre ese puerto **UDP** en el firewall del servidor y, si está detrás de un router, redirígelo.
-3. **Cómo transmitir** muestra la dirección y su código QR. Pon ahí la dirección pública del servidor.
-4. En el emisor, usa una app o un codificador que envíe **SRTLA**, pon esa dirección y activa los enlaces que tengas.
+| Cómo llega | Para qué sirve |
+|---|---|
+| **Varios enlaces** | Suma Wi‑Fi, cable, datos móviles y satélite. Si uno se cae, siguen los otros. |
+| **Un enlace, SRT** | Programas de computadora con una sola conexión. Va cifrado y recupera lo que se pierde. |
+| **Un enlace, RTMP** | Apps de teléfono y equipos que solo tienen RTMP. Va sin cifrar y aguanta peor una mala conexión. |
 
-La tarjeta muestra cuánto trae cada enlace, qué parte de la señal lleva y si quedó sin enviar. **Perdido** cuenta los
-paquetes que no llegaron a tiempo: si pasa de cero con frecuencia, sube el tiempo para juntar los enlaces.
+1. Ponle nombre y deja el puerto que propone. Las claves se crean solas.
+2. Abre ese puerto en el firewall del servidor (**UDP**; en RTMP, **TCP**) y, si está detrás de un router, redirígelo. Las
+   recepciones RTMP comparten el mismo puerto; las demás usan uno cada una.
+3. **Cómo transmitir** muestra los pasos y los datos para tu programa. Pon ahí la dirección pública del servidor.
+
+| Programa | Un enlace | Varios enlaces |
+|---|---|---|
+| OBS, OBS Rust | SRT o RTMP | con Nodo Enlace |
+| vMix | SRT o RTMP | con Nodo Enlace |
+| PRISM Live | computadora: SRT o RTMP; teléfono: RTMP | en computadora, con Nodo Enlace |
+| CameraFi Live | RTMP | no |
+| App o codificador con SRTLA | — | directo |
+
+Lo recibido es un canal como los demás. Para llevarlo a plataformas, créale una transmisión en **En vivo** y elígelo como
+canal. También puede ser una entrada de un canal que ya existe: en su editor, agrega una entrada de tipo **SRTLA**, **SRT**
+o **RTMP** que espera al emisor.
+
+Cada recepción admite un emisor a la vez. Quien tenga la dirección puede transmitir a ese canal: no la publiques.
+
+### Varios enlaces a la vez
+
+El emisor reparte los paquetes entre los enlaces, y Nodo los junta, los ordena y pide de nuevo lo que falte. La tarjeta
+muestra cuánto trae cada enlace, qué parte de la señal lleva y si quedó sin enviar. **Perdido** cuenta los paquetes que no
+llegaron a tiempo: si pasa de cero con frecuencia, sube el tiempo para juntar los enlaces.
 
 | Enlaces | Tiempo |
 |---|---|
 | Wi‑Fi, datos móviles, satélite de órbita baja | 2 s |
 | Satélite geoestacionario, o señal muy mala | 4 s o más |
 
-Lo recibido es un canal como los demás. Para llevarlo a plataformas, créale una transmisión en **En vivo** y elígelo como
-canal. También puede ser una entrada de un canal que ya existe: en su editor, agrega una entrada de tipo **SRTLA, varios
-enlaces a la vez**.
+Un enlace SRT normal no se puede repartir: el emisor tiene que hablar SRTLA. Admite hasta 16 enlaces, que suman capacidad
+solo si salen por conexiones distintas; dos teléfonos en el mismo Wi‑Fi no.
 
-Un enlace SRT normal no se puede repartir: el emisor tiene que hablar SRTLA. Cada recepción admite un emisor a la vez, con
-hasta 16 enlaces. Los enlaces suman capacidad solo si salen por conexiones distintas; dos teléfonos en el mismo Wi‑Fi no.
+## Nodo Enlace: transmitir por varias conexiones desde una computadora
+
+Los programas de transmisión envían por una sola conexión. Nodo Enlace se abre junto a ellos en la misma computadora, recibe
+su señal y la reparte entre todas las redes que haya: cable, Wi‑Fi, un módem o un teléfono por USB, una antena satelital.
+
+1. En el panel crea una recepción de **Varios enlaces** y copia la dirección de **Cómo transmitir**.
+2. Abre Nodo Enlace, pégala en **Destino** y pulsa **Conectar**.
+3. En **Tu programa** elige con qué transmites:
+   - **OBS**: activa en OBS **Herramientas → Ajustes del servidor WebSocket**, escribe su contraseña en Nodo Enlace y pulsa
+     **Configurar OBS para usar Enlace**. Desde ahí también se inicia y se detiene la transmisión. Sirve igual con OBS Rust.
+   - **vMix y otros**: copia los datos que muestra.
+4. Transmite. Cada conexión muestra cuánto lleva.
+
+| Uso de una conexión | Qué hace |
+|---|---|
+| **Usar** | Lleva lo que aguanta |
+| **Reserva** | Solo entra cuando las demás no alcanzan. Para datos móviles con límite |
+| **No usar** | Queda fuera |
+
+En **Opciones**, **Enviar todo por todas las conexiones** manda la señal completa por cada una: no se nota si se cae alguna,
+pero no se suma la velocidad. **Recibir también de otros equipos de la red** deja que una cámara o un teléfono envíe su SRT a
+la computadora.
+
+- Las conexiones aparecen y desaparecen solas al conectarlas. Una que se corta deja de usarse en menos de un segundo y
+  vuelve cuando responde.
+- La suma de todas tiene que pasar de la tasa del video. Deja un tercio de margen.
+- Dos redes que salen por el mismo proveedor o el mismo router no suman.
+- En un equipo Linux sin pantalla: `nodo-enlace-linux-amd64 run -to "srtla://…"`. `networks` lista las redes que ve.
+
+## Enviar desde el servidor por varias conexiones
+
+Un servidor Nodo con dos o más salidas a internet también puede repartir lo que envía a otro servidor Nodo. En el canal,
+agrega una salida de tipo **SRTLA** con la dirección de la recepción del otro servidor. Usa todas las salidas; para
+elegirlas, añade sus nombres a la dirección: `&links=eth0,wan2`.

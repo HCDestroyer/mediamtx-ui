@@ -1,35 +1,68 @@
-/** Receiving one signal by several network links at once (Wi-Fi, mobile data, a satellite): a service's input srtla://. */
-import { readOptions } from "../addressOptions";
+/**
+ * Receiving a signal that somebody sends here: by several network links at once (Wi-Fi, mobile data, a satellite), an
+ * input srtla://, or by one, an input srt:// or rtmp:// that waits.
+ */
+import { applyOptions, readOptions, splitAddress } from "../addressOptions";
 import type { AgentService, AgentView, LinkPeer, LinkStats } from "./types";
 
-export const BONDED_PORT = 5000;
-/** Milliseconds there are to put the packets of all the links in order. */
-export const BONDED_DELAYS = [2000, 4000, 8000] as const;
+/** How it comes: by several links, or by one with SRT or RTMP. */
+export type Via = "srtla" | "srt" | "rtmp";
+export const VIAS: readonly Via[] = ["srtla", "srt", "rtmp"];
+/** 1935 is the usual one of RTMP, which the media server of the node has. */
+export const FIRST_PORT: Record<Via, number> = { srtla: 5000, srt: 5000, rtmp: 1945 };
+/** Milliseconds there are to put the packets in order and to ask again for the lost ones. RTMP goes over TCP. */
+export const DELAYS: Record<Via, readonly number[]> = { srtla: [2000, 4000, 8000], srt: [500, 1000, 2000, 4000], rtmp: [] };
 
-export interface BondedInput { port: number; latency: number; streamid: string; passphrase: string }
+/** With RTMP the key is `streamid`, the last part of the address, and there is no passphrase. */
+export interface BondedInput { via: Via; port: number; latency: number; streamid: string; passphrase: string }
 
-/** What a srtla:// address says; null for any other. */
+/** What the address of an input that waits for a sender says; null for any other. */
 export function readBonded(url: string): BondedInput | null {
-  const m = /^srtla:\/\/[^#?]*:(\d+)/i.exec(url.trim());
+  const m = /^(srtla|srt|rtmp):\/\/([^#?/]*):(\d+)(?:\/([^#?]*))?/i.exec(url.trim());
   if (!m) return null;
+  const via = m[1]!.toLowerCase() as Via;
   const o = readOptions(url);
-  return { port: Number(m[1]), latency: Number(o.latency) || 2000, streamid: o.streamid ?? "", passphrase: o.passphrase ?? "" };
+  const waits = o.mode === "listener" || (o.mode !== "caller" && ["", "@", "0.0.0.0"].includes(m[2]!));
+  if (via !== "srtla" && !waits) return null;
+  if (via === "rtmp") {
+    const key = /^[^/]+\/(.+)$/.exec(m[4] ?? "")?.[1];
+    return key ? { via, port: Number(m[3]), latency: 0, streamid: key, passphrase: "" } : null;
+  }
+  return { via, port: Number(m[3]), latency: Number(o.latency) || (via === "srt" ? 120 : 2000), streamid: o.streamid ?? "", passphrase: o.passphrase ?? "" };
 }
 
-export function bondedUrl(b: BondedInput): string {
-  const opts = [`latency=${b.latency}`, ...(b.streamid ? [`streamid=${b.streamid}`] : []), ...(b.passphrase ? [`passphrase=${b.passphrase}`] : [])];
-  return `srtla://:${b.port}#${opts.join("&")}`;
+/** The address of the input. `old`: the one it has, whose other options stay. */
+export function bondedUrl(b: BondedInput, old = ""): string {
+  const { options } = splitAddress(old);
+  const rest = options.length ? `#${options.map((o) => (o.value === null ? o.key : `${o.key}=${o.value}`)).join("&")}` : "";
+  if (b.via === "rtmp") return `rtmp://:${b.port}/live/${b.streamid}${rest}`;
+  return applyOptions(`${b.via}://:${b.port}${rest}`, {
+    ...(b.via === "srt" ? { mode: "listener" } : {}), latency: String(b.latency), streamid: b.streamid || undefined, passphrase: b.passphrase || undefined,
+  });
 }
 
-/** The address for the phone or the encoder that sends. */
+const inUrl = (host: string) => (host.includes(":") && !host.startsWith("[") ? `[${host}]` : host);
+
+/**
+ * The address for the program, the phone or the encoder that sends. In a srt:// one the latency goes in microseconds, as
+ * the programs that take it (all with FFmpeg inside) read it.
+ */
 export function senderUrl(b: BondedInput, host: string): string {
-  const q = new URLSearchParams({ ...(b.streamid ? { streamid: b.streamid } : {}), ...(b.passphrase ? { passphrase: b.passphrase } : {}), latency: String(b.latency) });
-  return `srtla://${host.includes(":") && !host.startsWith("[") ? `[${host}]` : host}:${b.port}?${q}`;
+  if (b.via === "rtmp") return `${rtmpServer(b, host)}/${b.streamid}`;
+  const keys = { ...(b.streamid ? { streamid: b.streamid } : {}), ...(b.passphrase ? { passphrase: b.passphrase } : {}) };
+  const q = new URLSearchParams(b.via === "srt" ? { mode: "caller", ...keys, latency: String(b.latency * 1000) } : { ...keys, latency: String(b.latency) });
+  return `${b.via}://${inUrl(host)}:${b.port}?${q}`;
 }
+
+/** The part of an RTMP address before the key: programs ask for them apart. */
+export const rtmpServer = (b: BondedInput, host: string) => `rtmp://${inUrl(host)}:${b.port}/live`;
+
+/** Whether two receptions cannot be on their ports at once. RTMP uses TCP, and several share a port with a key each. */
+export const clash = (a: BondedInput, b: BondedInput) => a.port === b.port && a.via !== "rtmp" && b.via !== "rtmp";
 
 export interface Reception { view: AgentView; index: number; input: BondedInput; peer: LinkPeer | null; link: LinkStats | null }
 
-/** The services that receive by several links, each with the sender it has now. */
+/** The services with an input that waits for a sender, each with the one it has now. */
 export function receptions(views: AgentView[]): Reception[] {
   return views.flatMap((view) => {
     const index = view.service.inputs.findIndex((i) => readBonded(i.url));
@@ -57,10 +90,11 @@ export function demoBondedLink(since: number, at: number): LinkStats {
   return { peers: 1, rttMs: 64, mbps: peer.mbps, lost: 210, retransmitted: 210, dropped: 0, lossPct: 1.1, win60: win, latencyMs: 2000, conns: [peer] };
 }
 
-/** The first port from 5000 that no input or output of the server names. */
-export function freePort(views: AgentView[]): number {
+/** The first port from the usual one that no input or output of the server names. */
+export function freePort(views: AgentView[], via: Via = "srtla"): number {
+  if (via === "rtmp") return FIRST_PORT.rtmp; // all of them share it
   const used = new Set(views.flatMap((v) => [...v.service.inputs, ...v.service.outputs].map((x) => Number(/:(\d+)(?=[/?#]|$)/.exec(x.url)?.[1] ?? 0))));
-  let port = BONDED_PORT;
+  let port = FIRST_PORT[via];
   while (used.has(port)) port++;
   return port;
 }

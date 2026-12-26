@@ -366,6 +366,12 @@ Hecho cuando: **un espectador OTT se reparte entre dos bordes según la carga, y
 - [ ] Probar YouTube y Facebook con cuentas reales (el operador crea sus aplicaciones)
 - [ ] Medir una conversión UHD en el servidor donde se vaya a usar
 - [x] Recibir por varios enlaces a la vez (`srtla://`): receptor propio en `agent/internal/bond` delante del SRT nativo, página «Recibir» con lo que trae cada enlace y la dirección para el emisor; probado con tres enlaces simulados (uno lento, uno con pérdidas) y cortando uno. Falta probar con una app real por Wi‑Fi y datos móviles.
+- [x] Recibir por un solo enlace, SRT o RTMP, con los pasos de cada programa. La entrada `rtmp://:puerto/app/clave` espera al emisor (`agent/internal/media/rtmpin.go`)
+- [x] **Nodo Enlace** (`apps/enlace`, Windows y Linux): reparte la señal de OBS, vMix u otro programa entre todas las redes de la computadora. Motor propio en `agent/uplink`, que también usa la salida `srtla://` del servidor. Probado con tres redes limitadas de verdad (5 y 40 Mbps), cortando el cable y luego el Wi‑Fi: sin perder nada
+- [ ] Probar Nodo Enlace con OBS, OBS Rust y vMix abiertos, y con un módem o teléfono por USB
+- [ ] Publicar Nodo Enlace (instalador 0.1.0 armado, sin publicar) en Descargas y en el servidor
+- [ ] Idea: Nodo Enlace para Android, para transmitir desde el teléfono por Wi‑Fi y datos móviles a la vez
+- [ ] Idea: estudio propio (escenas y mezcla). OBS Rust es GPL‑2.0 y no puede entrar en Nodo cerrado; hay bases MIT/Apache más simples
 
 ## Pedidos del panel (2026-12-18), en orden
 1. Galería de logos: subir (PNG/JPEG/WebP, sin SVG), elegir desde el formulario del canal, conectar una galería externa por URL base con asignación automática por nombre, asignación masiva y vista clara/oscura.

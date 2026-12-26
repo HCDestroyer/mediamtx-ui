@@ -24,7 +24,8 @@ const INPUT_TYPES: AddressType[] = [
   { id: "http", label: "HTTP (MPEG-TS)", template: "http://servidor:8000/canal", edit: "servidor:8000/canal" },
   { id: "hls", label: "HLS (.m3u8)", template: "https://servidor/canal/index.m3u8", edit: "servidor/canal" },
   { id: "rtsp", label: "RTSP", template: "rtsp://camara:554/stream1", edit: "camara:554/stream1" },
-  { id: "rtmp", label: "RTMP", template: "rtmp://servidor/app/clave", edit: "servidor/app/clave" },
+  { id: "rtmp", label: "RTMP, leer de un servidor", template: "rtmp://servidor/app/clave", edit: "servidor/app/clave" },
+  { id: "rtmp-listener", label: "RTMP, esperar conexión", template: "rtmp://:1945/live/clave-del-canal", edit: "clave-del-canal" },
   { id: "mediamtx", label: "Ruta de MediaMTX", template: "mediamtx://canal", edit: "canal" },
   { id: "dvb", label: "Sintonizador DVB", template: "dvb://rx1#pnr=1001", edit: "rx1" },
   { id: "file", label: "Archivo .ts en bucle", template: "file:///var/lib/nodo/video.ts", edit: "/var/lib/nodo/video.ts" },
@@ -35,6 +36,7 @@ const OUTPUT_TYPES: AddressType[] = [
   { id: "rtp", label: "RTP", template: "rtp://239.255.10.1:5004#ttl=16", edit: "239.255.10.1:5004" },
   { id: "srt-listener", label: "SRT, esperar receptores", template: "srt://:9100#mode=listener&latency=2000", edit: "9100" },
   { id: "srt-caller", label: "SRT, enviar a un servidor", template: "srt://servidor:9000#mode=caller&latency=2000", edit: "servidor:9000" },
+  { id: "srtla", label: "SRTLA, por varias redes a la vez", template: "srtla://servidor:5000#latency=2000", edit: "servidor:5000" },
   { id: "http", label: "HTTP (servir MPEG-TS)", template: "http://0.0.0.0:8100/canal", edit: "8100/canal" },
   { id: "mediamtx", label: "Ruta de MediaMTX", template: "mediamtx://canal", edit: "canal" },
   { id: "rtmp", label: "RTMP", template: "rtmp://servidor/app/clave", edit: "servidor/app/clave" },
@@ -68,6 +70,9 @@ export function detectAddressType(text: string, role: AddressRole): string | nul
     case "rtsps":
       id = "rtsp";
       break;
+    case "rtmp":
+      id = role === "input" && (/[#&]mode=listener/.test(opts) || /^(@|0\.0\.0\.0)?:/.test(rest)) ? "rtmp-listener" : "rtmp";
+      break;
     case "rtmps":
       id = "rtmp";
       break;
@@ -84,7 +89,7 @@ const replaceable = (text: string, role: AddressRole) => {
 };
 
 const SCHEME: Record<string, string> = {
-  udp: "udp", rtp: "rtp", "srt-caller": "srt", "srt-listener": "srt", srtla: "srtla", http: "http", hls: "https", rtsp: "rtsp", rtmp: "rtmp", mediamtx: "mediamtx", dvb: "dvb", file: "file",
+  udp: "udp", rtp: "rtp", "srt-caller": "srt", "srt-listener": "srt", srtla: "srtla", http: "http", hls: "https", rtsp: "rtsp", rtmp: "rtmp", "rtmp-listener": "rtmp", mediamtx: "mediamtx", dvb: "dvb", file: "file",
 };
 
 /**
@@ -108,5 +113,6 @@ export function applyAddressType(text: string, id: string, role: AddressRole): {
     const mode = id === "srt-caller" ? "caller" : "listener";
     rest = /[#&]mode=\w+/.test(rest) ? rest.replace(/([#&])mode=\w+/, `$1mode=${mode}`) : `${rest}${rest.includes("#") ? "&" : "#"}mode=${mode}`;
   }
+  if (id === "rtmp-listener" && detectAddressType(`rtmp://${rest}`, role) !== id) rest = `:1945/${/\/(.+\/.+)/.exec(rest)?.[1] ?? "live/clave-del-canal"}`;
   return { value: `${SCHEME[id]}://${rest}` };
 }

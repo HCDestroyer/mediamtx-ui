@@ -89,6 +89,26 @@ async function walk(browser, name, viewport) {
   await page.keyboard.press('Escape');
   await page.getByTestId('bonded-link').first().waitFor(); await page.waitForTimeout(400);
   check(`${name}: each link is listed`, (await page.getByTestId('bonded-link').count()) === 3);
+  for (const [via, title, url, key] of [['srt', 'Estudio con OBS', /^srt:\/\/tv\.example:5001\?mode=caller&streamid=[a-z2-9]{10}&passphrase=[a-z2-9]{20}&latency=1000000$/, 'bonded-url'], ['rtmp', 'Teléfono', /^rtmp:\/\/tv\.example:1945\/live$/, 'rtmp-server']]) {
+    await page.getByTestId('bonded-add').click();
+    await page.getByTestId('bonded-form').waitFor();
+    await page.getByTestId('bonded-name').fill(title);
+    await page.getByTestId(`via-${via}`).click();
+    await page.waitForTimeout(350); await wide(`${via} form`); await shot(`receive-form-${via}`, false);
+    await page.getByTestId('bonded-save').click();
+    await page.getByTestId('bonded-guide').waitFor();
+    await page.getByTestId('bonded-host').fill('tv.example');
+    check(`${name}: OBS gets its ${via} address`, url.test(await page.getByTestId(key).textContent()), await page.getByTestId(key).textContent());
+    await page.waitForTimeout(350); await shot(`receive-guide-${via}`, false);
+    for (const p of via === 'srt' ? ['vmix', 'prism', 'other'] : ['vmix', 'prism', 'camerafi', 'other']) {
+      await page.getByTestId(`guide-${p}`).click();
+      check(`${name}: ${via} has the steps of ${p}`, (await page.getByTestId('guide-steps').locator('li').count()) >= 2);
+      await wide(`${via} guide of ${p}`);
+    }
+    if (via === 'srt') check(`${name}: vMix gets each field`, await page.getByTestId('guide-parts').getByText('Caller', { exact: true }).isVisible());
+    await page.keyboard.press('Escape'); await page.getByTestId('bonded-guide').waitFor({ state: 'detached' });
+  }
+  check(`${name}: three receptions`, (await page.getByTestId('bonded-card').count()) === 3);
   await wide('receive'); await shot('receive');
 
   await page.goto(URL + '#/restream/stats');

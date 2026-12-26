@@ -2,19 +2,19 @@ import { useCallback, useState } from "react";
 import { Alert, Button, Card, Chip, Label, ToggleButton, toast, useOverlayState } from "@heroui/react";
 import { Antenna, ExternalLink, Link2, Pencil, Plus, Power, QrCode, Trash2, TriangleAlert } from "lucide-react";
 import { Choice } from "../../components/Choice";
-import { QrImage } from "../../components/QrImage";
 import { ResponsiveOverlay } from "../../components/ResponsiveOverlay";
 import { RowMenu } from "../../components/RowMenu";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../../components/StateViews";
 import type { AgentClient } from "../../core/agent/api";
-import { BONDED_DELAYS, bondedUrl, freePort, newReception, newWord, receptions, senderUrl, type Reception } from "../../core/agent/bonded";
+import { DELAYS, VIAS, bondedUrl, clash, freePort, newReception, newWord, receptions, type Reception, type Via } from "../../core/agent/bonded";
 import { rateText } from "../../core/agent/restream";
 import type { AgentView, BondLink } from "../../core/agent/types";
 import { fmt, t } from "../../i18n/es";
 import { hrefFor } from "../../router";
-import { Confirm, CopyRow, Field, useLoad } from "../radio/common";
+import { Confirm, Field, useLoad } from "../radio/common";
 import { TimeLine } from "./charts";
 import { X, sayError } from "./common";
+import { ReceiveGuide } from "./ReceiveGuide";
 
 const B = t.bonded;
 
@@ -66,7 +66,7 @@ function ReceptionCard({ r, client, reload, onEdit, onRemove, onGuide }: { r: Re
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
             <h2 className="break-words text-base font-semibold">{service.name}</h2>
-            <p className="text-sm text-[var(--muted)]">{fmt(B.port, { port: r.input.port })}</p>
+            <p className="text-sm text-[var(--muted)]">{fmt(B.port[r.input.via], { port: r.input.port })}</p>
           </div>
           <Chip size="sm" variant="soft" color={!on ? "default" : peer ? "success" : "warning"} data-testid="bonded-state">{!on ? B.off : peer ? B.receiving : B.waiting}</Chip>
           <RowMenu label={`${X.more}: ${service.name}`} actions={[
@@ -79,15 +79,20 @@ function ReceptionCard({ r, client, reload, onEdit, onRemove, onGuide }: { r: Re
         {peer ? (
           <>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-              <Figure label={B.total} value={rateText(peer.mbps * 1000)} hint={fmt(B.lossHint, { pct: (peer.win60?.retransPct ?? 0).toLocaleString("es", { maximumFractionDigits: 1 }) })} />
-              <Figure label={B.lost} value={String(lost)} hint={B.lostHint} bad={lost > 0} />
-              <Figure label={B.delay} value={`${(peer.latencyMs ?? r.input.latency) / 1000} s`} hint={B.delayHint} />
+              <Figure label={B.total} value={rateText(peer.mbps * 1000)} hint={r.input.via === "rtmp" ? undefined : fmt(B.lossHint, { pct: (peer.win60?.retransPct ?? 0).toLocaleString("es", { maximumFractionDigits: 1 }) })} />
+              {r.input.via === "rtmp" ? null : (
+                <>
+                  <Figure label={B.lost} value={String(lost)} hint={B.lostHint} bad={lost > 0} />
+                  <Figure label={B.delay} value={`${((peer.latencyMs ?? r.input.latency) / 1000).toLocaleString("es", { maximumFractionDigits: 1 })} s`} hint={B.delayHint} />
+                </>
+              )}
+              {r.input.via === "srtla" ? null : <Figure label={B.from} value={peer.remote.replace(/:\d+$/, "")} />}
             </div>
-            <section className="flex flex-col gap-3">
+            {r.input.via === "srtla" ? <section className="flex flex-col gap-3">
               <h3 className="text-sm font-semibold">{B.links}</h3>
               <ul className="flex flex-col gap-3">{links.map((l, i) => <LinkRow key={l.remote} link={l} n={i + 1} />)}</ul>
               {links.filter((l) => l.active).length === 1 ? <p className="flex items-start gap-2 text-sm"><TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0 text-[var(--warning)]" /> {B.only}</p> : null}
-            </section>
+            </section> : null}
             {history.length > 5 ? (
               <figure className="min-w-0"><figcaption className="mb-2 text-sm font-medium">{B.history}</figcaption>
                 <TimeLine name={B.history} gap={60} label={(x) => `${Math.round(x / 60)} min`} value={(v) => rateText(v * 1000)}
@@ -109,15 +114,21 @@ function ReceptionForm({ client, views, r, onClose, onSaved }: { client: AgentCl
   const F = B.form;
   const state = useOverlayState({ isOpen: true, onOpenChange: (open) => { if (!open) onClose(); } });
   const [name, setName] = useState(r?.view.service.name ?? "");
+  const [via, setVia] = useState<Via>(r?.input.via ?? "srtla");
   const [port, setPort] = useState(String(r?.input.port ?? freePort(views)));
   const [latency, setLatency] = useState(r?.input.latency ?? 2000);
+  const pick = (v: Via) => { // another way has other usual values
+    setVia(v);
+    setPort(String(freePort(views, v)));
+    setLatency(v === "srt" ? 1000 : 2000);
+  };
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const n = Number(port);
   const others = receptions(views).filter((x) => x.view.service.id !== r?.view.service.id);
   const sameName = views.some((v) => v.service.id !== r?.view.service.id && v.service.name.trim().toLowerCase() === name.trim().toLowerCase());
-  const problem = !name.trim() ? F.badName : sameName ? F.usedName : !Number.isInteger(n) || n < 1024 || n > 65535 ? F.badPort : others.some((x) => x.input.port === n) ? F.usedPort : "";
-  const delays = [...new Set<number>([...BONDED_DELAYS, latency])].sort((a, b) => a - b);
+  const problem = !name.trim() ? F.badName : sameName ? F.usedName : !Number.isInteger(n) || n < 1024 || n > 65535 ? F.badPort : others.some((x) => clash(x.input, { ...x.input, via, port: n })) ? F.usedPort : "";
+  const delays = via === "rtmp" ? [] : [...new Set<number>([...DELAYS[via], latency])].sort((a, b) => a - b);
   const save = async () => {
     setTried(true);
     if (problem) return;
@@ -125,10 +136,10 @@ function ReceptionForm({ client, views, r, onClose, onSaved }: { client: AgentCl
     try {
       let view: AgentView;
       if (r) {
-        const inputs = r.view.service.inputs.map((x, i) => (i === r.index ? { ...x, url: bondedUrl({ ...r.input, port: n, latency }) } : x));
+        const inputs = r.view.service.inputs.map((x, i) => (i === r.index ? { ...x, url: bondedUrl({ ...r.input, port: n, latency }, x.url) } : x));
         view = await client.update({ ...r.view.service, name: name.trim(), inputs });
       } else {
-        view = await client.create(newReception(name.trim(), { port: n, latency, streamid: newWord(10), passphrase: newWord(20) }));
+        view = await client.create(newReception(name.trim(), { via, port: n, latency, streamid: newWord(via === "rtmp" ? 24 : 10), passphrase: via === "rtmp" ? "" : newWord(20) }));
       }
       toast.success(X.saved);
       onSaved(view);
@@ -144,43 +155,32 @@ function ReceptionForm({ client, views, r, onClose, onSaved }: { client: AgentCl
       <div className="flex flex-col gap-5" data-testid="bonded-form">
         {tried && problem ? <Alert status="danger"><Alert.Content><Alert.Description>{problem}</Alert.Description></Alert.Content></Alert> : null}
         <Field label={F.name} value={name} onChange={setName} placeholder={F.namePlaceholder} testId="bonded-name" />
-        <Field label={F.port} value={port} onChange={setPort} mode="numeric" help={F.portHelp} testId="bonded-port" />
-        <div className="flex flex-col gap-1.5">
-          <Label>{F.delay}</Label>
-          <Choice value={String(latency)} onChange={(v) => setLatency(Number(v))} aria-label={F.delay}>
-            {delays.map((d) => <ToggleButton key={d} id={String(d)}>{F.delays[d] ?? `${d / 1000} s`}</ToggleButton>)}
-          </Choice>
-          <p className="text-xs text-[var(--muted)]">{F.delayHelp}</p>
-        </div>
+        {r ? null : (
+          <div className="flex flex-col gap-1.5">
+            <Label>{F.via}</Label>
+            <Choice value={via} onChange={pick} aria-label={F.via} className="flex-wrap" isDetached>
+              {VIAS.map((v) => <ToggleButton key={v} id={v} data-testid={`via-${v}`}>{F.vias[v]}</ToggleButton>)}
+            </Choice>
+            <p className="text-xs text-[var(--muted)]">{F.viaHelp[via]}</p>
+          </div>
+        )}
+        <Field label={F.port[via]} value={port} onChange={setPort} mode="numeric" help={F.portHelp[via]} testId="bonded-port" />
+        {via === "rtmp" ? null : (
+          <div className="flex flex-col gap-1.5">
+            <Label>{F.delay[via]}</Label>
+            <Choice value={String(latency)} onChange={(v) => setLatency(Number(v))} aria-label={F.delay[via]} className="flex-wrap" isDetached>
+              {delays.map((d) => <ToggleButton key={d} id={String(d)}>{`${(d / 1000).toLocaleString("es", { maximumFractionDigits: 2 })} s`}</ToggleButton>)}
+            </Choice>
+            <p className="text-xs text-[var(--muted)]">{F.delayHelp[via]}</p>
+          </div>
+        )}
         {r ? null : <p className="text-sm text-[var(--muted)]">{F.keys}</p>}
       </div>
     </ResponsiveOverlay>
   );
 }
 
-function Guide({ r, host: known, onClose }: { r: Reception; host: string; onClose: () => void }) {
-  const G = B.guide;
-  const state = useOverlayState({ isOpen: true, onOpenChange: (open) => { if (!open) onClose(); } });
-  const [host, setHost] = useState(known);
-  const url = senderUrl(r.input, host.trim() || known);
-  return (
-    <ResponsiveOverlay state={state} size="lg" title={fmt(G.title, { name: r.view.service.name })} footer={null} cancel={X.back}>
-      <div className="flex flex-col gap-5" data-testid="bonded-guide">
-        <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm">{G.steps.map((s) => <li key={s}>{s}</li>)}</ol>
-        <Field label={G.host} value={host} onChange={setHost} help={G.hostHelp} testId="bonded-host" />
-        <CopyRow label={G.url} value={url} testId="bonded-url" />
-        <div className="self-center"><QrImage text={url} label={G.qr} /></div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {r.input.streamid ? <CopyRow label={G.streamid} value={r.input.streamid} /> : null}
-          {r.input.passphrase ? <CopyRow label={G.passphrase} value={r.input.passphrase} /> : null}
-        </div>
-        <p className="text-xs text-[var(--muted)]">{G.secret}</p>
-      </div>
-    </ResponsiveOverlay>
-  );
-}
-
-/** «Recibir»: the signals that come in by several links at once, with what each link brings. */
+/** «Recibir»: the signals that come in, and what each link brings of those that use several. */
 export function ReceiveView({ client, host }: { client: AgentClient; host: string }) {
   const { data, error, reload } = useLoad(useCallback(() => client.list(), [client]), 2000);
   const [form, setForm] = useState<{ r: Reception | null } | null>(null);
@@ -217,7 +217,7 @@ export function ReceiveView({ client, host }: { client: AgentClient; host: strin
         </>
       )}
       {form ? <ReceptionForm client={client} views={data} r={form.r} onClose={() => setForm(null)} onSaved={(v) => { reload(); if (!form.r) setGuide(v.service.id); }} /> : null}
-      {shown ? <Guide key={guide} r={shown} host={host} onClose={() => setGuide("")} /> : null}
+      {shown ? <ReceiveGuide key={guide} r={shown} host={host} onClose={() => setGuide("")} /> : null}
       <Confirm state={del} title={fmt(B.removeTitle, { name: target?.view.service.name ?? "" })} body={B.removeBody} action={X.remove} onConfirm={() => void remove()} />
     </section>
   );

@@ -415,7 +415,7 @@ export const MAX_INPUTS = 8;
 export const MAX_OUTPUTS = 8;
 
 const INPUT_SCHEMES = ["udp", "rtp", "http", "https", "mediamtx", "rtsp", "rtsps", "rtmp", "rtmps", "srt", "srtla", "file", "dvb", "card"];
-const OUTPUT_SCHEMES = ["udp", "rtp", "http", "mediamtx", "rtmp", "rtmps", "srt", "rtsp", "rtsps", "file"];
+const OUTPUT_SCHEMES = ["udp", "rtp", "http", "mediamtx", "rtmp", "rtmps", "srt", "srtla", "rtsp", "rtsps", "file"];
 
 /** Checks `type://address#options`; returns the problem or null. */
 /** The service pads to a constant rate (fixed or measured): what pacing by timestamps needs. */

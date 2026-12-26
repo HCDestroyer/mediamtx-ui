@@ -14,6 +14,7 @@ import (
 	"nodo/agent/internal/addr"
 	"nodo/agent/internal/bond/bondtest"
 	"nodo/agent/internal/ts"
+	"nodo/agent/uplink"
 )
 
 // counted is a run of TS packets that carry their number.
@@ -90,10 +91,11 @@ func TestAStreamByThreeLinksComesOutWhole(t *testing.T) {
 	go func() { ran <- in.Run(ctx, got.emit) }()
 	time.Sleep(200 * time.Millisecond)
 
-	wifi := &bondtest.Link{Delay: 10 * time.Millisecond, Window: 15}
-	mobile := &bondtest.Link{Delay: 45 * time.Millisecond, Loss: 0.02, Window: 60}
-	satellite := &bondtest.Link{Delay: 280 * time.Millisecond, Window: 300}
-	s, err := bondtest.Start(ctx, at, wifi, mobile, satellite)
+	// None of them carries the 3.6 Mbit/s of the stream alone, except the satellite.
+	wifi := &bondtest.Link{Delay: 10 * time.Millisecond, Mbps: 2, Queue: 300 * time.Millisecond}
+	mobile := &bondtest.Link{Delay: 45 * time.Millisecond, Loss: 0.02, Mbps: 3, Queue: 500 * time.Millisecond}
+	satellite := &bondtest.Link{Delay: 280 * time.Millisecond, Mbps: 8, Queue: 300 * time.Millisecond}
+	s, err := bondtest.Start(ctx, uplink.Config{Server: at, Latency: 1600 * time.Millisecond}, wifi, mobile, satellite)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,10 +159,13 @@ func TestAStreamByThreeLinksComesOutWhole(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	for name, l := range map[string]*bondtest.Link{"wifi": wifi, "mobile": mobile, "satellite": satellite} {
-		t.Logf("%s: %d packets, %d requests for missing ones", name, l.Packets.Load(), l.Naks.Load())
-		if l.Packets.Load() < 500 {
+		t.Logf("%s: %d packets", name, l.Packets.Load())
+		if l.Packets.Load() < 200 {
 			t.Errorf("%s took only %d packets", name, l.Packets.Load())
 		}
+	}
+	for _, l := range s.Status().Links {
+		t.Logf("the sender says of %s: %s, %.0f ms, %.1f%% lost", l.Name, l.State, l.RTTMs, l.LossPct)
 	}
 	st := in.(LinkReporter).LinkStats()
 	t.Logf("dropped %d, retransmitted %d, rtt %.0f", st.Dropped, st.Retransmitted, st.RTTMs)

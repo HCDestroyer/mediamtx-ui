@@ -1,0 +1,91 @@
+package uplink
+
+import (
+	"net"
+	"sort"
+	"strings"
+)
+
+// Kinds of interface, for the icon and the name people see.
+const (
+	KindWifi   = "wifi"
+	KindCable  = "cable"
+	KindMobile = "mobile" // a modem, or a phone sharing its data by USB
+	KindOther  = "other"
+)
+
+// Iface is a network interface that may lead to the server.
+type Iface struct {
+	ID      string // the system's name: it stays the same between restarts
+	Name    string // for people: the name the user gave it, or the adapter's
+	Kind    string
+	IP      net.IP
+	Index   int
+	Virtual bool // of another program (a VPN, a virtual machine): not a way of its own
+	Gateway bool // it has a way out to other networks
+}
+
+// Path is the way out by it.
+func (i Iface) Path(use string) Path {
+	return Path{ID: i.ID, Name: i.Name, Kind: i.Kind, Use: use, Dial: By(i.IP, i.Index), Key: i.IP.String()}
+}
+
+// Interfaces lists the interfaces that are up and have an IPv4 address, the ones of use first.
+func Interfaces() ([]Iface, error) {
+	all, err := net.Interfaces()
+	if err != nil {
+		return nil, err
+	}
+	more := details()
+	var out []Iface
+	for _, i := range all {
+		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, err := i.Addrs()
+		if err != nil {
+			continue
+		}
+		var ip net.IP
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.IsGlobalUnicast() {
+				ip = n.IP.To4()
+				break
+			}
+		}
+		if ip == nil {
+			continue
+		}
+		x := Iface{ID: i.Name, Name: i.Name, Kind: KindOther, IP: ip, Index: i.Index}
+		more(&x)
+		x.Virtual = x.Virtual || virtualName(x.ID) || virtualName(x.Name)
+		out = append(out, x)
+	}
+	rank := func(x Iface) int {
+		switch {
+		case x.Virtual:
+			return 2
+		case !x.Gateway:
+			return 1
+		}
+		return 0
+	}
+	sort.SliceStable(out, func(a, b int) bool { return rank(out[a]) < rank(out[b]) })
+	return out, nil
+}
+
+// virtualName tells the adapters of virtual machines, containers and VPNs.
+func virtualName(n string) bool {
+	n = strings.ToLower(n)
+	for _, p := range []string{"docker", "veth", "br-", "virbr", "vmnet", "wg", "tun", "tap", "tailscale", "zt", "cni", "flannel", "utun"} {
+		if strings.HasPrefix(n, p) {
+			return true
+		}
+	}
+	for _, p := range []string{"vethernet", "virtualbox", "vmware", "hyper-v", "wireguard", "tailscale", "openvpn", "zerotier", "wintun", "tap-windows"} {
+		if strings.Contains(n, p) {
+			return true
+		}
+	}
+	return false
+}
