@@ -97,6 +97,22 @@ como página).
    `ConnectTo` con la dirección vacía conecta solo por USB; sin ese programa, solo por red), mando desde el móvil, cámaras por separado y repetición.
 4. Radio con imagen, importar escenas de OBS, DeckLink y NDI según sus licencias.
 
+### Propuestas habladas el 2026-12-26 (sin empezar; esperan el visto bueno del usuario)
+
+- **Cámaras del ATEM**: el programa por USB en 1080p (los cortes y fundidos los hace el ATEM a pedido del estudio) y el
+  mosaico por HDMI con una capturadora, recortado para la vista previa de cada cámara. Sin capturadora, el mosaico se ve en
+  un monitor. El ATEM Mini básico no tiene mosaico: por HDMI solo la cámara siguiente. Sin probar con un equipo.
+- **Grabación**: cada cámara en su archivo, limpia, y el sonido en pistas; medir antes cuántas aguanta la tarjeta de video.
+  Repetición (normal o lenta, desde cualquier cámara) y clips sobre esas grabaciones. Las cámaras del ATEM no se pueden
+  separar por USB.
+- **Vertical** con su propio encuadre, destino y grabación. Retransmisión ya sabe sacar un destino en vertical: es la opción
+  que no gasta más internet.
+- **Retransmisión desde el estudio** (pedido por el usuario): título, descripción, destinos encendidos, y su estado, sin
+  abrir el panel. El servidor ya tiene las operaciones (`agent/modules/restream/api.go`), pero solo con sesión de operador:
+  falta emparejar el estudio con un código y darle una llave que valga nada más para su transmisión, que se pueda quitar en
+  el panel y que nunca reciba las claves de las plataformas. El mismo emparejamiento sirve para la licencia de varias
+  conexiones.
+
 ## Después, el móvil: una app, dos papeles
 
 - **Cámara**: el teléfono manda su imagen y su sonido a un estudio cercano o directo a Nodo.
