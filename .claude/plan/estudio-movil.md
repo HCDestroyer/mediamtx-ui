@@ -140,6 +140,10 @@ como página).
 - **Robustez:** copia de los ajustes y recuperación con aviso si el archivo se daña; gráficos y ventana vuelven en 2 a 4
   segundos si su programa muere; miles de órdenes al azar al aire y grabando sin caídas ni huecos en la señal; 30 minutos al
   aire con 712 cambios y 35 repeticiones sin un cuadro perdido.
+- **Publicada el 2026-12-26**, primera versión pública: <https://github.com/HCDestroyer/nodo-estudio/releases/tag/v0.5.0>. Autoría
+  «© 2026 HC Destroyer», ventana «Acerca de» y las licencias de todo lo que trae.
+- **Para la siguiente:** ventana nativa con los componentes propios basados en HeroUI de ReelStore, sacados a una librería
+  compartida; la página queda para el mando desde el teléfono. Primero «En vivo», y medirla contra OBS antes de seguir.
 
 ### Etapas del escritorio
 
