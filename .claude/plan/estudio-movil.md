@@ -222,3 +222,13 @@ El límite de cámaras depende del teléfono: cada una se decodifica en vivo. La
 - Un Android real (marca y modelo) para la etapa 1: el emulador no prueba datos móviles, USB ni calor.
 - Modelo del ATEM y de la capturadora para la etapa 4.
 - Mac, cuenta de Apple y el SDK pedido a Accsoon para la etapa 5.
+
+## 2026-12-26 — Destinos e interfaz más simple (en `main`, sin versión todavía)
+
+- Pedido del usuario: el panel es confuso, no deja editar los destinos y la interfaz no es concisa.
+- Estudio: «Destino y ajustes» en una sola columna; el destino se elige por plataforma con su clave, se cambia y se quita allí mismo; lo que casi no se toca está en «Más ajustes»; «Para empezar» guía la primera vez.
+- Un destino hecho en el panel del servidor dice dónde se cambia y abre el panel.
+- Arreglo: el archivo de ajustes se escribe desde la primera apertura. En 0.5.0, abrir y cerrar sin cambiar nada hacía que la siguiente vez avisara de un daño que no existía.
+- Panel, Retransmisión: editar a la vista en cada destino, transmisión nueva en una sola pantalla, respaldo, horario y estudio en una sola tarjeta.
+- Sitio: páginas de privacidad, términos y eliminación de datos, que piden las plataformas para sus aplicaciones.
+- Falta: publicar la versión del estudio, y subir el sitio y el panel a los servidores (cada cosa con el visto bueno del usuario).
