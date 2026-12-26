@@ -1,0 +1,20 @@
+/** «Nodo Estudio» in the control room: the program that handles a broadcast from another computer. */
+export const restreamStudio = {
+  title: "Nodo Estudio",
+  help: "Quien hace el programa cambia el título, enciende destinos y sale al aire desde su computadora. No ve las claves de las plataformas.",
+  connect: "Conectar un estudio",
+  close: "Cerrar",
+  how: "En Nodo Estudio abre «Salida», elige «Conectar con Nodo» y pega este enlace.",
+  link: "Enlace para el estudio",
+  byHand: "También puedes escribir la dirección {server} y el código {code}.",
+  left: "Sirve una sola vez. Vence en {time}.",
+  expired: "El enlace venció.",
+  again: "Crear otro",
+  entered: "«{name}» quedó conectado.",
+  now: "Conectado",
+  seen: "Conectado por última vez el {date}",
+  never: "Sin conectarse desde que arrancó el servidor",
+  removeLabel: "Quitar {name}",
+  removeTitle: "¿Quitar «{name}»?",
+  removeBody: "Ya no podrá cambiar esta transmisión. Lo que está en vivo sigue igual.",
+};

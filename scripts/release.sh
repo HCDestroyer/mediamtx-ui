@@ -16,9 +16,10 @@ rm -rf "$out" && mkdir -p "$out"
 # public key; they come from the build environment (repository variables in CI) so they are not in the source.
 iptv="nodo/agent/modules/iptv"
 radio="nodo/agent/modules/radio"
-flags="-s -w -X main.version=$version -X $iptv.nodoVersion=$version -X $radio.nodoVersion=$version"
-[ -n "${NODO_SERVICE_URL:-}" ] && flags="$flags -X $iptv.serviceURL=$NODO_SERVICE_URL -X $radio.serviceURL=$NODO_SERVICE_URL"
-[ -n "${NODO_SERVICE_KEY:-}" ] && flags="$flags -X $iptv.serviceKey=$NODO_SERVICE_KEY -X $radio.serviceKey=$NODO_SERVICE_KEY"
+license="nodo/agent/internal/svclicense"
+flags="-s -w -X main.version=$version -X $iptv.nodoVersion=$version -X $radio.nodoVersion=$version -X $license.Version=$version"
+[ -n "${NODO_SERVICE_URL:-}" ] && flags="$flags -X $iptv.serviceURL=$NODO_SERVICE_URL -X $radio.serviceURL=$NODO_SERVICE_URL -X $license.URL=$NODO_SERVICE_URL"
+[ -n "${NODO_SERVICE_KEY:-}" ] && flags="$flags -X $iptv.serviceKey=$NODO_SERVICE_KEY -X $radio.serviceKey=$NODO_SERVICE_KEY -X $license.Key=$NODO_SERVICE_KEY"
 for edition in ${EDITIONS:-full site tv radio}; do
   case "$edition" in
     full) prefix="nodo-agent"; cmd="./cmd/nodo-agent" ;;

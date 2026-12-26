@@ -487,6 +487,18 @@ func (s moduleStreams) Outputs(id string) ([]string, error) {
 	return out, nil
 }
 
+func (s moduleStreams) Inputs(id string) []string {
+	v, err := s.mgr.Get(id)
+	if err != nil {
+		return nil
+	}
+	out := make([]string, 0, len(v.Service.Inputs))
+	for _, in := range v.Service.Inputs {
+		out = append(out, in.URL)
+	}
+	return out
+}
+
 func (s moduleStreams) SetOutputs(id string, urls []string, lcn int) error {
 	v, err := s.mgr.Get(id)
 	if err != nil {

@@ -211,3 +211,10 @@ cabecera X-Nodo-Firma = base64(firma)
 
 Generar el par una vez: `openssl genpkey -algorithm ed25519 -out servicio.pem` y la pública en base64 crudo de 32
 bytes (`openssl pkey -in servicio.pem -pubout -outform DER | tail -c 32 | base64`).
+
+## Licencia de varias conexiones (2026-12-26)
+
+- `License.bonding {streams}`: señales que un Nodo puede recibir por varias conexiones a la vez; 0 es sin límite; sin el campo, la licencia no lo incluye (`sin_enlaces`).
+- `POST /api/v1/bonding/check`: revisión diaria firmada, igual que la de la radio. El Nodo manda cuántas señales lo usan y recibe `allowed`, `until` y `plan`.
+- El Nodo lo aplica al entrar la segunda conexión de una señal. Nunca corta una que ya usa varias.
+- Al actualizar un servidor que recibe por varias conexiones hay que emitirle esta licencia.

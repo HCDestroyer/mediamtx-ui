@@ -206,7 +206,7 @@ export function filterNav(
     .filter((item) => hasModule(modules, item.module))
     // The service's pages need an agent that says it has it: an agent older than editions is a Nodo, never the service.
     .filter((item) => (item.module !== "service" && item.module !== "landing" && item.module !== "radio" && item.module !== "restream") || Boolean(modules?.includes(item.module)))
-    .filter((item) => item.key !== "licenses" || Boolean(modules?.includes("iptv") || modules?.includes("radio")))
+    .filter((item) => item.key !== "licenses" || Boolean(modules?.includes("iptv") || modules?.includes("radio") || modules?.includes("restream")))
     .filter((item) => !item.media || !withoutTv(modules))
     .filter((item) => !item.mediamtx || mediamtx !== false)
     .filter((item) => !item.adminOnly || isAdmin)

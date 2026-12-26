@@ -1,7 +1,7 @@
 /** The page of every license of this server, in one place. */
 export const licenses = {
   title: "Licencias",
-  subtitle: "Todas las licencias de este servidor, juntas. Las entrega Nodo, y una misma clave puede servir para la TV y para la radio.",
+  subtitle: "Todas las licencias de este servidor, juntas. Las entrega Nodo, y una misma clave puede servir para varios productos.",
   readOnly: "Solo un administrador puede cambiar las licencias.",
   failed: "No se pudo completar",
   loading: "Cargando…",
@@ -33,6 +33,21 @@ export const licenses = {
     off: "Apagada",
     offText: "La radio está apagada en este servidor. Enciéndala para usar su licencia.",
     turnOn: "Ir a los ajustes de radio",
+  },
+  bonding: {
+    name: "Recibir por varias conexiones",
+    none: "Una conexión",
+    active: "Activa",
+    lapsed: "Sin confirmar",
+    noneText: "Cada señal entra por una sola conexión. Con licencia, el teléfono o el estudio suma Wi‑Fi, cable y datos móviles, y si una se cae siguen las otras.",
+    activeText: "Hasta {n} señales a la vez por varias conexiones. Ahora la usan {used}. Vale hasta el {date} y se renueva sola.",
+    noLimitText: "Señales por varias conexiones sin límite. Ahora la usan {used}. Vale hasta el {date} y se renueva sola.",
+    lapsedText: "Las señales nuevas entran por una sola conexión. Las que ya usan varias siguen así hasta terminar.",
+    noService: "Esta instalación no conoce el servicio de licencias de Nodo.",
+    noAnswer: "La última revisión no tuvo respuesta: {error}",
+    keyHint: "Clave terminada en {hint}",
+    check: "Revisar ahora",
+    removeText: "Las señales nuevas entrarán por una sola conexión. No se corta nada de lo que está al aire.",
   },
   link: { title: "Licencia", go: "Ver licencias", text: "La licencia se escribe en la página Licencias, junto con las demás de este servidor." },
 };

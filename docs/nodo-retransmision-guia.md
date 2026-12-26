@@ -134,6 +134,31 @@ llegaron a tiempo: si pasa de cero con frecuencia, sube el tiempo para juntar lo
 Un enlace SRT normal no se puede repartir: el emisor tiene que hablar SRTLA. Admite hasta 16 enlaces, que suman capacidad
 solo si salen por conexiones distintas; dos teléfonos en el mismo Wi‑Fi no.
 
+### Licencia para varios enlaces
+
+Sin licencia, cada señal entra por un solo enlace. Si ese enlace se cae, el emisor puede seguir por otro, con un corte de unos segundos. Con licencia, la señal usa todos a la vez y no se corta.
+
+La clave se escribe en **Licencias → Recibir por varias conexiones**. La licencia dice cuántas señales pueden usar varios enlaces al mismo tiempo. Si vence, no se corta nada de lo que está al aire: solo las señales nuevas entran por un enlace.
+
+## Nodo Estudio: el programa se maneja desde otra computadora
+
+Quien hace el programa puede manejar una transmisión desde Nodo Estudio, sin entrar al panel.
+
+1. En el panel, abre la transmisión y, en la tarjeta **Nodo Estudio**, pulsa **Conectar un estudio**.
+2. Copia el enlace. Sirve una sola vez y vence a los 10 minutos.
+3. En Nodo Estudio, abre **Salida** y pega el enlace en **Nodo**.
+
+El canal de la transmisión debe ser uno de **Recibir**: así el estudio pone solo la dirección a donde envía.
+
+Desde el estudio se puede:
+
+- Cambiar el título y la descripción.
+- Encender y apagar destinos, y ver su estado y cuántos miran.
+- Agregar, cambiar y quitar servidores RTMP o SRT propios, con su clave.
+- Salir al aire: abre los destinos encendidos, y al terminar los cierra.
+
+El estudio no ve las claves guardadas ni otras transmisiones. Las cuentas de YouTube y Facebook se conectan en el panel. Para quitarle el permiso a un estudio, usa el botón junto a su nombre: lo que está en vivo sigue igual.
+
 ## Nodo Enlace: transmitir por varias conexiones desde una computadora
 
 Los programas de transmisión envían por una sola conexión. Nodo Enlace se abre junto a ellos en la misma computadora, recibe

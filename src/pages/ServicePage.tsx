@@ -290,11 +290,16 @@ function NodosView({ api }: { api: ServiceApi }) {
                   <div className="flex flex-wrap gap-1">
                     {live.length ? live.map(([id, until]) => (
                       <Chip key={id} size="sm" variant="soft" color="success" title={day(until)}>{serverName(id)}</Chip>
-                    )) : s.radio ? null : <span className="text-xs text-[var(--muted)]">{fmt(N.authorized, { n: 0 })}</span>}
+                    )) : s.radio || s.bonding ? null : <span className="text-xs text-[var(--muted)]">{fmt(N.authorized, { n: 0 })}</span>}
                   </div>
                   {s.radio ? (
                     <span className={`text-xs ${s.radio.until ? "text-[var(--muted)]" : "text-[var(--warning)]"}`}>
                       {s.radio.until ? fmt(N.radio, { stations: s.radio.stations, listeners: s.radio.listeners }) : N.radioRefused}
+                    </span>
+                  ) : null}
+                  {s.bonding ? (
+                    <span className={`text-xs ${s.bonding.until ? "text-[var(--muted)]" : "text-[var(--warning)]"}`}>
+                      {s.bonding.until ? fmt(N.bonding, { streams: s.bonding.streams }) : N.bondingRefused}
                     </span>
                   ) : null}
                 </div>

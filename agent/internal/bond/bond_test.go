@@ -48,7 +48,7 @@ func bench(t *testing.T) (*Receiver, *net.UDPConn, func() end) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := Listen("127.0.0.1:0", back.LocalAddr().(*net.UDPAddr))
+	r, err := Listen("127.0.0.1:0", back.LocalAddr().(*net.UDPAddr), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,5 +216,42 @@ func TestLimitsAndRepeats(t *testing.T) {
 	r.tick(time.Now().Add(linkIdle + time.Second))
 	if n := len(r.Links(nil)); n != 0 {
 		t.Errorf("%d links after they left", n)
+	}
+}
+
+func TestAGateKeepsAStreamToOneLink(t *testing.T) {
+	r, _, dial := bench(t)
+	limit := 0
+	r.gate = &Gate{Limit: func() int { return limit }}
+	id, a := open(t, dial, 1)
+	other := dial()
+	join := func(e end, id []byte, want uint16) {
+		t.Helper()
+		e.send(append(short(typeReg2), id...))
+		if got := e.get(); !bytes.Equal(got, short(want)) {
+			t.Fatalf("answered % x", got)
+		}
+	}
+	join(other, id, typeRegErr)
+	if n, at := r.gate.Use(); n != 0 || at.IsZero() {
+		t.Fatalf("use %d, refused %v", n, at)
+	}
+	limit = 1
+	join(other, id, typeReg3)
+	limit = 0 // what already uses several keeps them, and may bring one back
+	join(dial(), id, typeReg3)
+	id2, b := open(t, dial, 2)
+	second := dial()
+	limit = 1
+	join(second, id2, typeRegErr) // the place is taken
+	b.send(short(typeKeepalive))
+	b.get()
+	time.Sleep(activeFor + 200*time.Millisecond) // the only link went quiet: another one takes its place
+	join(second, id2, typeReg3)
+	a.send(short(typeKeepalive))
+	r.tick(time.Now().Add(linkIdle + time.Second))
+	r.tick(time.Now().Add(linkIdle + groupIdle + 2*time.Second))
+	if n, _ := r.gate.Use(); n != 0 {
+		t.Errorf("%d places taken by streams that ended", n)
 	}
 }

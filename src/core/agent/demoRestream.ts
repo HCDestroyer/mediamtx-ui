@@ -1,6 +1,6 @@
 import type { HttpResponse } from "../http";
 import type {
-  AppsView, DestinationInput, RestreamBroadcast, RestreamDestination, RestreamPoint, RestreamSession, RestreamStatus, RestreamTargetState,
+  AppsView, BondingLicense, DestinationInput, RestreamBroadcast, RestreamDestination, RestreamPoint, RestreamSession, RestreamStatus, RestreamTargetState,
 } from "./restream";
 import { platformOf } from "./restream";
 
@@ -34,6 +34,8 @@ export function demoRestream(now: () => number) {
       backup: { source: none, clip: "card" }, title: "", schedule: [{ days: [0], from: "09:00", to: "10:15" }],
     },
   ];
+  const studios = [{ id: "s1", name: "Computadora del estudio", broadcast: "b1", since: new Date(start - 86400_000 * 3).toISOString(), seen: new Date(start).toISOString() }];
+  let license: BondingLicense = { mode: "active", hint: "4K7Q", plan: { streams: 3 }, until: Math.round(start / 1000) + 7 * 86400, checked: Math.round(start / 1000) - 3600, canCheck: true, used: 1 };
   const wave = (n: number, by: number) => Math.round(by * (0.85 + 0.15 * Math.sin(n / 9)));
   const points = (from: number, to: number, count: number, kbps: number, eyes: number, targets: number): RestreamPoint[] =>
     Array.from({ length: count }, (_, i) => ({ t: Math.round((from + ((to - from) * i) / (count - 1)) / 1000), k: wave(i, kbps), v: Math.round(eyes * Math.sin((Math.PI * (i + 1)) / (count + 6))), d: targets }));
@@ -117,7 +119,17 @@ export function demoRestream(now: () => number) {
       else destinations.push(next);
       return ok({ ...next, usedBy: [] }, old ? 200 : 201);
     }
+    if (a === "license") {
+      if (method === "DELETE") license = { mode: "none", canCheck: true, used: 0 };
+      if (method === "PUT") license = { mode: "active", hint: (body as { key: string }).key.slice(-4), plan: { streams: 3 }, until: Math.round(now() / 1000) + 7 * 86400, canCheck: true, used: 0 };
+      return ok(license);
+    }
+    if (a === "studios") {
+      if (method === "DELETE") studios.splice(studios.findIndex((s) => s.id === id), 1);
+      return ok({ studios: studios.map((s) => ({ ...s, seen: new Date(now()).toISOString() })) });
+    }
     if (a !== "broadcasts") return fail(404, "not found");
+    if (act === "studios") return ok({ code: "DEMN2345", until: new Date(now() + 600_000).toISOString() }, 201);
     if (method === "POST" && !id) {
       const b: Stored = { ...(body as RestreamBroadcast), id: `n${nextId++}` };
       broadcasts.push(b);

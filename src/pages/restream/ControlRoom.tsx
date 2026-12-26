@@ -13,6 +13,7 @@ import { hrefFor } from "../../router";
 import { useLoad } from "../radio/common";
 import { BroadcastForm, WordsFields } from "./BroadcastForm";
 import { Picture, StartStop } from "./LiveView";
+import { StudioCard } from "./StudioCard";
 import { TimeLine } from "./charts";
 import { Pick, PlatformTile, StateChip, TargetChip, X, sayError, whenText } from "./common";
 
@@ -262,6 +263,7 @@ export function ControlRoom({ api, client, overview, id, reload }: { api: Restre
             </Card.Content>
           </Card>
           <WordsCard key={b.id} api={api} b={b} onSaved={reload} />
+          <StudioCard api={api} id={b.id} server={client.baseUrl || window.location.origin} />
           <BackupCard b={b} names={names} onEdit={edit} />
           <Card>
             <Card.Header className="flex flex-row items-center justify-between gap-2"><Card.Title>{C.schedule}</Card.Title>

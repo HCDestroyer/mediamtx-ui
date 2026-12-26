@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"nodo/agent/internal/addr"
+	"nodo/agent/internal/bond"
 )
 
 // Config holds what inputs and outputs need to know about the host.
@@ -28,6 +29,8 @@ type Config struct {
 	DVB DVBSource
 	// Descramble makes the descramblers of services that ask for it; nil when the edition has no descramble module.
 	Descramble DescramblerFactory
+	// Bonding limits how many inputs may come in by several links at once (srtla://); nil is no limit.
+	Bonding *bond.Gate
 	// Notify receives what happens to each service (input lost, switched, ...) for the history; may be nil.
 	Notify func(service, level, msg string)
 }
@@ -154,7 +157,7 @@ func NewInput(a addr.Address, cfg Config) (Input, error) {
 		}
 		return newSRTInput(a)
 	case "srtla":
-		return newBondedInput(a)
+		return newBondedInput(a, cfg.Bonding)
 	case "rtmp":
 		if rtmpWaits(a) {
 			return newRTMPInput(a)

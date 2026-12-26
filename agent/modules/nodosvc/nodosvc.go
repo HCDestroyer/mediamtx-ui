@@ -91,6 +91,13 @@ type License struct {
 	Created   int64  `json:"created"`
 	// Radio is the Nodo Radio plan; nil when the license does not include the radio.
 	Radio *RadioPlan `json:"radio,omitempty"`
+	// Bonding lets a Nodo receive streams by several network links at once; nil when the license does not include it.
+	Bonding *BondingPlan `json:"bonding,omitempty"`
+}
+
+// BondingPlan is how many streams a Nodo may receive by several links at the same time; 0 is no limit.
+type BondingPlan struct {
+	Streams int `json:"streams"`
 }
 
 // RadioPlan is what a license allows a Nodo Radio; 0 is no limit.
@@ -114,6 +121,14 @@ type Seen struct {
 	Servers map[string]int64 `json:"servers,omitempty"` // authorized server id → until
 	// Radio is what a Nodo Radio reported in its last check.
 	Radio *RadioSeen `json:"radio,omitempty"`
+	// Bonding is what a Nodo that receives by several links reported in its last check.
+	Bonding *BondingSeen `json:"bonding,omitempty"`
+}
+
+// BondingSeen is how many streams came in by several links at the last check, and how long the plan holds (0 when refused).
+type BondingSeen struct {
+	Streams int   `json:"streams"`
+	Until   int64 `json:"until,omitempty"`
 }
 
 // RadioSeen is a Nodo Radio's use: its stations and the listeners' peak since the check before.

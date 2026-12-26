@@ -36,7 +36,11 @@ export interface ServiceLicense {
   key?: string;
   /** The Nodo Radio plan; absent when the license does not include the radio. */
   radio?: ServiceRadioPlan;
+  /** Streams it may receive by several connections at once (0 is no limit); absent when it is not included. */
+  bonding?: ServiceBondingPlan;
 }
+
+export interface ServiceBondingPlan { streams: number }
 
 /** What a license allows a Nodo Radio; 0 is no limit. */
 export interface ServiceRadioPlan {
@@ -54,6 +58,7 @@ export interface ServiceLicenseInput {
   suspended: boolean;
   note: string;
   radio: ServiceRadioPlan | null;
+  bonding: ServiceBondingPlan | null;
 }
 
 export interface ServiceSeen {
@@ -66,6 +71,7 @@ export interface ServiceSeen {
   servers?: Record<string, number>;
   /** What a Nodo Radio reported in its last check: its stations and the listeners' peak. */
   radio?: { stations: number; listeners: number; until?: number };
+  bonding?: { streams: number; until?: number };
 }
 
 export interface ServiceUsage {

@@ -154,6 +154,7 @@ type state struct {
 	Apps         Apps          `json:"apps"`
 	Accounts     []Account     `json:"accounts,omitempty"`
 	Posts        []Post        `json:"posts,omitempty"`
+	Studios      []Studio      `json:"studios,omitempty"`
 }
 
 // qualityOf is the quality of a destination of the broadcast.

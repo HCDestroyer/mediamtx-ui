@@ -115,6 +115,11 @@ type RawStreams interface {
 	OpenTS(id string) (data <-chan []byte, stop func(), err error)
 }
 
+// InputSource is implemented by a Streams that tells the addresses a service reads, with their options and secrets.
+type InputSource interface {
+	Inputs(id string) []string
+}
+
 // SignalSource is a Streams that tells which running channels get their source: id → true when at least one input
 // brings data. Channels stopped on purpose are left out.
 type SignalSource interface {

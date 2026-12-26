@@ -15,14 +15,15 @@ const C = T.catalog;
 const L = T.licenses;
 
 function emptyInput(): ServiceLicenseInput {
-  return { client: "", servers: [], maxServers: 0, maxNodos: 1, until: 0, suspended: false, note: "", radio: null };
+  return { client: "", servers: [], maxServers: 0, maxNodos: 1, until: 0, suspended: false, note: "", radio: null, bonding: null };
 }
 
 function planLine(l: ServiceLicense): string {
   const servers = l.servers?.length ? fmt(L.someServers, { n: l.servers.length }) : L.allServers;
   const n = (v: number) => (v ? String(v) : L.radioNoLimit);
   const radio = l.radio ? ` · ${fmt(L.radioLine, { stations: n(l.radio.stations), listeners: n(l.radio.listeners) })}` : "";
-  return `${servers} · ${l.maxServers ? fmt(L.atOnce, { n: l.maxServers }) : L.unlimited}${radio}`;
+  const bonding = l.bonding ? ` · ${fmt(L.bondingLine, { streams: n(l.bonding.streams) })}` : "";
+  return `${servers} · ${l.maxServers ? fmt(L.atOnce, { n: l.maxServers }) : L.unlimited}${radio}${bonding}`;
 }
 
 export function LicensesView({ api, base }: { api: ServiceApi; base: string }) {
@@ -126,7 +127,7 @@ function LicenseForm({ api, base, state, license, catalog, onSaved }: {
 }) {
   const [v, setV] = useState<ServiceLicenseInput>(() => license
     ? { client: license.client, servers: license.servers ?? [], maxServers: license.maxServers ?? 0, maxNodos: license.maxNodos ?? 0, until: license.until ?? 0, suspended: !!license.suspended, note: license.note ?? "",
-      radio: license.radio ?? null }
+      radio: license.radio ?? null, bonding: license.bonding ?? null }
     : emptyInput());
   const [busy, setBusy] = useState(false);
   const [find, setFind] = useState("");
@@ -191,6 +192,10 @@ function LicenseForm({ api, base, state, license, catalog, onSaved }: {
                 mode="numeric" help={L.limitHelp} />
             </div>
           ) : null}
+        </div>
+        <div className="flex flex-col gap-3">
+          <SwitchField label={L.bonding} help={L.bondingHelp} isSelected={v.bonding !== null} onChange={(on) => set({ bonding: on ? { streams: 1 } : null })} />
+          {v.bonding ? <Field label={L.bondingStreams} value={String(v.bonding.streams)} onChange={(s) => set({ bonding: { streams: num(s) } })} mode="numeric" help={L.limitHelp} testId="svc-license-bonding-streams" /> : null}
         </div>
         <Field label={L.until} type="date" value={toDate(v.until)} onChange={(s) => set({ until: fromDate(s) })} help={L.untilHelp} />
         <SwitchField label={L.suspend} help={L.suspendHelp} isSelected={v.suspended} onChange={(suspended) => set({ suspended })} />

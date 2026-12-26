@@ -107,14 +107,16 @@ type Receiver struct {
 	conn net.PacketConn
 	v4   *ipv4.PacketConn // tells which of the host's addresses a packet came to; nil where it cannot
 	to   *net.UDPAddr
+	gate *Gate
 
 	mu     sync.Mutex
 	groups map[[idLen]byte]*group
 	links  map[netip.AddrPort]*link
 }
 
-// Listen opens the UDP port the senders use. to is the address of the SRT listener behind it.
-func Listen(addr string, to *net.UDPAddr) (*Receiver, error) {
+// Listen opens the UDP port the senders use. to is the address of the SRT listener behind it, and gate may keep streams
+// to one link.
+func Listen(addr string, to *net.UDPAddr, gate *Gate) (*Receiver, error) {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		return nil, err
@@ -130,7 +132,7 @@ func Listen(addr string, to *net.UDPAddr) (*Receiver, error) {
 	if u, ok := conn.(*net.UDPConn); ok {
 		_ = u.SetReadBuffer(socketRoom)
 	}
-	r := &Receiver{conn: conn, to: to, groups: map[[idLen]byte]*group{}, links: map[netip.AddrPort]*link{}}
+	r := &Receiver{conn: conn, to: to, gate: gate, groups: map[[idLen]byte]*group{}, links: map[netip.AddrPort]*link{}}
 	if network == "udp4" {
 		p := ipv4.NewPacketConn(conn)
 		if p.SetControlMessage(ipv4.FlagDst, true) == nil {
@@ -314,6 +316,14 @@ func (r *Receiver) join(p []byte, from netip.AddrPort, dst net.IP) []byte {
 	if len(g.links) >= maxLinks {
 		return short(typeRegErr)
 	}
+	// A link that went quiet does not count: the stream may go on by another one.
+	busy := false
+	for _, x := range g.links {
+		busy = busy || now.Sub(x.last) < activeFor
+	}
+	if busy && !r.gate.take(g) {
+		return short(typeRegErr)
+	}
 	l := &link{addr: from, from: dst, g: g, since: now, last: now}
 	g.links = append(g.links, l)
 	if g.last == nil {
@@ -404,6 +414,7 @@ func (r *Receiver) tick(now time.Time) {
 	for id, g := range r.groups {
 		if len(g.links) == 0 && now.Sub(g.empty) > groupIdle {
 			delete(r.groups, id)
+			r.gate.leave(g)
 			g.local.Close()
 		}
 	}
@@ -414,6 +425,7 @@ func (r *Receiver) closeAll() {
 	defer r.mu.Unlock()
 	for id, g := range r.groups {
 		delete(r.groups, id)
+		r.gate.leave(g)
 		g.local.Close()
 	}
 	clear(r.links)

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"nodo/agent/internal/audit"
+	"nodo/agent/internal/bond"
 	"nodo/agent/internal/media"
 	"nodo/agent/internal/module"
 	"nodo/agent/internal/slate"
@@ -54,6 +55,9 @@ type Module struct {
 	gpu      func() bool
 	web      *web
 	slates   *slate.Store
+	studios  studios
+	lic      licensing
+	gate     *bond.Gate // streams by several links
 
 	wg     sync.WaitGroup // the clock
 	closed sync.WaitGroup // broadcasts closing
@@ -111,6 +115,9 @@ func (m *Module) Setup(h *module.Host) error {
 	m.st = state{Destinations: []Destination{}, Broadcasts: []Broadcast{}}
 	m.history = nil
 	m.gpu = sync.OnceValue(m.findGPU)
+	m.loadLicense()
+	m.gate = &bond.Gate{Limit: m.lic.limit}
+	m.cfg.Bonding = m.gate
 	if err := m.load(); err != nil {
 		return fmt.Errorf("the restream broadcasts cannot be read: %w", err)
 	}
@@ -124,6 +131,7 @@ func (m *Module) Start(s module.Streams) error {
 	m.mu.Unlock()
 	m.reconcile()
 	m.wg.Go(m.tidy)
+	m.wg.Go(m.runLicense)
 	m.wg.Go(func() { m.each(5*time.Second, m.reconcile) })
 	m.wg.Go(func() { m.each(5*time.Second, m.follow) })
 	m.wg.Go(func() { m.each(statsEvery, m.sample) })
@@ -249,6 +257,7 @@ func (m *Module) change(edit func(st *state) error) error {
 func (st *state) clone() state {
 	out := *st
 	out.Destinations, out.Accounts, out.Posts = slices.Clone(st.Destinations), slices.Clone(st.Accounts), slices.Clone(st.Posts)
+	out.Studios = slices.Clone(st.Studios)
 	out.Broadcasts = make([]Broadcast, len(st.Broadcasts))
 	for i, b := range st.Broadcasts {
 		b.Targets, b.Schedule = slices.Clone(b.Targets), slices.Clone(b.Schedule)

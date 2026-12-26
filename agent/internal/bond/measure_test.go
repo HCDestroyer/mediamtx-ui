@@ -19,7 +19,7 @@ func TestTheLinksAreMeasured(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer back.Close()
-	r, err := bond.Listen("127.0.0.1:0", back.LocalAddr().(*net.UDPAddr))
+	r, err := bond.Listen("127.0.0.1:0", back.LocalAddr().(*net.UDPAddr), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestALinkThatLosesSomeIsMeasuredWellEveryTime(t *testing.T) {
 					return -1
 				}
 				defer back.Close()
-				r, err := bond.Listen("127.0.0.1:0", back.LocalAddr().(*net.UDPAddr))
+				r, err := bond.Listen("127.0.0.1:0", back.LocalAddr().(*net.UDPAddr), nil)
 				if err != nil {
 					return -1
 				}

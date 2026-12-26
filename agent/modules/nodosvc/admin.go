@@ -330,14 +330,15 @@ func (m *Module) listLicenses(w http.ResponseWriter, _ *http.Request) {
 }
 
 type licenseInput struct {
-	Client     string     `json:"client"`
-	Servers    []string   `json:"servers"`
-	MaxServers int        `json:"maxServers"`
-	MaxNodos   int        `json:"maxNodos"`
-	Until      int64      `json:"until"`
-	Suspended  bool       `json:"suspended"`
-	Note       string     `json:"note"`
-	Radio      *RadioPlan `json:"radio"`
+	Client     string       `json:"client"`
+	Servers    []string     `json:"servers"`
+	MaxServers int          `json:"maxServers"`
+	MaxNodos   int          `json:"maxNodos"`
+	Until      int64        `json:"until"`
+	Suspended  bool         `json:"suspended"`
+	Note       string       `json:"note"`
+	Radio      *RadioPlan   `json:"radio"`
+	Bonding    *BondingPlan `json:"bonding"`
 }
 
 func (m *Module) applyLicense(l *License, in licenseInput) error {
@@ -365,6 +366,14 @@ func (m *Module) applyLicense(l *License, in licenseInput) error {
 		}
 		p := *r
 		l.Radio = &p
+	}
+	l.Bonding = nil
+	if b := in.Bonding; b != nil {
+		if b.Streams < 0 || b.Streams > 10000 {
+			return fmt.Errorf("%w: bonding limits out of range", ErrInvalid)
+		}
+		p := *b
+		l.Bonding = &p
 	}
 	return nil
 }

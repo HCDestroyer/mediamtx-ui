@@ -33,6 +33,7 @@ type relayRequest struct {
 	ID      string        `json:"id,omitempty"`
 	Servers []relayServer `json:"servers,omitempty"`
 	Radio   *RadioSeen    `json:"radio,omitempty"`
+	Bonding *BondingSeen  `json:"bonding"`
 }
 
 type verdict struct {
@@ -57,6 +58,7 @@ var refusals = map[string]string{
 	"limite_servidores":  "El plan de la licencia no admite más servidores.",
 	"servidor_bloqueado": "Ese servidor no está disponible.",
 	"sin_radio":          "Esta licencia no incluye Nodo Radio.",
+	"sin_enlaces":        "Esta licencia no incluye recibir por varias conexiones.",
 	"servidor_no_existe": "Ese servidor no está en la lista de esta licencia.",
 }
 
@@ -68,6 +70,7 @@ func (m *Module) publicRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/relay/check", m.relay(m.answerCheck))
 	mux.HandleFunc("GET /api/v1/relay/logos/{id}", m.publicLogo)
 	mux.HandleFunc("POST /api/v1/radio/check", m.relay(m.answerRadio))
+	mux.HandleFunc("POST /api/v1/bonding/check", m.relay(m.answerBonding))
 }
 
 // call is one checked request: the license (an index into st.Licenses), the Nodo and where it already stands.
@@ -346,6 +349,26 @@ func (m *Module) publicLogo(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
+// planUntil is how long a plan holds without another answer.
+func (m *Module) planUntil(c *call) int64 {
+	until := c.now.Add(time.Duration(m.authDays()) * 24 * time.Hour).Unix()
+	if l := m.st.Licenses[c.lic]; l.Until > 0 && l.Until < until {
+		until = l.Until
+	}
+	return until
+}
+
+// here is what is kept of the Nodo that asks; nil when it is not one of the license's.
+func (m *Module) here(c *call) *Seen {
+	if c.refused == "limite_nodos" || c.seen < 0 || c.seen >= len(m.st.Seen) {
+		return nil
+	}
+	if s := &m.st.Seen[c.seen]; s.License == m.st.Licenses[c.lic].ID && s.Nodo == c.req.Nodo {
+		return s
+	}
+	return nil
+}
+
 // answerRadio is a Nodo Radio's daily check: its plan and how long it holds without another answer. A Nodo Radio
 // never takes a station off the air because of it; it only stops making new ones.
 func (m *Module) answerRadio(c *call) map[string]any {
@@ -360,15 +383,33 @@ func (m *Module) answerRadio(c *call) map[string]any {
 	}
 	out := map[string]any{"allowed": code == "", "code": code, "message": refusals[code]}
 	if code == "" {
-		until := c.now.Add(time.Duration(m.authDays()) * 24 * time.Hour).Unix()
-		if l.Until > 0 && l.Until < until {
-			until = l.Until
-		}
+		until := m.planUntil(c)
 		out["until"], out["plan"], use.Until = until, *l.Radio, until
 	}
-	if c.refused != "limite_nodos" && c.seen >= 0 && c.seen < len(m.st.Seen) && m.st.Seen[c.seen].License == l.ID &&
-		m.st.Seen[c.seen].Nodo == c.req.Nodo {
-		m.st.Seen[c.seen].Radio = &use
+	if s := m.here(c); s != nil {
+		s.Radio = &use
+	}
+	return out
+}
+
+// answerBonding is the daily check of a Nodo that receives by several links. It never cuts a stream because of it.
+func (m *Module) answerBonding(c *call) map[string]any {
+	l := m.st.Licenses[c.lic]
+	code := c.refused
+	if code == "" && l.Bonding == nil {
+		code = "sin_enlaces"
+	}
+	use := BondingSeen{}
+	if c.req.Bonding != nil {
+		use.Streams = max(c.req.Bonding.Streams, 0)
+	}
+	out := map[string]any{"allowed": code == "", "code": code, "message": refusals[code]}
+	if code == "" {
+		use.Until = m.planUntil(c)
+		out["until"], out["plan"] = use.Until, *l.Bonding
+	}
+	if s := m.here(c); s != nil {
+		s.Bonding = &use
 	}
 	return out
 }

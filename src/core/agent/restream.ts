@@ -170,6 +170,26 @@ export interface ConnectFlow { id: string; code: string; url: string; until: str
 export interface AppView { id: string; hasSecret: boolean }
 export type AppsView = Record<"youtube" | "facebook", AppView>;
 
+/** A program on another computer that handles one broadcast. */
+export interface RestreamStudio { id: string; name: string; broadcast: string; since: string; seen?: string }
+export interface StudioInvite { code: string; until: string }
+
+/** The license to receive by several connections at once: how many streams may do it, 0 is no limit. */
+export interface BondingLicense {
+  mode: "none" | "active" | "lapsed";
+  hint?: string;
+  plan?: { streams: number };
+  until?: number;
+  checked?: number;
+  code?: string;
+  message?: string;
+  error?: string;
+  canCheck: boolean;
+  used: number;
+  /** When a stream was last kept to one connection, in Unix seconds. */
+  refused?: number;
+}
+
 const base = "/api/v1/restream";
 const enc = encodeURIComponent;
 
@@ -209,6 +229,13 @@ export function restreamApi(client: AgentClient) {
     connectState: (id: string) => r<{ state: "pending" | "done" | "expired"; accounts?: RestreamAccount[] }>("GET", `${base}/connect/${enc(id)}`, undefined, 45000),
     connectToken: (token: string) => r<{ accounts: RestreamAccount[] }>("POST", `${base}/accounts/token`, { token }, 30000),
     accountPages: async (id: string) => (await r<{ pages: CrossPage[] | null }>("GET", `${base}/accounts/${enc(id)}/pages`, undefined, 30000)).pages ?? [],
+    studios: async () => (await r<{ studios: RestreamStudio[] | null }>("GET", `${base}/studios`)).studios ?? [],
+    inviteStudio: (id: string) => r<StudioInvite>("POST", `${base}/broadcasts/${enc(id)}/studios`),
+    removeStudio: (id: string) => r<void>("DELETE", `${base}/studios/${enc(id)}`),
+    license: () => r<BondingLicense>("GET", `${base}/license`),
+    setLicense: (key: string) => r<BondingLicense>("PUT", `${base}/license`, { key }, 30000),
+    checkLicense: () => r<BondingLicense>("POST", `${base}/license/check`, undefined, 30000),
+    removeLicense: () => r<BondingLicense>("DELETE", `${base}/license`),
     removeAccount: (id: string) => r<void>("DELETE", `${base}/accounts/${enc(id)}`),
   };
 }

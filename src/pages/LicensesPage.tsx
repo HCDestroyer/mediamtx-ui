@@ -3,19 +3,21 @@ import { Card, Chip } from "@heroui/react";
 import { ArrowRight, RadioTower } from "lucide-react";
 import { iptvApi } from "../core/agent/iptv";
 import { radioApi } from "../core/agent/radio";
+import { restreamApi } from "../core/agent/restream";
 import { ErrorView, LoadingView, problemOf } from "../components/StateViews";
 import { useActiveAgent } from "../hooks/useAgentClient";
 import { t } from "../i18n/es";
 import { hrefFor } from "../router";
 import { useAccount } from "../store/account";
 import { moduleOn, useAgentInfo } from "../store/agentInfo";
+import { BondingLicense } from "./licenses/BondingLicense";
 import { TvLicense } from "./licenses/TvLicense";
 import { useLoad } from "./radio/common";
 import { LicenseCard } from "./radio/LicenseCard";
 
 const T = t.licenses;
 
-/** Every license of this server in one place: Nodo TV's and Nodo Radio's, whichever it has. */
+/** Every license of this server in one place: whichever products it has. */
 export default function LicensesPage() {
   const { client } = useActiveAgent();
   const account = useAccount();
@@ -27,6 +29,8 @@ export default function LicensesPage() {
   const radioOn = moduleOn(modules, off, "radio");
   const tv = useMemo(() => (client && hasTv ? iptvApi(client) : null), [client, hasTv]);
   const radio = useMemo(() => (client && radioOn ? radioApi(client) : null), [client, radioOn]);
+  const canReceive = moduleOn(modules, off, "restream");
+  const restream = useMemo(() => (client && canReceive ? restreamApi(client) : null), [client, canReceive]);
   const config = useLoad(useMemo(() => (tv ? () => tv.config() : null), [tv]));
   const plan = useLoad(useMemo(() => (radio ? () => radio.license() : null), [radio]));
   // The rest of the settings goes back as it is on the server now, not as it was when the page opened.
@@ -53,6 +57,7 @@ export default function LicensesPage() {
           <LicenseCard api={radio} canEdit={canEdit} onDone={reload} version={plan.data?.hint ?? ""}
             also={tv && config.data && !tvHas ? { name: T.tv.name, save: saveTv } : undefined} />
         ) : hasRadio ? <RadioOff /> : null}
+        {restream ? <BondingLicense api={restream} canEdit={canEdit} /> : null}
       </div>
     </div>
   );

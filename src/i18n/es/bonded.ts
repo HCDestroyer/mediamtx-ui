@@ -22,6 +22,8 @@ export const bonded = {
   linkN: "Enlace {n}",
   share: "{pct} % de la señal",
   idle: "Sin enviar",
+  noLicense: "Hace poco una señal quiso usar varias conexiones y quedó en una: falta la licencia, o ya se usa completa.",
+  goLicense: "Ver licencias",
   only: "Solo hay un enlace: si se cae, se corta la señal.",
   total: "Recibe",
   lossHint: "Recuperado en el último minuto: {pct} %",

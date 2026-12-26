@@ -20,6 +20,7 @@ const bondedLatency = "2000"
 type bondedInput struct {
 	srtInput
 	listen string
+	gate   *bond.Gate
 
 	port *bondedPort // nil unless it is open; only Run uses it
 
@@ -40,8 +41,8 @@ type bondedPort struct {
 
 const bondedKeep = 20 * time.Second
 
-func openBonded(ctx context.Context, listen string, to *net.UDPAddr) (*bondedPort, error) {
-	r, err := bond.Listen(listen, to)
+func openBonded(ctx context.Context, listen string, to *net.UDPAddr, gate *bond.Gate) (*bondedPort, error) {
+	r, err := bond.Listen(listen, to, gate)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +60,7 @@ func (p *bondedPort) close() {
 	<-p.done
 }
 
-func newBondedInput(a addr.Address) (Input, error) {
+func newBondedInput(a addr.Address, gate *bond.Gate) (Input, error) {
 	opts := maps.Clone(a.Options)
 	if m := opts["mode"]; m != "" && m != "listener" {
 		return nil, fmt.Errorf("srtla:// only waits for a sender: mode must be listener")
@@ -73,7 +74,7 @@ func newBondedInput(a addr.Address) (Input, error) {
 	if err != nil {
 		return nil, err
 	}
-	in := &bondedInput{listen: s.host}
+	in := &bondedInput{listen: s.host, gate: gate}
 	s.host = "127.0.0.1:0"
 	in.s = s
 	in.peers.behind = func() *bond.Receiver {
@@ -102,7 +103,7 @@ func (in *bondedInput) Run(ctx context.Context, emit func([]byte)) error {
 			if !ok {
 				return fmt.Errorf("unexpected address %v", at)
 			}
-			p, err := openBonded(ctx, in.listen, to)
+			p, err := openBonded(ctx, in.listen, to, in.gate)
 			if err != nil {
 				return err
 			}

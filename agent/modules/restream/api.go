@@ -35,6 +35,8 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("GET "+base+"/broadcasts/{id}/picture", r.Operator(m.getPicture))
 	r.Mux.HandleFunc("GET "+base+"/broadcasts/{id}/stats", r.Operator(m.getStats))
 	m.accountRoutes(r, base)
+	m.licenseRoutes(r, base)
+	m.studioRoutes(r, base)
 }
 
 func fail(w http.ResponseWriter, err error) {
@@ -337,20 +339,9 @@ func (m *Module) putDestination(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		old, d := st.Destinations[i], in.Destination
-		d.ID, d.Key, d.Stream = id, old.Key, ""
-		if d.Account != "" && d.Account == old.Account {
-			d.Stream = old.Stream
-		}
-		if in.Key != nil {
-			d.Key = *in.Key
-		}
-		if strings.TrimSpace(d.URL) == old.publicURL() {
-			d.URL = old.URL
-		} else if strings.Contains(d.URL, "="+hidden) || strings.Contains(d.URL, hidden+"@") {
-			return invalid("write the whole address: its hidden part is not kept when the rest changes")
-		}
-		if err := d.clean(); err != nil {
+		old := st.Destinations[i]
+		d, err := old.with(in.Destination, in.Key)
+		if err != nil {
 			return err
 		}
 		if err := st.linked(&d); err != nil {
@@ -360,6 +351,23 @@ func (m *Module) putDestination(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	m.answerDestination(w, http.StatusOK, id, err)
+}
+
+// with is the destination changed: what is hidden and comes back as it was shown, or no key, stays as it is.
+func (d Destination) with(n Destination, key *string) (Destination, error) {
+	n.ID, n.Key, n.Stream = d.ID, d.Key, ""
+	if n.Account != "" && n.Account == d.Account {
+		n.Stream = d.Stream
+	}
+	if key != nil {
+		n.Key = *key
+	}
+	if strings.TrimSpace(n.URL) == d.publicURL() {
+		n.URL = d.URL
+	} else if strings.Contains(n.URL, "="+hidden) || strings.Contains(n.URL, hidden+"@") {
+		return n, invalid("write the whole address: its hidden part is not kept when the rest changes")
+	}
+	return n, n.clean()
 }
 
 // linked checks the account of a destination, whose platform is the account's.
@@ -394,27 +402,28 @@ func (m *Module) answerDestination(w http.ResponseWriter, code int, id string, e
 }
 
 func (m *Module) deleteDestination(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	err := m.change(func(st *state) error {
-		i, err := st.destination(id)
-		if err != nil {
-			return err
-		}
-		if _, on := m.holders[id]; on { // change holds m.mu
-			return ErrInUse
-		}
-		st.Destinations = slices.Delete(st.Destinations, i, i+1)
-		for j := range st.Broadcasts {
-			b := &st.Broadcasts[j]
-			b.Targets = slices.DeleteFunc(b.Targets, func(t Target) bool { return t.ID == id })
-		}
-		return nil
-	})
-	if err != nil {
+	if err := m.change(func(st *state) error { return m.dropDestination(st, r.PathValue("id")) }); err != nil {
 		fail(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// dropDestination takes a destination out of everywhere. It is called by change, that holds m.mu.
+func (m *Module) dropDestination(st *state, id string) error {
+	i, err := st.destination(id)
+	if err != nil {
+		return err
+	}
+	if _, on := m.holders[id]; on {
+		return ErrInUse
+	}
+	st.Destinations = slices.Delete(st.Destinations, i, i+1)
+	for j := range st.Broadcasts {
+		b := &st.Broadcasts[j]
+		b.Targets = slices.DeleteFunc(b.Targets, func(t Target) bool { return t.ID == id })
+	}
+	return nil
 }
 
 // ---- broadcasts ----
@@ -484,6 +493,7 @@ func (m *Module) deleteBroadcast(w http.ResponseWriter, r *http.Request) {
 		i, err := st.broadcast(id)
 		if err == nil {
 			st.Broadcasts = slices.Delete(st.Broadcasts, i, i+1)
+			st.Studios = slices.DeleteFunc(st.Studios, func(s Studio) bool { return s.Broadcast == id })
 		}
 		return err
 	})
@@ -497,7 +507,16 @@ func (m *Module) deleteBroadcast(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) startBroadcast(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	err := m.change(func(st *state) error {
+	m.answerBroadcast(w, http.StatusOK, id, m.goLive(id))
+}
+
+func (m *Module) stopBroadcast(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	m.answerBroadcast(w, http.StatusOK, id, m.goOff(id))
+}
+
+func (m *Module) goLive(id string) error {
+	return m.change(func(st *state) error {
 		i, err := st.broadcast(id)
 		if err != nil {
 			return err
@@ -514,12 +533,10 @@ func (m *Module) startBroadcast(w http.ResponseWriter, r *http.Request) {
 		b.Live, b.SkipUntil = true, nil
 		return nil
 	})
-	m.answerBroadcast(w, http.StatusOK, id, err)
 }
 
-func (m *Module) stopBroadcast(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	err := m.change(func(st *state) error {
+func (m *Module) goOff(id string) error {
+	return m.change(func(st *state) error {
 		i, err := st.broadcast(id)
 		if err != nil {
 			return err
@@ -531,7 +548,6 @@ func (m *Module) stopBroadcast(w http.ResponseWriter, r *http.Request) {
 		}
 		return nil
 	})
-	m.answerBroadcast(w, http.StatusOK, id, err)
 }
 
 // putTarget turns one destination of a broadcast on or off, also while it is on the air.

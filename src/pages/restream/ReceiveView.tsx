@@ -7,7 +7,7 @@ import { RowMenu } from "../../components/RowMenu";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../../components/StateViews";
 import type { AgentClient } from "../../core/agent/api";
 import { DELAYS, VIAS, bondedUrl, clash, freePort, newReception, newWord, receptions, type Reception, type Via } from "../../core/agent/bonded";
-import { rateText } from "../../core/agent/restream";
+import { rateText, restreamApi } from "../../core/agent/restream";
 import type { AgentView, BondLink } from "../../core/agent/types";
 import { fmt, t } from "../../i18n/es";
 import { hrefFor } from "../../router";
@@ -183,6 +183,8 @@ function ReceptionForm({ client, views, r, onClose, onSaved }: { client: AgentCl
 /** «Recibir»: the signals that come in, and what each link brings of those that use several. */
 export function ReceiveView({ client, host }: { client: AgentClient; host: string }) {
   const { data, error, reload } = useLoad(useCallback(() => client.list(), [client]), 2000);
+  const license = useLoad(useCallback(() => restreamApi(client).license(), [client]), 15000).data;
+  const kept = Boolean(license?.refused && Date.now() / 1000 - license.refused < 600);
   const [form, setForm] = useState<{ r: Reception | null } | null>(null);
   const [guide, setGuide] = useState("");
   const [target, setTarget] = useState<Reception | null>(null);
@@ -204,6 +206,10 @@ export function ReceiveView({ client, host }: { client: AgentClient; host: strin
   const add = <Button variant="primary" onPress={() => setForm({ r: null })} data-testid="bonded-add"><Plus size={16} aria-hidden /> {B.add}</Button>;
   return (
     <section className="flex flex-col gap-4">
+      {kept ? (
+        <p role="status" className="flex items-start gap-2 text-sm" data-testid="bonded-license"><TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0 text-[var(--warning)]" />
+          <span className="min-w-0 break-words">{B.noLicense} <a className="font-semibold underline" href={hrefFor({ name: "licenses" })}>{B.goLicense}</a></span></p>
+      ) : null}
       {list.length === 0 ? <EmptyView icon={Antenna} title={B.empty} text={B.emptyHint} action={add} /> : (
         <>
           <div className="flex justify-end">{add}</div>
