@@ -17,7 +17,10 @@ import (
 	"nodo/agent/internal/addr"
 )
 
-var fieldAt = flag.String("at", "", "address to receive at")
+var (
+	fieldAt  = flag.String("at", "", "address to receive at")
+	fieldFor = flag.Duration("for", 0, "how long to receive; 0 is until it is interrupted")
+)
 
 // TestFieldReception receives what a real sender sends until it is interrupted, and says how it came.
 func TestFieldReception(t *testing.T) {
@@ -31,6 +34,9 @@ func TestFieldReception(t *testing.T) {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	if *fieldFor > 0 {
+		time.AfterFunc(*fieldFor, stop)
+	}
 	var mu sync.Mutex
 	got := make([]byte, 0, 256<<20) // growing it would hold the input for a while
 	cc, seen, errs := [8192]int8{}, [8192]bool{}, 0

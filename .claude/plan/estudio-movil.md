@@ -3,8 +3,8 @@
 Pedido del usuario (2026-12-26): mejorar lo probado con Moblin, con modo estudio como el de OBS, elección del audio
 (consola, micrófonos y otros equipos), interfaz parecida a Switcher Studio, cámaras de otros iPhone, ATEM y otras
 capturadoras, y Accsoon SeeMo. El mismo día pidió **empezar por el escritorio** y tomar como base las ideas de midulive y
-OBS Rust. Estado: repositorio propio creado (`nodo-estudio`, privado hasta la primera versión); hay mediciones y documentos,
-ningún código.
+OBS Rust. Estado: la versión 0.1.0 para Windows está hecha en su repositorio (`nodo-estudio`, privado hasta publicarla), con
+instalador de 20 MB. Falta probarla con cámaras, consolas y teléfonos de verdad.
 
 ## Escritorio primero
 
@@ -62,6 +62,15 @@ se recuperan solos, grabación que sobrevive a un corte de luz, importar escenas
 10. **Mando desde el móvil**: cortar y mover el volumen desde el teléfono o la tableta.
 11. **Ensayo**: todo como en vivo, sin publicar.
 12. **Sincronía**: medir el retardo de cada cámara y micrófono con una palmada y corregirlo.
+
+### Hecho en la 0.1.0 (2026-12-26)
+
+- Tomas (cámara, capturadora, teléfono, pantalla, ventana, imagen, video y varias en una), previa y programa, rótulo, reloj,
+  sonido, revisión previa, ensayo, espera automática, mando desde el teléfono, grabación aparte.
+- Salida por SRT, RTMP o varias conexiones contra la recepción de Nodo: con un enlace que pierde el 2 % y otro que se
+  desenchufa, cero errores.
+- La red va fuera del motor: la salida SRT de OBS se quedaba colgada al reconectar. Un solo intento de conexión a la vez.
+- Falta de lo decidido: exigir en el servidor la licencia de varias conexiones (`nodosvc` y la recepción).
 
 ### Etapas del escritorio
 
