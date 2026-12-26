@@ -321,6 +321,17 @@
       "note": "",
       "active": true,
       "releases": []
+    },
+    {
+      "id": "estudio-windows",
+      "product": "estudio",
+      "icon": "monitor",
+      "name": "Windows",
+      "text": "Cámaras, sonido, gráficos, marcador, repeticiones y transmisión en un solo programa. Windows 10 u 11 de 64 bits.",
+      "steps": ["Descarga el instalador y ábrelo. No pide permisos de administrador.", "Si Windows muestra un aviso, elige «Más información» y «Ejecutar de todas formas».", "Agrega tus cámaras y elige a dónde sale.", "Haz un ensayo con tus equipos antes de un programa importante."],
+      "note": "Programa libre y gratuito, con licencia GPL‑3.0. Su código está en github.com/HCDestroyer/nodo-estudio.",
+      "active": true,
+      "releases": []
     }
   ],
   "payments": {
