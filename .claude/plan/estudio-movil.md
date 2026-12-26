@@ -96,6 +96,10 @@ como página).
 - **Licencia de varias conexiones** en el servidor (`servicio-nodo.md`). Sin ella entra una sola conexión.
 - **ATEM por USB y por red:** cámaras, cortar, fundir, cuál está al aire y el nombre en pantalla de cada una. Probado con un
   mezclador simulado; por USB, con un ATEM de verdad, falta.
+- **Señales por red como tomas:** SRT (llamando o esperando), UDP, RTP, HLS, RTSP y RTMP. Se sale por srtla, SRT, RTMP, HLS,
+  UDP y RTP. Probado con señales reales en la misma computadora; el multicast por una red de verdad, falta.
+- Fuera por ahora: RIST (la biblioteca del motor cierra el programa si el puerto está ocupado) y WebRTC (no viene en el
+  motor). **Recibir srtla directo en el estudio** no está: lo junta un servidor Nodo, que es donde se exige la licencia.
 - Corregido: conectar con el servidor tardaba 5 s y ahora 1 s.
 - Sigue: grabar cada cámara aparte, repetición y clips; después, vertical con su propio encuadre.
 
