@@ -378,7 +378,7 @@ Hecho cuando: **un espectador OTT se reparte entre dos bordes según la carga, y
 - [x] La pérdida por varios enlaces contaba como perdidos los paquetes que solo llegaban tarde, y una pérdida suelta como dos (en main, después de la v0.16.0)
 - [x] Transmitir desde un iPhone con una app SRTLA por Wi‑Fi y datos móviles (2026-12-26): apagar el Wi‑Fi a mitad de la transmisión no la corta, y al volver se suma solo
 - [ ] El QR de la guía «Cómo transmitir» para el teléfono: dar la configuración completa de la app, con el motor SRT que acepta contraseña
-- [ ] Idea: Nodo Enlace para Android, para transmitir desde el teléfono por Wi‑Fi y datos móviles a la vez
+- [ ] **Nodo Estudio** para móviles, pedido el 2026-12-26: cámara, modo estudio, varias cámaras, ATEM y SeeMo (plan en `estudio-movil.md`). La etapa 1 es transmitir desde Android por Wi‑Fi y datos móviles a la vez
 - [ ] Idea: estudio propio (escenas y mezcla). OBS Rust (GPL‑2.0) y midulive (GPL‑3.0, solo macOS) no pueden entrar en Nodo cerrado: ni copiar ni leer su código para rehacerlo. Smelter pide licencia comercial en vivo. Piezas que sí: Open Live Studio (MIT, web), wgpu y windows-capture (Windows), RootEncoder (Apache‑2.0, Android)
 
 ## Pedidos del panel (2026-12-18), en orden
