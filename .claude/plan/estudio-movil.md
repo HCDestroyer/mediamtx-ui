@@ -135,6 +135,11 @@ como página).
 - Corregido: por srtla no se llegaba a un servidor en un cable directo, sin router.
 - **Consumo:** escalado nítido automático, miniaturas solo cuando se miran y modo ligero (720p a 30, 0,66 núcleos sin usar la
   tarjeta para codificar; 1,38 a 1080p30). Las repeticiones suman 0,03 núcleos y 140 MB con el programa, 0,13 y 570 MB con cuatro señales.
+- **Frente a OBS**, misma escena y grabación: 0,64 núcleos con la tarjeta (OBS 0,49; Nodo empezó el día en 0,79), 0,90 en modo
+  ligero sin la tarjeta (OBS 1,56 a 1080p) y 300 MB más, los de la ventana. El motor cuesta lo mismo; la diferencia es la página.
+- **Robustez:** copia de los ajustes y recuperación con aviso si el archivo se daña; gráficos y ventana vuelven en 2 a 4
+  segundos si su programa muere; miles de órdenes al azar al aire y grabando sin caídas ni huecos en la señal; 30 minutos al
+  aire con 712 cambios y 35 repeticiones sin un cuadro perdido.
 
 ### Etapas del escritorio
 
