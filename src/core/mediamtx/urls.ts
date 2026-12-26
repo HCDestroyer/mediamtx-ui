@@ -95,3 +95,12 @@ export function buildReadUrls(host: string, channel: string, ports: Ports): UrlE
   }
   return entries;
 }
+
+/** The addresses a program sends a signal to. HLS is missing because it is only for watching. */
+export function buildPublishUrls(host: string, channel: string, ports: Ports): UrlEntry[] {
+  return buildReadUrls(host, channel, ports).flatMap((e) => {
+    if (e.protocol === "hls") return [];
+    if (e.protocol === "srt") return [{ ...e, url: e.url.replace("streamid=read:", "streamid=publish:") }];
+    return [e.protocol === "webrtc" ? { ...e, url: `${e.url}/publish` } : e];
+  });
+}

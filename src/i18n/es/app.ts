@@ -20,7 +20,7 @@ export const home = {
   radio: "Emisoras de radio",
   radioText: "Qué está al aire, con qué cabina y cuántos escuchan.",
   channels: "Rutas",
-  channelsText: "Las señales que recibe este servidor.",
+  channelsText: "Las señales que entran y la dirección para ver cada una.",
   today: "Para hoy",
   clear: "Todo en orden: nada pendiente por ahora.",
   todo: {

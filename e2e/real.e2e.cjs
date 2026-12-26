@@ -51,7 +51,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const reader = spawn('ffmpeg', ['-loglevel', 'error', '-rtsp_transport', 'tcp', '-i', 'rtsp://127.0.0.1:8554/humo', '-t', '120', '-f', 'null', '-'], { stdio: 'ignore' });
   const readerExit = new Promise((r) => reader.on('exit', (code, sig) => r(sig || code)));
-  await page.waitForFunction(() => /Lectores[\s\S]{0,40}1|RTSP/.test(document.querySelector('main')?.textContent || ''), null, { timeout: 15000 });
+  await page.waitForFunction(() => /viendo[\s\S]{0,40}1|RTSP/.test(document.querySelector('main')?.textContent || ''), null, { timeout: 15000 });
   check('a real reader shows up on the channel', true);
 
   // ---- connections: roles, kick ----
@@ -80,14 +80,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // ---- create a channel that pulls from another one (real source pull inside MediaMTX) ----
   await page.goto(URL + '#/channels');
-  await page.getByRole('button', { name: 'Nuevo canal', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Nueva ruta', exact: true }).first().click();
   await dlg().waitFor();
   await dlg().getByLabel('Nombre').fill('espejo');
-  await dlg().getByRole('button', { name: /Alguien publica/ }).click();
-  await page.getByRole('option', { name: /Extraer de una dirección/ }).click();
+  await dlg().getByRole('radio', { name: 'El servidor la trae' }).click();
   await dlg().getByLabel('Dirección', { exact: true }).fill('rtsp://127.0.0.1:8554/humo');
   await dlg().getByRole('button', { name: 'Guardar' }).click();
-  await page.waitForSelector('text=Canal creado');
+  await page.waitForSelector('text=Ruta creada');
   check('channel created through the real API', (await confs()).some((c) => c.name === 'espejo'));
   check('the pulled channel goes live by itself', await waitFor(async () => (await channelsApi()).some((p) => p.name === 'espejo' && p.online)));
   check('the new channel was also persisted in the additional file', /espejo:/.test(await overlay()) && /rtsp:\/\/127\.0\.0\.1:8554\/humo/.test(await overlay()));
@@ -143,8 +142,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // ---- delete through the UI: gone from MediaMTX and from the file ----
   await page.goto(URL + '#/channels/espejo');
   await page.getByRole('button', { name: 'Eliminar', exact: true }).click();
-  await page.getByRole('alertdialog', { name: 'Eliminar canal' }).getByRole('button', { name: 'Eliminar' }).click();
-  await page.waitForSelector('text=Canal eliminado');
+  await page.getByRole('alertdialog', { name: 'Eliminar ruta' }).getByRole('button', { name: 'Eliminar' }).click();
+  await page.waitForSelector('text=Ruta eliminada');
   check('deleted from MediaMTX', await waitFor(async () => !(await confs()).some((c) => c.name === 'espejo'), 8000));
   check('and from the additional file', !/espejo:/.test(await overlay()));
   await sleep(2500);

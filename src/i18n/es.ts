@@ -1,5 +1,6 @@
 import { app, home, appearance, crash, signIn, states, common, nav, network, connection, probeFailure, probeFailureShort, serverSelector, notFound } from "./es/app";
 import { channels, detail, edit, transcode, del, forward, unsaved } from "./es/channels";
+import { routes } from "./es/routes";
 import { connections, entry, connect, servers, addressOptions } from "./es/connections";
 import { services, astraImport, agentAccount } from "./es/services";
 import { play, system, binaries, config, help, nodeName, settings } from "./es/system";
@@ -36,6 +37,7 @@ export const es = {
   serverSelector,
   channels,
   detail,
+  routes,
   edit,
   transcode,
   del,

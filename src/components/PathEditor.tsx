@@ -1,21 +1,24 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  Alert, Button, FieldError, Input, Label, ListBox, Select, Spinner, TextArea, TextField, toast,
+  Alert, Button, FieldError, Input, Label, ListBox, Select, Spinner, TextArea, TextField, ToggleButton, toast,
   type UseOverlayStateReturn,
 } from "@heroui/react";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, SlidersHorizontal } from "lucide-react";
 import { copyText } from "../core/clipboard";
 import { ApiError, addPathConf, getPathConf, patchPathConf } from "../core/mediamtx/api";
 import {
   buildCreate, buildPatch, confToForm, EMPTY_FORM, formToConf, validateForm, type FormErrors, type PathForm,
 } from "../core/mediamtx/pathConf";
+import { protocolOf } from "../core/mediamtx/labels";
 import type { RawPathConf } from "../core/mediamtx/types";
 import { generatePassphrase } from "../core/passphrase";
 import { pathToYaml } from "../core/yaml";
 import { apiErrorMessage, usePathApi } from "../hooks/usePathApi";
 import { fmt, t } from "../i18n/es";
 import { useChannels } from "../store/channels";
+import { Choice } from "./Choice";
 import { FormTabs, type FormTab } from "./FormTabs";
+import { AddressList, useRouteUrls } from "./RouteAddresses";
 import { ResponsiveOverlay } from "./ResponsiveOverlay";
 import { SwitchField, WhyDisabled } from "./SwitchField";
 
@@ -37,6 +40,18 @@ function Hint({ children }: { children: React.ReactNode }) {
   return <p className="text-xs text-[var(--muted)]">{children}</p>;
 }
 
+/** Where to send the signal of a route that waits for one. */
+function SendTo({ name }: { name: string }) {
+  const { send } = useRouteUrls(name);
+  if (!name) return <Hint>{t.routes.nameFirst}</Hint>;
+  return send.length === 0 ? null : (
+    <div className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] p-4">
+      <p className="text-sm">{t.routes.willSend}</p>
+      <AddressList entries={send} sending />
+    </div>
+  );
+}
+
 function EditorBody({ state, target }: PathEditorProps) {
   const api = usePathApi();
   // Select the stable list and derive the names: a selector must not build a new array on every read.
@@ -55,6 +70,8 @@ function EditorBody({ state, target }: PathEditorProps) {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [tab, setTab] = useState("source");
+  /** A new route asks only for its name and how its signal comes in. */
+  const [short, setShort] = useState(!editing);
   const [showSecrets, setShowSecrets] = useState(false);
 
   useEffect(() => {
@@ -99,6 +116,7 @@ function EditorBody({ state, target }: PathEditorProps) {
     setErrors(found);
     if (Object.keys(found).length > 0) {
       const at = (keys: Array<keyof PathForm>) => keys.some((k) => found[k]);
+      if (Object.keys(found).some((k) => !["name", "sourceUrl", "sourcePassphrase"].includes(k))) setShort(false);
       if (!found.name) setTab(at(["sourceUrl", "sourcePassphrase"]) ? "source" : at(["srtPublishPassphrase", "srtReadPassphrase"]) ? "srt" : at(["recordPath", "recordSegmentDuration", "recordDeleteAfter"]) ? "record" : tab);
       return;
     }
@@ -137,6 +155,7 @@ function EditorBody({ state, target }: PathEditorProps) {
       <div className="order-first min-w-0 flex-1">
         <WhyDisabled reason={loading ? t.edit.whyLoading : loadError ? t.edit.whyLoadError : !api.client ? t.edit.whyNoServer : null} />
       </div>
+      {short ? <Button variant="ghost" onPress={() => setShort(false)} data-testid="route-more"><SlidersHorizontal size={15} aria-hidden /> {t.routes.more}</Button> : null}
       <Button variant="primary" onPress={submit} isPending={pending} isDisabled={loading || loadError || !api.client}>
         {t.edit.save}
       </Button>
@@ -170,16 +189,15 @@ function EditorBody({ state, target }: PathEditorProps) {
               </>
             ) : (
               <>
-                <Select selectedKey={form.sourceMode} onSelectionChange={(key) => set("sourceMode", String(key) as PathForm["sourceMode"])} aria-label={t.edit.sourceType}>
-                  <Label>{t.edit.sourceType}</Label>
-                  <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
-                  <Select.Popover>
-                    <ListBox>
-                      <ListBox.Item id="publisher" textValue={t.edit.sourcePublisher}>{t.edit.sourcePublisher}<ListBox.ItemIndicator /></ListBox.Item>
-                      <ListBox.Item id="url" textValue={t.edit.sourceUrl}>{t.edit.sourceUrl}<ListBox.ItemIndicator /></ListBox.Item>
-                    </ListBox>
-                  </Select.Popover>
-                </Select>
+                <div className="flex flex-col gap-2">
+                  <p className="text-sm font-medium">{t.edit.sourceType}</p>
+                  <Choice value={form.sourceMode as "publisher" | "url"} onChange={(v) => set("sourceMode", v)} aria-label={t.edit.sourceType}>
+                    <ToggleButton id="publisher">{t.edit.sourcePublisher}</ToggleButton>
+                    <ToggleButton id="url">{t.edit.sourceUrl}</ToggleButton>
+                  </Choice>
+                  <Hint>{form.sourceMode === "url" ? t.routes.pulledHelp : t.routes.pushedHelp}</Hint>
+                </div>
+                {form.sourceMode === "publisher" ? <SendTo name={form.name.trim()} /> : null}
                 {form.sourceMode === "url" ? (
                   <>
                     <TextField value={form.sourceUrl} onChange={(v) => set("sourceUrl", v)} isInvalid={!!errors.sourceUrl}>
@@ -187,6 +205,7 @@ function EditorBody({ state, target }: PathEditorProps) {
                       <Input inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder={t.edit.urlPlaceholder} />
                       <FieldError>{errorText("sourceUrl")}</FieldError>
                     </TextField>
+                    {protocolOf(form.sourceUrl) ? <Hint>{fmt(t.routes.comesBy, { protocol: protocolOf(form.sourceUrl)! })}</Hint> : null}
                     {srtSource ? passphraseField("sourcePassphrase", t.edit.sourcePassphrase) : null}
                     <SwitchField label={t.edit.onDemand} help={t.edit.onDemandHelp} isSelected={form.sourceOnDemand} onChange={(v) => set("sourceOnDemand", v)} />
                   </>
@@ -278,11 +297,7 @@ function EditorBody({ state, target }: PathEditorProps) {
           </TextField>
           <Hint>{!creating || converting ? t.edit.nameLocked : t.edit.nameHelp}</Hint>
 
-          <FormTabs tabs={tabs} selected={tab} onSelect={setTab} label={t.edit.editTitle} />
-
-
-
-
+          {short ? tabs[0]!.content : <FormTabs tabs={tabs} selected={tab} onSelect={setTab} label={t.edit.editTitle} />}
         </form>
       )}
     </ResponsiveOverlay>

@@ -1,11 +1,8 @@
-import { Dropdown, toast } from "@heroui/react";
+import { Dropdown } from "@heroui/react";
 import { buttonVariants } from "@heroui/styles";
 import { ChevronDown, Copy } from "lucide-react";
-import { copyText } from "../core/clipboard";
-import { buildReadUrls, hostOf } from "../core/mediamtx/urls";
 import { t } from "../i18n/es";
-import { useChannels } from "../store/channels";
-import { useActiveServer } from "../hooks/useActiveConnection";
+import { copyAddress, useRouteUrls } from "./RouteAddresses";
 
 interface CopyUrlMenuProps {
   channel: string;
@@ -17,16 +14,11 @@ interface CopyUrlMenuProps {
 
 /** Menu with the read URLs of a channel (RTSP, RTMP, SRT, HLS, WebRTC); picking one copies it. */
 export function CopyUrlMenu({ channel, variant = "primary", size = "md", iconOnly = false }: CopyUrlMenuProps) {
-  const { connection } = useActiveServer();
-  const ports = useChannels((s) => s.ports);
-  const host = connection.active ? hostOf(connection.active.endpoint.apiUrl) : "";
-  const entries = ports && host ? buildReadUrls(host, channel, ports) : [];
+  const entries = useRouteUrls(channel).view;
 
   const copy = async (key: string) => {
     const entry = entries.find((e) => e.protocol === key);
-    if (!entry) return;
-    if (await copyText(entry.url)) toast.success(t.detail.copied, { description: entry.url });
-    else toast.danger(t.detail.copyFailed);
+    if (entry) await copyAddress(entry.url);
   };
 
   return (

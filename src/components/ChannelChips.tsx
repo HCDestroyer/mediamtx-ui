@@ -1,4 +1,6 @@
 import { Chip } from "@heroui/react";
+import { maskUrlSecrets } from "../core/mask";
+import { originOf } from "../core/mediamtx/labels";
 import type { Channel } from "../core/mediamtx/types";
 import { t } from "../i18n/es";
 
@@ -22,6 +24,19 @@ export function DynamicChip({ kind }: Pick<Channel, "kind">) {
       {t.channels.dynamic}
     </Chip>
   ) : null;
+}
+
+/** How the signal comes in: the protocol, and whether the server fetches it or somebody sends it. */
+export function OriginText({ channel }: { channel: Channel }) {
+  if (!channel.source) return <span className="text-[var(--muted)]">{t.routes.waiting}</span>;
+  const { protocol, how } = originOf(channel.source.type);
+  const from = how === "pulled" && channel.source.id.includes("://") ? maskUrlSecrets(channel.source.id) : "";
+  return (
+    <span className="flex min-w-0 flex-col">
+      <span>{[protocol, t.routes[how]].filter(Boolean).join(" · ")}</span>
+      {from ? <span className="text-xs text-[var(--muted)] [overflow-wrap:anywhere]">{from}</span> : null}
+    </span>
+  );
 }
 
 /** "H264 1080p" style summary of the video track, or an em dash. */

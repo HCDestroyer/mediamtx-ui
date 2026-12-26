@@ -20,7 +20,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.waitForSelector('text=canal63_720');
 
   // ---- create: validation ----
-  await page.getByRole('button', { name: 'Nuevo canal', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Nueva ruta', exact: true }).first().click();
   await dialog().waitFor();
   await dialog().getByRole('button', { name: 'Guardar' }).click();
   await page.waitForSelector('text=Escribe un nombre.');
@@ -29,28 +29,31 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.waitForSelector('text=El nombre no es válido.');
   await dialog().getByLabel('Nombre').fill('canal63');
   await dialog().getByRole('button', { name: 'Guardar' }).click();
-  await page.waitForSelector('text=Ya existe un canal con ese nombre.');
+  await page.waitForSelector('text=Ya existe una ruta con ese nombre.');
   check('name validation (empty, invalid, duplicate)', true);
 
   // source URL + SRT passphrase + recording validation
   await dialog().getByLabel('Nombre').fill('camara_nueva');
-  await dialog().getByRole('button', { name: /Alguien publica/ }).click();
-  await page.getByRole('option', { name: /Extraer de una dirección/ }).click();
+  await dialog().getByTestId('address-rtmp').getByText('rtmp://demo.nodo.invalid:1935/camara_nueva').waitFor();
+  check('new route: tells where to send the signal, by protocol', (await dialog().getByTestId('addresses-send').locator('li').count()) === 4 && (await dialog().getByRole('tab').count()) === 0);
+  await dialog().getByRole('radio', { name: 'El servidor la trae' }).click();
   await dialog().getByLabel('Dirección', { exact: true }).fill('ftp://nope');
   await dialog().getByRole('button', { name: 'Guardar' }).click();
   await page.waitForSelector('text=/La dirección no es válida/');
   await dialog().getByLabel('Dirección', { exact: true }).fill('srt://192.168.1.60:9000?streamid=read:cam');
-  await dialog().getByLabel('Passphrase del origen SRT').fill('short');
+  await dialog().getByLabel('Contraseña SRT del origen').fill('short');
   await dialog().getByRole('button', { name: 'Guardar' }).click();
   await page.waitForSelector('text=Debe tener entre 10 y 79 caracteres.');
   check('source URL and SRT passphrase (min 10) validation', true);
   await dialog().getByRole('button', { name: 'Generar' }).first().click();
-  const generated = await dialog().getByLabel('Passphrase del origen SRT').inputValue();
+  const generated = await dialog().getByLabel('Contraseña SRT del origen').inputValue();
   check('generate passphrase', generated.length === 24 && !/[0O1lI]/.test(generated), generated.length + ' chars');
 
+  await dialog().getByText('Entra por SRT.').waitFor();
   // recording
+  await dialog().getByTestId('route-more').click();
   await dialog().getByRole('tab', { name: 'Grabación' }).click();
-  await dialog().getByText('Grabar el canal').click();
+  await dialog().getByText('Grabar la ruta').click();
   await dialog().getByLabel('Duración de cada archivo').fill('soon');
   await dialog().getByRole('button', { name: 'Guardar' }).click();
   await page.waitForSelector('text=Usa un número y una unidad: 30m, 1h, 7d.');
@@ -66,7 +69,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   check('YAML reveals secrets on request', (await dialog().locator('pre').innerText()).includes(encodeURIComponent(generated)));
 
   await dialog().getByRole('button', { name: 'Guardar' }).click();
-  await page.waitForSelector('text=Canal creado');
+  await page.waitForSelector('text=Ruta creada');
   await page.waitForSelector('text=camara_nueva', { timeout: 8000 });
   check('created channel appears in the list', (await list()).includes('camara_nueva'), (await list()).join(','));
 
@@ -81,17 +84,17 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await dialog().getByLabel('Nombre').waitFor();
   check('edit: name locked', await dialog().getByLabel('Nombre').isDisabled());
   await dialog().getByRole('tab', { name: 'Comandos' }).click();
-  const hookValue = await dialog().getByLabel('Comando al iniciar el canal').inputValue();
+  const hookValue = await dialog().getByLabel('Comando al empezar la señal').inputValue();
   check('edit: hook command loaded from server (runOnOnline)', /scale=-2:720/.test(hookValue));
-  await dialog().getByRole('tab', { name: 'Fuente' }).click();
+  await dialog().getByRole('tab', { name: 'Entrada' }).click();
   check('edit: SRT passphrase split out of the source URL', (await dialog().getByLabel('Dirección', { exact: true }).inputValue()) === 'srt://127.0.0.1:3333');
   await dialog().getByRole('tab', { name: 'Seguridad SRT' }).click();
-  await dialog().getByLabel('Passphrase para leer').fill('lectura-1234567');
+  await dialog().getByLabel('Contraseña para ver').fill('lectura-1234567');
   await dialog().getByRole('button', { name: 'Guardar' }).click();
-  await page.waitForSelector('text=Canal guardado');
+  await page.waitForSelector('text=Ruta guardada');
   await page.getByRole('button', { name: 'Editar', exact: true }).click();
   await dialog().getByRole('tab', { name: 'Seguridad SRT' }).click();
-  check('edit: saved value persisted', (await dialog().getByLabel('Passphrase para leer').inputValue()) === 'lectura-1234567');
+  check('edit: saved value persisted', (await dialog().getByLabel('Contraseña para ver').inputValue()) === 'lectura-1234567');
   // the overlay brings its own "Cancelar": the editor must not add a second one
   const cancels = dialog().getByRole('button', { name: 'Cancelar' });
   check('edit: one Cancelar button in the footer', (await cancels.count()) === 1, String(await cancels.count()));
@@ -111,7 +114,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await page.screenshot({ path: SHOTS + '/p3-detail-desktop.png' });
   await page.getByRole('button', { name: 'Quitar', exact: true }).click();
   await page.getByRole('alertdialog', { name: 'Quitar destino' }).getByRole('button', { name: 'Quitar' }).click();
-  await page.waitForSelector('text=Este canal no se envía a ningún destino.');
+  await page.waitForSelector('text=Esta ruta no se envía a ningún destino.');
   check('multistream: remove asks for confirmation and removes', true);
 
   // ---- transcode wizard from the detail of the new channel ----
@@ -132,22 +135,22 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   // ---- dynamic channel: edit creates its configuration ----
   await page.goto(URL + '#/channels/canal65');
   await page.getByRole('button', { name: 'Editar', exact: true }).click();
-  await page.waitForSelector('text=Este canal lo creó MediaMTX');
+  await page.waitForSelector('text=Esta ruta se creó sola');
   check('dynamic channel: editor warns and creates configuration', true);
   await dialog().getByRole('button', { name: 'Guardar' }).click();
   await dialog().waitFor({ state: 'hidden', timeout: 10000 });
   check('dynamic channel: saving is not rejected as a duplicate', true);
-  await page.waitForFunction(() => !document.body.innerText.includes('Dinámico'), null, { timeout: 10000 });
+  await page.waitForFunction(() => !document.body.innerText.includes('Temporal'), null, { timeout: 10000 });
   check('dynamic channel becomes configured after saving', true);
 
   // ---- delete ----
   await page.goto(URL + '#/channels/prueba_hls');
   await page.getByRole('button', { name: 'Eliminar', exact: true }).click();
-  const del = page.getByRole('alertdialog', { name: 'Eliminar canal' });
+  const del = page.getByRole('alertdialog', { name: 'Eliminar ruta' });
   await del.waitFor();
   check('delete asks for confirmation', (await del.innerText()).includes('prueba_hls'));
   await del.getByRole('button', { name: 'Eliminar' }).click();
-  await page.waitForSelector('text=Canal eliminado');
+  await page.waitForSelector('text=Ruta eliminada');
   await page.waitForSelector('h1:has-text("Rutas")');
   await page.waitForTimeout(600);
   check('deleted channel is gone from the list', !(await list()).includes('prueba_hls'));
@@ -173,7 +176,7 @@ const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
   await m.goto(URL + '#/channels'); // the sample data button lives in Rutas when there is no server
   await m.getByRole('button', { name: 'Probar con datos de ejemplo' }).click();
   await m.waitForSelector('text=/3 de 5 en vivo/', { timeout: 10000 });
-  await m.getByRole('button', { name: 'Nuevo canal', exact: true }).last().click();
+  await m.getByRole('button', { name: 'Nueva ruta', exact: true }).last().click();
   await m.getByRole('dialog').waitFor();
   await m.waitForTimeout(600);
   await m.screenshot({ path: SHOTS + '/p3-editor-mobile.png' });

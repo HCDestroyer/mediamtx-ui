@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildReadUrls, hostOf, parsePort, readPorts } from "./urls";
+import { buildPublishUrls, buildReadUrls, hostOf, parsePort, readPorts } from "./urls";
 
 const defaults = {
   rtsp: true, rtspAddress: ":8554", rtspsAddress: ":8322", rtspEncryption: "no",
@@ -73,5 +73,16 @@ describe("buildReadUrls", () => {
     expect(hostOf("https://panel.example.net")).toBe("panel.example.net");
     expect(hostOf("http://[fd00::2]:9997")).toBe("[fd00::2]");
     expect(hostOf("nonsense")).toBe("");
+  });
+});
+
+describe("buildPublishUrls", () => {
+  it("gives the addresses to send to, without HLS", () => {
+    expect(Object.fromEntries(buildPublishUrls("10.0.0.1", "canal63", readPorts(defaults)).map((u) => [u.protocol, u.url]))).toEqual({
+      rtsp: "rtsp://10.0.0.1:8554/canal63",
+      rtmp: "rtmp://10.0.0.1:1935/canal63",
+      srt: "srt://10.0.0.1:8890?streamid=publish:canal63",
+      webrtc: "http://10.0.0.1:8889/canal63/publish",
+    });
   });
 });

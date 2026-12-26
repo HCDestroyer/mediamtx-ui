@@ -1,15 +1,14 @@
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { StickyBar } from "../components/StickyBar";
 import { Alert, Button, Card, EmptyState, SearchField, Skeleton, Table, Tabs, useOverlayState } from "@heroui/react";
-import { ArrowDown, ArrowUp, Eye, FileText, Plus, Radio, Shuffle } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleHelp, Eye, FileText, Plus, Radio, Shuffle } from "lucide-react";
 import { PathEditor } from "../components/PathEditor";
 import { TranscodeWizard } from "../components/TranscodeWizard";
-import { ChannelStatusChip, DynamicChip, videoSummary } from "../components/ChannelChips";
+import { ChannelStatusChip, DynamicChip, OriginText, videoSummary } from "../components/ChannelChips";
 import { CopyUrlMenu } from "../components/CopyUrlMenu";
+import { RouteGuide } from "../components/RouteAddresses";
 import { KpiCard } from "../components/KpiCard";
 import { formatAgo, formatMbps } from "../core/format";
-import { maskUrlSecrets } from "../core/mask";
-import { sourceLabel } from "../core/mediamtx/labels";
 import type { Channel } from "../core/mediamtx/types";
 import { useChannelsFeed } from "../store/channels";
 import { useServers } from "../store/servers";
@@ -83,6 +82,7 @@ export default function ChannelsPage() {
   const editor = useOverlayState();
   const wizard = useOverlayState();
   const exporter = useOverlayState();
+  const guide = useOverlayState();
 
   const rows = useMemo(
     () => applyFilter(data.channels, filter, deferredQuery),
@@ -122,15 +122,17 @@ export default function ChannelsPage() {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-       <div>
+       <div className="min-w-0 max-w-2xl">
         <h1 className="page-title">{t.channels.title}</h1>
+        <p className="mt-1">{t.routes.intro}</p>
         <p className="mt-1 text-sm text-[var(--muted)]">
           {loading
             ? t.channels.connecting
             : `${fmt(t.channels.liveOf, { live: summary.live, total: summary.total })} · ${fmt(t.channels.updated, { ago: formatAgo(data.updatedAt, now) })} · ${fmt(t.channels.refreshEvery, { n: pollMs / 1000 })}`}
         </p>
        </div>
-       <div className="flex gap-2">
+       <div className="flex flex-wrap gap-2">
+        <Button variant="ghost" onPress={guide.open} data-testid="route-how"><CircleHelp size={16} aria-hidden />{t.routes.how}</Button>
         <Button variant="ghost" onPress={exporter.open} isDisabled={connecting} className="max-lg:hidden">
           <FileText size={16} aria-hidden />
           {t.unsaved.export}
@@ -158,6 +160,7 @@ export default function ChannelsPage() {
       </Button>
       <PathEditor state={editor} target={{ kind: "new" }} />
       <TranscodeWizard state={wizard} />
+      <RouteGuide state={guide} />
       {exporter.isOpen && server ? (
         <Suspense fallback={null}>
           <ExportDialog state={exporter} serverName={label(server)} />
@@ -248,13 +251,10 @@ type Rates = ReturnType<typeof useChannelsFeed>["data"]["rates"];
 
 function ChannelName({ channel }: { channel: Channel }) {
   return (
-    <div className="flex min-w-0 flex-col">
-      <span className="flex items-center gap-2">
-        <span className="truncate font-semibold">{channel.name}</span>
-        <DynamicChip kind={channel.kind} />
-      </span>
-      <span className="truncate text-xs text-[var(--muted)]">{channel.source ? (channel.source.id.includes("://") ? maskUrlSecrets(channel.source.id) : sourceLabel(channel.source.type)) : "—"}</span>
-    </div>
+    <span className="flex flex-wrap items-center gap-2">
+      <span className="font-semibold [overflow-wrap:anywhere]">{channel.name}</span>
+      <DynamicChip kind={channel.kind} />
+    </span>
   );
 }
 
@@ -268,6 +268,7 @@ function ChannelTable({ rows, rates }: { rows: Channel[]; rates: Rates }) {
         >
           <Table.Header>
             <Table.Column isRowHeader id="name">{t.channels.colChannel}</Table.Column>
+            <Table.Column id="origin">{t.routes.colOrigin}</Table.Column>
             <Table.Column id="status">{t.channels.colStatus}</Table.Column>
             <Table.Column id="video">{t.channels.colVideo}</Table.Column>
             <Table.Column id="readers" className="text-end">{t.channels.colReaders}</Table.Column>
@@ -281,6 +282,7 @@ function ChannelTable({ rows, rates }: { rows: Channel[]; rates: Rates }) {
               return (
                 <Table.Row id={channel.name}>
                   <Table.Cell><ChannelName channel={channel} /></Table.Cell>
+                  <Table.Cell><OriginText channel={channel} /></Table.Cell>
                   <Table.Cell><ChannelStatusChip live={channel.live} /></Table.Cell>
                   <Table.Cell>{videoSummary(channel)}</Table.Cell>
                   <Table.Cell className="tabular text-end">{channel.live ? channel.readerCount : "—"}</Table.Cell>
@@ -311,18 +313,15 @@ function ChannelCard({ channel, rate }: { channel: Channel; rate: { inMbps: numb
           </a>
           <ChannelStatusChip live={channel.live} />
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--muted)]">
-          {channel.live ? (
-            <>
+        <div className="text-sm"><OriginText channel={channel} /></div>
+        {channel.live ? (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--muted)]">
               <span>{videoSummary(channel)}</span>
               <span className="inline-flex items-center gap-1"><Eye size={12} aria-hidden />{channel.readerCount}</span>
               <span className="tabular inline-flex items-center gap-1"><ArrowDown size={12} aria-hidden />{formatMbps(rate?.inMbps)}</span>
               <span className="tabular inline-flex items-center gap-1"><ArrowUp size={12} aria-hidden />{formatMbps(rate?.outMbps)}</span>
-            </>
-          ) : (
-            <span>{t.channels.statusOffline}</span>
-          )}
-        </div>
+          </div>
+        ) : null}
       </Card.Content>
     </Card>
   );

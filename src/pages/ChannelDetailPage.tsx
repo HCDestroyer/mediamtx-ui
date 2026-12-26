@@ -2,15 +2,14 @@ import { Button, Card, Chip, EmptyState, Skeleton, useOverlayState } from "@hero
 import { ArrowDown, ArrowLeft, ArrowUp, Film, Pencil, Shuffle, Trash2, Volume2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { ChannelPreview } from "../components/ChannelPreview";
-import { ChannelStatusChip, DynamicChip } from "../components/ChannelChips";
-import { CopyUrlMenu } from "../components/CopyUrlMenu";
+import { ChannelStatusChip, DynamicChip, OriginText } from "../components/ChannelChips";
 import { DeleteChannelDialog } from "../components/DeleteChannelDialog";
 import { ForwardCard } from "../components/ForwardCard";
+import { AddressesCard } from "../components/RouteAddresses";
 import { PathEditor } from "../components/PathEditor";
 import { TranscodeWizard } from "../components/TranscodeWizard";
 import { formatBytes, formatMbps, formatSince } from "../core/format";
-import { maskUrlSecrets } from "../core/mask";
-import { readerLabel, sourceLabel } from "../core/mediamtx/labels";
+import { originOf, readerLabel } from "../core/mediamtx/labels";
 import type { Track } from "../core/mediamtx/types";
 import { fmt, t } from "../i18n/es";
 import { useChannelsFeed } from "../store/channels";
@@ -85,11 +84,6 @@ export default function ChannelDetailPage({ name }: { name: string }) {
             <ChannelStatusChip live={channel.live} />
             <DynamicChip kind={channel.kind} />
           </div>
-          <p className="mt-1 text-sm text-[var(--muted)]">
-            {channel.source
-              ? `${sourceLabel(channel.source.type)}${channel.source.id ? ` · ${maskUrlSecrets(channel.source.id)}` : ""}`
-              : t.detail.noOrigin}
-          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onPress={editor.open}>
@@ -100,7 +94,6 @@ export default function ChannelDetailPage({ name }: { name: string }) {
             <Shuffle size={16} aria-hidden />
             {t.transcode.open}
           </Button>
-          <CopyUrlMenu channel={channel.name} />
         </div>
       </div>
       <PathEditor state={editor} target={{ kind: "edit", name: channel.name }} />
@@ -134,10 +127,13 @@ export default function ChannelDetailPage({ name }: { name: string }) {
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
+          <AddressesCard key={channel.name} name={channel.name} live={channel.live} fetched={channel.source ? originOf(channel.source.type).how === "pulled" : false} />
+
           <Card>
             <Card.Header><Card.Title>{t.detail.status}</Card.Title></Card.Header>
             <Card.Content>
               <dl className="divide-y divide-[var(--border)]">
+                <Row label={t.routes.colOrigin}>{channel.source ? <OriginText channel={channel} /> : t.detail.noOrigin}</Row>
                 <Row label={t.detail.kind}>{channel.kind === "dynamic" ? t.detail.kindDynamic : t.detail.kindConfigured}</Row>
                 {channel.live ? (
                   <>
