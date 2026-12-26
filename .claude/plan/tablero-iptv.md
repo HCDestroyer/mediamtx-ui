@@ -376,7 +376,7 @@ Hecho cuando: **un espectador OTT se reparte entre dos bordes según la carga, y
 - [ ] Probar Nodo Enlace con vMix, con tarjetas AMD e Intel, y con un módem o teléfono por USB
 - [x] Nodo Enlace 0.2.0 publicado en la v0.16.0 (2026-12-25) y en Descargas del sitio, para Windows y Linux
 - [x] La pérdida por varios enlaces contaba como perdidos los paquetes que solo llegaban tarde, y una pérdida suelta como dos (en main, después de la v0.16.0)
-- [~] Transmitir desde un iPhone con una app SRTLA por Wi‑Fi y datos móviles: recepción y configuración listas, falta la prueba con el teléfono
+- [x] Transmitir desde un iPhone con una app SRTLA por Wi‑Fi y datos móviles (2026-12-26): apagar el Wi‑Fi a mitad de la transmisión no la corta, y al volver se suma solo
 - [ ] El QR de la guía «Cómo transmitir» para el teléfono: dar la configuración completa de la app, con el motor SRT que acepta contraseña
 - [ ] Idea: Nodo Enlace para Android, para transmitir desde el teléfono por Wi‑Fi y datos móviles a la vez
 - [ ] Idea: estudio propio (escenas y mezcla). OBS Rust (GPL‑2.0) y midulive (GPL‑3.0, solo macOS) no pueden entrar en Nodo cerrado: ni copiar ni leer su código para rehacerlo. Smelter pide licencia comercial en vivo. Piezas que sí: Open Live Studio (MIT, web), wgpu y windows-capture (Windows), RootEncoder (Apache‑2.0, Android)
