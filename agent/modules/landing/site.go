@@ -51,6 +51,7 @@ func (m *Module) siteRoutes(mux *http.ServeMux) {
 	files := distFS()
 	static := http.StripPrefix("/sitio", web.NewHandler(files))
 	mux.HandleFunc("GET /{$}", m.serveIndex)
+	m.legalRoutes(mux)
 	// GET /panel/{$} alone would make the mux send /panel to /panel/ (and back): /panel gets its own exact route,
 	// the panel's index.html as the core's catch-all would serve it.
 	mux.HandleFunc("GET /panel", func(w http.ResponseWriter, r *http.Request) {

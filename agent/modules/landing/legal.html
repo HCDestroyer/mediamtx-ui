@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>{{.Title}} — {{.Brand}}</title>
+<link rel="icon" type="image/svg+xml" href="/sitio/favicon.svg" />
+<style>
+:root{color-scheme:dark}
+body{margin:0;background:#0b0c0f;color:#e8eaee;font:17px/1.65 system-ui,"Segoe UI",sans-serif;overflow-wrap:anywhere}
+main{max-width:44rem;margin:0 auto;padding:2.5rem 1.25rem 4rem}
+h1{font-size:2rem;line-height:1.2;margin:1.5rem 0 .25rem}
+h2{font-size:1.25rem;line-height:1.3;margin:2.25rem 0 .5rem}
+p,ul,ol{margin:.6rem 0}ul,ol{padding-left:1.4rem}li{margin:.35rem 0}
+a{color:#b8ff3d}.quiet{color:#9aa1ad}
+nav{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem}
+</style>
+</head>
+<body><main>
+<nav aria-label="Páginas"><a href="/">{{.Brand}}</a><a href="/privacidad">Privacidad</a><a href="/terminos">Términos</a><a href="/eliminar-datos">Eliminar mis datos</a></nav>
+<h1>{{.Title}}</h1>
+<p class="quiet">Última actualización: {{.Updated}}</p>
+{{if eq .Page "privacidad"}}
+<p>Esta política explica qué datos usa {{.Brand}} en este sitio y cuando conectas una cuenta de Facebook o de YouTube para transmitir en vivo desde el panel de {{.Brand}} o desde Nodo Estudio.</p>
+<h2>Cuando conectas Facebook</h2>
+<p>Lo haces tú, desde el panel, y aceptas los permisos en Facebook. {{.Brand}} recibe y guarda, de cada página que autorices:</p>
+<ul><li>su nombre y su identificador;</li><li>el permiso de acceso que entrega Facebook para publicar en ella.</li></ul>
+<p>Con eso, y solo cuando tú transmites, {{.Brand}} abre el video en vivo en tu página, pone el título y la descripción que escribiste, lo ofrece a otras páginas si lo pides, lee cuántas personas lo ven y lo cierra al terminar. No guardamos tu contraseña, tus mensajes, tu lista de amigos ni datos de quienes te ven o te siguen.</p>
+<h2>Cuando conectas YouTube</h2>
+<p>{{.Brand}} usa los servicios de la API de YouTube. Guarda el nombre y el identificador de tu canal y el permiso de acceso que entrega Google, y los usa solo para crear, actualizar, medir y cerrar tus transmisiones en vivo. Se aplican también la <a href="https://policies.google.com/privacy">Política de Privacidad de Google</a> y los <a href="https://www.youtube.com/t/terms">Términos del Servicio de YouTube</a>. Puedes retirar el permiso en cualquier momento en <a href="https://myaccount.google.com/permissions">tu cuenta de Google</a>.</p>
+<h2>Lo que queda de cada transmisión</h2>
+<p>El título, la fecha, la duración, cuántas personas la vieron a la vez y si hubo cortes. Son cifras: no dicen quién la vio.</p>
+<h2>Cuando nos escribes o haces un pedido aquí</h2>
+<p>Guardamos lo que pones en el formulario (nombre, empresa, correo, teléfono y mensaje) y, si lo envías, el comprobante de pago. Sirve para responderte y atender el pedido. Este sitio no usa publicidad ni rastreadores de terceros.</p>
+<h2>Dónde se guardan y con quién se comparten</h2>
+<p>Los permisos de Facebook y de YouTube se guardan en el servidor de {{.Brand}} donde los conectaste. No vendemos ni cedemos tus datos, ni los usamos para publicidad. Solo viajan a la plataforma que elegiste, para transmitir, o a una autoridad si la ley lo exige.</p>
+<h2>Cuánto tiempo</h2>
+<p>El permiso de una cuenta se borra en cuanto la desconectas. Los datos del formulario y de los pedidos se guardan mientras hagan falta para atenderte, o hasta que pidas borrarlos.</p>
+<h2>Tus derechos</h2>
+<p>Puedes pedir ver, corregir o borrar tus datos. En <a href="/eliminar-datos">Eliminar mis datos</a> están los pasos.</p>
+{{else if eq .Page "terminos"}}
+<p>Estos términos se aplican al usar {{.Brand}} para transmitir en vivo a Facebook, YouTube u otras plataformas.</p>
+<h2>Tu cuenta y tus páginas</h2>
+<p>Conecta solo cuentas, canales y páginas que administres. Tú decides cuándo empieza y termina cada transmisión, y puedes desconectarlas cuando quieras.</p>
+<h2>Lo que transmites</h2>
+<p>Eres responsable de tu contenido. Transmite solo lo que tengas derecho a mostrar, y respeta la ley y las normas de cada plataforma: pueden cortar una transmisión o bloquear una cuenta, y eso no depende de nosotros. Al usar YouTube aceptas también los <a href="https://www.youtube.com/t/terms">Términos del Servicio de YouTube</a>.</p>
+<h2>El servicio</h2>
+<p>Trabajamos para que funcione sin cortes, pero depende también de tu conexión, de la señal que envías y de las plataformas, que pueden cambiar o fallar. Podemos suspender un uso que dañe el servicio, a otras personas o que incumpla la ley.</p>
+<h2>Programas</h2>
+<p>Nodo Estudio es un programa libre, con su propia licencia, y se entrega sin garantía.</p>
+<h2>Tus datos</h2>
+<p>Los explicamos en la <a href="/privacidad">política de privacidad</a>.</p>
+{{else}}
+<h2>Si conectaste Facebook</h2>
+<ol><li>En el panel de {{.Brand}}, abre <strong>Retransmisión</strong> y luego <strong>Destinos</strong>.</li><li>Elimina los destinos que usen la página, o cámbialos a otra.</li><li>En «Cuentas conectadas», abre el menú de la página y elige <strong>Desconectar</strong>. Su nombre, su identificador y su permiso se borran en ese momento.</li><li>Para retirar también el permiso en Facebook: Configuración y privacidad, Configuración, <strong>Integraciones comerciales</strong>, busca la aplicación y elimínala.</li></ol>
+<h2>Si conectaste YouTube</h2>
+<p>Los pasos son los mismos. Al desconectar, {{.Brand}} pide además a Google que retire el permiso. Puedes comprobarlo en <a href="https://myaccount.google.com/permissions">tu cuenta de Google</a>.</p>
+<h2>Si no tienes acceso al panel, o nos escribiste por este sitio</h2>
+<p>Pídelo por cualquiera de los datos de contacto de abajo. Di el nombre de la página, el canal o el correo que usaste. Borramos los datos en un máximo de 30 días y te avisamos al terminar.</p>
+<p>Los videos que ya publicaste están en Facebook o en YouTube: se borran allí.</p>
+{{end}}
+<h2>Contacto</h2>
+<p>{{.Brand}}{{with .Address}}, {{.}}{{end}}.{{with .Email}}<br />Correo: <a href="mailto:{{.}}">{{.}}</a>{{end}}{{with .Phone}}<br />Teléfono: {{.}}{{end}}{{if not (or .Email .Phone)}}<br /><a href="/#contacto">Formulario de contacto</a>{{end}}</p>
+</main></body></html>

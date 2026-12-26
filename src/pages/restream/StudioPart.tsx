@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Card, useOverlayState } from "@heroui/react";
+import { Button, useOverlayState } from "@heroui/react";
 import { Clapperboard, Unplug } from "lucide-react";
 import { ResponsiveOverlay } from "../../components/ResponsiveOverlay";
 import type { RestreamApi, StudioInvite } from "../../core/agent/restream";
@@ -16,7 +16,7 @@ function seenText(iso: string | undefined): string {
 }
 
 /** The studios that handle a broadcast from another computer: connect one, and take it away. */
-export function StudioCard({ api, id, server }: { api: RestreamApi; id: string; server: string }) {
+export function StudioPart({ api, id, server }: { api: RestreamApi; id: string; server: string }) {
   const { data, reload } = useLoad(useCallback(() => api.studios(), [api]), 5000);
   const [invite, setInvite] = useState<StudioInvite | null>(null);
   const [left, setLeft] = useState(0);
@@ -57,9 +57,8 @@ export function StudioCard({ api, id, server }: { api: RestreamApi; id: string; 
   };
   const code = invite ? `${invite.code.slice(0, 4)}-${invite.code.slice(4)}` : "";
   return (
-    <Card data-testid="restream-studio">
-      <Card.Header><Card.Title>{S.title}</Card.Title></Card.Header>
-      <Card.Content className="flex flex-col gap-4">
+    <section className="flex flex-col gap-3" data-testid="restream-studio">
+        <h3 className="text-sm font-semibold">{S.title}</h3>
         <p className="text-sm text-[var(--muted)]">{S.help}</p>
         {mine.length ? (
           <ul className="flex flex-col gap-3">
@@ -76,7 +75,6 @@ export function StudioCard({ api, id, server }: { api: RestreamApi; id: string; 
           </ul>
         ) : null}
         <Button variant="secondary" className="self-start" isPending={busy} onPress={() => void connect()} data-testid="restream-studio-connect">{S.connect}</Button>
-      </Card.Content>
       {show.isOpen && invite ? (
         <ResponsiveOverlay state={show} title={S.connect} size="md" cancel={false}
           footer={<Button variant={entered ? "primary" : "secondary"} onPress={() => show.close()}>{S.close}</Button>}>
@@ -98,6 +96,6 @@ export function StudioCard({ api, id, server }: { api: RestreamApi; id: string; 
         </ResponsiveOverlay>
       ) : null}
       <Confirm state={del} title={fmt(S.removeTitle, { name: target?.name ?? "" })} body={S.removeBody} action={X.remove} onConfirm={() => void remove()} />
-    </Card>
+    </section>
   );
 }

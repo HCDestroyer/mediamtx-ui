@@ -167,6 +167,9 @@ export function Field({ label, value, onChange, type = "text", required, autoCom
   );
 }
 
+/** Pages of the server, not of this application. */
+const LEGAL = [["/privacidad", "Privacidad"], ["/terminos", "Términos"], ["/eliminar-datos", "Eliminar mis datos"]] as const;
+
 export function Footer({ content, links }: { content: LandingContent; links: NavLink[] }) {
   return (
     <footer className="border-t border-white/10 bg-black/30">
@@ -194,6 +197,13 @@ export function Footer({ content, links }: { content: LandingContent; links: Nav
               <li key={i}>
                 <a href={l.url} className="break-words text-slate-400 transition hover:text-white">
                   {l.label}
+                </a>
+              </li>
+            ))}
+            {LEGAL.map(([href, label]) => (
+              <li key={href}>
+                <a href={href} className="text-slate-400 transition hover:text-white">
+                  {label}
                 </a>
               </li>
             ))}

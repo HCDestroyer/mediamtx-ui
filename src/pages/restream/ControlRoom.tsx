@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Button, Card, Switch, toast, useOverlayState } from "@heroui/react";
-import { ArrowLeft, BadgeCheck, CircleAlert, Clock, ExternalLink, Eye, Info, MonitorPlay, Pencil, TriangleAlert, Upload } from "lucide-react";
+import { ArrowLeft, BadgeCheck, CircleAlert, Clock, ExternalLink, Eye, Info, ListChecks, MonitorPlay, Pencil, Plus, Settings2, TriangleAlert, Upload } from "lucide-react";
 import { KpiCard } from "../../components/KpiCard";
 import { EmptyView } from "../../components/StateViews";
 import type { AgentClient } from "../../core/agent/api";
@@ -12,8 +12,9 @@ import { fmt } from "../../i18n/es";
 import { hrefFor } from "../../router";
 import { useLoad } from "../radio/common";
 import { BroadcastForm, WordsFields } from "./BroadcastForm";
+import { DestinationForm } from "./DestinationForm";
 import { Picture, StartStop } from "./LiveView";
-import { StudioCard } from "./StudioCard";
+import { StudioPart } from "./StudioPart";
 import { TimeLine } from "./charts";
 import { Pick, PlatformTile, StateChip, TargetChip, X, sayError, whenText } from "./common";
 
@@ -43,8 +44,8 @@ function quickKey(q: RestreamQuality | undefined): string {
   return QUICK.find(([, x]) => x.mode === q.mode && x.height === q.height && !q.kbps && !q.fps && !q.vertical && !q.gpu)?.[0] ?? "own";
 }
 
-function DestinationRow({ b, target, dest, busy, onToggle, onQuality }: {
-  b: RestreamBroadcastView; target: RestreamTarget; dest: RestreamDestination; busy: boolean; onToggle: (on: boolean) => void; onQuality: (q: RestreamQuality | undefined) => void;
+function DestinationRow({ b, target, dest, busy, onToggle, onQuality, onEdit }: {
+  b: RestreamBroadcastView; target: RestreamTarget; dest: RestreamDestination; busy: boolean; onToggle: (on: boolean) => void; onQuality: (q: RestreamQuality | undefined) => void; onEdit: () => void;
 }) {
   const s = b.status.targets[dest.id];
   const out = b.status.outputs.find((o) => o.targets.includes(dest.id));
@@ -67,6 +68,7 @@ function DestinationRow({ b, target, dest, busy, onToggle, onQuality }: {
           </p>
         </div>
         {state ? <TargetChip state={state} /> : null}
+        <Button isIconOnly size="sm" variant="ghost" aria-label={`${X.edit} ${dest.name}`} onPress={onEdit} data-testid="restream-target-edit"><Pencil size={15} aria-hidden /></Button>
         <Switch isSelected={!target.off} isDisabled={busy} onChange={onToggle} aria-label={dest.name}><Switch.Content><Switch.Control><Switch.Thumb /></Switch.Control></Switch.Content></Switch>
       </div>
       {!target.off ? (
@@ -148,7 +150,18 @@ function Charts({ api, id }: { api: RestreamApi; id: string }) {
   );
 }
 
-function BackupCard({ b, names, onEdit }: { b: RestreamBroadcastView; names: Record<string, string>; onEdit: (p: FormPart) => void }) {
+/** One of the things that are set once and seldom touched. */
+function Part({ title, onEdit, children }: { title: string; onEdit: () => void; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2 border-b border-[var(--border)] pb-4">
+      <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">{title}</h3>
+        <Button size="sm" variant="ghost" aria-label={`${X.edit}: ${title}`} onPress={onEdit}><Pencil size={14} aria-hidden /> {X.edit}</Button></div>
+      {children}
+    </section>
+  );
+}
+
+function BackupPart({ b, names, onEdit }: { b: RestreamBroadcastView; names: Record<string, string>; onEdit: (p: FormPart) => void }) {
   const list = [
     { id: "main", text: C_from.main, what: names[b.source.id] ?? b.source.id },
     ...(b.backup.source.id ? [{ id: "spare", text: C_from.spare, what: names[b.backup.source.id] ?? b.backup.source.id }] : []),
@@ -156,10 +169,7 @@ function BackupCard({ b, names, onEdit }: { b: RestreamBroadcastView; names: Rec
   ];
   const now = b.status.from || "";
   return (
-    <Card>
-      <Card.Header className="flex flex-row items-center justify-between gap-2"><Card.Title>{C.backup}</Card.Title>
-        <Button size="sm" variant="ghost" onPress={() => onEdit("backup")}><Pencil size={14} aria-hidden /> {X.edit}</Button></Card.Header>
-      <Card.Content className="flex flex-col gap-2">
+    <Part title={C.backup} onEdit={() => onEdit("backup")}>
         {list.length === 1 ? <p className="text-sm text-[var(--muted)]">{C.backupNone}</p> : (
           <ol className="flex flex-col gap-2">
             {list.map((x, i) => (
@@ -170,8 +180,7 @@ function BackupCard({ b, names, onEdit }: { b: RestreamBroadcastView; names: Rec
             ))}
           </ol>
         )}
-      </Card.Content>
-    </Card>
+    </Part>
   );
 }
 const C_from = X.from;
@@ -179,7 +188,8 @@ const C_from = X.from;
 /** Everything about one broadcast: what goes out, how each platform gets it, its words, its backup and its numbers. */
 export function ControlRoom({ api, client, overview, id, reload }: { api: RestreamApi; client: AgentClient; overview: RestreamOverview; id: string; reload: () => void }) {
   const form = useOverlayState();
-  const [part, setPart] = useState<FormPart>("source");
+  const [part, setPart] = useState<FormPart | undefined>();
+  const [target, setTarget] = useState<RestreamDestination | null | undefined>();
   const [busy, setBusy] = useState("");
   const sources = useLoad(useCallback(() => api.sources(), [api]));
   const names = useMemo(() => Object.fromEntries((sources.data?.services ?? []).map((s) => [s.id, s.name])), [sources.data]);
@@ -192,7 +202,7 @@ export function ControlRoom({ api, client, overview, id, reload }: { api: Restre
   const on = isOn(s);
   const hints = hintsOf(b, overview.destinations);
   const eyes = viewersOf(s);
-  const edit = (p: FormPart) => { setPart(p); form.open(); };
+  const edit = (p?: FormPart) => { setPart(p); form.open(); };
   const change = async (dest: string, act: () => Promise<unknown>, said?: string) => {
     setBusy(dest);
     try {
@@ -214,7 +224,7 @@ export function ControlRoom({ api, client, overview, id, reload }: { api: Restre
           <h1 className="page-title min-w-0 break-words">{b.name}</h1>
           <StateChip status={s} />
           <div className="ml-auto flex gap-2">
-            <Button variant="secondary" onPress={() => edit("source")} data-testid="restream-edit"><Pencil size={14} aria-hidden /> {X.edit}</Button>
+            <Button variant="secondary" onPress={() => edit()} data-testid="restream-edit"><Settings2 size={14} aria-hidden /> {C.settings}</Button>
             <StartStop api={api} broadcast={b} onDone={reload} />
           </div>
         </div>
@@ -239,15 +249,21 @@ export function ControlRoom({ api, client, overview, id, reload }: { api: Restre
           </Card>
           <Card>
             <Card.Header className="flex flex-row items-center justify-between gap-2"><Card.Title>{C.destinations}</Card.Title>
-              <Button size="sm" variant="ghost" onPress={() => edit("targets")}><Pencil size={14} aria-hidden /> {X.edit}</Button></Card.Header>
+              {b.targets.length ? <Button size="sm" variant="ghost" onPress={() => edit("targets")} data-testid="restream-choose"><ListChecks size={15} aria-hidden /> {C.choose}</Button> : null}</Card.Header>
             <Card.Content>
-              {b.targets.length === 0 ? <p className="text-sm text-[var(--muted)]">{C.noDestinations}</p> : (
+              {b.targets.length === 0 ? (
+                <div className="flex flex-col items-start gap-3">
+                  <p className="text-sm text-[var(--muted)]">{C.noDestinations}</p>
+                  {overview.destinations.length ? <Button variant="primary" onPress={() => edit("targets")}><ListChecks size={16} aria-hidden /> {C.choose}</Button>
+                    : <Button variant="primary" onPress={() => setTarget(null)}><Plus size={16} aria-hidden /> {X.form.addTarget}</Button>}
+                </div>
+              ) : (
                 <ul>
                   {b.targets.map((x) => {
                     const d = overview.destinations.find((y) => y.id === x.id);
                     return d ? <DestinationRow key={x.id} b={b} target={x} dest={d} busy={busy === x.id}
                       onToggle={(v) => void change(x.id, () => api.setTarget(b.id, x.id, !v), fmt(v ? C.turnedOn : C.turnedOff, { name: d.name }))}
-                      onQuality={(q) => void change(x.id, () => api.saveBroadcast(withQuality(x.id, q)), X.saved)} /> : null;
+                      onQuality={(q) => void change(x.id, () => api.saveBroadcast(withQuality(x.id, q)), X.saved)} onEdit={() => setTarget(d)} /> : null;
                   })}
                 </ul>
               )}
@@ -255,30 +271,35 @@ export function ControlRoom({ api, client, overview, id, reload }: { api: Restre
           </Card>
         </div>
         <div className="flex min-w-0 flex-col gap-6">
-          <Card data-testid="restream-health">
+          {on ? <Card data-testid="restream-health">
             <Card.Header><Card.Title>{C.health}</Card.Title></Card.Header>
             <Card.Content>
-              {!on ? <p className="text-sm text-[var(--muted)]">{C.offHealth}</p> : hints.length ? <ul className="flex flex-col gap-3">{hints.map((h, i) => <HintRow key={i} hint={h} />)}</ul>
+              {hints.length ? <ul className="flex flex-col gap-3">{hints.map((h, i) => <HintRow key={i} hint={h} />)}</ul>
                 : <p className="flex items-center gap-2 text-sm"><BadgeCheck size={16} aria-hidden className="text-[var(--success)]" /> {C.allGood}</p>}
             </Card.Content>
-          </Card>
+          </Card> : null}
           <WordsCard key={b.id} api={api} b={b} onSaved={reload} />
-          <StudioCard api={api} id={b.id} server={client.baseUrl || window.location.origin} />
-          <BackupCard b={b} names={names} onEdit={edit} />
           <Card>
-            <Card.Header className="flex flex-row items-center justify-between gap-2"><Card.Title>{C.schedule}</Card.Title>
-              <Button size="sm" variant="ghost" onPress={() => edit("schedule")}><Pencil size={14} aria-hidden /> {X.edit}</Button></Card.Header>
-            <Card.Content className="flex flex-col gap-1 text-sm">
+            <Card.Header><Card.Title>{C.more}</Card.Title></Card.Header>
+            <Card.Content className="flex flex-col gap-4">
+              <BackupPart b={b} names={names} onEdit={edit} />
+              <Part title={C.schedule} onEdit={() => edit("schedule")}>
+                <div className="flex flex-col gap-1 text-sm">
               {(b.schedule ?? []).length === 0 ? <p className="text-[var(--muted)]">{C.noSchedule}</p> : (b.schedule ?? []).map((x, i) => (
                 <p key={i} className="flex flex-wrap justify-between gap-x-3"><span>{x.date || [1, 2, 3, 4, 5, 6, 0].filter((d) => x.days?.includes(d)).map((d) => X.form.days[d]).join(" ")}</span><span className="tabular-nums">{x.from}–{x.to}</span></p>
               ))}
               {!on && s.next ? <p className="text-[var(--muted)]">{fmt(X.live.nextSlot, { time: whenText(s.next) })}</p> : null}
+                </div>
+              </Part>
+              <StudioPart api={api} id={b.id} server={client.baseUrl || window.location.origin} />
             </Card.Content>
           </Card>
         </div>
       </div>
       {on ? <Charts api={api} id={b.id} /> : null}
-      {form.isOpen ? <BroadcastForm key={part} api={api} client={client} state={form} broadcast={b} overview={overview} start={part} onSaved={reload} onDestinations={reload} /> : null}
+      {form.isOpen ? <BroadcastForm key={part ?? "all"} api={api} client={client} state={form} broadcast={b} overview={overview} only={part} onSaved={reload} onDestinations={reload} /> : null}
+      {target !== undefined ? <DestinationForm api={api} overview={overview} destination={target} onClose={() => setTarget(undefined)}
+        onSaved={(d) => { if (target) reload(); else void change(d.id, () => api.saveBroadcast({ ...b, targets: [...b.targets, { id: d.id }] })); }} /> : null}
     </div>
   );
 }

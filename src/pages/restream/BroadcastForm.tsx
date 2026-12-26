@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Alert, Button, Checkbox, Chip, Input, Label, TextArea, TextField, ToggleButton, ToggleButtonGroup, toast, type useOverlayState } from "@heroui/react";
-import { Plus, ScanSearch, Trash2 } from "lucide-react";
+import { Pencil, Plus, ScanSearch, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Choice } from "../../components/Choice";
 import { FormTabs } from "../../components/FormTabs";
 import { ResponsiveOverlay } from "../../components/ResponsiveOverlay";
@@ -8,7 +8,7 @@ import { SlatePicture } from "../../components/SlatePicture";
 
 import {
   emptyBroadcast, rateText, sizeText, type RestreamApi, type RestreamBroadcast, type RestreamMedia, type RestreamOverview, type RestreamPlan, type RestreamPrivacy,
-  type RestreamSlot, type RestreamSource, type RestreamSources, type RestreamTarget,
+  type RestreamDestination, type RestreamSlot, type RestreamSource, type RestreamSources, type RestreamTarget,
 } from "../../core/agent/restream";
 import type { AgentClient } from "../../core/agent/api";
 import { fmt } from "../../i18n/es";
@@ -21,14 +21,14 @@ const F = X.form;
 type Part = keyof typeof F.tabs;
 const PARTS = Object.keys(F.tabs) as Part[];
 
-function SourceField({ label, value, onChange, sources, allowNone, help, testId }: {
-  label: string; value: RestreamSource; onChange: (s: RestreamSource) => void; sources: RestreamSources | null; allowNone?: boolean; help?: string; testId?: string;
+function SourceField({ label, value, onChange, sources, allowNone, plain, help, testId }: {
+  label: string; value: RestreamSource; onChange: (s: RestreamSource) => void; sources: RestreamSources | null; allowNone?: boolean; plain?: boolean; help?: string; testId?: string;
 }) {
   const list = (sources?.services ?? []).map((s) => [s.id, !s.running ? `${s.name} · ${F.stopped}` : !s.signal ? `${s.name} · ${F.noSignal}` : s.name] as const);
   const known = value.kind !== "service" || !value.id || list.some(([id]) => id === value.id);
   return (
     <div className="flex flex-col gap-2">
-      {sources?.paths || value.kind === "path" ? (
+      {!plain && sources?.paths || value.kind === "path" ? (
         <Choice value={value.kind || "service"} onChange={(kind) => onChange({ kind, id: "" })} size="sm" aria-label={label}>
           <ToggleButton id="service">{F.fromList}</ToggleButton>
           <ToggleButton id="path">{F.fromPath}</ToggleButton>
@@ -80,9 +80,9 @@ export function serverTime(o: Pick<RestreamOverview, "now" | "utcOffset">): stri
   return new Date(Date.parse(o.now) + o.utcOffset * 1000).toISOString().slice(11, 16);
 }
 
-/** What a broadcast sends, where, with what words and what covers it when it fails. */
-export function BroadcastForm({ api, client, state, broadcast, overview, start = "source", onSaved, onDestinations }: {
-  api: RestreamApi; client: AgentClient; state: ReturnType<typeof useOverlayState>; broadcast: RestreamBroadcast | null; overview: RestreamOverview; start?: Part;
+/** What a broadcast sends, where, with what words and what covers it when it fails. A new one asks for the channel and the destinations; `only` shows one part. */
+export function BroadcastForm({ api, client, state, broadcast, overview, only, onSaved, onDestinations }: {
+  api: RestreamApi; client: AgentClient; state: ReturnType<typeof useOverlayState>; broadcast: RestreamBroadcast | null; overview: RestreamOverview; only?: Part;
   onSaved: (id: string) => void; onDestinations: () => void;
 }) {
   const [b, setB] = useState<RestreamBroadcast>(() => {
@@ -90,10 +90,12 @@ export function BroadcastForm({ api, client, state, broadcast, overview, start =
     const none: RestreamSource = { kind: "service", id: "" };
     return { ...broadcast, schedule: broadcast.schedule ?? [], backup: { ...broadcast.backup, source: broadcast.backup.source.id ? broadcast.backup.source : none } };
   });
-  const [part, setPart] = useState<Part>(start);
+  const [part, setPart] = useState<Part>(only ?? "source");
+  const [one, setOne] = useState(only);
+  const [short, setShort] = useState(!broadcast);
   const [saving, setSaving] = useState(false);
   const [tried, setTried] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [dest, setDest] = useState<RestreamDestination | null | undefined>();
   const [look, setLook] = useState<{ media: RestreamMedia; plan: RestreamPlan } | string | null>(null);
   const [looking, setLooking] = useState(false);
   const sources = useLoad(useCallback(() => api.sources(), [api]));
@@ -109,13 +111,13 @@ export function BroadcastForm({ api, client, state, broadcast, overview, start =
   const problem = PARTS.find((p) => bad[p]);
   const clip = b.backup.clip ?? "";
   const clipKind = clip === "" ? "none" : clip === "card" ? "card" : "file";
-  const last = part === PARTS[PARTS.length - 1];
   const media = look && typeof look !== "string" ? look.media : null;
   const chosen = b.targets.flatMap((x) => { const d = overview.destinations.find((y) => y.id === x.id); return d ? [{ target: x, dest: d }] : []; });
 
   const save = async () => {
     setTried(true);
     if (problem) {
+      if (problem !== one) setOne(undefined);
       setPart(problem);
       return;
     }
@@ -144,20 +146,20 @@ export function BroadcastForm({ api, client, state, broadcast, overview, start =
     }
   };
 
-  const panel = (
+  const show = (part: Part) => (
     <div className="flex flex-col gap-5 pt-1">
       {tried && bad[part] ? <Alert status="danger"><Alert.Content><Alert.Description>{bad[part]}</Alert.Description></Alert.Content></Alert> : null}
 
       {part === "source" ? (
         <>
-          <SourceField label={F.channel} value={b.source} sources={sources.data} testId="restream-source" onChange={(source) => {
+          <SourceField label={F.channel} value={b.source} sources={sources.data} plain={short} testId="restream-source" onChange={(source) => {
             setLook(null);
             const s = source.kind === "service" ? sources.data?.services.find((x) => x.id === source.id) : undefined;
             const before = sources.data?.services.find((x) => x.id === b.source.id)?.name ?? "";
             set({ source, ...(s && (!b.name || b.name === before) ? { name: s.name } : {}) });
           }} />
           <Field label={F.name} value={b.name} onChange={(name) => set({ name })} help={F.nameHelp} testId="restream-name" />
-          <div className="flex flex-col items-start gap-2">
+          {short ? null : <div className="flex flex-col items-start gap-2">
             <Button variant="secondary" onPress={() => void check()} isPending={looking} isDisabled={!b.source.id}><ScanSearch size={16} aria-hidden /> {looking ? F.checking : F.check}</Button>
             {look ? (
               <p role="status" className={`text-sm ${typeof look === "string" ? "text-[var(--danger)]" : "text-[var(--muted)]"}`}>
@@ -167,7 +169,7 @@ export function BroadcastForm({ api, client, state, broadcast, overview, start =
                 })}
               </p>
             ) : null}
-          </div>
+          </div>}
         </>
       ) : null}
 
@@ -179,8 +181,8 @@ export function BroadcastForm({ api, client, state, broadcast, overview, start =
             {overview.destinations.map((d) => {
               const on = b.targets.some((x) => x.id === d.id);
               return (
-                <li key={d.id}>
-                  <Checkbox isSelected={on} className={`w-full rounded-2xl border px-3 py-2.5 ${on ? "border-[var(--accent)]" : "border-[var(--border)]"}`}
+                <li key={d.id} className={`flex items-center gap-1 rounded-2xl border py-1.5 pl-3 pr-1.5 ${on ? "border-[var(--accent)]" : "border-[var(--border)]"}`}>
+                  <Checkbox isSelected={on} className="min-w-0 flex-1"
                     onChange={(v) => set({ targets: v ? [...b.targets, { id: d.id }] : b.targets.filter((x) => x.id !== d.id) })}>
                     <Checkbox.Content className="flex w-full min-w-0 items-center gap-3 font-normal">
                       <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
@@ -188,11 +190,12 @@ export function BroadcastForm({ api, client, state, broadcast, overview, start =
                       <span className="min-w-0 break-words text-sm">{d.name}</span>
                     </Checkbox.Content>
                   </Checkbox>
+                  <Button isIconOnly size="sm" variant="ghost" aria-label={`${X.edit} ${d.name}`} onPress={() => setDest(d)}><Pencil size={15} aria-hidden /></Button>
                 </li>
               );
             })}
           </ul>
-          <Button variant="secondary" className="self-start" onPress={() => setAdding(true)}><Plus size={16} aria-hidden /> {F.addTarget}</Button>
+          <Button variant="secondary" className="self-start" onPress={() => setDest(null)}><Plus size={16} aria-hidden /> {F.addTarget}</Button>
         </div>
       ) : null}
 
@@ -277,19 +280,19 @@ export function BroadcastForm({ api, client, state, broadcast, overview, start =
   );
 
   return (
-    <ResponsiveOverlay state={state} size="xl" title={broadcast ? F.editTitle : F.addTitle} footer={(
+    <ResponsiveOverlay state={state} size="xl" title={one ? F.tabs[one] : broadcast ? F.editTitle : F.addTitle} footer={(
       <>
-        {!last && !broadcast ? <Button variant="secondary" onPress={() => setPart(PARTS[PARTS.indexOf(part) + 1]!)} data-testid="restream-next">{X.next}</Button> : null}
+        {short ? <Button variant="ghost" className="mr-auto" onPress={() => setShort(false)} data-testid="restream-more"><SlidersHorizontal size={15} aria-hidden /> {F.more}</Button> : null}
         <Button variant="primary" onPress={() => void save()} isPending={saving} data-testid="restream-save">{X.save}</Button>
       </>
     )}>
       <div className="flex flex-col gap-5" data-testid="restream-form">
-        <FormTabs label={F.label} selected={part} onSelect={(p) => setPart(p as Part)}
-          tabs={PARTS.map((p) => ({ id: p, label: F.tabs[p], content: p === part ? panel : null, count: p === "targets" && b.targets.length ? b.targets.length : undefined, invalid: tried && Boolean(bad[p]) }))} />
+        {short ? <>{show("source")}<section className="flex flex-col gap-2 border-t border-[var(--border)] pt-4"><h3 className="text-sm font-semibold">{F.tabs.targets}</h3>{show("targets")}</section></> : one ? show(one) : <FormTabs label={F.label} selected={part} onSelect={(p) => setPart(p as Part)}
+          tabs={PARTS.map((p) => ({ id: p, label: F.tabs[p], content: p === part ? show(p) : null, count: p === "targets" && b.targets.length ? b.targets.length : undefined, invalid: tried && Boolean(bad[p]) }))} />}
         <p className="border-t border-[var(--border)] pt-3 text-xs text-[var(--muted)]">{X.rights}</p>
       </div>
-      {adding ? <DestinationForm api={api} overview={overview} destination={null} onClose={() => setAdding(false)}
-        onSaved={(d) => { set({ targets: [...b.targets, { id: d.id }] }); onDestinations(); }} /> : null}
+      {dest !== undefined ? <DestinationForm api={api} overview={overview} destination={dest} onClose={() => setDest(undefined)}
+        onSaved={(d) => { if (!dest) set({ targets: [...b.targets, { id: d.id }] }); onDestinations(); }} /> : null}
     </ResponsiveOverlay>
   );
 }

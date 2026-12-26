@@ -43,6 +43,17 @@ async function walk(browser, name, viewport) {
   await tw.getByText('Apagado').waitFor();
   check(`${name}: a destination is turned off alone`, (await page.getByTestId('restream-room').getByText('En vivo', { exact: true }).count()) >= 2);
 
+  await tw.getByTestId('restream-target-edit').click();
+  await page.getByTestId('restream-destination-name').fill('Twitch del canal');
+  await page.getByTestId('restream-destination-save').click();
+  await page.getByTestId('restream-target').filter({ hasText: 'Twitch del canal' }).waitFor();
+  check(`${name}: a destination is changed from the room`, true);
+  await page.getByTestId('restream-choose').click();
+  await page.getByTestId('restream-form').waitFor();
+  check(`${name}: choosing the destinations shows only them`, (await dialog().getByRole('tab').count()) === 0);
+  await page.keyboard.press('Escape');
+  await page.getByTestId('restream-form').waitFor({ state: 'detached' });
+
   await page.getByTestId('restream-edit').click();
   await page.getByTestId('restream-form').waitFor();
   for (const [i, n] of ['Canal', 'Destinos', 'Título', 'Calidad', 'Respaldo', 'Horario'].entries()) {
@@ -55,6 +66,7 @@ async function walk(browser, name, viewport) {
   await page.goto(URL + '#/restream/destinations');
   await page.getByTestId('restream-destination-list').waitFor();
   await wide('destinations'); await shot('destinations');
+  check(`${name}: every destination has its button to change it`, (await page.getByTestId('restream-destination-edit').count()) === (await page.getByTestId('restream-destination-list').getByRole('heading').count()));
   await page.getByTestId('restream-add-destination').click();
   await page.getByTestId('restream-destination-form').waitFor(); await page.waitForTimeout(350);
   await wide('destination form'); await shot('destination', false);
