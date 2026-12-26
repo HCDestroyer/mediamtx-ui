@@ -11,6 +11,7 @@ import (
 const (
 	firstWindow = 24.0
 	minWindow   = 12.0 // the server confirms them ten by ten
+	unsaid      = 20.0 // packets without an answer that mean nothing: a lost confirmation takes ten with it, two may meet
 	maxWindow   = 6000.0
 	lostKept    = 512
 	lossOver    = 64                    // packets the loss is averaged over
@@ -281,7 +282,7 @@ func (l *link) expire(now time.Time) {
 		}
 	}
 	l.missed += uint64(stale)
-	if float64(stale) > l.window/8 {
+	if float64(stale) > max(l.window/8, unsaid) {
 		l.shrink(0.7, now)
 	}
 }
