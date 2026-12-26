@@ -8,7 +8,7 @@
 # repository's root makes it again.
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION=${1:-0.1.0}
+VERSION=${1:-0.2.0}
 
 # Docker: the shell's own, or on Windows (Git Bash) the one in WSL, with this folder as WSL sees it.
 HERE=$PWD

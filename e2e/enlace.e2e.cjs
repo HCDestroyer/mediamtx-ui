@@ -8,8 +8,11 @@ const wave = (of, n = 40) => Array.from({ length: n }, (_, i) => Math.round((of 
 const link = (id, name, kind, state, mbps, share, rttMs, lossPct) => ({ id, name, kind, use: '', state, mbps, share, rttMs, lossPct, bytes: mbps * 9e6, history: wave(mbps) });
 const net = (id, name, kind, ip, more = {}) => ({ id, name, kind, ip, use: '', virtual: false, gateway: true, ...more });
 
+const plan = (height, video, by) => ({ encoder: { id: 'nvenc', name: 'NVIDIA GeForce GTX 1650', hevc: false }, preset: 'p5', width: height * 16 / 9, height, rate: { num: 30, den: 1 }, video, audio: 160, by });
+
 function program() {
   const s = {
+    gear: { cpu: 'Intel Core i7-8700K', threads: 12, memoryMB: 22693, gpus: [{ name: 'NVIDIA GeForce GTX 1650', maker: 'nvidia', memoryMB: 3935 }] }, plan: plan(1080, 5550, 'links'), short: false, measuring: false, canHevc: true,
     version: '0.1.0', settings: { address: '', port: 9710, obsHost: '127.0.0.1:4455' }, hasObsPassword: false, running: false, obs: { connected: false, streaming: false, ready: false, dropped: 0, frames: 0 },
     networks: [net('Wi-Fi', 'Wi-Fi', 'wifi', '192.168.1.20'), net('Ethernet', 'Ethernet', 'cable', '10.0.0.5'), net('Ethernet 3', 'Teléfono por USB', 'mobile', '192.168.42.10'),
       net('vEthernet (WSL)', 'vEthernet (WSL)', 'other', '172.20.0.1', { virtual: true, use: 'off' })],
@@ -41,8 +44,29 @@ function program() {
         s.obs = { ...s.obs, connected: Boolean(set.obs && s.hasObsPassword), version: '31.0.0', dropped: 2, error: set.obs && !s.hasObsPassword ? 'OBS did not take the password' : undefined };
       }
     } else if (path === 'connect') s.running = true;
+    else if (path === 'measure') {
+      s.measuring = true;
+      setTimeout(() => {
+        s.measuring = false;
+        s.settings.measured = [{ id: 'Wi-Fi', name: 'Wi-Fi', mbps: 8.4 }, { id: 'Ethernet', name: 'Ethernet', mbps: 3.1 }, { id: 'Ethernet 3', name: 'Teléfono por USB', mbps: 0 }];
+        s.settings.measuredAt = 1782400000;
+        s.plan = { ...plan(1080, 7450), rate: { num: 60, den: 1 } };
+      }, 1200);
+    } else if (path === 'obs/find') {
+      s.settings.obs = true;
+      s.hasObsPassword = true;
+      s.obs = { ...s.obs, connected: true, version: '32.0.1', profile: 'Mis eventos', error: undefined };
+    } else if (path === 'obs/restore') s.obs = { ...s.obs, ready: false, own: false, profile: 'Mis eventos' };
+    else if (path === 'obs/lighten') {
+      s.obs.trouble = undefined;
+      s.settings.using = s.plan = plan(720, 3500, 'computer');
+    }
     else if (path === 'disconnect') s.running = false;
-    else if (path === 'obs/setup') s.obs.ready = true;
+    else if (path === 'obs/setup') {
+      s.obs = { ...s.obs, ready: true, own: true, profile: 'Nodo Enlace' };
+      s.settings.using = s.plan;
+      s.settings.userProfile = 'Mis eventos';
+    }
     else if (path === 'obs/start') s.obs.streaming = true;
     else if (path === 'obs/stop') s.obs.streaming = false;
     await route.fulfill(error ? { status: 422, json: { error } } : { json: state() });
@@ -79,17 +103,48 @@ function program() {
 
     await page.getByText('Controlar OBS desde aquí').click();
     await page.getByTestId('obs-login').waitFor();
-    await page.getByTestId('obs-password').fill('una-clave');
-    await page.getByTestId('obs-save').click();
+    await page.getByTestId('obs-manual').click();
+    check(`${name}: OBS can also be told by hand`, await page.getByTestId('obs-password').waitFor({ timeout: 3000 }).then(() => true, () => false));
+    await wide('the sign in of OBS'); await shot('login');
+    await page.getByTestId('obs-find').click();
     await page.getByTestId('obs-setup').click();
     await wide('the question'); await page.waitForTimeout(300); await shot('ask');
     check(`${name}: OBS is not touched before saying yes`, !p.calls.includes('obs/setup'));
+    check(`${name}: the question says the quality`, await page.getByRole('alertdialog').getByText('1080p · 30 cuadros · 5,6 Mbps').or(page.getByRole('alertdialog').getByText('1080p · 30 cuadros · 5,5 Mbps')).isVisible());
     await page.getByRole('alertdialog').getByRole('button', { name: 'Configurar OBS para usar Enlace' }).click();
+    await page.getByTestId('obs-restore').waitFor();
+    check(`${name}: without measuring it says so`, await page.getByText('aún no se han medido').isVisible());
+    await page.getByTestId('measure').click();
+    await page.getByText('Midiendo').waitFor();
+    await page.getByTestId('measured').waitFor();
+    check(`${name}: the links together, and the one that did not answer`, await page.getByText('Juntas dan 11,5 Mbps').isVisible() && await page.getByText('No respondió').isVisible());
+    await page.getByTestId('outdated').waitFor();
+    await wide('what was measured'); await shot('measured');
+    await page.getByTestId('apply').click();
+    await page.getByTestId('outdated').waitFor({ state: 'detached' });
+    await page.getByRole('radio', { name: 'Más movimiento' }).click();
+    await page.waitForTimeout(200);
+    check(`${name}: what the picture is for`, p.s.settings.want === 'motion' && await page.getByText('Para deportes').isVisible());
     await page.getByTestId('obs-start').click();
     await page.waitForFunction(() => document.querySelector('[data-testid=status]').dataset.how === 'live');
     await page.waitForTimeout(400);
     check(`${name}: each link says what it carries`, (await page.locator('[data-testid=link][data-state=live]').count()) === 3 && await page.getByText('52 % de la señal').isVisible());
     await wide('while it streams'); await shot('live');
+
+    check(`${name}: nothing to measure while it streams`, await page.getByTestId('measure').isDisabled());
+    p.s.obs.video = 3200;
+    check(`${name}: it says that the quality went down`, await page.getByText('Bajó a 3,2 Mbps').waitFor({ timeout: 4000 }).then(() => true, () => false));
+    p.s.obs.trouble = 'encode';
+    await page.getByTestId('obs-trouble').waitFor();
+    await wide('a computer that does not manage'); await shot('trouble');
+    await page.getByTestId('obs-lighten').click();
+    check(`${name}: the cut is told first`, await page.getByText('se corta unos segundos').isVisible() && !p.calls.includes('obs/lighten'));
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Usar una más ligera' }).click();
+    await page.getByTestId('obs-trouble').waitFor({ state: 'detached' });
+    p.s.settings.fixed = true;
+    p.s.short = true;
+    check(`${name}: links that are not enough are told`, await page.getByTestId('short').waitFor({ timeout: 4000 }).then(() => true, () => false));
+    p.s.short = false;
 
     const phone = page.locator('[data-testid=link][data-id="Ethernet 3"]');
     await phone.getByRole('radio', { name: 'Reserva' }).click();
@@ -101,6 +156,7 @@ function program() {
 
     await page.getByRole('radio', { name: 'vMix y otros' }).click();
     check(`${name}: the data for the others`, await page.getByTestId('other').getByText('abcdefghjk23', { exact: true }).isVisible() && /^srt:\/\/127\.0\.0\.1:9710/.test(await page.getByTestId('source-url').textContent()));
+    check(`${name}: and the quality that suits it`, await page.getByTestId('advised').getByText('1280 × 720').isVisible());
     await page.getByTestId('more').click();
     await page.getByText('Recibir también de otros equipos de la red').click();
     await page.getByTestId('lan').waitFor();

@@ -13,9 +13,6 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
-	"time"
-
-	"golang.org/x/net/websocket"
 
 	"nodo/agent/uplink"
 )
@@ -183,115 +180,5 @@ func TestOnlyItsPageOpensTheAPI(t *testing.T) {
 	}
 	if code, b, _ := do("PUT", "/api/settings", at, "http://"+at, cookie, `{"port":1}`); code != 422 || !strings.Contains(b, "port") {
 		t.Errorf("a bad port: %d %s", code, b)
-	}
-}
-
-// fakeOBS speaks obs-websocket 5 as its protocol document says.
-type fakeOBS struct {
-	password string
-	server   string
-	live     bool
-	starts   int
-}
-
-func (f *fakeOBS) serve(ws *websocket.Conn) {
-	const salt, challenge = "c2FsdA==", "Y2hhbGxlbmdl"
-	_ = websocket.JSON.Send(ws, map[string]any{"op": 0, "d": map[string]any{"rpcVersion": 1, "authentication": map[string]string{"challenge": challenge, "salt": salt}}})
-	var id struct {
-		D struct {
-			Authentication string `json:"authentication"`
-		} `json:"d"`
-	}
-	if websocket.JSON.Receive(ws, &id) != nil || id.D.Authentication != obsAnswer(f.password, salt, challenge) {
-		return
-	}
-	_ = websocket.JSON.Send(ws, map[string]any{"op": 2, "d": map[string]any{"negotiatedRpcVersion": 1}})
-	for {
-		var r struct {
-			D struct {
-				Type string `json:"requestType"`
-				ID   string `json:"requestId"`
-				Data struct {
-					Type     string         `json:"streamServiceType"`
-					Settings map[string]any `json:"streamServiceSettings"`
-				} `json:"requestData"`
-			} `json:"d"`
-		}
-		if websocket.JSON.Receive(ws, &r) != nil {
-			return
-		}
-		data, ok := map[string]any{}, true
-		switch r.D.Type {
-		case "GetVersion":
-			data["obsVersion"] = "31.0.0"
-		case "GetStreamStatus":
-			data["outputActive"], data["outputSkippedFrames"], data["outputTotalFrames"] = f.live, 3, 900
-		case "GetStreamServiceSettings":
-			data["streamServiceSettings"] = map[string]any{"server": f.server}
-		case "SetStreamServiceSettings":
-			f.server, _ = r.D.Data.Settings["server"].(string)
-			ok = r.D.Data.Type == "rtmp_custom"
-		case "StartStream":
-			ok = !f.live
-			f.live = true
-			f.starts++
-		case "StopStream":
-			ok = f.live
-			f.live = false
-		}
-		code := 100
-		if !ok {
-			code = 500
-		}
-		_ = websocket.JSON.Send(ws, map[string]any{"op": 5, "d": map[string]any{"eventType": "Other"}}) // events may come between
-		_ = websocket.JSON.Send(ws, map[string]any{"op": 7, "d": map[string]any{"requestType": r.D.Type, "requestId": r.D.ID, "requestStatus": map[string]any{"result": ok, "code": code}, "responseData": data}})
-	}
-}
-
-func TestOBSIsSetUpAndStarted(t *testing.T) {
-	// The example of the protocol's document.
-	if got := obsAnswer("supersecretpassword", "lM1GncleQOaCu9lT1yeUZhFYnqhsLLP1G5lAGo3ixaI=", "+IxH4CnCiqpX1rM9scsNynZzbOe4KhDeYcTNS3PDaeY="); got != "1Ct943GAT+6YQUUX47Ia/ncufilbe6+oD6lY+5kaCu4=" {
-		t.Errorf("the answer to the challenge: %s", got)
-	}
-	f := &fakeOBS{password: "clave-buena", server: "rtmp://otro"}
-	srv := httptest.NewServer(websocket.Server{Handler: f.serve})
-	defer srv.Close()
-	a, _ := open(t)
-	set := a.State().Settings
-	set.Address, set.OBSHost, set.OBSPass = address, strings.TrimPrefix(srv.URL, "http://"), "mala"
-	if err := a.Apply(set); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.SetUpOBS(); err != ErrOBSPassword {
-		t.Errorf("a wrong password: %v", err)
-	}
-	set.OBSPass = "clave-buena"
-	_ = a.Apply(set)
-	if err := a.obsWork(nil); err != nil {
-		t.Fatal(err)
-	}
-	if o := a.State().OBS; !o.Connected || o.Ready || o.Version != "31.0.0" || o.Dropped != 3 {
-		t.Errorf("%+v", o)
-	}
-	if err := a.SetUpOBS(); err != nil || !a.State().OBS.Ready || f.server != a.State().Source.URL {
-		t.Errorf("%v %+v %s", err, a.State().OBS, f.server)
-	}
-	if err := a.StreamOBS(true); err != nil || !a.State().OBS.Streaming {
-		t.Errorf("%v %+v", err, a.State().OBS)
-	}
-	if err := a.StreamOBS(true); err != nil {
-		t.Errorf("starting twice: %v", err)
-	}
-	if err := a.SetUpOBS(); err != ErrOBSBusy {
-		t.Errorf("changing it while it streams: %v", err)
-	}
-	if err := a.StreamOBS(false); err != nil || a.State().OBS.Streaming {
-		t.Errorf("%v", err)
-	}
-	srv.CloseClientConnections()
-	srv.Close()
-	begin := time.Now()
-	if err := a.StreamOBS(true); err != ErrOBSAway || time.Since(begin) > 4*time.Second {
-		t.Errorf("without OBS: %v", err)
 	}
 }

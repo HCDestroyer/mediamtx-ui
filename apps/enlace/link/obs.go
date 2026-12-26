@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"strings"
 	"time"
 
 	"golang.org/x/net/websocket"
@@ -23,6 +22,14 @@ type OBSState struct {
 	Dropped   int    `json:"dropped"`
 	Frames    int    `json:"frames"`
 	Error     string `json:"error,omitempty"`
+	// Own: the profile in use is the one this program made, with the quality it chose.
+	Own     bool    `json:"own"`
+	Profile string  `json:"profile,omitempty"`
+	CPU     float64 `json:"cpu"`
+	FPS     float64 `json:"fps"`
+	// Trouble is what this computer does not manage now: "render" (to draw the scene) or "encode" (to compress it).
+	Trouble string `json:"trouble,omitempty"`
+	Video   int    `json:"video,omitempty"` // kbit/s it is told to make now
 }
 
 // Errors of OBS the page has words for.
@@ -30,11 +37,19 @@ var (
 	ErrOBSAway     = errors.New("OBS does not answer")
 	ErrOBSPassword = errors.New("OBS did not take the password")
 	ErrOBSBusy     = errors.New("OBS is streaming: stop it first")
+	ErrOBSActive   = errors.New("OBS is recording or its virtual camera is on: stop it first")
+	ErrOBSOff      = errors.New("OBS is here with its remote control off")
+	ErrOBSMissing  = errors.New("there is no OBS on this computer")
+	ErrOBSStart    = errors.New("OBS did not start streaming")
+	errEncoder     = fmt.Errorf("%w: its encoder does not open", ErrOBSStart)
+	ErrLightest    = errors.New("there is nothing lighter than this")
 )
 
 type obsConn struct {
 	ws *websocket.Conn
 	n  int
+	// stopped: the stream ended, or failed to begin, since this was last cleared.
+	stopped bool
 }
 
 type obsMessage struct {
@@ -63,7 +78,7 @@ func dialOBS(host, password string) (*obsConn, error) {
 		ws.Close()
 		return nil, ErrOBSAway
 	}
-	id := map[string]any{"rpcVersion": 1, "eventSubscriptions": 0}
+	id := map[string]any{"rpcVersion": 1, "eventSubscriptions": 64} // of its outputs
 	if a := hello.Authentication; a != nil {
 		id["authentication"] = obsAnswer(password, a.Salt, a.Challenge)
 	}
@@ -89,6 +104,17 @@ func (c *obsConn) expect(op int, into any) error {
 		if err := websocket.JSON.Receive(c.ws, &m); err != nil {
 			return err
 		}
+		if m.Op == 5 {
+			var e struct {
+				EventType string `json:"eventType"`
+				EventData struct {
+					OutputState string `json:"outputState"`
+				} `json:"eventData"`
+			}
+			if json.Unmarshal(m.D, &e) == nil && e.EventType == "StreamStateChanged" && e.EventData.OutputState == "OBS_WEBSOCKET_OUTPUT_STOPPED" {
+				c.stopped = true
+			}
+		}
 		if m.Op != op {
 			continue
 		}
@@ -100,6 +126,7 @@ func (c *obsConn) expect(op int, into any) error {
 }
 
 func (c *obsConn) ask(kind string, data, into any) error {
+	_ = c.ws.SetDeadline(time.Now().Add(15 * time.Second))
 	c.n++
 	id := fmt.Sprint(c.n)
 	d := map[string]any{"requestType": kind, "requestId": id}
@@ -136,110 +163,3 @@ func (c *obsConn) ask(kind string, data, into any) error {
 }
 
 func (c *obsConn) close() { _ = c.ws.Close() }
-
-func (c *obsConn) state(url string) (OBSState, error) {
-	st := OBSState{Connected: true}
-	var v struct {
-		OBSVersion string `json:"obsVersion"`
-	}
-	if err := c.ask("GetVersion", nil, &v); err != nil {
-		return st, err
-	}
-	st.Version = v.OBSVersion
-	var s struct {
-		OutputActive        bool
-		OutputSkippedFrames int
-		OutputTotalFrames   int
-	}
-	if err := c.ask("GetStreamStatus", nil, &s); err != nil {
-		return st, err
-	}
-	st.Streaming, st.Dropped, st.Frames = s.OutputActive, s.OutputSkippedFrames, s.OutputTotalFrames
-	var service struct {
-		StreamServiceSettings struct {
-			Server string `json:"server"`
-		} `json:"streamServiceSettings"`
-	}
-	if err := c.ask("GetStreamServiceSettings", nil, &service); err != nil {
-		return st, err
-	}
-	st.Ready = url != "" && service.StreamServiceSettings.Server == url
-	return st, nil
-}
-
-// obsWork does something with OBS and keeps how it is after.
-func (a *App) obsWork(do func(*obsConn, string) error) error {
-	a.mu.Lock()
-	host, pass, url := a.set.OBSHost, a.set.OBSPass, ""
-	if t, err := ParseAddress(a.set.Address); err == nil {
-		url = SourceURL(t, a.set.Port)
-	}
-	a.mu.Unlock()
-	if host == "" {
-		host = defaultOBS
-	}
-	var st OBSState
-	c, err := dialOBS(host, pass)
-	if err == nil {
-		defer c.close()
-		if do != nil {
-			err = do(c, url)
-		}
-		if s, e := c.state(url); e == nil {
-			st = s
-		} else if err == nil {
-			err = e
-		}
-	}
-	if err != nil {
-		st.Error = err.Error()
-	}
-	a.mu.Lock()
-	a.obs = st
-	a.mu.Unlock()
-	return err
-}
-
-func (a *App) pollOBS() {
-	a.mu.Lock()
-	on := a.set.OBS
-	if !on {
-		a.obs = OBSState{}
-	}
-	a.mu.Unlock()
-	if on {
-		_ = a.obsWork(nil)
-	}
-}
-
-// SetUpOBS makes OBS send here: it changes the server of its «Stream» settings.
-func (a *App) SetUpOBS() error {
-	return a.obsWork(func(c *obsConn, url string) error {
-		if url == "" {
-			return ErrNoAddress
-		}
-		st, err := c.state(url)
-		if err != nil {
-			return err
-		}
-		if st.Streaming {
-			return ErrOBSBusy
-		}
-		return c.ask("SetStreamServiceSettings", map[string]any{"streamServiceType": "rtmp_custom",
-			"streamServiceSettings": map[string]any{"server": url, "key": "", "use_auth": false}}, nil)
-	})
-}
-
-// StreamOBS starts or stops OBS's stream.
-func (a *App) StreamOBS(on bool) error {
-	return a.obsWork(func(c *obsConn, _ string) error {
-		if !on {
-			return c.ask("StopStream", nil, nil)
-		}
-		err := c.ask("StartStream", nil, nil)
-		if err != nil && strings.Contains(err.Error(), "(500)") { // it was already on
-			return nil
-		}
-		return err
-	})
-}

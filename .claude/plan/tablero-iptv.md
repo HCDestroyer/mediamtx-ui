@@ -368,8 +368,10 @@ Hecho cuando: **un espectador OTT se reparte entre dos bordes según la carga, y
 - [x] Recibir por varios enlaces a la vez (`srtla://`): receptor propio en `agent/internal/bond` delante del SRT nativo, página «Recibir» con lo que trae cada enlace y la dirección para el emisor; probado con tres enlaces simulados (uno lento, uno con pérdidas) y cortando uno. Falta probar con una app real por Wi‑Fi y datos móviles.
 - [x] Recibir por un solo enlace, SRT o RTMP, con los pasos de cada programa. La entrada `rtmp://:puerto/app/clave` espera al emisor (`agent/internal/media/rtmpin.go`)
 - [x] **Nodo Enlace** (`apps/enlace`, Windows y Linux): reparte la señal de OBS, vMix u otro programa entre todas las redes de la computadora. Motor propio en `agent/uplink`, que también usa la salida `srtla://` del servidor. Probado con tres redes limitadas de verdad (5 y 40 Mbps), cortando el cable y luego el Wi‑Fi: sin perder nada
-- [ ] Probar Nodo Enlace con OBS, OBS Rust y vMix abiertos, y con un módem o teléfono por USB
-- [ ] Publicar Nodo Enlace (instalador 0.1.0 armado, sin publicar) en Descargas y en el servidor
+- [x] Nodo Enlace 0.2.0: elige la calidad por el hardware (de un procesador sencillo a tarjetas 4K) y por lo que miden las conexiones, trabaja en un perfil propio de OBS y ajusta los Mbps en vivo. Probado con OBS 32.2.2 y OBS Rust 1.1.2 de verdad: de 30 a 4 Mbps en plena transmisión sin perder un paquete; H.264 y H.265 con NVIDIA, y solo con el procesador
+- [x] La recepción por varios enlaces deja su puerto abierto entre un emisor y el siguiente: volver a transmitir pasa de unos 6 s a menos de uno
+- [ ] Probar Nodo Enlace con vMix, con tarjetas AMD e Intel, y con un módem o teléfono por USB
+- [ ] Publicar Nodo Enlace (instalador 0.2.0 armado, sin publicar) en Descargas y en el servidor
 - [ ] Idea: Nodo Enlace para Android, para transmitir desde el teléfono por Wi‑Fi y datos móviles a la vez
 - [ ] Idea: estudio propio (escenas y mezcla). OBS Rust es GPL‑2.0 y no puede entrar en Nodo cerrado; hay bases MIT/Apache más simples
 

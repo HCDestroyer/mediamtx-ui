@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"nodo/agent/uplink"
+	"nodo/enlace/gear"
 )
 
 // App is the program without its window.
@@ -23,6 +24,15 @@ type App struct {
 	stop   func()
 	err    error
 	obs    OBSState
+	looked time.Time // at OBS
+	gear   gear.Gear
+	broken []string // encoders that did not open
+
+	measuring  bool
+	measureErr error
+
+	obsLock sync.Mutex // one thing at a time with OBS; it goes before mu
+	view    obsView
 }
 
 // ErrNoAddress: nothing says where to send yet.
@@ -34,7 +44,7 @@ func Open(path, version string) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &App{path: path, version: version, set: s, ifaces: uplink.Interfaces}, nil
+	return &App{path: path, version: version, set: s, ifaces: uplink.Interfaces, gear: gear.Read()}, nil
 }
 
 // Start brings back what was working, and watches the networks and OBS until ctx ends.
@@ -47,7 +57,8 @@ func (a *App) Start(ctx context.Context) {
 		_ = a.Connect()
 	}
 	go a.every(ctx, 2*time.Second, a.refresh)
-	go a.every(ctx, 3*time.Second, a.pollOBS)
+	go a.every(ctx, time.Second, a.pollOBS)
+	go a.every(ctx, lookEvery, func() { a.lookAfter(time.Now()) })
 }
 
 func (a *App) every(ctx context.Context, d time.Duration, f func()) {
@@ -185,7 +196,10 @@ func (a *App) Apply(next Settings) error {
 	}
 	a.mu.Lock()
 	old := a.set
-	next.On = old.On
+	next.On, next.Memory = old.On, old.Memory
+	if next.Want != old.Want {
+		next.Most = 0 // another try
+	}
 	if err := save(a.path, next); err != nil {
 		a.mu.Unlock()
 		return err
@@ -236,6 +250,14 @@ type State struct {
 	Status   *uplink.Status `json:"status,omitempty"`
 	Source   *Source        `json:"source,omitempty"`
 	OBS      OBSState       `json:"obs"`
+	Gear     gear.Gear      `json:"gear"`
+	// Plan is the stream this computer and its links manage; Settings.Using is the one OBS has.
+	Plan gear.Plan `json:"plan"`
+	// Short: the links do not give enough for what the program sends now.
+	Short     bool   `json:"short"`
+	Measuring bool   `json:"measuring"`
+	Unmeasure string `json:"measureError,omitempty"`
+	CanHEVC   bool   `json:"canHevc"`
 }
 
 // State tells how everything is.
@@ -243,7 +265,8 @@ func (a *App) State() State {
 	all, _ := a.ifaces()
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	st := State{Version: a.version, Settings: a.set, HasPass: a.set.OBSPass != "", Running: a.sender != nil, OBS: a.obs, Networks: []IfaceView{}}
+	st := State{Version: a.version, Settings: a.set, HasPass: a.set.OBSPass != "", Running: a.sender != nil, OBS: a.obs, Networks: []IfaceView{},
+		Gear: a.gear, Plan: a.plan(a.likely()), Measuring: a.measuring, CanHEVC: a.gear.Encoders(true)[0].HEVC}
 	st.Settings.OBSPass = "" // it does not leave the program
 	for _, i := range all {
 		st.Networks = append(st.Networks, IfaceView{ID: i.ID, Name: i.Name, Kind: i.Kind, IP: i.IP.String(), Use: a.set.use(i), Virtual: i.Virtual, Gateway: i.Gateway})
@@ -251,9 +274,12 @@ func (a *App) State() State {
 	if a.err != nil {
 		st.Error = a.err.Error()
 	}
+	if a.measureErr != nil {
+		st.Unmeasure = a.measureErr.Error()
+	}
 	if a.sender != nil {
 		s := a.sender.Status()
-		st.Status = &s
+		st.Status, st.Short = &s, s.Source && s.BehindMs > 2*a.set.patience()
 	}
 	if t, err := ParseAddress(a.set.Address); err == nil {
 		st.Source = &Source{URL: SourceURL(t, a.set.Port), Port: a.set.Port, StreamID: t.StreamID, Passphrase: t.Passphrase, Latency: t.Latency, Server: t.Server}

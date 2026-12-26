@@ -9,10 +9,12 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
 	"nodo/agent/uplink"
+	"nodo/enlace/gear"
 )
 
 // Settings are what the user chose. The file holds the reception's key and OBS's password: only the user can read it.
@@ -30,6 +32,50 @@ type Settings struct {
 	OBS     bool   `json:"obs,omitempty"`
 	OBSHost string `json:"obsHost,omitempty"`
 	OBSPass string `json:"obsPassword,omitempty"`
+	// Want is what the picture is for (gear.Want…). HEVC: use it when the card can. Fixed: the quality does not follow the
+	// links.
+	Want  string `json:"want,omitempty"`
+	HEVC  bool   `json:"hevc,omitempty"`
+	Fixed bool   `json:"fixed,omitempty"`
+	Memory
+}
+
+// Memory is what the program finds out by itself; the page cannot change it.
+type Memory struct {
+	Measured   []uplink.Capacity `json:"measured,omitempty"`
+	MeasuredAt int64             `json:"measuredAt,omitempty"` // unix seconds
+	Canvas     *Canvas           `json:"canvas,omitempty"`     // of the user's profile in OBS
+	// UserProfile is the one to go back to, and UserAudio its sound settings when ours was made.
+	UserProfile string     `json:"userProfile,omitempty"`
+	UserAudio   string     `json:"userAudio,omitempty"`
+	Using       *gear.Plan `json:"using,omitempty"` // what OBS was given
+	Exact       bool       `json:"exact,omitempty"` // with the encoder's own settings, not only the simple ones
+	Most        int        `json:"most,omitempty"`  // pixels a second this computer turned out to manage
+}
+
+// Canvas is the picture the scenes are made on.
+type Canvas struct {
+	Width  int       `json:"width"`
+	Height int       `json:"height"`
+	Rate   gear.Rate `json:"rate"`
+}
+
+// total is what the measured links in use give together; with a copy of everything by each, what the slowest gives.
+func (s Settings) total() float64 {
+	sum, least := 0.0, 0.0
+	for _, c := range s.Measured {
+		if s.Uses[c.ID] != uplink.UseNormal || c.Mbps == 0 {
+			continue
+		}
+		sum += c.Mbps
+		if least == 0 || c.Mbps < least {
+			least = c.Mbps
+		}
+	}
+	if s.Mirror {
+		return least
+	}
+	return sum
 }
 
 const (
@@ -51,6 +97,7 @@ var (
 	ErrAddress = errors.New("the address is not one of a reception")
 	ErrPort    = errors.New("the port must be between 1024 and 65535")
 	ErrUse     = errors.New("unknown use of a link")
+	ErrWant    = errors.New("unknown kind of quality")
 )
 
 // ParseAddress reads the address of a reception.
@@ -88,6 +135,9 @@ func (s Settings) check() error {
 			return ErrUse
 		}
 	}
+	if !slices.Contains(gear.Wants, s.Want) {
+		return ErrWant
+	}
 	return nil
 }
 
@@ -119,7 +169,6 @@ func load(path string) (Settings, error) {
 	return s, s.check()
 }
 
-// save writes the file whole or not at all.
 func save(path string, s Settings) error {
 	b, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
@@ -128,6 +177,11 @@ func save(path string, s Settings) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
+	return writeWhole(path, b)
+}
+
+// writeWhole writes a file whole or not at all, and only the user can read it.
+func writeWhole(path string, b []byte) error {
 	tmp := path + ".new"
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err

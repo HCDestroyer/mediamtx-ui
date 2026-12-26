@@ -92,6 +92,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		err = s.a.Disconnect()
 	case "POST /api/obs/setup":
 		err = s.a.SetUpOBS()
+	case "POST /api/obs/find":
+		err = s.a.FindOBS()
+	case "POST /api/obs/restore":
+		err = s.a.RestoreOBS()
+	case "POST /api/obs/lighten":
+		err = s.a.LightenOBS()
+	case "POST /api/measure":
+		err = s.a.Measure()
 	case "POST /api/obs/start":
 		err = s.a.StreamOBS(true)
 	case "POST /api/obs/stop":

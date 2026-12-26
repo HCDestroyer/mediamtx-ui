@@ -90,6 +90,7 @@ type Sender struct {
 	id     []byte // the whole group id; nil until the server gives it
 	links  []*link
 	caller *net.UDPAddr
+	sends  bool      // the caller has sent some of its stream
 	heard  time.Time // of the caller
 	since  time.Time // the caller began
 	turn   int       // which link asks for the group next
@@ -101,6 +102,12 @@ type Sender struct {
 	newest uint32    // the caller's time stamp of the last packet
 	count  struct{ bytes, resent, naks uint64 }
 	rate   meter
+
+	measure *measuring    // nil unless the links are being measured
+	behind  time.Duration // the longest a packet waited for room in this second
+	past    [3]time.Duration
+	late    uint64  // packets that waited until they were of no use
+	taken   [6]mark // what the server had, a fifth of a second apart, the newest first
 }
 
 // Listen opens the port the SRT caller dials.
@@ -194,20 +201,21 @@ func (s *Sender) spread(p []byte, from *net.UDPAddr, now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.caller == nil || !s.caller.IP.Equal(from.IP) || s.caller.Port != from.Port {
-		// One caller at a time: another takes the place only when the first is silent.
-		if kind != srtHandshake || s.caller != nil && now.Sub(s.heard) < sourceGone {
+		// One caller at a time: another takes the place only when the first is silent, or never got to send anything.
+		if kind != srtHandshake || s.caller != nil && s.sends && now.Sub(s.heard) < sourceGone {
 			return
 		}
-		s.caller, s.since = from, now
+		s.caller, s.since, s.sends = from, now, false
 		for _, l := range s.links {
 			clear(l.flight)
 		}
 		s.wait = nil
+		s.measure = nil // what is real goes first
 	}
 	s.heard = now
 	if p[0]&0x80 != 0 {
 		if kind == srtShutdown {
-			s.heard = time.Time{}
+			s.caller, s.heard = nil, time.Time{}
 			s.toAll(p)
 			return
 		}
@@ -216,6 +224,7 @@ func (s *Sender) spread(p []byte, from *net.UDPAddr, now time.Time) {
 		}
 		return
 	}
+	s.sends = true
 	s.count.bytes += uint64(len(p))
 	seq := binary.BigEndian.Uint32(p)
 	again := p[4]&0x04 != 0
@@ -299,6 +308,7 @@ func (s *Sender) drain(now time.Time) {
 	for ; n < len(s.wait); n++ {
 		x := s.wait[n]
 		if time.Duration(int32(s.newest-binary.BigEndian.Uint32(x.b[8:])))*time.Microsecond > s.cfg.Latency {
+			s.late++
 			continue // too late for the receiver
 		}
 		l := s.pick(now, x.repeated(), x.seq)
@@ -312,6 +322,9 @@ func (s *Sender) drain(now time.Time) {
 			s.forced = now
 		}
 		l.send(x, now)
+	}
+	if n < len(s.wait) {
+		s.behind = max(s.behind, now.Sub(s.wait[n].at))
 	}
 	s.wait = slices.Delete(s.wait, 0, n)
 }
@@ -330,7 +343,7 @@ func (s *Sender) rescue(now time.Time) {
 			}
 		}
 		clear(l.flight)
-		if s.cfg.Mirror {
+		if s.cfg.Mirror || s.measure != nil {
 			continue
 		}
 		slices.SortFunc(some, func(a, b packet) int {
@@ -396,6 +409,7 @@ func (s *Sender) keep(ctx context.Context) {
 		}
 		s.open(ctx, now)
 		s.register(now) // and what waits goes on
+		s.weigh(now)
 		if now.Sub(ticked) >= time.Second {
 			ticked = now
 			s.tick(now)
@@ -509,6 +523,7 @@ func (s *Sender) register(now time.Time) {
 			l.asked = now
 			l.write(append(short(typeReg2), s.id...))
 		}
+		s.fill(l, now)
 	}
 	if s.id == nil && open > 0 && now.Sub(s.asked) >= regEvery {
 		s.asked = now
@@ -593,7 +608,12 @@ func (s *Sender) answer(l *link, p []byte, now time.Time) {
 			l.measure(now.Sub(time.Unix(0, int64(binary.BigEndian.Uint64(p[2:])))), now)
 		}
 	case typeAck:
-		for _, x := range l.acked(p, now) {
+		lost := l.acked(p, now)
+		if s.measure != nil {
+			s.fill(l, now)
+			return
+		}
+		for _, x := range lost {
 			s.repeat(x, now)
 		}
 		s.drain(now)
@@ -616,11 +636,7 @@ func (s *Sender) fromServer(kind uint16, p []byte, now time.Time) {
 		}
 		upTo := binary.BigEndian.Uint32(p[16:])
 		for _, l := range s.links {
-			for seq := range l.flight {
-				if before(seq, upTo) {
-					delete(l.flight, seq)
-				}
-			}
+			l.known(upTo)
 		}
 	case srtNak:
 		s.count.naks++

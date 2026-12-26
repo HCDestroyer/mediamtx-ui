@@ -57,6 +57,7 @@ type link struct {
 	leastAt    time.Time
 
 	bytes, sent, missed uint64
+	got                 uint64 // packets the server said it has
 	pastSent, pastMiss  [10]uint64
 	ticks               int
 	rate                meter
@@ -153,7 +154,6 @@ func (l *link) acked(p []byte, now time.Time) (lost []packet) {
 			if clean = !x.repeated() && !x.twice; clean {
 				last = x.at
 			}
-			l.loss -= l.loss / lossOver
 			n++
 		}
 	}
@@ -165,8 +165,30 @@ func (l *link) acked(p []byte, now time.Time) (lost []packet) {
 	if !last.IsZero() {
 		lost = l.overtaken(last, now)
 	}
+	l.gave(n, busy)
+	return lost
+}
+
+// known: the receiver has everything before upTo, which it may say before the server confirms the packets of each link.
+func (l *link) known(upTo uint32) {
+	busy, n := float64(len(l.flight)) > l.window/2, 0
+	for seq := range l.flight {
+		if before(seq, upTo) {
+			delete(l.flight, seq)
+			n++
+		}
+	}
+	l.gave(n, busy)
+}
+
+// gave counts what arrived by this link, and lets it take more if it was busy and loses little.
+func (l *link) gave(n int, busy bool) {
+	l.got += uint64(n)
+	for range n {
+		l.loss -= l.loss / lossOver
+	}
 	if !busy || n == 0 || l.loss > lossFine {
-		return lost
+		return
 	}
 	if l.slow {
 		// A twentieth more every round trip, or every 100 ms in a shorter one.
@@ -175,7 +197,6 @@ func (l *link) acked(p []byte, now time.Time) (lost []packet) {
 		l.window += float64(n)
 	}
 	l.window = min(l.window, maxWindow)
-	return lost
 }
 
 // overtaken takes away the repeated packets that left well before one that has arrived.

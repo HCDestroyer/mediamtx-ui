@@ -7,6 +7,7 @@ import { api, overall, type Overall, type Settings, type State } from "./api";
 import { E, clock, mbps, say, size, wordsFor } from "./common";
 import { LinksCard } from "./LinksCard";
 import { ProgramCard } from "./ProgramCard";
+import { QualityCard } from "./QualityCard";
 import mark from "./public/favicon.svg";
 
 const DOT: Record<Overall, string> = {
@@ -48,6 +49,7 @@ function StatusCard({ state, set }: { state: State; set: (s: State) => void }) {
           <Button size="lg" variant={running ? "secondary" : "primary"} isDisabled={!settings.address} isPending={busy} onPress={() => void toggle()} data-testid="connect"><Power size={18} aria-hidden /> {running ? E.disconnect : E.connect}</Button>
         </div>
         {error ? <Alert status="danger"><Alert.Content><Alert.Description>{wordsFor(error, settings.port)}</Alert.Description></Alert.Content></Alert> : null}
+        {state.short && !(state.obs.own && !settings.fixed) ? <Alert status="warning" data-testid="short"><Alert.Content><Alert.Description>{E.short}</Alert.Description></Alert.Content></Alert> : null}
         {status?.source ? (
           <div className="grid grid-cols-3 gap-4">
             <Figure label={E.sending} value={mbps(status.mbps)} />
@@ -148,7 +150,10 @@ export function EnlaceApp() {
           <main className="flex flex-col gap-6">
             <StatusCard state={state} set={set} />
             <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-              <LinksCard state={state} onUse={(id, use) => void save({ uses: { ...state.settings.uses, [id]: use } })} />
+              <div className="flex flex-col gap-6">
+                <LinksCard state={state} onUse={(id, use) => void save({ uses: { ...state.settings.uses, [id]: use } })} />
+                {state.settings.address ? <QualityCard state={state} save={save} set={set} /> : null}
+              </div>
               <div className={`flex flex-col gap-6 ${state.settings.address ? "" : "max-lg:order-first"}`}>
                 <AddressCard state={state} save={save} />
                 <ProgramCard state={state} save={save} set={set} />

@@ -39,14 +39,44 @@ type Status struct {
 	Bytes     uint64       `json:"bytes"`
 	Error     string       `json:"error,omitempty"` // "dns: …" or "full"
 	Links     []LinkStatus `json:"links"`
+	// BehindMs is how long packets waited for room in the last seconds: with more than a few hundred the links do not
+	// give enough for the stream. Late are those that waited until they were of no use.
+	BehindMs float64 `json:"behindMs"`
+	// WaitMs is how long the first packet of the queue has waited, now.
+	WaitMs    float64 `json:"waitMs"`
+	Late      uint64  `json:"late"`
+	Measuring bool    `json:"measuring"`
+	// TakenMbps is what the server says it has got in the last second: when the links are full, what they give.
+	TakenMbps float64 `json:"takenMbps"`
+}
+
+type mark struct {
+	at  time.Time
+	got uint64
 }
 
 func (s *Sender) tick(now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.rate.tick(s.count.bytes)
+	copy(s.past[1:], s.past[:])
+	s.past[0], s.behind = s.behind, 0
 	for _, l := range s.links {
 		l.tick(now)
+	}
+}
+
+// weigh keeps what the server had, to know what it takes now.
+func (s *Sender) weigh(now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if now.Sub(s.taken[0].at) < 200*time.Millisecond {
+		return
+	}
+	copy(s.taken[1:], s.taken[:])
+	s.taken[0] = mark{at: now}
+	for _, l := range s.links {
+		s.taken[0].got += l.got
 	}
 }
 
@@ -55,7 +85,14 @@ func (s *Sender) Status() Status {
 	now := time.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st := Status{Listen: s.Addr(), Source: s.caller != nil && now.Sub(s.heard) < sourceGone, Mbps: s.rate.mbps(), Bytes: s.count.bytes, Links: []LinkStatus{}}
+	st := Status{Listen: s.Addr(), Source: s.caller != nil && now.Sub(s.heard) < sourceGone, Mbps: s.rate.mbps(), Bytes: s.count.bytes, Links: []LinkStatus{},
+		BehindMs: float64(max(s.behind, s.past[0], s.past[1], s.past[2]).Milliseconds()), Late: s.late, Measuring: s.measure != nil}
+	if len(s.wait) > 0 {
+		st.WaitMs = float64(now.Sub(s.wait[0].at).Milliseconds())
+	}
+	if a, b := s.taken[len(s.taken)-1], s.taken[0]; !a.at.IsZero() && b.got > a.got {
+		st.TakenMbps = float64(b.got-a.got) * measureSize * 8 / 1e6 / b.at.Sub(a.at).Seconds()
+	}
 	if st.Source {
 		st.Since = s.since.Unix()
 	}

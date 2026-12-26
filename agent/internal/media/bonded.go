@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net"
 	"sync"
+	"time"
 
 	"nodo/agent/internal/addr"
 	"nodo/agent/internal/bond"
@@ -20,8 +21,42 @@ type bondedInput struct {
 	srtInput
 	listen string
 
+	port *bondedPort // nil unless it is open; only Run uses it
+
 	mu sync.Mutex
 	r  *bond.Receiver // while it runs
+}
+
+// bondedPort is the port of the links. It stays open for a while after a sender leaves: closing it would make the links
+// find out that nobody answers and present themselves again, which takes seconds, each time a program stops and starts.
+type bondedPort struct {
+	r    *bond.Receiver
+	to   string // the SRT listener behind it, always on the same port
+	stop context.CancelFunc
+	done chan struct{}
+	err  error // when done
+	idle *time.Timer
+}
+
+const bondedKeep = 20 * time.Second
+
+func openBonded(ctx context.Context, listen string, to *net.UDPAddr) (*bondedPort, error) {
+	r, err := bond.Listen(listen, to)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	p := &bondedPort{r: r, to: to.String(), stop: cancel, done: make(chan struct{})}
+	go func() {
+		defer close(p.done)
+		p.err = r.Run(ctx)
+	}()
+	return p, nil
+}
+
+func (p *bondedPort) close() {
+	p.stop()
+	<-p.done
 }
 
 func newBondedInput(a addr.Address) (Input, error) {
@@ -50,39 +85,64 @@ func newBondedInput(a addr.Address) (Input, error) {
 }
 
 func (in *bondedInput) Run(ctx context.Context, emit func([]byte)) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	var wg sync.WaitGroup
-	defer wg.Wait()
-	defer cancel()
-	failed := make(chan error, 1)
-	err := in.serve(ctx, emit, func(at net.Addr) error {
-		to, ok := at.(*net.UDPAddr)
-		if !ok {
-			return fmt.Errorf("unexpected address %v", at)
+	if p := in.port; p != nil {
+		if !p.idle.Stop() { // too long without a sender
+			in.leave()
 		}
-		r, err := bond.Listen(in.listen, to)
-		if err != nil {
-			return err
-		}
-		in.mu.Lock()
-		in.r = r
-		in.mu.Unlock()
-		wg.Go(func() {
-			if err := r.Run(ctx); err != nil {
-				failed <- err
-				cancel()
+	}
+	during, cancel := context.WithCancel(ctx)
+	defer cancel()
+	in.s.host = "127.0.0.1:0"
+	if in.port != nil {
+		in.s.host = in.port.to
+	}
+	err := in.serve(during, emit, func(at net.Addr) error {
+		if in.port == nil {
+			to, ok := at.(*net.UDPAddr)
+			if !ok {
+				return fmt.Errorf("unexpected address %v", at)
 			}
-		})
+			p, err := openBonded(ctx, in.listen, to)
+			if err != nil {
+				return err
+			}
+			in.port = p
+			in.mu.Lock()
+			in.r = p.r
+			in.mu.Unlock()
+		}
+		go func(p *bondedPort) {
+			select {
+			case <-p.done:
+				cancel()
+			case <-during.Done():
+			}
+		}(in.port)
 		return nil
 	})
+	if in.port == nil {
+		return err
+	}
+	select {
+	case <-in.port.done:
+		if e := in.port.err; e != nil && ctx.Err() == nil {
+			err = e
+		}
+		in.leave()
+	default:
+		if ctx.Err() != nil || during.Err() == nil && err == nil {
+			in.leave()
+		} else {
+			in.port.idle = time.AfterFunc(bondedKeep, in.port.stop)
+		}
+	}
+	return err
+}
+
+func (in *bondedInput) leave() {
+	in.port.close()
+	in.port = nil
 	in.mu.Lock()
 	in.r = nil
 	in.mu.Unlock()
-	select {
-	case e := <-failed:
-		return e
-	default:
-		return err
-	}
 }

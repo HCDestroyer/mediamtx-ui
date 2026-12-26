@@ -180,6 +180,71 @@ func TestAStreamByThreeLinksComesOutWhole(t *testing.T) {
 	}
 }
 
+// A program that stops and starts again, or one that takes the place of another, does not wait for the links.
+func TestTheNextStreamStartsAtOnce(t *testing.T) {
+	at := freeUDP(t)
+	a, err := addr.Parse("srtla://" + at + "#latency=300&streamid=movil")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, err := NewInput(a, Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var got arrivals
+	ran := make(chan struct{})
+	go func() {
+		defer close(ran)
+		for ctx.Err() == nil { // as the service does
+			_ = in.Run(ctx, got.emit)
+			time.Sleep(300 * time.Millisecond)
+		}
+	}()
+	time.Sleep(200 * time.Millisecond)
+	s, err := bondtest.Start(ctx, uplink.Config{Server: at, Latency: 300 * time.Millisecond}, &bondtest.Link{Delay: 5 * time.Millisecond, Mbps: 20, Queue: 300 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Second)
+	cfg := srt.DefaultConfig()
+	cfg.Latency, cfg.PayloadSize, cfg.StreamId = 300*time.Millisecond, srtPayload, "movil"
+	cfg.ConnectionTimeout = 250 * time.Millisecond
+	n := uint32(0)
+	for turn := range 3 {
+		asked := time.Now()
+		conn, err := srt.Dial("srt", s.Addr(), cfg)
+		for err != nil && time.Since(asked) < 5*time.Second { // this library asks once; the programs go on asking
+			conn, err = srt.Dial("srt", s.Addr(), cfg)
+		}
+		if err != nil {
+			t.Fatalf("stream %d: %v", turn, err)
+		}
+		if d := time.Since(asked); d > 1500*time.Millisecond {
+			t.Errorf("stream %d waited %v", turn, d)
+		}
+		for range 100 {
+			_, _ = conn.Write(counted(n))
+			n += 7
+			time.Sleep(3 * time.Millisecond)
+		}
+		time.Sleep(400 * time.Millisecond)
+		conn.Close()
+		if have, _, _ := got.read(); have < n-70 {
+			t.Errorf("stream %d: got up to %d of %d", turn, have, n)
+		}
+	}
+	cancel()
+	<-ran
+	time.Sleep(50 * time.Millisecond)
+	c, err := net.ListenPacket("udp4", at)
+	if err != nil {
+		t.Fatalf("the port is still taken: %v", err)
+	}
+	c.Close()
+}
+
 func TestBondedAddresses(t *testing.T) {
 	for raw, ok := range map[string]bool{
 		"srtla://:5000": true, "srtla://0.0.0.0:5000#latency=3000&streamid=x": true, "srtla://:5000#mode=caller": false, "srtla://:0": false,

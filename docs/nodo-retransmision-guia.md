@@ -142,10 +142,12 @@ su señal y la reparte entre todas las redes que haya: cable, Wi‑Fi, un módem
 1. En el panel crea una recepción de **Varios enlaces** y copia la dirección de **Cómo transmitir**.
 2. Abre Nodo Enlace, pégala en **Destino** y pulsa **Conectar**.
 3. En **Tu programa** elige con qué transmites:
-   - **OBS**: activa en OBS **Herramientas → Ajustes del servidor WebSocket**, escribe su contraseña en Nodo Enlace y pulsa
-     **Configurar OBS para usar Enlace**. Desde ahí también se inicia y se detiene la transmisión. Sirve igual con OBS Rust.
+   - **OBS**: activa en OBS **Herramientas → Ajustes del servidor WebSocket** y pulsa en Nodo Enlace **Buscar OBS en este
+     equipo**. Luego, **Configurar OBS para usar Enlace**. Desde ahí también se inicia y se detiene la transmisión. Sirve
+     igual con OBS Rust. Si OBS está en otra computadora, escribe su dirección y su contraseña a mano.
    - **vMix y otros**: copia los datos que muestra.
-4. Transmite. Cada conexión muestra cuánto lleva.
+4. En **Calidad** pulsa **Medir conexiones**. Tarda 7 segundos y conviene repetirlo en cada lugar nuevo.
+5. Transmite. Cada conexión muestra cuánto lleva.
 
 | Uso de una conexión | Qué hace |
 |---|---|
@@ -153,13 +155,41 @@ su señal y la reparte entre todas las redes que haya: cable, Wi‑Fi, un módem
 | **Reserva** | Solo entra cuando las demás no alcanzan. Para datos móviles con límite |
 | **No usar** | Queda fuera |
 
+### Calidad
+
+Nodo Enlace mira la tarjeta de video y el procesador del equipo y lo que dan las conexiones, y elige con eso el tamaño, los
+cuadros por segundo y los Mbps. Un equipo sencillo transmite a 480p o 720p sin perder cuadros; uno con buena tarjeta llega a
+4K si las conexiones lo permiten. La tarjeta **Calidad** dice qué pone el límite.
+
+| Qué prefieres | Para qué |
+|---|---|
+| **Automática** | Buena imagen, hasta 1080p |
+| **Más movimiento** | Deportes: 50 o 60 cuadros antes que tamaño |
+| **Máxima** | Todo lo que den el equipo y las conexiones, hasta 4K |
+| **Ahorrar datos** | Hasta 720p, con poco consumo |
+
+- **Ajustar mientras transmites** (encendido): si las conexiones dejan de alcanzar, OBS baja los Mbps sin cortar la señal.
+  Cuando se recuperan sube por pasos: alrededor de un minuto si volvió una conexión, y unos dos si solo mejoró la que había.
+- **Usar H.265** da la misma imagen con un tercio menos de datos. Úsalo solo si quien recibe lo admite: casi todas las
+  plataformas piden H.264.
+- Si el equipo pierde cuadros aparece un aviso con **Usar una más ligera**. Al cambiar el tamaño, la transmisión se corta
+  uno o dos segundos y sigue sola.
+- Medir gasta hasta 50 MB por conexión. Las de reserva no se tocan.
+
+En OBS se crea un perfil llamado **Nodo Enlace**, con el audio y los atajos del tuyo. Tu perfil y tus escenas quedan como
+están; **Volver a mi perfil** lo pone otra vez. También aparece un perfil **Nodo Enlace (ajuste)**: se usa para cambiar los
+Mbps sin cortar.
+
+### Lo que conviene saber de Nodo Enlace
+
 En **Opciones**, **Enviar todo por todas las conexiones** manda la señal completa por cada una: no se nota si se cae alguna,
 pero no se suma la velocidad. **Recibir también de otros equipos de la red** deja que una cámara o un teléfono envíe su SRT a
 la computadora.
 
 - Las conexiones aparecen y desaparecen solas al conectarlas. Una que se corta deja de usarse en menos de un segundo y
   vuelve cuando responde.
-- La suma de todas tiene que pasar de la tasa del video. Deja un tercio de margen.
+- Con vMix y otros programas la calidad la pones tú: la suma de las conexiones tiene que pasar de la tasa del video, con un
+  tercio de margen. Si no alcanzan, Nodo Enlace avisa.
 - Dos redes que salen por el mismo proveedor o el mismo router no suman.
 - En un equipo Linux sin pantalla: `nodo-enlace-linux-amd64 run -to "srtla://…"`. `networks` lista las redes que ve.
 
