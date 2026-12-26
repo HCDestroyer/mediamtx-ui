@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ADDRESS_KINDS, ADDRESS_RULES, SERVICE_SWITCHES } from "./addressHelp";
 import { checkAddress } from "./agent/form";
 
-const INPUT = ["udp", "rtp", "http", "https", "mediamtx", "rtsp", "rtsps", "rtmp", "rtmps", "srt", "file", "dvb"];
+const INPUT = ["udp", "rtp", "http", "https", "mediamtx", "rtsp", "rtsps", "rtmp", "rtmps", "srt", "srtla", "file", "dvb"];
 const OUTPUT = ["udp", "rtp", "http", "mediamtx", "rtmp", "rtmps", "srt", "rtsp", "rtsps", "file"];
 
 /** Option names used in an example, from both `#a=1&b=2` and `?a=1`. */

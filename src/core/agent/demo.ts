@@ -1,3 +1,4 @@
+import { demoBondedLink } from "./bonded";
 import type { HttpRequest, HttpResponse, Transport } from "../http";
 import { DEFAULT_PLAY_CONFIG, validatePlayConfig } from "./play";
 import { createDemoTunnels } from "./demoTunnels";
@@ -351,6 +352,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
         ...(running ? { compat: demoCompat(service.profile, program, input.map) } : {}),
         ...(input.live?.enabled ? { live: { signal: true, state: "open" as const, ...(index === sim.active ? { onAir: true } : {}) } } : {}),
         ...(running && service.qualityFailover ? { quality: index === 0 ? { state: "ok" as const } : { state: "degraded" as const, reason: "39 errores de continuidad en 10 s" } } : {}),
+        ...(running && input.url.startsWith("srtla://") ? { link: demoBondedLink(sim.startedAt, t) } : {}),
         ...(running && input.url.startsWith("srt://") ? { link: demoLink("203.0.113.20:41000", sim.startedAt, 5.2) } : {}),
       };
     });

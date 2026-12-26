@@ -22,12 +22,15 @@ describe("bottom tabs on mobile", () => {
 
   it("keep the restreams in a group of their own, behind «Más», only where the server has them", () => {
     const tv = filterNav(NAV_ITEMS, ["iptv", "restream"], false);
-    const keys = ["restream", "restreamDestinations", "restreamStats"];
+    const keys = ["restream", "restreamReceive", "restreamDestinations", "restreamStats"];
     expect(tv.filter((i) => i.group === "restream").map((i) => i.key)).toEqual(keys);
     expect(tabItems(tv).map((i) => i.key)).toEqual(["home", "subscribers", "devices", "lineup"]);
     expect(filterNav(NAV_ITEMS, null, true).map((i) => i.key)).not.toContain("restream");
-    // One permission opens the three pages.
-    expect(filterNav(NAV_ITEMS, ["iptv", "restream"], false, navLimit("custom:x", { restream: "write" })).map((i) => i.key)).toEqual(["home", ...keys]);
+    // One permission opens its pages.
+    const limited = (areas: Record<string, string>) => filterNav(NAV_ITEMS, ["iptv", "restream"], false, navLimit("custom:x", areas)).map((i) => i.key);
+    expect(limited({ restream: "write" })).toEqual(["home", ...keys.filter((k) => k !== "restreamReceive")]);
+    // What is received is a channel: it takes the permission of the channels too.
+    expect(limited({ restream: "write", services: "write" })).toEqual(expect.arrayContaining(keys));
   });
 
   it("show only the service and the server's own pages on the «Servicio» edition", () => {

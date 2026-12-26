@@ -127,6 +127,22 @@ export const ADDRESS_KINDS: AddressKind[] = [
     ],
   },
   {
+    id: "srtla",
+    scheme: "srtla://",
+    where: "input",
+    title: "SRTLA: varios enlaces a la vez (entrada)",
+    summary: "Recibe una sola señal SRT que el emisor reparte entre varias conexiones (Wi-Fi, datos móviles, satélite). Aquí se juntan y se ordenan los paquetes.",
+    format: "srtla://:puerto",
+    options: [
+      { name: "latency", label: "Latencia (ms)", control: { type: "number", min: 20, max: 30000 }, values: "20-30000 ms", fallback: "2000", text: "El tiempo que hay para ordenar los enlaces y recuperar lo perdido. Con satélite geoestacionario, 4000 o más." },
+      { name: "passphrase", label: "Clave de cifrado", control: { type: "text", secret: true, minLength: 10, maxLength: 79 }, values: "10-79 caracteres", text: "Activa el cifrado AES. El emisor debe tener la misma. Evita & y # en ella." },
+      { name: "streamid", label: "Stream ID", control: { type: "text", secret: true }, values: "texto", text: "Solo se acepta al emisor que presente el mismo." },
+      PNR,
+    ],
+    examples: ["srtla://:5000#latency=2000", "srtla://:5000#latency=4000&streamid=movil&passphrase=0123456789"],
+    notes: ["Acepta un emisor a la vez, con hasta 16 enlaces. Lo que trae cada enlace se ve en Retransmisión → Recibir."],
+  },
+  {
     id: "hls",
     scheme: "http:// y https://  (.m3u8)",
     where: "input",

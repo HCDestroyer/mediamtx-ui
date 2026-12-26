@@ -5,7 +5,7 @@ import { checkAddress } from "./form";
 describe("address types", () => {
   it("every template is a valid address of its role and is detected as its own type", () => {
     const schemes = {
-      input: ["udp", "rtp", "http", "https", "mediamtx", "rtsp", "rtsps", "rtmp", "rtmps", "srt", "file", "dvb"],
+      input: ["udp", "rtp", "http", "https", "mediamtx", "rtsp", "rtsps", "rtmp", "rtmps", "srt", "srtla", "file", "dvb"],
       output: ["udp", "rtp", "http", "mediamtx", "rtmp", "rtmps", "srt", "rtsp", "rtsps", "file"],
     } as const;
     for (const role of ["input", "output"] as const) {
@@ -26,6 +26,8 @@ describe("address types", () => {
     expect(detectAddressType("srt://203.0.113.10:9000#latency=1000", "input")).toBe("srt-caller");
     expect(detectAddressType("srt://@:9000", "input")).toBe("srt-listener");
     expect(detectAddressType("srt://1.2.3.4:9000#mode=listener", "input")).toBe("srt-listener");
+    expect(detectAddressType("srtla://:5000#latency=2000", "input")).toBe("srtla");
+    expect(detectAddressType("srtla://:5000", "output")).toBeNull();
     expect(detectAddressType("rtsps://cam/x", "input")).toBe("rtsp");
     expect(detectAddressType("dvb://rx1", "output")).toBeNull();
     expect(detectAddressType("https://x/y", "output")).toBeNull();

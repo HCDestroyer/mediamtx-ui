@@ -75,6 +75,7 @@ const KIND_BY_SCHEME: Record<string, string | ((rest: string, side: AddressSide)
   udp: (_, side) => (side === "input" ? "udp-in" : "udp-out"),
   rtp: (_, side) => (side === "input" ? "udp-in" : "udp-out"),
   srt: "srt",
+  srtla: "srtla",
   // Like the agent: an http(s) input whose address mentions .m3u8 is HLS through FFmpeg, anything else MPEG-TS.
   http: (rest, side) => (side === "input" && rest.toLowerCase().includes(".m3u8") ? "hls" : "ts-http"),
   https: (rest, side) => (side === "output" ? null : rest.toLowerCase().includes(".m3u8") ? "hls" : "ts-http"), // the agent serves plain http only

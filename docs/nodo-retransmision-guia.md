@@ -2,9 +2,10 @@
 
 Lleva un canal del servidor a varias plataformas a la vez (YouTube, Facebook, Twitch, Instagram, TikTok, Kick, X,
 LinkedIn, Trovo) o a cualquier servidor RTMP, RTMPS o SRT. Cada destino se enciende, se apaga y se recupera sin afectar a
-los demás. Está en las ediciones Full, TV y Site, en el grupo **Retransmisión** del menú, con tres páginas:
+los demás. Está en las ediciones Full, TV y Site, en el grupo **Retransmisión** del menú, con cuatro páginas:
 
 - **En vivo**: tus transmisiones. **Sala de control** abre una, con su imagen, destinos, título, respaldo y gráficas.
+- **Recibir**: señales que llegan de fuera por varias conexiones a la vez (abajo).
 - **Destinos**: las cuentas conectadas y los destinos guardados. Se crean una vez y sirven para todas las transmisiones.
 - **Estadísticas**: horas, datos enviados, espectadores y reconexiones, por día, por plataforma y por transmisión.
 
@@ -89,3 +90,29 @@ Cuando el canal vuelve y lleva unos segundos estable, regresa solo.
 - Una copia de la configuración con secretos incluye las claves y los permisos de las cuentas: guárdala con cuidado. Al
   restaurarla, las transmisiones quedan apagadas.
 - Transmite solo lo que tengas derecho a mostrar: las plataformas cortan o bloquean las cuentas que emiten contenido ajeno.
+
+## Recibir por varios enlaces a la vez
+
+Una unidad móvil puede transmitir por Wi‑Fi, datos móviles y satélite al mismo tiempo. La app o el codificador reparte los
+paquetes entre los enlaces, y Nodo los junta, los ordena y pide de nuevo lo que falte. Si un enlace se cae, la señal sigue
+por los otros; cuando vuelve, se usa otra vez.
+
+1. **Recibir → Nueva recepción**. Ponle nombre y deja el puerto que propone. La clave y el identificador se crean solos.
+2. Abre ese puerto **UDP** en el firewall del servidor y, si está detrás de un router, redirígelo.
+3. **Cómo transmitir** muestra la dirección y su código QR. Pon ahí la dirección pública del servidor.
+4. En el emisor, usa una app o un codificador que envíe **SRTLA**, pon esa dirección y activa los enlaces que tengas.
+
+La tarjeta muestra cuánto trae cada enlace, qué parte de la señal lleva y si quedó sin enviar. **Perdido** cuenta los
+paquetes que no llegaron a tiempo: si pasa de cero con frecuencia, sube el tiempo para juntar los enlaces.
+
+| Enlaces | Tiempo |
+|---|---|
+| Wi‑Fi, datos móviles, satélite de órbita baja | 2 s |
+| Satélite geoestacionario, o señal muy mala | 4 s o más |
+
+Lo recibido es un canal como los demás. Para llevarlo a plataformas, créale una transmisión en **En vivo** y elígelo como
+canal. También puede ser una entrada de un canal que ya existe: en su editor, agrega una entrada de tipo **SRTLA, varios
+enlaces a la vez**.
+
+Un enlace SRT normal no se puede repartir: el emisor tiene que hablar SRTLA. Cada recepción admite un emisor a la vez, con
+hasta 16 enlaces. Los enlaces suman capacidad solo si salen por conexiones distintas; dos teléfonos en el mismo Wi‑Fi no.

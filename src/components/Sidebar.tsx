@@ -5,7 +5,7 @@ import {
   ChevronDown, Cpu, PlayCircle, FileCog, Package, Radio, Link2, Server, Waypoints, ScrollText, Users, SlidersHorizontal, Satellite, KeyRound, Tv,
   Network, House, MonitorSmartphone, ListVideo, UserCog, PanelLeftClose, PanelLeftOpen, Wallet, Megaphone, ChartColumn, Gauge, Upload, HardDrive, Settings2,
   type LucideIcon,
-  Store, Podcast, Send, RadioTower, Globe, Tags, Inbox, Receipt, Download,
+  Antenna, Store, Podcast, Send, RadioTower, Globe, Tags, Inbox, Receipt, Download,
 } from "lucide-react";
 import { PRODUCT_NAME, withoutTv } from "../core/product";
 import { t } from "../i18n/es";
@@ -79,6 +79,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "radioStations", route: "radio", tab: "stations", label: t.nav.radioStations, icon: RadioTower, group: "day", module: "radio" },
   { key: "radioAudience", route: "radio", tab: "audience", label: t.nav.radioAudience, icon: ChartColumn, group: "day", module: "radio" },
   { key: "restream", route: "restream", tab: "live", label: t.nav.restream, icon: Podcast, group: "restream", module: "restream", secondary: true },
+  { key: "restreamReceive", route: "restream", tab: "receive", label: t.nav.restreamReceive, icon: Antenna, group: "restream", module: "restream", secondary: true },
   { key: "restreamDestinations", route: "restream", tab: "destinations", label: t.nav.restreamDestinations, icon: Send, group: "restream", module: "restream", secondary: true },
   { key: "restreamStats", route: "restream", tab: "stats", label: t.nav.restreamStats, icon: ChartColumn, group: "restream", module: "restream", secondary: true },
   { key: "services", route: "services", label: t.nav.services, icon: Waypoints, group: "signal", media: true },
@@ -169,10 +170,13 @@ export const SIGNED_OUT_KEYS: ReadonlySet<string> = new Set(["home", "servers", 
 
 /** The entries a role is limited to; undefined: no limit beyond admin-only entries. */
 export function navLimit(role: string | undefined, areas?: Record<string, string>): ReadonlySet<string> | undefined {
+  const open = (area: string) => areas?.[area] === "read" || areas?.[area] === "write";
   // A custom role sees the start page and the areas it opens, nothing else.
   if (role?.startsWith("custom:")) return new Set(["home", ...Object.entries(areas ?? {}).filter(([, v]) => v === "read" || v === "write")
     // One permission opens the stations and who listens to them.
-    .flatMap(([k]) => (k === "radioStations" ? [k, "radioAudience"] : k === "restream" ? [k, "restreamDestinations", "restreamStats"] : [k]))]);
+    .flatMap(([k]) => (k === "radioStations" ? [k, "radioAudience"] : k === "restream" ? [k, "restreamDestinations", "restreamStats"] : [k])),
+    // What is received is a channel of the server: it takes the permission of the channels too.
+    ...(open("restream") && open("services") ? ["restreamReceive"] : [])]);
   // A reseller sees only its own lines, on the start page.
   if (role === "reseller") return RESELLER_KEYS;
   return role === "support" ? SUPPORT_KEYS : role === "tech" ? TECH_KEYS : undefined;

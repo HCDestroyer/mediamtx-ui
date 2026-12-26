@@ -73,6 +73,21 @@ export interface LinkRejection {
   last: number;
 }
 
+/** One of the network links a bonded stream comes in by. */
+export interface BondLink {
+  remote: string;
+  /** Unix seconds. */
+  since: number;
+  mbps: number;
+  /** Its part of what came in the last seconds, in %. */
+  share: number;
+  bytes: number;
+  /** False for a link that is there and brings nothing. */
+  active: boolean;
+  /** Mbps every five seconds, oldest first. */
+  history?: number[];
+}
+
 export interface LinkPeer {
   remote: string;
   /** Unix seconds. */
@@ -93,4 +108,6 @@ export interface LinkPeer {
   /** At most 60 buckets of 5 seconds (5 minutes), oldest first. */
   history?: LinkHistoryPoint[];
   findings?: LinkFinding[];
+  /** The links of a bonded input (srtla://), the busiest first. */
+  links?: BondLink[];
 }

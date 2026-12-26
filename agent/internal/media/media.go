@@ -102,6 +102,7 @@ func (c Config) mediaMTXPublishURL(path string) (string, error) {
 //	dvb://<receiver>    a satellite receiver configured under Satélite (the whole transponder; use #pnr= to pick a program)
 //	mediamtx://<path>   a MediaMTX path, read over RTSP through FFmpeg: MediaMTX pulls any protocol
 //	srt://             native SRT (caller or listener, encryption, latency); #engine=ffmpeg keeps the FFmpeg path
+//	srtla://:port      native SRT that a sender spreads over several network links at once (see package bond)
 //	rtsp://, rtmp://, rtsps://…  read through FFmpeg
 //	card://<name>       no signal at all: a channel the operator builds from its waiting screen (card, picture or video)
 func NewInput(a addr.Address, cfg Config) (Input, error) {
@@ -151,6 +152,8 @@ func NewInput(a addr.Address, cfg Config) (Input, error) {
 			return newFFmpegInput(a.WithoutOptions(), cfg)
 		}
 		return newSRTInput(a)
+	case "srtla":
+		return newBondedInput(a)
 	case "rtsp", "rtsps", "rtmp", "rtmps":
 		return newFFmpegInput(a.WithoutOptions(), cfg)
 	}

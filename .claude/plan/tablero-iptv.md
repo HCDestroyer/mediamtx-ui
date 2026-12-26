@@ -365,6 +365,7 @@ Hecho cuando: **un espectador OTT se reparte entre dos bordes según la carga, y
 - [x] YouTube y Facebook con cuenta (código en otro dispositivo) y publicación cruzada de Facebook: probado contra servidores simulados
 - [ ] Probar YouTube y Facebook con cuentas reales (el operador crea sus aplicaciones)
 - [ ] Medir una conversión UHD en el servidor donde se vaya a usar
+- [x] Recibir por varios enlaces a la vez (`srtla://`): receptor propio en `agent/internal/bond` delante del SRT nativo, página «Recibir» con lo que trae cada enlace y la dirección para el emisor; probado con tres enlaces simulados (uno lento, uno con pérdidas) y cortando uno. Falta probar con una app real por Wi‑Fi y datos móviles.
 
 ## Pedidos del panel (2026-12-18), en orden
 1. Galería de logos: subir (PNG/JPEG/WebP, sin SVG), elegir desde el formulario del canal, conectar una galería externa por URL base con asignación automática por nombre, asignación masiva y vista clara/oscura.

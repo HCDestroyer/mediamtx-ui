@@ -16,6 +16,7 @@ import (
 	"github.com/datarhei/gosrt/circular"
 
 	"nodo/agent/internal/addr"
+	"nodo/agent/internal/bond"
 	"nodo/agent/internal/ts"
 )
 
@@ -167,7 +168,7 @@ func newSRTInput(a addr.Address) (Input, error) {
 
 func (in *srtInput) Run(ctx context.Context, emit func([]byte)) error {
 	if in.s.listen {
-		return in.serve(ctx, emit)
+		return in.serve(ctx, emit, nil)
 	}
 	conn, err := srt.Dial("srt", in.s.host, in.s.cfg)
 	if err != nil {
@@ -180,13 +181,19 @@ func (in *srtInput) Run(ctx context.Context, emit func([]byte)) error {
 }
 
 // serve waits for a sender. One sender at a time: a second one is refused until the first leaves.
-func (in *srtInput) serve(ctx context.Context, emit func([]byte)) error {
+// ready, when there is one, is told the address once it listens.
+func (in *srtInput) serve(ctx context.Context, emit func([]byte), ready func(net.Addr) error) error {
 	ln, err := srt.Listen("srt", in.s.host, in.s.cfg)
 	if err != nil {
 		return err
 	}
 	defer ln.Close()
 	defer context.AfterFunc(ctx, ln.Close)()
+	if ready != nil {
+		if err := ready(ln.Addr()); err != nil {
+			return err
+		}
+	}
 
 	var busy atomic.Bool
 	done := make(chan error, 1)
@@ -550,6 +557,8 @@ type PeerInfo struct {
 	RTTJitterMs  float64     `json:"rttJitterMs,omitempty"`
 	History      []HistPoint `json:"history,omitempty"` // 5-second buckets, oldest first, at most 60
 	Findings     []Finding   `json:"findings,omitempty"`
+	// Links are the network links a bonded stream comes in by, the busiest first.
+	Links []bond.Link `json:"links,omitempty"`
 }
 
 // LinkReporter is implemented by inputs and outputs that can describe their link.
@@ -566,13 +575,30 @@ type peerSet struct {
 	stop  chan struct{}           // closes the sampler; nil while no connection is live
 	// filled counts the null packets put in for packets SRT dropped (input).
 	filled atomic.Uint64
+	// behind is the receiver that gathers the links of a bonded input: SRT only sees that receiver's own address.
+	behind func() *bond.Receiver
+}
+
+// remote is the address a peer really has.
+func (p *peerSet) remote(a net.Addr) string {
+	if a == nil {
+		return ""
+	}
+	if p.behind != nil {
+		if r := p.behind(); r != nil {
+			if s := r.Remote(a); s != "" {
+				return s
+			}
+		}
+	}
+	return a.String()
 }
 
 // reject records a refused attempt. Only the address and a fixed reason are kept: never the stream id.
 func (p *peerSet) reject(remote net.Addr, reason string) {
 	host := ""
 	if remote != nil {
-		host = remote.String()
+		host = p.remote(remote)
 		if h, _, err := net.SplitHostPort(host); err == nil {
 			host = h
 		}
@@ -680,7 +706,7 @@ func (p *peerSet) stats(send bool) *LinkStats {
 		var st srt.Statistics
 		c.Stats(&st)
 		rtt += st.Instantaneous.MsRTT
-		pi := PeerInfo{Remote: remoteString(c), Since: since.Unix(), RTTMs: st.Instantaneous.MsRTT}
+		pi := PeerInfo{Remote: p.remote(c.RemoteAddr()), Since: since.Unix(), RTTMs: st.Instantaneous.MsRTT}
 		if send {
 			out.Mbps += st.Instantaneous.MbpsSentRate
 			out.Lost += st.Accumulated.PktSendLoss
@@ -702,6 +728,11 @@ func (p *peerSet) stats(send bool) *LinkStats {
 			pi.Mbps = st.Instantaneous.MbpsRecvRate
 			if st.Accumulated.PktRecv > 0 {
 				pi.LossPct = 100 * float64(st.Accumulated.PktRecvLoss) / float64(st.Accumulated.PktRecv)
+			}
+		}
+		if p.behind != nil {
+			if r := p.behind(); r != nil {
+				pi.Links = r.Links(c.RemoteAddr())
 			}
 		}
 		if ps := p.state[c]; ps != nil && ps.n > 0 {
@@ -763,11 +794,3 @@ func (p *peerSet) stats(send bool) *LinkStats {
 
 func (in *srtInput) LinkStats() *LinkStats { return in.peers.stats(false) }
 func (o *srtOutput) LinkStats() *LinkStats { return o.peers.stats(true) }
-
-// remoteString returns the peer's address without any stream identifier.
-func remoteString(c srt.Conn) string {
-	if a := c.RemoteAddr(); a != nil {
-		return a.String()
-	}
-	return ""
-}

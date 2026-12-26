@@ -414,7 +414,7 @@ export function moveRow<T>(rows: readonly T[], from: number, step: -1 | 1): T[] 
 export const MAX_INPUTS = 8;
 export const MAX_OUTPUTS = 8;
 
-const INPUT_SCHEMES = ["udp", "rtp", "http", "https", "mediamtx", "rtsp", "rtsps", "rtmp", "rtmps", "srt", "file", "dvb", "card"];
+const INPUT_SCHEMES = ["udp", "rtp", "http", "https", "mediamtx", "rtsp", "rtsps", "rtmp", "rtmps", "srt", "srtla", "file", "dvb", "card"];
 const OUTPUT_SCHEMES = ["udp", "rtp", "http", "mediamtx", "rtmp", "rtmps", "srt", "rtsp", "rtsps", "file"];
 
 /** Checks `type://address#options`; returns the problem or null. */
@@ -478,7 +478,7 @@ export function validateServiceForm(f: ServiceForm, taken: Record<number, string
   }
   if (f.backupMode === "active" && f.returnDelaySec.trim() && Number.isNaN(int(f.returnDelaySec))) errors.returnDelaySec = "delay-invalid";
 
-  if (f.streams.length === 0) errors.general = errors.general ?? "streams-required";
+  if (f.streams.length === 0 && !f.passthrough) errors.general = errors.general ?? "streams-required";
   const used = new Map<number, number>();
   if (validPid(pmt)) used.set(pmt, -1);
   f.streams.forEach((stream, i) => {

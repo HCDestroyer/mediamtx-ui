@@ -98,7 +98,7 @@ func (t *tailBuffer) String() string {
 }
 
 // secretOption matches query/option values that carry credentials or signed tokens (HLS URLs often embed a JWT).
-var secretOption = regexp.MustCompile(`(?i)((?:passphrase|pass|password|key|token|auth|authorization|sig|signature|hdnts|hdnea|policy|jwt|secret|session|credential)=)[^&#\s'"]*`)
+var secretOption = regexp.MustCompile(`(?i)((?:passphrase|streamid|pass|password|key|token|auth|authorization|sig|signature|hdnts|hdnea|policy|jwt|secret|session|credential)=)[^&#\s'"]*`)
 
 // requestOption matches the address options that carry request headers. Their values hold spaces and colons, so
 // they are hidden up to the next option.

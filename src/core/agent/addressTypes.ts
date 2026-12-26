@@ -20,6 +20,7 @@ const INPUT_TYPES: AddressType[] = [
   { id: "rtp", label: "RTP", template: "rtp://239.255.1.1:5004", edit: "239.255.1.1:5004" },
   { id: "srt-caller", label: "SRT, llamar a un servidor", template: "srt://servidor:9000#mode=caller&latency=2000", edit: "servidor:9000" },
   { id: "srt-listener", label: "SRT, esperar conexión", template: "srt://:9000#mode=listener&latency=2000", edit: "9000" },
+  { id: "srtla", label: "SRTLA, varios enlaces a la vez", template: "srtla://:5000#latency=2000", edit: "5000" },
   { id: "http", label: "HTTP (MPEG-TS)", template: "http://servidor:8000/canal", edit: "servidor:8000/canal" },
   { id: "hls", label: "HLS (.m3u8)", template: "https://servidor/canal/index.m3u8", edit: "servidor/canal" },
   { id: "rtsp", label: "RTSP", template: "rtsp://camara:554/stream1", edit: "camara:554/stream1" },
@@ -83,7 +84,7 @@ const replaceable = (text: string, role: AddressRole) => {
 };
 
 const SCHEME: Record<string, string> = {
-  udp: "udp", rtp: "rtp", "srt-caller": "srt", "srt-listener": "srt", http: "http", hls: "https", rtsp: "rtsp", rtmp: "rtmp", mediamtx: "mediamtx", dvb: "dvb", file: "file",
+  udp: "udp", rtp: "rtp", "srt-caller": "srt", "srt-listener": "srt", srtla: "srtla", http: "http", hls: "https", rtsp: "rtsp", rtmp: "rtmp", mediamtx: "mediamtx", dvb: "dvb", file: "file",
 };
 
 /**

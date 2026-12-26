@@ -1,4 +1,4 @@
-// «Retransmisión»: its three pages, the control room and the forms, on a computer and on a phone (demo server).
+// «Retransmisión»: its four pages, the control room and the forms, on a computer and on a phone (demo server).
 const { chromium } = require('playwright');
 const URL = process.env.NODO_URL || 'http://127.0.0.1:4173/';
 const SHOTS = process.env.NODO_SHOTS || '/tmp';
@@ -26,7 +26,7 @@ async function walk(browser, name, viewport) {
   await page.goto(URL + '#/restream');
   await page.getByTestId('restream-card').first().waitFor();
   check(`${name}: shows each broadcast`, (await page.getByTestId('restream-card').count()) === 2);
-  if (name === 'desktop') for (const n of ['En vivo', 'Destinos', 'Estadísticas']) check(`the menu has «${n}»`, (await page.getByRole('link', { name: n, exact: true }).count()) > 0);
+  if (name === 'desktop') for (const n of ['En vivo', 'Recibir', 'Destinos', 'Estadísticas']) check(`the menu has «${n}»`, (await page.getByRole('link', { name: n, exact: true }).count()) > 0);
   await wide('live'); await shot('live');
 
   await page.getByRole('button', { name: 'Sala de control' }).first().click();
@@ -72,6 +72,24 @@ async function walk(browser, name, viewport) {
   await page.getByTestId('restream-apps').click();
   await page.getByTestId('restream-apps-form').waitFor(); await page.waitForTimeout(350); await wide('apps'); await shot('apps', false);
   await page.keyboard.press('Escape');
+
+  await page.goto(URL + '#/restream/receive');
+  await page.getByTestId('bonded-add').waitFor(); await wide('receive, empty'); await shot('receive-empty');
+  await page.getByTestId('bonded-add').click();
+  await page.getByTestId('bonded-form').waitFor(); await page.waitForTimeout(350);
+  await page.getByTestId('bonded-save').click();
+  check(`${name}: a reception needs a name`, await page.getByText('Escribe un nombre.').isVisible());
+  await page.getByTestId('bonded-name').fill('Unidad móvil 1');
+  await wide('receive form'); await shot('receive-form', false);
+  await page.getByTestId('bonded-save').click();
+  await page.getByTestId('bonded-guide').waitFor(); await page.waitForTimeout(500);
+  await page.getByTestId('bonded-host').fill('tv.example');
+  check(`${name}: the sender gets its address`, /^srtla:\/\/tv\.example:5000\?streamid=[a-z2-9]{10}&passphrase=[a-z2-9]{20}&latency=2000$/.test(await page.getByTestId('bonded-url').textContent()));
+  await wide('receive guide'); await shot('receive-guide', false);
+  await page.keyboard.press('Escape');
+  await page.getByTestId('bonded-link').first().waitFor(); await page.waitForTimeout(400);
+  check(`${name}: each link is listed`, (await page.getByTestId('bonded-link').count()) === 3);
+  await wide('receive'); await shot('receive');
 
   await page.goto(URL + '#/restream/stats');
   await page.getByTestId('restream-session').first().waitFor();
