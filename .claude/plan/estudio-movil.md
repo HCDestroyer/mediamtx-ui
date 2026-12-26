@@ -232,3 +232,15 @@ El límite de cámaras depende del teléfono: cada una se decodifica en vivo. La
 - Panel, Retransmisión: editar a la vista en cada destino, transmisión nueva en una sola pantalla, respaldo, horario y estudio en una sola tarjeta.
 - Sitio: páginas de privacidad, términos y eliminación de datos, que piden las plataformas para sus aplicaciones.
 - Falta: publicar la versión del estudio, y subir el sitio y el panel a los servidores (cada cosa con el visto bueno del usuario).
+
+## Cambios en main después de la 0.5.0 (2026-12-26, sin publicar)
+
+- «Toma» se llama ahora «escena» en todo el programa.
+- Sonido: cada entrada se quita desde su fila; escucha por audífonos de una entrada (aunque esté silenciada o fuera del aire)
+  o de todo lo que sale. Lo silenciado que se escucha nunca llega al programa (lo prueba `TestEars`, también con la
+  computadora cargada). Se niega si los audífonos son el equipo que se captura como «esta computadora».
+- «Escenas · Botones · Repetición» en un solo menú, y «Acomodar»: los paneles se mueven, se juntan en pestañas, van en hasta
+  tres columnas, y cambia el tamaño de monitores, columnas, escenas y botones. Se guarda en los ajustes de la computadora.
+- Los nombres largos se cortan en una línea; completos al pasar el ratón.
+- Los monitores ya no quedan en negro debajo de un diálogo ni tapan el menú al bajar la página.
+- Falta: verlo en la ventana real (había una instalada y abierta) y con audífonos y micrófonos físicos.
