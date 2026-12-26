@@ -232,6 +232,8 @@ func (r *Runtime) handle(c command) error {
 	case "slate":
 		r.setSlate(c.slate)
 		return nil
+	case "outputs":
+		return r.setOutputs(c.outputs)
 	case "release":
 		if r.pinned {
 			r.pinned = false

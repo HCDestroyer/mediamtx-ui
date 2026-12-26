@@ -40,31 +40,6 @@ func (r *Runtime) readInput(ctx context.Context, idx int) {
 	}
 }
 
-func (r *Runtime) writeOutput(ctx context.Context, idx int) {
-	defer r.guard("output")
-	out := r.outputs[idx]
-	for ctx.Err() == nil {
-		out.mu.Lock()
-		out.up, out.lastErr = true, ""
-		out.mu.Unlock()
-		err := out.sink.Run(ctx, out.queue)
-		out.mu.Lock()
-		out.up = false
-		if err != nil {
-			out.lastErr = redactURL(err.Error())
-		}
-		out.mu.Unlock()
-		if ctx.Err() != nil {
-			return
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(restartBackoff):
-		}
-	}
-}
-
 // ---- the loop ----
 
 func (r *Runtime) loop(ctx context.Context) {
@@ -285,6 +260,9 @@ func (r *Runtime) dispatch() {
 	r.batch = r.batch[:0]
 	r.hub.Publish(data)
 	for _, out := range r.outputs {
+		if !out.begun.Load() {
+			continue
+		}
 		select {
 		case out.queue <- data:
 		default:

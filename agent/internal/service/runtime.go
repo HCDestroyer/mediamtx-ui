@@ -57,8 +57,9 @@ type inputErr struct {
 }
 
 type command struct {
-	kind    string // "switch", "release", "profile" or "slate"
+	kind    string // "switch", "release", "profile", "slate" or "outputs"
 	index   int
+	outputs []Output
 	profile stabilizer.Profile
 	slate   *slate.Spec
 	reply   chan error
@@ -98,27 +99,20 @@ type inputRun struct {
 	changeCount int
 }
 
-type outputRun struct {
-	cfg     Output
-	sink    media.Output
-	queue   chan []byte
-	mu      sync.Mutex // guards up and lastErr, written by the output goroutine
-	up      bool
-	lastErr string
-	dropped uint64
-}
-
 // Runtime is a running service. All its processing happens in one goroutine (loop); everything
 // else talks to it through channels, so the stabilizer needs no locks.
 type Runtime struct {
 	pinned bool // set by a manual switch: failback leaves the chosen input alone until it fails
 	svc    Service
 	log    *slog.Logger
+	ctx    context.Context // of its goroutines
 	cancel context.CancelFunc
 	done   chan struct{}
+	media  media.Config
+	saved  atomic.Pointer[[]Output] // the outputs after a change while it runs; nil before
 
 	inputs  []*inputRun
-	outputs []*outputRun
+	outputs []*outputRun // owned by the loop once it runs
 	stab    *stabilizer.Stabilizer
 	hub     *Hub
 	// crashed is set when an internal error stopped the service by itself (not Stop): the manager restarts it.
@@ -130,6 +124,7 @@ type Runtime struct {
 	statusReq chan chan Status
 
 	// owned by the loop
+	leaving    []<-chan struct{} // outputs that were taken out and may still be closing
 	active     int
 	events     *ring
 	notify     func(service, level, msg string)
@@ -189,7 +184,7 @@ func StartWithSlate(parent context.Context, svc Service, cfg media.Config, log *
 		svc: svc, log: log.With("service", svc.ID), stab: stab, hub: newHub(), done: make(chan struct{}),
 		chunks: make(chan chunk, chunkQueue), errs: make(chan inputErr, 16),
 		cmds: make(chan command), statusReq: make(chan chan Status),
-		active: -1, events: newRing(eventsKept), notify: cfg.Notify, slateIdx: -1,
+		active: -1, events: newRing(eventsKept), notify: cfg.Notify, slateIdx: -1, media: cfg,
 	}
 	for _, in := range svc.Inputs {
 		a, err := addr.Parse(in.URL)
@@ -221,26 +216,22 @@ func StartWithSlate(parent context.Context, svc Service, cfg media.Config, log *
 		r.inputs = append(r.inputs, &inputRun{isSlate: true, source: newSlateSource(feed.Store, feed.Spec), an: ts.NewAnalyzer(0), timeout: slateFresh})
 	}
 	for _, out := range svc.Outputs {
-		a, err := addr.Parse(out.URL)
+		run, err := newOutputRun(out, cfg)
 		if err != nil {
 			return nil, err
 		}
-		sink, err := media.NewOutput(a, cfg)
-		if err != nil {
-			return nil, err
-		}
-		r.outputs = append(r.outputs, &outputRun{cfg: out, sink: sink, queue: make(chan []byte, outputQueue)})
+		r.outputs = append(r.outputs, run)
 	}
 
 	ctx, cancel := context.WithCancel(parent)
-	r.cancel = cancel
+	r.ctx, r.cancel = ctx, cancel
 	r.startedAt = time.Now()
 	r.note("info", "Servicio iniciado")
 	for i := range r.inputs {
 		go r.readInput(ctx, i)
 	}
-	for i := range r.outputs {
-		go r.writeOutput(ctx, i)
+	for _, out := range r.outputs {
+		r.startOutput(out, nil)
 	}
 	go r.loop(ctx)
 	return r, nil
@@ -290,7 +281,11 @@ func (r *Runtime) Status() Status {
 	case <-r.done:
 	case <-time.After(time.Second):
 	}
-	return stoppedStatus(r.svc)
+	svc := r.svc
+	if outs := r.saved.Load(); outs != nil {
+		svc.Outputs = *outs
+	}
+	return stoppedStatus(svc)
 }
 
 // SwitchTo moves the service to another input.

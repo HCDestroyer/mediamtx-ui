@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -226,8 +227,8 @@ func (m *Manager) Create(svc Service) (View, error) {
 	return m.viewLocked(it), nil
 }
 
-// Update replaces a service. A change that only touches the output profile is applied to the running
-// service without restarting it; any other change restarts it.
+// Update replaces a service. A change of the output profile, the waiting screen or the outputs is applied to the
+// running service without restarting it; any other change restarts it.
 func (m *Manager) Update(svc Service) (View, error) {
 	svc.Normalize()
 	if err := svc.Validate(m.cfg); err != nil {
@@ -248,15 +249,19 @@ func (m *Manager) Update(svc Service) (View, error) {
 	return m.reconfigureLocked(it, svc)
 }
 
-// reconfigureLocked applies a saved definition to an existing item. A change that only touches the output profile is
-// applied to the running service without restarting it; any other change restarts it. The caller has persisted svc.
+// reconfigureLocked applies a saved definition to an existing item. A change of the output
+// profile, the waiting screen or the outputs is applied to the running service without restarting it, and only the outputs
+// that changed connect again; any other change restarts it. The caller has persisted svc.
 func (m *Manager) reconfigureLocked(it *item, svc Service) (View, error) {
 	old := it.svc
 	it.svc = svc
 
-	structural := !reflect.DeepEqual(old.Inputs, svc.Inputs) || !reflect.DeepEqual(old.Outputs, svc.Outputs) ||
+	structural := !reflect.DeepEqual(old.Inputs, svc.Inputs) ||
 		old.Backup != svc.Backup || old.Enabled != svc.Enabled ||
 		old.Passthrough != svc.Passthrough || old.Descramble != svc.Descramble || old.Cam != svc.Cam
+	if it.rt != nil && !structural && !slices.Equal(old.Outputs, svc.Outputs) && it.rt.UpdateOutputs(svc.Outputs) != nil {
+		structural = true // it does not answer: from the beginning
+	}
 	switch {
 	case it.rt != nil && !structural:
 		if !reflect.DeepEqual(old.Profile, svc.Profile) {
