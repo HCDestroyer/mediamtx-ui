@@ -96,8 +96,10 @@ type inputRun struct {
 	stop    context.CancelFunc // nil until it starts
 	done    chan struct{}      // closed when it has let go of everything
 	gone    bool               // it was taken out: what it still brings is not used
-	// old marks the input that was replaced while on the air. It stays until the one at pos, which takes its place, is
-	// ready, or until then (see retire).
+	// next fills while the input goes on being played as before; then it takes the place of play (see setBuffer).
+	next *playout
+	// old marks the input that was taken out while on the air. It stays until the one at pos, which takes its place, is
+	// ready (any of them when pos is -1), or until then (see retire).
 	old   bool
 	pos   int
 	until time.Time
@@ -318,7 +320,12 @@ func (r *Runtime) command(c command) error {
 	c.reply = make(chan error, 1)
 	select {
 	case r.cmds <- c:
-		return <-c.reply
+		select {
+		case err := <-c.reply:
+			return err
+		case <-r.done: // it ended, or failed while it was at it
+			return fmt.Errorf("service is not running")
+		}
 	case <-r.done:
 		return fmt.Errorf("service is not running")
 	case <-time.After(2 * time.Second):

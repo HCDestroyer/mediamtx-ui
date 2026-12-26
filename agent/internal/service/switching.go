@@ -102,7 +102,7 @@ func (r *Runtime) liveWanted(now time.Time) int {
 		if in.cleanSince.After(stable) {
 			stable = in.cleanSince
 		}
-		if now.Sub(stable) >= in.cfg.Live.takeAfter() {
+		if now.Sub(stable) >= in.cfg.Live.takeAfter() && in.filled(now) {
 			return i
 		}
 	}

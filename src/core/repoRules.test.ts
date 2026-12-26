@@ -1,7 +1,7 @@
 // Project rules that a test can hold (see CLAUDE.md): small files, and the panel's controls from HeroUI.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 /** No file of our own code may pass this many lines: past it, split it by theme. */
 export const MAX_LINES = 800;
@@ -41,6 +41,9 @@ export function nativeControls(text: string): number[] {
   });
   return found;
 }
+
+// These read every file of the repository: a slow disk is no reason to fail.
+vi.setConfig({ testTimeout: 30_000 });
 
 describe("project rules", () => {
   const files = tracked();

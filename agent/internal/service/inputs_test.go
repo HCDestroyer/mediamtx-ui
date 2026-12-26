@@ -199,6 +199,55 @@ func TestTheInputOnTheAirIsTakenOut(t *testing.T) {
 	}
 }
 
+// The one on the air is taken out and the only one left is still connecting.
+func TestTheInputOnTheAirIsTakenOutAndNoneIsReady(t *testing.T) {
+	a, b, dead, out := freePort(t), freePort(t), freePort(t), freePort(t)
+	e := listen(t, out)
+	source(t, 1331, a)
+	s := onStage(t, testService(dead, a, out))
+	s.plays(1, 5*time.Second)
+	time.Sleep(time.Second)
+	e.silence()
+	s.inputs(udpIn(b))
+	time.Sleep(700 * time.Millisecond)
+	s.inputs(udpIn(dead), udpIn(b)) // and it changes again meanwhile
+	time.Sleep(300 * time.Millisecond)
+	source(t, 2000, b)
+	s.plays(1, 5*time.Second)
+	time.Sleep(300 * time.Millisecond)
+	if g := e.silence(); g > 400*time.Millisecond {
+		t.Errorf("%v of silence", g)
+	}
+}
+
+// A channel that fails while it takes a change must not hold whoever asked, nor the rest of the server.
+func TestAChannelThatFailsWhileItChanges(t *testing.T) {
+	s := onStage(t, testService(freePort(t), freePort(t), freePort(t)))
+	broken := s.svc
+	broken.Inputs = []Input{udpIn(freePort(t))}
+	armed := make(chan struct{})
+	var once sync.Once
+	hook := func(string) { // it runs in the channel's own loop
+		once.Do(func() { s.first.inputs[0].stop = func() { panic("simulated bug") }; close(armed) })
+	}
+	testHook.Store(&hook)
+	t.Cleanup(func() { testHook.Store(nil) })
+	<-armed
+	done := make(chan error, 1)
+	go func() { _, err := s.m.Update(broken); done <- err }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("the server is stuck")
+	}
+	if v, _ := s.m.Get(broken.ID); v.Status.State != "running" || len(v.Status.Inputs) != 1 {
+		t.Errorf("after the fault: %+v", v.Status)
+	}
+}
+
 // A wrong address does not keep the old source for ever, and can be put right.
 func TestAReplacementThatNeverComes(t *testing.T) {
 	holdOld = time.Second
@@ -268,24 +317,25 @@ func TestBufferQualityAndBackupAreAppliedOnTheAir(t *testing.T) {
 	if err := s.first.Release(); err != nil {
 		t.Fatal(err)
 	}
-	s.svc.QualityFailover, s.svc.BufferMs = true, 1000
-	s.update()
-	st := s.first.Status()
-	if st.Buffer == nil || st.Buffer.TargetMs != 1000 || st.Inputs[1].Quality == nil {
-		t.Fatalf("buffer %+v, quality %+v", st.Buffer, st.Inputs[1].Quality)
-	}
-	waitFor(t, "the buffer", 4*time.Second, func() bool { b := s.first.Status().Buffer; return b != nil && b.Playing && b.FillMs > 700 })
-	s.svc.BufferMs = 2000
-	s.update()
-	waitFor(t, "a longer buffer", 5*time.Second, func() bool { b := s.first.Status().Buffer; return b != nil && b.Playing && b.FillMs > 1500 })
-	s.svc.BufferMs, s.svc.QualityFailover = 0, false
-	s.update()
-	time.Sleep(300 * time.Millisecond)
+	time.Sleep(time.Second) // a channel that has just started has a pause of its own
 	e.silence()
-	time.Sleep(700 * time.Millisecond)
-	if g := e.silence(); g > 400*time.Millisecond || s.first.Status().Buffer != nil || s.first.Status().Inputs[1].Quality != nil {
-		t.Errorf("without a buffer: %v of silence", g)
+	s.svc.QualityFailover = true
+	for _, ms := range []int{1000, 2000, 500, 0} {
+		s.svc.BufferMs = ms
+		s.update()
+		waitFor(t, fmt.Sprintf("a buffer of %d ms", ms), 6*time.Second, func() bool {
+			b := s.first.Status().Buffer
+			return ms == 0 && b == nil || b != nil && b.TargetMs == int64(ms) && b.Playing && b.FillMs > int64(ms)*7/10
+		})
+		time.Sleep(700 * time.Millisecond)
+		if g := e.silence(); g > 400*time.Millisecond {
+			t.Errorf("%v of silence going to a buffer of %d ms", g, ms)
+		}
 	}
+	if s.first.Status().Inputs[1].Quality == nil {
+		t.Error("the quality is not looked at")
+	}
+	s.svc.QualityFailover = false
 	s.svc.Backup = Backup{Mode: ModeActive, ReturnDelaySec: 1}
 	s.update()
 	s.plays(0, 3*time.Second) // the preferred one, now that it may

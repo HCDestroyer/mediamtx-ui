@@ -9,9 +9,6 @@ import (
 	"nodo/agent/internal/ts"
 )
 
-// opener reads a channel: its MPEG-TS comes through emit (whose slices are the receiver's) until it fails or ends.
-type opener func(ctx context.Context, s Source, emit func([]byte)) error
-
 const (
 	// tapKeeps is what a tap remembers, so that whoever changes to it starts at once and not from nothing.
 	tapKeeps    = 4 * time.Second

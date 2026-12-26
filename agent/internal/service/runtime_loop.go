@@ -90,10 +90,9 @@ func (r *Runtime) onChunk(c chunk) {
 		}
 		if changedProgram && playing && !pass {
 			// The source changed its PIDs or languages: follow it. The output does not change.
-			if in.play != nil {
-				changed = in.an.Current()
-			} else {
-				r.stab.SetProgram(in.an.Current(), false)
+			changed = in.an.Current()
+			if in.play == nil {
+				r.stab.SetProgram(changed, false)
 			}
 			in.changeCount++
 			if now := time.Now(); now.Sub(in.changeAt) >= 10*time.Second {
@@ -110,6 +109,13 @@ func (r *Runtime) onChunk(c chunk) {
 		}
 	}
 	n := len(data) / ts.PacketSize * ts.PacketSize
+	if in.next != nil {
+		in.next.push(data[:n], c.at, changed)
+		if in.next.ready(c.at, in.next.target) {
+			r.adoptBuffer(in, playing)
+			return
+		}
+	}
 	if in.play != nil {
 		// Every input keeps its last stretch, so a backup is ready with a full buffer; only the active one is played.
 		in.play.push(data[:n], c.at, changed)

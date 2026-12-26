@@ -95,6 +95,9 @@ func (r *Runtime) checkHealth(now time.Time) {
 		// streams of the output first, an open event input before the list order). If none is clean the
 		// output keeps what it has: the last input (its structure, PAT, PMT and clock padding stay) until something
 		// better comes back, so two bad inputs never take turns.
+		if best >= 0 && best != r.active && active && r.inputs[r.active].up && !r.inputs[best].filled(now) {
+			break // a poor picture is better than none while the other one fills its buffer
+		}
 		if best >= 0 && best != r.active {
 			why := "arranque"
 			if r.orphan {
@@ -121,12 +124,12 @@ func (r *Runtime) checkHealth(now time.Time) {
 		r.switchTo(live, fmt.Sprintf("entrada en vivo %d: llegó señal limpia y estable %d s", live+1, int(r.inputs[live].cfg.Live.takeAfter().Seconds())))
 	case r.liveOnAir(now):
 		// The event input holds the channel until its window and hold time end (or its flow drops, handled above).
-	case r.isLive(r.active) && best >= 0 && best != r.active:
+	case r.isLive(r.active) && best >= 0 && best != r.active && r.inputs[best].filled(now):
 		// The window and hold time of the active event input are over: back to the normal order.
 		r.switchTo(best, fmt.Sprintf("terminó la ventana de la entrada en vivo %d", r.active+1))
 	case r.svc.Backup.Mode != ModeActive:
 		// Manual mode: nothing else moves the service by itself.
-	case best >= 0 && best != r.active && !r.isLive(best) && r.better(best, r.active, now) && stableFor(best) >= delay:
+	case best >= 0 && best != r.active && !r.isLive(best) && r.better(best, r.active, now) && stableFor(best) >= delay && r.inputs[best].filled(now):
 		// (an event input is never moved to by the failback: it follows its own take-over rule above)
 		why := fmt.Sprintf("la entrada %d estuvo estable %d s", best+1, r.svc.Backup.ReturnDelaySec)
 		if r.lacking(best) < r.lacking(r.active) {
@@ -164,7 +167,9 @@ func (r *Runtime) switchTo(idx int, why string) {
 	first := r.active < 0 && !r.orphan
 	r.orphan = false
 	leavingSlate := r.slateIdx >= 0 && r.active == r.slateIdx && idx != r.slateIdx
-	if old := r.active; old >= 0 && old != idx && r.inputs[old].play != nil {
+	if old := r.active; old >= 0 && old != idx && r.inputs[old].next != nil {
+		r.inputs[old].play, r.inputs[old].next = r.inputs[old].next, nil // it goes on filling
+	} else if old >= 0 && old != idx && r.inputs[old].play != nil {
 		r.inputs[old].play.reset() // what the old input had waiting belongs to a stream that is no longer played
 	}
 	if r.svc.Passthrough && idx == r.slateIdx {
@@ -210,7 +215,7 @@ func (r *Runtime) slateStep(now time.Time, best int) bool {
 				stable = in.cleanSince
 			}
 			delay := min(max(time.Duration(r.svc.Backup.ReturnDelaySec)*time.Second, slateReturnMin), slateReturnMax)
-			if now.Sub(stable) >= delay {
+			if now.Sub(stable) >= delay && in.filled(now) {
 				r.switchTo(best, fmt.Sprintf("la entrada %d lleva %d s estable", best+1, int(delay.Seconds())))
 				r.slateDownSince = time.Time{}
 			}
@@ -304,8 +309,7 @@ func (r *Runtime) snapshot(now time.Time) Status {
 	if r.svc.Profile.CBRAuto {
 		st.CBRAuto, st.CBRKbps = true, r.auto.cur
 	}
-	if r.active >= 0 && r.inputs[r.active].play != nil {
-		pl := r.inputs[r.active].play
+	if pl := r.playing(); pl != nil {
 		st.Buffer = &BufferStatus{TargetMs: pl.target.Milliseconds(), FillMs: pl.fillDuration().Milliseconds(), Playing: pl.playing, Underruns: pl.underruns}
 	}
 	if r.slateIdx >= 0 && r.slateSpec != nil {

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
-	"strings"
 	"time"
 
 	"nodo/agent/internal/addr"
@@ -181,16 +180,22 @@ func (r *Runtime) setQuality(on bool, now time.Time) {
 	}
 }
 
-// setBuffer changes how much of each input is kept. The stream jumps to the new delay and the outputs stay connected; a
-// new buffer has to fill first, so the picture stops for that long.
+// setBuffer changes how much of each input is kept. The one on the air goes on as it was until the new buffer is full, so
+// the output never stops: a longer delay shows the last seconds again, a shorter one skips some.
 func (r *Runtime) setBuffer(d time.Duration) {
 	for i, in := range r.inputs {
 		if in.isSlate {
 			continue
 		}
-		in.play = nil
-		if d > 0 {
+		in.next = nil
+		switch {
+		case d > 0 && i == r.active && in.up:
+			in.next = newPlayout(d)
+			continue
+		case d > 0:
 			in.play = newPlayout(d)
+		default:
+			in.play = nil
 		}
 		if i == r.active && !r.svc.Passthrough {
 			r.stab.SetProgram(in.an.Current(), true)
@@ -198,6 +203,29 @@ func (r *Runtime) setBuffer(d time.Duration) {
 	}
 	r.setDrain(d > 0)
 	r.note("info", fmt.Sprintf("Búfer cambiado a %d ms", d.Milliseconds()))
+}
+
+// adoptBuffer begins to play an input from its new buffer.
+func (r *Runtime) adoptBuffer(in *inputRun, playing bool) {
+	if in.play != nil {
+		in.play.reset()
+	}
+	in.play, in.next = in.next, nil
+	if playing && !r.svc.Passthrough {
+		r.stab.SetProgram(in.an.Current(), true)
+	}
+}
+
+// playing is the buffer of the input on the air, the one that is filling first; nil without one.
+func (r *Runtime) playing() *playout {
+	if r.active < 0 {
+		return nil
+	}
+	in := r.inputs[r.active]
+	if in.next != nil {
+		return in.next
+	}
+	return in.play
 }
 
 func (r *Runtime) setDrain(on bool) {
@@ -282,12 +310,7 @@ func (r *Runtime) setInputs(next []*inputRun) {
 		if in.isSlate || slices.Contains(next, in) {
 			continue
 		}
-		if !in.old {
-			in.pos, in.until = i, time.Now().Add(holdOld+time.Duration(r.svc.BufferMs)*time.Millisecond)
-		}
-		// The one on the air waits for the one that takes its place, unless both need the same port or card.
-		if in == playing && in.up && in.pos < len(next) && next[in.pos].stop == nil && !clash(in.addr, next[in.pos].addr) || in.old && in == playing {
-			in.old = true
+		if in == playing && r.stays(in, i, before, next, fresh) {
 			r.inputs = append(r.inputs, in)
 			continue
 		}
@@ -303,6 +326,29 @@ func (r *Runtime) setInputs(next []*inputRun) {
 	if gone := len(before) - len(r.inputs) + len(fresh); len(fresh) > 0 || gone > 0 {
 		r.note("info", "Entradas cambiadas sin reiniciar el canal")
 	}
+}
+
+// stays says whether the input on the air, taken out of the list, goes on until another is ready. It was at i of before.
+func (r *Runtime) stays(in *inputRun, i int, before, next, fresh []*inputRun) bool {
+	if !in.up || slices.ContainsFunc(fresh, func(x *inputRun) bool { return media.Clash(in.addr, x.addr) }) {
+		return false
+	}
+	var heir *inputRun // the one that takes its place in the list
+	switch {
+	case in.old && in.pos >= 0:
+		heir = before[in.pos]
+	case !in.old && i < len(next) && next[i].stop == nil:
+		heir = next[i]
+	}
+	in.pos = slices.Index(next, heir)
+	now := time.Now()
+	if best := r.firstUsable(now); in.pos < 0 && best >= 0 && r.inputs[best].filled(now) {
+		return false
+	}
+	if !in.old {
+		in.old, in.until = true, now.Add(holdOld+time.Duration(r.svc.BufferMs)*time.Millisecond)
+	}
+	return true
 }
 
 // release ends an input for good. playing says that it was on the air: the output goes on from it as from one that fell.
@@ -330,9 +376,15 @@ func (r *Runtime) retire(now time.Time) bool {
 	}
 	in := r.inputs[i]
 	if i == r.active {
-		if in.pos < len(r.svc.Inputs) && r.eligible(in.pos, now) && !r.inputs[in.pos].degraded() && r.inputs[in.pos].filled() {
-			r.switchTo(in.pos, "reemplaza a la anterior")
-		} else if in.up && now.Before(in.until) && in.pos < len(r.svc.Inputs) {
+		heir := in.pos
+		if live := r.liveWanted(now); live >= 0 {
+			heir = live
+		} else if heir < 0 {
+			heir = r.firstUsable(now)
+		}
+		if heir >= 0 && r.eligible(heir, now) && !r.inputs[heir].degraded() && r.inputs[heir].filled(now) {
+			r.switchTo(heir, "reemplaza a la anterior")
+		} else if in.up && now.Before(in.until) {
 			return true
 		}
 	}
@@ -346,21 +398,8 @@ func (r *Runtime) retire(now time.Time) bool {
 }
 
 // filled says that the continuity buffer of the input has enough to be played without a pause.
-func (in *inputRun) filled() bool {
-	return in.play == nil || in.play.fillDuration() >= in.play.target*9/10
-}
-
-// clash says whether two inputs cannot be open at once: they listen on the same port or tune a card.
-func clash(a, b addr.Address) bool {
-	port := func(x addr.Address) string {
-		switch x.Scheme {
-		case "udp", "rtp", "srt", "srtla", "rtmp":
-			host, _, _ := strings.Cut(x.Rest, "/")
-			return host[strings.LastIndexByte(host, ':')+1:]
-		}
-		return ""
-	}
-	return a.Scheme == "dvb" && b.Scheme == "dvb" || port(a) != "" && port(a) == port(b)
+func (in *inputRun) filled(now time.Time) bool {
+	return in.play == nil || in.play.ready(now, in.play.target*9/10)
 }
 
 func (r *Runtime) setProfile(p stabilizer.Profile) error {

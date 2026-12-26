@@ -299,7 +299,7 @@ func rtmpTrack(r *gortmplib.Reader, t *gortmplib.Track, w *mpegts.Writer) *mpegt
 		r.OnDataMPEG1Audio(t, func(pts time.Duration, frame []byte) { _ = w.WriteMPEG1Audio(out, ticks(pts), [][]byte{frame}) })
 	case *codecs.AC3:
 		out.Codec = &tscodecs.AC3{SampleRate: c.SampleRate, ChannelCount: c.ChannelCount}
-		r.OnDataAC3(t, func(pts time.Duration, frame []byte) { _ = w.WriteAC3(out, ticks(pts), frame) })
+		r.OnDataAC3(t, func(pts time.Duration, frame []byte) { _ = w.WriteAC32(out, ticks(pts), [][]byte{frame}) })
 	}
 	return out
 }
