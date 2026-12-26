@@ -1,6 +1,7 @@
 package uplink
 
 import (
+	"net"
 	"strings"
 	"unsafe"
 
@@ -47,7 +48,28 @@ func details() func(*Iface) {
 	return func(i *Iface) {
 		if x, ok := known[i.Index]; ok {
 			i.Kind, i.Gateway = x.kind, x.gateway
+			if x.gateway {
+				i.Next = router(i.Index)
+			}
 			i.Virtual = virtualName(x.about)
 		}
 	}
+}
+
+var bestRoute = windows.NewLazySystemDLL("iphlpapi.dll").NewProc("GetBestRoute2")
+
+// router asks Windows which of its routers it uses by an interface. It chooses it by where the packet goes and never by the
+// address it leaves with.
+func router(index int) net.IP {
+	to := windows.RawSockaddrInet4{Family: windows.AF_INET, Addr: [4]byte{203, 0, 113, 1}} // nobody's: nothing is sent
+	var row windows.MibIpForwardRow2
+	var from windows.RawSockaddrInet
+	if r, _, _ := bestRoute.Call(0, uintptr(index), 0, uintptr(unsafe.Pointer(&to)), 0, uintptr(unsafe.Pointer(&row)), uintptr(unsafe.Pointer(&from))); r != 0 || row.NextHop.Family != windows.AF_INET {
+		return nil
+	}
+	a := (*windows.RawSockaddrInet4)(unsafe.Pointer(&row.NextHop)).Addr
+	if a == [4]byte{} {
+		return nil
+	}
+	return net.IPv4(a[0], a[1], a[2], a[3]).To4()
 }

@@ -21,8 +21,60 @@ type Iface struct {
 	Kind    string
 	IP      net.IP
 	Index   int
-	Virtual bool // of another program (a VPN, a virtual machine): not a way of its own
-	Gateway bool // it has a way out to other networks
+	Virtual bool      // of another program (a VPN, a virtual machine): not a way of its own
+	Gateway bool      // it has a way out to other networks
+	Next    net.IP    // the router that the system uses by it, when it is known
+	More    []Address // the other addresses it has
+}
+
+// Address is one more address of an interface.
+type Address struct {
+	IP net.IP
+	// Way says whether what leaves with it arrives anywhere: the system uses one router per interface, so the addresses
+	// that another router gave go nowhere.
+	Way bool
+}
+
+// Others are its other addresses that may be used at the same time. They leave by the same router: it is worth it only when
+// that router takes each address to a provider of its own.
+func (i Iface) Others() []Iface {
+	var out []Iface
+	for _, a := range i.More {
+		if a.Way {
+			x := i
+			x.ID, x.Name, x.IP, x.More = i.ID+" "+a.IP.String(), i.Name+", "+a.IP.String(), a.IP, nil
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// Lost are its addresses that another router gave.
+func (i Iface) Lost() []string {
+	var out []string
+	for _, a := range i.More {
+		if !a.Way {
+			out = append(out, a.IP.String())
+		}
+	}
+	return out
+}
+
+// choose takes the address that goes with the router in use, or the first one when that is not known.
+func (i *Iface) choose(all []*net.IPNet) {
+	at := 0
+	for k, n := range all {
+		if i.Next != nil && n.Contains(i.Next) {
+			at = k
+			break
+		}
+	}
+	i.IP = all[at].IP.To4()
+	for k, n := range all {
+		if k != at {
+			i.More = append(i.More, Address{IP: n.IP.To4(), Way: i.Next != nil && n.Contains(i.Next)})
+		}
+	}
 }
 
 // Path is the way out by it.
@@ -46,18 +98,18 @@ func Interfaces() ([]Iface, error) {
 		if err != nil {
 			continue
 		}
-		var ip net.IP
+		var own []*net.IPNet
 		for _, a := range addrs {
 			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.IsGlobalUnicast() {
-				ip = n.IP.To4()
-				break
+				own = append(own, n)
 			}
 		}
-		if ip == nil {
+		if len(own) == 0 {
 			continue
 		}
-		x := Iface{ID: i.Name, Name: i.Name, Kind: KindOther, IP: ip, Index: i.Index}
+		x := Iface{ID: i.Name, Name: i.Name, Kind: KindOther, Index: i.Index}
 		more(&x)
+		x.choose(own)
 		x.Virtual = (x.Virtual || virtualName(x.ID) || virtualName(x.Name)) && !realBySwitch(x)
 		out = append(out, x)
 	}
