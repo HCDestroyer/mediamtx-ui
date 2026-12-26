@@ -56,7 +56,8 @@ se recuperan solos, grabación que sobrevive a un corte de luz, importar escenas
 4. **Subir una vez**: el estudio envía una señal y Nodo la reparte a las plataformas.
 5. **Canal propio**: el programa entra directo como canal de Nodo TV, y un canal de Nodo entra como fuente.
 6. **Radio con imagen**: el audio y el título de Nodo Radio, con cambio de cámara según quién habla.
-7. **ATEM** a la par: cortes desde cualquiera de los dos y el mismo aviso de «al aire».
+7. **ATEM** a la par: cortes desde cualquiera de los dos y el mismo aviso de «al aire». En Windows, por USB primero (el
+   mismo cable de la imagen) y por red como alternativa.
 8. **Escena de emergencia** automática cuando se cae la cámara al aire.
 9. **Grabar cada cámara por separado** y repetición instantánea.
 10. **Mando desde el móvil**: cortar y mover el volumen desde el teléfono o la tableta.
@@ -92,7 +93,8 @@ como página).
 1. Motor: cámaras, capturadoras y ATEM por USB, pantalla, imágenes y texto; previa y programa con corte y fundido;
    mezclador de audio; salida por varias conexiones y grabación.
 2. Teléfonos como cámaras, relevo en el servidor, lienzo vertical y revisión previa.
-3. Control del ATEM por red, mando desde el móvil, cámaras por separado y repetición.
+3. Control del ATEM por USB o por red (en Windows, con `BMDSwitcherAPI64.dll`, que instala el programa del ATEM:
+   `ConnectTo` con la dirección vacía conecta solo por USB; sin ese programa, solo por red), mando desde el móvil, cámaras por separado y repetición.
 4. Radio con imagen, importar escenas de OBS, DeckLink y NDI según sus licencias.
 
 ## Después, el móvil: una app, dos papeles
@@ -124,7 +126,7 @@ En Android, el equivalente del SeeMo es una capturadora HDMI a USB‑C (UVC).
   sistema: cada socket se ata a su red con `Network.bindSocket`, así que `agent/uplink` necesita ese punto de entrada.
 - Mezcla de video con OpenGL ES y MediaCodec; interfaz en Compose.
 - USB: AndroidUSBCamera (Apache‑2.0) o la fuente UVC de RootEncoder (Apache‑2.0). Decidir con equipos reales.
-- Control del ATEM por red: sofie-atem-connection (MIT) como referencia del protocolo.
+- Control del ATEM por red (móvil, o Windows sin el programa del ATEM): sofie-atem-connection (MIT) como referencia del protocolo.
 - iPhone y iPad: a partir de Moblin (MIT), conservando su aviso, con nombre e icono propios. Hacen falta una Mac con Xcode
   y una cuenta de desarrollador de Apple, y revisar las licencias de sus 21 paquetes.
 - Fuera: código de OBS y de OBS Rust (GPL‑2.0) y de midulive (GPL‑3.0).
