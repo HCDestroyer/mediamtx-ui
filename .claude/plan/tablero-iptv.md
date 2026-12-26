@@ -374,7 +374,7 @@ Hecho cuando: **un espectador OTT se reparte entre dos bordes según la carga, y
 - [x] Cambiar las salidas de un canal no lo reinicia: solo reconecta la salida que cambia, y las demás, las entradas y quienes lo ven siguen sin cortes
 - [x] Tampoco lo reinicia cambiar las entradas, el búfer, el respaldo o la calidad: los respaldos se editan sin que se note, y la entrada al aire se queda hasta que la nueva esté lista (15 s como máximo). El búfer, la revisión de calidad y el tiempo de una entrada antes se guardaban y no hacían nada hasta reiniciar. Solo reinician encender o apagar, «tal como llega» y el descifrado. El búfer nuevo se llena mientras el canal sigue al aire, y nunca se pasa a una entrada con el suyo a medias. Prueba de resistencia: 18 canales cambiados al azar sin un silencio ni un paquete perdido (`NODO_SOAK=38`)
 - [ ] Probar Nodo Enlace con vMix, con tarjetas AMD e Intel, y con un módem o teléfono por USB
-- [ ] Publicar Nodo Enlace (instalador 0.2.0 armado, sin publicar) en Descargas y en el servidor
+- [~] Nodo Enlace 0.2.0 publicado en la v0.16.0 (2026-12-25). Falta ponerlo en Descargas del sitio y en el servidor
 - [ ] Idea: Nodo Enlace para Android, para transmitir desde el teléfono por Wi‑Fi y datos móviles a la vez
 - [ ] Idea: estudio propio (escenas y mezcla). OBS Rust (GPL‑2.0) y midulive (GPL‑3.0, solo macOS) no pueden entrar en Nodo cerrado: ni copiar ni leer su código para rehacerlo. Smelter pide licencia comercial en vivo. Piezas que sí: Open Live Studio (MIT, web), wgpu y windows-capture (Windows), RootEncoder (Apache‑2.0, Android)
 
