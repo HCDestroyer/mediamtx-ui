@@ -58,7 +58,7 @@ func Interfaces() ([]Iface, error) {
 		}
 		x := Iface{ID: i.Name, Name: i.Name, Kind: KindOther, IP: ip, Index: i.Index}
 		more(&x)
-		x.Virtual = x.Virtual || virtualName(x.ID) || virtualName(x.Name)
+		x.Virtual = (x.Virtual || virtualName(x.ID) || virtualName(x.Name)) && !realBySwitch(x)
 		out = append(out, x)
 	}
 	rank := func(x Iface) int {
@@ -72,6 +72,12 @@ func Interfaces() ([]Iface, error) {
 	}
 	sort.SliceStable(out, func(a, b int) bool { return rank(out[a]) < rank(out[b]) })
 	return out, nil
+}
+
+// realBySwitch says whether a network of Windows' own switch goes out: that is how it gives one card several VLAN, each with
+// its provider. Those of WSL and of the virtual machines have no gateway.
+func realBySwitch(x Iface) bool {
+	return x.Gateway && strings.HasPrefix(strings.ToLower(x.Name), "vethernet")
 }
 
 // virtualName tells the adapters of virtual machines, containers and VPNs.

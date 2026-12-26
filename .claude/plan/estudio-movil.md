@@ -3,7 +3,7 @@
 Pedido del usuario (2026-12-26): mejorar lo probado con Moblin, con modo estudio como el de OBS, elección del audio
 (consola, micrófonos y otros equipos), interfaz parecida a Switcher Studio, cámaras de otros iPhone, ATEM y otras
 capturadoras, y Accsoon SeeMo. El mismo día pidió **empezar por el escritorio** y tomar como base las ideas de midulive y
-OBS Rust. Estado: la versión 0.3.0 para Windows está hecha en su repositorio (`nodo-estudio`, privado hasta publicarla), con
+OBS Rust. Estado: la versión 0.4.0 para Windows está hecha en su repositorio (`nodo-estudio`, privado hasta publicarla), con
 instalador de 20 MB. Falta probarla con cámaras, consolas y teléfonos de verdad.
 
 ## Escritorio primero
@@ -102,6 +102,19 @@ como página).
   motor). **Recibir srtla directo en el estudio** no está: lo junta un servidor Nodo, que es donde se exige la licencia.
 - Corregido: conectar con el servidor tardaba 5 s y ahora 1 s.
 - Sigue: grabar cada cámara aparte, repetición y clips; después, vertical con su propio encuadre.
+
+### Hecho en la 0.4.0 (2026-12-26)
+
+- **Ventanas, videos que se repiten y salvapantallas** como tomas (cinco estilos, con texto, reloj o fotos).
+- **Cambio automático de cámaras** con el tiempo de cada una; una acción a mano lo deja en pausa hasta que se le diga que siga.
+- **Canal automático:** listas de videos, imágenes y tomas; horarios por día y hora; publicidad con botón o cada tantos
+  minutos, y al terminar el video sigue donde iba.
+- **Grupos y búsqueda** de tomas, hasta 32. **Paneles** guardados: crear, copiar, abrir y borrar (no al aire ni grabando).
+- Corregido: un cuadro negro al entrar un video del canal; el aviso «no alcanza a dibujar todo» se quedaba por lo que pasó al
+  abrir; las redes por VLAN de Windows («vEthernet») no se usaban para unir conexiones (también en Nodo Enlace).
+- **Varios proveedores por un switch:** el programa usa una dirección por tarjeta de red. Hace falta un adaptador por proveedor,
+  o un switch con VLAN y una red por VLAN en Windows. Varias IP fijas con varias puertas de enlace en una sola tarjeta no se
+  aprovechan todavía: propuesta.
 
 ### Etapas del escritorio
 
