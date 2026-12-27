@@ -84,7 +84,7 @@ class AirService : Service() {
             is Link.Retrying -> R.string.air_retrying
             else -> R.string.air_connecting
         }
-        return NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_air).setContentTitle(s.station?.name ?: getString(R.string.app_name))
+        return NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_air).setContentTitle(s.station?.called ?: getString(R.string.app_name))
             .setContentText(getString(text)).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(0, getString(if (s.knobs.mic) R.string.air_mic_close else R.string.air_mic_open), act(MIC, 1))

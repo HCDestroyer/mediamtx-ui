@@ -542,7 +542,7 @@ export function encoderSetup(kind: EncoderKind, ep: RadioEndpoint, station: stri
 }
 
 /** What the phone app (apps/radio-android) reads to transmit as an input of the station: the QR of the guide. The booth's
- * id and name let the app keep several booths of one station apart; apps before 0.4.0 ignore them. */
+ * id and name let the app keep several booths of one station apart; older apps ignore them. */
 export function phoneLink(ep: RadioEndpoint, station: Pick<RadioStationView, "id" | "name">, input: RadioInput): string {
   const q = new URLSearchParams({ v: "1", u: ep.direct, m: station.id, k: input.password, n: station.name || station.id, i: input.id, b: input.name || input.id });
   return `nodocabina://emisora?${q}`;

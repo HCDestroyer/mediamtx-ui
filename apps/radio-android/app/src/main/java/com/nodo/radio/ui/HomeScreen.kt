@@ -54,9 +54,13 @@ fun HomeScreen(booths: List<Booth>, stations: List<Station>, onRemove: (Booth) -
             val on = cabin.onAir && cabin.station?.id == s.id
             val live = on && cabin.link is Link.On
             Item(
-                s.name, stringResource(if (live) R.string.home_station_on else if (on) R.string.home_station_lost else R.string.home_station_kind),
+                s.name,
+                listOfNotNull(
+                    stringResource(if (live) R.string.home_station_on else R.string.home_station_lost).takeIf { on },
+                    if (s.booth.isEmpty()) stringResource(R.string.home_station_kind).takeIf { !on } else stringResource(R.string.cabin_booth, s.booth),
+                ).joinToString(" · "),
                 if (live) Lime else if (on) Warning else Muted, { go(Screen.Cabin(s.id)) },
-                if (on) null else { { going = Going(s.name, R.string.home_remove_station_text) { onRemoveStation(s) } } }, // on the air it stays
+                if (on) null else { { going = Going(s.called, R.string.home_remove_station_text) { onRemoveStation(s) } } }, // on the air it stays
             )
         }
         Section(stringResource(R.string.home_booths))

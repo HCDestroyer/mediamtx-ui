@@ -148,8 +148,27 @@ class SoundTest {
         assertNull("no header can be slipped in", typedStation("tv.example", "a", "x\r\ny", ""))
         val l = listOf(s.copy(shape = Shape("opus", 64), quality = Quality.LIGHT))
         assertEquals(l, stationsFromJson(stationsToJson(l)))
-        val again = l.withStation(typedStation("radio.tv.example:8000", "vivo", "new", "Otra")!!)
-        assertEquals("the same input is not added twice", listOf(Triple("new", Quality.LIGHT, s.id)), again.map { Triple(it.password, it.quality, it.id) })
+        val again = l.withStation(typedStation("radio.tv.example:8000", "vivo", "a+b&c", "Otra")!!)
+        assertEquals("the same booth is not added twice", listOf(Triple("Otra", Quality.LIGHT, s.id)), again.map { Triple(it.name, it.quality, it.id) })
+    }
+
+    @Test fun severalBooths() {
+        val code = { i: String, b: String, k: String -> parseStation("nodocabina://emisora?v=1&u=http%3A%2F%2Fradio.tv.example%3A8000&m=vivo&k=$k&n=Radio%20Uno&i=$i&b=$b")!! }
+        val studio = code("main", "Estudio", "one")
+        val mobile = code("cabina2", "M%C3%B3vil", "two")
+        assertEquals("Radio Uno · Móvil", mobile.called)
+        val both = emptyList<Station>().withStation(studio).withStation(mobile)
+        assertEquals("another booth of the station stays beside the first", listOf("Estudio", "Móvil"), both.map { it.booth })
+        assertEquals(both, stationsFromJson(stationsToJson(both)))
+        val renewed = both.withStation(code("cabina2", "Calle", "three"))
+        assertEquals("its code again, with another password: the same one", listOf("one" to studio.id, "three" to mobile.id), renewed.map { it.password to it.id })
+        // One added before the codes said the booth: known by its password, and by its name once the server told it.
+        val old = listOf(typedStation("radio.tv.example:8000", "vivo", "two", "Radio Uno")!!)
+        assertEquals(listOf("cabina2"), old.withStation(mobile).map { it.input })
+        assertEquals("typed with another booth's password", 2, old.withStation(typedStation("radio.tv.example:8000", "vivo", "one", "")!!).size)
+        val told = listOf(old[0].copy(booth = "Móvil"))
+        assertEquals(listOf("new"), told.withStation(typedStation("radio.tv.example:8000", "vivo", "new", "")!!.copy(booth = "Móvil")).map { it.password })
+        assertEquals("another station", 3, both.withStation(typedStation("radio.tv.example:8000", "otra", "one", "")!!).size)
     }
 
     @Test fun names() {

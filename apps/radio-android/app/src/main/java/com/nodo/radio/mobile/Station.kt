@@ -27,10 +27,21 @@ data class Station(
     val tunnel: Boolean = false,
     /** What the station was last heard to send, to be like it even when nobody is on the air. */
     val shape: Shape? = null,
+    /** Which of the station's booths this phone is: its id, from the panel's code, and its name. */
+    val input: String = "",
+    val booth: String = "",
 ) {
     val origin: String get() = (if (tls) "https://" else "http://") + authority
     val authority: String get() = (if (':' in host) "[$host]" else host) + ":$port"
-    val same: Triple<String, Int, String> get() = Triple(host.lowercase(), port, mount)
+    /** The station with its booth: a station may have several, and this phone several of them. */
+    val called: String get() = if (booth.isEmpty()) name else "$name · $booth"
+
+    /** The same booth of the same station. Its password may have changed since, so what the server calls it goes first. */
+    fun isSame(o: Station): Boolean = host.equals(o.host, true) && port == o.port && mount == o.mount && when {
+        input.isNotEmpty() && o.input.isNotEmpty() -> input == o.input
+        password == o.password -> true
+        else -> booth.isNotEmpty() && booth == o.booth
+    }
 }
 
 /** What goes out: codec, bitrate and sample rate, always in stereo (a change of channels also cuts some players). */
@@ -56,7 +67,8 @@ fun shapeFor(quality: Quality, station: Shape?): Shape {
 /** MP3 only has these bitrates. */
 private fun mp3Rate(kbps: Int): Int = intArrayOf(32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320).minBy { kotlin.math.abs(it - kbps) }
 
-/** Reads nodocabina://emisora?v=1&u=http://host:port&m=MOUNT&k=PASSWORD&n=NAME, the panel's QR. */
+/** Reads nodocabina://emisora?v=1&u=http://host:port&m=MOUNT&k=PASSWORD&n=NAME&i=BOOTH&b=BOOTH NAME, the panel's QR. A
+ * panel from before does not say the booth. */
 fun parseStation(link: String): Station? {
     val u = runCatching { URI(link.trim()) }.getOrNull() ?: return null
     if (u.scheme != "nodocabina" || u.host != "emisora") return null
@@ -66,7 +78,10 @@ fun parseStation(link: String): Station? {
     }.toMap()
     if (q["v"] != "1") return null
     return typedStation(q["u"].orEmpty(), q["m"].orEmpty(), q["k"].orEmpty(), q["n"].orEmpty())
+        ?.copy(input = q["i"].orEmpty().filter { !it.isISOControl() }.take(64), booth = shown(q["b"].orEmpty()))
 }
+
+private fun shown(name: String): String = name.filter { !it.isISOControl() }.trim().take(60)
 
 private val MOUNT = Regex("""[A-Za-z0-9._~/-]{1,100}""")
 
@@ -76,7 +91,7 @@ fun typedStation(address: String, mount: String, password: String, name: String)
     val m = mount.trim().trim('/')
     val k = password.trim()
     if (!MOUNT.matches(m) || k.isEmpty() || k.length > 200 || k.any { it.isISOControl() }) return null
-    val n = name.filter { !it.isISOControl() }.trim().take(60).ifEmpty { m }
+    val n = shown(name).ifEmpty { m }
     return Station(newNonce(), n, at.host, at.port, at.tls, m, k)
 }
 
@@ -102,6 +117,7 @@ val CODECS = setOf("mp3", "aac", "opus")
 fun stationsToJson(l: List<Station>): String = JSONArray(l.map { s ->
     JSONObject().put("id", s.id).put("name", s.name).put("host", s.host).put("port", s.port).put("tls", s.tls)
         .put("mount", s.mount).put("password", s.password).put("user", s.user).put("quality", s.quality.name).put("tunnel", s.tunnel)
+        .put("input", s.input).put("booth", s.booth)
         .also { o -> s.shape?.let { o.put("shape", shapeToJson(it)) } }
 }).toString()
 
@@ -113,14 +129,16 @@ fun stationsFromJson(s: String): List<Station> = runCatching {
                 getString("id"), getString("name"), getString("host"), getInt("port"), getBoolean("tls"), getString("mount"),
                 getString("password"), optString("user", "source"),
                 Quality.entries.firstOrNull { it.name == optString("quality") } ?: Quality.SAME, optBoolean("tunnel"), optJSONObject("shape")?.let(::shapeFromJson),
+                optString("input"), optString("booth"),
             )
         }
     }
 }.getOrDefault(emptyList())
 
-/** The same input added again takes the place of the old one, and keeps what was chosen for it. */
+/** The same booth added again takes the place of the old one, and keeps what was chosen for it. Another one of the station
+ * stays beside it. */
 fun List<Station>.withStation(s: Station): List<Station> {
-    val old = firstOrNull { it.id == s.id || it.same == s.same } ?: return this + s
+    val old = firstOrNull { it.id == s.id || it.isSame(s) } ?: return this + s
     val next = if (old.id == s.id) s else s.copy(id = old.id, quality = old.quality, tunnel = old.tunnel, shape = old.shape)
     return map { if (it.id == old.id) next else it }
 }

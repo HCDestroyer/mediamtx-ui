@@ -8,7 +8,7 @@
     <string name="home_booths">Manejar una cabina</string>
     <string name="home_booths_empty">En la computadora de la cabina abre Ajustes, activa «Control remoto desde el celular» y toca «Vincular un celular».</string>
     <string name="home_stations">Transmitir desde este celular</string>
-    <string name="home_stations_empty">Tu voz y tu música salen directo a la emisora, sin computadora. En el panel de Nodo Radio abre la emisora, toca «Cómo conectar» y elige «Celular».</string>
+    <string name="home_stations_empty">Tu voz y tu música salen directo a la emisora, sin computadora. En el panel de Nodo Radio, en Emisoras, toca «Conectar» en tu cabina, elige «Celular» y escanea el código.</string>
     <string name="home_station_kind">Este celular es la cabina</string>
     <string name="home_station_on">En el aire</string>
     <string name="home_station_lost">Sin conexión con el servidor</string>
@@ -57,6 +57,7 @@
     <string name="cloud_add">Agregar</string>
     <string name="cloud_bad">Tiene que ser una dirección con https</string>
 
+    <string name="booth_kind">Control remoto</string>
     <string name="booth_finding">Buscando «%1$s»…</string>
     <string name="booth_lost">No se encuentra la cabina</string>
     <string name="booth_lost_text">Revisa que el programa esté abierto en la computadora. El celular tiene que estar en la misma red, o los dos en el mismo túnel. Se sigue buscando.</string>
@@ -95,6 +96,14 @@
     <string name="cabin_cut_title">¿Cortar la emisión?</string>
     <string name="cabin_cut_text">Este celular dejará de transmitir. Si la emisora tiene otra cabina o un audio de espera, sigue sonando.</string>
     <string name="cabin_cut_keep">Seguir al aire</string>
+    <string name="cabin_booth">Cabina: %1$s</string>
+    <string name="cabin_leave_title">Estás al aire</string>
+    <string name="cabin_leave_on">Volver sin cortar</string>
+    <string name="cabin_leave_cut">Cortar y volver</string>
+    <string name="cabin_leave_stay">Quedarme aquí</string>
+    <string name="cabin_switch">Cortar y cambiar</string>
+    <string name="cabin_switch_title">Estás al aire en «%1$s»</string>
+    <string name="cabin_switch_text">Este celular transmite a una sola emisora a la vez. Para entrar aquí hay que cortar esa.</string>
     <string name="cabin_mic">Micrófono</string>
     <string name="cabin_mic_open">Abierto</string>
     <string name="cabin_mic_closed">Cerrado</string>

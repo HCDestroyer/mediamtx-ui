@@ -50,7 +50,7 @@ fun AddStationScreen(found: Station?, onBack: () -> Unit, onAdd: (Station) -> Un
                 tunnel.ready(10_000)
             }
             when (val c = withContext(Dispatchers.IO) { RadioApi(s, Cabin.AGENT).check() }) {
-                is Checked.Ok -> onAdd(s.copy(name = if (found == null && name.isBlank()) c.view.station.ifEmpty { s.name } else s.name, shape = c.view.shape.takeIf { c.view.mine != true }))
+                is Checked.Ok -> onAdd(s.copy(booth = c.view.input.ifEmpty { s.booth }, name = if (found == null && name.isBlank()) c.view.station.ifEmpty { s.name } else s.name, shape = c.view.shape.takeIf { c.view.mine != true }))
                 Checked.Other -> onAdd(s) // an Icecast: its password is known when it goes on the air
                 is Checked.No -> {
                     said = if (c.why == Why.NETWORK) R.string.station_unreachable else refusal(c.why)
@@ -61,7 +61,7 @@ fun AddStationScreen(found: Station?, onBack: () -> Unit, onAdd: (Station) -> Un
         }
     }
     Page(stringResource(R.string.station_title), onBack) {
-        if (found != null) Help(stringResource(R.string.station_ask, found.name, found.authority))
+        if (found != null) Help(stringResource(R.string.station_ask, found.called, found.authority))
         else {
             Help(stringResource(R.string.station_help))
             Field(stringResource(R.string.station_address), address, stringResource(R.string.station_address_hint), KeyboardOptions(keyboardType = KeyboardType.Uri)) { address = it }

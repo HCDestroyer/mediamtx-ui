@@ -96,9 +96,9 @@ class MainActivity : ComponentActivity() {
             is Screen.Pair -> key(s) { PairScreen(s.invite, home, add) }
             is Screen.AddStation -> key(s) {
                 AddStationScreen(s.found, home) { n ->
-                    val all = stations.withStation(n)
+                    val all = radios.load().withStation(n) // the phone's booth may have written there since
                     keepStations(all)
-                    screen = Screen.Cabin(all.first { it.same == n.same }.id)
+                    screen = Screen.Cabin(all.first { it.isSame(n) }.id)
                 }
             }
             is Screen.Cabin -> stations.firstOrNull { it.id == s.id }?.let { st ->

@@ -11,6 +11,7 @@ import android.net.http.SslError
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -29,6 +30,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -52,6 +54,7 @@ import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
 import com.nodo.radio.R
+import com.nodo.radio.core.BackGate
 import com.nodo.radio.core.Booth
 import com.nodo.radio.core.BoothClient
 import com.nodo.radio.core.Relay
@@ -148,8 +151,19 @@ private fun Web(booth: Booth, relay: Relay?, onLeave: () -> Unit, onLost: () -> 
             if (booth.cloud.isEmpty()) CookieManager.getInstance().setCookie(booth.url, "${BoothClient.COOKIE}=; Path=/; Secure; Max-Age=0")
         }
     }
-    BackHandler { view.evaluateJavascript("!!(window.cabinaBack && window.cabinaBack())") { if (it != "true") onLeave() } }
-    AndroidView({ view }, Modifier.fillMaxSize())
+    val gate = remember { BackGate(SystemClock::elapsedRealtime) }
+    BackHandler {
+        val question = gate.press()
+        if (question == null) onLeave()
+        else {
+            view.evaluateJavascript("!!(window.cabinaBack && window.cabinaBack())") { if (gate.answered(question, it == "true")) onLeave() }
+            view.postDelayed({ if (gate.late(question)) onLeave() }, BackGate.WAIT)
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        TopBar(booth.name, stringResource(R.string.booth_kind), onLeave)
+        AndroidView({ view }, Modifier.weight(1f).fillMaxWidth())
+    }
 }
 
 /** Sets how the app's pages reach the network, straight or by a relay, and goes on once it is so. */

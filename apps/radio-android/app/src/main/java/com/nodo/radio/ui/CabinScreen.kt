@@ -52,7 +52,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -82,11 +81,26 @@ fun CabinScreen(station: Station, onLeave: () -> Unit, onChange: (Station) -> Un
     var denied by remember { mutableStateOf(false) }
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> denied = !ok; if (ok) cabin.setMic(true) }
     val askNote = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    DisposableEffect(station.id) {
-        cabin.open(station)
-        onDispose { cabin.leave() }
+    // On the air somewhere else, coming in here would cut that one: only if the person says so.
+    val busy = s.station?.takeIf { s.onAir && it.id != station.id }
+    var opened by remember(station.id) { mutableStateOf(busy == null) }
+    DisposableEffect(station.id, opened) {
+        if (opened) cabin.open(station)
+        onDispose { if (opened) cabin.leave() }
     }
-    BackHandler { onLeave() }
+    if (!opened) {
+        AlertDialog(
+            onLeave,
+            confirmButton = { TextButton({ opened = true }) { Text(stringResource(R.string.cabin_switch)) } },
+            dismissButton = { TextButton(onLeave) { Text(stringResource(R.string.cancel)) } },
+            title = { Text(stringResource(R.string.cabin_switch_title, busy?.called ?: station.called)) },
+            text = { Text(stringResource(R.string.cabin_switch_text)) },
+        )
+        return
+    }
+    var leaving by remember { mutableStateOf(false) }
+    val leave = { if (s.onAir) leaving = true else onLeave() }
+    BackHandler { leave() }
 
     fun mic() {
         when {
@@ -103,12 +117,9 @@ fun CabinScreen(station: Station, onLeave: () -> Unit, onChange: (Station) -> Un
             askNote.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp)) {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Text(station.name, Modifier.weight(1f).semantics { heading() }, fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.Black)
-                TextButton(onLeave) { Text(stringResource(R.string.back)) }
-            }
-            Column(Modifier.padding(end = 12.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+            TopBar(station.name, if (station.booth.isEmpty()) stringResource(R.string.home_station_kind) else stringResource(R.string.cabin_booth, station.booth), leave)
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp)) {
                 Status(s)
                 Meter(s.air, stringResource(R.string.voice_air), Modifier.height(6.dp))
             }
@@ -142,6 +153,18 @@ fun CabinScreen(station: Station, onLeave: () -> Unit, onChange: (Station) -> Un
             ) { Text(stringResource(if (on) R.string.cabin_cut else R.string.cabin_go), fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
         }
     }
+    if (leaving && s.onAir) AlertDialog(
+        { leaving = false },
+        confirmButton = {},
+        title = { Text(stringResource(R.string.cabin_leave_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Main(stringResource(R.string.cabin_leave_on)) { leaving = false; onLeave() }
+                Other(stringResource(R.string.cabin_leave_cut)) { leaving = false; cabin.cut(); onLeave() }
+                Other(stringResource(R.string.cabin_leave_stay)) { leaving = false }
+            }
+        },
+    ) else if (!s.onAir) leaving = false
     if (cutting && s.onAir) AlertDialog(
         { cutting = false },
         confirmButton = { TextButton({ cutting = false; cabin.cut() }) { Text(stringResource(R.string.cabin_cut)) } },

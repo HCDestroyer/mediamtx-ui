@@ -234,6 +234,7 @@ private fun StationData(station: Station, onKeep: (Station) -> Unit) {
     Field(stringResource(R.string.station_mount), mount) { mount = it }
     Field(stringResource(R.string.station_password), password, "••••••••") { password = it }
     val next = typedStation(address, mount, password.ifBlank { station.password }, name)?.copy(id = station.id, quality = station.quality, tunnel = station.tunnel)
+        ?.let { if (it.mount == station.mount && it.password == station.password) it.copy(input = station.input, booth = station.booth) else it } // else, another booth
     if (bad) Help(stringResource(R.string.station_bad), Warning)
     if (next == null || next != station.copy(shape = null)) Main(stringResource(R.string.set_keep)) { if (next == null) bad = true else onKeep(next) }
 }

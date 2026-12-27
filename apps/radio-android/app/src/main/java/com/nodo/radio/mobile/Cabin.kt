@@ -273,9 +273,11 @@ class Cabin private constructor(private val context: Context) {
         val s = station ?: return
         // While this phone is the one on the air, what the server hears is this phone.
         val like = v.shape?.let { if (it.kbps == 0 && it.codec == s.shape?.codec) it.copy(kbps = s.shape.kbps) else it }
-        if (like != null && v.mine != true && like != s.shape) {
-            station = s.copy(shape = like)
-            StationStore(context).let { st -> st.save(st.load().map { if (it.id == s.id) it.copy(shape = like) else it }) }
+        val shape = if (like != null && v.mine != true) like else s.shape
+        val booth = v.input.ifEmpty { s.booth } // one added by an older panel's code did not know its name
+        if (shape != s.shape || booth != s.booth) {
+            station = s.copy(shape = shape, booth = booth)
+            StationStore(context).let { st -> st.save(st.load().map { if (it.id == s.id) it.copy(shape = shape, booth = booth) else it }) }
         }
     }
 

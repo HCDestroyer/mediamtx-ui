@@ -65,6 +65,7 @@ The phone joins a Nodo server's WireGuard tunnel with the join code any site get
 
 ```bash
 bash apps/radio-android/build.sh                  # debug APK in dist/, and the unit tests
+python3 apps/radio-android/e2e/leaving.py APK NODO_RADIO NODO_RADIO_ENCODER   # on a running emulator: several booths, and leaving every screen
 bash apps/radio-android/build.sh assembleRelease  # needs NODO_KEYSTORE*, see build.sh
 bash apps/radio-android/codecs/build.sh           # only to change the MP3 and Opus libraries, which are committed
 ```
