@@ -233,7 +233,9 @@ El límite de cámaras depende del teléfono: cada una se decodifica en vivo. La
 - Sitio: páginas de privacidad, términos y eliminación de datos, que piden las plataformas para sus aplicaciones.
 - Falta: publicar la versión del estudio, y subir el sitio y el panel a los servidores (cada cosa con el visto bueno del usuario).
 
-## Cambios en main después de la 0.5.0 (2026-12-26, sin publicar)
+## Versión 0.6.0 (publicada el 2026-12-26)
+
+<https://github.com/HCDestroyer/nodo-estudio/releases/tag/v0.6.0>, y en las descargas del sitio. Los ajustes de la 0.5.0 se abren completos.
 
 - «Toma» se llama ahora «escena» en todo el programa.
 - Sonido: cada entrada se quita desde su fila; escucha por audífonos de una entrada (aunque esté silenciada o fuera del aire)
