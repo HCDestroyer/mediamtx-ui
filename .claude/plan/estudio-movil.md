@@ -246,3 +246,15 @@ El límite de cámaras depende del teléfono: cada una se decodifica en vivo. La
 - Los nombres largos se cortan en una línea; completos al pasar el ratón.
 - Los monitores ya no quedan en negro debajo de un diálogo ni tapan el menú al bajar la página.
 - Falta: verlo en la ventana real (había una instalada y abierta) y con audífonos y micrófonos físicos.
+
+## Ventana nativa, 0.7.0 (hecha el 2026-12-27, en `main` del estudio; sin publicar)
+
+- La ventana ya no es una página: es un programa en Rust (egui) con los componentes propios que nacieron en ReelStore, en su
+  propia caja (`ventana/kit`, `reelstore-ui`). Tiene todas las pantallas. Falta que el usuario elija la licencia de esa caja si
+  la quiere en su propio repositorio.
+- Misma prueba, misma computadora: 0,61 de un hilo (la de página 0,69, OBS 0,51) y 1,26 GB (1,54 y 1,20).
+- Windows frenaba al motor cuando su ventana no era suya o no se veía: se lo pide a toda velocidad, sin eso gastaba un 40 % más.
+- Si la ventana se cae, vuelve en menos de un segundo y el aire sigue.
+- Arreglo que venía de antes: el primer video de un canal podía salir con un cuadro negro (5 de 12 veces en la prueba; ahora 0 de 12).
+- El instalador lleva los dos programas y la barra de tareas los ve como uno. La ventana de antes queda de repuesto en esta versión.
+- Falta: publicarla (con el visto bueno del usuario) y probarla con cámaras, micrófonos y audífonos reales.
