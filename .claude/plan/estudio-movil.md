@@ -278,4 +278,15 @@ El límite de cámaras depende del teléfono: cada una se decodifica en vivo. La
 - Lo dibuja un filtro propio en la tarjeta, sin complementos. Seis estrellas con neón animado a 1080p en una GTX 1650 suben su uso
   unos 12 puntos (2 por entrada) y no se pierde ningún cuadro; lo que no tiene forma no cuesta nada.
 - Cada cámara del ATEM y cada escena tienen gráficos «mientras está al aire» y «mientras es la siguiente». Con el ATEM simulado
-  entran entre 5 y 40 ms después del cambio. **Falta:** un ATEM y cámaras de verdad.
+  entran entre 5 y 40 ms después del cambio.
+
+## ATEM de verdad (2026-12-27, un ATEM Mini Pro ISO por USB)
+
+- Imagen 1080p a 29,97; control por USB y por la red que abre su propio cable; cada orden en unos 40 ms. 595 cortes en 12 minutos:
+  todos con su imagen y su gráfico, sin cuadros tardíos. La ventana completa también, con sus botones.
+- Corregido (después de la 0.8.0, sin publicar): un gráfico «sin animación» se quedaba 0,35 s sobre la cámara siguiente.
+- El gráfico sale 1 o 2 cuadros antes que su cámara (hasta 3): la imagen tarda más que el aviso.
+- Su salida USB acepta programa, la siguiente o todas juntas (orden `CAuS`, salida 1; fuentes 10010, 10011 y 9001), una a la vez; una
+  cámara suelta la acepta y no la manda. Las cuatro cámaras separadas solo las graba el ATEM en su disco, por el mismo puerto.
+- **Falta:** quitar y poner el cable al aire, sonido (no le entraba ninguno), consola y ATEM a la vez.
+- Preguntado por el usuario: grabar cámaras individuales y ver la previa del ATEM.
