@@ -267,3 +267,15 @@ El límite de cámaras depende del teléfono: cada una se decodifica en vivo. La
   fijan sobre la imagen en vivo, sin complementos. Se guarda en porcentaje (`places`). Lo que está al aire cambia una vez, al guardar.
 - Cada ventana va por partes: ajustes de la escena, destino y ajustes, automático, paneles, botones, gráficos, repetición y sonido.
 - Varias plataformas a la vez salen por un servidor Nodo; el estudio solo manda a una dirección.
+
+## Formas, neón y gráficos por cámara (hecho el 2026-12-27, en `main` del estudio; sin publicar)
+
+- Pedido: «recortes, en triángulo, recuadros, borde redondo, agregar colores, animaciones como neón a los lados», «el neón puede
+  ser de un color o varios […] permitir seleccionarlo», «también se puede crear y modificarlo» y «asignarle también gráficos según
+  la cámara que estará o está en vivo».
+- Ocho formas con esquinas redondeadas, línea y luz de uno a seis colores, cuatro movimientos, alrededor o solo a los lados;
+  nueve estilos listos y los propios, que se crean, cambian y borran; color de fondo de la escena.
+- Lo dibuja un filtro propio en la tarjeta, sin complementos. Seis estrellas con neón animado a 1080p en una GTX 1650 suben su uso
+  unos 12 puntos (2 por entrada) y no se pierde ningún cuadro; lo que no tiene forma no cuesta nada.
+- Cada cámara del ATEM y cada escena tienen gráficos «mientras está al aire» y «mientras es la siguiente». Con el ATEM simulado
+  entran entre 5 y 40 ms después del cambio. **Falta:** un ATEM y cámaras de verdad.
