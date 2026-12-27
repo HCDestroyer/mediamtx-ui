@@ -111,7 +111,7 @@ func (l *Library) setMarks(path string, m *Marks) (Track, error) {
 	}
 	t.Marks = m
 	l.tracks[path] = t
-	t.Category = categoryOf(path, l.folders)
+	t.Category = l.categoryLocked(t)
 	l.mu.Unlock()
 	return t, l.save()
 }

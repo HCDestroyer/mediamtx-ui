@@ -10,7 +10,8 @@ import { QrImage } from "../../components/QrImage";
 import { ResponsiveOverlay } from "../../components/ResponsiveOverlay";
 import { fmt } from "../../i18n/es";
 import { AddBooth } from "./AddBooth";
-import { CopyRow, errorText, More, R } from "./common";
+import { More } from "../../components/More";
+import { CopyRow, errorText, R } from "./common";
 
 const G = R.guide;
 type Kind = EncoderKind | "pc" | "phone";

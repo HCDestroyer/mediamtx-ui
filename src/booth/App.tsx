@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Spinner, ToastProvider } from "@heroui/react";
 import { NodoRadioLogo } from "../components/NodoRadioLogo";
 import { AudioLines, CalendarClock, Download, Grid3x3, Library, ListMusic, ListVideo, Megaphone, Network, Radio, Settings2, SlidersHorizontal, LogOut } from "lucide-react";
 import { api, BoothError, type Session, type UpdateView } from "./api";
-import { airState, type AirState, B, fmt, OnPhone, usePoll, useSilence } from "./common";
+import { airState, type AirState, B, fmt, GoTo, OnPhone, usePoll, useSilence } from "./common";
+import { backCloses, type Tried } from "./back";
 import { openTab } from "./PageTabs";
 import { MobileNav } from "./MobileNav";
 import { NodoRadioMark } from "../components/NodoRadioMark";
@@ -85,9 +86,11 @@ function Booth({ cloud, remote, onOut, onGone }: { cloud: boolean; remote: boole
   const silent = useSilence(st, 6);
   useEffect(() => { if (silent) window.cabinaApp?.lost?.(); }, [silent]);
   // The app's back button closes what is open, then goes to the first page, and only then leaves.
+  const tried = useRef<Tried<Element> | null>(null);
   useEffect(() => {
     window.cabinaBack = () => {
-      const open = document.querySelector("[role=dialog]");
+      tried.current = backCloses([...document.querySelectorAll("[role=dialog], [role=listbox]")], tried.current);
+      const open = tried.current?.top;
       if (open) {
         (open.contains(document.activeElement) ? document.activeElement! : open).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
         return true;
@@ -98,8 +101,12 @@ function Booth({ cloud, remote, onOut, onGone }: { cloud: boolean; remote: boole
     };
     return () => { delete window.cabinaBack; };
   }, [page]);
+  const go = useCallback((to: Page, tab?: string) => {
+    if (tab) openTab(to, tab);
+    setPage(to);
+  }, []);
   return (
-    <OnPhone value={remote}>
+    <OnPhone value={remote}><GoTo value={go}>
     <div className="flex h-dvh flex-col overflow-hidden bg-[var(--background)] pt-[var(--titlebar,0px)] md:flex-row">
       {wide ? <nav aria-label={B.app} className="flex shrink-0 flex-col gap-3 border-[var(--border)] p-3 md:w-60 md:overflow-y-auto md:border-r">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 pt-1">
@@ -135,7 +142,7 @@ function Booth({ cloud, remote, onOut, onGone }: { cloud: boolean; remote: boole
           })}
         </div>
         {update.data?.latest && page !== "settings" ? (
-          <Button size="sm" variant="secondary" className="h-auto whitespace-normal py-2 md:mt-auto" onPress={() => { openTab("settings", "update"); setPage("settings"); }} data-testid="booth-update-notice">
+          <Button size="sm" variant="secondary" className="h-auto whitespace-normal py-2 md:mt-auto" onPress={() => go("settings", "update")} data-testid="booth-update-notice">
             <Download size={14} aria-hidden />
             {fmt(B.update.notice, { version: update.data.latest })}
           </Button>
@@ -177,7 +184,7 @@ function Booth({ cloud, remote, onOut, onGone }: { cloud: boolean; remote: boole
       </main>
       {wide ? null : <MobileNav pages={pages} page={page} onPage={setPage} version={st?.version ?? ""} onOut={cloud ? onOut : undefined} />}
     </div>
-    </OnPhone>
+    </GoTo></OnPhone>
   );
 }
 

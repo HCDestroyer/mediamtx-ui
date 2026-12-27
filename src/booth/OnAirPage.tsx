@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Button, Card, Chip, Input, Label, TextField, ToggleButton, toast } from "@heroui/react";
-import { FolderOpen, Mic, Send } from "lucide-react";
+import { FolderOpen, Mic, Plus, Send } from "lucide-react";
 import { api, pickFile, type BoothState, type Settings } from "./api";
 import { Choice } from "../components/Choice";
 import { Meters } from "./Meters";
-import { airState, B, clock, engineError, errorText, fmt, num, outputState, useOnPhone } from "./common";
+import { airState, B, clock, engineError, errorText, fmt, GoTo, num, outputState, useOnPhone } from "./common";
 import { boothRemote } from "../i18n/es/boothRemote";
 import { ConfirmRemove } from "./ConfirmRemove";
 import { TalkCard } from "./TalkCard";
@@ -19,6 +19,7 @@ export function OnAirPage({ cloud, state, settings, onSaved }: Props) {
   const on = state.onAir;
   const air = airState(state);
   const phone = useOnPhone();
+  const go = useContext(GoTo);
   // Which of the two is being asked about; a change from elsewhere (the tray, a phone) takes the question away.
   const [asking, setAsking] = useState<"on" | "off" | null>(null);
   const toggle = async () => {
@@ -46,8 +47,11 @@ export function OnAirPage({ cloud, state, settings, onSaved }: Props) {
         data-testid="booth-onair"
       >
         <span className="max-w-full whitespace-normal text-2xl font-black tracking-wide">{O.button[air.is]}</span>
-        <span className="max-w-full whitespace-normal text-sm font-semibold opacity-85">{!canGo ? O.needsOutput : air.is === "live" && air.up < air.all ? fmt(O.someHelp, { up: air.up, all: air.all }) : O.buttonHelp[air.is]}</span>
+        <span className="max-w-full whitespace-normal text-sm font-semibold opacity-85">{!canGo ? (settings.outputs.length ? O.allOff : phone ? boothRemote.phone.noOutputs : O.needsOutput) : air.is === "live" && air.up < air.all ? fmt(O.someHelp, { up: air.up, all: air.all }) : O.buttonHelp[air.is]}</span>
       </Button>
+      {!settings.outputs.length && !phone ? (
+        <Button variant="primary" className="w-full sm:w-fit sm:self-center" onPress={() => go("outputs", "add")} data-testid="booth-add-output"><Plus size={16} aria-hidden />{O.addOutput}</Button>
+      ) : null}
       {asking === (on ? "off" : "on") ? (
         <ConfirmRemove key={asking} go={!on} title={on ? O.offTitle : O.onTitle} text={on ? O.offText : O.onText} action={on ? O.offAction : O.onAction}
           onConfirm={() => void toggle()} onClose={() => setAsking(null)} />

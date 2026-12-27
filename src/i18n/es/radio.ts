@@ -350,7 +350,7 @@ export const radio = {
       ffmpeg: "Cualquier programa compatible con Icecast 2 (SAM, liquidsoap, FFmpeg…) usa estos datos.",
       phone: "Con la app Nodo Radio para Android, el celular es la cabina: tu voz, tu música y tu cartuchera salen directo a la emisora.",
     },
-    phoneScan: "En la app toca «Agregar» y escanea este código",
+    phoneScan: "En la app toca «Escanear el código» y apunta a este",
     phoneQr: "Código para transmitir desde el celular",
     phoneTyped: "¿Sin cámara? Escribe los datos",
     phoneTypedHelp: "En la app toca Agregar → Escribir los datos de una emisora y copia estos.",

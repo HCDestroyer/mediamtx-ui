@@ -92,7 +92,8 @@ ventana, con el volumen y el fundido del aire; si la entrada de la cabina es lo 
 (loopback), también saldría al aire.
 
 **Categorías y reloj de rotación** (`clocks.json`): cada subcarpeta de primer nivel de la biblioteca es una
-categoría (Éxitos, Baladas, Identificaciones…). Un reloj es una lista de categorías que el modo automático sigue en
+categoría (Éxitos, Baladas, Identificaciones…), y también se crean en el programa (`playout/categories.go`): la que se
+pone a mano a un tema gana a la de su carpeta y queda anotada en `library.json`, sin mover ningún archivo. Un reloj es una lista de categorías que el modo automático sigue en
 orden y repite, para unas horas del día o para las que no tiene otro reloj; dentro de cada categoría elige al azar sin
 repetir lo reciente. Una categoría vacía se salta. Sin relojes elige de toda la biblioteca.
 

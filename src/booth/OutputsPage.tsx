@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Button, Card, Chip, Input, Label, TextField, toast } from "@heroui/react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { api, type BoothState, type Output, type Settings } from "./api";
-import { B, errorText, outputState } from "./common";
+import { B, errorText, GoTo, outputState } from "./common";
 import { OutputForm } from "./OutputForm";
 import { PageTabs, usePageTab } from "./PageTabs";
 import { boothAuto } from "../i18n/es/boothAuto";
@@ -19,7 +19,12 @@ function nextId(outputs: Output[]): string {
 /** The station's name for the servers, and the outputs: one server and quality each. */
 export function OutputsPage({ state, settings, onSaved }: Props) {
   const [tab, setTab] = usePageTab<keyof typeof T>("outputs");
-  const [editing, setEditing] = useState<Output | null>(null);
+  const fresh = (): Output => ({ id: nextId(settings.outputs), url: "", codec: "aac", kbps: 128 });
+  // From «Al aire», with nothing to send to, it opens on the form.
+  const opened = tab as string === "add";
+  const [editing, setEditing] = useState<Output | null>(() => (opened ? fresh() : null));
+  useEffect(() => { if (opened) setTab("outputs"); }, [opened, setTab]);
+  const go = useContext(GoTo);
   const [station, setStation] = useState(settings.station);
   useEffect(() => setStation(settings.station), [settings.station]);
   const save = async (next: Settings, done?: () => void) => {
@@ -46,7 +51,7 @@ export function OutputsPage({ state, settings, onSaved }: Props) {
           <p className="text-sm text-[var(--muted)]">{F.help}</p>
         </div>
         {!editing ? (
-          <Button variant="primary" onPress={() => setEditing({ id: nextId(settings.outputs), url: "", codec: "aac", kbps: 128 })} data-testid="booth-output-add">
+          <Button variant="primary" onPress={() => setEditing(fresh())} data-testid="booth-output-add">
             <Plus size={16} aria-hidden />{F.add}
           </Button>
         ) : null}
@@ -55,7 +60,12 @@ export function OutputsPage({ state, settings, onSaved }: Props) {
         { id: "outputs", label: T.outputs, content: (
           <Card>
             <Card.Content className="flex flex-col gap-2">
-              {!settings.outputs.length ? <p className="text-sm text-[var(--muted)]">{F.none}</p> : null}
+              {!settings.outputs.length ? <p className="text-sm text-[var(--muted)]">{F.none}</p> : !state.onAir && settings.outputs.some((o) => !o.disabled) ? (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <p className="min-w-0 flex-1 basis-48 text-sm">{F.next}</p>
+                  <Button size="sm" variant="primary" onPress={() => go("onAir")} data-testid="booth-output-go">{F.goOnAir}</Button>
+                </div>
+              ) : null}
               {settings.outputs.map((o) => {
                 const live = state.status.outputs?.find((x) => x.id === o.id);
                 const st = live ? outputState(live, !!o.disabled) : null;

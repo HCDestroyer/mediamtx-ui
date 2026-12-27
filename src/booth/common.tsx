@@ -10,6 +10,8 @@ export { B, fmt };
 /** Whether this is a phone of the remote control: what is done on the computer is not shown. */
 export const OnPhone = createContext(false);
 export const useOnPhone = () => useContext(OnPhone);
+/** Takes the person to another page, on one of its tabs: where what is missing here is made. */
+export const GoTo = createContext<(page: keyof typeof B.nav, tab?: string) => void>(() => undefined);
 /** Files are saved from a browser or the computer's window, not from the app for phones. */
 export const useCanSave = () => !useContext(OnPhone) && !window.cabinaApp;
 
@@ -93,6 +95,10 @@ function autoError(raw: string, m: string): string {
   if (m.includes("list needs a name")) return E.listName;
   if (m.includes("list has no files")) return E.listEmpty;
   if (m.includes("no such list")) return E.noList;
+  if (m.includes("that category exists")) return boothAuto.categories.errors.exists;
+  if (m.includes("category needs a name")) return boothAuto.categories.errors.name;
+  if (m.includes("no such category")) return boothAuto.categories.errors.gone;
+  if (m.includes("too many categories")) return boothAuto.categories.errors.many;
   if (m.includes("saved station needs a name")) return boothAuto.relay.errors.name;
   if (m.includes("address is already saved")) return boothAuto.relay.errors.twice;
   if (m.includes("saved station is gone")) return boothAuto.relay.errors.gone;

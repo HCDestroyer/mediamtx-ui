@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Button, Card, Chip, Input, Label, ListBox, ProgressBar, Select, TextField, ToggleButton, toast } from "@heroui/react";
 import { ArrowDown, ArrowUp, Clock, Download, ListPlus, Play, RadioTower, SkipForward, Square, SquareCheck, X } from "lucide-react";
 import { api, logUrl, minutes, noEnd, trackName, type AutoMode, type AutoStatus, type PlayingTrack, type QueueItem, type Settings } from "./api";
@@ -6,7 +6,7 @@ import { MicCard } from "./MicCard";
 import { PageTabs, usePageTab } from "./PageTabs";
 import { RelayForm } from "./RelayForm";
 import { RotationCard } from "./RotationCard";
-import { B, clock, errorText, fmt, useCanSave, useOnPhone, usePoll } from "./common";
+import { B, clock, errorText, fmt, useCanSave, useOnPhone, usePoll, GoTo } from "./common";
 import { Choice } from "../components/Choice";
 import { boothAuto } from "../i18n/es/boothAuto";
 import { boothLists } from "../i18n/es/boothLists";
@@ -141,6 +141,7 @@ function Deck({ p, testId }: { p: PlayingTrack; testId: string }) {
 }
 
 function QueueCard({ st, run }: { st: AutoStatus; run: Run }) {
+  const go = useContext(GoTo);
   const now = Date.now();
   const move = (it: QueueItem, to: number) => run(() => api.queueMove(it.id, to));
   return (
@@ -148,7 +149,10 @@ function QueueCard({ st, run }: { st: AutoStatus; run: Run }) {
       <Card.Header><Card.Title>{A.queue}</Card.Title></Card.Header>
       <Card.Content className="flex flex-col gap-3">
         {st.queue.length === 0 ? (
-          <p className="text-sm text-[var(--muted)]">{st.mode === "auto" ? A.queueEmptyAuto : A.queueEmpty}</p>
+          <div className="flex flex-col items-start gap-3">
+            <p className="text-sm text-[var(--muted)]">{st.mode === "auto" ? A.queueEmptyAuto : A.queueEmpty}</p>
+            <Button size="sm" variant="secondary" onPress={() => go("library")}>{A.goLibrary}</Button>
+          </div>
         ) : (
           <ul className="flex flex-col divide-y divide-[var(--border)]" data-testid="booth-auto-queue">
             {st.queue.map((it, i) => (

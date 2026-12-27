@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Card, Label, ListBox, Select, toast } from "@heroui/react";
 import { api, type Ident } from "./api";
+import { CategorySongs, NewCategory } from "./Categories";
 import { B, errorText, fmt, usePoll } from "./common";
 import { boothAuto } from "../i18n/es/boothAuto";
 
@@ -14,7 +15,8 @@ const afterName = (n: number) => (n === 0 ? I.atStart : fmt(I.seconds, { n }));
 const withValue = (list: number[], v: number) => (list.includes(v) ? list : [...list, v].sort((a, b) => a - b));
 
 /** The identification over the songs: how often, which category and when. Each change is saved at once. */
-export function IdentCard({ categories }: { categories: string[] }) {
+export function IdentCard({ categories, onCategories }: { categories: string[]; onCategories: () => void }) {
+  const [songs, setSongs] = useState("");
   const saved = usePoll(api.ident, 0);
   const [draft, setDraft] = useState<Ident | null>(null);
   const v = draft ?? saved.data;
@@ -55,7 +57,9 @@ export function IdentCard({ categories }: { categories: string[] }) {
             </>
           ) : null}
         </div>
-        {v.every > 0 && !v.category ? <p className="text-sm text-[var(--warning)]">{categories.length ? I.needsCategory : boothAuto.clocks.noCategories}</p> : null}
+        {v.every > 0 && !v.category ? <p className="text-sm text-[var(--warning)]">{categories.length ? I.needsCategory : I.noCategories}</p> : null}
+        {v.every > 0 ? <NewCategory primary={!categories.length} onMade={(name) => { onCategories(); void set({ category: name }); setSongs(name); }} /> : null}
+        {songs ? <CategorySongs key={songs} name={songs} onClose={() => { setSongs(""); onCategories(); }} /> : null}
       </Card.Content>
     </Card>
   );

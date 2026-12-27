@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayText, isoDay, moved, parseTimes, rangeDays, spotState } from "./lists";
+import { categoryChanges, dayText, isCategory, isoDay, moved, parseTimes, rangeDays, spotState } from "./lists";
 import { engineError } from "./common";
 
 describe("the booth's lists and advertising", () => {
@@ -31,5 +31,20 @@ describe("the booth's lists and advertising", () => {
     expect(engineError("the break has no spots for today")).toContain("vigente");
     expect(engineError("the list is an M3U, M3U8 or PLS file")).toContain("PLS");
     expect(engineError("the title file of a cloud booth is a .txt")).toContain(".txt");
+  });
+});
+
+describe("the library's categories", () => {
+  it("are the same whatever the capitals", () => {
+    expect(isCategory("Éxitos", "éxitos")).toBe(true);
+    expect(isCategory("Rock", "Rock 80")).toBe(false);
+    expect(isCategory(undefined, "")).toBe(false);
+  });
+  it("save only what was marked or unmarked", () => {
+    expect(categoryChanges(new Map([["a.mp3", true], ["b.mp3", false], ["c.mp3", true]]))).toEqual({ add: ["a.mp3", "c.mp3"], remove: ["b.mp3"] });
+  });
+  it("say what is wrong with a name in Spanish", () => {
+    expect(engineError("that category exists")).toMatch(/Ya hay/);
+    expect(engineError("a category needs a name of up to 60 letters")).toMatch(/nombre/);
   });
 });

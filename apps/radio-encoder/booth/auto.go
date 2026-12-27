@@ -218,6 +218,36 @@ func (s *Server) autoAPI(w http.ResponseWriter, r *http.Request) bool {
 		}
 		go lib.Scan(s.b.ctx, true)
 		writeJSON(w, lib.Status("", "", 0, 0))
+	case "POST /api/library/categories", "DELETE /api/library/categories":
+		var v struct {
+			Name string `json:"name"`
+		}
+		if !readJSON(w, r, &v) {
+			return true
+		}
+		change := lib.AddCategory
+		if r.Method == http.MethodDelete {
+			change = lib.RemoveCategory
+		}
+		if err := change(v.Name); err != nil {
+			fail(err)
+			return true
+		}
+		writeJSON(w, lib.Status("", "", 0, 1))
+	case "PUT /api/library/category":
+		var v struct {
+			Name   string   `json:"name"`
+			Add    []string `json:"add"`
+			Remove []string `json:"remove"`
+		}
+		if !readJSON(w, r, &v) {
+			return true
+		}
+		if err := lib.PutInCategory(v.Name, v.Add, v.Remove); err != nil {
+			fail(err)
+			return true
+		}
+		writeJSON(w, lib.Status("", "", 0, 1))
 	case "POST /api/library/scan":
 		go lib.Scan(s.b.ctx, true)
 		writeJSON(w, map[string]bool{"ok": true})

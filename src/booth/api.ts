@@ -129,8 +129,10 @@ export interface Track {
   title?: string;
   artist?: string;
   album?: string;
-  /** The first folder under the library's folder it is in. */
+  /** The category it was put in by hand, or the first folder under the library's folder it is in. */
   category?: string;
+  /** The one it was put in by hand. */
+  own?: string;
   /** Seconds. */
   duration: number;
   analyzed?: boolean;
@@ -274,7 +276,17 @@ export interface LibraryStatus {
   error?: string;
   tracks: Track[] | null;
   matches: number;
-  categories: { name: string; count: number }[] | null;
+  categories: Category[] | null;
+}
+
+/** A category of the library. */
+export interface Category {
+  name: string;
+  count: number;
+  /** How many are there for the folder they are in. */
+  folder?: number;
+  /** Made here: it stays while empty, and it can be removed. */
+  made?: boolean;
 }
 
 /** A rotation clock: the order of categories the auto mode follows, at some hours of the day. */
@@ -442,6 +454,9 @@ export const api = {
   monitor: () => call<MonitorStatus>("GET", "/api/monitor"),
   setMonitor: (m: MonitorSettings) => call<MonitorStatus>("PUT", "/api/monitor", m),
   setFolders: (folders: string[]) => call<LibraryStatus>("PUT", "/api/library", { folders }),
+  addCategory: (name: string) => call<LibraryStatus>("POST", "/api/library/categories", { name }),
+  removeCategory: (name: string) => call<LibraryStatus>("DELETE", "/api/library/categories", { name }),
+  putInCategory: (name: string, add: string[], remove: string[]) => call<LibraryStatus>("PUT", "/api/library/category", { name, add, remove }),
   rescan: () => call<{ ok: boolean }>("POST", "/api/library/scan", {}),
   carts: () => call<CartsView>("GET", "/api/carts"),
   saveCarts: (pages: CartPage[]) => call<CartsView>("PUT", "/api/carts", { pages }),

@@ -18,17 +18,18 @@ type Props = { state: BoothState; settings: Settings; onSaved: () => void };
 export function AudioPage({ state, settings, onSaved }: Props) {
   const [tab, setTab] = usePageTab<keyof typeof T>("audio");
   const devices = usePoll(api.devices, 0);
+  const chosen = settings.input || "default"; // a new booth has not chosen: it takes the computer's
   const options = useMemo(() => {
     const list = [
-      { id: "default", label: A.defaultInput },
-      { id: "loopback", label: A.defaultLoopback },
-      { id: "tone", label: A.tone },
       { id: "auto", label: A.auto },
+      { id: "loopback", label: A.defaultLoopback },
+      { id: "default", label: A.defaultInput },
     ];
     for (const d of devices.data?.devices ?? []) list.push({ id: d.id, label: d.loopback ? fmt(A.loopback, { name: d.name }) : d.name });
-    if (!list.some((o) => o.id === settings.input)) list.push({ id: settings.input, label: settings.input });
+    list.push({ id: "tone", label: A.tone });
+    if (!list.some((o) => o.id === chosen)) list.push({ id: chosen, label: chosen });
     return list;
-  }, [devices.data, settings.input]);
+  }, [devices.data, chosen]);
   const pick = async (id: string) => {
     try {
       await api.save({ ...settings, input: id });
@@ -48,7 +49,7 @@ export function AudioPage({ state, settings, onSaved }: Props) {
         { id: "input", label: T.input, content: (
           <Card>
             <Card.Content className="flex flex-col gap-4">
-              <Select selectedKey={settings.input} onSelectionChange={(k) => k !== null && void pick(String(k))} className="flex max-w-xl flex-col gap-1.5" data-testid="booth-input">
+              <Select selectedKey={chosen} onSelectionChange={(k) => k !== null && void pick(String(k))} className="flex max-w-xl flex-col gap-1.5" data-testid="booth-input">
                 <Label>{A.input}</Label>
                 <Select.Trigger>
                   <Select.Value />

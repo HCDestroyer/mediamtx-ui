@@ -12,7 +12,8 @@ import { RecordEditor } from "./RecordEditor";
 import { ResponsiveOverlay } from "../../components/ResponsiveOverlay";
 import { SwitchField } from "../../components/SwitchField";
 import { fmt } from "../../i18n/es";
-import { Field, More, R, errorText } from "./common";
+import { More } from "../../components/More";
+import { Field, R, errorText } from "./common";
 
 const F = R.form;
 const SILENCES = ["0", "10", "30", "60", "120"] as const;

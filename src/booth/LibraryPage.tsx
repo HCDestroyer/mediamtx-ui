@@ -3,6 +3,7 @@ import { Button, Card, Input, Label, SearchField, Spinner, TextField, ToggleButt
 import { Choice } from "../components/Choice";
 import { AudioWaveform, FolderOpen, ListEnd, ListStart, Plus, RefreshCw, X } from "lucide-react";
 import { api, minutes, trackName, type LibraryStatus, type Track } from "./api";
+import { CategoriesCard } from "./Categories";
 import { MarksEditor } from "./MarksEditor";
 import { B, errorText, fmt, num, useOnPhone } from "./common";
 import { boothAuto } from "../i18n/es/boothAuto";
@@ -18,6 +19,7 @@ export function LibraryPage() {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
   const [limit, setLimit] = useState(PAGE);
+  const phone = useOnPhone();
   const [marking, setMarking] = useState<Track | null>(null);
   const [lib, setLib] = useState<LibraryStatus | null>(null);
   const load = useCallback(() => api.library(q, limit, cat).then(setLib, () => undefined), [q, limit, cat]);
@@ -54,7 +56,10 @@ export function LibraryPage() {
           </Choice>
         ) : null}
         {!lib ? <Spinner aria-label={B.loading} /> : (lib.tracks ?? []).length === 0 ? (
-          <p className="text-sm text-[var(--muted)]">{L.empty}</p>
+          <div className="flex flex-col items-start gap-3">
+            <p className="text-sm text-[var(--muted)]">{lib.total ? L.empty : lib.scanning ? fmt(L.scanning, { n: lib.scanned }) : phone ? boothAuto.categories.noSongsPhone : L.noMusic}</p>
+            {lib.total || lib.scanning || phone ? null : <Button variant="primary" onPress={() => setTab("folders")}><FolderOpen size={14} aria-hidden />{boothAuto.categories.addFolder}</Button>}
+          </div>
         ) : (
           <ul className="flex flex-col divide-y divide-[var(--border)]" data-testid="booth-library-tracks">
             {(lib.tracks ?? []).map((t) => (
@@ -99,6 +104,7 @@ export function LibraryPage() {
       </header>
       <PageTabs page="library" label={L.title} tab={tab || (lib && !folders.length ? "folders" : "tracks")} onTab={setTab} tabs={[
         { id: "tracks", label: T.tracks, content: tracks },
+        { id: "categories", label: T.categories, content: <CategoriesCard categories={lib?.categories ?? []} onChanged={() => void load()} /> },
         { id: "folders", label: T.folders, content: <Folders folders={folders} lib={lib} run={run} /> },
       ]} />
       {marking ? <MarksEditor key={marking.path} track={marking} onClose={() => { setMarking(null); void load(); }} /> : null}

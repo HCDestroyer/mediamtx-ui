@@ -42,7 +42,7 @@ sus puertos: revisa que el de SRT no sea el 8890.
 
 | Menú | Qué hay |
 |---|---|
-| Emisoras | Cada emisora con lo que suena, sus cabinas por prioridad, oyentes, grabaciones, página y «Cómo conectar» |
+| Emisoras | Cada emisora con lo que suena, sus cabinas por prioridad, cada una con su «Conectar», oyentes, grabaciones y página |
 | Audiencia | Cuánta gente escucha, a qué horas, con qué y en qué calidad; descarga para la hoja de cálculo |
 | Licencias (en Administración) | La licencia de la radio y la de Nodo TV, con lo que permite cada una |
 | Ajustes de radio | Puertos, dirección pública, avisos al celular y el instalador para las cabinas |
@@ -55,26 +55,38 @@ sus puertos: revisa que el de SRT no sea el 8890.
 | Automatización, Biblioteca, Listas | La música que la cabina pone sola, y el micrófono |
 | Cartuchera, Eventos, Publicidad | Cortinas, lo que pasa a hora fija, y las cuñas con su informe |
 | Audio | De dónde toma el sonido, el nivelador, el limitador y el monitor |
-| Salidas, Red | Los servidores a los que manda, la prueba de conexión y el túnel |
+| Salidas, Red | A dónde transmite, la prueba de conexión y el túnel |
 | Ajustes | Cómo se comporta el programa, la versión nueva y la copia de los ajustes |
 
 ## Primera emisora, paso a paso
 
 1. En el panel, **Emisoras → Nueva emisora**: escribe el nombre y guarda. Con eso ya tiene su punto de montaje y la
-   contraseña de su primera cabina.
-2. Toca **Cómo conectar** y elige el programa: ZaraRadio, BUTT, RadioBOSS, Mixxx, SRT u otro. Ahí están los datos para
-   copiar.
-3. Con **Nodo Radio Cabina**: en **Salidas → Agregar salida** pega o escribe esos datos. SRT es lo más estable por
-   internet. En **Red → Probar conexión** se ve si llega y si la clave es la correcta, sin salir al aire.
+   contraseña de su primera cabina, y se abre **Cómo conectar** con sus datos.
+2. Elige con qué va a transmitir. Con **Nodo Radio Cabina (PC)** es una sola dirección, que lleva todo: cópiala. Para
+   ZaraRadio, BUTT, RadioBOSS, Mixxx u otro programa están los datos de cada uno, y para el celular un código.
+3. En **Nodo Radio Cabina**, en **Al aire** toca **Agregar la emisora** (o **Salidas → Agregar salida**) y pega la
+   dirección: llena todo sola. **Probar conexión** dice si llega y si la clave es la correcta, sin salir al aire. Guarda.
 4. En **Audio** elige la entrada (abajo) y en **Al aire** toca **SALIR AL AIRE**. Entrar y cortar piden confirmación, por si
    el toque fue sin querer. La cabina dice **Al aire** solo cuando un servidor está recibiendo su sonido; si no lo
    logra dice **Sin conexión** y sigue probando.
-5. De vuelta en **Cómo conectar**, copia la **dirección para los oyentes** y dásela a TuneIn, a los directorios y a tu
+   En el panel, **Cómo conectar** lo dice al momento: «Todavía no conecta», «Conectada y al aire» o «Conectada, en espera».
+5. De vuelta en **Cómo conectar**, abre la **dirección para los oyentes** y dásela a TuneIn, a los directorios y a tu
    web. Lleva una clave al azar para que nadie la adivine por el nombre; si se filtra, «Cambiar la dirección» deja la
    vieja sin efecto al instante.
 
 Usa el mismo formato y la misma calidad en todas las cabinas de una emisora: si cambian, algunos reproductores se
 cortan al pasar de una a otra. MP3 de 128 kbps lo entienden todos; AAC de 64 suena parecido con la mitad de datos.
+
+### Más de una cabina
+
+Cada emisora puede tener varias: el estudio, un móvil, un celular. Cada una tiene su propia contraseña y su propia
+dirección, así que cada computadora o celular usa la suya.
+
+1. En **Emisoras**, bajo las cabinas de la emisora, toca **Agregar cabina**. También se puede desde **Cómo conectar**.
+2. Escribe su nombre y elige cuándo sale al aire: **Apenas se conecta** (toma el aire aunque otra esté transmitiendo, y
+   al cortar vuelve la de antes) o **Solo si no hay otra** (queda de respaldo).
+3. Ahí mismo salen sus datos. Para verlos otro día, toca **Conectar** en la fila de esa cabina, o elige la emisora y la
+   cabina arriba, en **Cómo conectar**.
 
 ## De dónde toma el sonido la cabina
 
@@ -101,12 +113,25 @@ temas. El **limitador** conviene dejarlo encendido.
 
 ## Automatización
 
-1. En **Biblioteca** agrega la carpeta de la música. Cada subcarpeta (Éxitos, Baladas, Identificaciones…) es una
-   categoría.
+1. En **Biblioteca** agrega la carpeta de la música.
 2. En **Audio** elige «Automatización de la cabina» y en **Automatización** toca **Reproducir**. En modo **Automático**
    nunca se detiene; en **Asistido** toca solo lo que pones en la cola.
 3. Opcional: el **reloj de rotación** dice en qué orden van las categorías a cada hora, y las **marcas** de un tema
    ajustan dónde entra, dónde se mezcla y con qué volumen.
+
+### Categorías
+
+Agrupan la música para el reloj de rotación y las identificaciones: Éxitos, Baladas, Identificaciones…
+
+- **Crear una**: con **Nueva categoría**, en **Biblioteca → Categorías** o en el mismo reloj cuando haga falta. Escribe el
+  nombre y marca sus temas en la lista; se puede buscar por artista, tema o carpeta.
+- **Tus archivos no se tocan**: la cabina solo anota en qué categoría va cada tema. No mueve, no renombra ni borra nada.
+- **Si ya tienes la música en subcarpetas**, cada una es una categoría sin hacer nada. Un tema que pones a mano en otra
+  deja la de su carpeta; al quitarlo de ahí, vuelve a ella.
+- Cada tema está en una sola categoría. Una sin temas se salta en la rotación.
+- **Quitar** una categoría que creaste no quita sus temas de la biblioteca.
+
+### Lo demás de la automatización
 
 - **Listas**: programas que preparas una vez y mandas a la cola a mano o con un evento. Importa y descarga M3U.
 - **Eventos**: a una hora, o cada hora, media hora o 15 minutos, tocar un archivo, cargar una lista, decir la hora,
@@ -227,8 +252,8 @@ radio.example {
   claves equivocadas de uno frenan a los demás.
 - nginx cuenta dos conexiones por oyente: sube `worker_connections` (y el límite de archivos abiertos) para miles.
 - **Las cabinas no van por el proxy**: ZaraRadio, BUTT y otros hablan el protocolo viejo de Icecast, que un proxy web
-  no entiende. Mándalas por SRT, o por Icecast directo al puerto 8000. Con una dirección pública https, «Cómo conectar»
-  muestra el puerto 443: en esos programas escribe 8000.
+  no entiende. Mándalas por SRT, o por Icecast directo al puerto 8000. «Cómo conectar»
+  ya da el puerto de la radio, no el 443, aunque la dirección pública sea https.
 
 ## La cabina en la nube
 
@@ -258,6 +283,7 @@ si los dos están en el túnel del servidor (abajo).
 
 - La clave sirve para un solo celular y vence a los cinco minutos. La conexión va cifrada.
 - Desde el celular no se ven ni se cambian las salidas, sus claves, el túnel ni los ajustes: eso queda en la computadora.
+- Para salir del control remoto, toca **Volver** arriba o el botón Atrás del celular. Vale también si la cabina no contesta.
 - Habla un celular a la vez. Si se corta el wifi, o sales de la app, tu voz deja de salir a los pocos segundos.
 - Usa audífonos: con la radio sonando cerca, el celular la vuelve a tomar.
 - La app también abre una cabina en la nube, con su dirección https.
@@ -267,13 +293,16 @@ si los dos están en el túnel del servidor (abajo).
 La misma app hace del celular una cabina completa: tu voz, tu música y una cartuchera salen directo a la emisora. Sirve
 para exteriores y para locutores fuera del estudio.
 
-1. En el panel, edita la emisora y agrega una cabina para el celular. Con **más prioridad** que la principal entra por
-   encima de ella, y al cortar la principal vuelve sola. Con menos, queda de respaldo.
-2. En **Cómo conectar** elige esa cabina y **Celular**, y escanea el código con la app. Lleva la contraseña de la
+1. En el panel, en **Emisoras**, toca **Agregar cabina** y ponle un nombre. Con **Apenas se conecta** entra por encima de la
+   principal, y al cortar la principal vuelve sola. Con **Solo si no hay otra**, queda de respaldo.
+2. En la fila de esa cabina toca **Conectar**, elige **Celular** y escanea el código con la app. Lleva la contraseña de la
    cabina: no lo publiques. Sin cámara, en la app toca **Agregar → Escribir los datos de una emisora**.
 3. Toca **Salir al aire** y abre el **Micrófono**. La línea de arriba dice si suenas tú o si estás en espera porque hay
    otra cabina con más prioridad.
 
+- **Volver**, arriba a la izquierda, o el botón Atrás del celular, te llevan a la lista para cambiar de cabina, de emisora o
+  de modo. Si estás al aire, la app pregunta: volver sin cortar, cortar y volver, o quedarte.
+- Un celular puede tener varias emisoras, y varias cabinas de una misma emisora: cada una sale en la lista con su nombre.
 - El celular manda el mismo formato que la emisora (MP3, AAC u Opus), así los reproductores no se cortan al entrar.
   Con poca señal, elige **Ahorrar datos** en Ajustes.
 - La música baja sola mientras hablas. Cada cartucho se lanza con un toque.
@@ -316,7 +345,7 @@ las dos cosas: transmitir, y manejar la cabina de la computadora cuando no está
 
 | Qué pasa | Qué mirar |
 |---|---|
-| La salida dice «Reintentando» | Red → Probar conexión: dice en qué paso falla (nombre, conexión o clave) |
+| La salida dice «Reintentando» | Editar la salida → Probar conexión: dice en qué paso falla (nombre, conexión o clave) |
 | Se corta por ratos | Red → Medir subida. Baja la calidad o pasa la salida a SRT |
 | Al aire, pero sin sonido | Los niveles en «Al aire»: si no se mueven, la entrada de Audio es otra |
 | Suena lo que no debía | Con «Lo que suena en los parlantes» sale todo lo de esa salida, también los avisos de Windows |
@@ -326,4 +355,4 @@ las dos cosas: transmitir, y manejar la cabina de la computadora cuando no está
 | Una calidad no arranca | Falta FFmpeg en el servidor |
 | El celular dice «en espera» | Hay una cabina con más prioridad al aire: súbele la prioridad a la del celular |
 | «Modo demo» | Sin licencia: 1 emisora, 10 oyentes y 1 calidad. Se pone en Administración → Licencias |
-| «El servidor no tiene esa emisora» en la cabina | Créala en el panel, en Emisoras, y copia sus datos de «Cómo conectar» |
+| «El servidor no tiene esa emisora» en la cabina | Créala en el panel, en Emisoras, y pega en la salida la dirección de «Conectar» |

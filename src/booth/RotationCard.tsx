@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Button, Card, Chip, Input, Label, ListBox, Select, TextField, ToggleButton, ToggleButtonGroup, toast } from "@heroui/react";
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2, X } from "lucide-react";
-import { api, type Clock } from "./api";
+import { api, type Category, type Clock } from "./api";
+import { CategorySongs, NewCategory, songsText } from "./Categories";
 import { B, errorText, usePoll } from "./common";
 import { IdentCard } from "./IdentCard";
 import { TimeVoiceCard } from "./TimeVoiceCard";
-import { moved } from "./lists";
+import { isCategory, moved } from "./lists";
 import { boothAuto } from "../i18n/es/boothAuto";
 
 const R = boothAuto.clocks;
@@ -34,13 +35,13 @@ export function RotationCard() {
   const cats = usePoll(loadCategories, 0);
   const [editing, setEditing] = useState<Clock[] | null>(null);
   const list = clocks.data?.clocks ?? [];
-  const categories = (cats.data?.categories ?? []).map((c) => c.name);
+  const categories = cats.data?.categories ?? [];
   return (
     <>
       <Card>
         <Card.Header className="flex flex-row flex-wrap items-center gap-2">
           <Card.Title className="min-w-0 flex-1">{R.title}</Card.Title>
-          {!editing ? (
+          {!editing && list.length ? (
             <Button size="sm" variant="ghost" onPress={() => setEditing(list.map((c) => ({ ...c, slots: [...c.slots], hours: [...(c.hours ?? [])] })))} data-testid="booth-clocks-edit">
               <Pencil size={14} aria-hidden />{R.edit}
             </Button>
@@ -49,8 +50,13 @@ export function RotationCard() {
         <Card.Content className="flex flex-col gap-3">
           <p className="text-sm text-[var(--muted)]">{R.help}</p>
           {editing ? (
-            <ClocksEditor initial={editing} categories={categories} onDone={() => { setEditing(null); clocks.reload(); }} />
-          ) : list.length === 0 ? <p className="text-sm">{R.none}</p> : (
+            <ClocksEditor initial={editing} categories={categories} onCategories={cats.reload} onDone={() => { setEditing(null); clocks.reload(); }} />
+          ) : list.length === 0 ? (
+            <div className="flex flex-col items-start gap-3">
+              <p className="text-sm">{R.none}</p>
+              <Button variant="primary" onPress={() => setEditing([emptyClock()])} data-testid="booth-clocks-first"><Plus size={14} aria-hidden />{R.first}</Button>
+            </div>
+          ) : (
             <ul className="flex flex-col gap-3" data-testid="booth-clocks">
               {list.map((c) => (
                 <li key={c.id} className="flex flex-col gap-1">
@@ -68,15 +74,21 @@ export function RotationCard() {
           )}
         </Card.Content>
       </Card>
-      <IdentCard categories={categories} />
+      <IdentCard categories={categories.map((c) => c.name)} onCategories={cats.reload} />
       <TimeVoiceCard />
     </>
   );
 }
 
-function ClocksEditor({ initial, categories, onDone }: { initial: Clock[]; categories: string[]; onDone: () => void }) {
+const emptyClock = (): Clock => ({ id: "", name: "", hours: [], slots: [] });
+
+type EditorProps = { initial: Clock[]; categories: Category[]; onCategories: () => void; onDone: () => void };
+
+function ClocksEditor({ initial, categories, onCategories, onDone }: EditorProps) {
   const [list, setList] = useState<Clock[]>(initial);
   const [busy, setBusy] = useState(false);
+  const [songs, setSongs] = useState("");
+  const count = (name: string) => categories.find((c) => isCategory(c.name, name))?.count ?? 0;
   const set = (i: number, p: Partial<Clock>) => setList((l) => l.map((c, j) => (j === i ? { ...c, ...p } : c)));
   const save = async () => {
     setBusy(true);
@@ -92,7 +104,6 @@ function ClocksEditor({ initial, categories, onDone }: { initial: Clock[]; categ
   };
   return (
     <div className="flex flex-col gap-4">
-      {categories.length === 0 ? <p className="text-sm text-[var(--warning)]">{R.noCategories}</p> : null}
       {list.map((c, i) => (
         <div key={c.id || i} className="flex flex-col gap-3 rounded-xl bg-[var(--surface-secondary)] p-3">
           <div className="flex flex-wrap items-end gap-2">
@@ -104,7 +115,7 @@ function ClocksEditor({ initial, categories, onDone }: { initial: Clock[]; categ
           </div>
           <div className="flex flex-col gap-1.5">
             <span className="text-xs font-semibold">{R.hours}</span>
-            <ToggleButtonGroup selectionMode="multiple" aria-label={R.hours} className="flex flex-wrap gap-1"
+            <ToggleButtonGroup selectionMode="multiple" aria-label={R.hours} className="flex flex-wrap justify-start gap-1"
               selectedKeys={(c.hours ?? []).map(String)} onSelectionChange={(k) => set(i, { hours: [...k].map(Number).sort((a, b) => a - b) })}>
               {HOURS.map((h) => <ToggleButton key={h} id={String(h)} size="sm" className="min-w-11">{hh(h)}</ToggleButton>)}
             </ToggleButtonGroup>
@@ -116,7 +127,11 @@ function ClocksEditor({ initial, categories, onDone }: { initial: Clock[]; categ
               {c.slots.map((s, k) => (
                 <li key={k} className="flex flex-wrap items-center gap-2">
                   <span className="w-6 text-right text-xs tabular-nums text-[var(--muted)]">{k + 1}</span>
-                  <span className="min-w-0 flex-1 break-words text-sm">{s}</span>
+                  <span className="flex min-w-0 flex-1 basis-32 flex-col">
+                    <span className="break-words text-sm">{s}</span>
+                    <span className={`text-xs ${count(s) ? "text-[var(--muted)]" : "text-[var(--warning)]"}`}>{count(s) ? songsText(count(s)) : R.emptySlot}</span>
+                  </span>
+                  {count(s) ? null : <Button size="sm" variant="secondary" onPress={() => setSongs(s)}>{boothAuto.categories.choose}</Button>}
                   <Button isIconOnly size="sm" variant="ghost" aria-label={R.up} isDisabled={k === 0}
                     onPress={() => set(i, { slots: moved(c.slots, k, k - 1) })}><ArrowUp size={14} aria-hidden /></Button>
                   <Button isIconOnly size="sm" variant="ghost" aria-label={R.down} isDisabled={k === c.slots.length - 1}
@@ -126,25 +141,30 @@ function ClocksEditor({ initial, categories, onDone }: { initial: Clock[]; categ
                 </li>
               ))}
             </ol>
+            {categories.length ? null : <p className="text-sm text-[var(--muted)]">{R.noCategories}</p>}
+            <div className="flex flex-wrap items-center gap-2">
             {categories.length ? (
               <Select selectedKey={null} onSelectionChange={(k) => k !== null && set(i, { slots: [...c.slots, String(k)] })}
-                className="flex max-w-xs flex-col gap-1" aria-label={R.addSlot} placeholder={R.addSlot} data-testid={`booth-clock-add-${i}`}>
+                className="flex min-w-0 max-w-xs flex-1 basis-48 flex-col gap-1" aria-label={R.addSlot} placeholder={R.addSlot} data-testid={`booth-clock-add-${i}`}>
                 <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
                 <Select.Popover>
-                  <ListBox>{categories.map((n) => <ListBox.Item key={n} id={n} textValue={n}>{n}</ListBox.Item>)}</ListBox>
+                  <ListBox>{categories.map((n) => <ListBox.Item key={n.name} id={n.name} textValue={n.name}>{n.name} · {songsText(n.count)}</ListBox.Item>)}</ListBox>
                 </Select.Popover>
               </Select>
             ) : null}
+            <NewCategory primary={!categories.length} onMade={(name) => { onCategories(); set(i, { slots: [...c.slots, name] }); setSongs(name); }} />
+            </div>
           </div>
         </div>
       ))}
       <div className="flex flex-wrap gap-2">
-        <Button variant="ghost" onPress={() => setList((l) => [...l, { id: "", name: "", hours: [], slots: [] }])} data-testid="booth-clocks-add">
+        <Button variant="ghost" onPress={() => setList((l) => [...l, emptyClock()])} data-testid="booth-clocks-add">
           <Plus size={14} aria-hidden />{R.add}
         </Button>
         <Button variant="primary" isPending={busy} onPress={() => void save()} data-testid="booth-clocks-save">{R.save}</Button>
         <Button variant="ghost" onPress={onDone}>{R.cancel}</Button>
       </div>
+      {songs ? <CategorySongs key={songs} name={songs} onClose={() => { setSongs(""); onCategories(); }} /> : null}
     </div>
   );
 }

@@ -2,6 +2,7 @@
    components used here are named: without this their classes would be missing. */
 @import "../styles/index.css";
 @source "../components/Choice.tsx";
+@source "../components/More.tsx";
 @source "../components/NodoRadioLogo.tsx";
 @source "../components/NodoRadioMark.tsx";
 @source "../components/ResponsiveOverlay.tsx";

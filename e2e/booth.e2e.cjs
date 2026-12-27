@@ -16,6 +16,7 @@ const PORT = Number(process.env.NODO_PORT || '9988');
 const RADIO = Number(process.env.NODO_RADIO_PORT || '18100');
 const AGENT_URL = `http://127.0.0.1:${PORT}/`;
 const URL = `http://127.0.0.1:${PORT + 1}/`;
+const SHOTS = process.env.SHOTS || '';
 const PASSWORD = crypto.randomBytes(12).toString('hex'); // of a throwaway booth
 const log = [];
 const check = (n, ok, x = '') => log.push(`${ok ? 'PASS' : 'FAIL'} ${n} ${x}`);
@@ -67,6 +68,8 @@ const tone = (file, hz, secs, title, artist = '') => {
     fs.mkdirSync(path.dirname(settings));
     const set = spawnSync(BOOTH, ['password', '-settings', settings], { input: PASSWORD + '\n' });
     check('the booth takes its password from the standard input', set.status === 0 && !fs.readFileSync(settings, 'utf8').includes(PASSWORD));
+    // It starts on the test tone: a new booth would listen to this computer's microphone.
+    fs.writeFileSync(settings, JSON.stringify({ ...JSON.parse(fs.readFileSync(settings, 'utf8')), input: 'tone' }));
     booth = spawn(BOOTH, ['serve', '-listen', `127.0.0.1:${PORT + 1}`, '-settings', settings, '-ffmpeg', 'ffmpeg'], { stdio: 'ignore' });
     await until('the booth', () => fetch(URL).then((r) => r.ok));
 
@@ -79,6 +82,17 @@ const tone = (file, hz, secs, title, artist = '') => {
     const nav = async (id) => {
       if (!(await T('booth-nav-' + id).isVisible()) && await T('booth-nav-more').isVisible()) await T('booth-nav-more').click();
       await T('booth-nav-' + id).click();
+    };
+
+    // With SHOTS=<folder>, pictures of the screens on a computer and on a phone, to look at.
+    const shot = async (name) => {
+      for (const [k, size] of Object.entries({ pc: { width: 1280, height: 900 }, phone: { width: 375, height: 760 } })) {
+        await page.setViewportSize(size);
+        await sleep(400);
+        await page.screenshot({ path: path.join(SHOTS, `booth-${name}-${k}.png`) });
+      }
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await sleep(300);
     };
 
     // The way in.
@@ -95,28 +109,89 @@ const tone = (file, hz, secs, title, artist = '') => {
 
     // The music, and the automation as what goes on the air.
     await nav('library'); // with no folders yet, it opens on them
+    if (SHOTS) await shot('library-empty');
     await T('booth-library-folder').fill(music);
     await T('booth-library-add').click();
     await until('the tracks', async () => (await T('booth-library-tracks').locator('li').count()) === 3, 30000);
     check('a folder of music is read, with its tags', /Uno/.test(await T('booth-library-tracks').innerText()));
     check('its subfolders are categories', /Baladas/.test(await T('booth-library-categories').innerText()));
+
+    // A category made where it is needed, a clock with nothing yet, and filled with songs of two folders. The files of
+    // the person stay where they are.
+    const files = () => fs.readdirSync(music, { recursive: true }).map(String).sort().join('|');
+    const filesBefore = files();
+    await nav('auto');
+    await T('booth-auto-tab-rotation').click();
+    if (SHOTS) await shot('rotation-empty');
+    await T('booth-clocks-first').click();
+    await T('booth-clock-name-0').fill('Otra hora');
+    await page.getByRole('button', { name: String((new Date().getHours() + 12) % 24).padStart(2, '0'), exact: true }).click();
+    await T('booth-category-new').first().click();
+    await T('booth-category-name').fill('éxitos');
+    await T('booth-category-create').click();
+    await page.getByText('Ya hay una categoría con ese nombre').waitFor();
+    check('a category is not made twice', true);
+    await T('booth-category-name').fill('Mañaneras');
+    await T('booth-category-create').click();
+    const songs = T('booth-category-songs');
+    await songs.getByText('Tres').click();
+    await songs.getByText('Uno').click();
+    await songs.getByText('2 temas').waitFor();
+    if (SHOTS) await shot('category-songs');
+    await T('booth-category-save').click();
+    await songs.waitFor({ state: 'detached' });
+    await page.getByText('Mañaneras', { exact: true }).first().waitFor();
+    if (SHOTS) await shot('clock');
+    await T('booth-clocks-save').click();
+    await T('booth-clocks').getByText('1. Mañaneras').waitFor();
+    check('a category is made and filled from the rotation clock', true);
+    await T('booth-auto-tab-player').click();
+    await nav('library');
+    await T('booth-library-tab-categories').click();
+    const cats = T('booth-categories');
+    await until('the category in the library', async () => /Mañaneras\s+2 temas/.test(await cats.innerText()));
+    if (SHOTS) await shot('categories');
+    await T('booth-category-new').click();
+    await T('booth-category-name').fill('De prueba');
+    await T('booth-category-create').click();
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await cats.getByText('Sin temas todavía').waitFor();
+    check('one with no songs yet stays', /De prueba/.test(await cats.innerText()));
+    await cats.locator('li', { hasText: 'De prueba' }).getByTestId('booth-category-remove').click();
+    await T('booth-confirm-remove').click();
+    await cats.getByText('De prueba').waitFor({ state: 'detached' });
+    check('and can be removed', true);
+    check('the files are where they were', files() === filesBefore);
+    await T('booth-library-tab-tracks').click();
+
     await nav('audio');
     await T('booth-input').getByRole('button').click();
     await page.getByRole('option', { name: 'Automatización de la cabina' }).click();
 
-    // The station, first tested and then on the air.
-    await nav('outputs');
-    await T('booth-output-add').click();
+    // The station: with nothing to send to, «Al aire» leads to where it is added, and its address fills everything.
+    await nav('onAir');
+    if (SHOTS) await shot('on-air-empty');
+    await T('booth-add-output').click();
     const form = T('booth-output-form');
+    if (SHOTS) await shot('output-empty');
+    await T('booth-output-paste').fill(`http://127.0.0.1:${RADIO}/prueba`);
+    await form.getByText('le falta la clave').waitFor();
+    check('an address without the password says so', !(await T('booth-output-save').isEnabled()));
+    await T('booth-output-paste').fill(`icecast://source:${key}@127.0.0.1:${RADIO}/prueba?name=${encodeURIComponent('Radio Prueba · Estudio')}`);
+    await form.getByText('127.0.0.1, emisora prueba').waitFor();
+    check('the pasted address fills everything, the name too', await T('booth-output-name').inputValue() === 'Radio Prueba · Estudio');
+    await T('booth-output-test').click();
+    await T('booth-probe-result').waitFor();
+    check('and is tested right there', !(await station()).live.onAir && !/no aceptó|no contesta|rechazó/.test(await T('booth-probe-result').innerText()));
+    if (SHOTS) await shot('output-tested');
+    await T('booth-output-by-hand').click();
+    check('its server can be changed by hand', await T('booth-output-host').inputValue() === '127.0.0.1');
     await T('booth-output-name').fill('Principal');
-    await form.getByRole('radio', { name: 'Icecast', exact: true }).click();
-    await T('booth-output-host').fill('127.0.0.1');
-    await form.getByLabel('Puerto', { exact: true }).fill(String(RADIO));
-    await T('booth-output-mount').fill('prueba');
-    await T('booth-output-password').fill(key);
     await form.getByRole('radio', { name: 'MP3' }).click();
     await T('booth-output-save').click();
     await form.waitFor({ state: 'detached' });
+    await T('booth-output-go').waitFor();
+    if (SHOTS) await shot('outputs');
     await nav('network');
     await T('booth-network-tab-test').click();
     await T('booth-probe').click();

@@ -51,3 +51,14 @@ export function spotState(s: AdSpot, today: string): "running" | "waiting" | "ov
   if (s.to && today > s.to) return "over";
   return "running";
 }
+
+/** Whether two names are the same category: capitals make no difference. */
+export function isCategory(a: string | undefined, b: string): boolean {
+  return a !== undefined && a.toLowerCase() === b.toLowerCase();
+}
+
+/** What to save of the songs marked (true) and unmarked (false) in a category. */
+export function categoryChanges(marked: Map<string, boolean>): { add: string[]; remove: string[] } {
+  const all = [...marked];
+  return { add: all.filter(([, v]) => v).map(([p]) => p), remove: all.filter(([, v]) => !v).map(([p]) => p) };
+}

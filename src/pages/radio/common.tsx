@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { AlertDialog, Button, Disclosure, Input, Label, TextField, toast, useOverlayState } from "@heroui/react";
+import { useCallback, useEffect, useState } from "react";
+import { AlertDialog, Button, Input, Label, TextField, toast, useOverlayState } from "@heroui/react";
 import { Copy } from "lucide-react";
 import { AgentError } from "../../core/agent/api";
 import { copyText } from "../../core/clipboard";
@@ -75,18 +75,6 @@ export function CopyRow({ label, value, mono = true, testId }: { label: string; 
         ) : null}
       </div>
     </div>
-  );
-}
-
-/** What not everyone needs, folded under a title. */
-export function More({ title, testId, children }: { title: string; testId: string; children: ReactNode }) {
-  return (
-    <Disclosure>
-      <Disclosure.Heading>
-        <Disclosure.Trigger className="flex items-center gap-2 text-left text-sm font-medium" data-testid={testId}>{title} <Disclosure.Indicator /></Disclosure.Trigger>
-      </Disclosure.Heading>
-      <Disclosure.Content><Disclosure.Body className="flex flex-col gap-3 pt-3">{children}</Disclosure.Body></Disclosure.Content>
-    </Disclosure>
   );
 }
 

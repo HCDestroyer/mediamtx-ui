@@ -36,8 +36,10 @@ type Track struct {
 	Size     int64   `json:"size"`
 	Mod      int64   `json:"mod"` // modification time, Unix seconds: a changed file is read again
 	// Category is the first folder under the library's folder it is in (Rock in Música/Rock/…), or that folder's
-	// own name for a file right in it. Given when the track is listed, not kept.
+	// own name for a file right in it; or Own, when it has one. Given when the track is listed, not kept.
 	Category string `json:"category,omitempty"`
+	// Own is the category it was put in by hand (categories.go).
+	Own string `json:"own,omitempty"`
 	// Marks are the cue points set by hand, which win over the measured ones.
 	Marks *Marks `json:"marks,omitempty"`
 	Analysis
@@ -93,6 +95,7 @@ type Library struct {
 
 	mu       sync.Mutex
 	folders  []string
+	made     []string // the categories made by hand
 	tracks   map[string]Track
 	scanning bool
 	scanned  int // files looked at in the running scan
@@ -110,8 +113,9 @@ func (l *Library) Close() {
 }
 
 type libraryFile struct {
-	Folders []string `json:"folders"`
-	Tracks  []Track  `json:"tracks"`
+	Folders    []string `json:"folders"`
+	Categories []string `json:"categories,omitempty"` // the ones made by hand
+	Tracks     []Track  `json:"tracks"`
 }
 
 // OpenLibrary loads the library kept at path; ffmpeg reads the files.
@@ -125,7 +129,7 @@ func OpenLibrary(path, ffmpeg string) (*Library, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	l.folders = f.Folders
+	l.folders, l.made = f.Folders, f.Categories
 	for _, t := range f.Tracks {
 		l.tracks[t.Path] = t
 	}
@@ -144,12 +148,6 @@ type LibraryStatus struct {
 	Matches  int      `json:"matches"`
 	// Categories are every category with how many tracks it has, by name.
 	Categories []Category `json:"categories"`
-}
-
-// Category is a category of the library and how many tracks it holds.
-type Category struct {
-	Name  string `json:"name"`
-	Count int    `json:"count"`
 }
 
 // inside says whether path is dir or something under it.
@@ -178,29 +176,19 @@ func (l *Library) Status(q, cat string, offset, limit int) LibraryStatus {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	st := LibraryStatus{Folders: append([]string{}, l.folders...), Total: len(l.tracks), Scanning: l.scanning,
-		Scanned: l.scanned, Error: l.scanErr, Tracks: []Track{}, Categories: []Category{}}
+		Scanned: l.scanned, Error: l.scanErr, Tracks: []Track{}, Categories: l.categoriesLocked()}
 	q = strings.ToLower(strings.TrimSpace(q))
 	var match []Track
-	count := map[string]int{}
 	for _, t := range l.tracks {
 		if t.Analyzed {
 			st.Analyzed++
 		}
-		t.Category = categoryOf(t.Path, l.folders)
-		count[t.Category]++
+		t.Category = l.categoryLocked(t)
 		if (cat == "" || strings.EqualFold(t.Category, cat)) &&
 			(q == "" || strings.Contains(strings.ToLower(t.Name()+" "+t.Album+" "+t.Path), q)) {
 			match = append(match, t)
 		}
 	}
-	for name, n := range count {
-		if name != "" {
-			st.Categories = append(st.Categories, Category{Name: name, Count: n})
-		}
-	}
-	sort.Slice(st.Categories, func(i, j int) bool {
-		return strings.ToLower(st.Categories[i].Name) < strings.ToLower(st.Categories[j].Name)
-	})
 	sort.Slice(match, func(i, j int) bool {
 		a, b := strings.ToLower(match[i].Name()), strings.ToLower(match[j].Name())
 		return a < b || a == b && match[i].Path < match[j].Path
@@ -218,7 +206,7 @@ func (l *Library) Track(path string) (Track, bool) {
 	defer l.mu.Unlock()
 	t, ok := l.tracks[path]
 	if ok {
-		t.Category = categoryOf(path, l.folders)
+		t.Category = l.categoryLocked(t)
 	}
 	return t, ok
 }
@@ -229,7 +217,7 @@ func (l *Library) All() []Track {
 	defer l.mu.Unlock()
 	out := make([]Track, 0, len(l.tracks))
 	for _, t := range l.tracks {
-		t.Category = categoryOf(t.Path, l.folders)
+		t.Category = l.categoryLocked(t)
 		out = append(out, t)
 	}
 	return out
@@ -347,7 +335,9 @@ func (l *Library) Scan(ctx context.Context, byHand bool) {
 			for t := range jobs {
 				if err := probe(ctx, l.ffmpeg, &t); err == nil {
 					l.mu.Lock()
-					if old := l.tracks[t.Path]; math.Abs(old.Duration-t.Duration) < 0.5 {
+					old := l.tracks[t.Path]
+					t.Own = old.Own // where someone put it, whatever changed in the file
+					if math.Abs(old.Duration-t.Duration) < 0.5 {
 						t.Marks = old.Marks // only its tags changed: the marks still fit
 					}
 					l.tracks[t.Path] = t
@@ -396,7 +386,7 @@ func (l *Library) save() error {
 		return nil
 	}
 	l.mu.Lock()
-	f := libraryFile{Folders: l.folders, Tracks: make([]Track, 0, len(l.tracks))}
+	f := libraryFile{Folders: l.folders, Categories: l.made, Tracks: make([]Track, 0, len(l.tracks))}
 	for _, t := range l.tracks {
 		f.Tracks = append(f.Tracks, t)
 	}
