@@ -511,10 +511,11 @@ export interface EncoderSetup {
 
 /**
  * The settings for an encoder program. ZaraRadio speaks SHOUTcast v1 best (no mount point), so it gets the SHOUTcast
- * port when it is on; the others speak Icecast 2.
+ * port when it is on; the others speak Icecast 2, straight to the radio port (a web proxy does not pass them).
  */
 export function encoderSetup(kind: EncoderKind, ep: RadioEndpoint, station: string, input: RadioInput): EncoderSetup {
-  const icecast = { kind, type: "Icecast 2", host: ep.host, port: ep.port, mount: `/${station}`, user: "source", password: input.password };
+  const port = Number(new URL(ep.direct).port || 80);
+  const icecast = { kind, type: "Icecast 2", host: ep.host, port, mount: `/${station}`, user: "source", password: input.password };
   switch (kind) {
     case "zara":
       return ep.shoutcastPort
@@ -533,16 +534,17 @@ export function encoderSetup(kind: EncoderKind, ep: RadioEndpoint, station: stri
     case "ffmpeg":
       return {
         ...icecast,
-        command: `ffmpeg -re -i entrada.mp3 -c:a libmp3lame -b:a 128k -content_type audio/mpeg -f mp3 icecast://source:${input.password}@${ep.host}:${ep.port}/${station}`,
+        command: `ffmpeg -re -i entrada.mp3 -c:a libmp3lame -b:a 128k -content_type audio/mpeg -f mp3 icecast://source:${input.password}@${ep.host}:${port}/${station}`,
       };
     default:
       return icecast;
   }
 }
 
-/** What the phone app (apps/radio-android) reads to transmit as an input of the station: the QR of the guide. */
+/** What the phone app (apps/radio-android) reads to transmit as an input of the station: the QR of the guide. The booth's
+ * id and name let the app keep several booths of one station apart; apps before 0.4.0 ignore them. */
 export function phoneLink(ep: RadioEndpoint, station: Pick<RadioStationView, "id" | "name">, input: RadioInput): string {
-  const q = new URLSearchParams({ v: "1", u: ep.direct, m: station.id, k: input.password, n: station.name || station.id });
+  const q = new URLSearchParams({ v: "1", u: ep.direct, m: station.id, k: input.password, n: station.name || station.id, i: input.id, b: input.name || input.id });
   return `nodocabina://emisora?${q}`;
 }
 

@@ -587,6 +587,15 @@ export function parseTarget(raw: string): Target | null {
   return t;
 }
 
+/** The name an address copied from the server's «Conectar» screen carries: the station and its booth; "" without one. */
+export function nameInAddress(raw: string): string {
+  try {
+    return (new URL(raw.trim()).searchParams.get("name") ?? "").trim().slice(0, 80);
+  } catch {
+    return "";
+  }
+}
+
 /** Kilobits per second of every output that is on. */
 export function totalKbps(outputs: Output[]): number {
   return outputs.filter((o) => !o.disabled).reduce((n, o) => n + o.kbps, 0);

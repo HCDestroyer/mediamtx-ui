@@ -37,6 +37,10 @@ describe("radio helpers", () => {
     // A SHOUTcast port of its own: the encoder is given the port before it.
     const own = radioEndpoint({ port: 8000, shoutcastPort: 8010 }, "http://tv.example");
     expect(encoderSetup("zara", own, "live", input).port).toBe(8009);
+    // Behind a web proxy the encoders still go straight to the radio port: the proxy does not pass them.
+    const pub = radioEndpoint({ port: 8000, shoutcastPort: 0, publicUrl: "https://radio.example" }, "http://tv.example");
+    expect(encoderSetup("butt", pub, "live", input)).toMatchObject({ host: "radio.example", port: 8000 });
+    expect(encoderSetup("ffmpeg", pub, "live", input).command).toContain("@radio.example:8000/live");
     // SHOUTcast off: ZaraRadio uses Icecast 2.
     const off = radioEndpoint({ port: 8000, shoutcastPort: -1 }, "http://tv.example");
     expect(encoderSetup("zara", off, "live", input)).toMatchObject({ type: "Icecast 2", mount: "/live" });
@@ -46,7 +50,7 @@ describe("radio helpers", () => {
     const ep = radioEndpoint({ port: 8000, shoutcastPort: 0, publicUrl: "https://radio.example" }, "http://tv.example");
     const u = new URL(phoneLink(ep, { id: "live", name: "Radio & Más" }, { ...input, password: "a+b&c d" }));
     expect(`${u.protocol}//${u.host || u.pathname.replace(/^\/\//, "")}`).toBe("nodocabina://emisora");
-    expect(Object.fromEntries(u.searchParams)).toEqual({ v: "1", u: "http://radio.example:8000", m: "live", k: "a+b&c d", n: "Radio & Más" });
+    expect(Object.fromEntries(u.searchParams)).toEqual({ v: "1", u: "http://radio.example:8000", m: "live", k: "a+b&c d", n: "Radio & Más", i: "main", b: "Estudio" });
     expect(radioEndpoint({ port: 8000, shoutcastPort: 0, publicUrl: "http://radio.example:9000" }, "http://tv.example").direct).toBe("http://radio.example:9000");
   });
 

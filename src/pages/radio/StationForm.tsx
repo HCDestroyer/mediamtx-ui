@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button, Input, Label, TextField, ToggleButton, toast, type UseOverlayStateReturn } from "@heroui/react";
 import { Eye, EyeOff, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { nextInputId, stationBody, withBooth } from "../../core/agent/radioConnect";
 import { mountOf, newPassword, type RadioApi, type RadioInput, type RadioStation, type RadioStationView } from "../../core/agent/radio";
 import { Choice } from "../../components/Choice";
 import { ForwardsEditor } from "./ForwardsEditor";
@@ -11,7 +12,7 @@ import { RecordEditor } from "./RecordEditor";
 import { ResponsiveOverlay } from "../../components/ResponsiveOverlay";
 import { SwitchField } from "../../components/SwitchField";
 import { fmt } from "../../i18n/es";
-import { Field, R, errorText } from "./common";
+import { Field, More, R, errorText } from "./common";
 
 const F = R.form;
 const SILENCES = ["0", "10", "30", "60", "120"] as const;
@@ -22,21 +23,12 @@ function blank(): RadioStation {
     inputs: [{ id: "main", name: F.defaultInput, password: newPassword(), priority: 0 }] };
 }
 
-function nextInputId(inputs: readonly RadioInput[]): string {
-  for (let n = 2; ; n++) if (!inputs.some((i) => i.id === `cabina${n}`)) return `cabina${n}`;
-}
-
-export function StationForm({ api, state, station, others, transcode, onSaved }: {
+export function StationForm({ api, state, station, others, transcode, onSaved, onCreated }: {
   api: RadioApi; state: UseOverlayStateReturn; station: RadioStationView | null; others: readonly RadioStationView[]; transcode: boolean;
-  onSaved: () => void;
+  onSaved: () => void; /** The new station's id: what comes next is connecting its booth. */ onCreated: (id: string) => void;
 }) {
   const editing = Boolean(station);
-  const [s, setS] = useState<RadioStation>(() => {
-    if (!station) return blank();
-    // Only the station itself goes back: the server refuses the view's own fields (live state, addresses).
-    const { live: _live, links: _links, outputsLive: _outputsLive, listenPath: _listenPath, outputPaths: _outputPaths, pagePath: _pagePath, recording: _recording, ...rest } = station;
-    return { ...rest, inputs: rest.inputs.map((i) => ({ ...i })) };
-  });
+  const [s, setS] = useState<RadioStation>(() => (station ? stationBody(station) : blank()));
   const [mountTouched, setMountTouched] = useState(editing);
   const [maxText, setMaxText] = useState(station?.maxListeners ? String(station.maxListeners) : "");
   const [busy, setBusy] = useState(false);
@@ -45,9 +37,8 @@ export function StationForm({ api, state, station, others, transcode, onSaved }:
   const set = (patch: Partial<RadioStation>) => setS((x) => ({ ...x, ...patch }));
   const setInput = (i: number, patch: Partial<RadioInput>) => setS((x) => ({ ...x, inputs: x.inputs.map((v, j) => (j === i ? { ...v, ...patch } : v)) }));
   const addInput = () => setS((x) => {
-    const top = Math.max(0, ...x.inputs.map((i) => i.priority));
-    const id = nextInputId(x.inputs);
-    return { ...x, inputs: [...x.inputs, { id, name: fmt(F.boothInput, { n: id.replace("cabina", "") }), password: newPassword(), priority: top + 10 }] };
+    const name = fmt(F.boothInput, { n: nextInputId(x.inputs).replace("cabina", "") });
+    return { ...x, inputs: withBooth(x.inputs, name, "over").inputs };
   });
   const removeInput = (i: number) => setS((x) => ({ ...x, inputs: x.inputs.filter((_, j) => j !== i) }));
 
@@ -65,11 +56,11 @@ export function StationForm({ api, state, station, others, transcode, onSaved }:
     setBusy(true);
     try {
       const body: RadioStation = { ...s, id, maxListeners: Number.parseInt(maxText || "0", 10) || 0 };
-      if (editing) await api.saveStation(body);
-      else await api.addStation(body);
+      const saved = editing ? await api.saveStation(body) : await api.addStation(body);
       toast.success(R.saved);
       onSaved();
       state.close();
+      if (!editing) onCreated(saved.id);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -77,61 +68,71 @@ export function StationForm({ api, state, station, others, transcode, onSaved }:
     }
   };
 
+  const options = (
+    <div className="flex flex-col gap-5">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={F.genre} value={s.genre ?? ""} onChange={(v) => set({ genre: v })} />
+        <Field label={F.url} value={s.url ?? ""} onChange={(v) => set({ url: v })} mode="url" placeholder="https://" />
+        <div className="sm:col-span-2">
+          <Field label={F.description} value={s.description ?? ""} onChange={(v) => set({ description: v })} />
+        </div>
+        <Field label={F.maxListeners} value={maxText} onChange={(v) => setMaxText(v.replace(/\D/g, "").slice(0, 6))} help={F.maxListenersHelp} mode="numeric" placeholder="0" />
+        <div className="flex flex-col gap-3">
+          <SwitchField label={F.public} help={F.publicHelp} isSelected={Boolean(s.public)} onChange={(v) => set({ public: v })} />
+          <SwitchField label={F.shortUrl} help={fmt(F.shortUrlHelp, { mount: s.id || "emisora" })} isSelected={Boolean(s.shortUrl)} onChange={(v) => set({ shortUrl: v })} />
+          {editing ? <SwitchField label={F.disabled} help={F.disabledHelp} isSelected={Boolean(s.disabled)} onChange={(v) => set({ disabled: v })} /> : null}
+        </div>
+      </div>
+
+      <section className="flex flex-col gap-3">
+        <div>
+          <h3 className="font-semibold">{F.inputs}</h3>
+          <p className="text-xs text-[var(--muted)]">{F.inputsHelp}</p>
+        </div>
+        <ul className="flex flex-col gap-3">
+          {s.inputs.map((input, i) => (
+            <li key={i}>
+              <InputRow input={input} canRemove={s.inputs.length > 1} onChange={(p) => setInput(i, p)} onRemove={() => removeInput(i)} />
+            </li>
+          ))}
+        </ul>
+        <div>
+          <Button variant="secondary" onPress={addInput} isDisabled={s.inputs.length >= 20} data-testid="radio-form-add-input"><Plus size={16} aria-hidden /> {F.addInput}</Button>
+        </div>
+      </section>
+
+      <SilenceChoice value={s.silenceSec ?? 0} onChange={(n) => set({ silenceSec: n })} />
+
+      <PageEditor api={api} station={station?.id} value={s.page} onChange={(patch) => setS((x) => ({ ...x, page: { ...x.page, ...patch } }))} onSaved={onSaved} />
+
+      <RecordEditor value={s.record} kbps={station?.live.kbps || 128} onChange={(v) => set({ record: v })} />
+
+      <OutputsEditor station={s.id || mountOf(s.name)} value={s.outputs ?? []} transcode={transcode} onChange={(v) => set({ outputs: v })} />
+
+      <ForwardsEditor value={s.forwards ?? []} onChange={(v) => set({ forwards: v })} />
+
+      <HoldEditor api={api} station={station?.id} value={s} onChange={set} onSaved={onSaved} />
+
+      <section className="flex flex-col gap-3">
+        <h3 className="font-semibold">{F.alerts}</h3>
+        <SwitchField label={F.alertsOn} help={F.alertsHelp} isSelected={!s.noAlerts} onChange={(v) => set({ noAlerts: !v })} />
+      </section>
+    </div>
+  );
+
   return (
     <ResponsiveOverlay state={state} size="xl" title={editing ? F.edit : F.add}
-      footer={<Button variant="primary" isPending={busy} onPress={() => void save()} data-testid="radio-form-save">{editing ? F.save : F.create}</Button>}>
+      footer={<Button variant="primary" isPending={busy} isDisabled={!s.name.trim()} onPress={() => void save()} data-testid="radio-form-save">{editing ? F.save : F.create}</Button>}>
       <div className="flex flex-col gap-5" data-testid="radio-form">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={F.name} value={s.name} autoFocus={!editing} placeholder={F.namePlaceholder} testId="radio-form-name"
             onChange={(v) => set({ name: v, ...(mountTouched ? {} : { id: mountOf(v) }) })} />
           <Field label={F.mount} value={s.id} isDisabled={editing} help={F.mountHelp} placeholder="radio-ejemplo" testId="radio-form-mount"
             onChange={(v) => { setMountTouched(true); set({ id: v.replace(/[^A-Za-z0-9._-]/g, "").slice(0, 64) }); }} />
-          <Field label={F.genre} value={s.genre ?? ""} onChange={(v) => set({ genre: v })} />
-          <Field label={F.url} value={s.url ?? ""} onChange={(v) => set({ url: v })} mode="url" placeholder="https://" />
-          <div className="sm:col-span-2">
-            <Field label={F.description} value={s.description ?? ""} onChange={(v) => set({ description: v })} />
-          </div>
-          <Field label={F.maxListeners} value={maxText} onChange={(v) => setMaxText(v.replace(/\D/g, "").slice(0, 6))} help={F.maxListenersHelp} mode="numeric" placeholder="0" />
-          <div className="flex flex-col gap-3">
-            <SwitchField label={F.public} help={F.publicHelp} isSelected={Boolean(s.public)} onChange={(v) => set({ public: v })} />
-            <SwitchField label={F.shortUrl} help={fmt(F.shortUrlHelp, { mount: s.id || "emisora" })} isSelected={Boolean(s.shortUrl)} onChange={(v) => set({ shortUrl: v })} />
-            {editing ? <SwitchField label={F.disabled} help={F.disabledHelp} isSelected={Boolean(s.disabled)} onChange={(v) => set({ disabled: v })} /> : null}
-          </div>
         </div>
-
-        <section className="flex flex-col gap-3">
-          <div>
-            <h3 className="font-semibold">{F.inputs}</h3>
-            <p className="text-xs text-[var(--muted)]">{F.inputsHelp}</p>
-          </div>
-          <ul className="flex flex-col gap-3">
-            {s.inputs.map((input, i) => (
-              <li key={i}>
-                <InputRow input={input} canRemove={s.inputs.length > 1} onChange={(p) => setInput(i, p)} onRemove={() => removeInput(i)} />
-              </li>
-            ))}
-          </ul>
-          <div>
-            <Button variant="secondary" onPress={addInput} isDisabled={s.inputs.length >= 20} data-testid="radio-form-add-input"><Plus size={16} aria-hidden /> {F.addInput}</Button>
-          </div>
-        </section>
-
-        <SilenceChoice value={s.silenceSec ?? 0} onChange={(n) => set({ silenceSec: n })} />
-
-        <PageEditor api={api} station={station?.id} value={s.page} onChange={(patch) => setS((x) => ({ ...x, page: { ...x.page, ...patch } }))} onSaved={onSaved} />
-
-        <RecordEditor value={s.record} kbps={station?.live.kbps || 128} onChange={(v) => set({ record: v })} />
-
-        <OutputsEditor station={s.id || mountOf(s.name)} value={s.outputs ?? []} transcode={transcode} onChange={(v) => set({ outputs: v })} />
-
-        <ForwardsEditor value={s.forwards ?? []} onChange={(v) => set({ forwards: v })} />
-
-        <HoldEditor api={api} station={station?.id} value={s} onChange={set} onSaved={onSaved} />
-
-        <section className="flex flex-col gap-3">
-          <h3 className="font-semibold">{F.alerts}</h3>
-          <SwitchField label={F.alertsOn} help={F.alertsHelp} isSelected={!s.noAlerts} onChange={(v) => set({ noAlerts: !v })} />
-        </section>
+        {editing ? options : (
+          <More title={F.more} testId="radio-form-more"><p className="text-sm text-[var(--muted)]">{F.moreHelp}</p>{options}</More>
+        )}
         {error ? <p role="alert" className="text-sm text-[var(--danger)]">{error}</p> : null}
       </div>
     </ResponsiveOverlay>

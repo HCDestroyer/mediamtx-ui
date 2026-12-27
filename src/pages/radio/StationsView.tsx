@@ -8,7 +8,7 @@ import { RowMenu } from "../../components/RowMenu";
 import { EmptyView, ErrorView, LoadingView, problemOf } from "../../components/StateViews";
 import { fmt } from "../../i18n/es";
 import { Confirm, R, errorText, formatName, useLoad } from "./common";
-import { ConnectGuide } from "./ConnectGuide";
+import { ConnectGuide, type GuideStart } from "./ConnectGuide";
 import { ListenersOverlay } from "./ListenersOverlay";
 import { PageOverlay } from "./PageOverlay";
 import { RecordingsOverlay } from "./RecordingsOverlay";
@@ -40,7 +40,7 @@ export function StationsView({ api, panelUrl }: { api: RadioApi; panelUrl: strin
   const license = useLoad(useCallback(() => api.license(), [api]), 15000);
   const canAdd = canAddStation(license.data);
   const [editing, setEditing] = useState<RadioStationView | null>(null);
-  const [guide, setGuide] = useState<RadioStationView | null>(null);
+  const [guide, setGuide] = useState<GuideStart | null>(null);
   const [people, setPeople] = useState<RadioStationView | null>(null);
   const [target, setTarget] = useState<RadioStationView | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
@@ -55,6 +55,8 @@ export function StationsView({ api, panelUrl }: { api: RadioApi; panelUrl: strin
   const paged = data?.find((s) => s.id === page);
   const recorded = data?.find((s) => s.id === records); // from the list, so its state keeps moving while it is open
   const ep = useMemo(() => (settings.data ? radioEndpoint(settings.data, panelUrl) : null), [settings.data, panelUrl]);
+
+  const connect = (start: GuideStart) => { setGuide(start); guideState.open(); };
 
   const remove = async () => {
     if (!target) return;
@@ -97,7 +99,7 @@ export function StationsView({ api, panelUrl }: { api: RadioApi; panelUrl: strin
               <StationCard station={s} ep={ep} playing={playing === s.id}
                 onPlay={() => setPlaying(playing === s.id ? null : s.id)}
                 onEdit={() => { setEditing(s); form.open(); }}
-                onGuide={() => { setGuide(s); guideState.open(); }}
+                onGuide={(more) => connect({ station: s.id, ...more })}
                 onPeople={() => { setPeople(s); peopleState.open(); }}
                 onRecordings={() => { setRecords(s.id); recordsState.open(); }}
                 onPage={() => { setPage(s.id); pageOverlay.open(); }}
@@ -108,10 +110,9 @@ export function StationsView({ api, panelUrl }: { api: RadioApi; panelUrl: strin
         </ul>
       ) : null}
       {form.isOpen ? <StationForm api={api} state={form} station={editing} others={data ?? []}
-        transcode={settings.data?.transcode ?? true} onSaved={() => { reload(); license.reload(); }} /> : null}
+        transcode={settings.data?.transcode ?? true} onSaved={() => { reload(); license.reload(); }} onCreated={(id) => connect({ station: id })} /> : null}
       {guideState.isOpen && guide && ep ? (
-        <ConnectGuide state={guideState} station={guide} ep={ep}
-          onRekey={async () => { setGuide(await api.rekey(guide.id)); reload(); toast.success(R.guide.rekeyed); }} />
+        <ConnectGuide state={guideState} api={api} stations={data ?? []} start={guide} ep={ep} onChanged={reload} />
       ) : null}
       {peopleState.isOpen && people ? <ListenersOverlay api={api} state={peopleState} station={people} /> : null}
       {pageOverlay.isOpen && paged && ep ? (
@@ -124,7 +125,7 @@ export function StationsView({ api, panelUrl }: { api: RadioApi; panelUrl: strin
 }
 
 function StationCard({ station: s, ep, playing, onPlay, onEdit, onGuide, onPeople, onRecordings, onPage, onRemove, onKick }: {
-  station: RadioStationView; ep: RadioEndpoint | null; playing: boolean; onPlay: () => void; onEdit: () => void; onGuide: () => void;
+  station: RadioStationView; ep: RadioEndpoint | null; playing: boolean; onPlay: () => void; onEdit: () => void; onGuide: (more?: Partial<GuideStart>) => void;
   onPeople: () => void; onRecordings: () => void; onPage: () => void; onRemove: () => void; onKick: (input: string) => void;
 }) {
   const state = stationState(s);
@@ -158,7 +159,7 @@ function StationCard({ station: s, ep, playing, onPlay, onEdit, onGuide, onPeopl
             {s.live.format ? ` · ${fmt(S.format, { format: formatName(s.live.format), kbps: s.live.kbps ?? "?" })}` : ""}
           </span>
         </div>
-        <Layers station={s} onKick={onKick} />
+        <Layers station={s} onKick={onKick} onGuide={onGuide} />
         <Outputs station={s} ep={ep} />
         <Forwards station={s} />
         {mixed.length ? (
@@ -172,7 +173,7 @@ function StationCard({ station: s, ep, playing, onPlay, onEdit, onGuide, onPeopl
           <audio src={listenUrl(ep, s.listenPath)} autoPlay controls className="w-full" data-testid={`radio-player-${s.id}`} />
         ) : null}
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" onPress={onGuide} data-testid={`radio-guide-${s.id}`}><Plug size={16} aria-hidden /> {S.connect}</Button>
+          <Button variant="primary" onPress={() => onGuide()} data-testid={`radio-guide-${s.id}`}><Plug size={16} aria-hidden /> {S.connect}</Button>
           <Button variant="secondary" onPress={onPlay} isDisabled={!s.live.onAir || !ep}>
             {playing ? <Square size={16} aria-hidden /> : <Headphones size={16} aria-hidden />} {playing ? S.stopListen : S.listen}
           </Button>
@@ -186,7 +187,7 @@ function StationCard({ station: s, ep, playing, onPlay, onEdit, onGuide, onPeopl
 }
 
 /** The station's inputs as layers, highest priority first, with the waiting audio at the bottom. */
-function Layers({ station: s, onKick }: { station: RadioStationView; onKick: (input: string) => void }) {
+function Layers({ station: s, onKick, onGuide }: { station: RadioStationView; onKick: (input: string) => void; onGuide: (more?: Partial<GuideStart>) => void }) {
   const sourceOf = (id: string) => s.live.sources.find((x) => !x.hold && x.input === id);
   const holdOn = s.live.input === "hold";
   return (
@@ -225,6 +226,11 @@ function Layers({ station: s, onKick }: { station: RadioStationView; onKick: (in
                 <Button size="sm" variant="ghost" onPress={() => onKick(input.id)} aria-label={`${S.kick} ${input.name || input.id}`}>
                   <Unplug size={14} aria-hidden /> {S.kick}
                 </Button>
+              ) : !input.url ? (
+                <Button size="sm" variant="ghost" onPress={() => onGuide({ booth: input.id })} aria-label={fmt(S.connectBooth, { name: input.name || input.id })}
+                  data-testid={`radio-connect-${s.id}-${input.id}`}>
+                  <Plug size={14} aria-hidden /> {S.connectShort}
+                </Button>
               ) : null}
             </li>
           );
@@ -238,6 +244,11 @@ function Layers({ station: s, onKick }: { station: RadioStationView; onKick: (in
           {s.holds?.length ? <Chip size="sm" variant="soft" color={holdOn ? "warning" : "default"}>{holdOn ? S.layerOnAir : S.layerReady}</Chip> : null}
         </li>
       </ol>
+      {s.inputs.length < 20 ? (
+        <Button size="sm" variant="ghost" className="self-start" onPress={() => onGuide({ adding: true })} data-testid={`radio-add-booth-${s.id}`}>
+          <Plus size={14} aria-hidden /> {R.form.addInput}
+        </Button>
+      ) : null}
     </div>
   );
 }

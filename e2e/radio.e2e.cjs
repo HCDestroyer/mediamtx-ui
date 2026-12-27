@@ -82,15 +82,13 @@ async function until(what, cond, ms = 15000) {
     await page.getByTestId('radio-station-radio-prueba').waitFor();
     check('a new station shows up with its mount point from the name', true);
     check('with no booth it is off the air', /Fuera del aire/.test(await page.getByTestId('radio-state-radio-prueba').innerText()));
-    await until('the add button waits at the demo limit', () => page.getByTestId('radio-add').isDisabled());
-    check('the demo allows one station: «Nueva emisora» waits', true);
-
-    // The guide gives what the booth's program asks for.
-    await page.getByTestId('radio-guide-radio-prueba').click();
+    // The guide opens by itself after making the station, and gives what the booth's program asks for.
     await page.getByTestId('radio-guide').waitFor();
     await page.getByTestId('radio-guide-butt').click();
     await page.getByTestId('radio-guide-phone').click();
     await page.locator('[data-testid=radio-guide-qr] svg').waitFor();
+    await page.getByTestId('radio-guide-typed').click();
+    await page.getByTestId('radio-guide-host').waitFor();
     check('the guide has the code for a phone', await page.getByTestId('radio-guide-phone-card').isVisible() && (await page.getByTestId('radio-guide-host').innerText()).trim().endsWith(':' + RADIO));
     await page.getByTestId('radio-guide-butt').click();
     const port = await page.getByTestId('radio-guide-port').innerText();
@@ -99,6 +97,8 @@ async function until(what, cond, ms = 15000) {
     check('the guide gives the radio port and the mount point', port.trim() === String(RADIO) && /radio-prueba/.test(mount), `${port} ${mount}`);
     check('the guide gives the booth password', password.length >= 8);
     await page.keyboard.press('Escape');
+    await until('the add button waits at the demo limit', () => page.getByTestId('radio-add').isDisabled());
+    check('the demo allows one station: «Nueva emisora» waits', true);
 
     if (hasFFmpeg) {
       booth = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-re', '-f', 'lavfi', '-i', 'sine=frequency=440', '-ac', '2',
