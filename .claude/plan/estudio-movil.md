@@ -288,5 +288,12 @@ El límite de cámaras depende del teléfono: cada una se decodifica en vivo. La
 - El gráfico sale 1 o 2 cuadros antes que su cámara (hasta 3): la imagen tarda más que el aviso.
 - Su salida USB acepta programa, la siguiente o todas juntas (orden `CAuS`, salida 1; fuentes 10010, 10011 y 9001), una a la vez; una
   cámara suelta la acepta y no la manda. Las cuatro cámaras separadas solo las graba el ATEM en su disco, por el mismo puerto.
-- **Falta:** quitar y poner el cable al aire, sonido (no le entraba ninguno), consola y ATEM a la vez.
+- **Sonido (hecho, sin publicar):** al agregar una cámara o capturadora se elige imagen y sonido, solo imagen o solo sonido; cada
+  entrada del ATEM va apagada, encendida o con su cámara, con su volumen; se avisa si todas están apagadas.
+- **Imágenes (hecho, sin publicar):** se cargan en el ATEM, se ponen como Still y se sobreponen con transparencia; menos de medio
+  segundo cada una, por USB y por red. El Mini Pro ISO tiene 20 lugares para imágenes y ninguno para videos: un video se pone
+  encima desde el estudio y no sale por el HDMI del ATEM.
+- **Corregido (sin publicar):** con el ATEM controlado por USB, un micrófono podía quedar mudo y trabar el cierre del motor.
+- **Falta:** oír un micrófono o una cámara con sonido por el ATEM (solo se midió silencio), quitar y poner el cable al aire,
+  consola y ATEM a la vez, y las cámaras 1, 3 y 4 con imagen.
 - Preguntado por el usuario: grabar cámaras individuales y ver la previa del ATEM.
