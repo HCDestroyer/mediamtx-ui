@@ -33,6 +33,7 @@ type Studio struct {
 	Broadcast string    `json:"broadcast"`
 	Hash      string    `json:"hash"` // SHA-256 of its key
 	Since     time.Time `json:"since"`
+	By        string    `json:"by,omitempty"` // the person of the panel who connected it: it can do what they can
 }
 
 const (
@@ -46,6 +47,7 @@ const (
 
 type pairing struct {
 	broadcast string
+	by        string
 	until     time.Time
 }
 
@@ -151,9 +153,13 @@ type studioView struct {
 	Seen      *time.Time `json:"seen,omitempty"`
 }
 
-func (m *Module) getStudios(w http.ResponseWriter, _ *http.Request) {
+func (m *Module) getStudios(w http.ResponseWriter, r *http.Request) {
+	who := m.me(r)
 	m.mu.Lock()
-	list := slices.Clone(m.st.Studios)
+	list := slices.DeleteFunc(slices.Clone(m.st.Studios), func(s Studio) bool {
+		_, err := m.st.broadcastOf(s.Broadcast, who)
+		return err != nil
+	})
 	m.mu.Unlock()
 	out := make([]studioView, 0, len(list))
 	m.studios.mu.Lock()
@@ -170,16 +176,13 @@ func (m *Module) getStudios(w http.ResponseWriter, _ *http.Request) {
 
 // postStudioCode makes the code to connect a studio to a broadcast.
 func (m *Module) postStudioCode(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	m.mu.Lock()
-	_, err := m.st.broadcast(id)
-	m.mu.Unlock()
-	if err != nil {
+	id, who := r.PathValue("id"), m.me(r)
+	if err := m.runs(who, id); err != nil {
 		fail(w, err)
 		return
 	}
 	now := time.Now()
-	p := pairing{broadcast: id, until: now.Add(codeFor)}
+	p := pairing{broadcast: id, by: who.name, until: now.Add(codeFor)}
 	code := newCode()
 	m.studios.mu.Lock()
 	for c, old := range m.studios.codes { // a new code takes the place of the last one
@@ -206,7 +209,18 @@ func (m *Module) dropStudio(id string) error {
 }
 
 func (m *Module) deleteStudio(w http.ResponseWriter, r *http.Request) {
-	if err := m.dropStudio(r.PathValue("id")); err != nil {
+	id, who := r.PathValue("id"), m.me(r)
+	m.mu.Lock()
+	i := slices.IndexFunc(m.st.Studios, func(s Studio) bool { return s.ID == id })
+	err := ErrNotFound
+	if i >= 0 {
+		_, err = m.st.broadcastOf(m.st.Studios[i].Broadcast, who)
+	}
+	m.mu.Unlock()
+	if err == nil {
+		err = m.dropStudio(id)
+	}
+	if err != nil {
 		fail(w, err)
 		return
 	}
@@ -246,9 +260,9 @@ func (m *Module) pairStudio(w http.ResponseWriter, r *http.Request) {
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
 	key := hex.EncodeToString(b)
-	s := Studio{ID: randomID(), Name: name, Broadcast: p.broadcast, Hash: hashOf(key), Since: now}
+	s := Studio{ID: randomID(), Name: name, Broadcast: p.broadcast, Hash: hashOf(key), Since: now, By: p.by}
 	err = m.change(func(st *state) error {
-		if _, err := st.broadcast(s.Broadcast); err != nil {
+		if _, err := st.broadcastOf(s.Broadcast, person{name: s.By}); err != nil {
 			return err
 		}
 		if len(st.Studios) >= maxStudios {
@@ -356,7 +370,7 @@ func (m *Module) studioState(s Studio) (studioState, error) {
 		}
 		d := m.st.Destinations[i]
 		x := studioTarget{ID: t.ID, Name: d.Name, Platform: d.Platform, Off: t.Off, Words: d.Account != "", Title: t.Title}
-		if m.st.studioOwns(s.Broadcast, d) {
+		if m.st.studioOwns(s, d) {
 			x.Own, x.URL, x.HasKey = true, d.publicURL(), d.Key != ""
 		}
 		if tv, ok := v.Status.Targets[t.ID]; ok {
@@ -488,16 +502,16 @@ func (m *Module) putStudio(w http.ResponseWriter, r *http.Request, s Studio) {
 	m.answerStudio(w, s, err)
 }
 
-// studioOwns says whether a studio may change a destination: a server given by its address that no other broadcast uses. The
-// accounts and the platforms of the panel are not its to change.
-func (st *state) studioOwns(broadcast string, d Destination) bool {
-	if d.Platform != "custom" || d.Account != "" {
+// studioOwns says whether a studio may change a destination: a server given by its address, of whoever connected the
+// studio, that no other broadcast uses. The accounts and the platforms of the panel are not its to change.
+func (st *state) studioOwns(s Studio, d Destination) bool {
+	if d.Platform != "custom" || d.Account != "" || d.Owner != s.By {
 		return false
 	}
 	mine := false
 	for _, b := range st.Broadcasts {
 		if slices.ContainsFunc(b.Targets, func(t Target) bool { return t.ID == d.ID }) {
-			if b.ID != broadcast {
+			if b.ID != s.Broadcast {
 				return false
 			}
 			mine = true
@@ -517,7 +531,7 @@ func (m *Module) postStudioTarget(w http.ResponseWriter, r *http.Request, s Stud
 	if !httpx.DecodeBodyMax(w, r, &in, bodyMax) {
 		return
 	}
-	d := Destination{ID: randomID(), Name: in.Name, Platform: "custom", URL: in.URL}
+	d := Destination{ID: randomID(), Name: in.Name, Platform: "custom", URL: in.URL, Owner: s.By}
 	if in.Key != nil {
 		d.Key = *in.Key
 	}
@@ -531,8 +545,9 @@ func (m *Module) postStudioTarget(w http.ResponseWriter, r *http.Request, s Stud
 			if len(st.Destinations) >= maxDestinations {
 				return invalid("there are already %d destinations", maxDestinations)
 			}
-			st.Destinations = append(st.Destinations, d)
 			b := st.Broadcasts[i]
+			d.Shared = cleanPeople([]string{b.Owner}, s.By) // whose broadcast it is may use it too
+			st.Destinations = append(st.Destinations, d)
 			b.Targets = append(b.Targets, Target{ID: d.ID})
 			if err := b.clean(st.known); err != nil {
 				return err
@@ -541,7 +556,7 @@ func (m *Module) postStudioTarget(w http.ResponseWriter, r *http.Request, s Stud
 			return nil
 		})
 	}
-	m.studioDid(r, s, "restream.studio.target", "added the destination "+d.Name, err)
+	m.studioDid(r, s, "restream.studio.target", "added a destination", err)
 	m.answerStudio(w, s, err)
 }
 
@@ -568,7 +583,7 @@ func (m *Module) putStudioTarget(w http.ResponseWriter, r *http.Request, s Studi
 
 func (m *Module) deleteStudioTarget(w http.ResponseWriter, r *http.Request, s Studio) {
 	id := r.PathValue("id")
-	err := m.changeStudioTarget(id, s, func(st *state, _ int) error { return m.dropDestination(st, id) })
+	err := m.changeStudioTarget(id, s, func(st *state, _ int) error { return m.dropDestination(st, id, person{name: s.By}) })
 	m.studioDid(r, s, "restream.studio.target", "removed a destination", err)
 	m.answerStudio(w, s, err)
 }
@@ -579,7 +594,7 @@ func (m *Module) changeStudioTarget(id string, s Studio, edit func(st *state, i 
 		if err != nil {
 			return err
 		}
-		if !st.studioOwns(s.Broadcast, st.Destinations[i]) {
+		if !st.studioOwns(s, st.Destinations[i]) {
 			return ErrNotFound
 		}
 		return edit(st, i)

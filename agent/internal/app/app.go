@@ -273,7 +273,7 @@ func run(log *slog.Logger, o runOptions) error {
 	if err != nil {
 		return err
 	}
-	host := &module.Host{Ctx: ctx, Log: log, DataDir: dataDir, Media: &cfg, Audit: history, Edition: edition.Name, Slates: slates}
+	host := &module.Host{Ctx: ctx, Log: log, DataDir: dataDir, Media: &cfg, Audit: history, Edition: edition.Name, Slates: slates, People: accounts}
 	for _, m := range mods {
 		if err := m.Setup(host); err != nil {
 			return fmt.Errorf("module %s: %w", m.Name(), err)

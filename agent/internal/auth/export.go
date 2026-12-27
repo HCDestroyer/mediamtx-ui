@@ -95,6 +95,14 @@ func (e AccountExport) validate() error {
 // `nodo-agent passwd`.
 // The result must keep at least one enabled administrator or nothing is changed. With dryRun nothing is written.
 func (s *Store) ImportAccounts(list []AccountExport, replace bool, actor string, dryRun bool) (AccountPlan, error) {
+	plan, err := s.importAccounts(list, replace, actor, dryRun)
+	if err == nil && !dryRun {
+		s.told(plan.Removed...)
+	}
+	return plan, err
+}
+
+func (s *Store) importAccounts(list []AccountExport, replace bool, actor string, dryRun bool) (AccountPlan, error) {
 	var plan AccountPlan
 	seen := map[string]bool{}
 	for _, e := range list {

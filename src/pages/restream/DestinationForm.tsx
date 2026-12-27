@@ -132,7 +132,7 @@ export function DestinationForm({ api, overview, destination, onClose, onSaved }
           </>
         )}
         <Field label={D.name} value={name} onChange={setName} placeholder={usedName} testId="restream-destination-name" />
-        {linked && platform === "facebook" && account ? <Crosspost key={account} api={api} account={account} value={cross} onChange={setCross} /> : null}
+        {linked && platform === "facebook" && account && (overview.accounts.crosspost || cross.length > 0) ? <Crosspost key={account} api={api} account={account} value={cross} onChange={setCross} /> : null}
       </div>
     </ResponsiveOverlay>
   );

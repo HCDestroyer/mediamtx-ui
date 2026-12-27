@@ -3,6 +3,7 @@ package restream
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -21,7 +22,20 @@ func (facebook) every() time.Duration { return 15 * time.Second }
 // lasts: a stream address takes video for eight hours at most. A little before, another live video goes on.
 func (facebook) lasts() time.Duration { return 7*time.Hour + 45*time.Minute }
 
-const facebookScope = "pages_show_list,pages_read_engagement,pages_manage_posts,pages_read_user_content,pages_manage_engagement,publish_video"
+// What is asked of whoever connects a page: its name and token, and to open, change and close a live video on it.
+// Showing the video on other pages takes more, and is only asked when the administrator wants it: Meta reviews every
+// permission apart, and turns down those that are not used.
+const (
+	facebookScope = "pages_show_list,pages_read_engagement,pages_manage_posts"
+	facebookCross = ",pages_read_user_content,pages_manage_engagement,publish_video"
+)
+
+func (f facebook) scope() string {
+	if f.app.Crosspost {
+		return facebookScope + facebookCross
+	}
+	return facebookScope
+}
 
 func (f facebook) connect(ctx context.Context) (flow, error) {
 	if f.app.ID == "" || f.app.Secret == "" {
@@ -34,7 +48,7 @@ func (f facebook) connect(ctx context.Context) (flow, error) {
 		Expires int    `json:"expires_in"`
 		Every   int    `json:"interval"`
 	}
-	if err := f.call(ctx, "POST", "/device/login", f.app.ID+"|"+f.app.Secret, url.Values{"scope": {facebookScope}}, &a); err != nil {
+	if err := f.call(ctx, "POST", "/device/login", f.app.ID+"|"+f.app.Secret, url.Values{"scope": {f.scope()}}, &a); err != nil {
 		return flow{}, err
 	}
 	return flow{platform: platformFacebook, secret: a.Secret, Code: a.Code, URL: a.URL, Until: time.Now().Add(time.Duration(a.Expires) * time.Second),
@@ -126,6 +140,8 @@ func (f facebook) call(ctx context.Context, method, path, token string, v url.Va
 		return errPending
 	case a.Error.Code == 190:
 		said.code = codeAccount
+	case a.Error.Code == 10 || a.Error.Code/100 == 2: // it takes a permission that was not given
+		return denied{said}
 	case a.Error.Code == 4 || a.Error.Code == 17 || a.Error.Code == 32 || a.Error.Code == 613:
 		said.code = codeQuota
 	case a.Error.Code == 100 && a.Error.Subcode == 33: // it does not exist
@@ -224,7 +240,9 @@ func (f facebook) look(ctx context.Context, a Account, d Destination, p Post) (L
 			}
 		} `json:"crossposted_broadcasts"`
 	}
-	if err := f.call(ctx, "GET", "/"+p.ID, a.Token, url.Values{"fields": {fields}}, &v); err != nil {
+	if err := f.call(ctx, "GET", "/"+p.ID, a.Token, url.Values{"fields": {fields}}, &v); errors.As(err, new(denied)) {
+		return Look{Error: err.Error()}, nil // it goes on without knowing who watches
+	} else if err != nil {
 		return Look{}, err
 	}
 	l := Look{Viewers: v.Views}

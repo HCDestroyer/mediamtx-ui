@@ -109,7 +109,11 @@ export interface RestreamStatus {
   targets: Record<string, RestreamTargetState>;
 }
 
-export interface RestreamBroadcastView extends RestreamBroadcast { status: RestreamStatus }
+export interface RestreamBroadcastView extends RestreamBroadcast {
+  status: RestreamStatus;
+  /** Whose it is, when it is of another person. */
+  owner?: string;
+}
 
 export interface CrossPage { id: string; name: string; post?: boolean }
 
@@ -121,8 +125,14 @@ export interface RestreamDestination {
   hasKey: boolean;
   keyHint?: string;
   usedBy: string[];
+  /** How many broadcasts of other people send to it, besides `usedBy`. */
+  others?: number;
   account?: string;
   crosspost?: CrossPage[];
+  /** Whose it is, when it is lent by another person: then it can be used and nothing more. */
+  owner?: string;
+  /** Who else may use it, for its owner. */
+  shared?: string[];
 }
 
 /** What is sent to save a destination. Without `key` the saved one stays. */
@@ -130,10 +140,15 @@ export interface DestinationInput { name: string; platform: string; url: string;
 
 export interface RestreamAccount { id: string; platform: string; name: string; broken?: boolean }
 
+/** Something of another person, as an administrator sees it. */
+export interface RestreamForeign { kind: "account" | "destination" | "broadcast"; id: string; name: string; platform?: string; owner: string; on?: boolean }
+
 export interface RestreamOverview {
   broadcasts: RestreamBroadcastView[];
   destinations: RestreamDestination[];
-  accounts: { list: RestreamAccount[]; ready: string[] };
+  /** `crosspost`: Facebook is also asked for the permissions to publish on several pages at once. */
+  accounts: { list: RestreamAccount[]; ready: string[]; crosspost?: boolean };
+  foreign?: RestreamForeign[];
   gpu: boolean;
   now: string;
   /** Seconds east of UTC of the server's clock: the schedule is in its time. */
@@ -167,7 +182,7 @@ export interface RestreamSession {
 }
 
 export interface ConnectFlow { id: string; code: string; url: string; until: string; every: number }
-export interface AppView { id: string; hasSecret: boolean }
+export interface AppView { id: string; hasSecret: boolean; crosspost?: boolean }
 export type AppsView = Record<"youtube" | "facebook", AppView>;
 
 /** A program on another computer that handles one broadcast. */
@@ -210,6 +225,8 @@ export function restreamApi(client: AgentClient) {
     addDestination: (d: DestinationInput) => r<RestreamDestination>("POST", `${base}/destinations`, d),
     saveDestination: (id: string, d: DestinationInput) => r<RestreamDestination>("PUT", `${base}/destinations/${enc(id)}`, d),
     removeDestination: (id: string) => r<void>("DELETE", `${base}/destinations/${enc(id)}`),
+    /** Who else may send to it: the whole list, by their name in the panel. */
+    lendDestination: (id: string, people: string[]) => r<RestreamDestination>("PUT", `${base}/destinations/${enc(id)}/people`, { people }),
     addBroadcast: (b: RestreamBroadcast) => r<RestreamBroadcastView>("POST", `${base}/broadcasts`, bodyOf(b)),
     saveBroadcast: (b: RestreamBroadcast) => r<RestreamBroadcastView>("PUT", `${base}/broadcasts/${enc(b.id)}`, bodyOf(b)),
     removeBroadcast: (id: string) => r<void>("DELETE", `${base}/broadcasts/${enc(id)}`),
@@ -224,7 +241,7 @@ export function restreamApi(client: AgentClient) {
     stats: async (id: string) => (await r<{ points: RestreamPoint[] | null }>("GET", `${base}/broadcasts/${enc(id)}/stats`)).points ?? [],
     apps: () => r<AppsView>("GET", `${base}/apps`),
     /** Without `secret` the saved one stays. */
-    saveApps: (a: Partial<Record<"youtube" | "facebook", { id: string; secret?: string }>>) => r<AppsView>("PUT", `${base}/apps`, a),
+    saveApps: (a: Partial<Record<"youtube" | "facebook", { id: string; secret?: string; crosspost?: boolean }>>) => r<AppsView>("PUT", `${base}/apps`, a),
     connect: (platform: string) => r<ConnectFlow>("POST", `${base}/connect`, { platform }, 30000),
     connectState: (id: string) => r<{ state: "pending" | "done" | "expired"; accounts?: RestreamAccount[] }>("GET", `${base}/connect/${enc(id)}`, undefined, 45000),
     connectToken: (token: string) => r<{ accounts: RestreamAccount[] }>("POST", `${base}/accounts/token`, { token }, 30000),

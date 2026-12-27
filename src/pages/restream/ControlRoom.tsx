@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { Button, Card, Switch, toast, useOverlayState } from "@heroui/react";
+import { Button, Card, Chip, Switch, toast, useOverlayState } from "@heroui/react";
 import { ArrowLeft, BadgeCheck, CircleAlert, Clock, ExternalLink, Eye, Info, ListChecks, MonitorPlay, Pencil, Plus, Settings2, TriangleAlert, Upload } from "lucide-react";
 import { KpiCard } from "../../components/KpiCard";
 import { EmptyView } from "../../components/StateViews";
@@ -58,7 +58,7 @@ function DestinationRow({ b, target, dest, busy, onToggle, onQuality, onEdit }: 
       <div className="flex flex-wrap items-center gap-3">
         <PlatformTile platform={dest.platform} />
         <div className="min-w-0 flex-1">
-          <p className="break-words font-medium">{dest.name}</p>
+          <p className="break-words font-medium">{dest.name}{dest.owner ? <span className="font-normal text-[var(--muted)]"> · {fmt(X.lending.of, { user: dest.owner })}</span> : null}</p>
           <p className="flex flex-wrap gap-x-3 text-sm tabular-nums text-[var(--muted)]">
             {s?.state === "live" ? <span>{rateText(s.kbps ?? 0)}</span> : null}
             {s?.state === "live" && out ? <span>{sizeText(out.plan.video)}{out.plan.copy ? ` · ${C.copied}` : ""}</span> : null}
@@ -68,7 +68,7 @@ function DestinationRow({ b, target, dest, busy, onToggle, onQuality, onEdit }: 
           </p>
         </div>
         {state ? <TargetChip state={state} /> : null}
-        <Button isIconOnly size="sm" variant="ghost" aria-label={`${X.edit} ${dest.name}`} onPress={onEdit} data-testid="restream-target-edit"><Pencil size={15} aria-hidden /></Button>
+        {dest.owner ? null : <Button isIconOnly size="sm" variant="ghost" aria-label={`${X.edit} ${dest.name}`} onPress={onEdit} data-testid="restream-target-edit"><Pencil size={15} aria-hidden /></Button>}
         <Switch isSelected={!target.off} isDisabled={busy} onChange={onToggle} aria-label={dest.name}><Switch.Content><Switch.Control><Switch.Thumb /></Switch.Control></Switch.Content></Switch>
       </div>
       {!target.off ? (
@@ -223,6 +223,7 @@ export function ControlRoom({ api, client, overview, id, reload }: { api: Restre
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="page-title min-w-0 break-words">{b.name}</h1>
           <StateChip status={s} />
+          {b.owner ? <Chip size="sm" variant="soft">{fmt(X.lending.of, { user: b.owner })}</Chip> : null}
           <div className="ml-auto flex gap-2">
             <Button variant="secondary" onPress={() => edit()} data-testid="restream-edit"><Settings2 size={14} aria-hidden /> {C.settings}</Button>
             <StartStop api={api} broadcast={b} onDone={reload} />

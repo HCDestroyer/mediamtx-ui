@@ -244,6 +244,8 @@ func describeRestream(method string, parts []string) (action, service, msg strin
 	verb := map[string]string{http.MethodPost: "create", http.MethodPut: "update", http.MethodDelete: "delete"}[method]
 	switch {
 	case len(parts) == 0 || verb == "":
+	case parts[0] == "destinations" && len(parts) == 3 && parts[2] == "people":
+		return "restream.destination.share", "", "who may use a restream destination changed"
 	case parts[0] == "destinations" && len(parts) <= 2:
 		return "restream.destination." + verb, "", "restream destination " + verb + "d"
 	case parts[0] == "broadcasts" && len(parts) <= 2:

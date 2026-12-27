@@ -32,6 +32,8 @@ type Apps struct {
 type App struct {
 	ID     string `json:"id,omitempty"`
 	Secret string `json:"secret,omitempty"`
+	// Crosspost asks Facebook also for what it takes to show a live video on several pages.
+	Crosspost bool `json:"crosspost,omitempty"`
 }
 
 func (a Apps) of(platform string) App {
@@ -46,6 +48,8 @@ type Account struct {
 	ID       string `json:"id"`
 	Platform string `json:"platform"`
 	Name     string `json:"name"`
+	// Owner is the person of the panel who connected it, the only one who publishes with it.
+	Owner string `json:"owner,omitempty"`
 	// Ref is the channel's or the page's id at the platform.
 	Ref string `json:"ref"`
 	// Token is Google's refresh token or the page's token.
@@ -108,6 +112,7 @@ type platform interface {
 // flow is a connection in progress.
 type flow struct {
 	platform string
+	who      string // the person of the panel who asked for it
 	secret   string // the code that only the server knows
 	Code     string // what the person writes
 	URL      string // where
@@ -241,7 +246,7 @@ func (m *Module) address(ctx context.Context, broadcast, dest string) (Destinati
 		w.privacy = b.Privacy
 	}
 	m.mu.Unlock()
-	if !ok || acc.Broken {
+	if !ok || acc.Broken || acc.Owner != d.Owner {
 		return d, fault{code: codeAccount}
 	}
 	p := m.platform(acc.Platform)
@@ -277,6 +282,11 @@ func (m *Module) address(ctx context.Context, broadcast, dest string) (Destinati
 
 // gone is the error of something that is no longer at the platform.
 type gone struct{ error }
+
+// denied is the error of something the account did not allow Nodo to do.
+type denied struct{ error }
+
+func (d denied) Unwrap() error { return d.error }
 
 // told notes that an account no longer works, so the panel asks to connect it again.
 func (m *Module) told(a Account, err error) error {

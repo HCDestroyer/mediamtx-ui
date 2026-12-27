@@ -36,6 +36,19 @@ type Host struct {
 	Edition string
 	// Slates makes the waiting screens (cards, uploaded pictures and videos); nil in a host without them.
 	Slates *slate.Store
+	// People are the accounts of the panel, for a module whose things belong to whoever made them; nil in a host
+	// without accounts.
+	People People
+}
+
+// People is what a module may know of the panel's accounts.
+type People interface {
+	// Has says whether an account exists, also a disabled one.
+	Has(name string) bool
+	// Chief is the oldest active administrator, or "" while there is none: what belonged to nobody becomes theirs.
+	Chief() string
+	// OnRemove runs f after an account is deleted: another one may get its name, and must not find its things.
+	OnRemove(f func(name string))
 }
 
 // Router adds HTTP routes with the core API's access levels (and its history of changes): Auth lets any signed-in

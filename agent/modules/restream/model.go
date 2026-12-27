@@ -47,6 +47,9 @@ type Destination struct {
 	Crosspost []CrossPage `json:"crosspost,omitempty"`
 	// Stream is the YouTube entry point made for this destination, used again every time.
 	Stream string `json:"stream,omitempty"`
+	// Owner is the person of the panel who made it, and Shared the others who may send to it.
+	Owner  string   `json:"owner,omitempty"`
+	Shared []string `json:"shared,omitempty"`
 }
 
 // CrossPage is a Facebook page that shows the live video of another.
@@ -131,7 +134,9 @@ type Slot struct {
 
 // Broadcast sends one channel to several destinations at once.
 type Broadcast struct {
-	ID      string   `json:"id"`
+	ID string `json:"id"`
+	// Owner is the person of the panel who made it.
+	Owner   string   `json:"owner,omitempty"`
 	Name    string   `json:"name"`
 	Source  Source   `json:"source"`
 	Targets []Target `json:"targets"`

@@ -65,6 +65,12 @@ type Extension interface {
 	PrepareServices(raw json.RawMessage, opt Options, cfg *media.Config)
 }
 
+// Personal is an Extension with things that belong to one person of the panel: the file of another carries them without
+// their secrets. actor is as in Options.
+type Personal interface {
+	ExportFor(actor string, secrets bool) any
+}
+
 // Node is what an export reads and an import changes. Any part may be nil: that section is then not exported and a
 // file's section for it is reported as ignored.
 type Node struct {
@@ -74,6 +80,8 @@ type Node struct {
 	Version  string
 	// Extensions are the sections of the node's modules.
 	Extensions []Extension
+	// Actor is the account that asks for an export; empty for the server's own token.
+	Actor string
 }
 
 // Export builds the document. With secrets false every secret is removed or replaced by "***".
@@ -108,7 +116,13 @@ func (n Node) Export(secrets bool) Document {
 		doc.Play = &c
 	}
 	for _, e := range n.Extensions {
-		raw, err := json.Marshal(e.Export(secrets))
+		var section any
+		if p, ok := e.(Personal); ok {
+			section = p.ExportFor(n.Actor, secrets)
+		} else {
+			section = e.Export(secrets)
+		}
+		raw, err := json.Marshal(section)
 		if err != nil {
 			continue // a section that cannot be written is left out rather than breaking the whole file
 		}

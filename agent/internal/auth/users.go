@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -214,8 +215,55 @@ func (s *Store) Update(name string, role *string, disabled *bool) error {
 	return s.save()
 }
 
+// Has says whether an account exists, also a disabled one.
+func (s *Store) Has(name string) bool {
+	_, ok := s.Get(name)
+	return ok
+}
+
+// Chief is the oldest active administrator, "" when there is none.
+func (s *Store) Chief() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refresh()
+	name, since := "", int64(0)
+	for _, a := range s.accounts {
+		if !a.Disabled && a.role() == RoleAdmin && (name == "" || a.Created < since) {
+			name, since = a.Name, a.Created
+		}
+	}
+	return name
+}
+
+// OnRemove runs f after an account is deleted, with its name.
+func (s *Store) OnRemove(f func(name string)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.gone = append(s.gone, f)
+}
+
+// told runs what waits for deleted accounts. The caller does not hold s.mu.
+func (s *Store) told(names ...string) {
+	s.mu.Lock()
+	list := slices.Clone(s.gone)
+	s.mu.Unlock()
+	for _, name := range names {
+		for _, f := range list {
+			f(name)
+		}
+	}
+}
+
 // Remove deletes an account.
 func (s *Store) Remove(name string) error {
+	err := s.remove(name)
+	if err == nil {
+		s.told(name)
+	}
+	return err
+}
+
+func (s *Store) remove(name string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.refresh()

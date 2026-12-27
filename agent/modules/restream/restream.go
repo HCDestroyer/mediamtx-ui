@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -47,6 +48,7 @@ type Module struct {
 	closing  map[string]chan struct{} // broadcasts whose connections are still closing
 	holders  map[string]*runner       // who is using each destination
 	history  []Session
+	people   module.People        // the panel's accounts; nil without them
 	flows    map[string]*flow     // accounts being connected
 	asked    map[string]time.Time // when each platform is asked again
 	started  bool
@@ -67,6 +69,7 @@ type Module struct {
 type Session struct {
 	ID        string    `json:"id"`
 	Broadcast string    `json:"broadcast"`
+	Owner     string    `json:"owner,omitempty"`
 	Name      string    `json:"name"`
 	Source    Source    `json:"source"`
 	By        string    `json:"by"` // manual or schedule
@@ -98,7 +101,7 @@ func (*Module) Name() string { return "restream" }
 // Setup reads the broadcasts and destinations.
 func (m *Module) Setup(h *module.Host) error {
 	m.log, m.dir, m.cfg, m.audit = h.Log, h.DataDir, h.Media, h.Audit
-	m.slates = h.Slates
+	m.slates, m.people = h.Slates, h.People
 	if m.web == nil {
 		m.web = newWeb()
 	}
@@ -120,6 +123,10 @@ func (m *Module) Setup(h *module.Host) error {
 	m.cfg.Bonding = m.gate
 	if err := m.load(); err != nil {
 		return fmt.Errorf("the restream broadcasts cannot be read: %w", err)
+	}
+	m.adopt()
+	if m.people != nil {
+		m.people.OnRemove(m.removed)
 	}
 	return nil
 }
@@ -223,6 +230,9 @@ func (m *Module) load() error {
 	if st.Broadcasts == nil {
 		st.Broadcasts = []Broadcast{}
 	}
+	if slices.ContainsFunc(st.Destinations, func(d Destination) bool { return len(d.Crosspost) > 0 }) {
+		st.Apps.Facebook.Crosspost = true // it was always asked for in the first versions
+	}
 	m.st = st
 	return nil
 }
@@ -245,6 +255,7 @@ func (m *Module) change(edit func(st *state) error) error {
 	st := m.st.clone()
 	err := edit(&st)
 	if err == nil {
+		st.settle()
 		err = m.saveLocked(st)
 	}
 	m.mu.Unlock()
@@ -325,7 +336,7 @@ func (m *Module) startLocked(b Broadcast, dests map[string]Destination) {
 		after = c
 	}
 	r.start(after)
-	m.note("info", "restream.on", fmt.Sprintf("restream of %q is on (%s)", b.Name, r.by))
+	m.note("info", "restream.on", fmt.Sprintf("restream of %s is on (%s)", whose(b.Owner, b.Name), r.by))
 }
 
 func (m *Module) stopLocked(id string) {
@@ -352,7 +363,7 @@ func (m *Module) stopLocked(id string) {
 		m.history = slices.Clone(m.history[n:])
 	}
 	m.saveHistoryLocked()
-	m.note("info", "restream.off", fmt.Sprintf("restream of %q is off", session.Name))
+	m.note("info", "restream.off", fmt.Sprintf("restream of %s is off", whose(session.Owner, session.Name)))
 }
 
 func (m *Module) saveHistoryLocked() {
@@ -363,6 +374,14 @@ func (m *Module) saveHistoryLocked() {
 	if err != nil {
 		m.log.Warn("cannot save the restream history", "err", err)
 	}
+}
+
+// whose names a broadcast in the server's history, which every operator reads: by its owner, not by what it is.
+func whose(owner, name string) string {
+	if owner == "" {
+		return strconv.Quote(name)
+	}
+	return owner
 }
 
 func (m *Module) note(level, action, msg string) {

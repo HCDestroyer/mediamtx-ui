@@ -127,7 +127,7 @@ func (r *runner) session(now time.Time, st *state) Session {
 	defer r.mu.Unlock()
 	wall := time.Now()
 	r.stats.count(wall)
-	s := Session{ID: r.id + "-" + r.began.UTC().Format("060102150405"), Broadcast: r.id, Name: r.b.Name, Source: r.b.Source, By: r.by, From: r.began, To: now,
+	s := Session{ID: r.id + "-" + r.began.UTC().Format("060102150405"), Broadcast: r.id, Owner: r.b.Owner, Name: r.b.Name, Source: r.b.Source, By: r.by, From: r.began, To: now,
 		Backup: int64(r.stats.backup.Seconds()), Lost: int64(r.stats.lost.Seconds()), Switches: r.stats.switches,
 		Points: slices.Concat(r.stats.all, r.stats.pend), Targets: []SessionTarget{}}
 	if s.Points == nil {

@@ -31,9 +31,13 @@ func (s *Server) configExport(w http.ResponseWriter, r *http.Request) {
 	if secrets && !s.confirmed(w, r) {
 		return
 	}
-	doc := s.node().Export(secrets)
+	user, _, _ := s.principal(r)
+	n := s.node()
+	if user != "api-token" {
+		n.Actor = user
+	}
+	doc := n.Export(secrets)
 	if s.cfg.Audit != nil {
-		user, _, _ := s.principal(r)
 		msg, level := "configuration exported without secrets", "info"
 		if secrets {
 			msg, level = "configuration exported WITH passwords and secrets", "warn"

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -31,31 +30,34 @@ type AccountView struct {
 	Broken   bool   `json:"broken,omitempty"`
 }
 
-// accountsView lists the accounts, and the platforms whose application is ready to connect more.
-func (m *Module) accountsView() map[string]any {
+// accountsView lists the accounts of a person, and the platforms whose application is ready to connect more.
+func (m *Module) accountsView(who person) map[string]any {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	list, ready := []AccountView{}, []string{}
 	for _, a := range m.st.Accounts {
-		list = append(list, AccountView{a.ID, a.Platform, a.Name, a.Broken})
+		if a.Owner == who.name {
+			list = append(list, AccountView{a.ID, a.Platform, a.Name, a.Broken})
+		}
 	}
 	for _, p := range []string{platformYouTube, platformFacebook} {
 		if a := m.st.Apps.of(p); a.ID != "" && a.Secret != "" {
 			ready = append(ready, p)
 		}
 	}
-	return map[string]any{"list": list, "ready": ready}
+	return map[string]any{"list": list, "ready": ready, "crosspost": m.st.Apps.Facebook.Crosspost}
 }
 
 type appView struct {
 	ID        string `json:"id"`
 	HasSecret bool   `json:"hasSecret"`
+	Crosspost bool   `json:"crosspost,omitempty"`
 }
 
 func (m *Module) getApps(w http.ResponseWriter, _ *http.Request) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	view := func(a App) appView { return appView{a.ID, a.Secret != ""} }
+	view := func(a App) appView { return appView{a.ID, a.Secret != "", a.Crosspost} }
 	httpx.WriteJSON(w, http.StatusOK, map[string]appView{platformYouTube: view(m.st.Apps.YouTube), platformFacebook: view(m.st.Apps.Facebook)})
 }
 
@@ -64,6 +66,8 @@ func (m *Module) putApps(w http.ResponseWriter, r *http.Request) {
 	type in struct {
 		ID     string  `json:"id"`
 		Secret *string `json:"secret"`
+		// Crosspost is Facebook's; what does not come stays.
+		Crosspost *bool `json:"crosspost"`
 	}
 	var body struct {
 		YouTube  *in `json:"youtube"`
@@ -80,7 +84,10 @@ func (m *Module) putApps(w http.ResponseWriter, r *http.Request) {
 			if x.in == nil {
 				continue
 			}
-			a := App{ID: strings.TrimSpace(x.in.ID)}
+			a := App{ID: strings.TrimSpace(x.in.ID), Crosspost: x.to.Crosspost}
+			if x.in.Crosspost != nil {
+				a.Crosspost = *x.in.Crosspost && x.to == &st.Apps.Facebook
+			}
 			if x.in.Secret != nil {
 				a.Secret = strings.TrimSpace(*x.in.Secret)
 			} else if a.ID == x.to.ID {
@@ -126,6 +133,7 @@ func (m *Module) connectAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := randomID()
+	f.who = m.me(r).name
 	m.mu.Lock()
 	for k, old := range m.flows {
 		if time.Now().After(old.Until) || len(m.flows) >= maxFlows {
@@ -140,9 +148,14 @@ func (m *Module) connectAccount(w http.ResponseWriter, r *http.Request) {
 
 // pollAccount says whether the person has allowed the connection. The platform is asked no more often than it wants.
 func (m *Module) pollAccount(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
+	id, who := r.PathValue("id"), m.me(r)
 	m.mu.Lock()
 	f := m.flows[id]
+	if f != nil && f.who != who.name {
+		m.mu.Unlock()
+		fail(w, ErrNotFound)
+		return
+	}
 	if f == nil || time.Now().After(f.Until) {
 		delete(m.flows, id)
 		m.mu.Unlock()
@@ -164,7 +177,7 @@ func (m *Module) pollAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	var out []AccountView
 	if err == nil {
-		out, err = m.addAccounts(list)
+		out, err = m.addAccounts(who, list)
 	}
 	if err != nil && errors.Is(r.Context().Err(), context.Canceled) {
 		return
@@ -195,7 +208,7 @@ func (m *Module) tokenAccount(w http.ResponseWriter, r *http.Request) {
 	a, err := m.platform(platformFacebook).(facebook).page(r.Context(), in.Token)
 	var out []AccountView
 	if err == nil {
-		out, err = m.addAccounts([]Account{a})
+		out, err = m.addAccounts(m.me(r), []Account{a})
 	}
 	if err != nil {
 		fail(w, err)
@@ -204,12 +217,14 @@ func (m *Module) tokenAccount(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"accounts": out})
 }
 
-// addAccounts keeps the accounts; one that was already here gets its new permission.
-func (m *Module) addAccounts(list []Account) ([]AccountView, error) {
+// addAccounts keeps the accounts of a person; one they already had gets its new permission. The same page connected by
+// two people is two accounts, each with its own permission.
+func (m *Module) addAccounts(who person, list []Account) ([]AccountView, error) {
 	out := []AccountView{}
 	err := m.change(func(st *state) error {
 		for _, a := range list {
-			i := slices.IndexFunc(st.Accounts, func(x Account) bool { return x.Platform == a.Platform && x.Ref == a.Ref })
+			a.Owner = who.name
+			i := slices.IndexFunc(st.Accounts, func(x Account) bool { return x.Owner == a.Owner && x.Platform == a.Platform && x.Ref == a.Ref })
 			if i >= 0 {
 				a.ID = st.Accounts[i].ID
 				st.Accounts[i] = a
@@ -228,10 +243,11 @@ func (m *Module) addAccounts(list []Account) ([]AccountView, error) {
 }
 
 func (m *Module) accountPages(w http.ResponseWriter, r *http.Request) {
+	who := m.me(r)
 	m.mu.Lock()
 	a, ok := m.st.account(r.PathValue("id"))
 	m.mu.Unlock()
-	if !ok || a.Platform != platformFacebook {
+	if !ok || a.Owner != who.name || a.Platform != platformFacebook {
 		fail(w, ErrNotFound)
 		return
 	}
@@ -243,30 +259,27 @@ func (m *Module) accountPages(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"pages": list})
 }
 
-// deleteAccount forgets an account, and tells Google. One with destinations stays until they are gone.
+// deleteAccount forgets an account, and tells Google. One with destinations stays until they are gone, unless it is an
+// administrator who takes away the one of another: then its destinations go with it.
 func (m *Module) deleteAccount(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	var gone Account
+	id, who := r.PathValue("id"), m.me(r)
+	var out leaving
 	err := m.change(func(st *state) error {
 		a, ok := st.account(id)
-		if !ok {
+		mine := a.Owner == who.name
+		if !ok || !mine && !who.admin {
 			return ErrNotFound
 		}
-		if slices.ContainsFunc(st.Destinations, func(d Destination) bool { return d.Account == id }) {
+		if mine && slices.ContainsFunc(st.Destinations, func(d Destination) bool { return d.Account == id }) {
 			return ErrInUse
 		}
-		gone = a
-		st.Accounts = slices.DeleteFunc(st.Accounts, func(a Account) bool { return a.ID == id })
+		st.drop(&out, func(a Account) bool { return a.ID == id })
 		return nil
 	})
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	if gone.Platform == platformYouTube {
-		if status, _, err := m.web.form(r.Context(), m.web.google+"/revoke", url.Values{"token": {gone.Token}}, nil); err != nil || status/100 != 2 {
-			m.log.Warn("Google did not confirm that the permission was withdrawn", "status", status, "err", err)
-		}
-	}
+	m.leave(context.WithoutCancel(r.Context()), out)
 	w.WriteHeader(http.StatusNoContent)
 }

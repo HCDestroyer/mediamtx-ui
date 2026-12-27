@@ -17,6 +17,9 @@ Aquí va lo que rige desde entonces y lo que queda por decidir.
 - **Una emisión abierta se corta** cuando se retira el acceso: todo lo que dure más de unos segundos se registra
   (`screens.go`, `listeners` en `cuts.go`).
 - **Un almacén que llena el público** (pedidos, solicitudes, TVs por activar) tiene tope y no borra lo que alguien espera.
+- **Lo que alguien conecta es suyo** (cuentas y destinos de Retransmisión): se comprueba el dueño en cada ruta, no el rol.
+  Se presta el destino, nunca la cuenta. Quitar el préstamo o el usuario corta lo que esté al aire (`restream/people.go`).
+  Un archivo de configuración no lleva los secretos de otras personas (`ExportFor`).
 - **Las páginas** llevan política de contenido (`web.Policy`): solo corren los archivos propios.
 - **Las compilaciones** usan el último parche de Go y pasan `govulncheck` con ese mismo Go.
 

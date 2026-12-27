@@ -25,18 +25,33 @@ type suite struct {
 	m   *Module
 	api *httptest.Server
 	dir string
+	// who asks, and whether they are an administrator.
+	who   string
+	admin bool
 }
 
 func newSuite(t *testing.T, dir string, now func() time.Time) *suite {
+	return newSuiteOf(t, dir, now, nil)
+}
+
+func newSuiteOf(t *testing.T, dir string, now func() time.Time, people module.People) *suite {
 	t.Helper()
 	s := &suite{t: t, m: &Module{now: now}, dir: dir}
 	ctx, cancel := context.WithCancel(context.Background())
 	cfg := &media.Config{FFmpeg: filepath.Join(dir, "no-ffmpeg")}
-	if err := s.m.Setup(&module.Host{Ctx: ctx, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DataDir: dir, Media: cfg}); err != nil {
+	if err := s.m.Setup(&module.Host{Ctx: ctx, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DataDir: dir, Media: cfg, People: people}); err != nil {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	open := func(h http.HandlerFunc) http.HandlerFunc { return h }
+	open := func(h http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			role := "operator"
+			if r.Header.Get("X-Admin") != "" {
+				role = "admin"
+			}
+			h(w, r.WithContext(module.WithRole(module.WithActor(r.Context(), r.Header.Get("X-Who")), role)))
+		}
+	}
 	s.m.Routes(module.Router{Mux: mux, Auth: open, Operator: open, Admin: open})
 	s.api = httptest.NewServer(mux)
 	t.Cleanup(func() {
@@ -66,6 +81,10 @@ func (s *suite) raw(method, path string, body any) (int, string) {
 		r = bytes.NewReader(data)
 	}
 	req, _ := http.NewRequest(method, s.api.URL+"/api/v1/restream"+path, r)
+	req.Header.Set("X-Who", s.who)
+	if s.admin {
+		req.Header.Set("X-Admin", "1")
+	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		s.t.Fatal(err)

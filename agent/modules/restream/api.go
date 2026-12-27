@@ -26,6 +26,7 @@ func (m *Module) Routes(r module.Router) {
 	r.Mux.HandleFunc("POST "+base+"/destinations", r.Operator(m.postDestination))
 	r.Mux.HandleFunc("PUT "+base+"/destinations/{id}", r.Operator(m.putDestination))
 	r.Mux.HandleFunc("DELETE "+base+"/destinations/{id}", r.Operator(m.deleteDestination))
+	r.Mux.HandleFunc("PUT "+base+"/destinations/{id}/people", r.Operator(m.putPeople))
 	r.Mux.HandleFunc("POST "+base+"/broadcasts", r.Operator(m.postBroadcast))
 	r.Mux.HandleFunc("PUT "+base+"/broadcasts/{id}", r.Operator(m.putBroadcast))
 	r.Mux.HandleFunc("DELETE "+base+"/broadcasts/{id}", r.Operator(m.deleteBroadcast))
@@ -43,6 +44,8 @@ func fail(w http.ResponseWriter, err error) {
 	var f fault
 	switch {
 	case errors.Is(err, ErrInvalid):
+		httpx.WriteError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, errNobody):
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, ErrNotFound):
 		httpx.WriteError(w, http.StatusNotFound, err.Error())
@@ -66,8 +69,12 @@ type DestinationView struct {
 	// HasKey says whether a key is stored; KeyHint is its end, to tell two apart.
 	HasKey  bool   `json:"hasKey"`
 	KeyHint string `json:"keyHint,omitempty"`
-	// UsedBy are the broadcasts that have it in their list.
+	// UsedBy are the broadcasts that have it in their list, of those the reader may see; Others, how many more.
 	UsedBy []string `json:"usedBy"`
+	Others int      `json:"others,omitempty"`
+	// Owner is whose it is, when it is lent to the reader; Shared, for its owner, who else may use it.
+	Owner  string   `json:"owner,omitempty"`
+	Shared []string `json:"shared,omitempty"`
 	// Account is the connected account it publishes with, and Crosspost the other pages that show it.
 	Account   string      `json:"account,omitempty"`
 	Crosspost []CrossPage `json:"crosspost,omitempty"`
@@ -117,15 +124,22 @@ type TargetView struct {
 	Look *Look `json:"look,omitempty"`
 }
 
-func (st *state) view(d Destination) DestinationView {
+// view is a destination as a person sees it: of one that is lent to them, not where it sends.
+func (st *state) view(d Destination, who person) DestinationView {
 	v := DestinationView{ID: d.ID, Name: d.Name, Platform: d.Platform, URL: d.publicURL(), HasKey: d.Key != "", UsedBy: []string{},
-		Account: d.Account, Crosspost: d.Crosspost}
-	if len(d.Key) >= 12 {
+		Account: d.Account, Crosspost: d.Crosspost, Shared: d.Shared}
+	if d.Owner != who.name {
+		v.URL, v.Owner, v.Shared = "", d.Owner, nil
+	} else if len(d.Key) >= 12 {
 		v.KeyHint = d.Key[len(d.Key)-4:]
 	}
 	for _, b := range st.Broadcasts {
-		if slices.ContainsFunc(b.Targets, func(t Target) bool { return t.ID == d.ID }) {
+		switch {
+		case !slices.ContainsFunc(b.Targets, func(t Target) bool { return t.ID == d.ID }):
+		case st.handles(b, who.name):
 			v.UsedBy = append(v.UsedBy, b.ID)
+		default:
+			v.Others++
 		}
 	}
 	return v
@@ -187,6 +201,15 @@ func (m *Module) statusLocked(b Broadcast, now time.Time) Status {
 	return s
 }
 
+// viewLocked is a broadcast as a person sees it: with its owner, when it is another.
+func (m *Module) viewLocked(b Broadcast, who person) BroadcastView {
+	v := BroadcastView{Broadcast: b, Status: m.statusLocked(b, m.now())}
+	if b.Owner == who.name {
+		v.Owner = ""
+	}
+	return v
+}
+
 func (m *Module) broadcastView(id string) (BroadcastView, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -198,21 +221,26 @@ func (m *Module) broadcastView(id string) (BroadcastView, error) {
 	return BroadcastView{Broadcast: b, Status: m.statusLocked(b, m.now())}, nil
 }
 
-func (m *Module) overview(w http.ResponseWriter, _ *http.Request) {
-	gpu := m.gpu()
+func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
+	gpu, who := m.gpu(), m.me(r)
 	m.mu.Lock()
 	now := m.now()
 	bs, ds := make([]BroadcastView, 0, len(m.st.Broadcasts)), make([]DestinationView, 0, len(m.st.Destinations))
 	for _, b := range m.st.Broadcasts {
-		bs = append(bs, BroadcastView{Broadcast: b, Status: m.statusLocked(b, now)})
+		if m.st.handles(b, who.name) {
+			bs = append(bs, m.viewLocked(b, who))
+		}
 	}
 	for _, d := range m.st.Destinations {
-		ds = append(ds, m.st.view(d))
+		if d.usableBy(who.name) {
+			ds = append(ds, m.st.view(d, who))
+		}
 	}
+	foreign := m.foreignLocked(who)
 	m.mu.Unlock()
-	accounts := m.accountsView()
+	accounts := m.accountsView(who)
 	_, offset := now.Zone()
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"broadcasts": bs, "destinations": ds, "accounts": accounts, "gpu": gpu, "now": now, "utcOffset": offset})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"broadcasts": bs, "destinations": ds, "accounts": accounts, "foreign": foreign, "gpu": gpu, "now": now, "utcOffset": offset})
 }
 
 // sources lists the channels of Nodo that can be sent.
@@ -264,15 +292,20 @@ func (m *Module) postCheck(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, c)
 }
 
-func (m *Module) getHistory(w http.ResponseWriter, _ *http.Request) {
-	list := []Session{}
+// getHistory gives the sessions of whoever asks, and those that only went to destinations they may use.
+func (m *Module) getHistory(w http.ResponseWriter, r *http.Request) {
+	list, who := []Session{}, m.me(r)
 	m.mu.Lock()
 	for _, r := range m.runners {
 		s := r.session(m.now(), &m.st)
 		s.On = true
 		list = append(list, s)
 	}
-	old := slices.Clone(m.history)
+	may := m.st.usable(who.name)
+	hidden := func(s Session) bool {
+		return s.Owner != who.name && (len(s.Targets) == 0 || slices.ContainsFunc(s.Targets, func(t SessionTarget) bool { return !may(t.Dest) }))
+	}
+	list, old := slices.DeleteFunc(list, hidden), slices.DeleteFunc(slices.Clone(m.history), hidden)
 	m.mu.Unlock()
 	slices.SortFunc(list, func(a, b Session) int { return b.From.Compare(a.From) })
 	slices.Reverse(old)
@@ -282,8 +315,13 @@ func (m *Module) getHistory(w http.ResponseWriter, _ *http.Request) {
 
 // getStats gives the last two hours of a broadcast that is on.
 func (m *Module) getStats(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := m.runs(m.me(r), id); err != nil {
+		fail(w, err)
+		return
+	}
 	m.mu.Lock()
-	run := m.runners[r.PathValue("id")]
+	run := m.runners[id]
 	m.mu.Unlock()
 	points := []Point{}
 	if run != nil {
@@ -295,7 +333,12 @@ func (m *Module) getStats(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) getPicture(w http.ResponseWriter, r *http.Request) {
-	data := m.picture(r.Context(), r.PathValue("id"))
+	id := r.PathValue("id")
+	if err := m.runs(m.me(r), id); err != nil {
+		fail(w, err)
+		return
+	}
+	data := m.picture(r.Context(), id)
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"contentType": "image/jpeg", "data": data}) // in base64: the panel asks with its token
 }
@@ -307,7 +350,8 @@ func (m *Module) postDestination(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeBodyMax(w, r, &d, bodyMax) {
 		return
 	}
-	d.ID, d.Stream = randomID(), ""
+	who := m.me(r)
+	d.ID, d.Stream, d.Owner, d.Shared = randomID(), "", who.name, nil
 	err := d.clean()
 	if err == nil {
 		err = m.change(func(st *state) error {
@@ -321,7 +365,7 @@ func (m *Module) postDestination(w http.ResponseWriter, r *http.Request) {
 			return nil
 		})
 	}
-	m.answerDestination(w, http.StatusCreated, d.ID, err)
+	m.answerDestination(w, http.StatusCreated, d.ID, who, err)
 }
 
 // putDestination changes a destination. What is hidden from the panel and comes back as it was shown stays as it is.
@@ -333,9 +377,9 @@ func (m *Module) putDestination(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeBodyMax(w, r, &in, bodyMax) {
 		return
 	}
-	id := r.PathValue("id")
+	id, who := r.PathValue("id"), m.me(r)
 	err := m.change(func(st *state) error {
-		i, err := st.destination(id)
+		i, err := st.destinationOf(id, who)
 		if err != nil {
 			return err
 		}
@@ -350,12 +394,12 @@ func (m *Module) putDestination(w http.ResponseWriter, r *http.Request) {
 		st.Destinations[i] = d
 		return nil
 	})
-	m.answerDestination(w, http.StatusOK, id, err)
+	m.answerDestination(w, http.StatusOK, id, who, err)
 }
 
 // with is the destination changed: what is hidden and comes back as it was shown, or no key, stays as it is.
 func (d Destination) with(n Destination, key *string) (Destination, error) {
-	n.ID, n.Key, n.Stream = d.ID, d.Key, ""
+	n.ID, n.Key, n.Stream, n.Owner, n.Shared = d.ID, d.Key, "", d.Owner, d.Shared
 	if n.Account != "" && n.Account == d.Account {
 		n.Stream = d.Stream
 	}
@@ -370,13 +414,13 @@ func (d Destination) with(n Destination, key *string) (Destination, error) {
 	return n, n.clean()
 }
 
-// linked checks the account of a destination, whose platform is the account's.
+// linked checks the account of a destination, of the same person, whose platform is the account's.
 func (st *state) linked(d *Destination) error {
 	if d.Account == "" {
 		return nil
 	}
 	a, ok := st.account(d.Account)
-	if !ok {
+	if !ok || a.Owner != d.Owner {
 		return invalid("that account is no longer connected")
 	}
 	d.Platform = a.Platform
@@ -386,7 +430,7 @@ func (st *state) linked(d *Destination) error {
 	return nil
 }
 
-func (m *Module) answerDestination(w http.ResponseWriter, code int, id string, err error) {
+func (m *Module) answerDestination(w http.ResponseWriter, code int, id string, who person, err error) {
 	if err != nil {
 		fail(w, err)
 		return
@@ -398,31 +442,41 @@ func (m *Module) answerDestination(w http.ResponseWriter, code int, id string, e
 		fail(w, err)
 		return
 	}
-	httpx.WriteJSON(w, code, m.st.view(m.st.Destinations[i]))
+	httpx.WriteJSON(w, code, m.st.view(m.st.Destinations[i], who))
 }
 
 func (m *Module) deleteDestination(w http.ResponseWriter, r *http.Request) {
-	if err := m.change(func(st *state) error { return m.dropDestination(st, r.PathValue("id")) }); err != nil {
+	id, who := r.PathValue("id"), m.me(r)
+	err := m.change(func(st *state) error {
+		i, err := st.destination(id)
+		if err == nil && st.Destinations[i].Owner != who.name && !who.admin {
+			err = ErrNotFound
+		}
+		if err == nil {
+			err = m.dropDestination(st, id, who)
+		}
+		return err
+	})
+	if err != nil {
 		fail(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// dropDestination takes a destination out of everywhere. It is called by change, that holds m.mu.
-func (m *Module) dropDestination(st *state, id string) error {
+// dropDestination takes a destination out of everywhere. One that is on the air stays until it is turned off, unless
+// whoever asks cannot do that because the broadcast is of another. It is called by change, that holds m.mu.
+func (m *Module) dropDestination(st *state, id string, who person) error {
 	i, err := st.destination(id)
 	if err != nil {
 		return err
 	}
-	if _, on := m.holders[id]; on {
-		return ErrInUse
+	if h, on := m.holders[id]; on {
+		if _, err := st.broadcastOf(h.id, who); err == nil {
+			return ErrInUse
+		}
 	}
-	st.Destinations = slices.Delete(st.Destinations, i, i+1)
-	for j := range st.Broadcasts {
-		b := &st.Broadcasts[j]
-		b.Targets = slices.DeleteFunc(b.Targets, func(t Target) bool { return t.ID == id })
-	}
+	st.Destinations = slices.Delete(st.Destinations, i, i+1) // settle takes it out of the broadcasts
 	return nil
 }
 
@@ -433,11 +487,18 @@ func (st *state) known(id string) bool {
 	return err == nil
 }
 
-func (m *Module) answerBroadcast(w http.ResponseWriter, code int, id string, err error) {
+func (m *Module) answerBroadcast(w http.ResponseWriter, code int, id string, who person, err error) {
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	m.mu.Lock()
+	i, err := m.st.broadcastOf(id, who)
 	var v BroadcastView
 	if err == nil {
-		v, err = m.broadcastView(id)
+		v = m.viewLocked(m.st.Broadcasts[i], who)
 	}
+	m.mu.Unlock()
 	if err != nil {
 		fail(w, err)
 		return
@@ -450,18 +511,19 @@ func (m *Module) postBroadcast(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeBodyMax(w, r, &b, bodyMax) {
 		return
 	}
-	b.ID, b.SkipUntil = randomID(), nil // Live may come on: «crear y emitir»
+	who := m.me(r)
+	b.ID, b.Owner, b.SkipUntil = randomID(), who.name, nil // Live may come on: «crear y emitir»
 	err := m.change(func(st *state) error {
 		if len(st.Broadcasts) >= maxBroadcasts {
 			return invalid("there are already %d broadcasts", maxBroadcasts)
 		}
-		if err := b.clean(st.known); err != nil {
+		if err := b.clean(st.usable(who.name)); err != nil {
 			return err
 		}
 		st.Broadcasts = append(st.Broadcasts, b)
 		return nil
 	})
-	m.answerBroadcast(w, http.StatusCreated, b.ID, err)
+	m.answerBroadcast(w, http.StatusCreated, b.ID, who, err)
 }
 
 func (m *Module) putBroadcast(w http.ResponseWriter, r *http.Request) {
@@ -469,31 +531,33 @@ func (m *Module) putBroadcast(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeBodyMax(w, r, &b, bodyMax) {
 		return
 	}
-	id := r.PathValue("id")
+	id, who := r.PathValue("id"), m.me(r)
 	err := m.change(func(st *state) error {
-		i, err := st.broadcast(id)
+		i, err := st.broadcastOf(id, who)
 		if err != nil {
 			return err
 		}
 		old := st.Broadcasts[i]
-		b.ID, b.Live, b.SkipUntil = id, old.Live, old.SkipUntil // start and stop have their own requests
-		if err := b.clean(st.known); err != nil {
+		b.ID, b.Owner, b.Live, b.SkipUntil = id, old.Owner, old.Live, old.SkipUntil // start and stop have their own requests
+		if err := b.clean(st.usable(who.name, old.Owner)); err != nil {
 			return err
 		}
 		st.Broadcasts[i] = b
 		return nil
 	})
 	m.askNow(id) // a new title goes to the platforms now
-	m.answerBroadcast(w, http.StatusOK, id, err)
+	m.answerBroadcast(w, http.StatusOK, id, who, err)
 }
 
 func (m *Module) deleteBroadcast(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
+	id, who := r.PathValue("id"), m.me(r)
 	err := m.change(func(st *state) error {
 		i, err := st.broadcast(id)
+		if err == nil && !who.admin {
+			i, err = st.broadcastOf(id, who)
+		}
 		if err == nil {
-			st.Broadcasts = slices.Delete(st.Broadcasts, i, i+1)
-			st.Studios = slices.DeleteFunc(st.Studios, func(s Studio) bool { return s.Broadcast == id })
+			st.Broadcasts = slices.Delete(st.Broadcasts, i, i+1) // settle disconnects its studios
 		}
 		return err
 	})
@@ -506,13 +570,27 @@ func (m *Module) deleteBroadcast(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) startBroadcast(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	m.answerBroadcast(w, http.StatusOK, id, m.goLive(id))
+	id, who := r.PathValue("id"), m.me(r)
+	err := m.runs(who, id)
+	if err == nil {
+		err = m.goLive(id)
+	}
+	m.answerBroadcast(w, http.StatusOK, id, who, err)
 }
 
+// stopBroadcast also lets an administrator stop the broadcast of another: the server and its connection are theirs.
 func (m *Module) stopBroadcast(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	m.answerBroadcast(w, http.StatusOK, id, m.goOff(id))
+	id, who := r.PathValue("id"), m.me(r)
+	err := m.runs(who, id)
+	foreign := err != nil && who.admin
+	if err == nil || foreign {
+		err = m.goOff(id)
+	}
+	if foreign && err == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	m.answerBroadcast(w, http.StatusOK, id, who, err)
 }
 
 func (m *Module) goLive(id string) error {
@@ -558,9 +636,9 @@ func (m *Module) putTarget(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeBodyMax(w, r, &in, bodyMax) {
 		return
 	}
-	id, dest := r.PathValue("id"), r.PathValue("dest")
+	id, dest, who := r.PathValue("id"), r.PathValue("dest"), m.me(r)
 	err := m.change(func(st *state) error {
-		i, err := st.broadcast(id)
+		i, err := st.broadcastOf(id, who)
 		if err != nil {
 			return err
 		}
@@ -571,5 +649,5 @@ func (m *Module) putTarget(w http.ResponseWriter, r *http.Request) {
 		st.Broadcasts[i].Targets[j].Off = in.Off
 		return nil
 	})
-	m.answerBroadcast(w, http.StatusOK, id, err)
+	m.answerBroadcast(w, http.StatusOK, id, who, err)
 }

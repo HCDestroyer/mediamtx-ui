@@ -1,6 +1,6 @@
 import type { HttpResponse } from "../http";
 import type {
-  AppsView, BondingLicense, DestinationInput, RestreamBroadcast, RestreamDestination, RestreamPoint, RestreamSession, RestreamStatus, RestreamTargetState,
+  AppsView, BondingLicense, DestinationInput, RestreamBroadcast, RestreamDestination, RestreamForeign, RestreamPoint, RestreamSession, RestreamStatus, RestreamTargetState,
 } from "./restream";
 import { platformOf } from "./restream";
 
@@ -14,13 +14,19 @@ export function demoRestream(now: () => number) {
   const start = now();
   const none = { kind: "service" as const, id: "" };
   let nextId = 1;
-  let apps: AppsView = { youtube: { id: "demo.apps.example", hasSecret: true }, facebook: { id: "", hasSecret: false } };
+  let apps: AppsView = { youtube: { id: "demo.apps.example", hasSecret: true }, facebook: { id: "", hasSecret: false, crosspost: true } };
+  let foreign: RestreamForeign[] = [
+    { kind: "broadcast", id: "x1", name: "Partido del sábado", owner: "beatriz", on: true },
+    { kind: "destination", id: "x2", name: "Página del club", platform: "facebook", owner: "beatriz" },
+    { kind: "account", id: "x3", name: "Club Demo", platform: "facebook", owner: "beatriz" },
+  ];
   const accounts = [{ id: "a1", platform: "youtube", name: "Canal Demo Noticias" }, { id: "a2", platform: "facebook", name: "Canal Demo" }];
   const destinations: Omit<RestreamDestination, "usedBy">[] = [
     { id: "yt", name: "YouTube noticias", platform: "youtube", url: "", hasKey: false, account: "a1" },
     { id: "fb", name: "Facebook del canal", platform: "facebook", url: "", hasKey: false, account: "a2", crosspost: [{ id: "200", name: "Deportes Demo", post: true }] },
-    { id: "tw", name: "Twitch", platform: "twitch", url: "rtmp://live.twitch.tv/app", hasKey: true, keyHint: "x7Qa" },
+    { id: "tw", name: "Twitch", platform: "twitch", url: "rtmp://live.twitch.tv/app", hasKey: true, keyHint: "x7Qa", shared: ["ana"] },
     { id: "own", name: "Servidor del cliente", platform: "custom", url: "srt://srt.example:9000?streamid=***", hasKey: false },
+    { id: "lent", name: "Página de la parroquia", platform: "facebook", url: "", hasKey: false, account: "a9", owner: "carlos" },
   ];
   const broadcasts: Stored[] = [
     {
@@ -30,7 +36,7 @@ export function demoRestream(now: () => number) {
       title: "Noticias de la noche en vivo", description: "Las noticias del día, con entrevistas y el tiempo.", schedule: [], since: start - 5400_000,
     },
     {
-      id: "b2", name: "Misa dominical", source: { kind: "service", id: "canal12" }, quality: { mode: "encode", height: 1080 }, targets: [{ id: "fb" }, { id: "own", off: true }],
+      id: "b2", name: "Misa dominical", source: { kind: "service", id: "canal12" }, quality: { mode: "encode", height: 1080 }, targets: [{ id: "lent" }, { id: "fb" }, { id: "own", off: true }],
       backup: { source: none, clip: "card" }, title: "", schedule: [{ days: [0], from: "09:00", to: "10:15" }],
     },
   ];
@@ -83,7 +89,7 @@ export function demoRestream(now: () => number) {
     const [, , , , a, id, act, dest] = path.split("/");
     if (!a) {
       return ok({
-        broadcasts: broadcasts.map(view), accounts: { list: accounts, ready: apps.youtube.hasSecret ? ["youtube"] : [] }, gpu: false, now: new Date(now()).toISOString(),
+        broadcasts: broadcasts.map(view), accounts: { list: accounts, ready: apps.youtube.hasSecret ? ["youtube"] : [], crosspost: apps.facebook.crosspost }, foreign, gpu: false, now: new Date(now()).toISOString(),
         utcOffset: -new Date(now()).getTimezoneOffset() * 60, destinations: destinations.map((d) => ({ ...d, usedBy: broadcasts.filter((b) => b.targets.some((x) => x.id === d.id)).map((b) => b.id) })),
       });
     }
@@ -92,10 +98,18 @@ export function demoRestream(now: () => number) {
     }
     if (a === "check") return ok({ media: { video: { codec: "h264", width: 1920, height: 1080, fps: 30 }, audio: [{ codec: "aac", lang: "spa" }] }, plan: { copy: true, video: { codec: "h264", width: 1920, height: 1080, fps: 30 }, audioCopy: true } });
     if (a === "history") return ok({ sessions: history() });
+    if (method === "DELETE" && foreign.some((f) => f.id === id)) {
+      foreign = foreign.filter((f) => f.id !== id);
+      return ok({});
+    }
+    if (act === "stop" && foreign.some((f) => f.id === id)) {
+      foreign = foreign.map((f) => (f.id === id ? { ...f, on: false } : f));
+      return ok({});
+    }
     if (a === "apps") {
       if (method === "PUT") {
-        const next = body as Partial<Record<"youtube" | "facebook", { id: string; secret?: string }>>;
-        apps = { ...apps, ...Object.fromEntries(Object.entries(next).map(([k, v]) => [k, { id: v.id, hasSecret: Boolean(v.secret) || (apps[k as "youtube"].hasSecret && apps[k as "youtube"].id === v.id) }])) };
+        const next = body as Partial<Record<"youtube" | "facebook", { id: string; secret?: string; crosspost?: boolean }>>;
+        apps = { ...apps, ...Object.fromEntries(Object.entries(next).map(([k, v]) => [k, { id: v.id, hasSecret: Boolean(v.secret) || (apps[k as "youtube"].hasSecret && apps[k as "youtube"].id === v.id), crosspost: v.crosspost ?? apps[k as "youtube"].crosspost }])) };
       }
       return ok(apps);
     }
@@ -107,6 +121,12 @@ export function demoRestream(now: () => number) {
     }
     if (a === "destinations") {
       const i = destinations.findIndex((d) => d.id === id);
+      if (act === "people") {
+        const people = (body as { people: string[] }).people;
+        if (people.some((p) => !["ana", "beatriz", "carlos"].includes(p))) return fail(400, "nobody");
+        destinations[i] = { ...destinations[i]!, shared: people };
+        return ok({ ...destinations[i], usedBy: [] });
+      }
       if (method === "DELETE") {
         destinations.splice(i, 1);
         for (const b of broadcasts) b.targets = b.targets.filter((x) => x.id !== id);
@@ -114,7 +134,7 @@ export function demoRestream(now: () => number) {
       }
       const { key, ...d } = body as DestinationInput;
       const old = destinations[i];
-      const next = { ...d, id: old?.id ?? `d${nextId++}`, platform: platformOf(d.platform).id, hasKey: key === undefined ? Boolean(old?.hasKey) : Boolean(key), keyHint: key ? key.slice(-4) : old?.keyHint };
+      const next = { ...d, shared: old?.shared, id: old?.id ?? `d${nextId++}`, platform: platformOf(d.platform).id, hasKey: key === undefined ? Boolean(old?.hasKey) : Boolean(key), keyHint: key ? key.slice(-4) : old?.keyHint };
       if (old) destinations[i] = next;
       else destinations.push(next);
       return ok({ ...next, usedBy: [] }, old ? 200 : 201);

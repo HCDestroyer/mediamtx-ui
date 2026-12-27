@@ -9,8 +9,24 @@ los demás. Está en las ediciones Full, TV y Site, en el grupo **Retransmisión
 - **Destinos**: las cuentas conectadas y los destinos guardados. Se crean una vez y sirven para todas las transmisiones.
 - **Estadísticas**: horas, datos enviados, espectadores y reconexiones, por día, por plataforma y por transmisión.
 
-Hace falta el permiso de operador; quien solo mira no ve el grupo. Las claves y los permisos de las cuentas no se vuelven a
+Hace falta el permiso de operador; quien solo mira no ve el grupo. Cada persona ve solo sus cuentas, sus destinos y sus
+transmisiones ([Quién ve qué](#quién-ve-qué)). Las claves y los permisos de las cuentas no se vuelven a
 mostrar después de guardarlos.
+
+## Quién ve qué
+
+- Una cuenta de YouTube o Facebook es de quien la conectó, y un destino de quien lo creó. Nadie más los ve ni los usa.
+- **Destinos → Compartir** deja que otra persona del panel transmita en un destino. No ve la clave ni la dirección, y no lo
+  puede cambiar ni compartir. La cuenta no se comparte: se comparte el destino.
+- Al quitar a alguien, lo que esté enviando a ese destino se corta en ese momento.
+- Una transmisión la maneja quien la creó, y también quien pueda usar todos sus destinos.
+- Un administrador ve en **De otras personas** el nombre y el dueño de lo que hay. Puede terminarlo o quitarlo, pero no
+  transmitir ahí ni ver cómo está conectado. El archivo de configuración que exporta no lleva las claves de otras personas.
+- Al eliminar un usuario se eliminan también sus cuentas, destinos y transmisiones.
+- Lo que ya existía antes de esta separación queda a nombre del administrador más antiguo, que lo comparte con quien haga falta.
+
+El dueño del servidor sigue teniendo la última palabra: puede cambiar la contraseña de una persona o leer el disco. Para una
+separación total, cada cliente necesita su propio servidor.
 
 ## La primera transmisión
 
@@ -41,16 +57,22 @@ Un administrador prepara antes una aplicación propia, una sola vez, en **Destin
 
 **Facebook**
 
-1. En [Meta for Developers](https://developers.facebook.com/) crea una aplicación con **Facebook Login** y activa
-   **Login from Devices**.
+1. En [Meta for Developers](https://developers.facebook.com/) crea una aplicación con el caso de uso
+   **Administrar todo en tu página**. El de solo inicio de sesión no sirve: no da permiso para publicar. En la configuración
+   del inicio de sesión con Facebook activa **Login from Devices**.
 2. Copia en Nodo el identificador de la aplicación y el **token de cliente** (Configuración → Avanzada).
-3. Las páginas que administras funcionan sin la revisión de Meta. Facebook pide una cuenta de 60 días o más y una página con
-   100 seguidores o más.
+3. Sin la revisión de Meta funciona para quien tenga un rol en la aplicación (administrador, desarrollador o probador). Para
+   que otras personas conecten sus páginas, Meta debe aprobar antes `pages_show_list`, `pages_read_engagement` y
+   `pages_manage_posts`.
+4. Facebook pide una cuenta de 60 días o más y una página con 100 seguidores o más.
 
 Después, **Conectar YouTube** o **Conectar Facebook** muestra un código. Se escribe en la página de la plataforma, desde
 cualquier teléfono o computadora: la contraseña nunca pasa por Nodo.
 
 ## Publicación cruzada en Facebook
+
+Pide tres permisos más, que Meta también revisa, así que viene apagada. Un administrador la activa en **Destinos → Configurar
+aplicaciones** y las páginas se conectan otra vez.
 
 En un destino de Facebook con cuenta, **Publicación cruzada** muestra el mismo video en vivo también en otras páginas, sin
 enviarlo otra vez. Las páginas aparecen cuando las dos tienen aceptada la publicación cruzada entre ellas, en los ajustes de

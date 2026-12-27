@@ -90,7 +90,7 @@ function BroadcastCard({ api, b, overview, reload, onEdit, onRemove }: {
           <div className="min-w-0 flex-1">
             <h2 className="break-words text-base font-semibold"><a href={href} className="hover:underline">{b.name}</a></h2>
             <p className="break-words text-sm text-[var(--muted)]">
-              {on ? fmt(L.destinations, { on: up, n: wanted }) : wanted ? fmt(L.destinationsOff, { n: wanted }) : L.noDestinations}
+              {b.owner ? `${fmt(X.lending.of, { user: b.owner })} · ` : ""}{on ? fmt(L.destinations, { on: up, n: wanted }) : wanted ? fmt(L.destinationsOff, { n: wanted }) : L.noDestinations}
             </p>
           </div>
           <StateChip status={s} />

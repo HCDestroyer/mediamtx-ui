@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Chip, Spinner, toast, useOverlayState } from "@heroui/react";
 import { ExternalLink } from "lucide-react";
 import { ResponsiveOverlay } from "../../components/ResponsiveOverlay";
+import { SwitchField } from "../../components/SwitchField";
 import { platformOf, type AppsView, type ConnectFlow, type RestreamAccount, type RestreamApi } from "../../core/agent/restream";
 import { fmt } from "../../i18n/es";
 import { Field, useLoad } from "../radio/common";
@@ -107,11 +108,12 @@ function AppFields({ platform, saved, api, onSaved }: { platform: "youtube" | "f
   const [has, setHas] = useState(saved[platform]);
   const [id, setId] = useState(has.id);
   const [secret, setSecret] = useState("");
+  const [cross, setCross] = useState(Boolean(has.crosspost));
   const [saving, setSaving] = useState(false);
   const save = async () => {
     setSaving(true);
     try {
-      setHas((await api.saveApps({ [platform]: { id: id.trim(), ...(secret.trim() ? { secret: secret.trim() } : {}) } }))[platform]);
+      setHas((await api.saveApps({ [platform]: { id: id.trim(), ...(secret.trim() ? { secret: secret.trim() } : {}), ...(platform === "facebook" ? { crosspost: cross } : {}) } }))[platform]);
       setSecret("");
       toast.success(X.saved);
       onSaved();
@@ -130,7 +132,8 @@ function AppFields({ platform, saved, api, onSaved }: { platform: "youtube" | "f
         <Field label={A.id} value={id} onChange={setId} />
         <Field label={A[`${platform}Secret`]} value={secret} onChange={setSecret} type="password" help={has.hasSecret && id.trim() === has.id ? A.secretKeep : undefined} />
       </div>
-      <Button variant="primary" className="self-start" isPending={saving} isDisabled={id.trim() === has.id && !secret.trim()} onPress={() => void save()}>{X.save}</Button>
+      {platform === "facebook" ? <SwitchField label={A.crosspost} help={A.crosspostHelp} isSelected={cross} onChange={setCross} /> : null}
+      <Button variant="primary" className="self-start" isPending={saving} isDisabled={id.trim() === has.id && !secret.trim() && cross === Boolean(has.crosspost)} onPress={() => void save()}>{X.save}</Button>
     </section>
   );
 }

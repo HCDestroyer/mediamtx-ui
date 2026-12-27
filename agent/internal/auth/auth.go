@@ -87,6 +87,7 @@ type Store struct {
 	secret   []byte
 	revoked  map[string]int64 // ended sessions (logout) until their natural expiry
 	dummy    account          // verified against when the user does not exist, so timing does not reveal it
+	gone     []func(string)   // told of every account that is deleted
 	hashing  chan struct{}    // a slot per password being checked (see passwordSlots)
 }
 

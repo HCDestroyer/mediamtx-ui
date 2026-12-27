@@ -12,6 +12,7 @@ import { fmt, t } from "../i18n/es";
 import { ErrorView, LoadingView } from "../components/StateViews";
 import { hrefFor } from "../router";
 import { useAccount } from "../store/account";
+import { useAgentInfo } from "../store/agentInfo";
 
 const ROLES: AgentRole[] = ["admin", "operator", "support", "tech", "viewer", "reseller"];
 const MIN_PASSWORD = 8;
@@ -87,6 +88,7 @@ function roleSummary(r: CustomRole): string {
 export default function UsersPage() {
   const { client } = useActiveAgent();
   const me = useAccount((s) => s.user);
+  const restream = useAgentInfo((s) => Boolean(s.modules?.includes("restream")));
   const [users, setUsers] = useState<AgentUser[] | null>(null);
   const [roles, setRoles] = useState<CustomRole[]>([]);
   const [tab, setTab] = useState<"users" | "roles">("users");
@@ -278,7 +280,7 @@ export default function UsersPage() {
             <RoleEditor key={editingRole?.id ?? "new"} state={roleDialog} role={editingRole}
               onSave={(r) => act(() => client.putRole(r), t.users.rolesTab.saved)} />
           ) : null}
-          <Confirm state={removeDialog} title={t.users.remove} body={fmt(t.users.removeBody, { user: target?.name ?? "" })} action={t.users.remove} danger
+          <Confirm state={removeDialog} title={t.users.remove} body={[fmt(t.users.removeBody, { user: target?.name ?? "" }), restream ? t.users.removeRestream : ""].join(" ").trim()} action={t.users.remove} danger
             onConfirm={() => target && act(() => client.removeUser(target.name), t.users.removed)} />
           <Confirm state={resetDialog} title={t.users.resetTwoFactor} body={fmt(t.users.resetTwoFactorBody, { user: target?.name ?? "" })} action={t.users.resetTwoFactor}
             onConfirm={() => target && act(() => client.resetUserTwoFactor(target.name), t.users.twoFactorReset)} />

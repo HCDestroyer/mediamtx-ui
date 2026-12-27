@@ -187,10 +187,10 @@ export function BroadcastForm({ api, client, state, broadcast, overview, only, o
                     <Checkbox.Content className="flex w-full min-w-0 items-center gap-3 font-normal">
                       <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
                       <PlatformTile platform={d.platform} size={28} />
-                      <span className="min-w-0 break-words text-sm">{d.name}</span>
+                      <span className="min-w-0 break-words text-sm">{d.name}{d.owner ? <span className="text-[var(--muted)]"> · {fmt(X.lending.of, { user: d.owner })}</span> : null}</span>
                     </Checkbox.Content>
                   </Checkbox>
-                  <Button isIconOnly size="sm" variant="ghost" aria-label={`${X.edit} ${d.name}`} onPress={() => setDest(d)}><Pencil size={15} aria-hidden /></Button>
+                  {d.owner ? null : <Button isIconOnly size="sm" variant="ghost" aria-label={`${X.edit} ${d.name}`} onPress={() => setDest(d)}><Pencil size={15} aria-hidden /></Button>}
                 </li>
               );
             })}
