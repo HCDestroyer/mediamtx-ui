@@ -247,7 +247,7 @@ El límite de cámaras depende del teléfono: cada una se decodifica en vivo. La
 - Los monitores ya no quedan en negro debajo de un diálogo ni tapan el menú al bajar la página.
 - Falta: verlo en la ventana real (había una instalada y abierta) y con audífonos y micrófonos físicos.
 
-## Ventana nativa, 0.7.0 (hecha el 2026-12-27, en `main` del estudio; sin publicar)
+## Ventana nativa, 0.7.0 (publicada el 2026-12-27 en GitHub y en las descargas del sitio)
 
 - La ventana ya no es una página: es un programa en Rust (egui) con los componentes propios que nacieron en ReelStore, en su
   propia caja (`ventana/kit`, `reelstore-ui`). Tiene todas las pantallas. Falta que el usuario elija la licencia de esa caja si
@@ -257,4 +257,13 @@ El límite de cámaras depende del teléfono: cada una se decodifica en vivo. La
 - Si la ventana se cae, vuelve en menos de un segundo y el aire sigue.
 - Arreglo que venía de antes: el primer video de un canal podía salir con un cuadro negro (5 de 12 veces en la prueba; ahora 0 de 12).
 - El instalador lleva los dos programas y la barra de tareas los ve como uno. La ventana de antes queda de repuesto en esta versión.
-- Falta: publicarla (con el visto bueno del usuario) y probarla con cámaras, micrófonos y audífonos reales.
+- Falta: probarla con cámaras, micrófonos y audífonos reales.
+
+## Lienzo y pestañas (hecho el 2026-12-27, en `main` del estudio; sin publicar)
+
+- Pedido: «en el lienzo puedo mover las entradas similar a OBS? También recortes» y «los menús separados con tabs […] ya que
+  aparece todo junto y no se entiende».
+- Las entradas de una escena se mueven, cambian de tamaño, se recortan por cada lado, se enciman, se duplican, se ocultan y se
+  fijan sobre la imagen en vivo, sin complementos. Se guarda en porcentaje (`places`). Lo que está al aire cambia una vez, al guardar.
+- Cada ventana va por partes: ajustes de la escena, destino y ajustes, automático, paneles, botones, gráficos, repetición y sonido.
+- Varias plataformas a la vez salen por un servidor Nodo; el estudio solo manda a una dirección.
