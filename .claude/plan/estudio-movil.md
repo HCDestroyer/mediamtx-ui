@@ -259,7 +259,7 @@ El límite de cámaras depende del teléfono: cada una se decodifica en vivo. La
 - El instalador lleva los dos programas y la barra de tareas los ve como uno. La ventana de antes queda de repuesto en esta versión.
 - Falta: probarla con cámaras, micrófonos y audífonos reales.
 
-## Lienzo y pestañas (hecho el 2026-12-27, en `main` del estudio; sin publicar)
+## Lienzo y pestañas (publicado el 2026-12-27 en la 0.8.0, en GitHub y en las descargas del sitio)
 
 - Pedido: «en el lienzo puedo mover las entradas similar a OBS? También recortes» y «los menús separados con tabs […] ya que
   aparece todo junto y no se entiende».
@@ -268,7 +268,7 @@ El límite de cámaras depende del teléfono: cada una se decodifica en vivo. La
 - Cada ventana va por partes: ajustes de la escena, destino y ajustes, automático, paneles, botones, gráficos, repetición y sonido.
 - Varias plataformas a la vez salen por un servidor Nodo; el estudio solo manda a una dirección.
 
-## Formas, neón y gráficos por cámara (hecho el 2026-12-27, en `main` del estudio; sin publicar)
+## Formas, neón y gráficos por cámara (publicado el 2026-12-27 en la 0.8.0, en GitHub y en las descargas del sitio)
 
 - Pedido: «recortes, en triángulo, recuadros, borde redondo, agregar colores, animaciones como neón a los lados», «el neón puede
   ser de un color o varios […] permitir seleccionarlo», «también se puede crear y modificarlo» y «asignarle también gráficos según
