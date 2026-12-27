@@ -3,7 +3,7 @@
 Seguimiento del [plan maestro](plataforma-iptv-plan.md) (fases en §8) y del [subplan Xtream](xtream-api-plan.md) (fases en §9).
 El plan dice **qué** y **por qué**; este tablero dice **en qué va**. Si los dos chocan, manda el plan y se corrige el tablero.
 
-Última actualización: 2026-12-20 (calidad técnica y conteo de avance; antes, 2026-12-17: portal de operación, facturación con moroso y corte, mensajes en pantalla, integración con Argos) · Última versión publicada: **v0.6.2**
+Última actualización: 2026-12-20 (calidad técnica y conteo de avance; antes, 2026-12-17: portal de operación, facturación con moroso y corte, mensajes en pantalla, integración con Argos) · Última versión publicada: **v0.17.0** (2026-12-26)
 
 Guía para el operador de lo que ya funciona en las TV (modo niños, mensajes, calidad, Nodo TV web, app Android, menú escondido y modo Xtream): [docs/nodo-tv-guia.md](../../docs/nodo-tv-guia.md).
 
@@ -375,9 +375,9 @@ Hecho cuando: **un espectador OTT se reparte entre dos bordes según la carga, y
 - [x] Tampoco lo reinicia cambiar las entradas, el búfer, el respaldo o la calidad: los respaldos se editan sin que se note, y la entrada al aire se queda hasta que la nueva esté lista (15 s como máximo). El búfer, la revisión de calidad y el tiempo de una entrada antes se guardaban y no hacían nada hasta reiniciar. Solo reinician encender o apagar, «tal como llega» y el descifrado. El búfer nuevo se llena mientras el canal sigue al aire, y nunca se pasa a una entrada con el suyo a medias. Prueba de resistencia: 18 canales cambiados al azar sin un silencio ni un paquete perdido (`NODO_SOAK=38`)
 - [ ] Probar Nodo Enlace con vMix, con tarjetas AMD e Intel, y con un módem o teléfono por USB
 - [x] Nodo Enlace 0.2.0 publicado en la v0.16.0 (2026-12-25) y en Descargas del sitio, para Windows y Linux
-- [x] La pérdida por varios enlaces contaba como perdidos los paquetes que solo llegaban tarde, y una pérdida suelta como dos (en main, después de la v0.16.0)
+- [x] La pérdida por varios enlaces contaba como perdidos los paquetes que solo llegaban tarde, y una pérdida suelta como dos (en la v0.17.0)
 - [x] Transmitir desde un iPhone con una app SRTLA por Wi‑Fi y datos móviles (2026-12-26): apagar el Wi‑Fi a mitad de la transmisión no la corta, y al volver se suma solo
-- [x] Cada cuenta y cada destino son de quien los conectó, y el destino se puede compartir con otra persona del panel (2026-12-26, en main, sin publicar): probado en un servidor de prueba con tres usuarios, cortando en vivo al dejar de compartir
+- [x] Cada cuenta y cada destino son de quien los conectó, y el destino se puede compartir con otra persona del panel (publicado en la v0.17.0, 2026-12-26): probado en un servidor de prueba con tres usuarios, cortando en vivo al dejar de compartir
 - [x] Facebook: solo se piden los permisos para publicar; los de publicación cruzada, si un administrador la activa. Falta probarlo con una cuenta real
 - [ ] El QR de la guía «Cómo transmitir» para el teléfono: dar la configuración completa de la app, con el motor SRT que acepta contraseña
 - [ ] **Nodo Estudio**, pedido el 2026-12-26: primero en la computadora y después en el móvil (plan en `estudio-movil.md`): modo estudio, varias cámaras, audio externo, ATEM y SeeMo. App libre en su propio repositorio, con `libobs` como motor. **0.1.0 para Windows hecha el 2026-12-26**, sin publicar; **0.2.0 el mismo día**: biblioteca de gráficos (tercios inferiores, logo, publicidad, texto que corre, reloj, páginas web), página web como toma y ventanas con nuestro estilo; **0.3.0 el mismo día**: título, destinos y RTMP propios del servidor desde el estudio, control del ATEM por USB y red, y licencia de varias conexiones en el servidor (sale con la próxima versión de Nodo). Falta probar con equipos reales; sigue grabar cada cámara, repetición y clips
