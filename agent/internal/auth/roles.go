@@ -285,6 +285,7 @@ var areaRoutes = []struct{ prefix, area string }{
 	{"/api/v1/services", "services"},
 	{"/api/v1/probe", "services"},
 	{"/api/v1/slate", "services"},
+	{"/api/v1/videos", "services"},
 	{"/api/v1/mediamtx/paths", "channels"},
 	{"/api/v1/multicast", "multicast"},
 	{"/api/v1/dvb", "satellite"},

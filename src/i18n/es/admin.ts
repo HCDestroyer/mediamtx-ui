@@ -354,6 +354,8 @@ export const audit = {
     "slate.config": "Ajustes de la imagen de reemplazo guardados",
     "slate.image.add": "Imagen de reemplazo subida",
     "slate.image.delete": "Imagen de reemplazo eliminada",
+    "video.add": "Video en bucle subido",
+    "video.delete": "Video en bucle eliminado",
     "host.tune": "Ajuste de rendimiento del equipo aplicado",
     "roles.create": "Rol personalizado creado",
     "roles.update": "Rol personalizado modificado",

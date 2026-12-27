@@ -2,20 +2,38 @@ import { useEffect, useRef, useState } from "react";
 import { Button, toast } from "@heroui/react";
 import { Film, ImagePlus, Trash2 } from "lucide-react";
 import { AgentError, type AgentClient } from "../core/agent/api";
-import { isSlateVideo, slateFileKind } from "../core/agent/form";
-import { t } from "../i18n/es";
+import { isSlateVideo, slateFileKind, slateTakes } from "../core/agent/form";
+import { videosApi } from "../core/agent/videos";
+import { fitPicture, PICTURE_BYTES } from "../core/pictures";
+import { fmt, t } from "../i18n/es";
+import { videoProblem } from "./VideoPicker";
 
-const MAX_BYTES = 2 << 20;
+const PICTURE = { maxBytes: PICTURE_BYTES, maxWidth: 1920, maxHeight: 1080, types: ["image/png", "image/jpeg"] };
+/** What a waiting screen plays of a video. */
+const CLIP_SEC = 60;
 const MAX_VIDEO_BYTES = 40 << 20;
 
 /** Reads a file as plain base64 (the agent takes pictures inside JSON). */
-function toBase64(file: File): Promise<string> {
+function toBase64(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(reader.error);
     reader.onload = () => resolve(String(reader.result).replace(/^data:[^;]*;base64,/, ""));
     reader.readAsDataURL(file);
   });
+}
+
+/** A video that the waiting screen does not take as it is, converted first: any format, any weight, its beginning. */
+async function convertClip(client: AgentClient, file: File, tell: (text: string) => void): Promise<string> {
+  const api = videosApi(client);
+  const { maxBytes } = await api.list();
+  if (file.size > maxBytes) throw new AgentError(413, "too big", null);
+  const sent = await api.upload(file, { quality: "normal", maxSec: CLIP_SEC, onProgress: (n) => tell(fmt(t.videos.uploading, { n })) });
+  tell(t.videos.convertingStart);
+  const made = await api.ready(sent.id, (n) => tell(n ? fmt(t.videos.converting, { n }) : t.videos.convertingStart));
+  if (made?.state === "ready") return api.toSlate(made.id);
+  if (made) void api.remove(made.id).catch(() => undefined);
+  throw new AgentError(422, "not converted", t.videos.why[made?.why ?? ""] ?? null);
 }
 
 interface Props {
@@ -31,7 +49,7 @@ interface Props {
 export function SlatePicture({ client, value, onChange, isDisabled }: Props) {
   const file = useRef<HTMLInputElement>(null);
   const [src, setSrc] = useState<string | null>(null);
-  const [busy, setBusy] = useState<false | "image" | "video">(false);
+  const [busy, setBusy] = useState("");
 
   useEffect(() => {
     setSrc(null);
@@ -50,22 +68,29 @@ export function SlatePicture({ client, value, onChange, isDisabled }: Props) {
       toast.danger(t.slate.notImage);
       return;
     }
-    if (picked.size > (kind === "video" ? MAX_VIDEO_BYTES : MAX_BYTES)) {
-      toast.danger(kind === "video" ? t.slate.videoTooBig : t.slate.tooBig);
-      return;
-    }
-    setBusy(kind);
+    setBusy(kind === "video" ? t.slate.uploadingVideo : t.slate.uploading);
     try {
-      const id = await client.slateUpload(await toBase64(picked));
+      let id: string;
+      if (kind === "video" && !slateTakes(picked, MAX_VIDEO_BYTES)) {
+        id = await convertClip(client, picked, setBusy);
+      } else {
+        const ready = kind === "video" ? picked : await fitPicture(picked, PICTURE);
+        if (!ready) {
+          toast.danger(t.slate.notImage);
+          return;
+        }
+        id = await client.slateUpload(await toBase64(ready));
+      }
       const old = value;
       onChange(id);
       // A picture nobody uses any more is dropped; the agent refuses while a service or the default still has it.
       if (old && old !== id) void client.slateDeleteImage(old).catch(() => undefined);
       toast.success(t.slate.uploaded);
     } catch (e) {
-      toast.danger((e instanceof AgentError && e.detail) || t.slate.uploadFailed);
+      const refused = e instanceof AgentError && [413, 415, 507].includes(e.status);
+      toast.danger(refused ? videoProblem(e, 8 * 2 ** 30) : (e instanceof AgentError && e.detail) || t.slate.uploadFailed);
     } finally {
-      setBusy(false);
+      setBusy("");
     }
   };
 
@@ -84,7 +109,7 @@ export function SlatePicture({ client, value, onChange, isDisabled }: Props) {
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="secondary" onPress={() => file.current?.click()} isPending={!!busy} isDisabled={isDisabled}>
             <ImagePlus size={14} aria-hidden />
-            {busy === "video" ? t.slate.uploadingVideo : busy ? t.slate.uploading : t.slate.choose}
+            {busy || t.slate.choose}
           </Button>
           {value ? (
             <Button size="sm" variant="ghost" onPress={() => onChange("")} isDisabled={isDisabled || !!busy}>
@@ -97,7 +122,7 @@ export function SlatePicture({ client, value, onChange, isDisabled }: Props) {
         <input
           ref={file}
           type="file"
-          accept="image/png,image/jpeg,video/mp4,video/quicktime,video/mp2t,.ts,.mts,.mp4,.mov"
+          accept="image/png,image/jpeg,image/webp,video/*,.ts,.mts,.m2ts,.mp4,.mov,.mkv,.avi,.wmv"
           hidden
           data-testid="slate-file"
           onChange={(event) => {

@@ -1,4 +1,5 @@
 import { isOutputLanguage } from "./languages";
+import { isVideoFile } from "./videos";
 import type { AgentInputSpec, AgentMapRule, AgentProgram, AgentService, AgentStreamSpec, BackupMode, SlateBackground, StreamKind } from "./types";
 
 /** One PID override of an input: feed `outPid` from the input PID `inPid`, or from the stream with this language / index. */
@@ -105,16 +106,19 @@ export const SLATE_AFTER_MAX = 300;
 export const isSlateVideo = (id: string) => /\.(mp4|mts)$/.test(id);
 
 /** What kind of file the user picked for a waiting screen, by its type or, when the browser gives none (a .ts often
- * has none), by its name. The agent decides again from the file's own bytes. */
+ * has none), by its name. The agent decides again from the file's own bytes. Any picture will do, for the panel makes a
+ * PNG or a JPEG of it, but a drawing. */
 export function slateFileKind(file: { type: string; name: string }): "image" | "video" | null {
-  if (/^image\/(png|jpeg)$/.test(file.type)) return "image";
-  if (/^video\/(mp4|quicktime|mp2t|vnd\.dlna\.mpeg-tts)$/.test(file.type)) return "video";
+  if (file.type.startsWith("image/") && file.type !== "image/svg+xml") return "image";
   if (!file.type || file.type === "application/octet-stream") {
     if (/\.(png|jpe?g)$/i.test(file.name)) return "image";
-    if (/\.(mp4|m4v|mov|ts|mts|m2ts)$/i.test(file.name)) return "video";
   }
-  return null;
+  return isVideoFile(file) ? "video" : null;
 }
+
+/** Whether the waiting screen takes that video as it is; the others are converted first. */
+export const slateTakes = (file: { type: string; name: string; size: number }, maxBytes: number) => file.size <= maxBytes
+  && (/^video\/(mp4|quicktime|mp2t|vnd\.dlna\.mpeg-tts)$/.test(file.type) || (!/^video\//.test(file.type) && /\.(mp4|m4v|mov|ts|mts)$/i.test(file.name)));
 
 /** The structure the downstream device usually expects: one video and two audio languages. */
 export const DEFAULT_STREAMS: ServiceForm["streams"] = [

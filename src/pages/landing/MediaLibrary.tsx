@@ -2,14 +2,14 @@ import { useCallback, useRef, useState } from "react";
 import { Button, Card, Chip, toast, useOverlayState } from "@heroui/react";
 import { Copy, ImagePlus, Trash2 } from "lucide-react";
 import { fileSize, type LandingApi, type MediaItem } from "../../core/agent/landing";
+import { fitPicture } from "../../core/pictures";
 import { RowMenu } from "../../components/RowMenu";
 import { LoadingView } from "../../components/StateViews";
 import { copyText } from "../../core/clipboard";
 import { fmt } from "../../i18n/es";
-import { Confirm, T, errorText, useLoad } from "./common";
+import { Confirm, SITE_PICTURE, T, errorText, useLoad } from "./common";
 
 const M = T.media;
-const MAX_IMAGE = 2 * 1024 * 1024;
 
 /** The images the site can use: upload, copy the name, delete. */
 export function MediaLibrary({ api, logo, onChanged }: { api: LandingApi; logo?: string; onChanged?: () => void }) {
@@ -22,15 +22,18 @@ export function MediaLibrary({ api, logo, onChanged }: { api: LandingApi; logo?:
     const list = [...(files ?? [])];
     if (!list.length) return;
     setBusy(true);
+    let done = 0;
     try {
       for (const f of list) {
-        if (f.size > MAX_IMAGE) {
+        const ready = await fitPicture(f, SITE_PICTURE);
+        if (!ready) {
           toast.danger(M.tooBig, { description: f.name });
           continue;
         }
-        await api.uploadMedia(f);
+        await api.uploadMedia(ready);
+        done += 1;
       }
-      toast.success(M.uploaded);
+      if (done) toast.success(M.uploaded);
     } catch (e) {
       toast.danger(T.failed, { description: errorText(e) });
     } finally {

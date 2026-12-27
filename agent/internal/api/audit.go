@@ -164,6 +164,14 @@ func describe(method, path string) (action, service, msg string) {
 		case len(parts) == 3 && parts[1] == "images" && method == http.MethodDelete:
 			return "slate.image.delete", "", "replacement picture " + parts[2] + " deleted"
 		}
+	case parts[0] == "videos":
+		switch {
+		case len(parts) == 1:
+			return "video.add", "", "video uploaded to play in a loop"
+		case len(parts) == 2:
+			return "video.delete", "", "video " + parts[1] + " deleted"
+		}
+		return "", "", "" // its pieces: one line for the video is enough
 	case parts[0] == "host" && len(parts) == 3 && parts[1] == "tune":
 		return "host.tune", "", "system tuning applied: " + parts[2]
 	case parts[0] == "auth" && len(parts) >= 2 && parts[1] == "roles":

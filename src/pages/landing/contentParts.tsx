@@ -2,13 +2,13 @@ import { useRef, useState } from "react";
 import { Button, Label, ListBox, Select, toast } from "@heroui/react";
 import { ImagePlus } from "lucide-react";
 import { isHexColor, type LandingApi, type MediaItem } from "../../core/agent/landing";
+import { fitPicture } from "../../core/pictures";
 import type { Card, Faq, FooterLink } from "../../core/landing/types";
 import { fmt } from "../../i18n/es";
-import { BoxList, IconSelect, StringList, T, Text, TitleFields, errorText } from "./common";
+import { BoxList, IconSelect, SITE_PICTURE, StringList, T, Text, TitleFields, errorText } from "./common";
 
 const C = T.content;
 const NONE = "__none__";
-const MAX_IMAGE = 2 * 1024 * 1024;
 
 /** Picks an uploaded image as the logo, or uploads one right there. */
 export function LogoPicker({ api, value, onChange, media, onUploaded }: {
@@ -19,13 +19,14 @@ export function LogoPicker({ api, value, onChange, media, onUploaded }: {
   const current = media.find((m) => m.name === value);
   const upload = async (f: File | undefined) => {
     if (!f) return;
-    if (f.size > MAX_IMAGE) {
-      toast.danger(T.media.tooBig);
-      return;
-    }
     setBusy(true);
     try {
-      const saved = await api.uploadMedia(f);
+      const ready = await fitPicture(f, SITE_PICTURE);
+      if (!ready) {
+        toast.danger(T.media.tooBig);
+        return;
+      }
+      const saved = await api.uploadMedia(ready);
       onUploaded();
       onChange(saved.name);
       toast.success(T.media.uploaded);

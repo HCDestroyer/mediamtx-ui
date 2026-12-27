@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  checkAddress, DEFAULT_STREAMS, EMPTY_SERVICE_FORM, formToService, hasErrors, isSlateVideo, moveRow, serviceToForm, slateFileKind, structureFromProgram, structureMatches, validateServiceForm,
+  checkAddress, DEFAULT_STREAMS, EMPTY_SERVICE_FORM, formToService, hasErrors, isSlateVideo, moveRow, serviceToForm, slateFileKind, slateTakes, structureFromProgram, structureMatches, validateServiceForm,
   type ServiceForm,
 } from "./form";
 
@@ -276,8 +276,13 @@ describe("waiting screen", () => {
     expect(slateFileKind({ type: "video/mp4", name: "a.mp4" })).toBe("video");
     expect(slateFileKind({ type: "video/quicktime", name: "a.mov" })).toBe("video");
     expect(slateFileKind({ type: "", name: "canal.TS" })).toBe("video");
-    expect(slateFileKind({ type: "image/gif", name: "a.gif" })).toBeNull();
+    expect(slateFileKind({ type: "image/webp", name: "a.webp" })).toBe("image");
+    expect(slateFileKind({ type: "image/svg+xml", name: "a.svg" })).toBeNull();
+    expect(slateFileKind({ type: "video/x-matroska", name: "a.mkv" })).toBe("video");
+    expect(slateFileKind({ type: "", name: "a.AVI" })).toBe("video");
     expect(slateFileKind({ type: "text/plain", name: "a.ts" })).toBeNull();
+    const takes = (type: string, name: string, size = 5) => slateTakes({ type, name, size }, 10);
+    expect([takes("video/mp4", "a.mp4"), takes("", "a.ts"), takes("video/mp4", "a.mp4", 11), takes("video/x-matroska", "a.mkv"), takes("", "a.avi")]).toEqual([true, true, false, false, false]);
     expect([isSlateVideo("0123456789abcdef.mp4"), isSlateVideo("0123456789abcdef.mts"), isSlateVideo("0123456789abcdef.png")]).toEqual([true, true, false]);
   });
 

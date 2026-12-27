@@ -28,7 +28,7 @@ const INPUT_TYPES: AddressType[] = [
   { id: "rtmp-listener", label: "RTMP, esperar conexión", template: "rtmp://:1945/live/clave-del-canal", edit: "clave-del-canal" },
   { id: "mediamtx", label: "Ruta de MediaMTX", template: "mediamtx://canal", edit: "canal" },
   { id: "dvb", label: "Sintonizador DVB", template: "dvb://rx1#pnr=1001", edit: "rx1" },
-  { id: "file", label: "Archivo .ts en bucle", template: "file:///var/lib/nodo/video.ts", edit: "/var/lib/nodo/video.ts" },
+  { id: "file", label: "Video en bucle", template: "file:///var/lib/nodo/video.ts", edit: "/var/lib/nodo/video.ts" },
 ];
 
 const OUTPUT_TYPES: AddressType[] = [

@@ -317,9 +317,9 @@ export const landing = {
   },
   media: {
     title: "Imágenes",
-    help: "Las imágenes que usa el sitio (el logo, por ejemplo). PNG, JPEG, WebP o SVG de hasta 2 MB.",
+    help: "Las imágenes que usa el sitio (el logo, por ejemplo). PNG, JPEG, WebP o SVG. Si pesan más de 2 MB, se reducen solas al subirlas.",
     upload: "Subir imagen",
-    tooBig: "La imagen pasa de 2 MB.",
+    tooBig: "No se pudo reducir la imagen. Un SVG no puede pasar de 2 MB.",
     uploaded: "Imagen subida.",
     empty: "No hay imágenes subidas.",
     copy: "Copiar nombre",

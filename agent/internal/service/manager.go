@@ -4,11 +4,14 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"reflect"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
+	"nodo/agent/internal/addr"
 	"nodo/agent/internal/media"
 	"nodo/agent/internal/slate"
 	"nodo/agent/internal/stabilizer"
@@ -95,6 +98,22 @@ func (m *Manager) SlateInUse(image string) bool {
 		}
 	}
 	return false
+}
+
+// FileInUse tells which service plays a file of this computer, if any does.
+func (m *Manager) FileInUse(path string) (name string, used bool) {
+	file := strings.TrimPrefix(filepath.ToSlash(path), "/")
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, it := range m.items {
+		for _, in := range it.svc.Inputs {
+			a, err := addr.Parse(in.URL)
+			if err == nil && a.Scheme == "file" && filepath.ToSlash(filepath.Clean(strings.TrimPrefix(a.Rest, "/"))) == file {
+				return it.svc.Name, true
+			}
+		}
+	}
+	return "", false
 }
 
 // Restore loads saved definitions and starts the enabled ones. A definition that no longer validates

@@ -4,6 +4,7 @@ import { routes } from "./es/routes";
 import { connections, entry, connect, servers, addressOptions } from "./es/connections";
 import { services, astraImport, agentAccount } from "./es/services";
 import { play, system, binaries, config, help, nodeName, settings } from "./es/system";
+import { videos } from "./es/videos";
 import { slate, tunnels, nodeConfig, auth, twoFactor, confirmPassword, account, profile } from "./es/node";
 import { softcam, multicast, satellite, inputPids } from "./es/sources";
 import { iptv } from "./es/iptv";
@@ -58,6 +59,7 @@ export const es = {
   nodeName,
   settings,
   slate,
+  videos,
   tunnels,
   nodeConfig,
   auth,

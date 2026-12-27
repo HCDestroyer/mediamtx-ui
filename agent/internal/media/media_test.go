@@ -305,3 +305,39 @@ func TestHLSInputIsReadAtItsOwnPace(t *testing.T) {
 		t.Fatal("a live protocol is already paced")
 	}
 }
+
+// The file is read as it plays: every turn gives exactly its bytes, whole packets and in order, also when its length is
+// not a round number of batches.
+func TestFileInputLoopsTheWholeFile(t *testing.T) {
+	file := filepath.ToSlash(filepath.Join(t.TempDir(), "x.ts"))
+	var data []byte
+	for i := range 100 {
+		p := make([]byte, ts.PacketSize)
+		p[0], p[1], p[2], p[3], p[4] = ts.SyncByte, 0x01, 0x00, 0x10|byte(i&0x0F), byte(i)
+		data = append(data, p...)
+	}
+	if err := os.WriteFile(file, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	in, err := NewInput(mustAddr(t, "file:///"+strings.TrimPrefix(file, "/")+"#rate=100000"), Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var got []byte
+	_ = in.Run(ctx, func(c []byte) {
+		if got = append(got, c...); len(got) >= 3*len(data) {
+			cancel()
+		}
+	})
+	if len(got) < 3*len(data) {
+		t.Fatalf("%d bytes, and not three times the file", len(got))
+	}
+	for i := range 300 { // 100 is no multiple of 16: the counter of the file jumps where it starts again
+		p := got[i*ts.PacketSize:]
+		if p[0] != ts.SyncByte || p[4] != byte(i%100) || p[3] != 0x10|byte(i&0x0F) {
+			t.Fatalf("packet %d is % x", i, p[:5])
+		}
+	}
+}

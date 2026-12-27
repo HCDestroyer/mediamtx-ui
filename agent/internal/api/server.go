@@ -24,6 +24,7 @@ import (
 	"nodo/agent/internal/slate"
 	"nodo/agent/internal/supervisor"
 	"nodo/agent/internal/tunnel"
+	"nodo/agent/internal/videos"
 )
 
 // Info is shown by GET /api/v1/info.
@@ -79,6 +80,8 @@ type Config struct {
 	DataDir string
 	// Slate builds the waiting screens and keeps their pictures; nil disables /api/v1/slate.
 	Slate *slate.Store
+	// Videos keeps and converts the videos that channels play in a loop; nil disables /api/v1/videos.
+	Videos *videos.Store
 	// Tunnels runs the WireGuard tunnels to remote sites; nil disables /api/v1/tunnels.
 	Tunnels *tunnel.Manager
 	// Modules are the optional parts of this edition, already set up; each adds its routes.
@@ -137,6 +140,9 @@ func New(cfg Config, mgr *service.Manager) http.Handler {
 		s.mux.HandleFunc("POST /api/v1/slate/preview", s.auth(s.slatePreview))
 		s.mux.HandleFunc("GET /api/v1/slate/images/{id}", s.auth(s.slateImage))
 		s.mux.HandleFunc("DELETE /api/v1/slate/images/{id}", s.auth(s.slateDeleteImage))
+	}
+	if cfg.Videos != nil {
+		s.videoRoutes()
 	}
 	if cfg.Tunnels != nil {
 		s.tunnelRoutes()

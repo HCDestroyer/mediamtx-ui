@@ -4,10 +4,11 @@ import { Image, Trash2, Upload } from "lucide-react";
 import { PAGE_COLOR, pageColor, type RadioApi, type RadioPage } from "../../core/agent/radio";
 import { Choice } from "../../components/Choice";
 import { SwitchField } from "../../components/SwitchField";
+import { fitPicture, PICTURE_BYTES } from "../../core/pictures";
 import { Field, R, errorText, readBase64 } from "./common";
 
 const F = R.form;
-const LOGO_MAX = 2 << 20;
+const LOGO = { maxBytes: PICTURE_BYTES, types: ["image/png", "image/jpeg", "image/webp"] };
 const COLORS = Object.keys(F.pageColors) as (keyof typeof F.pageColors)[];
 
 const Swatch = ({ color }: { color: string }) => (
@@ -30,13 +31,14 @@ export function PageEditor({ api, station, value, onChange, onSaved }: {
 
   const upload = async (f: File | undefined) => {
     if (!f || !station) return;
-    if (f.size > LOGO_MAX) {
-      toast.danger(F.logoTooBig);
-      return;
-    }
     setBusy(true);
     try {
-      onChange({ logo: (await api.setLogo(station, await readBase64(f))).logo });
+      const ready = await fitPicture(f, LOGO);
+      if (!ready) {
+        toast.danger(F.logoTooBig);
+        return;
+      }
+      onChange({ logo: (await api.setLogo(station, await readBase64(ready))).logo });
       toast.success(F.logoReady);
       onSaved();
     } catch (e) {

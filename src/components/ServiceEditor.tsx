@@ -266,7 +266,7 @@ function EditorBody({ state, service, program, status, takenNumbers, onSave }: S
                   {i === 0 ? t.services.form.primary : fmt(t.services.form.backupN, { n: i })}
                 </span>
                 <AddressField
-                  role="input" n={i + 1} value={input.url} onChange={(url) => updateAt("inputs", i, { url })}
+                  role="input" client={client} n={i + 1} value={input.url} onChange={(url) => updateAt("inputs", i, { url })}
                   placeholder="udp://eth0@239.1.1.1:1234" error={message(visible.inputs[i]?.url)}
                   onBlur={i === 0 ? () => detect(input.url) : undefined}
                   aside={(

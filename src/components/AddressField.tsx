@@ -1,7 +1,9 @@
 import { useRef, type ReactNode } from "react";
 import { FieldError, Input, ListBox, Select, TextField } from "@heroui/react";
 import { addressTypes, applyAddressType, detectAddressType, type AddressRole } from "../core/agent/addressTypes";
+import type { AgentClient } from "../core/agent/api";
 import { fmt, t } from "../i18n/es";
+import { VideoPicker } from "./VideoPicker";
 
 interface Props {
   role: AddressRole;
@@ -14,13 +16,15 @@ interface Props {
   /** Shown on the line of the type list (the input's timeout, say), so the address keeps the whole width. */
   aside?: ReactNode;
   onBlur?: () => void;
+  /** With it, an input in a loop offers the videos of the server. */
+  client?: AgentClient | null;
 }
 
 /**
  * An address of a service: the type can be picked from a list (it fills a template and selects the part to change) or
  * typed as before. The list follows what is typed, so it always shows the current type.
  */
-export function AddressField({ role, n, value, onChange, placeholder, error, aside, onBlur }: Props) {
+export function AddressField({ role, n, value, onChange, placeholder, error, aside, onBlur, client }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const detected = detectAddressType(value, role);
   const typeLabel = fmt(role === "input" ? t.services.form.typeInput : t.services.form.typeOutput, { n });
@@ -58,6 +62,7 @@ export function AddressField({ role, n, value, onChange, placeholder, error, asi
         </Select.Popover>
       </Select>
       {aside}
+      {client && role === "input" && detected === "file" ? <VideoPicker client={client} value={value} onChange={onChange} /> : null}
       <TextField className="min-w-0 basis-full" value={value} onChange={onChange} isInvalid={!!error} aria-label={`${t.services.form.address} ${n}`}>
         <Input ref={input} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder={placeholder} onBlur={onBlur} />
         <FieldError>{error}</FieldError>

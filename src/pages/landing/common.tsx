@@ -6,7 +6,11 @@ import {
 } from "lucide-react";
 import { AgentError } from "../../core/agent/api";
 import { move } from "../../core/agent/landing";
+import { PICTURE_BYTES } from "../../core/pictures";
 import { fmt, t } from "../../i18n/es";
+
+/** What the site takes for a picture; anything heavier is made lighter before it goes. */
+export const SITE_PICTURE = { maxBytes: PICTURE_BYTES, types: ["image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml"] };
 
 export const T = t.landing;
 export { Confirm, useLoad } from "../service/common";

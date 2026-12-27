@@ -41,7 +41,7 @@ inputs ──► [active input] ──► stabilizer ──► outputs
 | `mediamtx://<path>` | A MediaMTX path, read over RTSP: **MediaMTX pulls any protocol** (SRT, HLS, RTMP, WebRTC…) |
 | `srt://host:port#latency=200&passphrase=…` | **Native SRT** (no FFmpeg). Caller when there is a host, listener for `srt://@:port`; see below |
 | `rtsp://`, `rtmp://` | Read through FFmpeg |
-| `file:///path.ts#rate=4000` | Looped file at a constant rate (tests and demos) |
+| `file:///path.ts#rate=4000` | Looped file at a constant rate, read from disk as it plays; the panel converts an uploaded video and writes this address (see "Videos in a loop") |
 
 | Output | Notes |
 | --- | --- |
@@ -245,7 +245,9 @@ All `/api/v1` routes except `auth/status`, `auth/login` and `auth/setup` need `A
 | `POST /api/v1/services/{id}/switch` | `{"input": 1}` (0-based) |
 | `POST /api/v1/services/{id}/release` | after a manual `switch`, hand the service back to the backup policy |
 | `GET/PUT /api/v1/slate` | waiting screen: the agent-wide default, the uploaded pictures and whether FFmpeg can build it / save the default (admin) |
-| `POST /api/v1/slate/images` · `GET`/`DELETE /slate/images/{id}` | upload a PNG/JPEG as `{"data": "<base64>"}`, read it back as `{contentType, data}`, delete it |
+| `POST /api/v1/slate/images` · `GET`/`DELETE /slate/images/{id}` | upload a PNG/JPEG as `{"data": "<base64>"}` or take a converted video with `{"video": "<id>"}`, read it back as `{contentType, data}`, delete it |
+| `GET/POST /api/v1/videos` · `DELETE /videos/{id}` | videos in a loop: the list `{videos, available, error, maxBytes, freeMB}` / announce one with `{name, quality, size, maxSec}` / delete it (409 while a service plays it) |
+| `PUT /api/v1/videos/{id}/data?offset=N` · `GET /videos/{id}/poster` | the raw bytes of the next piece, at most 16 MB (409 when it does not follow the last one: read `received` and go on from there) / its picture as `{contentType, data}` |
 | `GET /api/v1/config/export?secrets=1\|0` | the whole node as one JSON file (admin); secrets included unless `secrets=0` |
 | `POST /api/v1/config/import?mode=merge\|replace&dryRun=1&confirm=1` | apply (or check) such a file (admin) |
 
@@ -392,6 +394,15 @@ Off unless someone turns it on. When every input of a service has been down for 
 - **How it is built.** Once, off the streaming path, by `ffmpeg`: a 10 s 1280×720 25 fps H.264 (libx264 main, about 500 kbps, a keyframe per second) with silent MP2 audio (AAC when the build has no MP2), muxed as MPEG-TS and cached in `<data>/slates/<hash>.ts` (the hash covers name, text and picture; clips unused for two weeks are removed at start-up). Pictures are in `<data>/slates/<id>.png|jpg`, at most 24, and one used by a service or the default cannot be deleted. It needs `libx264`; FFmpeg 3.4 (Ubuntu 18.04) has it. If the clip cannot be built (no FFmpeg, no encoder) the service is unaffected and its status shows `slate.error`; a failure is not retried more than every 30 s. The clip loops at its own rate with the clock discontinuity flagged at the loop point.
 - **Status and history.** `status.slate` is `{ready, active, since, reason, afterSec, note, error}` and is present only when the service has a slate; while it is on air `activeInput` is -1. Entering ("Pantalla de espera activa: …") and leaving ("Pantalla de espera terminada; …") are in the service events and the audit history.
 - **Not covered.** Passthrough services cannot have one (their structure cannot change). The export/import bundle carries each service's own `slate` settings but not the agent-wide default nor the pictures; a service that names a picture the node does not have shows the plain card and says so.
+
+## Videos in a loop
+
+The input `file://` needs an MPEG-TS at a constant rate. The panel takes any common video (MP4, MOV, MKV, AVI, WMV, FLV, MPEG, TS…) and the agent makes one of it with `ffmpeg`: H.264 and AAC (MP2 when the build has no AAC), constant frame rate, a silent track when it has no sound.
+
+- **Weight.** `quality` is `light` (480p, about 1.2 Mb/s in all), `normal` (720p, 2.4) or `high` (1080p, 5.3). They are maximums: a video is never enlarged, and one that was already lighter keeps about its own rate. `maxSec` keeps only the beginning.
+- **Upload.** In pieces, up to 8 GB; a cut costs only the last piece. One that nobody continues for 2 hours is dropped. At most 60 videos, and 1 GB of the disk is always left free.
+- **Conversion.** One at a time, with the lowest priority (`nice`). After a restart it starts again. The original is deleted when it ends. A failed one says why: `no-video`, `unreadable`, `no-space` or `interrupted`.
+- **Files.** `<data>/videos/<id>.ts` and its picture. They are not part of the configuration export.
 
 ## Automatic constant bitrate
 

@@ -178,7 +178,7 @@ func (s *Store) extractPoster(id, src, dst string) error {
 		args := append([]string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y"}, seek...)
 		args = append(args, videoInput(id, src)...)
 		args = append(args, "-map", "0:v:0", "-frames:v", "1", "-an",
-			"-vf", "scale=w=1280:h=720:force_original_aspect_ratio=decrease", "-c:v", "mjpeg", "-q:v", "3", "-f", "image2", dst)
+			"-vf", "scale=w=1280:h=720:force_original_aspect_ratio=decrease:out_range=full,format=yuvj420p", "-c:v", "mjpeg", "-q:v", "3", "-f", "image2", dst)
 		var stderr bytes.Buffer
 		cmd := exec.CommandContext(ctx, s.ffmpeg, args...)
 		cmd.Stderr = &stderr

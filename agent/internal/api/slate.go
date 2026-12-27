@@ -59,9 +59,14 @@ func (s *Server) slatePut(w http.ResponseWriter, r *http.Request) {
 // type is decided by the file's own bytes, never by anything the client says; a video is checked with FFmpeg.
 func (s *Server) slateUpload(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Data string `json:"data"`
+		Data  string `json:"data"`
+		Video string `json:"video"` // instead: one of the converted videos
 	}
 	if !decodeBodyMax(w, r, &body, slate.MaxVideoBytes*4/3+1024) {
+		return
+	}
+	if body.Video != "" {
+		s.slateFromVideo(w, body.Video)
 		return
 	}
 	data, err := base64.StdEncoding.DecodeString(body.Data)

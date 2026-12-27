@@ -4,6 +4,7 @@ import { DEFAULT_PLAY_CONFIG, validatePlayConfig } from "./play";
 import { createDemoTunnels } from "./demoTunnels";
 import { createDemoLanding } from "./demoLanding";
 import { demoRestream } from "./demoRestream";
+import { createDemoVideos } from "./demoVideos";
 import type {
   AgentUser,
   SoftcamServerInput,
@@ -275,6 +276,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
   const tunnelRoutes = createDemoTunnels(now);
   const landingRoutes = createDemoLanding(now);
   const restreamRoutes = demoRestream(now);
+  const loops = createDemoVideos(now, (path) => [...sims.values()].find((sim) => sim.service.inputs.some((i) => i.url.startsWith(path)))?.service.name);
   let slateDefault: SlateSettings = { enabled: false };
   /** Uploaded pictures and videos: the thumbnail each shows (a video's is a drawn poster). */
   const slateImages = new Map<string, { contentType: string; data: string }>();
@@ -313,6 +315,13 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
       return ok({ contentType: "image/svg+xml", data: btoa(String.fromCharCode(...bytes)) });
     }
     if (path === "/api/v1/slate/images" && method === "POST") {
+      const loop = (body as { video?: string }).video;
+      if (loop) {
+        if (!loops.take(loop)) return fail(404, "no such video");
+        const id = `${loop.padStart(16, "0")}.mts`;
+        slateImages.set(id, { contentType: "image/svg+xml", data: videoPoster });
+        return ok({ id }, 201);
+      }
       const data = (body as { data?: string }).data ?? "";
       if (!data) return fail(422, "invalid image: empty file");
       // Like the agent, the file's own bytes say what it is: an MP4/MOV ("ftyp" at byte 4) or a transport stream is a video.
@@ -499,6 +508,7 @@ export function createDemoAgentTransport(now: () => number = Date.now): Transpor
     if (path === "/api/v1/softcam") return softcamRoute(method, request.body);
     if (path === "/api/v1/tunnels" || path.startsWith("/api/v1/tunnels/")) return tunnelRoutes(method, path, request.body);
     if (path === "/api/v1/slate" || path.startsWith("/api/v1/slate/")) return slateRoutes(method, path, request.body);
+    if (path === "/api/v1/videos" || path.startsWith("/api/v1/videos/")) return loops.routes(method, path, new URL(request.url).searchParams, request.body);
     // «Sitio web»: in the demo next to the Nodo pages, so its screens can be tried without a service.
     if (path === "/api/v1/restream" || path.startsWith("/api/v1/restream/")) return restreamRoutes(method, path, request.body);
     if (path.startsWith("/api/v1/landing/")) return landingRoutes(method, path, request.url, request.body);
