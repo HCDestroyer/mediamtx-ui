@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"net"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -44,11 +45,17 @@ func (e end) silent() {
 // bench is a receiver, and a socket in the place of the SRT listener.
 func bench(t *testing.T) (*Receiver, *net.UDPConn, func() end) {
 	t.Helper()
+	return benchWith(t, nil)
+}
+
+// benchWith gives it a gate, which has to be there before it runs.
+func benchWith(t *testing.T, gate *Gate) (*Receiver, *net.UDPConn, func() end) {
+	t.Helper()
 	back, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := Listen("127.0.0.1:0", back.LocalAddr().(*net.UDPAddr), nil)
+	r, err := Listen("127.0.0.1:0", back.LocalAddr().(*net.UDPAddr), gate)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,9 +227,8 @@ func TestLimitsAndRepeats(t *testing.T) {
 }
 
 func TestAGateKeepsAStreamToOneLink(t *testing.T) {
-	r, _, dial := bench(t)
-	limit := 0
-	r.gate = &Gate{Limit: func() int { return limit }}
+	var limit atomic.Int64
+	r, _, dial := benchWith(t, &Gate{Limit: func() int { return int(limit.Load()) }})
 	id, a := open(t, dial, 1)
 	other := dial()
 	join := func(e end, id []byte, want uint16) {
@@ -236,13 +242,13 @@ func TestAGateKeepsAStreamToOneLink(t *testing.T) {
 	if n, at := r.gate.Use(); n != 0 || at.IsZero() {
 		t.Fatalf("use %d, refused %v", n, at)
 	}
-	limit = 1
+	limit.Store(1)
 	join(other, id, typeReg3)
-	limit = 0 // what already uses several keeps them, and may bring one back
+	limit.Store(0) // what already uses several keeps them, and may bring one back
 	join(dial(), id, typeReg3)
 	id2, b := open(t, dial, 2)
 	second := dial()
-	limit = 1
+	limit.Store(1)
 	join(second, id2, typeRegErr) // the place is taken
 	b.send(short(typeKeepalive))
 	b.get()
