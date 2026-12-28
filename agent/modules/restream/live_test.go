@@ -26,10 +26,10 @@ type channels struct {
 	ffmpeg string
 	args   map[string][]string
 
-	mu   sync.Mutex
-	cut  map[string]bool
-	stop map[string]context.CancelFunc
-	mute map[string]bool // without signal, but on: only its tables and stuffing go out
+	mu    sync.Mutex
+	cut   map[string]bool
+	stop  map[string]context.CancelFunc
+	mute  map[string]bool                // without signal, but on: only its tables and stuffing go out
 	spoil map[string]func([]byte) []byte // what the road does to a channel
 }
 
