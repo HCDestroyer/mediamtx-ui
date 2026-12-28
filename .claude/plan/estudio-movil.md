@@ -284,17 +284,17 @@ El límite de cámaras depende del teléfono: cada una se decodifica en vivo. La
 
 - Imagen 1080p a 29,97; control por USB y por la red que abre su propio cable; cada orden en unos 40 ms. 595 cortes en 12 minutos:
   todos con su imagen y su gráfico, sin cuadros tardíos. La ventana completa también, con sus botones.
-- Corregido (después de la 0.8.0, sin publicar): un gráfico «sin animación» se quedaba 0,35 s sobre la cámara siguiente.
+- Corregido (en la 0.9.0): un gráfico «sin animación» se quedaba 0,35 s sobre la cámara siguiente.
 - El gráfico sale 1 o 2 cuadros antes que su cámara (hasta 3): la imagen tarda más que el aviso.
 - Su salida USB acepta programa, la siguiente o todas juntas (orden `CAuS`, salida 1; fuentes 10010, 10011 y 9001), una a la vez; una
   cámara suelta la acepta y no la manda. Las cuatro cámaras separadas solo las graba el ATEM en su disco, por el mismo puerto.
-- **Sonido (hecho, sin publicar):** al agregar una cámara o capturadora se elige imagen y sonido, solo imagen o solo sonido; cada
+- **Sonido (en la 0.9.0):** al agregar una cámara o capturadora se elige imagen y sonido, solo imagen o solo sonido; cada
   entrada del ATEM va apagada, encendida o con su cámara, con su volumen; se avisa si todas están apagadas.
-- **Imágenes (hecho, sin publicar):** se cargan en el ATEM, se ponen como Still y se sobreponen con transparencia; menos de medio
+- **Imágenes (en la 0.9.0):** se cargan en el ATEM, se ponen como Still y se sobreponen con transparencia; menos de medio
   segundo cada una, por USB y por red. El Mini Pro ISO tiene 20 lugares para imágenes y ninguno para videos: un video se pone
   encima desde el estudio y no sale por el HDMI del ATEM.
-- **Corregido (sin publicar):** con el ATEM controlado por USB, un micrófono podía quedar mudo y trabar el cierre del motor.
-- **Pruebas duras (2026-12-27, sin publicar):** 3 imágenes de 48 megapíxeles cargándose con más de 200 cortes a la vez (el más lento, 93 ms
+- **Corregido (en la 0.9.0):** con el ATEM controlado por USB, un micrófono podía quedar mudo y trabar el cierre del motor.
+- **Pruebas duras (2026-12-27, en la 0.9.0):** 3 imágenes de 48 megapíxeles cargándose con más de 200 cortes a la vez (el más lento, 93 ms
   por USB y 34 ms por red), 300 órdenes sin sentido, abrirlo y cerrarlo 8 veces seguidas; el ATEM quedó como estaba. Corregido:
   - al cerrar de golpe el control por USB, el ATEM rechazaba la siguiente conexión unos segundos: ahora se despide;
   - preparar una imagen grande detenía los cortes; por la red se podían mandar más órdenes de las que cabían;
@@ -305,7 +305,7 @@ El límite de cámaras depende del teléfono: cada una se decodifica en vivo. La
   consola y ATEM a la vez, y las cámaras 1, 3 y 4 con imagen.
 - Preguntado por el usuario: grabar cámaras individuales y ver la previa del ATEM.
 
-### Entradas más grandes que el lienzo (2026-12-28, sin publicar)
+### Entradas más grandes que el lienzo (2026-12-28, en la 0.9.0)
 
 - Pedido: acomodar videos e imágenes más grandes que el lienzo, o ajustarlos a la pantalla, y que se recuerde.
 - Hecho: ajuste por entrada (Completa, Llenar, Estirar, A mano) en «Mover y recortar» y en «En pantalla»; con «Llenar» se arrastra
@@ -313,3 +313,48 @@ El límite de cámaras depende del teléfono: cada una se decodifica en vivo. La
 - Se corrigió de paso: las fotos y los videos verticales de un teléfono entraban acostados; al acercar una imagen grande se perdía
   detalle; una imagen de más de 16 384 píxeles por lado salía en negro sin aviso.
 - Falta: verlo con un teléfono real girando mientras transmite (probado con un video que cambia de tamaño al aire).
+
+La 0.9.0 se publicó el 2026-12-28, en GitHub y en las descargas del sitio.
+
+## Una IA que dirige (pedido el 2026-12-28, sin empezar)
+
+Pedido: conectar una IA con oficio de videógrafo profesional que haga de switcher, ponga títulos y maneje zonas creativas.
+
+### Quién decide qué
+
+- **En la computadora, al instante:** cambiar según quién habla o según la música (ya existe en la automatización), los tiempos
+  mínimos de cada plano y saltar una cámara caída.
+- **La IA, cada pocos segundos:** mira una lámina con todas las escenas en pequeño, los niveles de sonido y lo último que se
+  dijo; elige el plano que sigue, los títulos y las zonas. Tarda segundos, así que nunca es quien reacciona a una voz.
+- **Si no hay internet o no contesta:** la automatización de siempre sigue sola, sin que se note al aire.
+
+### Lo que puede y lo que no
+
+- Puede: preparar y cambiar escenas, mostrar y quitar gráficos, escribir títulos en los diseños que ya hay, repetir una jugada,
+  usar las zonas permitidas.
+- No puede: salir al aire ni cortar la transmisión, tocar destinos, claves o ajustes, borrar nada, ni poner un nombre que no esté
+  en la lista de personas del programa.
+- Tres modos: **Sugiere** (la persona toca para aceptar), **Con permiso** (cambia cámaras sola y pregunta los títulos) y **Sola**.
+  Tocar cualquier botón le quita el mando un rato.
+
+### El oficio
+
+- Un estilo por programa: noticias, entrevista, deporte, concierto, culto. Cada uno son reglas escritas que se pueden cambiar:
+  duración de los planos, cuándo volver al plano abierto, buscar reacciones, no repetir cámara, no cortar a media palabra.
+- Además, instrucciones del programa con palabras propias y la lista de quién es quién.
+- **Zonas:** partes del lienzo donde puede poner cosas (título, invitado en recuadro, imagen de apoyo, publicidad) y partes que
+  nunca tapa (caras, marcador, logo).
+
+### Etapas
+
+1. Modo Sugiere, con cámaras y títulos, y un registro de cada decisión y su porqué. Probado con programas grabados.
+2. Con permiso y Sola, estilos y zonas.
+3. Voz a texto en la computadora, para títulos y temas según lo que se dice.
+4. Al terminar: mejores momentos y cortes verticales.
+
+### Por decidir
+
+- La cuenta de la IA es del usuario, y la clave la escribe en el programa. Se guarda cifrada en su computadora.
+- Las imágenes pequeñas de las cámaras salen hacia el servicio de la IA: el programa lo dice antes de encenderla.
+- Modelo: el más capaz decide mejor y cuesta mucho más. Se mide con programas grabados antes de elegir, con un tope de gasto por
+  programa.
