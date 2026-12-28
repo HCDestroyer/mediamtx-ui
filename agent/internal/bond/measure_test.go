@@ -97,3 +97,34 @@ func TestALinkThatLosesSomeIsMeasuredWellEveryTime(t *testing.T) {
 		}
 	}
 }
+
+// A server in the same network was measured as if it gave nothing: the way was too good.
+func TestALinkWithoutLimitIsMeasured(t *testing.T) {
+	back, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer back.Close()
+	r, err := bond.Listen("127.0.0.1:0", back.LocalAddr().(*net.UDPAddr), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = r.Run(ctx) }()
+	s, err := bondtest.Start(ctx, uplink.Config{Server: r.Addr().String()}, &bondtest.Link{Delay: time.Millisecond}, &bondtest.Link{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1800 * time.Millisecond)
+	got, err := s.Measure(ctx, 4*time.Second)
+	if err != nil || len(got) != 2 {
+		t.Fatal(got, err)
+	}
+	for _, c := range got {
+		t.Logf("%s: %.1f Mbit/s", c.Name, c.Mbps)
+		if c.Mbps < 15 || c.Mbps > 130 { // as much as is looked for, or what a busy computer lets
+			t.Errorf("%s: %.1f Mbit/s", c.Name, c.Mbps)
+		}
+	}
+}

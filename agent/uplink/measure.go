@@ -116,7 +116,10 @@ func (s *Sender) fill(l *link, now time.Time) {
 	if m == nil || !l.usable(now) || l.p.Use != UseNormal {
 		return
 	}
-	for l.room(now) && l.window*measureSize*8/max(l.rtt, 5*time.Millisecond).Seconds() < 1.5*measureMost*1e6 {
+	// A server that is very near lets the window grow past what is looked for: it is held there. To stop sending instead
+	// would leave the link empty, and measured as if it gave nothing.
+	l.window = min(l.window, 1.5*measureMost*1e6*max(l.rtt, 5*time.Millisecond).Seconds()/(measureSize*8))
+	for l.room(now) {
 		b := make([]byte, measureSize)
 		m.seq = (m.seq + 1) & 0x7FFFFFFF
 		binary.BigEndian.PutUint32(b, m.seq)
