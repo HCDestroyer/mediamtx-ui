@@ -40,7 +40,7 @@ export const PIECE = 4 << 20;
 /** For a proxy in the way that takes no more than a megabyte. */
 export const SMALL_PIECE = 900 << 10;
 const PIECE_TIMEOUT = 180000;
-const TRIES = 6;
+const TRIES = 8;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

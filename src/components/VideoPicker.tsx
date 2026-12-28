@@ -75,6 +75,8 @@ export function VideoPicker({ client, value, onChange }: Props) {
   const file = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<VideosState | null>(null);
   const [absent, setAbsent] = useState(false);
+  /** Times that the agent did not answer in a row: without an answer it is asked again. */
+  const [lost, setLost] = useState(0);
   const [quality, setQuality] = useState<VideoQuality>("normal");
   const [sending, setSending] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<LoopVideo | null>(null);
@@ -86,11 +88,19 @@ export function VideoPicker({ client, value, onChange }: Props) {
   const load = useCallback(async () => {
     try {
       setState(await api.list());
+      setLost(0);
     } catch (e) {
       if (e instanceof AgentError && e.status === 404) setAbsent(true);
+      else setLost((n) => n + 1);
     }
   }, [api]);
   useEffect(() => void load(), [load]);
+
+  useEffect(() => {
+    if (!lost) return;
+    const timer = setTimeout(() => void load(), 3000);
+    return () => clearTimeout(timer);
+  }, [lost, load]);
 
   const list = state?.videos ?? [];
   const busy = list.some(isBusy);
@@ -173,7 +183,7 @@ export function VideoPicker({ client, value, onChange }: Props) {
       ) : null}
       {sending ? <p className="text-xs text-[var(--warning)]" role="status">{V.keepOpen}</p> : null}
       {busy && wanted.current ? <p className="text-xs text-[var(--muted)]" role="status">{V.willUse}</p> : null}
-      {!state ? <p className="flex items-center gap-2 text-sm text-[var(--muted)]"><Spinner size="sm" /> {V.loading}</p> : null}
+      {!state ? <p className="flex items-center gap-2 text-sm text-[var(--muted)]"><Spinner size="sm" /> {lost ? V.noAnswer : V.loading}</p> : null}
       {state && list.length === 0 ? <p className="text-sm text-[var(--muted)]">{V.empty}</p> : null}
       {list.length > 0 ? (
         <ul className="flex max-h-80 min-w-0 flex-col divide-y divide-[var(--separator,var(--border))] overflow-y-auto" data-testid="video-list">

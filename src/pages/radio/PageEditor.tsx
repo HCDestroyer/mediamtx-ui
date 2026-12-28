@@ -8,7 +8,7 @@ import { fitPicture, PICTURE_BYTES } from "../../core/pictures";
 import { Field, R, errorText, readBase64 } from "./common";
 
 const F = R.form;
-const LOGO = { maxBytes: PICTURE_BYTES, types: ["image/png", "image/jpeg", "image/webp"] };
+const LOGO = { maxBytes: PICTURE_BYTES, maxWidth: 2048, maxHeight: 2048, types: ["image/png", "image/jpeg", "image/webp"] };
 const COLORS = Object.keys(F.pageColors) as (keyof typeof F.pageColors)[];
 
 const Swatch = ({ color }: { color: string }) => (

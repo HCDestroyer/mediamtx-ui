@@ -35,6 +35,7 @@ const (
 	detectTimeout = 10 * time.Second
 	probeTimeout  = 60 * time.Second
 	unknown       = "?"
+	unlikely      = 800 // kb/s: a transport stream with less says a length that is not true, or is small to read
 	// headBytes is how much of a file says what it is.
 	headBytes = 512
 )
@@ -79,6 +80,8 @@ func (s *Store) detect() codecs {
 	return s.caps
 }
 
+var errStalled = errors.New("FFmpeg stopped advancing")
+
 // Available says whether videos can be converted here, and why not.
 func (s *Store) Available() error { return s.detect().err }
 
@@ -112,6 +115,7 @@ func input(format, path string) []string {
 
 type info struct {
 	video, audio  bool
+	plain         bool // converted without a silence at the end of its sound
 	codec         string
 	width, height int
 	fps, duration float64
@@ -213,18 +217,21 @@ func arguments(c codecs, v Video, i info, from, to string) ([]string, int) {
 		args = append(args, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo")
 		audio = "1:a:0"
 	}
-	args = append(args, "-filter_complex", graph, "-map", "[v]", "-map", audio, "-sn", "-dn", "-map_metadata", "-1")
 	// A sound that ends before its picture goes on in silence, so the loop does not lose it. The length that a
 	// transport stream says is a guess: there both end when they end.
 	sound := "aresample=async=1"
 	length := i.duration
-	if known := length > 0 && v.Format != "mpegts" && v.Format != "mpeg"; known {
+	open := false
+	if known := length > 0 && v.Format != "mpegts" && v.Format != "mpeg"; !known {
+		length, open = 0, !i.audio
+	} else if !i.plain {
 		sound += ",apad"
-	} else {
-		length = 0
-		if !i.audio {
-			args = append(args, "-shortest")
-		}
+	}
+	// Picture and sound go in one graph: in two, with the silence at the end of one of them, FFmpeg 8 stops for ever in
+	// the middle of some long videos, each part waiting for the other.
+	args = append(args, "-filter_complex", graph+";["+audio+"]"+sound+"[a]", "-map", "[v]", "-map", "[a]", "-sn", "-dn", "-map_metadata", "-1")
+	if open {
+		args = append(args, "-shortest")
 	}
 	if most := float64(v.MaxSec); most > 0 && (length == 0 || length > most) {
 		length = most
@@ -235,7 +242,7 @@ func arguments(c codecs, v Video, i info, from, to string) ([]string, int) {
 	k := func(n int) string { return strconv.Itoa(n) + "k" }
 	args = append(args, "-c:v", "libx264", "-preset", "veryfast", "-profile:v", "main", "-b:v", k(video), "-maxrate", k(video), "-bufsize", k(video),
 		"-force_key_frames", "expr:gte(t,n_forced*2)", "-sc_threshold", "0", "-threads", strconv.Itoa(max(1, min(4, runtime.NumCPU()/2))),
-		"-c:a", c.audio, "-b:a", k(q.audio), "-ar", "48000", "-ac", "2", "-af", sound,
+		"-c:a", c.audio, "-b:a", k(q.audio), "-ar", "48000", "-ac", "2",
 		"-f", "mpegts", "-muxrate", k(mux), "-muxdelay", "0", "-muxpreload", "0")
 	if c.discontinuity {
 		args = append(args, "-mpegts_flags", "+initial_discontinuity")
@@ -317,6 +324,12 @@ func (s *Store) convert(ctx context.Context, v Video) (Video, string, error) {
 	if !i.video {
 		return v, WhyNoVideo, nil
 	}
+	if (v.Format == "mpegts" || v.Format == "mpeg") && float64(v.Size)*8/1000 < i.duration*unlikely {
+		// Its length is a guess from its first and last times, and a recording that jumps makes it hours: it is read
+		// once to know. What it says then is right, or it is not known.
+		args := append([]string{"-hide_banner", "-loglevel", "error", "-nostdin", "-progress", "pipe:1"}, input(v.Format, from)...)
+		i.duration, _ = s.run(ctx, "", 0, append(args, "-map", "0:v:0", "-c", "copy", "-f", "null", "-"))
+	}
 	length := i.duration
 	if v.MaxSec > 0 && (length == 0 || length > float64(v.MaxSec)) {
 		length = float64(v.MaxSec)
@@ -325,7 +338,14 @@ func (s *Store) convert(ctx context.Context, v Video) (Video, string, error) {
 	if free, ok := s.FreeMB(); ok && uint64(length*float64(mux)/8/1024) > free {
 		return v, WhySpace, nil
 	}
-	if err := s.run(ctx, v.ID, length, args); err != nil {
+	_, err := s.run(ctx, v.ID, length, args)
+	if errors.Is(err, errStalled) { // once more, as simple as it can be
+		s.log.Warn("the conversion of a video stood still, it begins again", "video", v.ID)
+		i.plain = true
+		args, _ = arguments(s.detect(), v, i, from, s.unfinished(v.ID))
+		_, err = s.run(ctx, v.ID, length, args)
+	}
+	if err != nil {
 		if free, ok := s.freeMB(s.dir); ok && free < 64 {
 			return v, WhySpace, err
 		}
@@ -349,34 +369,51 @@ func (s *Store) convert(ctx context.Context, v Video) (Video, string, error) {
 	return v, "", nil
 }
 
-// run waits for FFmpeg and tells how far it is.
-func (s *Store) run(ctx context.Context, id string, length float64, args []string) error {
+// run waits for FFmpeg, tells how far the video id is, and gives how much it went through. One that stands still is ended.
+func (s *Store) run(ctx context.Context, id string, length float64, args []string) (secs float64, err error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
 	cmd := s.command(ctx, args)
+	cmd.WaitDelay = 5 * time.Second
+	still := time.AfterFunc(s.stalled, func() { cancel(errStalled) })
+	defer still.Stop()
 	var wrong bytes.Buffer
 	cmd.Stderr = &tailWriter{b: &wrong}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if err := cmd.Start(); err != nil {
-		return err
+		return 0, err
 	}
+	was := map[string]string{}
 	for lines := bufio.NewScanner(out); lines.Scan(); {
-		at, ok := strings.CutPrefix(lines.Text(), "out_time=")
+		name, at, _ := strings.Cut(lines.Text(), "=")
+		if (name == "frame" || name == "total_size" || name == "out_time") && was[name] != at {
+			was[name] = at
+			still.Reset(s.stalled)
+		}
 		p := strings.Split(strings.TrimSpace(at), ":")
-		if !ok || length <= 0 || len(p) != 3 {
+		if name != "out_time" || len(p) != 3 {
+			continue
+		}
+		secs = max(secs, clock(p[0], p[1], p[2]))
+		if length <= 0 {
 			continue
 		}
 		s.mu.Lock()
 		if v := s.findLocked(id); v != nil {
-			v.Percent = max(v.Percent, min(99, int(clock(p[0], p[1], p[2])*100/length)))
+			v.Percent = max(v.Percent, min(99, int(secs*100/length)))
 		}
 		s.mu.Unlock()
 	}
 	if err := cmd.Wait(); err != nil {
-		return fmt.Errorf("%w: %s", err, strings.TrimSpace(wrong.String()))
+		if cause := context.Cause(ctx); errors.Is(cause, errStalled) {
+			err = cause
+		}
+		return 0, fmt.Errorf("%w: %s", err, strings.TrimSpace(wrong.String()))
 	}
-	return nil
+	return secs, nil
 }
 
 // tailWriter keeps the first errors only: a broken file may have one for each frame.

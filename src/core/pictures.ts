@@ -58,14 +58,15 @@ function draw(picture: ImageBitmap, width: number, height: number, back?: string
 
 /**
  * The same picture when it already fits, or one that does. Null when it cannot be done: a drawing (SVG) that is too
- * heavy, or a file this browser cannot read as a picture.
+ * heavy, an animation (GIF) where those are taken, or a file this browser cannot read as a picture.
  */
 export async function fitPicture(file: File, limits: PictureLimits): Promise<File | null> {
   const light = file.size <= limits.maxBytes;
   const known = limits.types.includes(file.type);
   const sides = Boolean(limits.maxWidth || limits.maxHeight);
   if (light && known && !sides) return file;
-  if (file.type === "image/svg+xml") return light && known ? file : null;
+  // Drawn again, a drawing would lose its lines and an animation would stand still.
+  if (file.type === "image/svg+xml" || (file.type === "image/gif" && known)) return light && known ? file : null;
   let picture: ImageBitmap;
   try {
     picture = await createImageBitmap(file);

@@ -294,6 +294,13 @@ El límite de cámaras depende del teléfono: cada una se decodifica en vivo. La
   segundo cada una, por USB y por red. El Mini Pro ISO tiene 20 lugares para imágenes y ninguno para videos: un video se pone
   encima desde el estudio y no sale por el HDMI del ATEM.
 - **Corregido (sin publicar):** con el ATEM controlado por USB, un micrófono podía quedar mudo y trabar el cierre del motor.
+- **Pruebas duras (2026-12-27, sin publicar):** 3 imágenes de 48 megapíxeles cargándose con más de 200 cortes a la vez (el más lento, 93 ms
+  por USB y 34 ms por red), 300 órdenes sin sentido, abrirlo y cerrarlo 8 veces seguidas; el ATEM quedó como estaba. Corregido:
+  - al cerrar de golpe el control por USB, el ATEM rechazaba la siguiente conexión unos segundos: ahora se despide;
+  - preparar una imagen grande detenía los cortes; por la red se podían mandar más órdenes de las que cabían;
+  - un número de imagen fuera de rango podía caer en el lugar 0; una foto de teléfono salía acostada;
+  - Windows abre a veces el sonido de la cámara y no entrega nada: el estudio la vuelve a abrir solo (4 s) y, si ya sonaba y está
+    al aire, no corta la imagen y lo avisa en la revisión.
 - **Falta:** oír un micrófono o una cámara con sonido por el ATEM (solo se midió silencio), quitar y poner el cable al aire,
   consola y ATEM a la vez, y las cámaras 1, 3 y 4 con imagen.
 - Preguntado por el usuario: grabar cámaras individuales y ver la previa del ATEM.

@@ -19,5 +19,9 @@ describe("pictures", () => {
     const png = new File(["x".repeat(90)], "a.png", { type: "image/png" });
     expect(await fitPicture(png, limits)).toBe(png);
     expect(await fitPicture(new File(["x".repeat(200)], "a.svg", { type: "image/svg+xml" }), limits)).toBeNull();
+    const moving = { maxBytes: 100, maxWidth: 10, types: ["image/gif"] };
+    const gif = new File(["x".repeat(90)], "a.gif", { type: "image/gif" });
+    expect(await fitPicture(gif, moving)).toBe(gif);
+    expect(await fitPicture(new File(["x".repeat(200)], "a.gif", { type: "image/gif" }), moving)).toBeNull();
   });
 });

@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -36,6 +37,8 @@ const (
 	spareMB = 1024
 	// abandoned is how long an upload may stand still before it is forgotten.
 	abandoned = 2 * time.Hour
+	// stalled is how long a conversion may stand still before it is given up: the others are waiting.
+	stalled = 3 * time.Minute
 )
 
 // The states of a video.
@@ -116,6 +119,7 @@ type Store struct {
 	capOnce sync.Once
 	caps    codecs
 	freeMB  func(string) (uint64, bool)
+	stalled time.Duration
 }
 
 // Open reads the list, forgets half uploads and goes on with the conversions that a restart cut.
@@ -124,7 +128,7 @@ func Open(ctx context.Context, dataDir, ffmpeg string, log *slog.Logger) (*Store
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{dir: dir, ffmpeg: ffmpeg, log: log, moved: map[string]time.Time{}, busy: map[string]bool{}, wake: make(chan struct{}, 1), done: make(chan struct{}), freeMB: host.DiskFreeMB}
+	s := &Store{dir: dir, ffmpeg: ffmpeg, log: log, moved: map[string]time.Time{}, busy: map[string]bool{}, wake: make(chan struct{}, 1), done: make(chan struct{}), freeMB: host.DiskFreeMB, stalled: stalled}
 	b, err := os.ReadFile(s.stateFile())
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -367,6 +371,10 @@ func (s *Store) Write(id string, offset int64, r io.Reader) (Video, error) {
 	if errors.Is(err, ErrFormat) { // nothing to go on with
 		s.removeLocked(id)
 		return Video{}, err
+	}
+	if errors.Is(err, syscall.ENOSPC) { // it would keep the disk full for the channels too
+		s.removeLocked(id)
+		return Video{}, ErrSpace
 	}
 	if err != nil {
 		return s.viewLocked(v), err

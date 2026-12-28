@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -86,6 +88,37 @@ func TestVideosAPI(t *testing.T) {
 		}
 		return v
 	}
+	// A phone that loses its network in the middle of a piece: its connection stays open and silent, and the upload goes on
+	// by another one as soon as that one is given up, from what came.
+	body, _ := json.Marshal(map[string]any{"name": "v.mkv", "quality": "light", "size": len(data)})
+	_, text := do(t, srv, "POST", "/api/v1/videos", bearer, string(body))
+	var lost videos.Video
+	if err := json.Unmarshal([]byte(text), &lost); err != nil {
+		t.Fatal(err)
+	}
+	c, err := net.Dial("tcp", srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	fmt.Fprintf(c, "PUT /api/v1/videos/%s/data?offset=0 HTTP/1.1\r\nHost: x\r\nAuthorization: %s\r\nContent-Length: %d\r\n\r\n%s", lost.ID, bearer, len(data), data[:2000])
+	began := time.Now()
+	for lost.Received != 2000 {
+		if time.Sleep(200 * time.Millisecond); time.Since(began) > pieceSilence+5*time.Second {
+			t.Fatalf("the upload stays taken: %+v", lost)
+		}
+		lost, _ = store.Get(lost.ID)
+	}
+	if got, err := store.Write(lost.ID, 2000, bytes.NewReader(data[2000:])); err != nil || got.State == videos.Uploading {
+		t.Fatalf("%v %+v", err, got)
+	}
+	for end := time.Now().Add(20 * time.Second); lost.State != videos.Ready; time.Sleep(50 * time.Millisecond) {
+		if lost, _ = store.Get(lost.ID); time.Now().After(end) {
+			t.Fatalf("%+v", lost)
+		}
+	}
+	_ = store.Delete(lost.ID)
+
 	v := add()
 	if res, _ := do(t, srv, "GET", "/api/v1/videos", "", ""); res.StatusCode != http.StatusUnauthorized {
 		t.Errorf("anybody sees them: %d", res.StatusCode)

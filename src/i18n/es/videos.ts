@@ -13,6 +13,7 @@ export const videos = {
   qualityHelp: "Es el peso máximo. Un video que ya pesa menos no crece, y uno pequeño no se agranda.",
   empty: "Aún no has subido ninguno.",
   loading: "Buscando tus videos",
+  noAnswer: "El servidor no responde. Se vuelve a intentar solo.",
   use: "Usar",
   useName: "Usar {name}",
   inUse: "Elegido",

@@ -3,9 +3,11 @@ package api
 import (
 	"encoding/base64"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"strconv"
+	"time"
 
 	"nodo/agent/internal/slate"
 	"nodo/agent/internal/videos"
@@ -86,12 +88,28 @@ func (s *Server) videosWrite(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "the offset is not valid")
 		return
 	}
-	v, err := s.cfg.Videos.Write(r.PathValue("id"), offset, http.MaxBytesReader(w, r.Body, videos.MaxPiece))
+	body := &patientBody{r: http.MaxBytesReader(w, r.Body, videos.MaxPiece), c: http.NewResponseController(w)}
+	v, err := s.cfg.Videos.Write(r.PathValue("id"), offset, body)
+	_ = body.c.SetReadDeadline(time.Time{})
 	if err != nil {
 		videoError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, v)
+}
+
+// patientBody waits for a slow network, not for one that is gone: until its connection ends nobody else could go on with
+// the upload.
+type patientBody struct {
+	r io.Reader
+	c *http.ResponseController
+}
+
+const pieceSilence = 15 * time.Second
+
+func (b *patientBody) Read(p []byte) (int, error) {
+	_ = b.c.SetReadDeadline(time.Now().Add(pieceSilence))
+	return b.r.Read(p)
 }
 
 func (s *Server) videosPoster(w http.ResponseWriter, r *http.Request) {
