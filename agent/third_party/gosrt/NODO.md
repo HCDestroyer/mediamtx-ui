@@ -63,8 +63,9 @@ storm came back by itself when the channels were restarted: it held at 40 channe
 - `send.go`: like libsrt's LiveCC (`SRTO_OHEADBW`, default 25), retransmissions may add at most `OverheadBW` percent
   of the measured input rate (`rate.estimatedInputBW`, updated every second). The budget is refilled on every `Tick`
   and holds one second of that rate, a quarter of a second of input by default, so a short outage is still repaired
-  at once. A retransmission that does not fit is not sent and not marked, so the next NAK can ask for it again; it is
-  counted in `SendStats.PktRetransCapped`. No limit before the first input estimate or with `OverheadBW` 0 (tests).
+  at once. A retransmission that does not fit waits in `wanted` and leaves on a later tick, as the budget refills, the
+  oldest first (its time runs out first); it is counted in `SendStats.PktRetransCapped`. It used to wait for the next NAK,
+  newest first: after 0.6 s without network the rest did not arrive within a delay of 1 s. No limit before the first input estimate or with `OverheadBW` 0 (tests).
 - Tests: `retranscap_test.go`. With every packet NAK'd on every tick (1 MB/s input) the sender resent over 5 MB/s
   without the cap and 200-260 KB/s with it; a 200 ms outage is still resent in one NAK.
 
@@ -134,3 +135,14 @@ same way; and a handshake answered twice blocked the reader of a live connection
   channels have room for their one value, and a handshake that arrives after the answer is ignored. A connection made
   just as `Dial` gave up is closed.
 - Tests: `internal/media/srt_leak_test.go` (rejected, unanswered and ended connections, and a listener opened again).
+
+## The handshake is repeated until it is answered
+
+`Dial` sent each handshake packet once. One that was lost, or that arrived while the listener was opening its port again,
+cost the whole connection timeout (3 s) and then the wait before the next try: a sender that connected again after a change
+of its video was off the air for up to 18 s. Where the system told that nobody listened, the reader ended and no later
+answer was heard either.
+
+- `dial.go`: the last handshake sent goes out again every 250 ms until `Dial` has its answer, as libsrt does. The answer to
+  a repeated induction is ignored, and the listener already ignores a repeated conclusion.
+- Tests: `dial_repeat_test.go`.

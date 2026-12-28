@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"nodo/agent/internal/media"
+	"nodo/agent/internal/ts"
 )
 
 // rendition prepares the video in one quality, once for every destination that asks for it.
@@ -169,18 +170,23 @@ func (rd *rendition) encode(parent context.Context, e *epoch) error {
 	go func() {
 		defer close(exited)
 		var whole media.Aligner // an encoder that is cut must not leave half a packet
+		var clocks ts.Clocks
+		var made pictures
+		out := func(b []byte) { rd.fan.write(b, time.Now()) }
 		buf := make([]byte, 64<<10)
 		for {
 			n, err := stdout.Read(buf)
 			if n > 0 {
-				whole.Write(buf[:n], func(b []byte) { rd.fan.write(append([]byte(nil), b...), time.Now()) })
+				whole.Write(buf[:n], func(b []byte) { made.write(clocks.Add(b), out) })
 			}
 			if err != nil {
 				break
 			}
 		}
 		_, _ = io.Copy(io.Discard, stdout)
-		_ = cmd.Wait()
+		if cmd.Wait() == nil {
+			made.flush(out)
+		}
 	}()
 	defer func() {
 		cancel()

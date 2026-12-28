@@ -85,9 +85,14 @@ func TestFieldReception(t *testing.T) {
 	}
 }
 
-// TestFieldSend sends the MPEG-TS of the standard input by every network of the computer, as a channel's output does.
+// TestFieldSend sends the MPEG-TS of the standard input by every network of the computer, as a channel's output does. An
+// address that is whole (srt://…) is used as it is.
 func TestFieldSend(t *testing.T) {
-	a, err := addr.Parse("srtla://" + *fieldAt + "#latency=2000&passphrase=0123456789ab&streamid=movil")
+	to := *fieldAt
+	if !strings.Contains(to, "://") {
+		to = "srtla://" + to + "#latency=2000&passphrase=0123456789ab&streamid=movil"
+	}
+	a, err := addr.Parse(to)
 	if err != nil {
 		t.Fatal(err)
 	}

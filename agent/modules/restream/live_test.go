@@ -30,12 +30,16 @@ type channels struct {
 	cut  map[string]bool
 	stop map[string]context.CancelFunc
 	mute map[string]bool // without signal, but on: only its tables and stuffing go out
+	spoil map[string]func([]byte) []byte // what the road does to a channel
 }
 
 // quiet takes the pictures and the sound out, as a channel that lost its signal does.
 func (c *channels) quiet(id string, b []byte) []byte {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if f := c.spoil[id]; f != nil {
+		b = f(b)
+	}
 	if !c.mute[id] {
 		return b
 	}
@@ -51,6 +55,12 @@ func (c *channels) silence(id string, on bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.mute[id] = on
+}
+
+func (c *channels) ruin(id string, f func([]byte) []byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.spoil[id] = f
 }
 
 func (c *channels) Channels() []module.Channel { return nil }
@@ -163,7 +173,8 @@ func realSuite(t *testing.T) (*suite, *channels) {
 	if s.m.slates, err = slate.Open(t.TempDir(), ffmpeg); err != nil {
 		t.Fatal(err)
 	}
-	c := &channels{ffmpeg: ffmpeg, args: map[string][]string{}, cut: map[string]bool{}, stop: map[string]context.CancelFunc{}, mute: map[string]bool{}}
+	c := &channels{ffmpeg: ffmpeg, args: map[string][]string{}, cut: map[string]bool{}, stop: map[string]context.CancelFunc{}, mute: map[string]bool{},
+		spoil: map[string]func([]byte) []byte{}}
 	if err := s.m.Start(c); err != nil {
 		t.Fatal(err)
 	}
@@ -312,7 +323,7 @@ func TestTheOutputsStayUp(t *testing.T) {
 		t.Fatalf("%d pictures in\n%s", len(list), text)
 	}
 	for i := 1; i < len(list); i++ {
-		if step := list[i] - list[i-1]; step <= 0 || step > 1 {
+		if step := list[i] - list[i-1]; step <= 0 || step > 0.8 {
 			t.Errorf("picture %d comes %.3f s after the one before, at %.1f", i, step, list[i])
 		}
 	}

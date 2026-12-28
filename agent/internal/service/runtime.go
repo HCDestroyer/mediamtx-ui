@@ -26,6 +26,7 @@ const (
 	chunkQueue     = 1024
 	outputQueue    = 512
 	restartBackoff = 2 * time.Second
+	reopenDelay    = 100 * time.Millisecond
 	eventsKept     = 100
 )
 

@@ -228,6 +228,9 @@ const (
 
 // send keeps one connection until it ends, and says why it did. An empty code is one ended on purpose.
 func (p *pusher) send(parent context.Context, d Destination) (code, detail string) {
+	if d.ownSRT() {
+		return p.sendSRT(parent, d)
+	}
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	p.mu.Lock()
@@ -335,15 +338,7 @@ func (p *pusher) progress(r io.Reader, moved chan<- struct{}) {
 			if size <= seen {
 				continue
 			}
-			now := time.Now()
-			p.mu.Lock()
-			if p.view.State != pushLive {
-				p.liveT = now
-				p.view = PushView{State: pushLive, Since: &now}
-			}
-			p.total.Bytes += size - seen
-			p.meter.add(int(size-seen), now)
-			p.mu.Unlock()
+			p.went(int(size - seen))
 			seen = size
 			select {
 			case moved <- struct{}{}:
@@ -355,10 +350,10 @@ func (p *pusher) progress(r io.Reader, moved chan<- struct{}) {
 }
 
 var (
-	dnsRe     = regexp.MustCompile(`(?i)failed to resolve|name or service not known|temporary failure in name|no such host|name does not resolve`)
-	networkRe = regexp.MustCompile(`(?i)connection refused|timed out|no route to host|network is unreachable|connection setup failure|connection to .* failed`)
+	dnsRe     = regexp.MustCompile(`(?i)failed to resolve|unable to resolve|name or service not known|temporary failure in name|no such host|name does not resolve`)
+	networkRe = regexp.MustCompile(`(?i)connection refused|timed out|no route to host|network is unreachable|connection setup failure|connection to .* failed|connection timeout`)
 	refusedRe = regexp.MustCompile(`(?i)server error|publish\.|badname|unauthorized|forbidden|authentication|access denied|operation not permitted|rejected|invalid stream`)
-	cutRe     = regexp.MustCompile(`(?i)broken pipe|connection reset|end of file|input/output error|error writing|connection was broken|session has been closed`)
+	cutRe     = regexp.MustCompile(`(?i)broken pipe|connection reset|end of file|\bEOF\b|connection was closed|input/output error|error writing|connection was broken|session has been closed`)
 )
 
 // classify tells what ended a connection from FFmpeg's words. Platforms do not say "wrong key": they close the

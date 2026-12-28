@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+
+	"nodo/agent/internal/ts"
 )
 
 // FFmpeg is only a protocol adapter here: it copies the streams (-c copy), so it costs almost no CPU.
@@ -183,11 +185,12 @@ func (in *ffmpegInput) Run(ctx context.Context, emit func([]byte)) error {
 		return fmt.Errorf("cannot start ffmpeg: %w", err)
 	}
 	var align Aligner
+	var clocks ts.Clocks
 	buf := make([]byte, 64*1024)
 	for {
 		n, rerr := out.Read(buf)
 		if n > 0 {
-			align.Write(buf[:n], emit)
+			align.Write(buf[:n], func(b []byte) { emit(clocks.Add(b)) })
 		}
 		if rerr != nil {
 			if !errors.Is(rerr, io.EOF) {

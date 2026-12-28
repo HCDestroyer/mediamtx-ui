@@ -98,6 +98,7 @@ func closing(all []<-chan struct{}) (out []<-chan struct{}) {
 
 func (r *Runtime) readInput(ctx context.Context, in *inputRun) {
 	for ctx.Err() == nil {
+		began := time.Now()
 		err := in.source.Run(ctx, func(data []byte) {
 			c := chunk{in: in, data: getChunk(data), at: time.Now()}
 			select {
@@ -116,10 +117,15 @@ func (r *Runtime) readInput(ctx context.Context, in *inputRun) {
 		case r.errs <- inputErr{in, err}:
 		default:
 		}
+		// One that was working opens again at once: a sender that connects anew finds its port there.
+		wait := restartBackoff
+		if time.Since(began) > 2*restartBackoff {
+			wait = reopenDelay
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(restartBackoff):
+		case <-time.After(wait):
 		}
 	}
 }

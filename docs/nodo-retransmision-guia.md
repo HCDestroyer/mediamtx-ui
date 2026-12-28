@@ -101,6 +101,8 @@ Cuando el canal vuelve y lleva unos segundos estable, regresa solo.
 - Con **Convertir**, las plataformas siguen conectadas durante el cambio.
 - Con **Sin convertir** (o «Automático» cuando no convierte) el video de respaldo es otro, y las plataformas reconectan unos
   segundos.
+- Hacia un destino SRT, un corte de red de medio segundo no se nota: lo perdido se vuelve a enviar. Con un corte más largo
+  el destino se desconecta y vuelve solo unos segundos después de que regrese la red.
 - El corte se nota a los 3 segundos sin imagen. Mientras entra el respaldo, la imagen queda quieta unos segundos.
 - Un canal que tiene su propia pantalla de espera no se da por cortado: lo que sale es esa pantalla.
 

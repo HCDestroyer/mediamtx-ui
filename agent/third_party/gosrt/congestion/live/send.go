@@ -48,6 +48,7 @@ type sender struct {
 	// bytes, refilled on every Tick and capped at retransBurst seconds' worth.
 	retransBudget   float64
 	retransBudgetAt uint64 // microseconds, 0 = never refilled
+	wanted          map[uint32]struct{} // asked for again and still waiting for budget
 
 	rate struct {
 		period uint64 // microseconds
@@ -235,6 +236,7 @@ func (s *sender) Tick(now uint64) {
 		s.statistics.ByteBuf -= p.Len()
 
 		s.lossList.Remove(e)
+		delete(s.wanted, p.Header().PacketSequenceNumber.Val())
 
 		// This packet has been ACK'd and we don't need it anymore
 		p.Decommission()
@@ -262,6 +264,7 @@ func (s *sender) Tick(now uint64) {
 		s.rate.last = now
 	}
 	s.refillRetrans(now)
+	s.resendWanted(now)
 	s.lock.Unlock()
 }
 
@@ -308,6 +311,7 @@ func (s *sender) ACK(sequenceNumber circular.Number) {
 		s.statistics.ByteBuf -= p.Len()
 
 		s.lossList.Remove(e)
+		delete(s.wanted, p.Header().PacketSequenceNumber.Val())
 
 		// This packet has been ACK'd and we don't need it anymore
 		p.Decommission()
@@ -336,10 +340,9 @@ func (s *sender) NAK(sequenceNumbers []circular.Number) {
 	// the path itself (a full queue in a tunnel, a CPU-bound encryption worker) retransmissions add to the load
 	// that causes the loss, more gets lost and more is asked for again: a production headend sent 980 Mbit/s,
 	// two thirds of it retransmissions, for 330 Mbit/s of channels. Like libsrt's LiveCC (SRTO_OHEADBW), the
-	// retransmissions are held to overheadBW percent of the input rate; what does not fit waits for the next NAK.
-	capped := s.retransRate() > 0
-
-	for e := s.lossList.Back(); e != nil; e = e.Prev() {
+	// retransmissions are held to overheadBW percent of the input rate; what does not fit waits in
+	// wanted and leaves as the budget refills. The oldest goes first: it is the first whose time runs out.
+	for e := s.lossList.Front(); e != nil; e = e.Next() {
 		p := e.Value.(packet.Packet)
 
 		for i := 0; i < len(sequenceNumbers); i += 2 {
@@ -348,34 +351,60 @@ func (s *sender) NAK(sequenceNumbers []circular.Number) {
 					s.statistics.PktRetransSuppressed++
 					break
 				}
-				if capped {
-					if s.retransBudget < float64(p.Len()) {
-						s.statistics.PktRetransCapped++
-						break
-					}
-					s.retransBudget -= float64(p.Len())
-				}
-				p.Header().RetransmitTime = now
-
-				s.statistics.PktRetrans++
-				s.statistics.Pkt++
-				s.statistics.PktLoss++
-
-				s.statistics.ByteRetrans += p.Len()
-				s.statistics.Byte += p.Len()
-				s.statistics.ByteLoss += p.Len()
-
-				//  5.1.2. SRT's Default LiveCC Algorithm
-				s.avgPayloadSize = 0.875*s.avgPayloadSize + 0.125*float64(p.Len())
-
-				s.rate.bytesSent += p.Len()
-				s.rate.bytesRetrans += p.Len()
-
-				p.Header().RetransmittedPacketFlag = true
-				s.deliver(p)
+				s.resend(p, now)
 				break
 			}
 		}
+	}
+}
+
+// resend sends a packet again, or leaves it waiting when the budget does not reach.
+func (s *sender) resend(p packet.Packet, now uint64) {
+	seq := p.Header().PacketSequenceNumber.Val()
+	if s.retransRate() > 0 {
+		if s.retransBudget < float64(p.Len()) {
+			s.statistics.PktRetransCapped++
+			if s.wanted == nil {
+				s.wanted = map[uint32]struct{}{}
+			}
+			s.wanted[seq] = struct{}{}
+			return
+		}
+		s.retransBudget -= float64(p.Len())
+	}
+	delete(s.wanted, seq)
+	p.Header().RetransmitTime = now
+
+	s.statistics.PktRetrans++
+	s.statistics.Pkt++
+	s.statistics.PktLoss++
+
+	s.statistics.ByteRetrans += p.Len()
+	s.statistics.Byte += p.Len()
+	s.statistics.ByteLoss += p.Len()
+
+	//  5.1.2. SRT's Default LiveCC Algorithm
+	s.avgPayloadSize = 0.875*s.avgPayloadSize + 0.125*float64(p.Len())
+
+	s.rate.bytesSent += p.Len()
+	s.rate.bytesRetrans += p.Len()
+
+	p.Header().RetransmittedPacketFlag = true
+	s.deliver(p)
+}
+
+// resendWanted sends again what the budget did not reach for, without waiting to be asked once more: on a path with
+// jitter the next report may take longer than what is left of the delay.
+func (s *sender) resendWanted(now uint64) {
+	for e := s.lossList.Front(); e != nil && len(s.wanted) > 0; e = e.Next() {
+		p := e.Value.(packet.Packet)
+		if _, ok := s.wanted[p.Header().PacketSequenceNumber.Val()]; !ok {
+			continue
+		}
+		if s.retransRate() > 0 && s.retransBudget < float64(p.Len()) {
+			return
+		}
+		s.resend(p, max(now, 1))
 	}
 }
 

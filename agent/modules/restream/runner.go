@@ -349,7 +349,7 @@ func (r *runner) turn(ctx context.Context, s *sources) {
 		}
 		return
 	}
-	e := newEpoch(name, media, head)
+	e := newEpoch(name, media, fromPicture(head))
 	defer e.end()
 	w := newWatch()
 	w.feed(head)

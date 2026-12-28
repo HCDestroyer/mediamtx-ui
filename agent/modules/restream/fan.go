@@ -1,6 +1,7 @@
 package restream
 
 import (
+	"bytes"
 	"math"
 	"slices"
 	"sync"
@@ -34,7 +35,15 @@ type fan struct {
 	// from it: for the platforms it is one video without a jump.
 	clock float64
 	ticks uint64
+	// scene is what went out since the last keyframe, and tables what says how to read it: a destination that connects
+	// gets them first and starts at once, instead of waiting for the next one.
+	scene     [][]byte
+	sceneSize int
+	tables    map[uint16][]byte
 }
+
+// sceneMax is what is kept of a video with few keyframes.
+const sceneMax = 12 << 20
 
 // pesWrap is where the clock of a transport stream starts again: 33 bits of 90 kHz.
 const pesWrap = 1 << 33
@@ -60,18 +69,28 @@ func (f *fan) next() float64 {
 	if f.clock == 0 {
 		return 1
 	}
-	return f.clock + 0.2 // room for the pictures that are sent out of order
+	return f.clock + 0.3 // room for the pictures that are sent out of order, and for the sound that goes several to a packet
 }
 
 func newFan() *fan {
-	return &fan{subs: map[*feedSub]struct{}{}, an: ts.NewAnalyzer(0)}
+	return &fan{subs: map[*feedSub]struct{}{}, tables: map[uint16][]byte{}, an: ts.NewAnalyzer(0)}
 }
 
 func (f *fan) subscribe(lost func()) *feedSub {
 	s := &feedSub{q: newQueue(pushQueue), lost: lost}
 	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.scene) > 0 && time.Since(f.last) < 2*time.Second {
+		var tables []byte
+		if prog := f.an.Current(); prog != nil {
+			tables = append(append(tables, f.tables[ts.PIDPAT]...), f.tables[prog.PMTPID]...)
+		}
+		s.q.push(tables)
+		for _, b := range f.scene {
+			s.q.push(bytes.Clone(b))
+		}
+	}
 	f.subs[s] = struct{}{}
-	f.mu.Unlock()
 	return s
 }
 
@@ -87,7 +106,7 @@ func (f *fan) write(b []byte, now time.Time) {
 	f.mu.Lock()
 	f.last = now
 	f.meter.add(len(b), now)
-	f.watchKeys(b, now)
+	f.keepScene(b, f.watchKeys(b, now))
 	subs := make([]*feedSub, 0, len(f.subs))
 	for s := range f.subs {
 		subs = append(subs, s)
@@ -100,23 +119,44 @@ func (f *fan) write(b []byte, now time.Time) {
 	}
 }
 
-// watchKeys measures how far apart the keyframes are: platforms refuse or cut a video with few of them.
-func (f *fan) watchKeys(b []byte, now time.Time) {
+// keepScene remembers b, from where its last keyframe starts when it has one.
+func (f *fan) keepScene(b []byte, key int) {
+	if key >= 0 {
+		f.scene, f.sceneSize = nil, 0
+		b = b[key:]
+	} else if len(f.scene) == 0 {
+		return
+	}
+	if f.sceneSize += len(b); f.sceneSize > sceneMax {
+		f.scene, f.sceneSize = nil, 0
+		return
+	}
+	f.scene = append(f.scene, b)
+}
+
+// watchKeys measures how far apart the keyframes are: platforms refuse or cut a video with few of them. It says where
+// in b the last one starts; -1 is that there is none.
+func (f *fan) watchKeys(b []byte, now time.Time) (key int) {
+	key = -1
+	had := len(f.rest)
 	f.rest = append(f.rest, b...)
 	i := 0
 	for ; i+ts.PacketSize <= len(f.rest); i += ts.PacketSize {
 		p := f.rest[i : i+ts.PacketSize]
 		if p[0] != 0x47 {
 			f.rest = nil
-			return
+			return -1
 		}
 		f.an.Feed(p)
 		prog := f.an.Current()
+		if pid := ts.PID(p); pid == ts.PIDPAT || prog != nil && pid == prog.PMTPID {
+			f.tables[pid] = bytes.Clone(p)
+		}
 		if prog == nil || !ts.PUSI(p) {
 			continue
 		}
 		if t, ok := ts.PESTime(p); ok && slices.ContainsFunc(prog.Streams, func(s ts.Stream) bool { return s.PID == ts.PID(p) }) {
-			f.keepTime(t)
+			f.keepTime(t / 300) // from the 27 MHz of a clock to the 90 kHz of a picture
 		}
 		if !ts.RandomAccess(p) {
 			continue
@@ -127,10 +167,14 @@ func (f *fan) watchKeys(b []byte, now time.Time) {
 					f.keyEvery = math.Round(now.Sub(f.keyAt).Seconds()*10) / 10
 				}
 				f.keyAt = now
+				if i >= had {
+					key = i - had
+				}
 			}
 		}
 	}
 	f.rest = append(f.rest[:0], f.rest[i:]...)
+	return key
 }
 
 // state is what the panel shows of the encoder's output: its bitrate and the seconds between keyframes. A gap in
@@ -158,6 +202,7 @@ func (f *fan) reset() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.last, f.keyAt, f.keyEvery, f.meter, f.rest = time.Time{}, time.Time{}, 0, meter{}, nil
+	f.scene, f.sceneSize, f.tables = nil, 0, map[uint16][]byte{}
 	f.an = ts.NewAnalyzer(0)
 }
 

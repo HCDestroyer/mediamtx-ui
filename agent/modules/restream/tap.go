@@ -1,11 +1,13 @@
 package restream
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"sync"
 	"time"
 
+	"nodo/agent/internal/media"
 	"nodo/agent/internal/ts"
 )
 
@@ -34,6 +36,7 @@ type tap struct {
 	size  int
 	sink  func([]byte)
 	fault fault
+	align media.Aligner // a source that loses its step finds it again
 }
 
 func (t *tap) run(ctx context.Context) {
@@ -59,9 +62,13 @@ func (t *tap) run(ctx context.Context) {
 }
 
 func (t *tap) take(b []byte) {
-	now := time.Now()
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.align.Write(b, func(b []byte) { t.keep(bytes.Clone(b), time.Now()) })
+}
+
+// keep takes whole packets.
+func (t *tap) keep(b []byte, now time.Time) {
 	if t.eye.sees(b) {
 		if now.Sub(t.last) > tapGap {
 			if !t.last.IsZero() { // what was kept from before the cut does not go on into this
@@ -195,6 +202,32 @@ func sample(ctx context.Context, q *queue, an *ts.Analyzer, least time.Duration)
 			return out
 		}
 	}
+}
+
+// fromPicture leaves out what comes before the first picture that can be seen, but for the tables: an encoder that got
+// it would begin with the sound, and the last picture of the other source would stay until then. A stream where none
+// is found is left as it is.
+func fromPicture(head []byte) []byte {
+	an := ts.NewAnalyzer(0)
+	var out []byte
+	for i := 0; i+ts.PacketSize <= len(head); i += ts.PacketSize {
+		p := head[i : i+ts.PacketSize]
+		an.Feed(p)
+		prog, pid := an.Current(), ts.PID(p)
+		if pid == ts.PIDPAT || prog != nil && pid == prog.PMTPID {
+			out = append(out, p...)
+			continue
+		}
+		if prog == nil {
+			continue
+		}
+		for _, s := range prog.Streams {
+			if s.Kind == ts.KindVideo && s.PID == pid && ts.StartsKeyframe(p, s.Type) {
+				return append(out, head[i:]...)
+			}
+		}
+	}
+	return head
 }
 
 // identify says what a stream carries. had is how much of it was already waiting. One with few keyframes needs a

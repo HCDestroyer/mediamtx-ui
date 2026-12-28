@@ -182,6 +182,11 @@ func (p Plan) filter() string {
 		pre, w/8*2, h/8*2, w/8*2, h/8*2, w, h, w, h)
 }
 
+// unevenArgs keep the picture going out when the sound stops coming, or the other way round: FFmpeg would hold back up
+// to 10 s of one while it waits for the other, more than what platforms put up with. It cannot be much less than this:
+// the picture comes out of the encoder a couple of seconds after its sound.
+var unevenArgs = []string{"-max_interleave_delta", "4000000"}
+
 // args is FFmpeg's command line: the source's MPEG-TS on stdin, what every destination gets on stdout.
 // from is the time its video begins at.
 func (p Plan) args(from float64) []string {
@@ -217,14 +222,16 @@ func (p Plan) args(from float64) []string {
 	if p.Silent {
 		a = append(a, "-shortest")
 	}
-	return append(a, "-max_muxing_queue_size", "2048", "-output_ts_offset", strconv.FormatFloat(from, 'f', 3, 64), "-flush_packets", "1", "-muxdelay", "0", "-muxpreload", "0", "-f", "mpegts", "pipe:1")
+	return append(append(a, unevenArgs...), "-max_muxing_queue_size", "2048", "-output_ts_offset", strconv.FormatFloat(from, 'f', 3, 64), "-flush_packets", "1", "-muxdelay", "0", "-muxpreload", "0", "-f", "mpegts", "pipe:1")
 }
 
-// pushArgs sends what the encoder made to one destination, without touching it, and tells how it goes on stdout.
+// pushArgs sends what the encoder made to one destination, without touching it, and tells how it goes on stdout. It
+// starts with a keyframe (see fan.subscribe), so there is little to look at: an old FFmpeg uses all the time it is given.
 func pushArgs(d Destination) []string {
 	a := []string{"-hide_banner", "-loglevel", "warning", "-nostats", "-progress", "pipe:1",
-		"-fflags", "+genpts", "-analyzeduration", "5000000", "-probesize", "8000000", "-f", "mpegts", "-i", "pipe:0",
+		"-fflags", "+genpts", "-analyzeduration", "1500000", "-probesize", "8000000", "-f", "mpegts", "-i", "pipe:0",
 		"-map", "0:v:0", "-map", "0:a:0?", "-c", "copy"}
+	a = append(a, unevenArgs...)
 	if d.rtmp() {
 		return append(a, "-f", "flv", "-flvflags", "no_duration_filesize", d.address())
 	}

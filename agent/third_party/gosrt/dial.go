@@ -49,6 +49,8 @@ type dialer struct {
 
 	sndMutex sync.Mutex
 	sndData  bytes.Buffer // for packets that go to the wire
+	greeting []byte       // the last handshake sent, repeated until it is answered
+	greeted  bool         // the induction was answered (used by the reader only)
 
 	shutdown     bool
 	shutdownLock sync.RWMutex
@@ -63,6 +65,9 @@ type connResponse struct {
 	conn *srtConn
 	err  error
 }
+
+// handshakeRepeat is how often a handshake without an answer is sent again, as libsrt does.
+const handshakeRepeat = 250 * time.Millisecond
 
 // Dial connects to the address using the SRT protocol with the given config
 // and returns a Conn interface.
@@ -156,6 +161,12 @@ func Dial(network, address string, config Config) (Conn, error) {
 					return
 				}
 
+				// Nobody listens there yet: it may in a moment, and the handshake is repeated until the timeout.
+				if !dl.answered.Load() && !errors.Is(err, net.ErrClosed) {
+					time.Sleep(20 * time.Millisecond)
+					continue
+				}
+
 				dl.doneChan <- err
 				return
 			}
@@ -190,8 +201,22 @@ func Dial(network, address string, config Config) (Conn, error) {
 		})
 	})
 
+	// The network may lose a handshake, and the other side may not be listening yet: it is sent again and again.
+	again := time.NewTicker(handshakeRepeat)
+	defer again.Stop()
+
 	// Wait for handshake to conclude
-	response := <-dl.connChan
+	var response connResponse
+	for waiting := true; waiting; {
+		select {
+		case response = <-dl.connChan:
+			waiting = false
+		case <-again.C:
+			dl.sndMutex.Lock()
+			dl.pc.Write(dl.greeting)
+			dl.sndMutex.Unlock()
+		}
+	}
 	timer.Stop()
 	if response.err != nil {
 		dl.Close()
@@ -276,6 +301,10 @@ func (dl *dialer) send(p packet.Packet) {
 	// Write the packet's contents to the wire
 	dl.pc.Write(buffer)
 
+	if p.Header().IsControlPacket && p.Header().ControlType == packet.CTRLTYPE_HANDSHAKE {
+		dl.greeting = append(dl.greeting[:0], buffer...)
+	}
+
 	if p.Header().IsControlPacket {
 		// Control packets can be decommissioned because they will not be sent again (data packets might be retransferred)
 		p.Decommission()
@@ -318,6 +347,12 @@ func (dl *dialer) handleHandshake(p packet.Packet) {
 	p.Header().DestinationSocketId = 0 // must be 0 for handshake
 
 	if cif.HandshakeType == packet.HSTYPE_INDUCTION {
+		// The answer to a repeated induction: the conclusion is already on its way
+		if dl.greeted {
+			return
+		}
+		dl.greeted = true
+
 		if cif.Version < 4 || cif.Version > 5 {
 			dl.respond(connResponse{
 				conn: nil,
