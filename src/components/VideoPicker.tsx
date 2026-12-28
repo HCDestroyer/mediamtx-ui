@@ -81,9 +81,11 @@ export function VideoPicker({ client, value, onChange }: Props) {
   const [sending, setSending] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<LoopVideo | null>(null);
   /** The one that was just uploaded: it is chosen when it is ready. */
-  const wanted = useRef("");
+  const [wanted, setWanted] = useState("");
   const choose = useRef(onChange);
-  choose.current = onChange;
+  useEffect(() => {
+    choose.current = onChange;
+  });
 
   const load = useCallback(async () => {
     try {
@@ -102,7 +104,7 @@ export function VideoPicker({ client, value, onChange }: Props) {
     return () => clearTimeout(timer);
   }, [lost, load]);
 
-  const list = state?.videos ?? [];
+  const list = useMemo(() => state?.videos ?? [], [state]);
   const busy = list.some(isBusy);
   useEffect(() => {
     if (!busy) return;
@@ -110,13 +112,13 @@ export function VideoPicker({ client, value, onChange }: Props) {
     return () => clearInterval(timer);
   }, [busy, load]);
   useEffect(() => {
-    const v = list.find((x) => x.id === wanted.current);
+    const v = list.find((x) => x.id === wanted);
     if (!v || isBusy(v)) return;
-    wanted.current = "";
+    setWanted("");
     if (!v.url) return;
     choose.current(v.url);
     toast.success(fmt(V.ready, { name: v.name }));
-  }, [list]);
+  }, [list, wanted]);
 
   if (absent) return null;
   const upload = async (picked: File | undefined) => {
@@ -127,7 +129,7 @@ export function VideoPicker({ client, value, onChange }: Props) {
       await api.upload(picked, {
         quality,
         onStart: (v) => {
-          wanted.current = v.id;
+          setWanted(v.id);
           setSending(v.id);
           void load();
         },
@@ -182,7 +184,7 @@ export function VideoPicker({ client, value, onChange }: Props) {
         </div>
       ) : null}
       {sending ? <p className="text-xs text-[var(--warning)]" role="status">{V.keepOpen}</p> : null}
-      {busy && wanted.current ? <p className="text-xs text-[var(--muted)]" role="status">{V.willUse}</p> : null}
+      {busy && wanted ? <p className="text-xs text-[var(--muted)]" role="status">{V.willUse}</p> : null}
       {!state ? <p className="flex items-center gap-2 text-sm text-[var(--muted)]"><Spinner size="sm" /> {lost ? V.noAnswer : V.loading}</p> : null}
       {state && list.length === 0 ? <p className="text-sm text-[var(--muted)]">{V.empty}</p> : null}
       {list.length > 0 ? (
