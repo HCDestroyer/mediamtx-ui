@@ -230,8 +230,11 @@ func fromPicture(head []byte) []byte {
 	return head
 }
 
+// soundLooks is how many more seconds a stream is looked at when its picture is known and its sound is not heard yet.
+const soundLooks = 3
+
 // identify says what a stream carries. had is how much of it was already waiting. One with few keyframes needs a
-// longer look.
+// longer look, and so does one whose sound comes a moment after its picture: taken as mute, it would go out in silence.
 func identify(ctx context.Context, ffmpeg string, q *queue, had time.Duration) ([]byte, Media, error) {
 	var all []byte
 	an := ts.NewAnalyzer(0)
@@ -250,9 +253,33 @@ func identify(ctx context.Context, ffmpeg string, q *queue, had time.Duration) (
 		if err != nil {
 			return nil, m, fault{code: codeFFmpeg, detail: err.Error()}
 		}
-		if m.Video != nil && m.Video.Width > 0 {
-			return all, m, nil
+		if m.Video == nil || m.Video.Width == 0 {
+			continue
 		}
+		for n := 0; n < soundLooks && !m.heard(); n++ {
+			more := sample(ctx, q, an, time.Second)
+			if ctx.Err() != nil {
+				return nil, m, ctx.Err()
+			}
+			if len(more) == 0 {
+				break // it brings nothing now: what it is, is known
+			}
+			all = append(all, more...)
+			if again, err := probeMedia(ctx, ffmpeg, all); err == nil && again.Video != nil && again.Video.Width > 0 {
+				m = again
+			}
+		}
+		return all, m, ctx.Err()
 	}
 	return nil, Media{}, fault{code: codeNoVideo}
+}
+
+// heard says whether every sound track that is announced has been heard. A stream without any has nothing to wait for.
+func (m Media) heard() bool {
+	for _, a := range m.Audio {
+		if a.Rate == 0 {
+			return false
+		}
+	}
+	return true
 }
