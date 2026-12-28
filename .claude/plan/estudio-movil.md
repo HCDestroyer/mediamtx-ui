@@ -304,3 +304,12 @@ El límite de cámaras depende del teléfono: cada una se decodifica en vivo. La
 - **Falta:** oír un micrófono o una cámara con sonido por el ATEM (solo se midió silencio), quitar y poner el cable al aire,
   consola y ATEM a la vez, y las cámaras 1, 3 y 4 con imagen.
 - Preguntado por el usuario: grabar cámaras individuales y ver la previa del ATEM.
+
+### Entradas más grandes que el lienzo (2026-12-28, sin publicar)
+
+- Pedido: acomodar videos e imágenes más grandes que el lienzo, o ajustarlos a la pantalla, y que se recuerde.
+- Hecho: ajuste por entrada (Completa, Llenar, Estirar, A mano) en «Mover y recortar» y en «En pantalla»; con «Llenar» se arrastra
+  para elegir qué parte se ve; «Tamaño original»; el último ajuste elegido vale para las nuevas y sigue tras cerrar.
+- Se corrigió de paso: las fotos y los videos verticales de un teléfono entraban acostados; al acercar una imagen grande se perdía
+  detalle; una imagen de más de 16 384 píxeles por lado salía en negro sin aviso.
+- Falta: verlo con un teléfono real girando mientras transmite (probado con un video que cambia de tamaño al aire).
