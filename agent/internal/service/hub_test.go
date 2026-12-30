@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"testing"
+	"time"
 
 	"nodo/agent/internal/ts"
 )
@@ -135,5 +136,30 @@ func TestHubKeepsEarlierGroupsOnlyOnceHLSAsked(t *testing.T) {
 	h.Publish(es(0x100, true, 20))
 	if len(h.past) != 0 || h.pastSize != 0 {
 		t.Fatal("kept earlier groups after HLS stopped")
+	}
+}
+
+// Whoever comes a while after the signal ended is not shown its last pictures, nor are they kept for when it comes back.
+func TestHubForgetsWhatWasOnBefore(t *testing.T) {
+	h := newHub()
+	h.Publish(join(tables(), es(0x100, true, 1), es(0x100, false, 2)))
+	h.at = h.at.Add(-stale - time.Second)
+	late, _ := h.Subscribe()
+	if len(late.Data) != 0 {
+		t.Fatal("old pictures for a new viewer")
+	}
+	h.Publish(join(es(0x100, false, 3)))
+	if len(<-late.Data) != ts.PacketSize {
+		t.Fatal("the live stream is not whole")
+	}
+	next, _ := h.Subscribe()
+	if len(next.Data) != 0 {
+		t.Fatal("the old pictures came back with the signal")
+	}
+	key := join(es(0x100, true, 4))
+	h.Publish(key)
+	last, _ := h.Subscribe()
+	if got := <-last.Data; !bytes.Equal(got, join(tables(), key)) {
+		t.Fatalf("after the signal is back a viewer starts with %d bytes", len(got))
 	}
 }

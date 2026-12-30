@@ -221,6 +221,17 @@ func (s *Store) Has(name string) bool {
 	return ok
 }
 
+// May says whether an active account may do something of an operator: a request made with something they left
+// connected goes no further than they do.
+func (s *Store) May(name, method, path string) bool {
+	role := s.Role(name)
+	if strings.HasPrefix(role, CustomPrefix) {
+		custom, ok := s.CustomRoleOf(role)
+		return ok && CustomAllows(custom, RoleOperator, method, path)
+	}
+	return role != "" && role != RoleReseller && Allows(role, RoleOperator)
+}
+
 // Chief is the oldest active administrator, "" when there is none.
 func (s *Store) Chief() string {
 	s.mu.Lock()

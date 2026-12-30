@@ -166,22 +166,25 @@ La clave se escribe en **Licencias → Recibir por varias conexiones**. La licen
 
 ## Nodo Estudio: el programa se maneja desde otra computadora
 
-Quien hace el programa puede manejar una transmisión desde Nodo Estudio, sin entrar al panel.
+Todo lo de una transmisión se maneja desde Nodo Estudio, sin entrar al panel. En **Destino y ajustes**, elige **Varios a la vez, con un servidor Nodo**. Hay dos formas de conectarlo:
 
-1. En el panel, abre la transmisión y, en la tarjeta **Nodo Estudio**, pulsa **Conectar un estudio**.
-2. Copia el enlace. Sirve una sola vez y vence a los 10 minutos.
-3. En Nodo Estudio, abre **Salida** y pega el enlace en **Nodo**.
+- **Con tu usuario.** Escribe la dirección del panel, tu usuario y tu contraseña (y el código del teléfono, si lo usas). El estudio ve todas tus transmisiones, tus destinos guardados y los canales que esperan una señal. La contraseña no se guarda en la computadora.
+- **Con un enlace.** Es para otra persona: maneja solo esa transmisión. En el panel, abre la transmisión y, en la tarjeta **Nodo Estudio**, pulsa **Conectar un estudio** y copia el enlace. Sirve una sola vez y vence a los 10 minutos.
 
 El canal de la transmisión debe ser uno de **Recibir**: así el estudio pone solo la dirección a donde envía.
 
 Desde el estudio se puede:
 
-- Cambiar el título y la descripción.
-- Encender y apagar destinos, y ver su estado y cuántos miran.
-- Agregar, cambiar y quitar servidores RTMP o SRT propios, con su clave.
+- Agregar, cambiar y quitar destinos: YouTube, Facebook, Twitch u otro servidor, con su clave.
+- Encender y apagar cada destino, y ver su estado y cuántos miran.
+- Cambiar el título, la descripción y quién puede verlo. Cada cuenta conectada puede llevar su propio título.
+- Elegir la calidad de todos, o una distinta para un destino.
+- Elegir qué se ve sin señal: nada, un cartel con texto o una imagen.
+- Encender los destinos antes de salir al aire, para que la gente ya vea la espera.
 - Salir al aire: abre los destinos encendidos, y al terminar los cierra.
+- Si entraste con tu usuario: pasar de una transmisión a otra, cambiarle el nombre y crear una nueva.
 
-El estudio no ve las claves guardadas ni otras transmisiones. Las cuentas de YouTube y Facebook se conectan en el panel. Para quitarle el permiso a un estudio, usa el botón junto a su nombre: lo que está en vivo sigue igual.
+El estudio nunca muestra las claves guardadas. Las cuentas de YouTube y Facebook se conectan en el panel, y los videos de espera se suben allí. Para quitarle el permiso a un estudio, usa el botón junto a su nombre: lo que está en vivo sigue igual. Si a una persona se le quita el acceso al panel, su estudio también deja de poder cambiar nada.
 
 ## Nodo Enlace: transmitir por varias conexiones desde una computadora
 

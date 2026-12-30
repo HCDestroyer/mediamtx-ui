@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button, useOverlayState } from "@heroui/react";
 import { Clapperboard, Unplug } from "lucide-react";
 import { ResponsiveOverlay } from "../../components/ResponsiveOverlay";
-import type { RestreamApi, StudioInvite } from "../../core/agent/restream";
+import type { RestreamApi, RestreamStudio, StudioInvite } from "../../core/agent/restream";
 import { fmt, t } from "../../i18n/es";
 import { Confirm, CopyRow, useLoad } from "../radio/common";
 import { X, sayError } from "./common";
@@ -21,12 +21,12 @@ export function StudioPart({ api, id, server }: { api: RestreamApi; id: string; 
   const [invite, setInvite] = useState<StudioInvite | null>(null);
   const [left, setLeft] = useState(0);
   const [known, setKnown] = useState<string[]>([]);
-  const [target, setTarget] = useState<{ id: string; name: string } | null>(null);
+  const [target, setTarget] = useState<RestreamStudio | null>(null);
   const [busy, setBusy] = useState(false);
   const show = useOverlayState();
   const del = useOverlayState();
-  const mine = (data ?? []).filter((s) => s.broadcast === id);
-  const entered = show.isOpen ? mine.find((s) => !known.includes(s.id)) : undefined;
+  const mine = (data ?? []).filter((s) => s.whole || s.broadcast === id);
+  const entered = show.isOpen ? mine.find((s) => !s.whole && !known.includes(s.id)) : undefined;
   useEffect(() => {
     if (!invite) return;
     const tick = () => setLeft(Math.max(0, Math.round((Date.parse(invite.until) - Date.now()) / 1000)));
@@ -67,6 +67,7 @@ export function StudioPart({ api, id, server }: { api: RestreamApi; id: string; 
                 <Clapperboard size={18} aria-hidden className="shrink-0 text-[var(--muted)]" />
                 <div className="min-w-0 flex-1">
                   <p className="break-words text-sm font-medium">{s.name}</p>
+                  {s.whole ? <p className="text-xs text-[var(--muted)]">{S.whole}</p> : null}
                   <p className="text-xs text-[var(--muted)]">{seenText(s.seen)}</p>
                 </div>
                 <Button isIconOnly size="sm" variant="ghost" aria-label={fmt(S.removeLabel, { name: s.name })} onPress={() => { setTarget(s); del.open(); }}><Unplug size={16} aria-hidden /></Button>
@@ -95,7 +96,7 @@ export function StudioPart({ api, id, server }: { api: RestreamApi; id: string; 
           )}
         </ResponsiveOverlay>
       ) : null}
-      <Confirm state={del} title={fmt(S.removeTitle, { name: target?.name ?? "" })} body={S.removeBody} action={X.remove} onConfirm={() => void remove()} />
+      <Confirm state={del} title={fmt(S.removeTitle, { name: target?.name ?? "" })} body={target?.whole ? S.removeWhole : S.removeBody} action={X.remove} onConfirm={() => void remove()} />
     </section>
   );
 }

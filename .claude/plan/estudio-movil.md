@@ -358,3 +358,26 @@ Pedido: conectar una IA con oficio de videógrafo profesional que haga de switch
 - Las imágenes pequeñas de las cámaras salen hacia el servicio de la IA: el programa lo dice antes de encenderla.
 - Modelo: el más capaz decide mejor y cuesta mucho más. Se mide con programas grabados antes de elegir, con un tope de gasto por
   programa.
+
+## Lo aprendido en el primer programa largo (2026-12-30, en `main`, sin versión todavía)
+
+Dos emisiones el 2026-12-28, la primera de 7 horas y con 7 caídas de la señal, la segunda sin cortes. Lo que costó trabajo se
+corrigió en el estudio y en el servidor.
+
+- **Todo desde el estudio, sin entrar al panel.** Dos formas de conectar: con el usuario del panel (todas sus transmisiones) o
+  con un enlace (solo una, para otra persona). Se agregan, cambian y quitan destinos con su clave; se eligen título, privacidad,
+  calidad para todos o para uno, y qué se ve sin señal; se encienden los destinos antes de salir al aire; se crea o cambia de
+  transmisión. Si alguien pega una dirección de envío donde va el enlace, el estudio lo dice y la ofrece como destino.
+- **Escenas como en vMix:** arrastrar y soltar, orden a mano y grupos con su pestaña.
+- **Preview y Program quedan fijos;** solo se desplazan los controles, y la imagen no se pone lenta al bajar.
+- **Cambio automático de cámaras de tres clases,** cada una con su propia lista: solo escenas, solo ATEM, o las dos en una lista.
+  El del ATEM va a la vez que el de las escenas o el canal. Tocar a mano lo pone en pausa. También en el teléfono.
+- **Avisos:** destinos encendidos sin haber salido al aire, y la última media hora antes del límite de 8 horas de Facebook.
+- **Una imagen encima en dos toques** desde «En vivo».
+- **Registro de cortes:** cada caída, vuelta y cambio de red con su hora, y se guardan los seis registros anteriores. La causa
+  de las 7 caídas no se supo porque el registro no lo decía.
+- **Servidor:** al encender sin señal ya no salen los últimos segundos del programa anterior, y al empezar el programa el cartel
+  se quita a los 3 segundos, no a los 8. Tras un corte siguen siendo 8.
+- **Una mano en el ATEM:** quien toca el switcher justo cuando el automático cambia siempre queda con el control.
+
+Falta: publicar el estudio (y contarlo en su README) y el servidor (la versión vieja del servidor no acepta los cambios nuevos y el estudio lo dice).

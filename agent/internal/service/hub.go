@@ -23,6 +23,10 @@ const (
 	backlogFor   = time.Hour
 )
 
+// stale is how long the kept pictures are good for once nothing more comes: whoever arrives later is not shown the end of
+// what was on before, which a broadcast that begins would send to its viewers.
+const stale = 3 * time.Second
+
 // backlogUntil is when hubs stop keeping earlier picture groups (unix nanoseconds). Nodo TV zaps from channel to
 // channel: once one viewer uses HLS on this agent, every channel keeps a few seconds, so the next channel it opens
 // starts with a cushion at once instead of building it in real time while the picture stops.
@@ -45,6 +49,7 @@ type Hub struct {
 	gopBytes int
 	past     [][][]byte // earlier whole picture groups, oldest first, while backlogUntil lasts
 	pastSize int
+	at       time.Time // when the last batch came
 }
 
 // Subscription is one viewer. Data is closed when the service stops or the viewer lags too far behind.
@@ -98,7 +103,7 @@ func (h *Hub) startLocked() []byte { return h.startFrom(nil) }
 
 // startFrom is PAT, PMT, the groups in past and the one in progress.
 func (h *Hub) startFrom(past [][][]byte) []byte {
-	if h.pat == nil || h.pmt == nil || len(h.gop) == 0 {
+	if h.pat == nil || h.pmt == nil || len(h.gop) == 0 || time.Since(h.at) > stale {
 		return nil
 	}
 	n := len(h.pat) + len(h.pmt) + h.gopBytes
@@ -142,6 +147,11 @@ func (s *Subscription) Lagged() bool {
 func (h *Hub) Publish(data []byte) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	now := time.Now()
+	if !h.at.IsZero() && now.Sub(h.at) > stale {
+		h.gop, h.gopBytes, h.past, h.pastSize = nil, 0, nil, 0
+	}
+	h.at = now
 	h.remember(data)
 	for s := range h.subs {
 		select {

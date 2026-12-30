@@ -24,7 +24,8 @@ import (
 // A studio (Nodo Estudio, on the computer of whoever makes the program) handles one broadcast from there: its title, which
 // destinations are on, starting and stopping it. The panel gives a code that lasts ten minutes and works once; the studio
 // changes it for a key of its own that opens nothing else, and that the panel can take away. It never gets the keys of
-// the platforms. It may also add servers of its own to the broadcast, by their RTMP or SRT address.
+// the platforms. It may also add places of its own to the broadcast, by their address and their key. Whoever signs in
+// from the studio with their account of the panel gets a key for all of their broadcasts (studio_whole.go).
 
 // Studio is a program that handles a broadcast.
 type Studio struct {
@@ -34,6 +35,8 @@ type Studio struct {
 	Hash      string    `json:"hash"` // SHA-256 of its key
 	Since     time.Time `json:"since"`
 	By        string    `json:"by,omitempty"` // the person of the panel who connected it: it can do what they can
+	// Whole is a studio whose person signed in from it: it goes from one of their broadcasts to another.
+	Whole bool `json:"whole,omitempty"`
 }
 
 const (
@@ -107,6 +110,7 @@ func (s *studios) wrong(ip string) {
 
 func (m *Module) studioRoutes(r module.Router, base string) {
 	r.Mux.HandleFunc("GET "+base+"/studios", r.Operator(m.getStudios))
+	r.Mux.HandleFunc("POST "+base+"/studios", r.Operator(m.postStudio))
 	r.Mux.HandleFunc("POST "+base+"/broadcasts/{id}/studios", r.Operator(m.postStudioCode))
 	r.Mux.HandleFunc("DELETE "+base+"/studios/{id}", r.Operator(m.deleteStudio))
 	// These are for the studio itself, which has no account of the panel.
@@ -117,6 +121,9 @@ func (m *Module) studioRoutes(r module.Router, base string) {
 	r.Mux.HandleFunc("POST "+own+"/targets", m.asStudio(m.postStudioTarget))
 	r.Mux.HandleFunc("PUT "+own+"/targets/{id}", m.asStudio(m.putStudioTarget))
 	r.Mux.HandleFunc("DELETE "+own+"/targets/{id}", m.asStudio(m.deleteStudioTarget))
+	r.Mux.HandleFunc("POST "+own+"/clip", m.asStudio(m.postStudioClip))
+	r.Mux.HandleFunc("POST "+own+"/use", m.asWhole(m.useBroadcast))
+	r.Mux.HandleFunc("POST "+own+"/broadcasts", m.asWhole(m.addBroadcast))
 	r.Mux.HandleFunc("DELETE "+own, m.asStudio(func(w http.ResponseWriter, _ *http.Request, s Studio) {
 		if err := m.dropStudio(s.ID); err != nil {
 			fail(w, err)
@@ -151,20 +158,18 @@ type studioView struct {
 	Broadcast string     `json:"broadcast"`
 	Since     time.Time  `json:"since"`
 	Seen      *time.Time `json:"seen,omitempty"`
+	Whole     bool       `json:"whole,omitempty"`
 }
 
 func (m *Module) getStudios(w http.ResponseWriter, r *http.Request) {
 	who := m.me(r)
 	m.mu.Lock()
-	list := slices.DeleteFunc(slices.Clone(m.st.Studios), func(s Studio) bool {
-		_, err := m.st.broadcastOf(s.Broadcast, who)
-		return err != nil
-	})
+	list := slices.DeleteFunc(slices.Clone(m.st.Studios), func(s Studio) bool { return !m.st.seesStudio(s, who) })
 	m.mu.Unlock()
 	out := make([]studioView, 0, len(list))
 	m.studios.mu.Lock()
 	for _, s := range list {
-		v := studioView{ID: s.ID, Name: s.Name, Broadcast: s.Broadcast, Since: s.Since}
+		v := studioView{ID: s.ID, Name: s.Name, Broadcast: s.Broadcast, Since: s.Since, Whole: s.Whole}
 		if at, ok := m.studios.seen[s.ID]; ok {
 			v.Seen = &at
 		}
@@ -212,9 +217,9 @@ func (m *Module) deleteStudio(w http.ResponseWriter, r *http.Request) {
 	id, who := r.PathValue("id"), m.me(r)
 	m.mu.Lock()
 	i := slices.IndexFunc(m.st.Studios, func(s Studio) bool { return s.ID == id })
-	err := ErrNotFound
-	if i >= 0 {
-		_, err = m.st.broadcastOf(m.st.Studios[i].Broadcast, who)
+	var err error
+	if i < 0 || !m.st.seesStudio(m.st.Studios[i], who) {
+		err = ErrNotFound
 	}
 	m.mu.Unlock()
 	if err == nil {
@@ -257,13 +262,21 @@ func (m *Module) pairStudio(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusForbidden, "the code is not valid: it may have expired")
 		return
 	}
+	m.newStudio(w, r, Studio{Name: name, Broadcast: p.broadcast, By: p.by})
+}
+
+// newStudio keeps a studio and gives its key, that is not seen again.
+func (m *Module) newStudio(w http.ResponseWriter, r *http.Request, s Studio) {
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
 	key := hex.EncodeToString(b)
-	s := Studio{ID: randomID(), Name: name, Broadcast: p.broadcast, Hash: hashOf(key), Since: now, By: p.by}
-	err = m.change(func(st *state) error {
-		if _, err := st.broadcastOf(s.Broadcast, person{name: s.By}); err != nil {
+	s.ID, s.Hash, s.Since = randomID(), hashOf(key), time.Now()
+	err := m.change(func(st *state) error {
+		if _, err := st.broadcastOf(s.Broadcast, person{name: s.By}); err != nil && (s.Broadcast != "" || !s.Whole) {
 			return err
+		}
+		if s.Whole { // the same computer signs in again: the key it had is of no use
+			st.Studios = slices.DeleteFunc(st.Studios, func(x Studio) bool { return x.Whole && x.By == s.By && x.Name == s.Name })
 		}
 		if len(st.Studios) >= maxStudios {
 			return invalid("there are already %d studios", maxStudios)
@@ -302,6 +315,10 @@ func (m *Module) asStudio(next func(http.ResponseWriter, *http.Request, Studio))
 			}
 		}
 		m.mu.Unlock()
+		if s.ID != "" && !m.mayRun(s.By) { // the account was disabled, or its role is another now
+			httpx.WriteError(w, http.StatusUnauthorized, "whoever connected this studio can no longer run broadcasts")
+			return
+		}
 		if s.ID == "" {
 			m.studios.wrong(ip)
 			httpx.WriteError(w, http.StatusUnauthorized, "this studio is not connected")
@@ -324,13 +341,14 @@ type studioTarget struct {
 	Platform string `json:"platform"`
 	Off      bool   `json:"off,omitempty"`
 	// Words says that the platform takes the title from here, because its account is connected.
-	Words   bool   `json:"words,omitempty"`
-	Title   string `json:"title,omitempty"` // its own, when it is not the broadcast's
-	State   string `json:"state,omitempty"`
-	Error   string `json:"error,omitempty"`
-	Viewers int    `json:"viewers,omitempty"`
-	Counted bool   `json:"counted,omitempty"` // the platform says how many watch
-	Watch   string `json:"watch,omitempty"`
+	Words   bool     `json:"words,omitempty"`
+	Title   string   `json:"title,omitempty"`   // its own, when it is not the broadcast's
+	Quality *Quality `json:"quality,omitempty"` // the same
+	State   string   `json:"state,omitempty"`
+	Error   string   `json:"error,omitempty"`
+	Viewers int      `json:"viewers,omitempty"`
+	Counted bool     `json:"counted,omitempty"` // the platform says how many watch
+	Watch   string   `json:"watch,omitempty"`
 	// Own says that the studio may change it; then it also sees its address, without what is secret in it.
 	Own    bool   `json:"own,omitempty"`
 	URL    string `json:"url,omitempty"`
@@ -352,14 +370,32 @@ type studioState struct {
 	Receive []string `json:"receive"`
 	// Links says whether another stream may come in by several links now.
 	Links bool `json:"links"`
+	// Edit says that this server lets a studio change what follows: the first ones did not.
+	Edit    bool    `json:"edit"`
+	ID      string  `json:"id"` // "" while a whole studio has not chosen a broadcast
+	Quality Quality `json:"quality"`
+	Privacy string  `json:"privacy,omitempty"`
+	Clip    string  `json:"clip,omitempty"` // what plays without a signal, as in Backup
+	Text    string  `json:"text,omitempty"`
+	// What a whole studio may choose from.
+	Whole      bool           `json:"whole,omitempty"`
+	Broadcasts []studioOther  `json:"broadcasts,omitempty"`
+	Saved      []studioTarget `json:"saved,omitempty"`    // destinations of its person that are not in this broadcast
+	Channels   []studioOther  `json:"channels,omitempty"` // the ones that wait for a sender
 }
 
 func (m *Module) studioState(s Studio) (studioState, error) {
+	if s.Whole && s.Broadcast == "" {
+		out := studioState{Targets: []studioTarget{}, Receive: []string{}, State: stateOff, Edit: true}
+		m.wholeState(s, &out)
+		return out, nil
+	}
 	v, err := m.broadcastView(s.Broadcast)
 	if err != nil {
 		return studioState{}, err
 	}
-	out := studioState{Name: v.Name, Title: v.Title, Description: v.Description, State: v.Status.State, Since: v.Status.Since,
+	out := studioState{Edit: true, ID: v.ID, Quality: v.Quality, Privacy: v.Privacy, Clip: v.Backup.Clip, Text: v.Backup.Text,
+		Name: v.Name, Title: v.Title, Description: v.Description, State: v.Status.State, Since: v.Status.Since,
 		From: v.Status.From, Error: v.Status.Error, Targets: []studioTarget{}, Receive: []string{}}
 	m.mu.Lock()
 	streams := m.streams
@@ -369,7 +405,7 @@ func (m *Module) studioState(s Studio) (studioState, error) {
 			continue
 		}
 		d := m.st.Destinations[i]
-		x := studioTarget{ID: t.ID, Name: d.Name, Platform: d.Platform, Off: t.Off, Words: d.Account != "", Title: t.Title}
+		x := studioTarget{ID: t.ID, Name: d.Name, Platform: d.Platform, Off: t.Off, Words: d.Account != "", Title: t.Title, Quality: t.Quality}
 		if m.st.studioOwns(s, d) {
 			x.Own, x.URL, x.HasKey = true, d.publicURL(), d.Key != ""
 		}
@@ -382,18 +418,32 @@ func (m *Module) studioState(s Studio) (studioState, error) {
 		out.Targets = append(out.Targets, x)
 	}
 	m.mu.Unlock()
-	if in, ok := streams.(module.InputSource); ok && v.Source.Kind == "service" {
-		for _, u := range in.Inputs(v.Source.ID) {
-			if a := senderAddress(u); a != "" {
-				out.Receive = append(out.Receive, a)
-			}
-		}
-		slices.SortStableFunc(out.Receive, func(a, b string) int { return rank(a) - rank(b) })
+	if v.Source.Kind == "service" {
+		out.Receive = receives(streams, v.Source.ID)
 	}
 	used, _ := m.gate.Use()
 	limit := m.lic.limit()
 	out.Links = limit < 0 || used < limit
+	if s.Whole {
+		m.wholeState(s, &out)
+	}
 	return out, nil
+}
+
+// receives are the addresses where a channel waits for a sender.
+func receives(streams module.Streams, id string) []string {
+	out := []string{}
+	in, ok := streams.(module.InputSource)
+	if !ok {
+		return out
+	}
+	for _, u := range in.Inputs(id) {
+		if a := senderAddress(u); a != "" {
+			out = append(out, a)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b string) int { return rank(a) - rank(b) })
+	return out
 }
 
 func rank(u string) int {
@@ -448,155 +498,4 @@ func (m *Module) answerStudio(w http.ResponseWriter, s Studio, err error) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, v)
-}
-
-// putStudio changes the words of the broadcast and which destinations are on. What does not come stays.
-func (m *Module) putStudio(w http.ResponseWriter, r *http.Request, s Studio) {
-	var in struct {
-		Title       *string `json:"title"`
-		Description *string `json:"description"`
-		Targets     []struct {
-			ID    string  `json:"id"`
-			Off   *bool   `json:"off"`
-			Title *string `json:"title"`
-		} `json:"targets"`
-	}
-	if !httpx.DecodeBodyMax(w, r, &in, bodyMax) {
-		return
-	}
-	words := in.Title != nil || in.Description != nil
-	err := m.change(func(st *state) error {
-		i, err := st.broadcast(s.Broadcast)
-		if err != nil {
-			return err
-		}
-		b := st.Broadcasts[i]
-		if in.Title != nil {
-			b.Title = *in.Title
-		}
-		if in.Description != nil {
-			b.Description = *in.Description
-		}
-		for _, t := range in.Targets {
-			j := slices.IndexFunc(b.Targets, func(x Target) bool { return x.ID == t.ID })
-			if j < 0 {
-				return ErrNotFound
-			}
-			if t.Off != nil {
-				b.Targets[j].Off = *t.Off
-			}
-			if t.Title != nil {
-				b.Targets[j].Title, words = *t.Title, true
-			}
-		}
-		if err := b.clean(st.known); err != nil {
-			return err
-		}
-		st.Broadcasts[i] = b
-		return nil
-	})
-	if words {
-		m.askNow(s.Broadcast)
-	}
-	m.studioDid(r, s, "restream.studio.change", "changed the broadcast", err)
-	m.answerStudio(w, s, err)
-}
-
-// studioOwns says whether a studio may change a destination: a server given by its address, of whoever connected the
-// studio, that no other broadcast uses. The accounts and the platforms of the panel are not its to change.
-func (st *state) studioOwns(s Studio, d Destination) bool {
-	if d.Platform != "custom" || d.Account != "" || d.Owner != s.By {
-		return false
-	}
-	mine := false
-	for _, b := range st.Broadcasts {
-		if slices.ContainsFunc(b.Targets, func(t Target) bool { return t.ID == d.ID }) {
-			if b.ID != s.Broadcast {
-				return false
-			}
-			mine = true
-		}
-	}
-	return mine
-}
-
-type studioServer struct {
-	Name string  `json:"name"`
-	URL  string  `json:"url"`
-	Key  *string `json:"key"`
-}
-
-func (m *Module) postStudioTarget(w http.ResponseWriter, r *http.Request, s Studio) {
-	var in studioServer
-	if !httpx.DecodeBodyMax(w, r, &in, bodyMax) {
-		return
-	}
-	d := Destination{ID: randomID(), Name: in.Name, Platform: "custom", URL: in.URL, Owner: s.By}
-	if in.Key != nil {
-		d.Key = *in.Key
-	}
-	err := d.clean()
-	if err == nil {
-		err = m.change(func(st *state) error {
-			i, err := st.broadcast(s.Broadcast)
-			if err != nil {
-				return err
-			}
-			if len(st.Destinations) >= maxDestinations {
-				return invalid("there are already %d destinations", maxDestinations)
-			}
-			b := st.Broadcasts[i]
-			d.Shared = cleanPeople([]string{b.Owner}, s.By) // whose broadcast it is may use it too
-			st.Destinations = append(st.Destinations, d)
-			b.Targets = append(b.Targets, Target{ID: d.ID})
-			if err := b.clean(st.known); err != nil {
-				return err
-			}
-			st.Broadcasts[i] = b
-			return nil
-		})
-	}
-	m.studioDid(r, s, "restream.studio.target", "added a destination", err)
-	m.answerStudio(w, s, err)
-}
-
-func (m *Module) putStudioTarget(w http.ResponseWriter, r *http.Request, s Studio) {
-	var in studioServer
-	if !httpx.DecodeBodyMax(w, r, &in, bodyMax) {
-		return
-	}
-	err := m.changeStudioTarget(r.PathValue("id"), s, func(st *state, i int) error {
-		old := st.Destinations[i]
-		// A key goes with the address it was given for: with another one it would reach somebody else.
-		if in.Key == nil && old.Key != "" && strings.TrimSpace(in.URL) != old.publicURL() {
-			return invalid("write the key again: the address is another one")
-		}
-		d, err := old.with(Destination{Name: in.Name, Platform: old.Platform, URL: in.URL}, in.Key)
-		if err == nil {
-			st.Destinations[i] = d
-		}
-		return err
-	})
-	m.studioDid(r, s, "restream.studio.target", "changed a destination", err)
-	m.answerStudio(w, s, err)
-}
-
-func (m *Module) deleteStudioTarget(w http.ResponseWriter, r *http.Request, s Studio) {
-	id := r.PathValue("id")
-	err := m.changeStudioTarget(id, s, func(st *state, _ int) error { return m.dropDestination(st, id, person{name: s.By}) })
-	m.studioDid(r, s, "restream.studio.target", "removed a destination", err)
-	m.answerStudio(w, s, err)
-}
-
-func (m *Module) changeStudioTarget(id string, s Studio, edit func(st *state, i int) error) error {
-	return m.change(func(st *state) error {
-		i, err := st.destination(id)
-		if err != nil {
-			return err
-		}
-		if !st.studioOwns(s, st.Destinations[i]) {
-			return ErrNotFound
-		}
-		return edit(st, i)
-	})
 }

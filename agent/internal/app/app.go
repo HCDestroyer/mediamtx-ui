@@ -125,6 +125,9 @@ func Main(ed Edition) {
 	}
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	if dir, err := filepath.Abs(*dataDir); err == nil {
+		*dataDir = dir // FFmpeg works in other folders, and is given files of this one
+	}
 	if err := media.ValidateUserAgent(*userAgent); err != nil {
 		log.Error("invalid -user-agent", "error", err)
 		os.Exit(2)

@@ -205,3 +205,27 @@ func TestLogoutEndsOnlyThatSession(t *testing.T) {
 		t.Fatal("log out everywhere")
 	}
 }
+
+func TestMaySaysWhatAnAccountCanStillDo(t *testing.T) {
+	s, _ := open(t)
+	if err := s.Create("ana", "correct horse battery"); err != nil {
+		t.Fatal(err)
+	}
+	role, err := s.PutRole(CustomRole{Name: "Transmisiones", Areas: map[string]string{"restream": AccessWrite}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, role := range map[string]string{"beto": RoleOperator, "caro": role.ID, "dani": RoleSupport} {
+		if err := s.Add(name, "correct horse battery", role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	may := func(name string) bool { return s.May(name, "POST", "/api/v1/restream") }
+	if !may("ana") || !may("beto") || !may("caro") || may("dani") || may("nobody") {
+		t.Error("a role reaches what is not its own, or not what is")
+	}
+	off := true
+	if err := s.Update("beto", nil, &off); err != nil || may("beto") {
+		t.Errorf("a disabled account still may: %v", err)
+	}
+}

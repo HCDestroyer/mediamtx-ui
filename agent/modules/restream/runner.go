@@ -236,6 +236,7 @@ func (r *runner) publish(e *epoch) {
 // Times of the change to the backup and back.
 const (
 	backAfter  = 8 * time.Second // the main source must be back for this long
+	firstAfter = 3 * time.Second // the same when it has not been on yet: the program begins, it does not come back from a cut
 	startGrace = 8 * time.Second // what the main source has to appear when the broadcast starts
 	giveUp     = time.Minute     // without a backup, the encoders wait this long for the signal
 )
@@ -244,6 +245,7 @@ const (
 type sources struct {
 	main, spare, clip *tap
 	began             time.Time
+	shown             bool                 // the main one has been on
 	bad               map[string]time.Time // what came and could not be played, and until when it is left alone
 }
 
@@ -281,7 +283,11 @@ func (r *runner) direct() {
 
 // choose is the source to play now; "" when there is none yet.
 func (s *sources) choose(playing string) string {
-	if s.fit(fromMain) && (playing == "" || playing == fromMain || s.main.steady(backAfter)) {
+	after := backAfter
+	if !s.shown {
+		after = firstAfter
+	}
+	if s.fit(fromMain) && (playing == "" || playing == fromMain || s.main.steady(after)) {
 		return fromMain
 	}
 	if playing == "" && time.Since(s.began) < startGrace {
@@ -355,6 +361,7 @@ func (r *runner) turn(ctx context.Context, s *sources) {
 	w.feed(head)
 	w.sps, w.next = nil, nil // the sample may hold a change; what comes next is what counts
 	r.publish(e)
+	s.shown = s.shown || name == fromMain
 	tick := time.NewTicker(250 * time.Millisecond)
 	defer tick.Stop()
 	chunks := make(chan []byte)

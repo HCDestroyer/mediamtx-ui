@@ -144,10 +144,16 @@ func (st *state) settle() {
 			b.Live = false
 		}
 	}
-	st.Studios = slices.DeleteFunc(st.Studios, func(s Studio) bool {
+	stays := func(s Studio) bool {
 		i, err := st.broadcast(s.Broadcast)
-		return err != nil || !st.handles(st.Broadcasts[i], s.By)
-	})
+		return err == nil && st.handles(st.Broadcasts[i], s.By)
+	}
+	for i, s := range st.Studios {
+		if s.Whole && !stays(s) {
+			st.Studios[i].Broadcast = "" // it chooses another
+		}
+	}
+	st.Studios = slices.DeleteFunc(st.Studios, func(s Studio) bool { return !s.Whole && !stays(s) })
 }
 
 // ---- lending a destination ----

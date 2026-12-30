@@ -186,7 +186,11 @@ export interface AppView { id: string; hasSecret: boolean; crosspost?: boolean }
 export type AppsView = Record<"youtube" | "facebook", AppView>;
 
 /** A program on another computer that handles one broadcast. */
-export interface RestreamStudio { id: string; name: string; broadcast: string; since: string; seen?: string }
+export interface RestreamStudio {
+  id: string; name: string; broadcast: string; since: string; seen?: string;
+  /** Somebody signed in from it: it handles all the broadcasts of that person, not only this one. */
+  whole?: boolean;
+}
 export interface StudioInvite { code: string; until: string }
 
 /** The license to receive by several connections at once: how many streams may do it, 0 is no limit. */
