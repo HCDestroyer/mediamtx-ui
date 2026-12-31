@@ -335,7 +335,7 @@ func describeReseller(method string, parts []string) (action, service, msg strin
 	case len(parts) == 4 && parts[1] == "lines" && parts[3] == "extend":
 		return "iptv.reseller.extend", "", "reseller line " + parts[2] + " renewed"
 	case len(parts) == 4 && parts[1] == "lines" && parts[3] == "password":
-		return "iptv.reseller.line_password", "", "password of reseller line " + parts[2] + " changed (***)"
+		return "iptv.reseller.line_password", "", "user or password of reseller line " + parts[2] + " changed (***)"
 	case len(parts) == 4 && parts[1] == "lines" && parts[3] == "screens" && method == http.MethodPost:
 		return "iptv.reseller.screen_add", "", "screen activated on reseller line " + parts[2]
 	case len(parts) == 5 && parts[1] == "lines" && parts[3] == "screens" && method == http.MethodDelete:

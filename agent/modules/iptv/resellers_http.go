@@ -32,7 +32,7 @@ func (m *Module) resellerRoutes(mux *http.ServeMux, op, res func(http.HandlerFun
 	mux.HandleFunc("POST /api/v1/iptv/reseller/trials", res(m.trialLine))
 	mux.HandleFunc("PUT /api/v1/iptv/reseller/lines/{id}", res(m.editMyLine))
 	mux.HandleFunc("POST /api/v1/iptv/reseller/lines/{id}/extend", res(m.extendLine))
-	mux.HandleFunc("POST /api/v1/iptv/reseller/lines/{id}/password", res(m.myLinePassword))
+	mux.HandleFunc("POST /api/v1/iptv/reseller/lines/{id}/password", res(m.myLineAccess))
 	mux.HandleFunc("DELETE /api/v1/iptv/reseller/lines/{id}", res(m.deleteMyLine))
 	mux.HandleFunc("GET /api/v1/iptv/reseller/lines/{id}/lists", res(m.myLineLists))
 	mux.HandleFunc("GET /api/v1/iptv/reseller/lines/{id}/screens", res(m.myLineScreens))
@@ -306,30 +306,6 @@ func (m *Module) editMyLine(w http.ResponseWriter, r *http.Request) {
 		m.screens.kick(v.ID)
 	}
 	httpx.WriteJSON(w, http.StatusOK, toMyLine(v))
-}
-
-func (m *Module) myLinePassword(w http.ResponseWriter, r *http.Request) {
-	cur, ok := m.mineToChange(w, r)
-	if !ok {
-		return
-	}
-	var in struct {
-		Password string `json:"password"`
-	}
-	if !httpx.DecodeBodyMax(w, r, &in, 1<<12) {
-		return
-	}
-	if !validPassword(in.Password) {
-		httpx.WriteError(w, http.StatusBadRequest, "the password must be 8 to 64 printable characters without spaces")
-		return
-	}
-	// Not strict about the user: a line migrated from another panel keeps its user, whatever its format.
-	if err := m.store.SetPassword(cur.ID, cur.Username, in.Password, false); err != nil {
-		fail(w, err)
-		return
-	}
-	m.screens.kick(cur.ID)
-	w.WriteHeader(http.StatusNoContent)
 }
 
 func (m *Module) deleteMyLine(w http.ResponseWriter, r *http.Request) {

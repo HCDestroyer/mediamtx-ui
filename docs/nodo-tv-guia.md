@@ -86,6 +86,11 @@ Sobre su lista, los botones **Todas**, **Vencen en 7 días**, **Vencidas** y **P
 le muestran a quién cobrarle la renovación; las que vencen salen ordenadas de la más próxima a la más lejana. **Exportar**
 baja a una planilla (CSV para Excel o LibreOffice) las líneas que tiene en pantalla, con la vista y la búsqueda
 aplicadas: usuario, nombre, contacto, paquete, vencimiento, estado, si es prueba, nota y última conexión.
+**Editar** (en el menú de cada línea, desde la versión siguiente a v0.19.0): el revendedor cambia el usuario, la contraseña
+o los dos, además del nombre, el contacto y la nota. La contraseña vacía se queda como está. Al cambiar los datos para
+entrar, los equipos y las listas del cliente dejan de entrar hasta que se pongan los nuevos, y sale el mensaje listo para
+mandárselos.
+
 **Pantallas** (en el menú de cada línea, desde la versión siguiente a v0.11.1): el revendedor activa el TV del
 cliente sin que el cliente escriba usuario ni contraseña. El TV con Nodo Play (Android, LG, Samsung o Windows) muestra
 un código al encenderse; el revendedor lo escribe (con o sin guion, en mayúsculas o minúsculas), le pone un nombre si

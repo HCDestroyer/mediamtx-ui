@@ -218,7 +218,8 @@ export function myResellerApi(client: AgentClient) {
     edit: (id: number, v: { name: string; contact: string; note: string; state: "activo" | "corte" }) => r<ResellerLine>("PUT", `${base}/reseller/lines/${id}`, v),
     /** Renews for a term; with packageId the line moves to that package, charged at its price. */
     extend: (id: number, term: Term, packageId?: number) => r<ResellerLine>("POST", `${base}/reseller/lines/${id}/extend`, { months: 0, ...term, ...(packageId ? { packageId } : {}) }),
-    password: (id: number, password: string) => r<void>("POST", `${base}/reseller/lines/${id}/password`, { password }),
+    /** Another user, password or both for the line: what is not given stays. */
+    access: (id: number, v: { username?: string; password?: string }) => r<void>("POST", `${base}/reseller/lines/${id}/password`, v),
     remove: (id: number) => r<void>("DELETE", `${base}/reseller/lines/${id}`),
     links: (id: number) => r<ListLinks>("GET", `${base}/reseller/lines/${id}/lists`),
     screens: async (id: number) => (await r<ResellerScreens>("GET", `${base}/reseller/lines/${id}/screens`)) ?? { screens: [], max: 0 },

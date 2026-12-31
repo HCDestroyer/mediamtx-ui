@@ -42,9 +42,11 @@ function PackagePicker({ packages, value, onChange, trial, label = R.package }: 
 }
 
 /** A password field with a Generate button. */
-function PasswordField({ value, onChange, autoFocus, testId }: { value: string; onChange: (v: string) => void; autoFocus?: boolean; testId?: string }) {
+function PasswordField({ value, onChange, testId, label = R.password, help = R.passwordHelp }: {
+  value: string; onChange: (v: string) => void; testId?: string; label?: string; help?: string;
+}) {
   return (
-    <Field label={R.password} value={value} onChange={onChange} help={R.passwordHelp} autoFocus={autoFocus} testId={testId}
+    <Field label={label} value={value} onChange={onChange} help={help} testId={testId}
       end={<Button size="sm" variant="secondary" onPress={() => { onChange(newPassword()); toast.success(R.generated); }} data-testid="password-generate"><Wand2 size={14} aria-hidden /> {R.generate}</Button>} />
   );
 }
@@ -140,65 +142,65 @@ export function ExtendForm({ api, me, line, state, onDone, trial }: { api: MyApi
   );
 }
 
-/** Change a line's name, contact and note. */
+/** Change what the client types to get in (user, password), and the line's name, contact and note. */
 export function EditLineForm({ api, line, state, onDone }: { api: MyApi; line: ResellerLine; state: OverlayState; onDone: () => void }) {
+  const [username, setUsername] = useState(line.username);
+  const [password, setPassword] = useState("");
   const [name, setName] = useState(line.name ?? "");
   const [contact, setContact] = useState(line.contact ?? "");
   const [note, setNote] = useState(line.note ?? "");
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState(""); // in the form: a toast would be over the button on a phone
+  // What the client gets in with now, once it changed: the new password is known only here.
+  const [ready, setReady] = useState<{ username: string; password: string } | null>(null);
+  const user = username.trim().toLowerCase();
+  const access = { ...(user !== line.username ? { username: user } : {}), ...(password ? { password } : {}) };
+  const changes = Object.keys(access).length > 0;
   const save = async () => {
     setBusy(true);
+    setRefused("");
     try {
-      await api.edit(line.id, { name, contact, note, state: line.state === "corte" ? "corte" : "activo" });
-      toast.success(R.lineSaved);
-      onDone();
-      state.close();
+      if (changes) await api.access(line.id, access); // first: it is what may be refused
+      try {
+        await api.edit(line.id, { name, contact, note, state: line.state === "corte" ? "corte" : "activo" });
+        toast.success(changes ? R.accessDone : R.lineSaved);
+      } finally {
+        onDone();
+        if (changes) setReady({ username: user, password });
+      }
+      if (!changes) state.close();
     } catch (e) {
-      toast.danger(R.failed, { description: errorText(e) });
+      setRefused(errorText(e));
     } finally {
       setBusy(false);
     }
   };
-  return (
-    <ResponsiveOverlay state={state} title={fmt(R.editLineTitle, { user: line.username })}
-      footer={<Button variant="primary" isPending={busy} onPress={() => void save()} data-testid="line-edit-save">{R.save}</Button>}>
-      <div className="flex flex-col gap-4">
-        <Field label={R.name} value={name} onChange={setName} autoFocus testId="line-edit-name" />
-        <Field label={R.contact} value={contact} onChange={setContact} />
-        <Field label={R.note} value={note} onChange={setNote} />
-      </div>
-    </ResponsiveOverlay>
-  );
-}
-
-export function PasswordForm({ api, line, state }: { api: MyApi; line: ResellerLine; state: OverlayState }) {
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(false);
-  const save = async () => {
-    setBusy(true);
-    try {
-      await api.password(line.id, password);
-      toast.success(R.passwordDone);
-      setDone(true);
-    } catch (e) {
-      toast.danger(R.failed, { description: errorText(e) });
-    } finally {
-      setBusy(false);
-    }
-  };
-  if (done) {
-    // The new password is known only now: the message to send the client goes with it.
+  if (ready) {
     return (
-      <ResponsiveOverlay state={state} title={`${R.changePassword} · ${line.username}`} footer={null} cancel={R.close}>
-        <LinksMessage api={api} line={line} password={password} />
+      <ResponsiveOverlay state={state} title={`${R.readyTitle} · ${ready.username}`} footer={null} cancel={R.close}>
+        {refused ? <p className="mb-3 text-sm text-[var(--danger)]" role="alert">{R.restNotSaved} {refused}</p> : null}
+        <LinksMessage api={api} line={line} password={ready.password} />
       </ResponsiveOverlay>
     );
   }
   return (
-    <ResponsiveOverlay state={state} title={`${R.changePassword} · ${line.username}`}
-      footer={<Button variant="primary" isPending={busy} isDisabled={password.length < 8} onPress={() => void save()}>{R.changePassword}</Button>}>
-      <PasswordField value={password} onChange={setPassword} autoFocus />
+    <ResponsiveOverlay state={state} title={fmt(R.editLineTitle, { user: line.username })}
+      footer={<Button variant="primary" isPending={busy} isDisabled={!user || (password !== "" && password.length < 8)} onPress={() => void save()} data-testid="line-edit-save">{R.save}</Button>}>
+      <div className="flex flex-col gap-6">
+        <section className="flex flex-col gap-4">
+          <h3 className="text-sm font-semibold">{R.access}</h3>
+          <Field label={R.username} value={username} onChange={setUsername} help={R.usernameHelp} testId="line-edit-user" />
+          <PasswordField value={password} onChange={setPassword} label={R.newPassword} help={R.newPasswordHelp} testId="line-edit-pass" />
+          {refused ? <p className="text-sm text-[var(--danger)]" role="alert">{refused}</p> : null}
+          {changes && !refused ? <p className="text-sm text-[var(--warning)]" role="status">{R.accessWarn}</p> : null}
+        </section>
+        <section className="flex flex-col gap-4">
+          <h3 className="text-sm font-semibold">{R.about}</h3>
+          <Field label={R.name} value={name} onChange={setName} testId="line-edit-name" />
+          <Field label={R.contact} value={contact} onChange={setContact} />
+          <Field label={R.note} value={note} onChange={setNote} />
+        </section>
+      </div>
     </ResponsiveOverlay>
   );
 }
@@ -207,7 +209,7 @@ function LinksMessage({ api, line, password }: { api: MyApi; line: ResellerLine;
   const [links, setLinks] = useState<ListLinks | null>(null);
   useEffect(() => { api.links(line.id).then(setLinks, () => setLinks(null)); }, [api, line.id]);
   if (!links) return <LoadingView rows={2} />;
-  return <ClientMessage text={clientMessage({ server: links.server, username: links.username, password, expires: day(line.expiresAt), never: !line.expiresAt }, R.message)} help={R.messageHelp} />;
+  return <ClientMessage text={clientMessage({ server: links.server, username: links.username, password, expires: day(line.expiresAt), never: !line.expiresAt }, R.message)} help={password ? R.messageHelp : undefined} />;
 }
 
 export function LinksOverlay({ api, line, state }: { api: MyApi; line: ResellerLine; state: OverlayState }) {

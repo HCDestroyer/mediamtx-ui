@@ -1,0 +1,1 @@
+import{n as e,r as t,st as n}from"./es-DIBYCkay.js";var r=n();function i(){return(0,r.jsxs)(`div`,{className:`flex flex-col items-center gap-4 py-20 text-center`,children:[(0,r.jsx)(`h1`,{className:`text-xl font-bold`,children:e.notFound.title}),(0,r.jsx)(t,{variant:`primary`,onPress:()=>window.location.hash=`#/`,children:e.notFound.back})]})}export{i as default};

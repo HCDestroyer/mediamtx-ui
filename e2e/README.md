@@ -26,6 +26,7 @@ directory, test token. The token and password below are test values; never use t
 | --- | --- | --- |
 | `embedded` | `NODO_TOKEN=tok123 nodo-agent -listen 127.0.0.1:9984 -data DIR -mediamtx-rtsp '' -mediamtx-api ''` | `NODO_URL=http://127.0.0.1:9984/ NODO_AGENT_TOKEN=tok123 node e2e/embedded.e2e.cjs` |
 | `iptv` | same, then `node e2e/seed-services.mjs` | `NODO_URL=http://127.0.0.1:9984/ NODO_AGENT_TOKEN=tok123 node e2e/iptv.e2e.cjs` |
+| `reseller` | same, without the seed | `NODO_URL=http://127.0.0.1:9984/ NODO_AGENT_TOKEN=tok123 node e2e/reseller.e2e.cjs` |
 | `multicast` | same, then `node e2e/seed-services.mjs` | `NODO_URL=http://127.0.0.1:9984/ NODO_AGENT_TOKEN=tok123 node e2e/multicast.e2e.cjs` |
 | `connections-agent` | started by the test | `NODO_AGENT_BIN=/path/to/nodo-agent node e2e/connections-agent.e2e.cjs` |
 | `connect` | `node scripts/mock-mediamtx.mjs --user panel --pass secret`, `nodo-agent passwd -data DIR admin`, then `NODO_MEDIAMTX_API_USER=panel NODO_MEDIAMTX_API_PASS=secret NODO_TOKEN=tok nodo-agent -listen 127.0.0.1:9980 -data DIR` | `NODO_URL=http://127.0.0.1:9980/ NODO_ADMIN_PASSWORD=... node e2e/connect.e2e.cjs` |

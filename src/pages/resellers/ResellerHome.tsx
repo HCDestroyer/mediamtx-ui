@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Chip, Input, TextField, toast, ToggleButton, useOverlayState } from "@heroui/react";
-import { ChevronRight, Coins, FileSpreadsheet, Gift, KeyRound, Link2, MonitorPlay, Pause, Pencil, Play, Plus, Search, Store, Trash2, Users } from "lucide-react";
+import { ChevronRight, Coins, FileSpreadsheet, Gift, Link2, MonitorPlay, Pause, Pencil, Play, Plus, Search, Store, Trash2, Users } from "lucide-react";
 import { AgentError } from "../../core/agent/api";
 import { myResellerApi, resellerLinesCsv, type ResellerLine, type ResellerMe } from "../../core/agent/resellers";
 import { Choice } from "../../components/Choice";
@@ -10,7 +10,7 @@ import { useActiveAgent } from "../../hooks/useAgentClient";
 import { useAccount } from "../../store/account";
 import { fmt } from "../../i18n/es";
 import { Confirm, errorText, expiryText, MovesOverlay, R } from "./shared";
-import { EditLineForm, ExtendForm, LinksOverlay, PasswordForm, SellForm } from "./lineForms";
+import { EditLineForm, ExtendForm, LinksOverlay, SellForm } from "./lineForms";
 import { ScreensOverlay } from "./ScreensOverlay";
 
 /** Quick views of the reseller's lines: what to renew this week, what already ended, the trials. */
@@ -62,7 +62,6 @@ export default function ResellerHome() {
   const trial = useOverlayState();
   const extend = useOverlayState();
   const edit = useOverlayState();
-  const pass = useOverlayState();
   const links = useOverlayState();
   const screens = useOverlayState();
   const history = useOverlayState();
@@ -173,7 +172,6 @@ export default function ResellerHome() {
                     l.state === "corte"
                       ? { id: "resume", label: R.resume, icon: Play, onAction: () => void toggle(l) }
                       : { id: "pause", label: R.pause, icon: Pause, onAction: () => void toggle(l) },
-                    { id: "password", label: R.changePassword, icon: KeyRound, onAction: () => open(l, pass) },
                     { id: "remove", label: R.removeLine, icon: Trash2, danger: true, onAction: () => open(l, del) },
                   ]} />
                 </div>
@@ -186,7 +184,6 @@ export default function ResellerHome() {
       {trial.isOpen && me ? <SellForm api={api} me={me} state={trial} onDone={reload} trial left={trialsLeft} /> : null}
       {extend.isOpen && me && target ? <ExtendForm api={api} me={me} line={target} state={extend} onDone={reload} trial={isTrial(target)} /> : null}
       {edit.isOpen && target ? <EditLineForm api={api} line={target} state={edit} onDone={reload} /> : null}
-      {pass.isOpen && target ? <PasswordForm api={api} line={target} state={pass} /> : null}
       {links.isOpen && target ? <LinksOverlay api={api} line={target} state={links} /> : null}
       {screens.isOpen && target ? <ScreensOverlay api={api} line={target} state={screens} /> : null}
       {history.isOpen ? <MovesOverlay load={api.moves} state={history} title={R.moves} self={self ?? ""} /> : null}
