@@ -359,7 +359,7 @@ Pedido: conectar una IA con oficio de videógrafo profesional que haga de switch
 - Modelo: el más capaz decide mejor y cuesta mucho más. Se mide con programas grabados antes de elegir, con un tope de gasto por
   programa.
 
-## Lo aprendido en el primer programa largo (2026-12-30, en `main`, sin versión todavía)
+## Lo aprendido en el primer programa largo (2026-12-30, publicado en Nodo v0.19.0 y Nodo Estudio 0.10.0)
 
 Dos emisiones el 2026-12-28, la primera de 7 horas y con 7 caídas de la señal, la segunda sin cortes. Lo que costó trabajo se
 corrigió en el estudio y en el servidor.
@@ -380,4 +380,9 @@ corrigió en el estudio y en el servidor.
   se quita a los 3 segundos, no a los 8. Tras un corte siguen siendo 8.
 - **Una mano en el ATEM:** quien toca el switcher justo cuando el automático cambia siempre queda con el control.
 
-Falta: publicar el estudio (y contarlo en su README) y el servidor (la versión vieja del servidor no acepta los cambios nuevos y el estudio lo dice).
+La versión vieja del servidor no acepta los cambios nuevos, y el estudio lo dice.
+
+## Uniones y pantalla verde (pedido y hecho el 2026-12-30, en `main` del estudio, sin publicar)
+
+Cámaras unidas por corte, degradado o fusión con ancho ajustable, bordes difuminados y pantalla verde (verde, azul u otro color,
+tomado de la imagen). Lo que viene sin fondo se respeta. Falta probarlo con una tela y una cámara de verdad.
